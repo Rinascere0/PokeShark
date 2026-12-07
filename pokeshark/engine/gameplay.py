@@ -415,10 +415,12 @@ class GameEngine:
             for card_id in costs:
                 for first, second in combinations(male_ids, 2):
                     actions.append(self._action(f"skill:lijian:{card_id}:{first}:{second}", "离间：弃牌并令两名男性决斗", ActionIntent(actor_id, skill_id="lijian", cost_card_ids=(card_id,), target_ids=(first, second))))
-        if self._is_lord(actor_id) and self._has_skill(actor_id, "jijiang") and self._can_use_kill(actor_id):
+        # The call is the lord's to make: it is offered without looking at what the other seats hold in
+        # their hands (that is hidden from the lord), and not again in a play phase where nobody answered it.
+        if (self._is_lord(actor_id) and self._has_skill(actor_id, "jijiang") and self._can_use_kill(actor_id)
+                and (actor_id, "jijiang") not in self._used_skill_this_play):
             for target_id in self.kill_targets(actor_id):
-                if self._jijiang_providers(actor_id):
-                    actions.append(self._action(f"skill:jijiang:{target_id}", "激将：请蜀将提供杀", ActionIntent(actor_id, skill_id="jijiang", target_ids=(target_id,))))
+                actions.append(self._action(f"skill:jijiang:{target_id}", "激将：请蜀将提供杀", ActionIntent(actor_id, skill_id="jijiang", target_ids=(target_id,))))
         return tuple(actions)
 
     def legal_targets_for_card(self, actor_id: str, card_id: str, skill_id: str | None = None, cost_card_ids: tuple[str, ...] = ()) -> tuple[str, ...]:
@@ -558,7 +560,7 @@ class GameEngine:
                 return (self._is_lord(intent.actor_id) and self._has_skill(intent.actor_id, skill)
                         and self._can_use_kill(intent.actor_id) and len(intent.target_ids) == 1
                         and intent.target_ids[0] in self.kill_targets(intent.actor_id)
-                        and bool(self._jijiang_providers(intent.actor_id)))
+                        and (intent.actor_id, skill) not in self._used_skill_this_play)
             return False
 
         if intent.card_id is None or intent.card_id not in self._zone(actor.hand_zone_id).card_ids:
@@ -1081,6 +1083,8 @@ class GameEngine:
                 actor.player_id, intent.target_ids[0], response=False)
             if provided:
                 self._kill_uses[actor.player_id] = self._kill_uses.get(actor.player_id, 0) + 1
+            elif not self.finished:
+                self._used_skill_this_play.add((actor.player_id, "jijiang"))
             return
 
         is_wusheng = skill == "wusheng"
@@ -1502,8 +1506,8 @@ class GameEngine:
                         choices.append(ChoiceOption(f"longdan:{card_id}", f"龙胆：手牌【杀】当【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
                 if allow_bagua and not bagua_used and self._has_equipment(target_id, "bagua_formation"):
                     choices.append(ChoiceOption("bagua", "发动八卦阵判定", "bagua"))
-                if allow_hujia and not hujia_used and self._can_hujia(target_id) and self._hujia_providers(target_id):
-                    choices.append(ChoiceOption("hujia", "发动护驾", "hujia"))
+                if allow_hujia and not hujia_used and self._can_hujia(target_id):
+                    choices.append(ChoiceOption("hujia", "发动护驾", "hujia"))      # offered without looking at hidden hands
                 if len(choices) == 1:
                     return False
                 answer = yield from self._ask(target_id, "flash", "闪响应",
@@ -1599,8 +1603,8 @@ class GameEngine:
                             player_id, cost_card_ids=(card_id,))):
                     continue
                 choices.append(ChoiceOption(f"wusheng:{card_id}", f"武圣当【杀】（{self._card_point_label(card_id)}）", "kill", card_id))
-        if self._is_lord(player_id) and self._has_skill(player_id, "jijiang") and self._jijiang_providers(player_id):
-            choices.append(ChoiceOption("jijiang", "发动激将", "jijiang"))
+        if self._is_lord(player_id) and self._has_skill(player_id, "jijiang"):
+            choices.append(ChoiceOption("jijiang", "发动激将", "jijiang"))    # offered without looking at hidden hands
         if self._has_equipment(player_id, "serpent_spear") and len(self._zone(player.hand_zone_id).card_ids) >= 2:
             choices.append(ChoiceOption("serpent_spear", "丈八蛇矛：两张手牌当【杀】", "kill"))
         if len(choices) == 1:

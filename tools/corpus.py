@@ -12,6 +12,7 @@ from and this repository's are recorded the same way.
     python tools/corpus.py record --tree src --engine xssgkpz.core --data xssgkpz.data --out before.jsonl
     python tools/corpus.py record --tree . --engine pokeshark.engine --data pokeshark.data --out after.jsonl
     python tools/corpus.py compare before.jsonl after.jsonl
+    python tools/corpus.py compare before.jsonl after.jsonl --allow-lord caocao,liubei   # a declared class may differ
     python tools/corpus.py one --tree . --mode five_player_identity --difficulty hard --seed 20261207 --dump game.json
     python tools/corpus.py bench --tree . --games 10
 """
@@ -163,6 +164,17 @@ def cmd_record(args) -> int:
     return 0
 
 
+def lord_of(engine: Engine, row: dict) -> str | None:
+    """The hero of the lord of a five-player game (None in the other modes), from the seed alone."""
+    if row['mode'] != 'five_player_identity':
+        return None
+    identity = engine.Identity(row['identity']) if row.get('identity') else None
+    roster = engine.resolve_roster(mode_id=row['mode'], player_hero_id=row['hero'], seed=row['seed'],
+                                   player_identity=identity, difficulty=engine.Difficulty(row['difficulty']))
+    seats = ('P1', *(f'AI{index}' for index in range(1, len(roster.identities))))
+    return next((roster.hero_ids[seats.index(player_id)] for player_id, role in roster.identities if role == 'lord'), None)
+
+
 def cmd_compare(args) -> int:
     def load(path):
         rows = {}
@@ -173,20 +185,33 @@ def cmd_compare(args) -> int:
                     rows[row['key']] = row
         return rows
 
+    def show(key):
+        first, second = before[key], after[key]
+        fields = ('outcome', 'turns', 'end_reason', 'logs', 'actions', 'decisions', 'issues')
+        print('  %s: before %s' % (key, ' '.join('%s=%s' % (name, first.get(name)) for name in fields)))
+        print('  %s: after  %s' % (' ' * len(key), ' '.join('%s=%s' % (name, second.get(name)) for name in fields)))
+
     before, after = load(args.before), load(args.after)
     gone, come = sorted(set(before) - set(after)), sorted(set(after) - set(before))
     same = [key for key in before if key in after and before[key]['digest'] == after[key]['digest']]
     other = [key for key in sorted(before) if key in after and key not in set(same)]
+    declared = []
+    if args.allow_lord:
+        # the class of games a change was declared to touch: five-player games whose lord is one of these heroes
+        engine, lords = Engine(args.tree, args.engine, args.data), args.allow_lord.split(',')
+        declared = [key for key in other if lord_of(engine, after[key]) in lords]
+        other = [key for key in other if key not in set(declared)]
     print('%d games before, %d after; %d the same, %d different; only before: %d, only after: %d'
           % (len(before), len(after), len(same), len(other), len(gone), len(come)))
+    if args.allow_lord:
+        print('%d of the different games are in the declared class (five players, lord %s)' % (len(declared), args.allow_lord))
     for title, keys in (('only before', gone), ('only after', come)):
         for key in keys[:args.details]:
             print('  %s: %s' % (title, key))
     for key in other[:args.details]:
-        first, second = before[key], after[key]
-        fields = ('outcome', 'turns', 'end_reason', 'logs', 'actions', 'decisions', 'issues')
-        print('  %s: before %s' % (key, ' '.join('%s=%s' % (name, first[name]) for name in fields)))
-        print('  %s: after  %s' % (' ' * len(key), ' '.join('%s=%s' % (name, second[name]) for name in fields)))
+        show(key)
+    for key in declared[:args.declared]:
+        show(key)
     return 1 if other or gone or come else 0
 
 
@@ -246,6 +271,9 @@ def main(argv=None) -> int:
     compare.add_argument('before')
     compare.add_argument('after')
     compare.add_argument('--details', type=int, default=10)
+    compare.add_argument('--allow-lord', default='', help='heroes whose five-player games, their lord, may differ')
+    compare.add_argument('--declared', type=int, default=0, help='how many games of that class to show')
+    with_tree(compare)
 
     one = commands.add_parser('one', help='one game, written out whole')
     with_tree(one)
