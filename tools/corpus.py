@@ -168,8 +168,9 @@ def cmd_compare(args) -> int:
         rows = {}
         with open(path, encoding='utf-8') as source:
             for line in source:
-                row = json.loads(line)
-                rows[row['key']] = row
+                if line.strip() and not line.startswith('#'):
+                    row = json.loads(line)
+                    rows[row['key']] = row
         return rows
 
     before, after = load(args.before), load(args.after)
