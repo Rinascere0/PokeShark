@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# records and settings written while playing
+saves/
+
+# environments and editors
+.venv/
+venv/
+.idea/
+.vscode/

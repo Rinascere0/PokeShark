@@ -1,0 +1,270 @@
+"""The corpus: games the computer plays against itself from fixed seeds, one digest per game.
+
+The rules get refactored; what a game does must not change unless that is declared.  A corpus
+file (JSON lines) has one line per game: the scenario it was played from, a few counts and a
+digest of everything the engine was told, did and ended with.  Record one before a change and one
+after, then ``compare`` them: a difference is explained to the game, the step and the item
+(``one`` dumps a whole game for that).
+
+The tool runs against any tree, because the package names are arguments: the engine it was taken
+from and this repository's are recorded the same way.
+
+    python tools/corpus.py record --tree src --engine xssgkpz.core --data xssgkpz.data --out before.jsonl
+    python tools/corpus.py record --tree . --engine pokeshark.engine --data pokeshark.data --out after.jsonl
+    python tools/corpus.py compare before.jsonl after.jsonl
+    python tools/corpus.py one --tree . --mode five_player_identity --difficulty hard --seed 20261207 --dump game.json
+    python tools/corpus.py bench --tree . --games 10
+"""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import enum
+import hashlib
+import importlib
+import json
+import statistics
+import sys
+import time
+from pathlib import Path
+
+MODES = ('duel', 'two_heroes', 'five_player_identity')
+DIFFICULTIES = ('simple', 'medium', 'hard')
+IDENTITIES = ('lord', 'loyalist', 'rebel', 'turncoat')      # the first seat's identity in five players, in turn with None
+BASE_SEED = 20261207
+TURN_LIMIT = 300
+
+
+class Engine:
+    """The engine of one tree: what this tool needs of it, under the same names whichever it is."""
+
+    def __init__(self, tree: str, engine: str, data: str):
+        # the script's own directory is what Python puts on the path; the tree is what must be there
+        sys.path.insert(0, str(Path(tree if tree != '' else '.').resolve()))
+        ai, gameplay, match, state = (importlib.import_module(f'{engine}.{name}') for name in ('ai', 'gameplay', 'match', 'state'))
+        modes, heroes = importlib.import_module(f'{data}.modes'), importlib.import_module(f'{data}.heroes')
+        self.make_ai_policies, self.GameEngine = ai.make_ai_policies, gameplay.GameEngine
+        self.resolve_roster, self.create_match, self.snapshot_game_state = match.resolve_roster, match.create_match, state.snapshot_game_state
+        self.Difficulty, self.Identity, self.HERO_IDS = modes.Difficulty, modes.Identity, tuple(heroes.HEROES and hero.hero_id for hero in heroes.HEROES)
+
+    def scenario(self, mode: str, index: int, base_seed: int) -> dict:
+        """The game ``index`` of a mode: its seed, the hero of the first seat and (in five players) its identity.
+        The seed is the same in every mode and difficulty, as in the upstream AI matrix."""
+        identities = (None,) + IDENTITIES
+        return {
+            'mode': mode,
+            'difficulty': None,
+            'seed': base_seed + index,
+            'hero': self.HERO_IDS[(index * 7) % len(self.HERO_IDS)],
+            'identity': identities[index % len(identities)] if mode == 'five_player_identity' else None,
+        }
+
+    def play(self, scenario: dict, sink: list | None = None) -> dict:
+        """One game every seat of which is played by the computer: what it told, did and ended with."""
+        difficulty = self.Difficulty(scenario['difficulty'])
+        identity = self.Identity(scenario['identity']) if scenario.get('identity') else None
+        roster = self.resolve_roster(mode_id=scenario['mode'], player_hero_id=scenario['hero'], seed=scenario['seed'],
+                                     player_identity=identity, difficulty=difficulty)
+        state = self.create_match(roster, human_player_ids=frozenset())
+        policies = self.make_ai_policies(state.players, seed=scenario['seed'], difficulty=difficulty)
+        if sink is not None:
+            policies = {pid: Timed(policy, sink) for pid, policy in policies.items()}
+        engine = self.GameEngine(state, ai_by_player=policies, auto_turn_limit=TURN_LIMIT)
+        engine.start()
+        while not engine.finished and engine.spectator_waiting:
+            engine.continue_spectator(fast_forward=True)
+        traces = {}
+        for pid, policy in sorted(policies.items()):
+            inner = getattr(policy, 'inner', policy)
+            traces[pid] = {'actions': list(getattr(inner, 'decisions', ())), 'options': list(getattr(inner, 'option_decisions', ()))}
+        return {
+            'outcome': engine.player_outcome or 'unfinished',
+            'turns': state.turn_number,
+            'end_reason': state.end_reason,
+            'state': self.snapshot_game_state(state),
+            'logs': list(engine.logs),
+            'actions': list(engine.public_action_history),
+            'traces': traces,
+            'issues': list(engine.ai_issues),
+        }
+
+
+class Timed:
+    """An AI policy with the clock taken around its two decisions; the times go to ``sink``."""
+
+    def __init__(self, inner, sink: list):
+        self.inner, self.sink = inner, sink
+
+    def choose_action(self, view, actions):
+        start = time.perf_counter()
+        answer = self.inner.choose_action(view, actions)
+        self.sink.append(time.perf_counter() - start)
+        return answer
+
+    def choose_option(self, view, request):
+        start = time.perf_counter()
+        answer = self.inner.choose_option(view, request)
+        self.sink.append(time.perf_counter() - start)
+        return answer
+
+
+def canonical(value):
+    """``value`` as JSON-safe data whose text does not depend on the process: dataclasses by their
+    fields, enums by their name, sets sorted, dictionaries by their sorted keys."""
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return canonical({f.name: getattr(value, f.name) for f in dataclasses.fields(value)})
+    if isinstance(value, enum.Enum):
+        return '%s.%s' % (type(value).__name__, value.name)
+    if isinstance(value, dict):
+        return {str(key): canonical(value[key]) for key in sorted(value, key=str)}
+    if isinstance(value, (set, frozenset)):
+        return [canonical(item) for item in sorted(value, key=repr)]
+    if isinstance(value, (list, tuple)):
+        return [canonical(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return repr(value)
+
+
+def text_of(record: dict) -> str:
+    return json.dumps(canonical(record), ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+
+
+def key_of(scenario: dict) -> str:
+    return '%s/%s/%d' % (scenario['mode'], scenario['difficulty'], scenario['seed'])
+
+
+def line_of(scenario: dict, record: dict) -> dict:
+    return {'key': key_of(scenario), 'mode': scenario['mode'], 'difficulty': scenario['difficulty'], 'seed': scenario['seed'],
+            'hero': scenario['hero'], 'identity': scenario.get('identity'), 'outcome': record['outcome'], 'turns': record['turns'],
+            'end_reason': record['end_reason'], 'logs': len(record['logs']), 'actions': len(record['actions']),
+            'decisions': sum(len(t['actions']) for t in record['traces'].values()),
+            'issues': len(record['issues']), 'digest': hashlib.sha256(text_of(record).encode('utf-8')).hexdigest()}
+
+
+def scenarios(engine: Engine, modes, difficulties, seeds: int, base_seed: int, shard: str):
+    first, count = (int(part) for part in shard.split('/'))
+    for mode in modes:
+        for index in range(first, seeds, count):
+            base = engine.scenario(mode, index, base_seed)
+            for difficulty in difficulties:
+                yield dict(base, difficulty=difficulty)
+
+
+def cmd_record(args) -> int:
+    engine = Engine(args.tree, args.engine, args.data)
+    written = 0
+    with open(args.out, 'w', encoding='utf-8') as out:
+        for scenario in scenarios(engine, args.modes.split(','), args.difficulties.split(','), args.seeds, args.base_seed, args.shard):
+            line = line_of(scenario, engine.play(scenario))
+            out.write(json.dumps(line, ensure_ascii=False) + '\n')
+            written += 1
+    print('recorded %d games into %s' % (written, args.out))
+    return 0
+
+
+def cmd_compare(args) -> int:
+    def load(path):
+        rows = {}
+        with open(path, encoding='utf-8') as source:
+            for line in source:
+                row = json.loads(line)
+                rows[row['key']] = row
+        return rows
+
+    before, after = load(args.before), load(args.after)
+    gone, come = sorted(set(before) - set(after)), sorted(set(after) - set(before))
+    same = [key for key in before if key in after and before[key]['digest'] == after[key]['digest']]
+    other = [key for key in sorted(before) if key in after and key not in set(same)]
+    print('%d games before, %d after; %d the same, %d different; only before: %d, only after: %d'
+          % (len(before), len(after), len(same), len(other), len(gone), len(come)))
+    for title, keys in (('only before', gone), ('only after', come)):
+        for key in keys[:args.details]:
+            print('  %s: %s' % (title, key))
+    for key in other[:args.details]:
+        first, second = before[key], after[key]
+        fields = ('outcome', 'turns', 'end_reason', 'logs', 'actions', 'decisions', 'issues')
+        print('  %s: before %s' % (key, ' '.join('%s=%s' % (name, first[name]) for name in fields)))
+        print('  %s: after  %s' % (' ' * len(key), ' '.join('%s=%s' % (name, second[name]) for name in fields)))
+    return 1 if other or gone or come else 0
+
+
+def cmd_one(args) -> int:
+    engine = Engine(args.tree, args.engine, args.data)
+    scenario = {'mode': args.mode, 'difficulty': args.difficulty, 'seed': args.seed,
+                'hero': args.hero or engine.scenario(args.mode, args.seed - args.base_seed, args.base_seed)['hero'],
+                'identity': args.identity or None}
+    record = engine.play(scenario)
+    with open(args.dump, 'w', encoding='utf-8') as out:
+        json.dump(canonical(record), out, ensure_ascii=False, indent=1)
+    print('%s: %s in %s turns, %s log lines, %s public actions' % (key_of(scenario), record['outcome'], record['turns'],
+                                                              len(record['logs']), len(record['actions'])))
+    return 0
+
+
+def cmd_bench(args) -> int:
+    engine = Engine(args.tree, args.engine, args.data)
+    print('load %s' % ' '.join(Path('/proc/loadavg').read_text().split()[:3]) if Path('/proc/loadavg').exists() else '')
+    for difficulty in DIFFICULTIES:
+        times, elapsed = [], 0.0
+        for index in range(args.games):
+            sink = []
+            start = time.perf_counter()
+            engine.play(dict(engine.scenario(args.mode, index, args.base_seed), difficulty=difficulty), sink)
+            elapsed += time.perf_counter() - start
+            times.extend(sink)
+        times.sort()
+        if not times:
+            print('%-7s no decision was timed' % difficulty)
+            continue
+        print('%-7s %d games, %.1f s; %d decisions, median %.2f ms, p95 %.2f ms, max %.2f ms'
+              % (difficulty, args.games, elapsed, len(times), 1000 * statistics.median(times),
+                 1000 * times[int(0.95 * (len(times) - 1))], 1000 * times[-1]))
+    return 0
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    commands = parser.add_subparsers(dest='command', required=True)
+
+    def with_tree(sub):
+        sub.add_argument('--tree', default='.', help='the directory the packages are imported from')
+        sub.add_argument('--engine', default='pokeshark.engine', help='the engine package')
+        sub.add_argument('--data', default='pokeshark.data', help='the data package')
+
+    record = commands.add_parser('record', help='play the games and write one line each')
+    with_tree(record)
+    record.add_argument('--out', required=True)
+    record.add_argument('--modes', default=','.join(MODES))
+    record.add_argument('--difficulties', default=','.join(DIFFICULTIES))
+    record.add_argument('--seeds', type=int, default=200)
+    record.add_argument('--base-seed', type=int, default=BASE_SEED)
+    record.add_argument('--shard', default='0/1', help='i/n: this process plays the seeds i, i+n, ...')
+
+    compare = commands.add_parser('compare', help='two corpus files against each other')
+    compare.add_argument('before')
+    compare.add_argument('after')
+    compare.add_argument('--details', type=int, default=10)
+
+    one = commands.add_parser('one', help='one game, written out whole')
+    with_tree(one)
+    one.add_argument('--mode', default='five_player_identity')
+    one.add_argument('--difficulty', default='hard')
+    one.add_argument('--seed', type=int, default=BASE_SEED)
+    one.add_argument('--base-seed', type=int, default=BASE_SEED)
+    one.add_argument('--hero', default='')
+    one.add_argument('--identity', default='')
+    one.add_argument('--dump', required=True)
+
+    bench = commands.add_parser('bench', help='how long the computer takes to decide')
+    with_tree(bench)
+    bench.add_argument('--mode', default='five_player_identity')
+    bench.add_argument('--games', type=int, default=10)
+    bench.add_argument('--base-seed', type=int, default=BASE_SEED)
+
+    args = parser.parse_args(argv)
+    return {'record': cmd_record, 'compare': cmd_compare, 'one': cmd_one, 'bench': cmd_bench}[args.command](args)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
