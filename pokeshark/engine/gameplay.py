@@ -188,6 +188,7 @@ class GameEngine:
                 raise ValueError("choose pass/damage or exactly two different discard cards")
         self.pending_request = None
         self._drive(self._generator, chosen[0] if len(chosen) == 1 else chosen)
+        self._resume_after_dead_actor()
 
     def submit_action(self, intent: ActionIntent) -> None:
         if not self.is_human_turn or intent.actor_id != self.state.current_player_id:
@@ -195,6 +196,7 @@ class GameEngine:
         if not self.is_legal_intent(intent):
             raise ValueError("this action is not legal in the current state")
         self._drive(self._event("player_action", intent.actor_id, self._resolve_intent(intent)))
+        self._resume_after_dead_actor()
 
     def end_play_phase(self) -> None:
         if not self.is_human_turn:
@@ -224,6 +226,15 @@ class GameEngine:
         generator = self._generator
         self.display_waiting = False
         self._drive(generator)
+        self._resume_after_dead_actor()
+
+    def _resume_after_dead_actor(self) -> None:
+        """A player who dies in their own play phase does not hold the table: the turn ends and the next begins.
+        Without this the engine sat there with nothing pending once the human died this way and the game went on."""
+        player = self.current_player
+        if (self._generator is None and not self.finished and player is not None and not player.alive
+                and self.state.phase is GamePhase.PLAY and player.control is ControlType.HUMAN):
+            self._drive(self._finish_human_turn())
 
     def reveal_identities_for_spectator(self) -> None:
         self.spectator_reveal_identities = True
