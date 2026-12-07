@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from secrets import randbits
 
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.state import CardInstance, ControlType, GamePhase, GameState, PlayerState, Visibility, ZoneKind, ZoneState
-from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_NAME, CardDefinition
+from pokeshark.data.cards import CARD_DEFINITIONS, CardDefinition
 from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.data.modes import Difficulty, Identity, MODE_BY_ID
 

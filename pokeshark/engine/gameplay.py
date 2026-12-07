@@ -10,15 +10,16 @@ from typing import Any, Generator
 
 from pokeshark.engine.actions import ActionIntent, ChoiceOption, DecisionRequest, GameAction
 from pokeshark.engine.ai import SimpleAI
+from pokeshark.engine.kinds import DamageKind, KillReason
 from pokeshark.engine.observation import ObservationView, PublicActionRecord, make_observation
-from pokeshark.data.cards import CARD_DEFINITIONS, CARD_BY_ID
 from pokeshark.engine.state import (
     ControlType, EventFrame, GamePhase, GameState, PlayerState, Visibility,
     ZoneKind, assert_card_zone_invariant,
 )
-from pokeshark.data.cards import CARD_KIND_BY_NAME, CardCategory, Suit
-from pokeshark.data.heroes import Faction, HERO_BY_ID
+from pokeshark.data.cards import CARD_BY_ID, CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory, Suit
+from pokeshark.data.heroes import Faction, Gender, HERO_BY_ID
 from pokeshark.data.modes import Identity, MODE_BY_ID
+from pokeshark.data.words import damage_kind_label, kill_reason_label
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,7 +281,7 @@ class GameEngine:
             distance = self.distance(player_id, target.player_id, ignore_range_modifiers=True)
             source_horse_removed = any(
                 card_id in excluded_equipment
-                and CARD_KIND_BY_NAME[self._definition(card_id).name].subtype == "horse_minus_one"
+                and CARD_KIND_BY_ID[self._definition(card_id).kind_id].subtype == "horse_minus_one"
                 for card_id in self._zone(self._player(player_id).equipment_zone_id).card_ids
             )
             if self._has_horse(player_id, "horse_minus_one") and not source_horse_removed:
@@ -309,35 +310,36 @@ class GameEngine:
         for card_id in hand:
             definition = self._definition(card_id)
             name = definition.name
-            if name == "杀" and self._can_use_kill(actor_id):
+            kind_id = definition.kind_id
+            if kind_id == "sha" and self._can_use_kill(actor_id):
                 for target_id in self.kill_targets(actor_id):
                     actions.append(self._action(f"play:kill:{card_id}:{target_id}", "使用【杀】", ActionIntent(actor_id, card_id, target_ids=(target_id,))))
-            elif name == "桃" and player.hp < player.max_hp:
+            elif kind_id == "tao" and player.hp < player.max_hp:
                 actions.append(self._action(f"play:tao:{card_id}", "使用【桃】", ActionIntent(actor_id, card_id)))
-            elif name in {"决斗", "过河拆桥", "顺手牵羊"}:
+            elif kind_id in {"duel", "dismantle", "steal"}:
                 for target_id in self.legal_targets_for_card(actor_id, card_id):
                     actions.append(self._action(f"play:{definition.kind_id}:{card_id}:{target_id}", f"使用【{name}】", ActionIntent(actor_id, card_id, target_ids=(target_id,))))
-            elif name == "无中生有":
+            elif kind_id == "draw_two":
                 actions.append(self._action(f"play:draw_two:{card_id}", "使用【无中生有】", ActionIntent(actor_id, card_id)))
-            elif name == "南蛮入侵":
+            elif kind_id == "barbarians":
                 actions.append(self._action(f"play:barbarians:{card_id}", "使用【南蛮入侵】", ActionIntent(actor_id, card_id)))
-            elif name == "万箭齐发":
+            elif kind_id == "arrows":
                 actions.append(self._action(f"play:arrows:{card_id}", "使用【万箭齐发】", ActionIntent(actor_id, card_id)))
-            elif name == "桃园结义":
+            elif kind_id == "peach_garden":
                 actions.append(self._action(f"play:peach_garden:{card_id}", "使用【桃园结义】", ActionIntent(actor_id, card_id)))
-            elif name == "五谷丰登":
+            elif kind_id == "harvest":
                 actions.append(self._action(f"play:harvest:{card_id}", "使用【五谷丰登】", ActionIntent(actor_id, card_id)))
-            elif name == "借刀杀人":
+            elif kind_id == "borrow_sword":
                 for target in self.live_players():
                     if (target.player_id != actor_id and self._weapon_ids(target.player_id)
                             and self._borrow_sword_targets(target.player_id, actor_id)):
                         actions.append(self._action(f"play:borrow_sword:{card_id}:{target.player_id}", "使用【借刀杀人】", ActionIntent(actor_id, card_id, target_ids=(target.player_id,))))
-            elif name == "乐不思蜀":
+            elif kind_id == "indulgence":
                 for target in self.live_players():
                     if (target.player_id != actor_id and not self._has_skill(target.player_id, "qianxun")
                             and not self._has_same_delayed(target.player_id, "indulgence")):
                         actions.append(self._action(f"play:indulgence:{card_id}:{target.player_id}", "使用【乐不思蜀】", ActionIntent(actor_id, card_id, target_ids=(target.player_id,))))
-            elif name == "闪电" and not self._has_same_delayed(actor_id, "lightning"):
+            elif kind_id == "lightning" and not self._has_same_delayed(actor_id, "lightning"):
                 actions.append(self._action(f"play:lightning:{card_id}", "使用【闪电】", ActionIntent(actor_id, card_id)))
             elif definition.category is CardCategory.EQUIPMENT:
                 actions.append(self._action(f"equip:{definition.kind_id}:{card_id}", f"装备【{name}】", ActionIntent(actor_id, card_id)))
@@ -348,7 +350,7 @@ class GameEngine:
                     actions.append(self._action(f"skill:wusheng:{card_id}:{target_id}", "武圣：当杀使用", ActionIntent(actor_id, skill_id="wusheng", cost_card_ids=(card_id,), target_ids=(target_id,))))
         if self._has_skill(actor_id, "longdan") and self._can_use_kill(actor_id):
             for card_id in hand:
-                if self._definition(card_id).name != "闪":
+                if self._definition(card_id).kind_id != "shan":
                     continue
                 for target_id in self.kill_targets(actor_id):
                     actions.append(self._action(f"skill:longdan:{card_id}:{target_id}", "龙胆：当杀使用", ActionIntent(actor_id, skill_id="longdan", cost_card_ids=(card_id,), target_ids=(target_id,))))
@@ -393,12 +395,12 @@ class GameEngine:
         if self._has_skill(actor_id, "jieyin") and (actor_id, "jieyin") not in self._used_skill_this_play and len(hand) >= 2:
             for target in self.live_players():
                 if (target.player_id != actor_id and target.hp < target.max_hp
-                        and HERO_BY_ID[target.hero_id].gender.value == "男性"):
+                        and HERO_BY_ID[target.hero_id].gender is Gender.MALE):
                     actions.append(self._action(f"skill:jieyin:{target.player_id}", "结姻：弃两张手牌治疗", ActionIntent(actor_id, skill_id="jieyin", choice="choose", target_ids=(target.player_id,))))
         if self._has_skill(actor_id, "lijian") and (actor_id, "lijian") not in self._used_skill_this_play:
             costs = (*hand, *self._zone(player.equipment_zone_id).card_ids)
             male_ids = tuple(item.player_id for item in self.live_players()
-                             if item.player_id != actor_id and HERO_BY_ID[item.hero_id].gender.value == "男性")
+                             if item.player_id != actor_id and HERO_BY_ID[item.hero_id].gender is Gender.MALE)
             for card_id in costs:
                 for first, second in combinations(male_ids, 2):
                     actions.append(self._action(f"skill:lijian:{card_id}:{first}:{second}", "离间：弃牌并令两名男性决斗", ActionIntent(actor_id, skill_id="lijian", cost_card_ids=(card_id,), target_ids=(first, second))))
@@ -418,22 +420,22 @@ class GameEngine:
         if skill_id == "qixi":
             return tuple(player.player_id for player in self.live_players()
                          if player.player_id != actor_id and self._has_interactable_card(player.player_id))
-        if definition.name == "杀" or skill_id == "wusheng":
+        if definition.kind_id == "sha" or skill_id == "wusheng":
             return self.kill_targets(actor_id, cost_card_ids=cost_card_ids)
-        if definition.name == "决斗":
+        if definition.kind_id == "duel":
             return tuple(player.player_id for player in self.live_players()
                          if player.player_id != actor_id
                          and not (self._has_skill(player.player_id, "kongcheng")
                                   and not self._zone(player.hand_zone_id).card_ids))
-        if definition.name in {"过河拆桥", "顺手牵羊"} or skill_id == "qixi":
-            if definition.name == "顺手牵羊" and skill_id is None:
+        if definition.kind_id in {"dismantle", "steal"} or skill_id == "qixi":
+            if definition.kind_id == "steal" and skill_id is None:
                 return tuple(player.player_id for player in self.live_players()
                              if player.player_id != actor_id
                              and (self._has_skill(actor_id, "qicai") or self.distance(actor_id, player.player_id) == 1)
                              and not self._has_skill(player.player_id, "qianxun")
                              and self._has_interactable_card(player.player_id))
             return tuple(player.player_id for player in self.live_players() if player.player_id != actor_id and self._has_interactable_card(player.player_id))
-        if definition.name == "乐不思蜀":
+        if definition.kind_id == "indulgence":
             return tuple(player.player_id for player in self.live_players() if player.player_id != actor_id
                          and not self._has_skill(player.player_id, "qianxun")
                          and not self._has_same_delayed(player.player_id, "indulgence"))
@@ -454,7 +456,7 @@ class GameEngine:
                 return (self._has_skill(intent.actor_id, skill) and self._can_use_kill(intent.actor_id)
                         and len(intent.cost_card_ids) == 1
                         and intent.cost_card_ids[0] in self._zone(actor.hand_zone_id).card_ids
-                        and self._definition(intent.cost_card_ids[0]).name == "闪"
+                        and self._definition(intent.cost_card_ids[0]).kind_id == "shan"
                         and len(intent.target_ids) == 1
                         and intent.target_ids[0] in self.kill_targets(intent.actor_id))
             if skill == "serpent_spear":
@@ -522,7 +524,7 @@ class GameEngine:
                         and (intent.actor_id, skill) not in self._used_skill_this_play
                         and costs_valid and target is not None and target.player_id != intent.actor_id
                         and target.alive and target.hp < target.max_hp
-                        and HERO_BY_ID[target.hero_id].gender.value == "男性")
+                        and HERO_BY_ID[target.hero_id].gender is Gender.MALE)
             if skill == "lijian":
                 allowed = set(self._zone(actor.hand_zone_id).card_ids) | set(self._zone(actor.equipment_zone_id).card_ids)
                 if (not self._has_skill(intent.actor_id, skill)
@@ -531,7 +533,7 @@ class GameEngine:
                         or len(intent.target_ids) != 2 or intent.target_ids[0] == intent.target_ids[1]):
                     return False
                 if not all(self._player(target_id).alive
-                           and HERO_BY_ID[self._player(target_id).hero_id].gender.value == "男性"
+                           and HERO_BY_ID[self._player(target_id).hero_id].gender is Gender.MALE
                            for target_id in intent.target_ids):
                     return False
                 return any(
@@ -551,23 +553,23 @@ class GameEngine:
         if intent.card_id is None or intent.card_id not in self._zone(actor.hand_zone_id).card_ids:
             return False
         definition = self._definition(intent.card_id)
-        if definition.name == "杀":
+        if definition.kind_id == "sha":
             return self._can_use_kill(intent.actor_id) and len(intent.target_ids) == 1 and intent.target_ids[0] in self.kill_targets(intent.actor_id)
-        if definition.name == "桃":
+        if definition.kind_id == "tao":
             return not intent.target_ids and actor.hp < actor.max_hp
-        if definition.name == "决斗":
+        if definition.kind_id == "duel":
             return len(intent.target_ids) == 1 and intent.target_ids[0] in self.legal_targets_for_card(intent.actor_id, intent.card_id)
-        if definition.name in {"过河拆桥", "顺手牵羊"}:
+        if definition.kind_id in {"dismantle", "steal"}:
             return len(intent.target_ids) == 1 and intent.target_ids[0] in self.legal_targets_for_card(intent.actor_id, intent.card_id)
-        if definition.name == "借刀杀人":
+        if definition.kind_id == "borrow_sword":
             return len(intent.target_ids) == 1 and intent.target_ids[0] in self._borrow_sword_wielders(intent.actor_id)
-        if definition.name == "无中生有":
+        if definition.kind_id == "draw_two":
             return not intent.target_ids
-        if definition.name in {"南蛮入侵", "万箭齐发", "桃园结义", "五谷丰登"}:
+        if definition.kind_id in {"barbarians", "arrows", "peach_garden", "harvest"}:
             return not intent.target_ids
-        if definition.name == "乐不思蜀":
+        if definition.kind_id == "indulgence":
             return len(intent.target_ids) == 1 and intent.target_ids[0] in self.legal_targets_for_card(intent.actor_id, intent.card_id)
-        if definition.name == "闪电":
+        if definition.kind_id == "lightning":
             return not intent.target_ids and not self._has_same_delayed(intent.actor_id, "lightning")
         if definition.category is CardCategory.EQUIPMENT:
             return not intent.target_ids
@@ -1079,7 +1081,7 @@ class GameEngine:
         material_ids = intent.cost_card_ids if is_spear else (card_id,)
         definition = self._definition(card_id)
         kill_target_ids = intent.target_ids
-        if (skill is None and definition.name == "杀"
+        if (skill is None and definition.kind_id == "sha"
                 and len(self._zone(actor.hand_zone_id).card_ids) == 1
                 and self._has_equipment(actor.player_id, "halberd")):
             extra_candidates = tuple(target_id for target_id in self.kill_targets(actor.player_id)
@@ -1109,14 +1111,16 @@ class GameEngine:
                 if self._zone("resolving").card_ids.count(material_id):
                     self._discard_card(material_id)
             return
-        display_name = "杀" if (is_wusheng or is_longdan or is_spear) else "过河拆桥" if is_qixi else "乐不思蜀" if is_guose else definition.name
+        display_kind = ("sha" if (is_wusheng or is_longdan or is_spear) else "dismantle" if is_qixi
+                        else "indulgence" if is_guose else definition.kind_id)
+        display_name = CARD_KIND_BY_ID[display_kind].name
         skill_label = "武圣" if is_wusheng else "龙胆" if is_longdan else "丈八蛇矛" if is_spear else "奇袭" if is_qixi else "国色" if is_guose else None
         self._append_log(f"{self._hero_name(actor)}{'发动' + skill_label + '，' if skill_label else '使用'}【{display_name}】。")
         display_targets = kill_target_ids
-        if display_name in {"南蛮入侵", "万箭齐发", "五谷丰登", "桃园结义"}:
+        if display_kind in {"barbarians", "arrows", "harvest", "peach_garden"}:
             display_targets = tuple(player.player_id for player in self._clockwise_order(
-                actor.player_id, include_start=display_name in {"五谷丰登", "桃园结义"}) if player.alive)
-        elif display_name in {"桃", "无中生有", "闪电"}:
+                actor.player_id, include_start=display_kind in {"harvest", "peach_garden"}) if player.alive)
+        elif display_kind in {"tao", "draw_two", "lightning"}:
             display_targets = (actor.player_id,)
         yield from self._present_action("play", actor.player_id, card_ids=tuple(material_ids),
                                         target_ids=display_targets,
@@ -1125,8 +1129,7 @@ class GameEngine:
         effective_trick_kind = ("dismantle" if is_qixi else "indulgence" if is_guose
                                 else None if (is_spear or is_wusheng or is_longdan)
                                 else definition.kind_id)
-        effective_kind = next((item for item in CARD_KIND_BY_NAME.values()
-                               if effective_trick_kind and item.kind_id == effective_trick_kind), None)
+        effective_kind = CARD_KIND_BY_ID.get(effective_trick_kind) if effective_trick_kind else None
         if self._has_skill(actor.player_id, "jizhi") and effective_kind and effective_kind.subtype == "immediate":
             answer = yield from self._ask(actor.player_id, "jizhi", "集智",
                                           "使用非延时锦囊开始结算前，可摸一张牌。",
@@ -1153,7 +1156,7 @@ class GameEngine:
             if not (yield from self._nullification_window(target_id, card_id, trick_kind_id="indulgence")):
                 self._move(card_id, self._player(target_id).judgment_zone_id,
                            owner_id=target_id, controller_id=target_id, visibility=Visibility.PUBLIC)
-        elif definition.name == "杀" or is_spear:
+        elif definition.kind_id == "sha" or is_spear:
             self._kill_uses[actor.player_id] = self._kill_uses.get(actor.player_id, 0) + 1
             self._played_kill_this_turn.add(actor.player_id)
             virtual_color = self._combined_card_color(intent.cost_card_ids) if is_spear else None
@@ -1178,45 +1181,45 @@ class GameEngine:
                                               liuli_resolved=liuli_resolved,
                                               card_color_override=virtual_color,
                                               virtual_card=virtual)
-        elif definition.name == "桃":
+        elif definition.kind_id == "tao":
             self._recover(actor.player_id, 1)
-        elif definition.name == "决斗":
+        elif definition.kind_id == "duel":
             target_id = intent.target_ids[0]
             if not (yield from self._nullification_window(target_id, card_id)):
                 yield from self._resolve_duel(actor.player_id, target_id, card_id)
-        elif definition.name == "过河拆桥":
+        elif definition.kind_id == "dismantle":
             target_id = intent.target_ids[0]
             if not (yield from self._nullification_window(target_id, card_id)):
                 yield from self._resolve_dismantle(actor.player_id, target_id, intent.choice, card_id)
-        elif definition.name == "顺手牵羊":
+        elif definition.kind_id == "steal":
             target_id = intent.target_ids[0]
             if not (yield from self._nullification_window(target_id, card_id)):
                 yield from self._resolve_steal(actor.player_id, target_id, intent.choice, card_id)
-        elif definition.name == "借刀杀人":
+        elif definition.kind_id == "borrow_sword":
             wielder_id = intent.target_ids[0]
             if not (yield from self._nullification_window(wielder_id, card_id)):
                 yield from self._resolve_borrow_sword(actor.player_id, wielder_id, card_id)
-        elif definition.name == "无中生有":
+        elif definition.kind_id == "draw_two":
             if not (yield from self._nullification_window(actor.player_id, card_id)):
                 drawn = self._draw_cards(2, "无中生有")
                 if drawn is not None:
                     for item in drawn:
                         self._move(item, actor.hand_zone_id, owner_id=actor.player_id,
                                    controller_id=actor.player_id, visibility=Visibility.OWNER_ONLY)
-        elif definition.name == "南蛮入侵":
+        elif definition.kind_id == "barbarians":
             yield from self._resolve_barbarians(actor.player_id, card_id)
-        elif definition.name == "万箭齐发":
+        elif definition.kind_id == "arrows":
             yield from self._resolve_arrows(actor.player_id, card_id)
-        elif definition.name == "桃园结义":
+        elif definition.kind_id == "peach_garden":
             yield from self._resolve_peach_garden(actor.player_id, card_id)
-        elif definition.name == "五谷丰登":
+        elif definition.kind_id == "harvest":
             yield from self._resolve_harvest(actor.player_id, card_id)
-        elif definition.name == "乐不思蜀":
+        elif definition.kind_id == "indulgence":
             target_id = intent.target_ids[0]
             if not (yield from self._nullification_window(target_id, card_id)):
                 self._move(card_id, self._player(target_id).judgment_zone_id,
                            owner_id=target_id, controller_id=target_id, visibility=Visibility.PUBLIC)
-        elif definition.name == "闪电":
+        elif definition.kind_id == "lightning":
             self._move(card_id, actor.judgment_zone_id, owner_id=actor.player_id,
                        controller_id=actor.player_id, visibility=Visibility.PUBLIC)
         elif definition.category is CardCategory.EQUIPMENT:
@@ -1290,7 +1293,7 @@ class GameEngine:
                             break
                         selected, _area = yield from self._choose_target_card(source_id, actual_target_id,
                                                                              "hand" if not self._zone(target.equipment_zone_id).card_ids else None,
-                                                                             "寒冰剑")
+                                                                             "card_choice", "寒冰剑")
                         if not selected:
                             break
                         yield from self._discard_with_loss_triggers(selected)
@@ -1300,7 +1303,7 @@ class GameEngine:
                     self._append_log("寒冰剑防止本次伤害，已按顺序弃置合法手牌或装备。")
                     return
             yield from self._damage(source_id, actual_target_id, 1,
-                                    None if virtual_card else card_id, damage_kind="杀")
+                                    None if virtual_card else card_id, damage_kind=DamageKind.KILL)
             return
 
         axe_id = self._equipment_id(source_id, "axe")
@@ -1320,7 +1323,7 @@ class GameEngine:
                         self._append_log("贯石斧同时弃置两张牌；原杀不重新检查距离。")
                         yield from self._damage(source_id, actual_target_id, 1,
                                                 None if virtual_card else card_id,
-                                                damage_kind="贯石斧")
+                                                damage_kind=DamageKind.AXE)
                         return
 
         if (self._has_equipment(source_id, "qinglong_blade")
@@ -1479,12 +1482,12 @@ class GameEngine:
                 choices: list[ChoiceOption] = [ChoiceOption("pass", "放弃响应", "pass")]
                 hand = tuple(self._zone(target.hand_zone_id).card_ids)
                 for card_id in hand:
-                    name = self._definition(card_id).name
-                    if name == "闪":
+                    kind_id = self._definition(card_id).kind_id
+                    if kind_id == "shan":
                         choices.append(ChoiceOption(f"flash:{card_id}", f"打出【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
                     if self._has_skill(target_id, "qingguo") and self._color(card_id) == "black":
                         choices.append(ChoiceOption(f"qingguo:{card_id}", f"倾国：黑色手牌当【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
-                    if self._has_skill(target_id, "longdan") and name == "杀":
+                    if self._has_skill(target_id, "longdan") and kind_id == "sha":
                         choices.append(ChoiceOption(f"longdan:{card_id}", f"龙胆：手牌【杀】当【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
                 if allow_bagua and not bagua_used and self._has_equipment(target_id, "bagua_formation"):
                     choices.append(ChoiceOption("bagua", "发动八卦阵判定", "bagua"))
@@ -1530,7 +1533,7 @@ class GameEngine:
 
     def _resolve_hujia(self, lord_id: str) -> Generator[Any, Any, bool]:
         for provider in self._hujia_providers(lord_id):
-            flashes = [card_id for card_id in self._zone(provider.hand_zone_id).card_ids if self._definition(card_id).name == "闪"]
+            flashes = [card_id for card_id in self._zone(provider.hand_zone_id).card_ids if self._definition(card_id).kind_id == "shan"]
             if not flashes:
                 continue
             options = (ChoiceOption("pass", "不提供【闪】", "pass"),) + tuple(
@@ -1555,7 +1558,7 @@ class GameEngine:
             required = 2 if self._has_skill(prior_id, "wushuang") else 1
             failed = False
             for response_index in range(required):
-                response = yield from self._ask_kill_response(responder_id, "决斗", prior_id)
+                response = yield from self._ask_kill_response(responder_id, KillReason.DUEL, prior_id)
                 if response is None:
                     failed = True
                     break
@@ -1564,22 +1567,22 @@ class GameEngine:
                 self._append_log(f"{self._hero_name(self._player(responder_id))}为决斗打出第{response_index + 1}张【杀】。")
             if failed:
                 self._append_log(f"{self._hero_name(self._player(responder_id))}未能打出【杀】，受到{self._hero_name(self._player(prior_id))}造成的1点伤害。")
-                yield from self._damage(prior_id, responder_id, 1, card_id, damage_kind="决斗")
+                yield from self._damage(prior_id, responder_id, 1, card_id, damage_kind=DamageKind.DUEL)
                 return
             prior_id, responder_id = responder_id, prior_id
 
-    def _ask_kill_response(self, player_id: str, reason: str, opponent_id: str) -> Generator[Any, Any, tuple[str | None, str] | None]:
+    def _ask_kill_response(self, player_id: str, reason: KillReason, opponent_id: str) -> Generator[Any, Any, tuple[str | None, str] | None]:
         player = self._player(player_id)
         choices: list[ChoiceOption] = [ChoiceOption("pass", "放弃响应", "pass")]
         for card_id in self._zone(player.hand_zone_id).card_ids:
-            name = self._definition(card_id).name
-            if name == "杀":
+            kind_id = self._definition(card_id).kind_id
+            if kind_id == "sha":
                 choices.append(ChoiceOption(f"kill:{card_id}", f"打出【杀】（{self._card_point_label(card_id)}）", "kill", card_id))
-            if self._has_skill(player_id, "longdan") and name == "闪":
+            if self._has_skill(player_id, "longdan") and kind_id == "shan":
                 choices.append(ChoiceOption(f"longdan:{card_id}", f"龙胆：手牌【闪】当【杀】（{self._card_point_label(card_id)}）", "kill", card_id))
         if self._has_skill(player_id, "wusheng"):
             for card_id in self._red_sources(player_id):
-                if (reason == "借刀杀人"
+                if (reason is KillReason.BORROW_SWORD
                         and card_id in self._zone(player.equipment_zone_id).card_ids
                         and opponent_id not in self.kill_targets(
                             player_id, cost_card_ids=(card_id,))):
@@ -1591,7 +1594,7 @@ class GameEngine:
             choices.append(ChoiceOption("serpent_spear", "丈八蛇矛：两张手牌当【杀】", "kill"))
         if len(choices) == 1:
             return None
-        answer = yield from self._ask(player_id, "duel_kill", reason, f"请为【{reason}】打出【杀】。", tuple(choices), context={"target_id": opponent_id})
+        answer = yield from self._ask(player_id, "duel_kill", kill_reason_label(reason), f"请为【{kill_reason_label(reason)}】打出【杀】。", tuple(choices), context={"target_id": opponent_id})
         if not answer or answer == "pass":
             return None
         if answer == "jijiang":
@@ -1691,13 +1694,13 @@ class GameEngine:
             return ()
         result = []
         for card_id in self._zone(provider.hand_zone_id).card_ids:
-            if self._definition(card_id).name == "杀":
+            if self._definition(card_id).kind_id == "sha":
                 result.append(("card", card_id, f"提供手牌【杀】（{self._card_point_label(card_id)}）"))
-            elif self._has_skill(provider_id, "longdan") and self._definition(card_id).name == "闪":
+            elif self._has_skill(provider_id, "longdan") and self._definition(card_id).kind_id == "shan":
                 result.append(("longdan", card_id, f"龙胆：提供手牌【闪】当杀（{self._card_point_label(card_id)}）"))
         if self._has_skill(provider_id, "wusheng"):
             for card_id in self._red_sources(provider_id):
-                if self._definition(card_id).name == "杀":
+                if self._definition(card_id).kind_id == "sha":
                     continue
                 result.append(("wusheng", card_id, f"武圣提供【杀】（{self._card_point_label(card_id)}）"))
         hand = tuple(self._zone(provider.hand_zone_id).card_ids)
@@ -1722,7 +1725,7 @@ class GameEngine:
         while consecutive_passes < len(responders) and not self.finished:
             player = responders[cursor % len(responders)]
             cursor += 1
-            negates = [card_id for card_id in self._zone(player.hand_zone_id).card_ids if self._definition(card_id).name == "无懈可击"]
+            negates = [card_id for card_id in self._zone(player.hand_zone_id).card_ids if self._definition(card_id).kind_id == "negate"]
             if not negates:
                 consecutive_passes += 1
                 continue
@@ -1758,13 +1761,13 @@ class GameEngine:
                 continue
             if (yield from self._nullification_window(target.player_id, card_id)):
                 continue
-            response = yield from self._ask_kill_response(target.player_id, "南蛮入侵", source_id)
+            response = yield from self._ask_kill_response(target.player_id, KillReason.BARBARIANS, source_id)
             if response:
                 used_card, used_by = response
                 self._discard_response_materials(used_card)
                 self._append_log(f"{self._hero_name(target)}为南蛮入侵打出【杀】。")
             else:
-                yield from self._damage(source_id, target.player_id, 1, card_id, damage_kind="南蛮入侵")
+                yield from self._damage(source_id, target.player_id, 1, card_id, damage_kind=DamageKind.BARBARIANS)
 
     def _resolve_arrows(self, source_id: str, card_id: str) -> Generator[Any, Any, None]:
         for target in self._clockwise_order(source_id, include_start=False):
@@ -1776,7 +1779,7 @@ class GameEngine:
             if dodged:
                 self._append_log(f"{self._hero_name(target)}为万箭齐发打出【闪】。")
             else:
-                yield from self._damage(source_id, target.player_id, 1, card_id, damage_kind="万箭齐发")
+                yield from self._damage(source_id, target.player_id, 1, card_id, damage_kind=DamageKind.ARROWS)
 
     def _resolve_peach_garden(self, source_id: str, card_id: str) -> Generator[Any, Any, None]:
         for target in self._clockwise_order(source_id):
@@ -1802,7 +1805,7 @@ class GameEngine:
                                              "选择攻击范围内另一名角色作为【杀】的目标。",
                                              options, context={"source_id": source_id})
         target_id = target_choice.removeprefix("target:")
-        response = yield from self._ask_kill_response(wielder_id, "借刀杀人", target_id)
+        response = yield from self._ask_kill_response(wielder_id, KillReason.BORROW_SWORD, target_id)
         if response:
             used_card, _provider_id = response
             self._append_log(f"{self._hero_name(self._player(wielder_id))}以借刀杀人的效果对{self._hero_name(self._player(target_id))}使用【杀】。")
@@ -1854,7 +1857,7 @@ class GameEngine:
                 self._discard_card(item)
 
     def _resolve_dismantle(self, source_id: str, target_id: str, area_choice: str | None, card_id: str) -> Generator[Any, Any, None]:
-        selected, area = yield from self._choose_target_card(source_id, target_id, area_choice, "过河拆桥")
+        selected, area = yield from self._choose_target_card(source_id, target_id, area_choice, "dismantle", "过河拆桥")
         if selected:
             yield from self._discard_with_loss_triggers(selected)
             label = "隐藏手牌" if area == "hand" else "明置牌"
@@ -1864,7 +1867,7 @@ class GameEngine:
         if (self._has_skill(target_id, "qianxun")
                 or (not self._has_skill(source_id, "qicai") and self.distance(source_id, target_id) != 1)):
             return
-        selected, area = yield from self._choose_target_card(source_id, target_id, area_choice, "顺手牵羊")
+        selected, area = yield from self._choose_target_card(source_id, target_id, area_choice, "steal", "顺手牵羊")
         if selected:
             actor = self._player(source_id)
             yield from self._move_with_loss_triggers(selected, actor.hand_zone_id, owner_id=source_id,
@@ -1874,10 +1877,9 @@ class GameEngine:
                              private_to=(source_id,))
 
     def _choose_target_card(self, source_id: str, target_id: str, area_choice: str | None,
-                            title: str) -> Generator[Any, Any, tuple[str | None, str | None]]:
+                            prompt_key: str, title: str) -> Generator[Any, Any, tuple[str | None, str | None]]:
         if not self._player(target_id).alive or not self._has_interactable_card(target_id):
             return None, None
-        prompt_key = {"过河拆桥": "dismantle", "顺手牵羊": "steal"}.get(title, "card_choice")
         areas = dict(self._interactable_areas(target_id))
         if area_choice is None or area_choice not in areas:
             options = tuple(ChoiceOption(area, label.replace("弃置", "取得") if prompt_key == "steal" else label, area)
@@ -1916,7 +1918,7 @@ class GameEngine:
         self._append_log(f"周瑜反间展示【{self._definition(card_id).name}】（{actual_suit}）。")
         if guess != actual_suit:
             self._append_log(f"猜错花色，{self._hero_name(target)}受到周瑜造成的1点伤害；展示牌处于隔离区，不能用于自救。")
-            yield from self._damage(source_id, target_id, 1, None, damage_kind="反间")
+            yield from self._damage(source_id, target_id, 1, None, damage_kind=DamageKind.FANJIAN)
             if self.finished:
                 if card_id in self._zone("resolving").card_ids:
                     if target.alive:
@@ -1939,7 +1941,7 @@ class GameEngine:
                 self.state.cards[card_id].temporary_marks.discard("fanjian_pending")
                 self._append_log("反间目标死亡，展示牌退回周瑜手中。")
 
-    def _damage(self, source_id: str | None, target_id: str, amount: int, card_id: str | None, *, damage_kind: str) -> Generator[Any, Any, None]:
+    def _damage(self, source_id: str | None, target_id: str, amount: int, card_id: str | None, *, damage_kind: DamageKind) -> Generator[Any, Any, None]:
         if self.finished:
             return
         target = self._player(target_id)
@@ -1948,18 +1950,18 @@ class GameEngine:
         if (source_id and source_id == self.state.current_player_id
                 and self.state.phase is GamePhase.PLAY
                 and source_id in self._luoyi_bonus
-                and damage_kind in {"杀", "贯石斧", "决斗"}):
+                and damage_kind in {DamageKind.KILL, DamageKind.AXE, DamageKind.DUEL}):
             amount += 1
-            self._append_log(f"许褚发动裸衣，本次{damage_kind}伤害+1。")
+            self._append_log(f"许褚发动裸衣，本次{damage_kind_label(damage_kind)}伤害+1。")
         yield from self._event("damage", source_id, self._damage_inner(source_id, target_id, amount, card_id, damage_kind))
 
-    def _damage_inner(self, source_id: str | None, target_id: str, amount: int, card_id: str | None, damage_kind: str) -> Generator[Any, Any, None]:
+    def _damage_inner(self, source_id: str | None, target_id: str, amount: int, card_id: str | None, damage_kind: DamageKind) -> Generator[Any, Any, None]:
         target = self._player(target_id)
         source = self._player(source_id) if source_id else None
-        if (source and damage_kind in {"杀", "贯石斧"}
+        if (source and damage_kind in {DamageKind.KILL, DamageKind.AXE}
                 and self._has_equipment(source_id, "kirin_bow")):
             mounts = tuple(card_id for card_id in self._zone(target.equipment_zone_id).card_ids
-                           if CARD_KIND_BY_NAME[self._definition(card_id).name].subtype
+                           if CARD_KIND_BY_ID[self._definition(card_id).kind_id].subtype
                            in {"horse_plus_one", "horse_minus_one"})
             if mounts:
                 choices = (ChoiceOption("pass", "不发动麒麟弓", "pass"),) + tuple(
@@ -1975,7 +1977,7 @@ class GameEngine:
                     if self.finished:
                         return
         target.hp -= amount
-        self._append_log(f"{self._hero_name(target)}受到{self._hero_name(source) if source else '无来源'}造成的{amount}点{damage_kind}伤害，体力降至{target.hp}。")
+        self._append_log(f"{self._hero_name(target)}受到{self._hero_name(source) if source else '无来源'}造成的{amount}点{damage_kind_label(damage_kind)}伤害，体力降至{target.hp}。")
         yield from self._present_action("damage", source_id, target_ids=(target_id,), label=f"−{amount}")
         if target.hp <= 0:
             rescued = yield from self._rescue(target_id)
@@ -2049,10 +2051,10 @@ class GameEngine:
                                     tuple(choice.removeprefix("discard:") for choice in answer))
                                 self._append_log(f"{self._hero_name(source)}为刚烈同时弃置两张手牌。")
                             elif answer == "damage":
-                                yield from self._damage(target_id, source_id, 1, None, damage_kind="刚烈")
+                                yield from self._damage(target_id, source_id, 1, None, damage_kind=DamageKind.GANG_LIE)
                         else:
                             self._append_log(f"{self._hero_name(source)}手牌不足两张，受到刚烈伤害。")
-                            yield from self._damage(target_id, source_id, 1, None, damage_kind="刚烈")
+                            yield from self._damage(target_id, source_id, 1, None, damage_kind=DamageKind.GANG_LIE)
                     else:
                         self._append_log("刚烈伤害没有来源，无法执行来源的弃牌或受伤选择。")
             else:
@@ -2091,14 +2093,14 @@ class GameEngine:
         while not self.finished and self._player(dying_id).hp <= 0 and full_round_passed < len(order):
             rescuer = order[cursor % len(order)]
             cursor += 1
-            peaches = [card_id for card_id in self._zone(rescuer.hand_zone_id).card_ids if self._definition(card_id).name == "桃"]
+            peaches = [card_id for card_id in self._zone(rescuer.hand_zone_id).card_ids if self._definition(card_id).kind_id == "tao"]
             jijiu_cards: tuple[str, ...] = ()
             if rescuer.player_id != self.state.current_player_id and self._has_skill(rescuer.player_id, "jijiu"):
                 sources = (*self._zone(rescuer.hand_zone_id).card_ids,
                            *self._zone(rescuer.equipment_zone_id).card_ids)
                 jijiu_cards = tuple(card_id for card_id in sources
                                     if self._color(card_id) == "red"
-                                    and self._definition(card_id).name != "桃")
+                                    and self._definition(card_id).kind_id != "tao")
             if not peaches and not jijiu_cards:
                 full_round_passed += 1
                 continue
@@ -2234,7 +2236,7 @@ class GameEngine:
                     self._append_log("闪电判定为黑桃2至9，造成3点无来源伤害。")
                     self._move(delayed_id, "resolving", owner_id=player.player_id,
                                controller_id=player.player_id, visibility=Visibility.PUBLIC)
-                    yield from self._damage(None, player.player_id, 3, delayed_id, damage_kind="闪电")
+                    yield from self._damage(None, player.player_id, 3, delayed_id, damage_kind=DamageKind.LIGHTNING)
                     if delayed_id in self._zone("resolving").card_ids:
                         self._discard_card(delayed_id)
                 else:
@@ -2668,12 +2670,12 @@ class GameEngine:
     def _kill_response_sources(self, player_id: str) -> tuple[str, ...]:
         player = self._player(player_id)
         hand = tuple(self._zone(player.hand_zone_id).card_ids)
-        result = [card_id for card_id in hand if self._definition(card_id).name == "杀"]
+        result = [card_id for card_id in hand if self._definition(card_id).kind_id == "sha"]
         if self._has_skill(player_id, "wusheng"):
             result.extend(card_id for card_id in self._red_sources(player_id)
-                          if self._definition(card_id).name != "杀")
+                          if self._definition(card_id).kind_id != "sha")
         if self._has_skill(player_id, "longdan"):
-            result.extend(card_id for card_id in hand if self._definition(card_id).name == "闪")
+            result.extend(card_id for card_id in hand if self._definition(card_id).kind_id == "shan")
         return tuple(dict.fromkeys(result))
 
     def _has_equipment(self, player_id: str, kind_id: str) -> bool:
@@ -2685,7 +2687,7 @@ class GameEngine:
 
     def _weapon_ids(self, player_id: str) -> tuple[str, ...]:
         return tuple(card_id for card_id in self._zone(self._player(player_id).equipment_zone_id).card_ids
-                     if CARD_KIND_BY_NAME[self._definition(card_id).name].subtype == "weapon")
+                     if CARD_KIND_BY_ID[self._definition(card_id).kind_id].subtype == "weapon")
 
     def _borrow_sword_targets(self, wielder_id: str, requester_id: str) -> tuple[str, ...]:
         return tuple(target_id for target_id in self.kill_targets(wielder_id)
@@ -2707,7 +2709,7 @@ class GameEngine:
                      if self._definition(card_id).kind_id == kind_id), None)
 
     def _equipment_slot(self, kind_id: str) -> str | None:
-        kind = next((item for item in CARD_KIND_BY_NAME.values() if item.kind_id == kind_id), None)
+        kind = CARD_KIND_BY_ID.get(kind_id)
         if kind is None:
             return None
         if kind.subtype == "weapon":
@@ -2771,7 +2773,7 @@ class GameEngine:
     def _hujia_providers(self, lord_id: str) -> tuple[PlayerState, ...]:
         return tuple(player for player in self._clockwise_order(lord_id, include_start=False)
                      if HERO_BY_ID[player.hero_id].faction is Faction.WEI
-                     and any(self._definition(card_id).name == "闪" for card_id in self._zone(player.hand_zone_id).card_ids))
+                     and any(self._definition(card_id).kind_id == "shan" for card_id in self._zone(player.hand_zone_id).card_ids))
 
     def _is_spectating(self) -> bool:
         player = next((item for item in self.state.players if item.player_id == "P1"), None)
@@ -2786,7 +2788,7 @@ class GameEngine:
         return self._equipment_slot(self._definition(card_id).kind_id)
 
     def _has_horse(self, player_id: str, subtype: str) -> bool:
-        return any(CARD_KIND_BY_NAME[self._definition(card_id).name].subtype == subtype
+        return any(CARD_KIND_BY_ID[self._definition(card_id).kind_id].subtype == subtype
                    for card_id in self._zone(self._player(player_id).equipment_zone_id).card_ids)
 
     def _winner_label(self, result: str) -> str:

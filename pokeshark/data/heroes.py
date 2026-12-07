@@ -163,6 +163,5 @@ _hero("diaochan", "貂蝉", Faction.QUN, Gender.FEMALE, 3, (
 HEROES = tuple(_heroes)
 SKILLS = tuple(_skills)
 HERO_BY_ID = {hero.hero_id: hero for hero in HEROES}
-HERO_BY_NAME = {hero.name: hero for hero in HEROES}
 SKILL_BY_ID = {skill.skill_id: skill for skill in SKILLS}
 

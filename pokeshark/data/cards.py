@@ -32,7 +32,6 @@ class CardKindDefinition:
     description: str
     display_summary: str
     asset_key: str
-    effect_key: str
     subtype: str | None = None
 
 
@@ -47,7 +46,6 @@ class CardDefinition:
     point: int
     edition: Edition
     copy_number: int
-    effect_key: str
     asset_key: str
 
 
@@ -101,7 +99,6 @@ def _kind(
         description=description,
         display_summary=_CARD_FACE_SUMMARIES[kind_id],
         asset_key=f"cards.{kind_id}",
-        effect_key=f"card_effects.{kind_id}",
         subtype=subtype,
     )
 
@@ -142,6 +139,7 @@ CARD_KINDS: tuple[CardKindDefinition, ...] = (
 )
 
 CARD_KIND_BY_NAME = {kind.name: kind for kind in CARD_KINDS}
+CARD_KIND_BY_ID = {kind.kind_id: kind for kind in CARD_KINDS}
 
 # Each row is the rules appendix's two standard prints and optional EX print.
 _CARD_TABLE: dict[Suit, dict[str, tuple[str, str, str | None]]] = {
@@ -194,7 +192,7 @@ def _build_card_definitions() -> tuple[CardDefinition, ...]:
                     kind_id=kind.kind_id, name=name, category=kind.category,
                     suit=suit, rank=rank, point=RANK_POINTS[rank],
                     edition=Edition.STANDARD, copy_number=copy_number,
-                    effect_key=kind.effect_key, asset_key=kind.asset_key,
+                    asset_key=kind.asset_key,
                 ))
             if ex_name is not None:
                 kind = CARD_KIND_BY_NAME[ex_name]
@@ -203,7 +201,7 @@ def _build_card_definitions() -> tuple[CardDefinition, ...]:
                     kind_id=kind.kind_id, name=ex_name, category=kind.category,
                     suit=suit, rank=rank, point=RANK_POINTS[rank],
                     edition=Edition.EX, copy_number=1,
-                    effect_key=kind.effect_key, asset_key=kind.asset_key,
+                    asset_key=kind.asset_key,
                 ))
     return tuple(definitions)
 

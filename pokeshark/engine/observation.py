@@ -44,7 +44,6 @@ class ObservationView:
     players: tuple[ObservedPlayer, ...]
     discard_card_ids: tuple[str, ...]
     draw_pile_count: int
-    legal_action_ids: tuple[str, ...] = ()
     public_actions: tuple[PublicActionRecord, ...] = ()
     distances_from_viewer: tuple[tuple[str, int], ...] = ()
 

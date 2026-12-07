@@ -3,9 +3,13 @@ from __future__ import annotations
 import unittest
 from collections import Counter
 
-from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KINDS, CardCategory, Edition, Suit
+from pokeshark.engine.kinds import DamageKind, KillReason
+from pokeshark.data.cards import (
+    CARD_DEFINITIONS, CARD_KINDS, CARD_KIND_BY_ID, CARD_KIND_BY_NAME, CardCategory, Edition, Suit,
+)
 from pokeshark.data.heroes import Faction, Gender, HEROES, SKILLS
 from pokeshark.data.modes import DIFFICULTIES, MODE_BY_ID, MODES, Difficulty, HeroSelectionMethod, Identity
+from pokeshark.data.words import DAMAGE_KIND_LABELS, KILL_REASON_LABELS, damage_kind_label, kill_reason_label
 
 
 EXPECTED_CARD_SHEET = {
@@ -154,6 +158,28 @@ class SetupDataTests(unittest.TestCase):
 
         self.assertEqual({item.difficulty for item in DIFFICULTIES}, set(Difficulty))
         self.assertEqual(len(HeroSelectionMethod), 3)
+
+
+class IdentifierTests(unittest.TestCase):
+    def test_a_card_kind_is_found_by_id_and_by_name_and_a_card_is_its_kind(self) -> None:
+        # the rules read a kind by its identifier and print the kind's name: both lookups are one table
+        self.assertEqual(set(CARD_KIND_BY_ID), {kind.kind_id for kind in CARD_KINDS})
+        self.assertEqual(set(CARD_KIND_BY_NAME), {kind.name for kind in CARD_KINDS})
+        for kind in CARD_KINDS:
+            self.assertIs(CARD_KIND_BY_ID[kind.kind_id], kind)
+            self.assertIs(CARD_KIND_BY_NAME[kind.name], kind)
+        for card in CARD_DEFINITIONS:
+            self.assertIs(CARD_KIND_BY_ID[card.kind_id], CARD_KIND_BY_NAME[card.name])
+            self.assertEqual(card.name, CARD_KIND_BY_ID[card.kind_id].name)
+
+    def test_every_kind_of_damage_and_kill_reason_has_a_word(self) -> None:
+        self.assertEqual(set(DAMAGE_KIND_LABELS), {kind.value for kind in DamageKind})
+        self.assertEqual(set(KILL_REASON_LABELS), {reason.value for reason in KillReason})
+        self.assertEqual(damage_kind_label(DamageKind.KILL), "杀")
+        self.assertEqual(kill_reason_label(KillReason.BORROW_SWORD), "借刀杀人")
+        # one the tables do not know stands for itself
+        self.assertEqual(damage_kind_label("test"), "test")
+        self.assertEqual(kill_reason_label("test"), "test")
 
 
 if __name__ == "__main__":

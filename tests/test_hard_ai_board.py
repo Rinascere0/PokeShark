@@ -85,7 +85,7 @@ class HardBoardTests(unittest.TestCase):
 
     def test_real_card_costs_preserve_recovery_and_defence(self):
         engine, _ = self.scene()
-        values = {kind: _card_value(put_hand(engine, 'P1', kind), '') for kind in ('tao', 'shan', 'sha', 'negate')}
+        values = {kind: _card_value(put_hand(engine, 'P1', kind)) for kind in ('tao', 'shan', 'sha', 'negate')}
         self.assertGreater(values['tao'], values['shan'])
         self.assertGreater(values['shan'], values['sha'])
         self.assertGreater(values['sha'], values['negate'])

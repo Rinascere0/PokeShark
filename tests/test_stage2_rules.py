@@ -6,6 +6,7 @@ import unittest
 
 from pokeshark.engine.actions import ActionIntent
 from pokeshark.engine.gameplay import GameEngine
+from pokeshark.engine.kinds import DamageKind, KillReason
 from pokeshark.engine.match import create_match, resolve_roster
 from pokeshark.engine.observation import make_observation
 from pokeshark.engine.state import GamePhase, Visibility, assert_card_zone_invariant
@@ -690,7 +691,7 @@ class Stage2CardTests(unittest.TestCase):
         put_equipment(engine, "P1", "kirin_bow")
         mount = put_equipment(engine, "AI1", "dilu")
         before = engine._player("AI1").hp
-        run_generator(engine, engine._damage("P1", "AI1", 1, None, damage_kind="反间"))
+        run_generator(engine, engine._damage("P1", "AI1", 1, None, damage_kind=DamageKind.FANJIAN))
         self.assertEqual(engine._player("AI1").hp, before - 1)
         self.assertEqual(engine.state.cards[mount].zone_id, "AI1.equipment")
         self.assertFalse(any("麒麟弓" in log.text for log in engine.logs))
@@ -1195,7 +1196,7 @@ class Stage2CardTests(unittest.TestCase):
                             tuple(option.choice_id for option in request.options
                                   if option.category == "discard")[:2]
                             if request.kind == "serpent_spear_cost" else None)
-        run_generator(engine, engine._ask_kill_response("AI1", "决斗", "P1"))
+        run_generator(engine, engine._ask_kill_response("AI1", KillReason.DUEL, "P1"))
         # The AI's response helper resolves without yielding to the human controller.
         self.assertTrue(engine.state.cards[first].zone_id == "resolving"
                         and engine.state.cards[second].zone_id == "resolving")
@@ -1357,11 +1358,11 @@ class Stage2HeroTests(unittest.TestCase):
 
         run_generator(engine, engine._start_turn(engine._player("P1")), choose_luoyi)
         before = engine._player("AI1").hp
-        run_generator(engine, engine._damage("P1", "AI1", 1, None, damage_kind="决斗"))
+        run_generator(engine, engine._damage("P1", "AI1", 1, None, damage_kind=DamageKind.DUEL))
         self.assertEqual(engine._player("AI1").hp, before - 2)
         engine.state.current_player_id = "AI1"
         before = engine._player("AI2").hp
-        run_generator(engine, engine._damage("P1", "AI2", 1, None, damage_kind="决斗"))
+        run_generator(engine, engine._damage("P1", "AI2", 1, None, damage_kind=DamageKind.DUEL))
         self.assertEqual(engine._player("AI2").hp, before - 1)
 
     def test_guojia_yiji_processes_each_damage_point_and_guo_jia_tiandu(self) -> None:
@@ -1525,7 +1526,7 @@ class Stage2HeroTests(unittest.TestCase):
                           option.choice_id for option in request.options), "pass")[1])
         self.assertNotIn(f"longdan:{black_equipment}", longdan_options)
         flash_as_kill = put_hand(engine, "P1", "shan")
-        run_generator(engine, engine._ask_kill_response("P1", "决斗", "AI1"),
+        run_generator(engine, engine._ask_kill_response("P1", KillReason.DUEL, "AI1"),
                       lambda request: f"longdan:{flash_as_kill}")
         self.assertEqual(engine.state.cards[flash_as_kill].zone_id, "resolving")
         engine._discard_response_materials(flash_as_kill)
@@ -2183,7 +2184,7 @@ class Stage2RemainingMatrixTests(unittest.TestCase):
         before = engine._player("P1").hp
         requests = []
 
-        run_generator(engine, engine._damage("AI1", "P1", 1, damage_card, damage_kind="杀"),
+        run_generator(engine, engine._damage("AI1", "P1", 1, damage_card, damage_kind=DamageKind.KILL),
                       lambda request: (requests.append(request.kind) or "pass"))
 
         self.assertIn("jianxiong", requests)
@@ -2210,7 +2211,7 @@ class Stage2RemainingMatrixTests(unittest.TestCase):
             return "pass"
 
         run_generator(rescued,
-                      rescued._damage("AI1", "P1", 1, damage_card, damage_kind="杀"),
+                      rescued._damage("AI1", "P1", 1, damage_card, damage_kind=DamageKind.KILL),
                       choose_rescue_or_jianxiong)
 
         self.assertLess(request_order.index("rescue"), request_order.index("jianxiong"))
@@ -2231,7 +2232,7 @@ class Stage2RemainingMatrixTests(unittest.TestCase):
         requests = []
 
         run_generator(dead,
-                      dead._damage("AI1", "P1", 1, lethal_card, damage_kind="杀"),
+                      dead._damage("AI1", "P1", 1, lethal_card, damage_kind=DamageKind.KILL),
                       lambda request: (requests.append(request.kind) or "pass"))
 
         self.assertFalse(dead._player("P1").alive)
@@ -2599,7 +2600,7 @@ class Stage2RemainingMatrixTests(unittest.TestCase):
                             if request.kind == "serpent_spear_cost" else None)
 
         result = complete_without_prompts(
-            engine._ask_kill_response("AI1", "决斗", "P1"))
+            engine._ask_kill_response("AI1", KillReason.DUEL, "P1"))
 
         self.assertEqual(engine._response_virtual_colors[result[0]], "red")
         self.assertEqual(engine.state.cards[first].zone_id, "resolving")

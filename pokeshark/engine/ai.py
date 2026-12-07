@@ -200,7 +200,7 @@ class StrategicAI(SimpleAI):
             count = request.min_choices
             if candidates and count > 0 and self.difficulty is not Difficulty.SIMPLE:
                 ranked = sorted(candidates, key=lambda option: (
-                    _card_value(option.value, option.label), option.choice_id,
+                    _card_value(option.value), option.choice_id,
                 ))
                 selected = tuple(option.choice_id for option in ranked[:count])
                 reason = "preserve_high_value_cards"
@@ -239,7 +239,7 @@ class StrategicAI(SimpleAI):
                 definition = _visible_definition(option.value)
                 if definition and definition.kind_id in {"renwang_shield", "bagua_formation"}:
                     return 30 if request.kind != "harvest_pick" else 8
-                return _card_value(option.value, option.label)
+                return _card_value(option.value)
             if request.options:
                 selected = max(request.options, key=lambda o: (value(o), o.choice_id)).choice_id
                 reason = "choose_visible_card_value"
@@ -716,7 +716,7 @@ def _hard_action_utility(view, action, actions, beliefs) -> tuple[int, str | Non
             score -= 26
             notes.append("preserve_last_defence")
     if len(spent) > 1:
-        score -= sum(_card_value(cid, "") for cid in spent)
+        score -= sum(_card_value(cid) for cid in spent)
         notes.append("multi_card_opportunity_cost")
     return score, "+".join(dict.fromkeys(notes)) if notes else None
 
@@ -829,21 +829,15 @@ def _action_feature(action: GameAction) -> str:
     return "other"
 
 
-def _card_value(card_id: Any, label: str) -> int:
+_CARD_VALUES = {"tao": 10, "shan": 9, "sha": 8, "negate": 7, "draw_two": 7, "duel": 6, "indulgence": 6}
+
+
+def _card_value(card_id: Any) -> int:
+    """What keeping a card is worth when a choice costs cards: by its kind, 3 for any other."""
     if isinstance(card_id, str):
-        normalized = card_id.removeprefix("card:")
-        definition = CARD_BY_ID.get(normalized)
+        definition = CARD_BY_ID.get(card_id.removeprefix("card:"))
         if definition:
-            return {
-                "tao": 10, "shan": 9, "sha": 8, "negate": 7,
-                "draw_two": 7, "duel": 6, "indulgence": 6,
-            }.get(definition.kind_id, 3)
-    if "桃" in label:
-        return 10
-    if "闪" in label:
-        return 9
-    if "杀" in label:
-        return 8
+            return _CARD_VALUES.get(definition.kind_id, 3)
     return 3
 
 
