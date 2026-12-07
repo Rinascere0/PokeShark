@@ -253,6 +253,35 @@ class Table:
         transition = self._settle()
         return transition if not passed else Transition(passed + transition.events, transition.request, transition.result)
 
+    def computer_answer(self, request: Request | None = None) -> dict:
+        """What the computer would answer in the seat asked, chosen from what the request offers and from what
+        that seat can see: its policy of the game's difficulty for a play or a prompt, a pause acknowledged,
+        a spectator watching on.  It is an answer like any other: ``step`` checks it too."""
+        request = request if request is not None else self._request
+        if request is None or request is not self._request:
+            raise ValueError("the answer is for the request the table waits with")
+        if request.kind == PRESENT:
+            return {"type": "presented"}
+        if request.kind == SPECTATE:
+            return {"type": "next"}
+        engine = self._engine
+        policy = engine.ai_by_player.get(request.seat, engine.ai)
+        view = engine.observation_for(request.seat)
+        if request.kind == PLAY:
+            actions = engine.available_actions(request.seat)
+            action = policy.choose_action(view, actions)
+            return {"type": "action", "id": action.action_id} if action is not None and action in actions else {"type": "end"}
+        chosen = policy.choose_option(view, engine.pending_request)
+        ids = [chosen] if isinstance(chosen, str) else list(chosen)
+        try:
+            return _check({"type": "choice", "ids": ids}, request)
+        except Refused:
+            # the policy named what the request does not offer (it never did in the corpus): pass, or take what is first
+            passing = [option["id"] for option in request.options if option["category"] == "pass"]
+            count = max(request.min_choices, 0 if not request.options else 1)
+            ids = passing[:1] if passing and request.min_choices <= 1 else [option["id"] for option in request.options[:count]]
+            return _check({"type": "choice", "ids": ids}, request)
+
     # -- what a seat sees -------------------------------------------------------------------------------------
 
     def view(self, seat: str) -> dict:
