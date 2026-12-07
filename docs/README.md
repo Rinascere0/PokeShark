@@ -1,0 +1,13 @@
+# PokeShark 的文档
+
+文档用中文写；代码、注释和提交说明用英文。根目录只有 `README.md`（英文）、`CLAUDE.md` 和 `NOTICE.md`，其余的文档都在这里。
+
+| 文档 | 什么时候读 |
+|---|---|
+| [RULES_CORE.md](RULES_CORE.md) | 规则核心和对局对象：从哪里来、改了上游的什么、怎么验证（语料、测试、决策用时）。动规则、动数据、动对局对象之前读 |
+| [CHANGELOG.md](CHANGELOG.md) | 每一个改动点，按 PR 分组 |
+| [PENDING_ISSUES.md](PENDING_ISSUES.md) | 待修清单：已知的问题、留给后面阶段的事。它是记录，不是执行队列 |
+
+整个项目的方案（桌面端、网页端、接入大厅、主题）在 Pokemon Battle Env 仓库的 `docs/plans/POKESHARK.md`。
+
+仓库根目录的 `NOTICE.md` 说明规则从哪里来、许可是什么。

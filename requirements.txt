@@ -1,0 +1,2 @@
+# The rules, the game table and the command line need Python 3.12 and nothing else.
+# The desktop page (a later stage) will add PyQt5 here.
