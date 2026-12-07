@@ -18,3 +18,4 @@
 - **删掉没人用的**：`deck.py`、`effect_key`、`legal_action_ids`、`HERO_BY_NAME`。
 - **测试和等价检查**：上游不依赖窗口的 206 个规则用例搬进来，新增对局对象、信息边界、三处缺陷、规则编号、命令行的用例，共 252 个。带一份 1,800 局的语料基线（`tests/corpus/baseline.jsonl`；和上游比，1,485 局相同，315 局不同，都在上面后两处缺陷的范围里）和录、比的工具（`tools/corpus.py`）。
 - **仓库的骨架**：`README.md`、`CLAUDE.md`、`NOTICE.md`（上游的 MIT 许可）、`requirements.txt`、`.gitignore`，`docs/` 下的中文文档（说明、更新日志、待修清单）。
+- **许可证**：仓库自己的代码用 Apache 2.0（根目录的 `LICENSE`）；从 pixel-sanguosha 搬来的规则和测试仍是 MIT，`NOTICE.md` 写明是哪些文件。原待修清单第 14 条，关掉。

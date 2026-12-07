@@ -45,6 +45,12 @@ POKESHARK_CORPUS=all python -m unittest tests.test_corpus       # replays all 1,
 The rules read identifiers (`sha`, `guanyu`, `lord`), never the words of a language: a theme can change
 every word without a rule noticing.  A theme is not here yet.
 
+## Licence
+
+Apache License 2.0 (`LICENSE`) for the code written for PokeShark.  The rules and the tests that come from
+[pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) stay under its MIT licence; `NOTICE.md` says
+which files those are.
+
 ## Where the rules come from
 
 From [pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) (MIT): see `NOTICE.md`, and
