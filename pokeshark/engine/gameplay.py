@@ -2275,7 +2275,7 @@ class GameEngine:
             self._append_log(f"闪电传给{self._hero_name(target)}。")
 
     def _judge(self, target_id: str, reason: str) -> Generator[Any, Any, str | None]:
-        drawn = self._draw_cards(1, f"{reason}判定")
+        drawn = self._draw_cards(1, f"{reason}判定", judgment=True)
         if drawn is None:
             return None
         original = drawn[0]
@@ -2326,7 +2326,7 @@ class GameEngine:
         if False:
             yield
 
-    def _draw_cards(self, count: int, reason: str) -> list[str] | None:
+    def _draw_cards(self, count: int, reason: str, *, judgment: bool = False) -> list[str] | None:
         if count <= 0 or self.finished:
             return []
         draw = self._zone("draw_pile")
@@ -2347,7 +2347,7 @@ class GameEngine:
             self._finish("draw", "C-04_insufficient_cards", f"{reason}需要完整执行{count}张牌，但牌堆与弃牌堆合计不足；按C-04平局结束。")
             return None
         picked = [draw.card_ids.pop(0) for _ in range(count)]
-        if picked and not reason.endswith("判定"):
+        if picked and not judgment:        # a judgment card is turned over where everyone can see, not drawn
             self._sound_event("card_draw")
         resolving = self._zone("resolving")
         for card_id in picked:
