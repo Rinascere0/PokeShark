@@ -661,10 +661,12 @@ class GameEngine:
             if self.finished:
                 return
             self._end_turn(player)
+            # The turn passes on before a dead player is asked whether to watch the next one.  Upstream asked
+            # first, and the player whose turn had just ended then took the next one as well, turn after turn.
+            self._advance_current_player()
             if self._is_spectating() and not self._fast_forward:
                 self.spectator_waiting = True
                 return
-            self._advance_current_player()
 
     def _start_turn(self, player: PlayerState) -> Generator[Any, Any, None]:
         if self.finished or not player.alive:

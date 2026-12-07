@@ -12,7 +12,8 @@ from and this repository's are recorded the same way.
     python tools/corpus.py record --tree src --engine xssgkpz.core --data xssgkpz.data --out before.jsonl
     python tools/corpus.py record --tree . --engine pokeshark.engine --data pokeshark.data --out after.jsonl
     python tools/corpus.py compare before.jsonl after.jsonl
-    python tools/corpus.py compare before.jsonl after.jsonl --allow-lord caocao,liubei   # a declared class may differ
+    python tools/corpus.py compare before.jsonl after.jsonl --tree . --allow-lord caocao,liubei --allow-human-died
+                                                                         # games of a declared class may differ
     python tools/corpus.py one --tree . --mode five_player_identity --difficulty hard --seed 20261207 --dump game.json
     python tools/corpus.py bench --tree . --games 10
 """
@@ -175,6 +176,12 @@ def lord_of(engine: Engine, row: dict) -> str | None:
     return next((roster.hero_ids[seats.index(player_id)] for player_id, role in roster.identities if role == 'lord'), None)
 
 
+def human_died(engine: Engine, row: dict) -> bool:
+    """Whether the human seat (P1) is dead when the game of ``row`` ends: the game went on without it."""
+    record = engine.play(row)
+    return not next(player.alive for player in record['state'].players if player.player_id == 'P1')
+
+
 def cmd_compare(args) -> int:
     def load(path):
         rows = {}
@@ -195,16 +202,29 @@ def cmd_compare(args) -> int:
     gone, come = sorted(set(before) - set(after)), sorted(set(after) - set(before))
     same = [key for key in before if key in after and before[key]['digest'] == after[key]['digest']]
     other = [key for key in sorted(before) if key in after and key not in set(same)]
-    declared = []
-    if args.allow_lord:
-        # the class of games a change was declared to touch: five-player games whose lord is one of these heroes
-        engine, lords = Engine(args.tree, args.engine, args.data), args.allow_lord.split(',')
-        declared = [key for key in other if lord_of(engine, after[key]) in lords]
+    # Games a change was declared to touch: five-player games whose lord is one of --allow-lord, games the
+    # human seat did not live to see the end of (--allow-human-died).  Anything else that differs counts.
+    declared, reasons = [], {}
+    if args.allow_lord or args.allow_human_died:
+        engine = Engine(args.tree, args.engine, args.data)
+        lords = args.allow_lord.split(',') if args.allow_lord else ()
+        for key in other:
+            why = []
+            if lords and lord_of(engine, after[key]) in lords:
+                why.append('five players, lord ' + lord_of(engine, after[key]))
+            if args.allow_human_died and human_died(engine, after[key]):
+                why.append('the human seat died and the game went on')
+            if why:
+                declared.append(key)
+                reasons[key] = why
         other = [key for key in other if key not in set(declared)]
     print('%d games before, %d after; %d the same, %d different; only before: %d, only after: %d'
           % (len(before), len(after), len(same), len(other), len(gone), len(come)))
-    if args.allow_lord:
-        print('%d of the different games are in the declared class (five players, lord %s)' % (len(declared), args.allow_lord))
+    if declared:
+        counted = {}
+        for why in reasons.values():
+            counted[' and '.join(why)] = counted.get(' and '.join(why), 0) + 1
+        print('%d of the different games are in a declared class: %s' % (len(declared), counted))
     for title, keys in (('only before', gone), ('only after', come)):
         for key in keys[:args.details]:
             print('  %s: %s' % (title, key))
@@ -212,6 +232,7 @@ def cmd_compare(args) -> int:
         show(key)
     for key in declared[:args.declared]:
         show(key)
+        print('  %s  declared: %s' % (' ' * len(key), '; '.join(reasons[key])))
     return 1 if other or gone or come else 0
 
 
@@ -272,6 +293,8 @@ def main(argv=None) -> int:
     compare.add_argument('after')
     compare.add_argument('--details', type=int, default=10)
     compare.add_argument('--allow-lord', default='', help='heroes whose five-player games, their lord, may differ')
+    compare.add_argument('--allow-human-died', action='store_true',
+                         help='games the human seat died in may differ (replays them on --tree to tell)')
     compare.add_argument('--declared', type=int, default=0, help='how many games of that class to show')
     with_tree(compare)
 
