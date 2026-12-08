@@ -47,8 +47,8 @@ every word without a rule noticing.  A theme is not here yet.
 
 ## Licence
 
-Apache License 2.0 (`LICENSE`) for the code written for PokeShark.  The rules and the tests that come from
-[pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) stay under its MIT licence; `NOTICE.md` says
+MIT (`LICENSE`) for the whole repository.  The rules and the tests that come from
+[pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) keep its MIT notice too; `NOTICE.md` says
 which files those are.
 
 ## Where the rules come from

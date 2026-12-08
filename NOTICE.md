@@ -1,17 +1,10 @@
 # Notice
 
-## Licence of this repository
+## Licence
 
-The code written for PokeShark is licensed under the Apache License, Version 2.0: the file `LICENSE` at the
-root of the repository.  It covers `pokeshark/table.py`, `pokeshark/scripted.py`, `pokeshark/selfplay.py`,
-`tools/corpus.py`, the tests written for PokeShark, the documentation and the other files of the repository.
-
-The files named in the next section are not PokeShark's: they come from pixel-sanguosha and stay under its
-MIT licence, in their original form and as changed here.  The changes made here to those files are part of
-this repository and are covered by the Apache License as well.  Both licences are permissive and go together;
-keep both notices when you redistribute.
-
-This file is the NOTICE file of the repository in the sense of section 4(d) of the Apache License.
+Everything in this repository is under the MIT licence: the file `LICENSE` at the root carries it, with the
+copyright notice of PokeShark.  What was taken from pixel-sanguosha keeps that project's own notice, which
+follows.  Keep both notices when you redistribute.
 
 ## pixel-sanguosha
 
@@ -20,7 +13,7 @@ The rules in `pokeshark/engine/`, the data in `pokeshark/data/` (`cards.py`, `he
 `test_stage2_rules.py`, `test_stage3_ai.py`, `test_hard_ai_board.py`, `test_core_contracts.py`,
 `test_turn_and_weapon_regressions.py`, `test_static_data.py`) come from
 [pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) by ZDY, at commit `9caf964`, under the MIT
-licence below.
+licence below; they keep its copyright notice, in their original form and as changed here.
 
 What is not here from that project: its pictures, music, sounds and fonts (none of them), and its
 application code (the window, the pages, the tutorial).  Its own notice limits the MIT licence to what its

@@ -7,7 +7,7 @@ This file gives Claude Code (claude.ai/code) the working knowledge for this repo
 - PokeShark is a card game of the Three Kingdoms kind (三国杀) for one player against the computer.  It will be re-themed (a Pokémon theme is planned) and runs in two places: on its own, and as a game in the lobby of [Pokemon Battle Env](https://github.com/Rinascere0/Pokemon_Battle_Env), where this repository is mounted at `games/pokeshark`.  The plan of the whole is that repository's `docs/plans/POKESHARK.md`.
 - What is here now is the first stage: the rules (`pokeshark/engine/`), the game table (`pokeshark/table.py`) and a command line.  There is no window and no web page yet.
 - The rules come from [pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) (MIT): `NOTICE.md` says what was taken, `docs/RULES_CORE.md` (Chinese) what was changed and how it is checked.
-- Licence: Apache-2.0 (`LICENSE`) for the code written for PokeShark; what was taken from pixel-sanguosha stays under MIT, and `NOTICE.md` names those files.  `NOTICE.md` is the repository's NOTICE file in the sense of section 4(d) of the Apache License.
+- Licence: MIT (`LICENSE`) for the whole repository; what was taken from pixel-sanguosha keeps its own MIT notice too, and `NOTICE.md` names those files.
 - Python 3.12 only.  The package needs the standard library alone.  Only other code imports `pokeshark` — the host repository does — never the other way round: nothing in `pokeshark/` may import from outside itself.
 - Language: code, comments and commit messages in English; what is under `docs/` in Chinese.  `README.md` and this file are English.
 
