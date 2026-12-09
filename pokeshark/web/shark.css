@@ -1,0 +1,335 @@
+/* The page of PokeShark in a browser (shark.js draws into it).  The colours of the desktop page (pokeshark/ui/theme.py)
+   and its layout: the line above the table, the seats around the stage, my hand under the table, the log beside it
+   and the line that answers under all.  Under 960 × 560 -- a phone, the same line as the lobby of Pokemon Battle Env
+   takes -- the page is a column that scrolls; held sideways it is two blocks.  Every rule is under .sk, so that the
+   page changes nothing of the lobby it is mounted in (except .sk-own, the body of the page on its own). */
+
+.sk {
+    --sk-background: #12181f;
+    --sk-surface: #1a222e;
+    --sk-card: #243040;
+    --sk-border: #34435a;
+    --sk-accent: #e2b23a;
+    --sk-accent-dim: #8a7232;
+    --sk-text: #e9edf4;
+    --sk-muted: #9aa7b9;
+    --sk-disabled: #62708a;
+    --sk-danger: #e06c74;
+    --sk-success: #5fc494;
+    --sk-hover: #2c3a4d;
+    --sk-pressed: #1f2a39;
+    --sk-selected: #30466b;
+    --sk-primary: #3558d6;
+    --sk-primary-hover: #4568e8;
+    --sk-primary-pressed: #2f4cb8;
+    --sk-paper: #f5eedc;
+    --sk-ink: #22262e;
+    --sk-red-suit: #c0392b;
+    --sk-black-suit: #23272e;
+    --sk-table: #1b2733;
+    --sk-private: #e2b23a;
+    --sk-turn: #7f8da3;
+    position: relative;
+    width: 100%;
+    min-width: 0;
+    color: var(--sk-text);
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
+    font-size: 13px;
+    line-height: 1.35;
+    background: var(--sk-background);
+    container: sk / inline-size;
+}
+.sk *, .sk *::before, .sk *::after { box-sizing: border-box; }
+.sk [hidden] { display: none !important; }
+.sk p { margin: 0; }
+
+/* the page on its own (index.html of this directory): it fills the window, and scrolls under the desktop page's
+   least size */
+.sk-own { margin: 0; background: #12181f; }
+.sk-own > .sk { height: 100vh; height: 100dvh; min-height: 560px; }
+/* the page mounted on a page of the lobby of Pokemon Battle Env (PokeShark.mount with embedded: true): the page of
+   the lobby is as high as the room it has, and the game fills it -- never smaller than the desktop page's least
+   size, 900 x 560 (under that the lobby's page scrolls, as the desktop's does; the desktop layout is drawn for
+   that size, and a narrower room would squeeze it) */
+.sk.sk-embedded { height: 100%; min-height: 560px; min-width: 900px; }
+
+/* buttons */
+.sk-btn {
+    min-height: 31px; padding: 5px 14px; margin: 0;
+    color: var(--sk-text); background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 6px;
+    font: inherit; line-height: inherit; cursor: pointer;
+}
+.sk-btn:hover:not(:disabled) { background: var(--sk-hover); border-color: #55688a; }
+.sk-btn:active:not(:disabled) { background: var(--sk-pressed); }
+.sk-btn:disabled { color: var(--sk-disabled); border-color: #2a3547; background: #1c2532; cursor: default; }
+.sk-btn.is-on { background: var(--sk-selected); border-color: var(--sk-accent); color: #ffffff; }
+.sk-btn:focus-visible { border-color: var(--sk-accent); outline: none; }
+.sk-btn.sk-primary { min-height: 36px; padding: 7px 26px; color: #ffffff; background: var(--sk-primary); border-color: var(--sk-primary); font-weight: 600; }
+.sk-btn.sk-primary:hover:not(:disabled) { background: var(--sk-primary-hover); border-color: var(--sk-primary); }
+.sk-btn.sk-primary:active:not(:disabled) { background: var(--sk-primary-pressed); border-color: var(--sk-primary); }
+.sk-btn.sk-primary:disabled { color: var(--sk-disabled); background: #2a3347; border-color: #2a3347; }
+.sk-btn.sk-danger { color: var(--sk-danger); border-color: #7a3f45; }
+.sk-btn.sk-danger:hover:not(:disabled) { background: #3a2329; border-color: var(--sk-danger); }
+.sk-btn.sk-danger.is-armed { color: #ffffff; background: var(--sk-danger); border-color: var(--sk-danger); }
+.sk-btn.sk-speed { min-width: 30px; padding: 4px 9px; }
+.sk-btn.sk-pass { color: var(--sk-muted); }
+.sk-btn.sk-skill { color: var(--sk-accent); border-color: var(--sk-accent-dim); }
+.sk-btn.sk-option { min-height: 30px; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+.sk-hint { color: var(--sk-muted); font-size: 12px; }
+.sk-note { color: var(--sk-danger); font-size: 13px; white-space: pre-line; }
+.sk-title { font-size: 16px; font-weight: 600; }
+.sk-subtitle { color: var(--sk-muted); font-size: 13px; }
+.sk-waiting { color: var(--sk-muted); padding: 24px; text-align: center; }
+
+/* the set-up before a game */
+.sk-setup {
+    height: 100%; padding: 12px; overflow: auto;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+}
+.sk-panel {
+    width: 100%; max-width: 720px; padding: 26px 32px;
+    color: var(--sk-text); background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+    display: flex; flex-direction: column; gap: 12px;
+}
+.sk-row { display: flex; align-items: center; gap: 8px; }
+.sk-label { flex: none; width: 44px; }
+.sk-row-body { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sk-btn.sk-choice { min-height: 34px; }
+.sk-select, .sk-input {
+    min-height: 32px; padding: 4px 10px; min-width: 0;
+    color: var(--sk-text); background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 6px;
+    font: inherit; line-height: inherit;
+}
+.sk-row-body > .sk-select, .sk-row-body > .sk-input { flex: 1 1 180px; }
+.sk-input { max-width: 260px; }
+.sk-select:hover:not(:disabled) { border-color: #55688a; }
+.sk-select:disabled, .sk-input:disabled { color: var(--sk-disabled); }
+.sk-select:focus-visible, .sk-input:focus-visible { border-color: var(--sk-accent); outline: none; }
+.sk-setup-hero { min-height: 58px; padding-left: 52px; }
+.sk-actions { display: flex; align-items: center; gap: 10px; }
+.sk-actions-space { flex: 1; }
+
+/* the table during a game */
+.sk-game { height: 100%; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+
+.sk-top { flex: none; display: flex; align-items: center; gap: 10px; height: 42px; white-space: nowrap; }
+.sk-top-space { flex: 1; }
+.sk-top-mode, .sk-top-me { color: var(--sk-muted); font-size: 12px; }
+
+.sk-body { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.sk-centre { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+
+.sk-table {
+    flex: 1; min-height: 0; container: table / inline-size;
+    display: grid; grid-template-columns: 280px minmax(0, 1fr) 280px; grid-template-rows: 1fr 1fr; gap: 8px;
+}
+.sk-seats { display: contents; }
+.sk-plate { grid-column: 1; grid-row: 1; justify-self: start; align-self: start; width: 280px; }
+/* one other seat: its plate over the middle and the stage under it, as on the desktop page (a plate put on the
+   stage's own cells would be painted under it) */
+.sk-table[data-count="1"] { grid-template-rows: auto minmax(0, 1fr); }
+.sk-table[data-count="1"] .sk-plate { grid-column: 2; grid-row: 1; justify-self: center; }
+.sk-table[data-count="1"] .sk-stage, .sk-table[data-count="1"] .sk-piles { grid-row: 2; }
+.sk-table[data-count="2"] .sk-plate:nth-child(1) { grid-row: 1 / 3; align-self: center; }
+.sk-table[data-count="2"] .sk-plate:nth-child(2) { grid-column: 3; grid-row: 1 / 3; justify-self: end; align-self: center; }
+.sk-table[data-count="3"] .sk-plate:nth-child(1), .sk-table[data-count="4"] .sk-plate:nth-child(1) { grid-row: 2; align-self: end; }
+.sk-table[data-count="3"] .sk-plate:nth-child(2) { grid-row: 1; }
+.sk-table[data-count="3"] .sk-plate:nth-child(3), .sk-table[data-count="4"] .sk-plate:nth-child(3) { grid-column: 3; grid-row: 1; justify-self: end; }
+.sk-table[data-count="4"] .sk-plate:nth-child(4) { grid-column: 3; grid-row: 2; justify-self: end; align-self: end; }
+
+.sk-stage {
+    grid-column: 2; grid-row: 1 / 3; min-height: 0; min-width: 0; position: relative; overflow: hidden;
+    padding: 6px; background: var(--sk-table); border: 1px solid var(--sk-border); border-radius: 26px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center;
+}
+.sk-stage-text { width: 100%; max-height: 90px; overflow: hidden; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.sk-stage-cards { flex: none; display: flex; gap: 6px; }
+.sk-stage-targets { width: 100%; max-height: 96px; overflow: hidden; font-size: 14px; color: var(--sk-muted); overflow-wrap: anywhere; }
+.sk-stage.is-damage .sk-stage-targets { max-height: none; color: var(--sk-danger); font-weight: 700; }
+.sk-piles { grid-column: 2; grid-row: 1 / 3; z-index: 1; align-self: end; justify-self: end; margin: 0 8px 8px 0; display: flex; width: 118px; height: 94px; }
+.sk-pile { position: relative; width: 58px; height: 94px; }
+.sk-pile + .sk-pile { margin-left: 4px; }
+.sk-deck {
+    position: absolute; left: 0; top: 4px; width: 52px; height: 74px; border-radius: 5px;
+    background: #223c60; border: 1.2px solid #6f8fc4;
+    box-shadow: 2px -2px 0 -0.2px #223c60, 2px -2px 0 0.8px #6f8fc4, 4px -4px 0 -0.2px #223c60, 4px -4px 0 0.8px #6f8fc4;
+}
+.sk-deck::after { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--sk-accent); transform: rotate(45deg); }
+.sk-pile-count { position: absolute; left: 0; top: 80px; width: 100%; text-align: center; font-size: 11px; color: var(--sk-muted); }
+.sk-pile .sk-card { position: absolute; left: 4px; top: 0; }
+
+.sk-strip { flex: none; display: flex; gap: 10px; height: 138px; }
+.sk-mine { flex: none; width: 280px; }
+.sk-hand { flex: 1; min-width: 0; height: 138px; position: relative; }
+.sk-hand .sk-card { position: absolute; bottom: 12px; }
+.sk-hand .sk-card.is-chosen { bottom: 28px; }
+
+.sk-log { flex: none; width: 224px; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.sk-log-view {
+    flex: 1; min-height: 0; overflow: auto; padding: 4px 6px;
+    color: var(--sk-text); background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+    font-size: 12px; scrollbar-width: thin; scrollbar-color: #3b475c transparent;
+}
+.sk-log-line { overflow-wrap: anywhere; }
+.sk-log-turn { color: var(--sk-turn); }
+.sk-log-line.is-private { color: var(--sk-private); }
+
+.sk-bar { flex: none; min-height: 96px; padding: 10px 0; display: flex; gap: 12px; }
+.sk-bar-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sk-bar-right { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.sk-context { font-size: 13px; overflow-wrap: anywhere; }
+.sk-flow { display: flex; flex-wrap: wrap; gap: 8px; }
+.sk-pair { display: flex; gap: 8px; }
+.sk-pair .sk-btn { flex: 1; min-width: 76px; }
+
+/* a seat */
+.sk-plate {
+    padding: 4px 12px 0 15px; background: var(--sk-surface);
+    border: 1px solid var(--sk-border); border-left: 5px solid var(--kingdom, #9a9a9a); border-radius: 10px;
+}
+.sk-plate.is-current { border-color: var(--sk-accent); border-width: 2px; border-left-width: 5px; padding-left: 14px; }
+.sk-plate.is-dead { opacity: 0.5; }
+.sk-plate-head { display: flex; align-items: center; gap: 4px; height: 24px; white-space: nowrap; }
+.sk-plate-name { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.sk-plate-kingdom { flex: none; min-width: 20px; padding: 0 1px; text-align: center; font-size: 12px; line-height: 18px; color: #ffffff; background: var(--kingdom, #9a9a9a); border-radius: 4px; }
+.sk-plate-you { flex: none; min-width: 22px; padding: 0 2px; text-align: center; font-size: 12px; line-height: 15px; color: #1c1c1c; background: var(--sk-accent); border-radius: 3px; }
+.sk-plate-role { flex: none; margin-left: auto; padding: 0 8px; font-size: 12px; line-height: 17px; color: #ffffff; background: var(--role, #9aa7b9); border-radius: 8px; opacity: 0.84; }
+.sk-plate-role.is-unknown { padding: 0 6px; color: var(--sk-muted); background: none; border: 1px solid var(--sk-muted); opacity: 1; }
+.sk-plate-body { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-height: 24px; white-space: nowrap; }
+.sk-hp { display: inline-flex; align-items: center; gap: 5px; }
+.sk-dot { width: 11px; height: 11px; border-radius: 50%; background: #232b38; border: 1.2px solid var(--sk-danger); }
+.sk-dot.is-on { background: var(--sk-success); }
+.sk-hand-icon { flex: none; width: 9px; height: 13px; margin: 0 1px 0 3px; border-radius: 2px; background: var(--sk-text); }
+.sk-plate-right { margin-left: auto; font-size: 12px; color: var(--sk-muted); }
+.sk-plate-right.is-danger { color: var(--sk-danger); font-weight: 700; }
+.sk-plate-right.is-bubble { font-size: 15px; }
+.sk-chips { display: flex; flex-wrap: wrap; gap: 5px 6px; padding-bottom: 8px; }
+.sk-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; font-size: 12px; color: var(--sk-text); background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 9px; }
+.sk-chip.is-judge { border-color: #9a6bbf; }
+
+/* a card: its measures are in hundredths of its height (--u) */
+.sk-card { position: relative; flex: none; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: initial; }
+.sk-card-face {
+    position: absolute; inset: calc(1.2px * var(--u));
+    background: var(--sk-paper); border: calc(1.2px * var(--u)) solid var(--sk-border); border-radius: calc(7px * var(--u));
+}
+.sk-card-frame { position: absolute; inset: calc(3.4px * var(--u)); border: calc(1.1px * var(--u)) solid var(--frame, #9a9a9a); border-radius: calc(4.4px * var(--u)); pointer-events: none; }
+.sk-card-corner { position: absolute; left: calc(6.5px * var(--u)); top: calc(3.5px * var(--u)); width: calc(34px * var(--u)); display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
+.sk-card-rank { font-weight: 700; }
+.sk-card-name { position: absolute; left: calc(3px * var(--u)); top: 63%; width: calc(100% - 8px * var(--u)); transform: translateY(-50%); text-align: center; font-weight: 700; line-height: 1; color: var(--sk-ink); }
+.sk-card-tag { position: absolute; left: calc(2px * var(--u)); bottom: calc(6px * var(--u)); width: calc(100% - 4px * var(--u)); text-align: center; line-height: 1; color: #6d717c; }
+.sk-card.is-slot .sk-card-face { background: rgba(255, 255, 255, 0.04); border: calc(1.2px * var(--u)) dotted var(--sk-border); }
+.sk-card-slot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(9.5px * var(--u)); color: var(--sk-muted); }
+.sk-card.is-dim { opacity: 0.4; }
+.sk-card.is-chosen .sk-card-face { border-color: var(--sk-accent); border-width: calc(2.6px * var(--u)); }
+.sk-card.is-offered .sk-card-face { border-color: var(--sk-success); border-width: calc(2.6px * var(--u)); }
+.sk-card.is-clickable { cursor: pointer; }
+.sk-card.is-clickable:hover:not(.is-dim) .sk-card-face { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.13); }
+.sk-card.is-clickable:focus-visible { outline: none; }
+.sk-card.is-clickable:focus-visible .sk-card-face { border-color: var(--sk-accent); }
+
+/* the end of the game, over all of the table */
+.sk-overlay {
+    position: absolute; inset: 0; z-index: 2; padding: 40px; overflow: auto;
+    background: rgba(18, 24, 31, 0.84);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center;
+}
+.sk-overlay-title { font-size: 34px; font-weight: 700; }
+.sk-overlay-text { font-size: 16px; color: var(--sk-muted); }
+.sk-overlay-facts { color: var(--sk-muted); font-size: 12px; }
+
+/* a table narrower than the four corners ask for: narrower seats (one row of chips on the desktop page) */
+@container table (max-width: 815px) {
+    .sk-table { grid-template-columns: 216px minmax(0, 1fr) 216px; }
+    .sk-plate { width: 216px; }
+}
+/* a stage that has not the room to keep the piles in a corner clear of what it shows */
+@container table (max-width: 1045px) {
+    .sk-stage { padding-right: 134px; }
+}
+@container table (max-width: 875px) {
+    .sk-stage { padding-right: 6px; padding-bottom: 104px; }
+    .sk-piles { margin-right: 0; }
+    .sk-pile { width: 59px; }
+}
+/* a page narrower than 1040: the mode is not written above the table, and my own seat is narrow */
+@container sk (max-width: 1039px) {
+    .sk-top-mode { display: none; }
+    .sk-mine { width: 216px; }
+}
+
+/* a phone: under 960 × 560 the page is a column that scrolls sideways never */
+@media (max-width: 959px), (max-height: 559px) {
+    .sk-own > .sk { height: auto; min-height: 100vh; min-height: 100dvh; }
+    .sk.sk-embedded { height: auto; min-height: 100%; min-width: 0; }   /* as tall as its content, as wide as the lobby's page */
+    .sk-game { height: auto; min-height: 0; padding: 8px; }
+    .sk-top { height: auto; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--sk-border); white-space: normal; }
+    .sk-top .sk-btn { order: 1; min-height: 40px; min-width: 40px; }
+    .sk-top-space { order: 2; flex: 0 0 100%; height: 0; }
+    .sk-top > .sk-title, .sk-top-mode, .sk-top-turn, .sk-top-me { order: 3; }
+    .sk-top-me { flex: 0 0 100%; }
+    .sk-body { flex: none; flex-direction: column; }
+    .sk-centre { flex: none; }
+    .sk-table {
+        flex: none; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto; gap: 6px;
+        grid-template-areas: none;
+    }
+    .sk-table[data-count="1"] { grid-template-rows: auto auto auto; }
+    .sk-plate, .sk-table[data-count="1"] .sk-plate, .sk-table[data-count="2"] .sk-plate:nth-child(1), .sk-table[data-count="2"] .sk-plate:nth-child(2),
+    .sk-table[data-count="3"] .sk-plate:nth-child(1), .sk-table[data-count="3"] .sk-plate:nth-child(2), .sk-table[data-count="3"] .sk-plate:nth-child(3),
+    .sk-table[data-count="4"] .sk-plate:nth-child(1), .sk-table[data-count="4"] .sk-plate:nth-child(3), .sk-table[data-count="4"] .sk-plate:nth-child(4) {
+        grid-column: auto; grid-row: auto; justify-self: stretch; align-self: start; width: auto;
+    }
+    .sk-stage, .sk-piles { grid-column: 1 / 3; grid-row: 3; }
+    .sk-table[data-count="1"] .sk-stage, .sk-table[data-count="1"] .sk-piles { grid-row: 3; }
+    .sk-stage { min-height: 176px; padding: 8px 134px 8px 8px; }   /* the piles in a corner, as on a narrow desk */
+    .sk-piles { margin: 0 8px 8px 0; }
+    .sk-pile { width: 58px; }
+    .sk-dot { width: 10px; height: 10px; }
+    .sk-hp { gap: 4px; }
+    .sk-stage-text { max-height: 60px; font-size: 13px; }
+    .sk-strip { flex-direction: column; height: auto; gap: 6px; }
+    .sk-mine { width: auto; }
+    .sk-hand { flex: none; width: 100%; }
+    .sk-log { width: auto; }
+    .sk-log-view { flex: none; max-height: 110px; }
+    .sk-bar { min-height: 0; padding: 8px 0; flex-direction: column; gap: 8px; }
+    .sk-bar-right { flex-direction: row; flex-wrap: wrap; }
+    .sk-pair { flex: 1 1 100%; }
+    .sk-bar .sk-btn { min-height: 40px; }
+    .sk-bar .sk-btn.sk-option { min-height: 40px; }
+    .sk-setup { height: auto; justify-content: flex-start; padding: 8px; }
+    .sk-panel { padding: 16px; }
+    .sk-row { flex-wrap: wrap; }
+    .sk-label { width: 100%; }
+    .sk-btn, .sk-select, .sk-input, .sk-btn.sk-choice, .sk-btn.sk-primary { min-height: 40px; }
+    .sk-btn { min-width: 40px; }
+    .sk-setup-hero { min-height: 0; padding-left: 0; }
+}
+/* held sideways: the table on the left, the hand, the answers and the log on the right */
+@media (min-width: 560px) and (max-height: 559px) {
+    .sk-game {
+        height: 100%; display: grid; gap: 8px;
+        grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+        grid-template-areas: "top top" "table strip" "table bar" "table log";
+    }
+    .sk-top { grid-area: top; }
+    .sk-body, .sk-centre { display: contents; }
+    .sk-table { grid-area: table; min-height: 230px; }
+    .sk-strip { grid-area: strip; }
+    .sk-bar { grid-area: bar; }
+    .sk-log { grid-area: log; min-height: 0; }
+    .sk-log-view { flex: 1; min-height: 24px; max-height: none; }
+    .sk-own > .sk { height: 100vh; height: 100dvh; min-height: 0; }
+    .sk.sk-embedded { height: 100%; min-height: 0; min-width: 0; }
+    .sk-stage { min-height: 0; }
+}
+/* held sideways and wide enough: the line above the table stays one line */
+@media (min-width: 720px) and (max-height: 559px) {
+    .sk-top { flex-wrap: nowrap; gap: 10px; padding-bottom: 0; border-bottom: none; white-space: nowrap; }
+    .sk-top .sk-btn { order: 0; }
+    .sk-top-space { order: 0; flex: 1 1 0; height: auto; }
+    .sk-top > .sk-title, .sk-top-mode, .sk-top-turn, .sk-top-me { order: 0; }
+    .sk-top-me { flex: 0 0 auto; }
+}

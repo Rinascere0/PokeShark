@@ -1,0 +1,587 @@
+{
+ "view": 1,
+ "me": "P1",
+ "mode": "five_player_identity",
+ "mode_name": "尔虞我诈：五人身份局",
+ "difficulty": "medium",
+ "difficulty_name": "中等",
+ "seed": 20261210,
+ "identities": true,
+ "turn": 37,
+ "phase": "play",
+ "phase_name": "出牌阶段",
+ "current": "P1",
+ "current_name": "张飞",
+ "seats": [
+  {
+   "id": "AI1",
+   "index": 0,
+   "order": 4,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "huanggai",
+    "name": "黄盖",
+    "kingdom": "wu",
+    "kingdom_name": "吴",
+    "colour": "#4fae84",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "kurou",
+      "name": "苦肉",
+      "text": "出牌阶段可失去1点体力；若进入濒死，先完整处理濒死，存活后再摸两张牌。每个出牌阶段可多次发动。",
+      "lord": false
+     }
+    ]
+   },
+   "hp": 4,
+   "max_hp": 4,
+   "alive": true,
+   "role": null,
+   "role_name": null,
+   "role_colour": null,
+   "hand": 2,
+   "equips": [],
+   "judge": [],
+   "marks": [],
+   "distance": 1,
+   "current": false
+  },
+  {
+   "id": "P1",
+   "index": 1,
+   "order": 0,
+   "me": true,
+   "control": "human",
+   "hero": {
+    "id": "zhangfei",
+    "name": "张飞",
+    "kingdom": "shu",
+    "kingdom_name": "蜀",
+    "colour": "#dd6b66",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "paoxiao",
+      "name": "咆哮",
+      "text": "出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
+      "lord": false
+     }
+    ]
+   },
+   "hp": 5,
+   "max_hp": 5,
+   "alive": true,
+   "role": "lord",
+   "role_name": "主公",
+   "role_colour": "#e2b23a",
+   "hand": 5,
+   "equips": [
+    {
+     "id": "card:spades_2_EX_1",
+     "kind": "frost_sword",
+     "name": "寒冰剑",
+     "category": "equipment",
+     "subtype": "weapon",
+     "suit": "spades",
+     "rank": "2",
+     "point": 2,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4f6fae",
+     "tag": "武器",
+     "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。"
+    },
+    {
+     "id": "card:clubs_2_standard_1",
+     "kind": "bagua_formation",
+     "name": "八卦阵",
+     "category": "equipment",
+     "subtype": "armor",
+     "suit": "clubs",
+     "rank": "2",
+     "point": 2,
+     "red": false,
+     "suit_name": "梅花",
+     "colour": "#4f6fae",
+     "tag": "防具",
+     "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。"
+    },
+    {
+     "id": "card:hearts_5_standard_2",
+     "kind": "chitu",
+     "name": "赤兔",
+     "category": "equipment",
+     "subtype": "horse_minus_one",
+     "suit": "hearts",
+     "rank": "5",
+     "point": 5,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#4f6fae",
+     "tag": "-1 马",
+     "text": "-1马；你到其他角色的距离−1。"
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": 0,
+   "current": true
+  },
+  {
+   "id": "AI3",
+   "index": 2,
+   "order": 1,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "lvmeng",
+    "name": "吕蒙",
+    "kingdom": "wu",
+    "kingdom_name": "吴",
+    "colour": "#4fae84",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "keji",
+      "name": "克己",
+      "text": "若本回合出牌阶段没有使用或打出过杀，可跳过弃牌阶段；自己发起决斗并在出牌阶段打出杀也会破坏克己条件。",
+      "lord": false
+     }
+    ]
+   },
+   "hp": 0,
+   "max_hp": 4,
+   "alive": false,
+   "role": "rebel",
+   "role_name": "反贼",
+   "role_colour": "#dd6b66",
+   "hand": 0,
+   "equips": [],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false
+  },
+  {
+   "id": "AI2",
+   "index": 3,
+   "order": 2,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "zhugeliang",
+    "name": "诸葛亮",
+    "kingdom": "shu",
+    "kingdom_name": "蜀",
+    "colour": "#dd6b66",
+    "hp": 3,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "guanxing",
+      "name": "观星",
+      "text": "回合开始阶段可查看牌堆顶X张牌，X为存活角色数与5中的较小值；将任意张按自定顺序置于牌堆顶，其余按自定顺序置于牌堆底。",
+      "lord": false
+     },
+     {
+      "id": "kongcheng",
+      "name": "空城",
+      "text": "锁定效果；没有手牌时不能成为杀或决斗的目标。已经合法成为目标后才失去最后手牌，不撤销既有目标。",
+      "lord": false
+     }
+    ]
+   },
+   "hp": 0,
+   "max_hp": 3,
+   "alive": false,
+   "role": "loyalist",
+   "role_name": "忠臣",
+   "role_colour": "#5b9bd8",
+   "hand": 0,
+   "equips": [],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false
+  },
+  {
+   "id": "AI4",
+   "index": 4,
+   "order": 3,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "sunshangxiang",
+    "name": "孙尚香",
+    "kingdom": "wu",
+    "kingdom_name": "吴",
+    "colour": "#4fae84",
+    "hp": 3,
+    "gender": "female",
+    "skills": [
+     {
+      "id": "jieyin",
+      "name": "结姻",
+      "text": "每个出牌阶段限一次，弃两张手牌并选择一名受伤男性角色；孙尚香和目标各回复1点体力。只有男性目标必须处于受伤状态；孙尚香满体力不妨碍发动，但她自己的回复不产生实际变化。不能在没有受伤男性目标时只治疗自己。",
+      "lord": false
+     },
+     {
+      "id": "xiaoji",
+      "name": "枭姬",
+      "text": "每失去装备区里的一张牌后，可摸两张牌；弃置手牌中的装备牌不触发。角色死亡清理装备时不触发普通存活技能。",
+      "lord": false
+     }
+    ]
+   },
+   "hp": 0,
+   "max_hp": 3,
+   "alive": false,
+   "role": "rebel",
+   "role_name": "反贼",
+   "role_colour": "#dd6b66",
+   "hand": 0,
+   "equips": [],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false
+  }
+ ],
+ "hand": [
+  {
+   "id": "card:spades_A_standard_1",
+   "kind": "lightning",
+   "name": "闪电",
+   "category": "trick",
+   "subtype": "delayed",
+   "suit": "spades",
+   "rank": "A",
+   "point": 1,
+   "red": false,
+   "suit_name": "黑桃",
+   "colour": "#4c8a5c",
+   "tag": "延时锦囊",
+   "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
+   "usable": true,
+   "n_actions": 1,
+   "option": null
+  },
+  {
+   "id": "card:spades_6_standard_1",
+   "kind": "indulgence",
+   "name": "乐不思蜀",
+   "category": "trick",
+   "subtype": "delayed",
+   "suit": "spades",
+   "rank": "6",
+   "point": 6,
+   "red": false,
+   "suit_name": "黑桃",
+   "colour": "#4c8a5c",
+   "tag": "延时锦囊",
+   "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。",
+   "usable": true,
+   "n_actions": 1,
+   "option": null
+  },
+  {
+   "id": "card:hearts_A_standard_1",
+   "kind": "peach_garden",
+   "name": "桃园结义",
+   "category": "trick",
+   "subtype": "immediate",
+   "suit": "hearts",
+   "rank": "A",
+   "point": 1,
+   "red": true,
+   "suit_name": "红桃",
+   "colour": "#4c8a5c",
+   "tag": "锦囊",
+   "text": "所有受伤角色依次回复1点体力。",
+   "usable": true,
+   "n_actions": 1,
+   "option": null
+  },
+  {
+   "id": "card:hearts_Q_EX_1",
+   "kind": "lightning",
+   "name": "闪电",
+   "category": "trick",
+   "subtype": "delayed",
+   "suit": "hearts",
+   "rank": "Q",
+   "point": 12,
+   "red": true,
+   "suit_name": "红桃",
+   "colour": "#4c8a5c",
+   "tag": "延时锦囊",
+   "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
+   "usable": true,
+   "n_actions": 1,
+   "option": null
+  },
+  {
+   "id": "card:diamonds_6_standard_2",
+   "kind": "sha",
+   "name": "杀",
+   "category": "basic",
+   "subtype": null,
+   "suit": "diamonds",
+   "rank": "6",
+   "point": 6,
+   "red": true,
+   "suit_name": "方块",
+   "colour": "#b5553f",
+   "tag": "",
+   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+   "usable": true,
+   "n_actions": 1,
+   "option": null
+  }
+ ],
+ "table": {
+  "deck": 92,
+  "discard_count": 6,
+  "discard_top": {
+   "id": "card:clubs_4_standard_2",
+   "kind": "sha",
+   "name": "杀",
+   "category": "basic",
+   "subtype": null,
+   "suit": "clubs",
+   "rank": "4",
+   "point": 4,
+   "red": false,
+   "suit_name": "梅花",
+   "colour": "#b5553f",
+   "tag": "",
+   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。"
+  }
+ },
+ "stage": {
+  "kind": "judgement",
+  "text": "黄盖 · 乐不思蜀判定",
+  "actor": "AI1",
+  "cards": [
+   {
+    "id": "card:clubs_4_standard_2",
+    "kind": "sha",
+    "name": "杀",
+    "category": "basic",
+    "subtype": null,
+    "suit": "clubs",
+    "rank": "4",
+    "point": 4,
+    "red": false,
+    "suit_name": "梅花",
+    "colour": "#b5553f",
+    "tag": "",
+    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。"
+   }
+  ],
+  "targets": [],
+  "damage": false,
+  "name": null
+ },
+ "request": {
+  "id": 329,
+  "kind": "play",
+  "seat": "P1",
+  "prompt": "",
+  "title": "",
+  "message": "",
+  "min": 1,
+  "max": 1,
+  "ms": 0,
+  "options": [],
+  "actions": [
+   {
+    "id": "play:lightning:card:hearts_Q_EX_1",
+    "label": "使用【闪电】",
+    "card": {
+     "id": "card:hearts_Q_EX_1",
+     "kind": "lightning",
+     "name": "闪电",
+     "category": "trick",
+     "subtype": "delayed",
+     "suit": "hearts",
+     "rank": "Q",
+     "point": 12,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#4c8a5c",
+     "tag": "延时锦囊",
+     "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。"
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [],
+    "target_names": [],
+    "cost": [],
+    "choice": null
+   },
+   {
+    "id": "play:lightning:card:spades_A_standard_1",
+    "label": "使用【闪电】",
+    "card": {
+     "id": "card:spades_A_standard_1",
+     "kind": "lightning",
+     "name": "闪电",
+     "category": "trick",
+     "subtype": "delayed",
+     "suit": "spades",
+     "rank": "A",
+     "point": 1,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4c8a5c",
+     "tag": "延时锦囊",
+     "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。"
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [],
+    "target_names": [],
+    "cost": [],
+    "choice": null
+   },
+   {
+    "id": "play:peach_garden:card:hearts_A_standard_1",
+    "label": "使用【桃园结义】",
+    "card": {
+     "id": "card:hearts_A_standard_1",
+     "kind": "peach_garden",
+     "name": "桃园结义",
+     "category": "trick",
+     "subtype": "immediate",
+     "suit": "hearts",
+     "rank": "A",
+     "point": 1,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#4c8a5c",
+     "tag": "锦囊",
+     "text": "所有受伤角色依次回复1点体力。"
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [],
+    "target_names": [],
+    "cost": [],
+    "choice": null
+   },
+   {
+    "id": "play:indulgence:card:spades_6_standard_1:AI1",
+    "label": "使用【乐不思蜀】",
+    "card": {
+     "id": "card:spades_6_standard_1",
+     "kind": "indulgence",
+     "name": "乐不思蜀",
+     "category": "trick",
+     "subtype": "delayed",
+     "suit": "spades",
+     "rank": "6",
+     "point": 6,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4c8a5c",
+     "tag": "延时锦囊",
+     "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。"
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI1"
+    ],
+    "target_names": [
+     "黄盖"
+    ],
+    "cost": [],
+    "choice": null
+   },
+   {
+    "id": "play:kill:card:diamonds_6_standard_2:AI1",
+    "label": "使用【杀】",
+    "card": {
+     "id": "card:diamonds_6_standard_2",
+     "kind": "sha",
+     "name": "杀",
+     "category": "basic",
+     "subtype": null,
+     "suit": "diamonds",
+     "rank": "6",
+     "point": 6,
+     "red": true,
+     "suit_name": "方块",
+     "colour": "#b5553f",
+     "tag": "",
+     "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。"
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI1"
+    ],
+    "target_names": [
+     "黄盖"
+    ],
+    "cost": [],
+    "choice": null
+   }
+  ]
+ },
+ "log": [
+  {
+   "seq": 638,
+   "turn": 36,
+   "text": "黄盖进行乐不思蜀判定，翻开【杀】（clubs:4）。",
+   "private": false
+  },
+  {
+   "seq": 639,
+   "turn": 36,
+   "text": "乐不思蜀判定非红桃，黄盖跳过本回合出牌阶段。",
+   "private": false
+  },
+  {
+   "seq": 641,
+   "turn": 36,
+   "text": "黄盖因【乐不思蜀】跳过出牌阶段。",
+   "private": false
+  },
+  {
+   "seq": 642,
+   "turn": 36,
+   "text": "黄盖的回合结束。",
+   "private": false
+  },
+  {
+   "seq": 643,
+   "turn": 37,
+   "text": "张飞的回合开始。",
+   "private": false
+  },
+  {
+   "seq": 644,
+   "turn": 37,
+   "text": "张飞摸了2张牌。",
+   "private": true
+  }
+ ],
+ "sounds": [
+  "card_draw",
+  "card_draw"
+ ],
+ "result": null,
+ "seq": 646
+}

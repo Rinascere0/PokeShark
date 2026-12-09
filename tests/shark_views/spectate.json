@@ -1,0 +1,316 @@
+{
+ "view": 1,
+ "me": "P1",
+ "mode": "five_player_identity",
+ "mode_name": "尔虞我诈：五人身份局",
+ "difficulty": "medium",
+ "difficulty_name": "中等",
+ "seed": 20261209,
+ "identities": true,
+ "turn": 31,
+ "phase": "preparation",
+ "phase_name": "准备阶段",
+ "current": "AI2",
+ "current_name": "张辽",
+ "seats": [
+  {
+   "id": "AI2",
+   "index": 0,
+   "order": 4,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "zhangliao",
+    "name": "张辽",
+    "kingdom": "wei",
+    "kingdom_name": "魏",
+    "colour": "#5b9bd8",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "tuxi",
+      "name": "突袭",
+      "text": "摸牌阶段开始前，可完全放弃正常摸牌，改为选择一至两名有手牌的其他角色，并从每名目标随机获得一张手牌；必须先选完目标再依次取牌。",
+      "lord": false
+     }
+    ]
+   },
+   "hp": 3,
+   "max_hp": 4,
+   "alive": true,
+   "role": null,
+   "role_name": null,
+   "role_colour": null,
+   "hand": 4,
+   "equips": [
+    {
+     "id": "card:hearts_K_standard_1",
+     "kind": "zhuahuangfeidian",
+     "name": "爪黄飞电",
+     "category": "equipment",
+     "subtype": "horse_plus_one",
+     "suit": "hearts",
+     "rank": "K",
+     "point": 13,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#4f6fae",
+     "tag": "+1 马",
+     "text": "+1马；其他角色到你的距离+1。"
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": true
+  },
+  {
+   "id": "P1",
+   "index": 1,
+   "order": 0,
+   "me": true,
+   "control": "human",
+   "hero": {
+    "id": "ganning",
+    "name": "甘宁",
+    "kingdom": "wu",
+    "kingdom_name": "吴",
+    "colour": "#4fae84",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "qixi",
+      "name": "奇袭",
+      "text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
+      "lord": false
+     }
+    ]
+   },
+   "hp": 0,
+   "max_hp": 4,
+   "alive": false,
+   "role": "rebel",
+   "role_name": "反贼",
+   "role_colour": "#dd6b66",
+   "hand": 0,
+   "equips": [],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false
+  },
+  {
+   "id": "AI1",
+   "index": 2,
+   "order": 1,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "sunquan",
+    "name": "孙权",
+    "kingdom": "wu",
+    "kingdom_name": "吴",
+    "colour": "#4fae84",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "zhiheng",
+      "name": "制衡",
+      "text": "每个出牌阶段限一次，可弃任意张手牌和／或装备，再摸等量牌；至少须弃一张。",
+      "lord": false
+     },
+     {
+      "id": "jiuyuan",
+      "name": "救援",
+      "text": "锁定效果；其他吴势力角色在孙权濒死时对其使用桃，孙权在该桃原有回复外额外回复1点体力。",
+      "lord": true
+     }
+    ]
+   },
+   "hp": 4,
+   "max_hp": 5,
+   "alive": true,
+   "role": "lord",
+   "role_name": "主公",
+   "role_colour": "#e2b23a",
+   "hand": 0,
+   "equips": [
+    {
+     "id": "card:diamonds_A_standard_1",
+     "kind": "crossbow",
+     "name": "诸葛连弩",
+     "category": "equipment",
+     "subtype": "weapon",
+     "suit": "diamonds",
+     "rank": "A",
+     "point": 1,
+     "red": true,
+     "suit_name": "方块",
+     "colour": "#4f6fae",
+     "tag": "武器",
+     "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。"
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false
+  },
+  {
+   "id": "AI4",
+   "index": 3,
+   "order": 2,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "liubei",
+    "name": "刘备",
+    "kingdom": "shu",
+    "kingdom_name": "蜀",
+    "colour": "#dd6b66",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "rende",
+      "name": "仁德",
+      "text": "出牌阶段可分次将任意张手牌交给其他角色；本阶段累计首次达到两张时立即回复1点体力。即使当时满体力导致没有实际回复，本阶段之后也不再次触发回复。",
+      "lord": false
+     },
+     {
+      "id": "jijiang",
+      "name": "激将",
+      "text": "需要使用或打出杀时，可令其他蜀势力角色按行动顺序依次选择是否提供一张合法杀；首个成功提供者结束询问，该杀视为刘备使用或打出，伤害来源与奖惩归刘备。",
+      "lord": true
+     }
+    ]
+   },
+   "hp": 0,
+   "max_hp": 4,
+   "alive": false,
+   "role": "rebel",
+   "role_name": "反贼",
+   "role_colour": "#dd6b66",
+   "hand": 0,
+   "equips": [],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false
+  },
+  {
+   "id": "AI3",
+   "index": 4,
+   "order": 3,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "xiahoudun",
+    "name": "夏侯惇",
+    "kingdom": "wei",
+    "kingdom_name": "魏",
+    "colour": "#5b9bd8",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "ganglie",
+      "name": "刚烈",
+      "text": "每次受到一次伤害并存活后，可判定；最终结果不是红桃时，伤害来源选择同时弃两张手牌，否则受到夏侯惇造成的1点伤害。来源不足两张手牌时只能受伤。",
+      "lord": false
+     }
+    ]
+   },
+   "hp": 4,
+   "max_hp": 4,
+   "alive": true,
+   "role": null,
+   "role_name": null,
+   "role_colour": null,
+   "hand": 4,
+   "equips": [
+    {
+     "id": "card:spades_Q_standard_1",
+     "kind": "serpent_spear",
+     "name": "丈八蛇矛",
+     "category": "equipment",
+     "subtype": "weapon",
+     "suit": "spades",
+     "rank": "Q",
+     "point": 12,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4f6fae",
+     "tag": "武器",
+     "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。"
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false
+  }
+ ],
+ "hand": [],
+ "table": {
+  "deck": 11,
+  "discard_count": 86,
+  "discard_top": {
+   "id": "card:spades_A_standard_1",
+   "kind": "lightning",
+   "name": "闪电",
+   "category": "trick",
+   "subtype": "delayed",
+   "suit": "spades",
+   "rank": "A",
+   "point": 1,
+   "red": false,
+   "suit_name": "黑桃",
+   "colour": "#4c8a5c",
+   "tag": "延时锦囊",
+   "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。"
+  }
+ },
+ "stage": {
+  "kind": "result",
+  "text": "夏侯惇击杀反贼，摸三张牌。",
+  "actor": "AI3",
+  "cards": [],
+  "targets": [],
+  "damage": false,
+  "name": null
+ },
+ "request": {
+  "id": 240,
+  "kind": "spectate",
+  "seat": "P1",
+  "prompt": "",
+  "title": "",
+  "message": "",
+  "min": 1,
+  "max": 1,
+  "ms": 0,
+  "options": [],
+  "actions": []
+ },
+ "log": [
+  {
+   "seq": 501,
+   "turn": 31,
+   "text": "夏侯惇弃置1张牌。",
+   "private": false
+  },
+  {
+   "seq": 502,
+   "turn": 31,
+   "text": "夏侯惇的回合结束。",
+   "private": false
+  }
+ ],
+ "sounds": [],
+ "result": null,
+ "seq": 502
+}
