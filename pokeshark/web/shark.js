@@ -968,6 +968,9 @@
         var client = this.client;
         this.nodes.setup.hidden = client.screen !== 'setup';
         this.nodes.game.hidden = client.screen !== 'game';
+        // the end of a game stands over the table only: back at the set-up (返回开局 after the end) it goes with
+        // the table, or it would stay over the set-up and take what is pressed there
+        this.nodes.overlay.hidden = client.screen !== 'game';
         if (client.screen === 'setup') this.drawSetup();
         else if (client.model) this.drawGame();
     };

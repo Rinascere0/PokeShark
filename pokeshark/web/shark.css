@@ -47,6 +47,11 @@
    least size */
 .sk-own { margin: 0; background: #12181f; }
 .sk-own > .sk { height: 100vh; height: 100dvh; min-height: 560px; }
+/* the page mounted on a page of the lobby of Pokemon Battle Env (PokeShark.mount with embedded: true): the page of
+   the lobby is as high as the room it has, and the game fills it -- never smaller than the desktop page's least
+   size, 900 x 560 (under that the lobby's page scrolls, as the desktop's does; the desktop layout is drawn for
+   that size, and a narrower room would squeeze it) */
+.sk.sk-embedded { height: 100%; min-height: 560px; min-width: 900px; }
 
 /* buttons */
 .sk-btn {
@@ -256,7 +261,7 @@
 /* a phone: under 960 × 560 the page is a column that scrolls sideways never */
 @media (max-width: 959px), (max-height: 559px) {
     .sk-own > .sk { height: auto; min-height: 100vh; min-height: 100dvh; }
-    .sk.sk-embedded { height: auto; }
+    .sk.sk-embedded { height: auto; min-height: 100%; min-width: 0; }   /* as tall as its content, as wide as the lobby's page */
     .sk-game { height: auto; min-height: 0; padding: 8px; }
     .sk-top { height: auto; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--sk-border); white-space: normal; }
     .sk-top .sk-btn { order: 1; min-height: 40px; min-width: 40px; }
@@ -317,7 +322,7 @@
     .sk-log { grid-area: log; min-height: 0; }
     .sk-log-view { flex: 1; min-height: 24px; max-height: none; }
     .sk-own > .sk { height: 100vh; height: 100dvh; min-height: 0; }
-    .sk.sk-embedded { height: 100%; }
+    .sk.sk-embedded { height: 100%; min-height: 0; min-width: 0; }
     .sk-stage { min-height: 0; }
 }
 /* held sideways and wide enough: the line above the table stays one line */
