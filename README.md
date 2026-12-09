@@ -4,13 +4,39 @@ A card game of the Three Kingdoms kind (三国杀) for one player against the co
 re-themed later (a Pokémon theme is planned), and to run in two places: on its own, and as a game in the
 lobby of [Pokemon Battle Env](https://github.com/Rinascere0/Pokemon_Battle_Env).
 
-**What is here now is the first stage: the rules and the game table.**  There is no window and no web
-page yet; a game can be played in the terminal.  The desktop page, the web page and the row in the lobby
-come in the next stages (the plan is `docs/plans/POKESHARK.md` in Pokemon Battle Env).
+**What is here now: the rules, the game table, and the desktop page.**  A game can be played in a window
+(`python run.py`) or in the terminal.  The page is one control that the lobby of Pokemon Battle Env puts on
+its own page too: that row in the lobby is delivered by the pull request of Pokemon Battle Env of the same
+stage.  There is no web page yet; it comes in the next stage and draws the same model as the desktop page
+(the plan is `docs/plans/POKESHARK.md` in Pokemon Battle Env).
 
-## Run a game in the terminal
+## Play in the window
 
-Python 3.12, and nothing else to install:
+Python 3.12 and PyQt5:
+
+```
+pip install -r requirements.txt
+python run.py
+```
+
+The set-up asks for the mode, the difficulty, the hero and the role (or draws them), and a seed if the same
+game is wanted again.  At the table: click a card of the hand, then what to do with it; a prompt is answered
+by its buttons or by a card of the hand; `结束回合` ends the play phase.  `托管` lets the computer play for
+you until it is clicked again, `1×`–`4×` is how long each action is held before the game goes on, `认输` and
+`离开` are asked for twice.  After the game the end is laid over the table: `再来一局` plays the same set-up
+with another seed, `返回开局` goes back to the set-up.
+
+Three modes: `duel` (one against one), `two_heroes` (one against two) and `five_player_identity` (five
+players with hidden identities).  Three difficulties: `simple`, `medium`, `hard`.  Twenty-five heroes
+and 108 cards.
+
+Each game that ended is kept in `saves/records.jsonl` (one line of JSON: the seed, the set-up and the
+answers, so that it can be played again); the set-up shows how many were won, lost and drawn.  The speed
+and what was chosen last time are kept by `QSettings` under `PokeShark`.
+
+## Play in the terminal
+
+Nothing else to install:
 
 ```
 python -m pokeshark.selfplay
@@ -19,17 +45,21 @@ python -m pokeshark.selfplay --player active --seed 20261207 --record game.json
 python -m pokeshark.selfplay --help
 ```
 
-Three modes: `duel` (one against one), `two_heroes` (one against two) and `five_player_identity` (five
-players with hidden identities).  Three difficulties: `simple`, `medium`, `hard`.  Twenty-five heroes
-and 108 cards.  The game is printed as the person's seat may read it, then the result; `--record`
-writes the game down so that it can be played again.
+The game is printed as the person's seat may read it, then the result; `--record` writes the game down so
+that it can be played again.
 
 ## Tests
 
 ```
-python -m unittest discover -s tests -t .                       # about five seconds
+python -m unittest discover -s tests -t .                       # about twenty seconds
+python -m unittest tests.test_shark_ui                          # the page alone: it draws without a display
 POKESHARK_CORPUS=all python -m unittest tests.test_corpus       # replays all 1,800 recorded games, half a minute
+python -m tests.sample_views                                    # says whether the stored samples are what the code gives
+python tools/make_theme.py --check                              # says whether the theme file is what the data gives
 ```
+
+The tests of the page need PyQt5 and are skipped without it; everything else needs the standard library
+alone.
 
 ## What is where
 
@@ -37,13 +67,21 @@ POKESHARK_CORPUS=all python -m unittest tests.test_corpus       # replays all 1,
 |---|---|
 | `pokeshark/engine/` | The rules: the turn engine (a coroutine that stops wherever a person is needed), the state, what each seat may see, and the computer's play for the three difficulties |
 | `pokeshark/data/` | The cards, the heroes and their skills, the modes: identifiers and numbers, and the words of the standard theme |
-| `pokeshark/table.py` | `Table`: the game as the pages and the server will talk to it — numbered requests, answers checked as a whole, a view per seat, and the record that plays a game again |
+| `pokeshark/table.py` | `Table`: the game as the pages and the server talk to it — numbered requests, answers checked as a whole, a view per seat, and the record that plays a game again |
+| `pokeshark/presenter.py` | The model a page draws, made from what the table shows: names and words from the theme, everything as data a JSON file can carry |
+| `pokeshark/pacing.py` | How long each action is held at which speed; the pauses change nothing in the game |
+| `pokeshark/themes/` | The theme packs: `sanguosha.json`, the standard game, written from the data by `tools/make_theme.py` |
+| `pokeshark/records.py` | The games that ended, kept as JSON lines |
+| `pokeshark/ui/` | The desktop page: one control, `SharkPage`, that runs in a window of its own and on a page of the lobby |
 | `pokeshark/selfplay.py` | The command line |
-| `tests/` | The rule tests carried over from the project the rules come from, and the tests of the table, of what a seat may see, of the identifiers the rules read, and of the 1,800 recorded games |
+| `run.py` | The window |
+| `tests/` | The rule tests carried over from the project the rules come from; the tests of the table, of what a seat may see, of the identifiers the rules read, of the 1,800 recorded games; and the tests of the presenter, of the pacing and of the page |
+| `tests/shark_views/` | Seven samples of the model (the set-up, the opening, a play phase, a prompt, a discard, a spectator's stop, the end) that the desktop page and the web page are checked against |
 | `tools/corpus.py` | Records and compares the games the computer plays against itself from fixed seeds |
+| `tools/make_theme.py` | Writes the default theme from the data |
 
-The rules read identifiers (`sha`, `guanyu`, `lord`), never the words of a language: a theme can change
-every word without a rule noticing.  A theme is not here yet.
+The rules read identifiers (`sha`, `guanyu`, `lord`), never the words of a language.  Every word a page
+shows comes from the theme: a theme can change each of them without a rule noticing.
 
 ## Licence
 
