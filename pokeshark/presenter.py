@@ -286,6 +286,7 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
         "mode_name": theme.word("modes", view["mode"], view["mode"]),
         "difficulty": table.setup.difficulty,
         "difficulty_name": theme.word("difficulties", table.setup.difficulty, table.setup.difficulty),
+        "seed": table.setup.seed,               # the seed of this game, the one drawn too: the end of it names it
         "identities": identities,
         "turn": view["turn"],
         "phase": view["phase"],

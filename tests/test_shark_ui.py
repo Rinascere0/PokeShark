@@ -466,9 +466,12 @@ class PlayTests(PageCase):
         page.hand.face(card["id"]).clicked.emit(card["id"])
         self.assertEqual(len(page.action_bar.options()), 2)
         self.assertTrue(page.action_bar.btn_cancel.isVisible())
+        lines = page.log.count()                       # the model is drawn again; its lines are in the log already
+        self.assertGreater(lines, 0)
         page.action_bar.btn_cancel.click()
         self.assertEqual((page.action_bar.options(), page.action_bar.btn_cancel.isVisible(), page.action_bar.context()),
                          ([ZHENG], False, PLAYING))
+        self.assertEqual(page.log.count(), lines)
         page.hand.face(card["id"]).clicked.emit(card["id"])
         page.hand.face(card["id"]).clicked.emit(card["id"])
         self.assertEqual(page.action_bar.options(), [ZHENG])

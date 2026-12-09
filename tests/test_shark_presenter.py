@@ -21,7 +21,7 @@ from tests import sample_views
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
 GAME = dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED)
-MODEL_KEYS = {"view", "me", "mode", "mode_name", "difficulty", "difficulty_name", "identities", "turn", "phase",
+MODEL_KEYS = {"view", "me", "mode", "mode_name", "difficulty", "difficulty_name", "seed", "identities", "turn", "phase",
               "phase_name", "current", "current_name", "seats", "hand", "table", "stage", "request", "log",
               "sounds", "result", "seq"}
 SEAT_KEYS = {"id", "index", "order", "me", "control", "hero", "hp", "max_hp", "alive", "role", "role_name",

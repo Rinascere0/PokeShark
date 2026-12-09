@@ -5,6 +5,7 @@
  "mode_name": "尔虞我诈：五人身份局",
  "difficulty": "medium",
  "difficulty_name": "中等",
+ "seed": 20261209,
  "identities": true,
  "turn": 31,
  "phase": "preparation",

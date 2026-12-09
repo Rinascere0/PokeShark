@@ -393,7 +393,7 @@ class SharkPage(QWidget):
     def _cancel_clicked(self) -> None:
         if self._model is not None:
             self._selected = None
-            self._draw(self._model)
+            self._draw(dict(self._model, log=[]))      # the same model again: its lines are in the log already
 
     @guarded
     def _end_clicked(self) -> None:
