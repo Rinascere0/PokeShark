@@ -115,6 +115,7 @@
   - 手机上（不到 960×560）是一栏，横过来是两块；舞台上的牌小一号；座位的牌子（装备、判定区）放不下就换行，桌面是只留一行、多余的写成"+n"。
   - 上次选的和速度记在浏览器的 `localStorage` 里（`pokeshark.settings.*`），桌面记在 `QSettings`。
 - **对账**：`tests/test_shark_client_js.py` 在 node 里跑前两段，拿七个样例和几个现做的模型，桌面页面（离屏画）走同样的步骤，比每一个字、每一个提示、能不能点、答了什么。座位、舞台、牌堆的字是自己画的，没有标签可读：测试把 `QPainter.drawText` 换成先记下字再画的子类，问画的人本身。
+- **挂在大厅的网页上**（2026-12-09）：大厅（Pokemon Battle Env 的 `web/lobby.js`）在自己的主区域里给这个游戏一个元素，`PokeShark.mount(element, {ws, embedded: true, leave})` 把页面挂在它上面，服务器是那边的 `main/web_server.py`（`/shark/ws` 交给这里的 `SharkLink`，`/shark/` 给这两个页面文件，战绩记在那边的 `saves/pokeshark`，`where` 记作 `lobby`）。大厅头一回点到游戏的那一行才加载这两个文件。大小由这里的 `shark.css` 说了算（`.sk.sk-embedded`）：桌面上同那一页一样高、最矮 560，最窄 900，小了由大厅的页滚动；手机上是一栏，高度随内容。大厅的样式表不进这个页面（那边的 `lobby.css` 撤回了它对按钮的重置），所以它在大厅里和自己单独运行时画得一样。
 - 画元素的那一段没有进测试集，在无头浏览器里看（`CLAUDE.md` 写了尺寸）；见待修清单。
 
 ## 9. 测试
