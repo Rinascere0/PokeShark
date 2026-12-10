@@ -32,7 +32,8 @@
       "id": "kurou",
       "name": "苦肉",
       "text": "出牌阶段可失去1点体力；若进入濒死，先完整处理濒死，存活后再摸两张牌。每个出牌阶段可多次发动。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -44,6 +45,28 @@
    "role_colour": null,
    "hand": 2,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": 1,
@@ -68,7 +91,8 @@
       "id": "paoxiao",
       "name": "咆哮",
       "text": "出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
-      "lord": false
+      "lord": false,
+      "locked": true
      }
     ]
    },
@@ -126,6 +150,70 @@
      "text": "-1马；你到其他角色的距离−1。"
     }
    ],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": {
+      "id": "card:spades_2_EX_1",
+      "kind": "frost_sword",
+      "name": "寒冰剑",
+      "category": "equipment",
+      "subtype": "weapon",
+      "suit": "spades",
+      "rank": "2",
+      "point": 2,
+      "red": false,
+      "suit_name": "黑桃",
+      "colour": "#4f6fae",
+      "tag": "武器",
+      "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。"
+     }
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": {
+      "id": "card:clubs_2_standard_1",
+      "kind": "bagua_formation",
+      "name": "八卦阵",
+      "category": "equipment",
+      "subtype": "armor",
+      "suit": "clubs",
+      "rank": "2",
+      "point": 2,
+      "red": false,
+      "suit_name": "梅花",
+      "colour": "#4f6fae",
+      "tag": "防具",
+      "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。"
+     }
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": {
+      "id": "card:hearts_5_standard_2",
+      "kind": "chitu",
+      "name": "赤兔",
+      "category": "equipment",
+      "subtype": "horse_minus_one",
+      "suit": "hearts",
+      "rank": "5",
+      "point": 5,
+      "red": true,
+      "suit_name": "红桃",
+      "colour": "#4f6fae",
+      "tag": "-1 马",
+      "text": "-1马；你到其他角色的距离−1。"
+     }
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": 0,
@@ -150,7 +238,8 @@
       "id": "keji",
       "name": "克己",
       "text": "若本回合出牌阶段没有使用或打出过杀，可跳过弃牌阶段；自己发起决斗并在出牌阶段打出杀也会破坏克己条件。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -162,6 +251,28 @@
    "role_colour": "#dd6b66",
    "hand": 0,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": null,
@@ -186,13 +297,15 @@
       "id": "guanxing",
       "name": "观星",
       "text": "回合开始阶段可查看牌堆顶X张牌，X为存活角色数与5中的较小值；将任意张按自定顺序置于牌堆顶，其余按自定顺序置于牌堆底。",
-      "lord": false
+      "lord": false,
+      "locked": false
      },
      {
       "id": "kongcheng",
       "name": "空城",
       "text": "锁定效果；没有手牌时不能成为杀或决斗的目标。已经合法成为目标后才失去最后手牌，不撤销既有目标。",
-      "lord": false
+      "lord": false,
+      "locked": true
      }
     ]
    },
@@ -204,6 +317,28 @@
    "role_colour": "#5b9bd8",
    "hand": 0,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": null,
@@ -228,13 +363,15 @@
       "id": "jieyin",
       "name": "结姻",
       "text": "每个出牌阶段限一次，弃两张手牌并选择一名受伤男性角色；孙尚香和目标各回复1点体力。只有男性目标必须处于受伤状态；孙尚香满体力不妨碍发动，但她自己的回复不产生实际变化。不能在没有受伤男性目标时只治疗自己。",
-      "lord": false
+      "lord": false,
+      "locked": false
      },
      {
       "id": "xiaoji",
       "name": "枭姬",
       "text": "每失去装备区里的一张牌后，可摸两张牌；弃置手牌中的装备牌不触发。角色死亡清理装备时不触发普通存活技能。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -246,6 +383,28 @@
    "role_colour": "#dd6b66",
    "hand": 0,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": null,

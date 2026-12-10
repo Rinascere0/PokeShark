@@ -7,6 +7,11 @@ it).  The stylesheet is set on the control and never on the application.
 Nothing here runs in a thread.  A ``QTimer`` drives the table: a pause is held as long as ``pacing`` says and is
 then acknowledged, a spectator's page goes on by itself, and with 托管 on the computer answers for the player
 after a moment.  Every answer is one call on the thread of the window (a decision takes under a millisecond).
+
+What the player chose is a ``presenter.Choice`` and what comes of it is ``presenter.plan``: after every click the
+page puts the choice right, shows the plan on the hand (the cards that are down, those that can be clicked), on the
+seats (those that can be chosen), in the region of my skills and on the line under the hand, and gives the table the
+answer the key that was clicked came to.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ from .hand import HandView
 from .panels import LogPanel, ResultOverlay, TopBar
 from .seat import SeatPlate
 from .setup_panel import SetupPanel
+from .skills import SkillsPanel
 from .table_view import TableView
 
 LOG = logging.getLogger("pokeshark.ui")
@@ -37,7 +43,9 @@ SETTINGS = ("PokeShark", "settings")
 """Where what was played last time is kept: the speed, the mode, the difficulty, the hero, the role."""
 MINIMUM_SIZE = (900, 560)
 """The least size of the page: under it the host scrolls.  The main area of the lobby, under the head of its page, is
-1062 × 584 in a window of 1366 × 768 -- where the page then fits whole -- and 720 × 456 in the least window."""
+1062 × 584 in a window of 1366 × 768 -- where the page then fits whole -- and 720 × 456 in the least window.
+While what the page shows needs more than this (the line under the hand with its picture buttons in two rows), its
+least size is taller and the host scrolls under it then too (``SharkPage._keep_least``)."""
 MARGIN = 12
 """The room between the edge of the page and whatever it shows."""
 SPEED, MODE, DIFFICULTY, HERO, IDENTITY = "speed", "mode", "difficulty", "hero", "identity"
@@ -88,7 +96,7 @@ class SharkPage(QWidget):
         self._table: Table | None = None
         self._model: dict | None = None
         self._after = 0                      # the seq of the last model read: what comes after is new
-        self._selected: str | None = None    # the card of the hand chosen in the play phase
+        self.choice = presenter.Choice()     # what the player clicked for the request waited with now
         self._last_setup: dict | None = None
         self._build()
         self.setStyleSheet(look.stylesheet())
@@ -127,6 +135,8 @@ class SharkPage(QWidget):
         strip.setSpacing(10)
         self.my_plate = SeatPlate()
         strip.addWidget(self.my_plate, 0, Qt.AlignTop)
+        self.skills = SkillsPanel()                     # the skills of my hero, always on the page during a game
+        strip.addWidget(self.skills, 0, Qt.AlignTop)
         self.hand = HandView()
         strip.addWidget(self.hand, 1)
         centre.addLayout(strip)
@@ -147,11 +157,14 @@ class SharkPage(QWidget):
         self.top_bar.resign_clicked.connect(self._resign_clicked)
         self.top_bar.leave_clicked.connect(self._show_setup)
         self.hand.clicked.connect(self._card_clicked)
-        self.action_bar.option_clicked.connect(self._option_clicked)
-        self.action_bar.ok_clicked.connect(self._ok_clicked)
+        self.table_view.clicked.connect(self._seat_clicked)
+        self.action_bar.button_clicked.connect(self._button_clicked)
+        self.skills.skill_clicked.connect(self._skill_clicked)
+        self.action_bar.use_clicked.connect(self._use_clicked)
         self.action_bar.cancel_clicked.connect(self._cancel_clicked)
         self.action_bar.end_clicked.connect(self._end_clicked)
         self.action_bar.skip_clicked.connect(self._skip_clicked)
+        self.action_bar.least_changed.connect(self._keep_least)
         self.overlay.again_clicked.connect(self._again)
         self.overlay.back_clicked.connect(self._show_setup)
 
@@ -182,7 +195,30 @@ class SharkPage(QWidget):
     def resizeEvent(self, _event) -> None:
         self.overlay.resize(self.size())
         self.top_bar.lbl_mode.setVisible(self.width() >= 1040)
-        self.my_plate.set_compact(self.width() < 1040)
+
+    def _needed(self) -> int:
+        """How tall the page has to be for what it shows now -- the set-up, or the table with the game on it: what
+        the layout of that page asks, and the margin of the page around it.  It is asked of that layout itself and
+        not of the page's own: a layout never says less than the least size its widget was given, and what a layout
+        says is kept from the last time it laid things out."""
+        return 2 * MARGIN + self._stack.currentWidget().minimumSizeHint().height()
+
+    def _keep_least(self) -> None:
+        """The page's least size is ``MINIMUM_SIZE``, or taller while what it shows needs more: the line under the
+        hand with its picture buttons in two rows.  The page has to say it itself: a least size set by hand stands in
+        Qt's eyes in place of the height the layout asks for, and given 560 the page laid the row of the hand over
+        the bottom of the table.  A host scrolls under a page taller than its room.
+
+        Said after every model is put on the page and when the line under the hand says its least height changed (the
+        line in red of a refused step comes and goes between two models).
+
+        Where no layout places the page -- the scroll area of the lobby -- a page that was made taller only by the
+        least size it had is made short again when that is gone: nothing else would tell the scroll area."""
+        least, was = max(MINIMUM_SIZE[1], self._needed()), self.minimumHeight()
+        self.setMinimumSize(MINIMUM_SIZE[0], least)
+        parent = self.parentWidget()
+        if least < was <= self.height() and parent is not None and parent.layout() is None:
+            self.resize(self.width(), least)
 
     def paintEvent(self, _event) -> None:
         """The page paints its own background: in a window of its own nothing dark lies under it, and a plain
@@ -198,9 +234,11 @@ class SharkPage(QWidget):
         self.top_bar.disarm()
         self.top_bar.btn_auto.setChecked(False)
         self._table = self._model = None
+        self.choice.reset()
         self.overlay.hide()
         self.setup_panel.set_stats(self._stats())
         self._stack.setCurrentWidget(self.setup_panel)
+        self._keep_least()                            # the set-up needs no more than the least size
 
     def _stats(self) -> dict | None:
         try:
@@ -226,7 +264,7 @@ class SharkPage(QWidget):
             self._write(key, chosen.get(key, ""))
         self._table = table
         self._after = 0
-        self._selected = None
+        self.choice.reset()
         self.log.clear()
         self.overlay.hide()
         self._stack.setCurrentWidget(self.game)
@@ -250,24 +288,26 @@ class SharkPage(QWidget):
         if model["result"] is not None:
             self._ended(model)
 
-    def _draw(self, model: dict) -> None:
-        """Put a model on every piece of the page."""
+    def _draw(self, model: dict, again: bool = False) -> None:
+        """Put a model on every piece of the page.  ``again``: the model shown is shown once more because what was
+        chosen changed -- its lines are in the log already, and what it hit is not shown again."""
         self._model = model
-        request = model["request"]
-        playing = request is not None and request["kind"] == PLAY
-        if not playing:
-            self._selected = None
-        self.top_bar.set_model(model)
-        self.table_view.set_model(model)
-        mine = next(seat for seat in model["seats"] if seat["me"])
-        self.my_plate.set_seat(mine, model["identities"])
-        if model["stage"]["damage"] and HUMAN in model["stage"]["targets"]:
-            self.my_plate.hit(model["stage"]["text"])
-        self.hand.set_hand(model["hand"], self._hand_mode(model), self._selected)
-        self.log.add_lines(model["log"])
-        self.action_bar.show_request(model)
-        if playing and self._selected is not None:
-            self.action_bar.show_actions(self._actions_of(model, self._selected))
+        self.choice.sync(model)
+        plan = presenter.plan(model, self.choice)
+        if not again:
+            self.top_bar.set_model(model)
+            self.table_view.set_model(model)
+            mine = next(seat for seat in model["seats"] if seat["me"])
+            self.my_plate.set_seat(mine, model["identities"])
+            if model["stage"]["damage"] and mine["id"] in model["stage"]["targets"]:
+                self.my_plate.hit(model["stage"]["text"])
+            self.log.add_lines(model["log"])
+        self.table_view.set_choosing(plan["targetable"], plan["targeted"])
+        self.hand.set_hand(model["hand"], self._hand_mode(model), presenter.cards_down(model, self.choice),
+                           plan["clickable"], plan["dim"])
+        self.skills.show_skills(plan["skills"])
+        self.action_bar.show_plan(plan)
+        self._keep_least()
 
     def _arm(self, model: dict) -> None:
         """Answer by itself what is answered by itself: a pause once it was held, a spectator's stop, the
@@ -319,19 +359,9 @@ class SharkPage(QWidget):
     @staticmethod
     def _hand_mode(model: dict) -> str:
         request = model["request"]
-        if request is None:
+        if request is None or not presenter.waits_for_person(model):
             return "idle"
-        return {PLAY: "play", PROMPT: "prompt"}.get(request["kind"], "idle")
-
-    @staticmethod
-    def _actions_of(model: dict, card_id: str) -> list[dict]:
-        """In the play phase: what can be done with the card ``card_id`` of the hand."""
-        found = []
-        for action in model["request"]["actions"]:
-            used = ([action["card"]] if action["card"] else []) + list(action["cost"])
-            if card_id in [card["id"] for card in used]:
-                found.append(action)
-        return found
+        return "play" if request["kind"] == PLAY else "prompt"
 
     def _ended(self, model: dict) -> None:
         """The game is over: keep its record and lay the end over the table."""
@@ -350,50 +380,35 @@ class SharkPage(QWidget):
 
     @guarded
     def _card_clicked(self, card_id: str) -> None:
-        model = self._model
-        if model is None or not presenter.waits_for_person(model):
-            return
-        if model["request"]["kind"] == PLAY:
-            self._selected = None if self._selected == card_id else card_id
-            self.hand.set_hand(model["hand"], "play", self._selected)
-            if self._selected is None:
-                self.action_bar.show_request(model)
-            else:
-                self.action_bar.show_actions(self._actions_of(model, card_id))
-        else:
-            card = next((card for card in model["hand"] if card["id"] == card_id), None)
-            if card is not None and card["option"]:
-                self._choose(card["option"])
+        self._came_to(presenter.click_card(self._model, self.choice, card_id) if self._model is not None else None)
 
     @guarded
-    def _option_clicked(self, option_id: str) -> None:
-        model = self._model
-        if model is None or not presenter.waits_for_person(model):
-            return
-        if model["request"]["kind"] == PLAY:
-            self._answer({"type": "action", "id": option_id})
-        else:
-            self._choose(option_id)
-
-    def _choose(self, option_id: str) -> None:
-        """A prompt: one of its options.  A prompt that takes one answer is answered at once; one that takes
-        several keeps the options that are down until 确定."""
-        if self._model["request"]["max"] > 1:
-            self.action_bar.toggle(option_id)
-        else:
-            self._answer({"type": "choice", "ids": [option_id]})
+    def _seat_clicked(self, seat_id: str) -> None:
+        self._came_to(presenter.click_seat(self._model, self.choice, seat_id) if self._model is not None else None)
 
     @guarded
-    def _ok_clicked(self) -> None:
-        ids = self.action_bar.chosen()
-        if ids and self._model is not None and self._model["request"]["kind"] == PROMPT:
-            self._answer({"type": "choice", "ids": ids})
+    def _button_clicked(self, button_id: str) -> None:
+        self._came_to(presenter.click_button(self._model, self.choice, button_id) if self._model is not None else None)
+
+    @guarded
+    def _skill_clicked(self, skill_id: str) -> None:
+        self._came_to(presenter.click_skill(self._model, self.choice, skill_id) if self._model is not None else None)
+
+    @guarded
+    def _use_clicked(self) -> None:
+        self._came_to(presenter.use(self._model, self.choice) if self._model is not None else None)
 
     @guarded
     def _cancel_clicked(self) -> None:
-        if self._model is not None:
-            self._selected = None
-            self._draw(dict(self._model, log=[]))      # the same model again: its lines are in the log already
+        self._came_to(presenter.cancel(self._model, self.choice) if self._model is not None else None)
+
+    def _came_to(self, answer: Mapping[str, Any] | None) -> None:
+        """Go on with what a click came to: an answer is given to the table; a choice that changed is shown."""
+        if answer is None:
+            if self._model is not None:
+                self._draw(self._model, again=True)
+        else:
+            self._answer(answer)
 
     @guarded
     def _end_clicked(self) -> None:
@@ -477,6 +492,7 @@ class SharkPage(QWidget):
         """Draw one model (a sample of ``tests/shark_views/``, say) with no game behind it: nothing can be
         answered from it.  For looking at a page and for the tests."""
         self._timer.stop()
+        self.choice.reset()
         self._stack.setCurrentWidget(self.game)
         self._draw(model)
 

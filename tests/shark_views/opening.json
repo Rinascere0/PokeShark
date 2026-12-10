@@ -32,7 +32,8 @@
       "id": "qixi",
       "name": "奇袭",
       "text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -44,6 +45,28 @@
    "role_colour": "#dd6b66",
    "hand": 4,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": 0,
@@ -68,7 +91,8 @@
       "id": "paoxiao",
       "name": "咆哮",
       "text": "出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
-      "lord": false
+      "lord": false,
+      "locked": true
      }
     ]
    },
@@ -80,6 +104,28 @@
    "role_colour": null,
    "hand": 4,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": 1,
@@ -104,13 +150,15 @@
       "id": "guose",
       "name": "国色",
       "text": "出牌阶段可将一张方块手牌或装备区牌当乐不思蜀使用。",
-      "lord": false
+      "lord": false,
+      "locked": false
      },
      {
       "id": "liuli",
       "name": "流离",
       "text": "成为杀的目标时、进入闪或八卦响应之前，可弃一张手牌或装备，将此杀转移给大乔此时攻击范围内的另一名合法角色；不能转回杀的使用者，支付装备后按支付后的范围检查转移目标。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -122,6 +170,28 @@
    "role_colour": null,
    "hand": 4,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": 2,
@@ -146,13 +216,15 @@
       "id": "zhiheng",
       "name": "制衡",
       "text": "每个出牌阶段限一次，可弃任意张手牌和／或装备，再摸等量牌；至少须弃一张。",
-      "lord": false
+      "lord": false,
+      "locked": false
      },
      {
       "id": "jiuyuan",
       "name": "救援",
       "text": "锁定效果；其他吴势力角色在孙权濒死时对其使用桃，孙权在该桃原有回复外额外回复1点体力。",
-      "lord": true
+      "lord": true,
+      "locked": true
      }
     ]
    },
@@ -164,6 +236,28 @@
    "role_colour": null,
    "hand": 4,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": 2,
@@ -188,13 +282,15 @@
       "id": "yingzi",
       "name": "英姿",
       "text": "摸牌阶段可额外摸一张牌。",
-      "lord": false
+      "lord": false,
+      "locked": false
      },
      {
       "id": "fanjian",
       "name": "反间",
       "text": "每个出牌阶段限一次，指定一名其他角色；目标先选一种花色，再随机抽取并展示周瑜一张手牌，将其移入专用结算区。若花色不符，先受到周瑜造成的1点伤害；目标存活后才最终获得该牌，目标死亡则牌退回周瑜手中。结算完成前任何角色均不能使用、弃置或取得该牌。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -206,6 +302,28 @@
    "role_colour": "#e2b23a",
    "hand": 6,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": 1,

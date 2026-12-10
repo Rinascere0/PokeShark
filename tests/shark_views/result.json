@@ -32,7 +32,8 @@
       "id": "tuxi",
       "name": "突袭",
       "text": "摸牌阶段开始前，可完全放弃正常摸牌，改为选择一至两名有手牌的其他角色，并从每名目标随机获得一张手牌；必须先选完目标再依次取牌。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -44,6 +45,28 @@
    "role_colour": "#ad91e9",
    "hand": 0,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": null,
@@ -68,7 +91,8 @@
       "id": "qixi",
       "name": "奇袭",
       "text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -80,6 +104,28 @@
    "role_colour": "#dd6b66",
    "hand": 0,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": null,
@@ -104,13 +150,15 @@
       "id": "zhiheng",
       "name": "制衡",
       "text": "每个出牌阶段限一次，可弃任意张手牌和／或装备，再摸等量牌；至少须弃一张。",
-      "lord": false
+      "lord": false,
+      "locked": false
      },
      {
       "id": "jiuyuan",
       "name": "救援",
       "text": "锁定效果；其他吴势力角色在孙权濒死时对其使用桃，孙权在该桃原有回复外额外回复1点体力。",
-      "lord": true
+      "lord": true,
+      "locked": true
      }
     ]
    },
@@ -122,6 +170,28 @@
    "role_colour": "#e2b23a",
    "hand": 0,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": null,
@@ -146,13 +216,15 @@
       "id": "rende",
       "name": "仁德",
       "text": "出牌阶段可分次将任意张手牌交给其他角色；本阶段累计首次达到两张时立即回复1点体力。即使当时满体力导致没有实际回复，本阶段之后也不再次触发回复。",
-      "lord": false
+      "lord": false,
+      "locked": false
      },
      {
       "id": "jijiang",
       "name": "激将",
       "text": "需要使用或打出杀时，可令其他蜀势力角色按行动顺序依次选择是否提供一张合法杀；首个成功提供者结束询问，该杀视为刘备使用或打出，伤害来源与奖惩归刘备。",
-      "lord": true
+      "lord": true,
+      "locked": false
      }
     ]
    },
@@ -164,6 +236,28 @@
    "role_colour": "#dd6b66",
    "hand": 0,
    "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
    "judge": [],
    "marks": [],
    "distance": null,
@@ -188,7 +282,8 @@
       "id": "ganglie",
       "name": "刚烈",
       "text": "每次受到一次伤害并存活后，可判定；最终结果不是红桃时，伤害来源选择同时弃两张手牌，否则受到夏侯惇造成的1点伤害。来源不足两张手牌时只能受伤。",
-      "lord": false
+      "lord": false,
+      "locked": false
      }
     ]
    },
@@ -214,6 +309,42 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。"
+    }
+   ],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": {
+      "id": "card:spades_Q_standard_1",
+      "kind": "serpent_spear",
+      "name": "丈八蛇矛",
+      "category": "equipment",
+      "subtype": "weapon",
+      "suit": "spades",
+      "rank": "Q",
+      "point": 12,
+      "red": false,
+      "suit_name": "黑桃",
+      "colour": "#4f6fae",
+      "tag": "武器",
+      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。"
+     }
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
     }
    ],
    "judge": [],

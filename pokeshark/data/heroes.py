@@ -27,6 +27,13 @@ class SkillDefinition:
     is_lord_skill: bool
     text_key: str
 
+    @property
+    def locked(self) -> bool:
+        """Whether the skill is always in effect, so that the player never chooses to use it: the rules call most of
+        these a locked effect (锁定效果); 咆哮 says so by what it does (there is nothing in it to choose).  The rules do
+        not read this -- a page shows such a skill as a tag and never as a button."""
+        return self.skill_id in LOCKED_SKILLS
+
 
 @dataclass(frozen=True, slots=True)
 class HeroDefinition:
@@ -41,6 +48,12 @@ class HeroDefinition:
 
 _heroes: list[HeroDefinition] = []
 _skills: list[SkillDefinition] = []
+
+LOCKED_SKILLS = frozenset({
+    "lvbu.wushuang", "luxun.qianxun", "machao.mashu", "sunquan.jiuyuan", "zhangfei.paoxiao", "zhugeliang.kongcheng",
+    "huangyueying.qicai",
+})
+"""The skills nothing is ever chosen in; see ``SkillDefinition.locked``."""
 
 
 def _hero(

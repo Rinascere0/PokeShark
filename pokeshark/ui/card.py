@@ -3,6 +3,10 @@
 The standard game has no pictures that this repository may use (``NOTICE.md`` says why), so a card is drawn
 here: its rank and its suit in a corner, its name across the face, the slot it goes into underneath.  A theme
 changes the words; the shapes of the suits are the page's own.
+
+In the hand the cards stand overlapped, each under the next, and what shows of a card is the strip at its left:
+drawn ``strip``, a card keeps its suit and its rank on one line at the top of that strip and its name under
+them, two letters on a line.  The last card of the hand lies under none and shows its whole face.
 """
 
 from __future__ import annotations
@@ -11,10 +15,14 @@ from PyQt5.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt5.QtWidgets import QApplication, QWidget
 
+from pokeshark import presenter
+
 from . import theme
 
 SIZES = {"hand": (78, 110), "mini": (52, 74), "mid": (84, 118), "stage": (104, 146), "wide": (128, 180)}
 """The name of a size and its width and height."""
+STRIP = 36
+"""How much of a card of the hand stands out of the one after it: a little less than half its width."""
 
 
 def suit_path(suit: str | None) -> QPainterPath:
@@ -58,11 +66,8 @@ def draw_suit(painter: QPainter, suit: str | None, x: float, y: float, side: flo
 
 
 def tooltip_of(card: dict | None) -> str:
-    """What a card says when the mouse rests on it."""
-    if card is None:
-        return ""
-    head = f"{card['name']}\u3000{card.get('suit_name') or ''} {card.get('rank') or ''}".rstrip()
-    return head + (f"\n{card['text']}" if card.get("text") else "")
+    """What a card says when the mouse rests on it (``presenter.card_tip``: the web page writes the same)."""
+    return presenter.card_tip(card)
 
 
 class CardFace(QWidget):
@@ -75,9 +80,11 @@ class CardFace(QWidget):
 
     clicked = pyqtSignal(str)
 
-    def __init__(self, size: str = "hand", parent=None) -> None:
+    def __init__(self, size: str = "hand", parent=None, strip: bool = False) -> None:
         super().__init__(parent)
         self._size = size
+        self._strip = bool(strip)              # drawn for the strip that shows of a card of the hand (the module says)
+        self._last = False                 # ... unless it is the last card of the hand, which shows its whole face
         self._card: dict | None = None
         self._slot = ""                   # the word written in an empty slot
         self._clickable = self._dim = self._chosen = self._offered = False
@@ -108,6 +115,12 @@ class CardFace(QWidget):
         """Whether a click on the card is told (``clicked``) now."""
         return self._clickable
 
+    def set_last(self, last: bool) -> None:
+        """Say whether the card is the last of the hand: one drawn ``strip`` shows its whole face then."""
+        if self._last != bool(last):
+            self._last = bool(last)
+            self.update()
+
     def set_state(self, *, dim: bool = False, chosen: bool = False, offered: bool = False) -> None:
         self._dim, self._chosen, self._offered = dim, chosen, offered
         self.update()
@@ -137,6 +150,9 @@ class CardFace(QWidget):
         painter.setPen(QPen(QColor(card.get("colour") or "#9a9a9a"), 1.1 * unit))
         painter.setBrush(Qt.NoBrush)
         painter.drawRoundedRect(face.adjusted(3.4 * unit, 3.4 * unit, -3.4 * unit, -3.4 * unit), 4.4 * unit, 4.4 * unit)
+        if self._strip and not self._last:
+            self._paint_strip(painter, card, unit)
+            return
         ink = QColor(theme.TOKENS["red_suit"] if card.get("red") else theme.TOKENS["black_suit"])
         rank = QFont(self.font())
         rank.setPixelSize(max(6, round(17 * unit)))
@@ -166,6 +182,31 @@ class CardFace(QWidget):
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(255, 255, 255, 34))
             painter.drawRoundedRect(face, 7 * unit, 7 * unit)
+
+    def _paint_strip(self, painter: QPainter, card: dict, unit: float) -> None:
+        """What shows of a card of the hand once the next one lies over it: in the strip at its left the suit and the
+        rank on one line, the name under them two letters on a line.  The tag has no room here: it is on the last
+        card of the hand, which shows its whole face, and in the tool tip."""
+        ink = QColor(theme.TOKENS["red_suit"] if card.get("red") else theme.TOKENS["black_suit"])
+        draw_suit(painter, card.get("suit"), 5.5 * unit, 5.5 * unit, 11.5 * unit, ink)
+        rank = QFont(self.font())
+        rank.setPixelSize(max(6, round(15 * unit)))
+        rank.setBold(True)
+        painter.setFont(rank)
+        painter.setPen(ink)
+        painter.drawText(QRectF(18 * unit, 3 * unit, 24 * unit, 16 * unit), Qt.AlignLeft | Qt.AlignVCenter,
+                         card.get("rank") or "")
+        name = card.get("name") or ""
+        letters = QFont(self.font())
+        letters.setPixelSize(max(6, round(12 * unit)))
+        letters.setBold(True)
+        painter.setFont(letters)
+        painter.setPen(QColor(theme.TOKENS["ink"]))
+        top = 25.0 * unit
+        for start in range(0, len(name), 2):
+            painter.drawText(QRectF(4.5 * unit, top, 32 * unit, 13.5 * unit), Qt.AlignLeft | Qt.AlignVCenter,
+                             name[start:start + 2])
+            top += 13.5 * unit
 
     def _paint_slot(self, painter: QPainter, face: QRectF, unit: float) -> None:
         pen = QPen(QColor(theme.TOKENS["border"]), 1.2 * unit)

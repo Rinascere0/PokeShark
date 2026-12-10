@@ -4,9 +4,14 @@
    a page of its own with PokeShark.mount(element, {ws, embedded, leave}).
 
    Three parts, each without the next: read() and readForm() say what the page shows (nothing here looks at an
-   element, and tests/shark_client_js.py compares it with what the desktop page shows for the same models);
+   element, and tests/test_shark_client_js.py compares it with what the desktop page shows for the same models);
    Client decides what a click or the clock answers (it talks through the send it is given, and waits with the
-   clock it is given); the rest draws a reading into the element and connects the WebSocket. */
+   clock it is given); the rest draws a reading into the element and connects the WebSocket.
+
+   The rules of what a click comes to -- which cards of the hand, which seats and which skills can be clicked, what
+   the line under the hand says, what the keys answer -- are written once in pokeshark/presenter.py for the desktop
+   page; plan(), Choice() and the functions around them here are that one, function by function, and
+   tests/test_shark_client_js.py holds this copy to it on the same models and the same clicks. */
 
 (function (root) {
     'use strict';
@@ -16,11 +21,16 @@
     var SPECTATE_MS = 1100, AUTO_MS = 450, ARM_FOR = 3000, NOTE_FOR = 2600, BUBBLE_FOR = 900, KEEP_LOG = 1500;
     var PLAY = 'play', PROMPT = 'prompt', PRESENT = 'present', SPECTATE = 'spectate';
     var CARD_SIZES = {hand: [78, 110], mini: [52, 74], mid: [84, 118], stage: [104, 146], wide: [128, 180]};
-    var CARD_ONLY = /^[^\s【（]+ [a-z]+:\S+$/;
-    var PLAYING = '出牌阶段：点一张手牌，再点它要做的事。';
-    var SEVERAL = '（可以多选：选好以后点「确定」）';
+    var PLAYED = ['flash', 'kill', 'negate', 'peach'];
+    var PLAYING = '出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。';
+    var SEVERAL = '（可以多选：选好以后点「{}」）';
+    var OR_A_SEAT = '，或先点一个角色';
+    var ONE_SEAT_MORE = '：再点一名角色';
     var WAITING = '等待中…';
+    var WATCHING = '你已经阵亡，正在观战。';
+    var OVER = '对局结束。';
     var NO_CUE = '对局开始';
+    var GAP = '\u3000';             // the full-width space the page writes between two things
     var WENT_AWAY = '和服务器的连接断了；请刷新页面。';
     var OTHER_VERSION = '页面和服务器不是同一个版本；请刷新页面。';
     var TIPS = {
@@ -96,10 +106,6 @@
         return lines.join('\n');
     }
 
-    function optionWords(label) {
-        return CARD_ONLY.test(label) ? '' : label.split(/[【（]/)[0];
-    }
-
     function speedTip(speed) {
         return '速度 ' + speed + '×：每个动作停多久再往下走';
     }
@@ -112,93 +118,476 @@
         return !seat.me && seat.distance !== null && seat.distance !== undefined;
     }
 
+    // -- the rules of a click: pokeshark/presenter.py, function by function ------------------------------------------------
+
+    var CARD_ONLY = /^[^\s【（]+ [a-z]+:\S+$/;
+    /** An option said as a card with its suit and its rank (``杀 clubs:10``): nothing is left to write beside the picture. */
+
+    function sameSet(one, two) {
+        return one.length === two.length && one.every(function (item) { return two.indexOf(item) >= 0; });
+    }
+
+    function sameList(one, two) {
+        return one.length === two.length && one.every(function (item, index) { return item === two[index]; });
+    }
+
+    function cardsOf(action) {
+        return (action.card ? [action.card.id] : []).concat(action.cost.map(function (card) { return card.id; }));
+    }
+
+    /** The actions of a play that are exactly what is chosen: ``cards``, the cards of the hand that are down; or, with
+     * no card, the skill ``skill``. */
+    function offers(request, cards, skill) {
+        var found = [];
+        request.actions.forEach(function (action) {
+            var used = cardsOf(action);
+            if (cards.length) {
+                if (sameSet(used, cards)) found.push(action);
+            } else if (skill !== null && skill !== undefined && !used.length && action.skill === skill) {
+                found.push(action);
+            }
+        });
+        return found;
+    }
+
+    /** ``cards`` once ``cardId`` of the hand is clicked in the play phase. */
+    function cardsAfter(request, cards, cardId) {
+        if (cards.indexOf(cardId) >= 0) return cards.filter(function (card) { return card !== cardId; });
+        var more = cards.concat([cardId]);
+        if (cards.length && offers(request, more).length) return more;
+        return [cardId];
+    }
+
+    function seatsOf(actions) {
+        var found = [];
+        actions.forEach(function (action) {
+            action.targets.forEach(function (seat) {
+                if (found.indexOf(seat) < 0) found.push(seat);
+            });
+        });
+        return found;
+    }
+
+    function namesOf(model) {
+        var names = {};
+        model.seats.forEach(function (seat) { names[seat.id] = seat.hero.name; });
+        return names;
+    }
+
+    function aimedAt(actions, targets) {
+        return actions.filter(function (action) { return sameSet(action.targets, targets); });
+    }
+
+    /** The one way a prompt can be declined -- its option of the category ``pass`` -- when there is exactly one. */
+    function declineOf(request) {
+        var passes = request.options.filter(function (option) { return option.category === 'pass'; });
+        return passes.length === 1 ? passes[0] : null;
+    }
+
+    /** The yes of a prompt that asks a question (是否发动观星, 是否发动八卦阵). */
+    function yesOf(request) {
+        if (!request || request.kind !== PROMPT || request.options.length !== 2) return null;
+        var first = request.options[0], second = request.options[1];
+        if (first.category === 'pass' && second.category !== 'pass' && !second.card) return second;
+        if (second.category === 'pass' && first.category !== 'pass' && !first.card) return first;
+        return null;
+    }
+
+    /** What the key that confirms says: 使用, 弃置 or 确定. */
+    function confirmWord(request) {
+        if (request.kind === PLAY) return '使用';
+        var played = false, thrown = request.options.length > 0;
+        request.options.forEach(function (option) {
+            if (PLAYED.indexOf(option.category) >= 0) played = true;
+            if (option.category !== 'pass' && option.category !== 'discard') thrown = false;
+        });
+        if (thrown) return '弃置';
+        return played ? '使用' : '确定';
+    }
+
+    function escapeRe(text) {
+        return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    /** What is written beside the picture of a card among a prompt's answers: what is done with the card when the label
+     * says it (打出, 使用, 弃置手牌, ...).  The card's suit and rank are not written again, nor is the card's own name
+     * where the label only repeats it; another card's name stays, as in 武圣当【杀】. */
+    function optionWords(label, card) {
+        var words = label.split(/[（(]/)[0];
+        var name = card ? card.name : null;
+        if (name) {
+            words = words.split('【' + name + '】').join('');
+            words = words.replace(new RegExp('[：:\\s]*' + escapeRe(name) + '\\s+\\S+:\\S+\\s*$'), '');
+        } else if (CARD_ONLY.test(label)) {
+            return '';
+        }
+        words = words.replace(/^[：:\s]+/, '').replace(/[：:\s]+$/, '');
+        return name && words === name ? '' : words;
+    }
+
+    /** Whether the page can choose an action of the play by clicking: it takes no card, or every card it takes lies in
+     * the hand. */
+    function ofTheHand(model, action) {
+        var hand = {};
+        model.hand.forEach(function (card) { hand[card.id] = true; });
+        return cardsOf(action).every(function (cardId) { return hand[cardId]; });
+    }
+
+    /** Whether a prompt is a skill's own: the rules name it by the skill, or by its name in the title, or one of its
+     * answers is the skill's. */
+    function asksOf(request, skillId, name) {
+        if (request.prompt.indexOf(skillId) === 0 || request.title === name) return true;
+        return request.options.some(function (option) { return option.id === skillId || option.id.indexOf(skillId + ':') === 0; });
+    }
+
+    function seatsNeeded(actions) {
+        var most = 0;
+        actions.forEach(function (action) { most = Math.max(most, action.targets.length); });
+        return most;
+    }
+
+    function seatWords(count) {
+        return count === 1 ? '要指定的角色' : (count === 2 ? '两名角色' : count + '名角色');
+    }
+
+    /** What there is left to click once a skill is chosen in the play phase. */
+    function skillHint(actions) {
+        var withCards = actions.filter(function (action) { return cardsOf(action).length; });
+        if (withCards.length) {
+            var count = cardsOf(withCards[0]).length, number = count === 1 ? '一' : (count === 2 ? '两' : String(count));
+            return '点' + number + '张手牌' + (seatsNeeded(withCards) ? '，再点' + seatWords(seatsNeeded(withCards)) : '');
+        }
+        if (seatsNeeded(actions)) return '点' + seatWords(seatsNeeded(actions));
+        return actions.length ? actions[0].label : '';
+    }
+
+    /** One skill of the region (``skillsShown``) as it stands now. */
+    function skillEntry(model, choice, skill) {
+        var request = model.request || null, me = mine(model);
+        var entry = {id: skill.id, name: skill.name, text: skill.text, lord: !!skill.lord, locked: !!skill.locked, kind: 'tag',
+                     on: false, active: false, option: null, hint: '', tip: ''};
+        var lord = !!model.identities && me.role === 'lord';
+        if (!skill.locked && !(skill.lord && !lord)) {
+            entry.kind = 'button';
+            if (waitsForPerson(model)) {
+                if (request.kind === PLAY) {
+                    var actions = request.actions.filter(function (action) {
+                        return action.skill === skill.id && ofTheHand(model, action);
+                    });
+                    entry.on = !!actions.length;
+                    entry.active = choice.skill === skill.id;
+                    entry.hint = skillHint(actions);
+                } else if (asksOf(request, skill.id, skill.name)) {
+                    entry.active = true;                       // its prompt is the one waited with
+                    var yes = yesOf(request);
+                    var own = yes ? null : request.options.find(function (option) { return option.id === skill.id; });
+                    entry.option = yes ? yes.id : (own ? own.id : null);
+                    entry.on = entry.option !== null;
+                }
+            }
+        }
+        entry.tip = '【' + skill.name + '】' + skill.text + (entry.hint ? '\n' + entry.hint : '');
+        return entry;
+    }
+
+    /** What the region of my skills shows: one entry for each skill of my hero, in the order the hero has them -- and,
+     * in the play phase, for the skill of what I have equipped that the play offers (丈八蛇矛), after them. */
+    function skillsShown(model, choice) {
+        var me = mine(model), request = model.request || null;
+        var entries = me.hero.skills.map(function (skill) { return skillEntry(model, choice, skill); });
+        if (waitsForPerson(model) && request.kind === PLAY) {
+            var known = {}, seen = [];
+            entries.forEach(function (entry) { known[entry.id] = true; });
+            request.actions.forEach(function (action) {
+                if (action.skill && seen.indexOf(action.skill) < 0) seen.push(action.skill);
+            });
+            seen.forEach(function (skillId) {
+                if (known[skillId]) return;
+                // the skill of what I have equipped: its name and what it does are the card's
+                var first = request.actions.find(function (action) { return action.skill === skillId; });
+                var slot = me.slots.find(function (item) { return item.card && item.card.kind === skillId; });
+                var card = slot ? slot.card : null;
+                entries.push(skillEntry(model, choice, {id: skillId, name: card ? card.name : first.skill_name,
+                                                         text: card ? card.text : first.skill_text, lord: false, locked: false}));
+            });
+        }
+        return entries;
+    }
+
+    /** The actions of a play that are chosen among now: those of the skill that was chosen; or, with no skill, what
+     * can be done without one -- unless nothing can be done with the cards that are down but by a skill. */
+    function scopeOf(request, choice) {
+        var actions = request.actions;
+        if (choice.skill !== null) return actions.filter(function (action) { return action.skill === choice.skill; });
+        var plain = actions.filter(function (action) { return !action.skill; });
+        if (choice.cards.length && !plain.some(function (action) { return sameSet(cardsOf(action), choice.cards); })) {
+            return actions.slice();
+        }
+        return plain;
+    }
+
+    /** What the player clicked for the request the page waits with now (``presenter.Choice``). */
+    function Choice() {
+        this.reset();
+    }
+
+    Choice.prototype.reset = function () {
+        this.asked = null;                 // the request the rest is for
+        this.cards = [];                   // the cards of the hand that are down in the play phase
+        this.skill = null;                 // the skill chosen in the play phase
+        this.by_skill = false;             // ... by its button: the hand is the skill's until 取消
+        this.targets = [];                 // the seats chosen
+        this.chosen = [];                  // the options of a prompt that are down
+        this.default = null;               // ... and the one the page put down itself
+    };
+
+    Choice.prototype.data = function () {
+        return {asked: this.asked, cards: this.cards.slice(), skill: this.skill, by_skill: this.by_skill,
+                targets: this.targets.slice(), chosen: this.chosen.slice(), default: this.default};
+    };
+
+    /** Drop what was chosen for another request, or for a time the page answers by itself. */
+    Choice.prototype.sync = function (model) {
+        var request = model.request || null;
+        var asked = waitsForPerson(model) ? request.id : null;
+        if (asked === this.asked) return;
+        this.reset();
+        this.asked = asked;
+        var yes = yesOf(request);
+        if (yes) {
+            this.chosen = [yes.id];
+            this.default = yes.id;
+        }
+    };
+
+    /** Whether nothing of the play phase is chosen on purpose. */
+    Choice.prototype.isEmpty = function () {
+        return !(this.cards.length || this.skill !== null || this.targets.length);
+    };
+
+    /** What the page shows for what is chosen now (``presenter.plan``).  The choice is put right first: what the
+     * model no longer offers is dropped. */
+    function plan(model, choice) {
+        var request = model.request || null;
+        var view = {asked: waitsForPerson(model), context: '', buttons: [], word: '使用', use: false, useOn: false, useTip: '',
+                    cancel: false, cancelOn: false, cancelTip: '', end: false, skip: false, answer: null, decline: null,
+                    targetable: [], targeted: [], skills: [], clickable: [], dim: []};
+        view.skills = model.seats ? skillsShown(model, choice) : [];
+        if (isOver(model)) {
+            view.context = OVER;
+        } else if (!request) {
+            view.context = WAITING;
+        } else if (!view.asked) {
+            if (spectating(model)) {
+                view.context = WATCHING;
+                view.skip = true;
+            } else {
+                view.context = model.current_name + '　' + model.phase_name + (model.stage.text ? '：' + model.stage.text : '');
+            }
+        } else if (request.kind === PLAY) {
+            planPlay(model, choice, view);
+        } else {
+            planPrompt(model, choice, view);
+        }
+        return view;
+    }
+
+    function planPlay(model, choice, view) {
+        var request = model.request;
+        var names = {};
+        model.hand.forEach(function (card) { names[card.id] = card.name; });
+        var skills = view.skills, ids = skills.map(function (entry) { return entry.id; });
+        if (choice.skill !== null && ids.indexOf(choice.skill) < 0) choice.skill = null;
+        choice.by_skill = choice.by_skill && choice.skill !== null;
+        var every = request.actions.filter(function (action) { return ofTheHand(model, action); });
+        var scope = scopeOf(request, choice).filter(function (action) { return ofTheHand(model, action); });
+        var kept = choice.cards.filter(function (cardId) {
+            return scope.some(function (action) { return cardsOf(action).indexOf(cardId) >= 0; });
+        });
+        if (!sameList(kept, choice.cards)) {
+            choice.cards = kept;
+            choice.targets = [];
+        }
+        var skill = skills.find(function (entry) { return entry.id === choice.skill; }) || null;
+        var takesCards = skill !== null && every.some(function (action) {
+            return action.skill === skill.id && cardsOf(action).length;
+        });
+        var wanted = choice.cards;
+        var offering = takesCards && !choice.cards.length ? []                // a skill that takes a card has it before its seats
+            : scope.filter(function (action) { return sameSet(cardsOf(action), wanted); });
+        var targetable = seatsOf(offering);
+        choice.targets = choice.targets.filter(function (seatId) { return targetable.indexOf(seatId) >= 0; });
+        var theOne = aimedAt(offering, choice.targets)[0] || null;            // one action at the most
+        view.answer = theOne ? {type: 'action', id: theOne.id} : null;
+        view.useOn = theOne !== null;
+        view.useTip = theOne ? actionWords(theOne) : '';
+        view.use = view.cancel = true;                                        // the two keys are always on the line in the play phase
+        view.cancelOn = !choice.isEmpty();
+        view.end = true;
+        view.targetable = targetable;
+        view.targeted = choice.targets.slice();
+        // which cards of the hand can be clicked now: only those of the skill chosen by its button, or every card that
+        // is something by itself or by one skill alone
+        if (skill !== null && !takesCards) {                                  // a seat is chosen for a skill that takes no card
+            view.clickable = [];
+            view.dim = [];
+        } else {
+            var pool = {};
+            (choice.by_skill ? scope : every).forEach(function (action) {
+                if (choice.by_skill || !action.skill || cardsOf(action).length === 1) {
+                    cardsOf(action).forEach(function (cardId) { pool[cardId] = true; });
+                }
+            });
+            view.clickable = Object.keys(names).filter(function (cardId) { return pool[cardId]; });
+            view.dim = Object.keys(names).filter(function (cardId) { return !pool[cardId]; });
+        }
+        var lead = skill ? '【' + skill.name + '】' : '';
+        var what = choice.cards.map(function (cardId) { return '【' + names[cardId] + '】'; }).join('');
+        var seatNames = namesOf(model);
+        var whom = choice.targets.map(function (seatId) { return seatNames[seatId] !== undefined ? seatNames[seatId] : seatId; }).join('、');
+        if (skill !== null && !takesCards) {
+            view.context = choice.targets.length ? lead + '→ ' + whom : lead + '点要指定的角色';
+        } else if (!choice.cards.length) {
+            view.context = skill ? lead + skill.hint : PLAYING;
+        } else if (choice.targets.length && !theOne) {                        // one of two seats chosen
+            view.context = lead + '已选' + what + '→ ' + whom + ONE_SEAT_MORE;
+        } else if (choice.targets.length) {
+            view.context = lead + '已选' + what + '→ ' + whom;
+        } else if (!offering.length) {
+            view.context = lead + '已选' + what + '：再点一张手牌和它一起用';
+        } else if (theOne) {
+            view.context = lead + '已选' + what + '：点「使用」' + (targetable.length ? OR_A_SEAT : '');
+        } else {
+            view.context = lead + '已选' + what + '：点' + seatWords(seatsNeeded(offering));
+        }
+    }
+
+    function planPrompt(model, choice, view) {
+        var request = model.request;
+        var ids = request.options.map(function (option) { return option.id; });
+        choice.chosen = choice.chosen.filter(function (optionId) { return ids.indexOf(optionId) >= 0; });
+        if (choice.default !== null && choice.chosen.indexOf(choice.default) < 0) {
+            choice.default = null;                                            // the player took it up, or put another in its place
+        }
+        var inHand = {}, others = {}, held = {}, labels = {};
+        model.hand.forEach(function (card) {
+            if (card.option) inHand[card.option] = card.id;
+        });
+        model.seats.forEach(function (seat) {
+            if (!seat.me) others[seat.id] = true;
+        });
+        view.skills.forEach(function (entry) {
+            if (entry.option) held[entry.option] = true;
+        });
+        request.options.forEach(function (option) { labels[option.id] = option.label; });
+        var decline = declineOf(request);
+        view.word = confirmWord(request);
+        view.context = [request.title, request.message].filter(Boolean).join('　')
+            + (request.max > 1 ? SEVERAL.replace('{}', view.word) : '');
+        request.options.forEach(function (option) {
+            var down = choice.chosen.indexOf(option.id) >= 0;
+            if (decline && option.id === decline.id) return;                  // 取消 is the way to decline
+            if (held[option.id]) return;                                       // the skill's button is the way to choose it
+            if (option.id in inHand) {
+                view.clickable.push(inHand[option.id]);                       // a card of the hand is clicked in the hand
+                return;
+            }
+            if (option.seat != null && others[option.seat]) {                 // a seat is clicked on its plate
+                view.targetable.push(option.seat);
+                if (down) view.targeted.push(option.seat);
+                return;
+            }
+            view.buttons.push({id: option.id, text: option.card ? optionWords(option.label, option.card) : option.label,
+                               card: option.card || null, look: option.category === 'pass' ? 'Pass' : '',
+                               checked: down, tip: tooltipOfCard(option.card)});
+        });
+        view.useOn = request.min <= choice.chosen.length && choice.chosen.length <= request.max;
+        view.answer = view.useOn ? {type: 'choice', ids: choice.chosen.slice()} : null;
+        view.useTip = view.useOn ? choice.chosen.map(function (optionId) { return labels[optionId]; }).join('；') : '';
+        view.use = view.cancel = true;                                        // the two keys are always on the line in a prompt
+        view.decline = decline ? {type: 'choice', ids: [decline.id]} : null;
+        view.cancelOn = decline !== null || (choice.chosen.length > 0 && !sameList(choice.chosen, [choice.default]));
+        view.cancelTip = decline ? decline.label : '';
+    }
+
+    /** A prompt: an option was clicked.  It comes up when it was down; a prompt that takes several answers keeps what
+     * is down until it has that many; one that takes a single answer has it in place of the one that was down. */
+    function pick(request, choice, optionId) {
+        if (!request.options.some(function (option) { return option.id === optionId; })) return;
+        var at = choice.chosen.indexOf(optionId);
+        if (at >= 0) {
+            choice.chosen.splice(at, 1);
+        } else if (request.max > 1) {
+            if (choice.chosen.length >= request.max) choice.chosen.shift();
+            choice.chosen.push(optionId);
+        } else {
+            choice.chosen = [optionId];
+        }
+        if (choice.default !== null && choice.chosen.indexOf(choice.default) < 0) choice.default = null;
+    }
+
+    /** The cards of the hand that stand as down, from left to right. */
+    function cardsDown(model, choice) {
+        var request = model.request || null;
+        if (!request || !waitsForPerson(model)) return [];
+        if (request.kind === PLAY) {
+            var down = {};
+            choice.cards.forEach(function (cardId) { down[cardId] = true; });
+            return model.hand.filter(function (card) { return down[card.id]; }).map(function (card) { return card.id; });
+        }
+        var chosen = {};
+        choice.chosen.forEach(function (optionId) { chosen[optionId] = true; });
+        return model.hand.filter(function (card) { return card.option && chosen[card.option]; }).map(function (card) { return card.id; });
+    }
+
     // -- what the page shows ----------------------------------------------------------------------------------------
 
-    function readPlate(seat, model, page) {
+    /** What stands for the cards in the judgement area of ``seat``: the first letter of each; when there are more than
+     * two, the last one counts those that have no letter. */
+    function judgeLetters(seat) {
+        var letters = seat.judge.map(function (card) { return card.name.charAt(0); });
+        if (letters.length > 2) letters = letters.slice(0, 1).concat(['+' + (letters.length - 1)]);
+        return letters;
+    }
+
+    /** One seat as the page draws it: a plate taller than it is wide.  ``view`` is the plan of what is chosen now (it
+     * says which seats can be clicked). */
+    function readPlate(seat, model, page, view) {
         var bubble = page.bubbles[seat.id] || '';
         var role = seat.role_name || '';
         var roleKind = role ? 'named' : (model.identities && !seat.me ? 'unknown' : 'none');
         if (roleKind === 'unknown') role = '？';
-        var words = [seat.hero.name, seat.hero.kingdom_name];
-        if (seat.me) words.push('你');
-        if (roleKind !== 'none') words.push(role);
-        words.push(String(seat.hand));
         var right = bubble || (!seat.alive ? '阵亡' : (hasDistance(seat) ? '距离 ' + seat.distance : ''));
-        if (right) words.push(right);
         return {
-            id: seat.id, order: seat.order, words: words, dead: !seat.alive, current: !!seat.current, bubble: bubble,
+            id: seat.id, order: seat.order, dead: !seat.alive, current: !!seat.current, bubble: bubble,
             name: seat.hero.name, kingdom: seat.hero.kingdom_name, colour: seat.hero.colour, you: !!seat.me,
+            dying: seat.alive && seat.hp <= 0,                   // the name is written in the colour of danger then
             role: roleKind === 'none' ? '' : role, roleKind: roleKind, roleColour: seat.role_colour || '#9aa7b9',
-            hp: seat.hp, maxHp: seat.max_hp, hand: seat.hand, right: right,
-            chips: seat.equips.concat(seat.judge).map(function (card, index) {
-                var judge = index >= seat.equips.length;
-                return {name: card.name, judge: judge, tip: (judge ? '判定区：' : '装备：') + cardWords(card)};
+            hp: seat.hp, maxHp: seat.max_hp,
+            tally: seat.max_hp > 4 ? [String(seat.hp), '/' + seat.max_hp] : [],   // more than four points: x/y, no dots
+            slots: seat.slots.map(function (slot) {
+                return {name: slot.card ? slot.card.name : slot.name, filled: !!slot.card,
+                        tip: slot.card ? '装备：' + cardWords(slot.card) : slot.name};
             }),
+            hand: seat.hand,
+            judge: judgeLetters(seat).map(function (letter, index) {
+                var card = seat.judge[Math.min(index, seat.judge.length - 1)];
+                return {letter: letter, tip: '判定区：' + cardWords(card)};
+            }),
+            right: right, danger: right === '阵亡' || !!bubble,
+            // the rules never name my own seat as the one an action or an answer is for, and my plate is not clicked
+            targetable: !seat.me && view.targetable.indexOf(seat.id) >= 0, targeted: !seat.me && view.targeted.indexOf(seat.id) >= 0,
             tip: tooltipOfSeat(seat).split('\n')
         };
-    }
-
-    function readBar(model, page, status) {
-        var request = model.request;
-        var bar = {context: '', options: [], ok: false, okOn: false, cancel: false, end: false, skip: false, note: page.note || status || ''};
-        var add = function (option) {
-            bar.options.push(option);
-        };
-        var skills = function () {
-            request.actions.forEach(function (action) {
-                if (action.card || action.cost.length) return;
-                add({id: action.id, text: actionWords(action), card: false, look: 'Skill', checked: false,
-                     tip: action.skill_text ? '【' + action.skill_name + '】' + action.skill_text : ''});
-            });
-        };
-        if (isOver(model)) {
-            bar.context = '对局结束。';
-        } else if (!request) {
-            bar.context = WAITING;
-        } else if (request.kind === PLAY) {
-            bar.context = PLAYING;
-            if (page.selected === null) {                   // 结束回合 is always there, and the skills of my hero
-                bar.end = true;
-                skills();
-            } else {                                        // a card of the hand is chosen: what can be done with it
-                bar.cancel = true;
-                request.actions.forEach(function (action) {
-                    var used = (action.card ? [action.card] : []).concat(action.cost);
-                    if (used.some(function (card) { return card.id === page.selected; })) {
-                        add({id: action.id, text: actionWords(action), card: false, look: '', checked: false,
-                             tip: used.map(tooltipOfCard).join('\n')});
-                    }
-                });
-                skills();
-            }
-        } else if (request.kind === PROMPT) {
-            var several = request.max > 1;
-            bar.context = [request.title, request.message].filter(Boolean).join('\u3000') + (several ? SEVERAL : '');
-            request.options.forEach(function (option) {
-                add({id: option.id, text: option.card ? optionWords(option.label) : option.label, card: !!option.card,
-                     look: !option.card && option.category === 'pass' ? 'Pass' : '',
-                     checked: several && page.chosenIds.indexOf(option.id) >= 0,
-                     tip: option.card ? tooltipOfCard(option.card) : ''});
-            });
-            if (several) {
-                var count = page.chosenIds.length;
-                bar.ok = true;
-                bar.okOn = request.min <= count && count <= request.max;
-                bar.cancel = true;
-            }
-        } else if (spectating(model)) {
-            bar.context = '你已经阵亡，正在观战。';
-            bar.skip = true;
-        } else {
-            bar.context = model.current_name + '\u3000' + model.phase_name + (model.stage.text ? '：' + model.stage.text : '');
-        }
-        return bar;
     }
 
     /** What the game shows for the model the page holds (``page`` is a Client, or what one keeps of its state). */
     function read(page) {
         var model = page.model;
         var over = isOver(model), watching = spectating(model);
+        var choice = page.choice;
+        choice.sync(model);
+        var view = plan(model, choice);
         var me = mine(model);
         var role = me.role_name && model.identities ? me.role_name : '';
         var stage = model.stage;
@@ -208,12 +597,15 @@
         });
         var cards = stage.cards.length ? stage.cards.slice(0, 3) : (stage.kind === null ? [] : page.stageCards);
         var line = stageTargets(stage, targets);
+        var down = {};
+        cardsDown(model, choice).forEach(function (cardId) { down[cardId] = true; });
+        var asking = !!model.request && model.request.kind === PROMPT;
         return {
             top: {
                 title: page.embedded ? '' : 'PokeShark',
-                mode: model.mode_name + '\u3000' + model.difficulty_name,
-                turn: over ? '对局结束' : '第 ' + model.turn + ' 回合\u3000' + model.phase_name + '\u3000·\u3000' + model.current_name,
-                me: '你：' + me.hero.name + '（' + me.hero.kingdom_name + '）' + (role ? '\u3000' + role : ''),
+                mode: model.mode_name + GAP + model.difficulty_name,
+                turn: over ? '对局结束' : '第 ' + model.turn + ' 回合' + GAP + model.phase_name + GAP + '·' + GAP + model.current_name,
+                me: '你：' + me.hero.name + '（' + me.hero.kingdom_name + '）' + (role ? GAP + role : ''),
                 auto: me.alive && !over, autoOn: page.auto, resign: !over && !watching,
                 armed: page.armed === 'resign' ? '确认认输' : (page.armed === 'leave' ? '确认离开' : ''),
                 resignText: page.armed === 'resign' ? '确认认输' : '认输',
@@ -222,8 +614,8 @@
                 tips: {auto: TIPS.auto, speed: speedTip(page.speed), resign: TIPS.resign, leave: TIPS.leave}
             },
             seats: model.seats.filter(function (seat) { return !seat.me; }).sort(function (a, b) { return a.order - b.order; })
-                .map(function (seat) { return readPlate(seat, model, page); }),
-            me: readPlate(me, model, page),
+                .map(function (seat) { return readPlate(seat, model, page, view); }),
+            me: readPlate(me, model, page, view),
             stage: {
                 words: line ? [stage.text || NO_CUE, line] : [stage.text || NO_CUE],
                 cards: cards.map(function (card) { return {id: card.id, name: card.name}; }),
@@ -234,20 +626,29 @@
                 top: model.table.discard_top ? {id: model.table.discard_top.id, name: model.table.discard_top.name} : null,
                 tip: '牌堆还剩 ' + model.table.deck + ' 张；弃牌堆 ' + model.table.discard_count + ' 张'
             },
-            hand: model.hand.map(function (card) {
-                var offered = !!card.option;
-                var playing = !!model.request && model.request.kind === PLAY;
-                var asking = !!model.request && model.request.kind === PROMPT;
-                return {id: card.id, name: card.name,
-                        clickable: (playing && card.usable) || (asking && offered),
-                        dim: playing && !card.usable, chosen: card.id === page.selected, offered: asking && offered,
-                        tip: tooltipOfCard(card)};
+            skills: view.skills.map(function (entry) {
+                return {id: entry.id, text: entry.name, kind: entry.kind === 'button' ? 'Skill' : 'SkillTag',
+                        on: entry.kind === 'button' && entry.on, active: entry.active, tip: entry.tip};
             }),
-            bar: readBar(model, page, page.status),
+            hand: model.hand.map(function (card) {
+                var offered = asking && !!card.option;
+                return {id: card.id, name: card.name,
+                        clickable: view.clickable.indexOf(card.id) >= 0, dim: view.dim.indexOf(card.id) >= 0,
+                        chosen: !!down[card.id], offered: offered, tip: tooltipOfCard(card)};
+            }),
+            bar: {
+                context: view.context,
+                buttons: view.buttons.map(function (entry) {
+                    return {id: entry.id, text: entry.text, card: !!entry.card, look: entry.look, checked: entry.checked, tip: entry.tip};
+                }),
+                word: view.word, use: view.use, useOn: view.useOn, useTip: view.useTip,
+                cancel: view.cancel, cancelOn: view.cancelOn, cancelTip: view.cancelTip,
+                end: view.end, skip: view.skip, note: page.note || page.status || ''
+            },
             log: page.lines.map(function (line) { return '[' + line.turn + '] ' + line.text; }),
             overlay: over ? {
                 title: model.result.title, text: model.result.text,
-                facts: '打了 ' + model.result.turns + ' 回合\u3000·\u3000种子 ' + model.seed, status: page.status,
+                facts: '打了 ' + model.result.turns + ' 回合' + GAP + '·' + GAP + '种子 ' + model.seed, status: page.status,
                 tips: {again: TIPS.again, back: TIPS.back}
             } : null
         };
@@ -323,8 +724,7 @@
         this.stats = null;
         this.themeName = '';
         this.model = null;
-        this.selected = null;                   // the card of the hand chosen in the play phase
-        this.chosenIds = [];                    // the options that are down in a prompt that takes several
+        this.choice = new Choice();             // what was clicked for the request waited with now
         this.armed = '';                        // the button that waits for its second click: resign or leave
         this.note = '';                         // why a step was refused
         this.warn = '';                         // why a game could not be started
@@ -412,8 +812,7 @@
         this.themeName = message.name || '';
         this.screen = 'setup';
         this.model = null;
-        this.selected = null;
-        this.chosenIds = [];
+        this.choice.reset();
         this.armed = '';
         this.note = '';
         this.auto = false;
@@ -426,13 +825,11 @@
             this.say(OTHER_VERSION);
             return;
         }
-        var playing = !!view.request && view.request.kind === PLAY;
         this.answered = -1;
         this.model = view;
         this.screen = 'game';
         this.warn = '';
-        if (!playing) this.selected = null;
-        this.chosenIds = [];
+        this.choice.sync(view);                  // what was chosen for another request does not stand
         this.note = '';
         this.stop('note');
         if (view.stage.cards.length) this.stageCards = view.stage.cards.slice(0, 3);
@@ -541,8 +938,7 @@
         this.lastSetup = {mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero, identity: setup.identity, seed: null};
         var page = this;
         ['mode', 'difficulty', 'hero', 'identity'].forEach(function (key) { page.keep(key, chosen[key] || ''); });
-        this.selected = null;
-        this.chosenIds = [];
+        this.choice.reset();
         this.lines = [];
         this.stageCards = [];
         this.bubbles = {};
@@ -574,54 +970,144 @@
         if (this.leaveTo) this.leaveTo();
     };
 
-    // what is clicked on the table
+    // what is clicked on the table: what it comes to is presenter.py's rule (plan() and its kind); an answer is
+    // given to the server, a choice that changed is shown
 
+    /** A card of the hand was clicked.  In a prompt its answer goes down or comes up.  In the play phase a card is
+     * what it is: what can be done with it without a skill is chosen, or, when only one skill can use it, that skill
+     * with it.  While a skill chosen by its button stands, the card is chosen within it.  Nothing is answered at once. */
     Client.prototype.clickCard = function (cardId) {
         var model = this.model;
-        if (!model || !waitsForPerson(model)) return;
-        if (model.request.kind === PLAY) {
-            this.selected = this.selected === cardId ? null : cardId;
-            this.stop('note');
-            this.note = '';
-            this.touch();
-            return;
+        if (!model || !waitsForPerson(model)) return this.cameTo(null);
+        var request = model.request, choice = this.choice;
+        if (request.kind === PROMPT) {
+            var card = model.hand.find(function (item) { return item.id === cardId; }) || null;
+            if (card && card.option) pick(request, choice, card.option);
+            return this.cameTo(null);
         }
-        var card = model.hand.find(function (item) { return item.id === cardId; });
-        if (card && card.option) this.pick(card.option);
-    };
-
-    Client.prototype.clickOption = function (optionId) {
-        var model = this.model;
-        if (!model || !waitsForPerson(model)) return;
-        if (model.request.kind === PLAY) this.answer({type: 'action', id: optionId});
-        else this.pick(optionId);
-    };
-
-    /** A prompt: one of its options.  One that takes several keeps the options that are down until 确定. */
-    Client.prototype.pick = function (optionId) {
-        var request = this.model.request;
-        if (request.max > 1) {
-            if (!request.options.some(function (option) { return option.id === optionId; })) return;
-            var at = this.chosenIds.indexOf(optionId);
-            if (at >= 0) this.chosenIds.splice(at, 1);
-            else this.chosenIds.push(optionId);
-            this.touch();
+        var view = plan(model, choice);                       // puts the choice right, and says which cards can be clicked
+        if (view.clickable.indexOf(cardId) < 0) return this.cameTo(null);
+        if (choice.by_skill) {
+            choice.cards = cardsAfter(Object.assign({}, request, {actions: scopeOf(request, choice)}), choice.cards, cardId);
         } else {
-            this.answer({type: 'choice', ids: [optionId]});
+            var ids = view.skills.map(function (entry) { return entry.id; });
+            var own = request.actions.filter(function (action) {           // a card two of them are used as one comes by its button
+                return cardsOf(action).indexOf(cardId) >= 0 && ofTheHand(model, action) && cardsOf(action).length === 1;
+            });
+            if (choice.cards.indexOf(cardId) >= 0) {          // clicked again: it comes up, and leaves the skill it led into
+                choice.skill = null;
+                choice.cards = [];
+            } else {
+                var skills = own.filter(function (action) { return action.skill; }).map(function (action) { return action.skill; });
+                choice.skill = own.some(function (action) { return !action.skill; }) ? null
+                    : skills.reduce(function (first, skillId) {            // the first in the region, were there several
+                        return ids.indexOf(skillId) < ids.indexOf(first) ? skillId : first;
+                    });
+                choice.cards = [cardId];
+            }
         }
+        choice.targets = [];
+        return this.cameTo(null);
     };
 
-    Client.prototype.ok = function () {
+    /** A seat's plate was clicked: in the play phase the seat is chosen for what is down, or let go; in a prompt the
+     * option that names the seat goes down or comes up. */
+    Client.prototype.clickSeat = function (seatId) {
         var model = this.model;
-        if (this.chosenIds.length && model && model.request && model.request.kind === PROMPT) {
-            this.answer({type: 'choice', ids: this.chosenIds.slice()});
+        if (!model || !waitsForPerson(model)) return this.cameTo(null);
+        var request = model.request, choice = this.choice;
+        if (request.kind === PROMPT) {
+            var option = request.options.find(function (item) { return item.seat === seatId; }) || null;
+            if (option) pick(request, choice, option.id);
+            return this.cameTo(null);
         }
+        var view = plan(model, choice);                       // puts the choice right, and says which seats can be clicked
+        if (view.targetable.indexOf(seatId) < 0) return this.cameTo(null);
+        var offering = scopeOf(request, choice).filter(function (action) { return sameSet(cardsOf(action), choice.cards); });
+        if (choice.targets.indexOf(seatId) >= 0) {
+            choice.targets = choice.targets.filter(function (other) { return other !== seatId; });
+        } else {
+            var more = choice.targets.concat([seatId]);
+            var building = offering.some(function (action) {
+                return action.targets.length > choice.targets.length && action.targets.every(function (seat) { return more.indexOf(seat) >= 0; });
+            });
+            if (!choice.targets.length || aimedAt(offering, more).length || building) choice.targets = more;
+            else choice.targets = [seatId];
+        }
+        return this.cameTo(null);
     };
 
+    /** One of the buttons on the line was clicked: the answer of a prompt it stands for goes down or comes up. */
+    Client.prototype.clickButton = function (buttonId) {
+        var model = this.model;
+        if (!model || !waitsForPerson(model) || model.request.kind !== PROMPT) return this.cameTo(null);
+        pick(model.request, this.choice, buttonId);
+        return this.cameTo(null);
+    };
+
+    /** A button of the region of skills was clicked.  In a prompt the skill's answer goes down or comes up.  In the
+     * play phase the skill is chosen, and what it takes is clicked after it (a card of the hand, then the seats); one
+     * that takes nothing is played at once (苦肉), and one chosen already comes up. */
+    Client.prototype.clickSkill = function (skillId) {
+        var model = this.model;
+        if (!model || !waitsForPerson(model)) return this.cameTo(null);
+        var request = model.request, choice = this.choice;
+        var entry = skillsShown(model, choice).find(function (item) { return item.id === skillId; }) || null;
+        if (entry === null || !entry.on) return this.cameTo(null);
+        if (request.kind === PROMPT) {
+            pick(request, choice, entry.option);
+            return this.cameTo(null);
+        }
+        var actions = request.actions.filter(function (action) {
+            return action.skill === skillId && ofTheHand(model, action);
+        });
+        if (choice.skill === skillId && !choice.cards.length) {         // clicked again: it comes up
+            choice.skill = null;
+            choice.targets = [];
+            choice.by_skill = false;
+            return this.cameTo(null);
+        }
+        choice.cards = [];
+        choice.targets = [];
+        choice.skill = null;
+        choice.by_skill = false;
+        var nothing = actions.every(function (action) { return !action.targets.length && !cardsOf(action).length; });
+        if (nothing) return this.cameTo({type: 'action', id: actions[0].id});   // nothing is left to choose: it is played at once
+        choice.skill = skillId;
+        choice.by_skill = true;
+        return this.cameTo(null);
+    };
+
+    /** What the key that confirms (使用, 弃置, 确定) answers now. */
+    Client.prototype.use = function () {
+        var model = this.model;
+        if (!model || !waitsForPerson(model)) return this.cameTo(null);
+        return this.cameTo(plan(model, this.choice).answer);
+    };
+
+    /** What 取消 answers now.  What was chosen on purpose is put back first -- a skill chosen with the rest; a prompt
+     * is declined only when nothing of it was (what the page put down itself does not keep the prompt from being
+     * declined). */
     Client.prototype.cancel = function () {
-        if (!this.model) return;
-        this.selected = null;
-        this.chosenIds = [];
+        var model = this.model;
+        if (!model) return;
+        var choice = this.choice, view = plan(model, choice);
+        if (view.decline !== null && !(choice.chosen.length && !sameList(choice.chosen, [choice.default]))) {
+            return this.cameTo(view.decline);
+        }
+        choice.cards = [];
+        choice.skill = null;
+        choice.targets = [];
+        choice.chosen = [];
+        choice.default = null;
+        choice.by_skill = false;
+        return this.cameTo(null);
+    };
+
+    /** Go on with what a click came to: an answer is given to the server; a choice that changed is shown (and what was
+     * said of a refusal goes with the line that is drawn again, as on the desktop page). */
+    Client.prototype.cameTo = function (answer) {
+        if (answer !== null) return this.answer(answer);
         this.stop('note');
         this.note = '';
         this.touch();
@@ -682,6 +1168,7 @@
 
     root.PokeShark = {
         version: VERSION, read: read, readForm: readForm, Client: Client,
+        plan: plan, Choice: Choice, cardsDown: cardsDown,          // the page's copy of the presenter's rules
         waitsForPerson: waitsForPerson, tooltipOfCard: tooltipOfCard, cardWords: cardWords
     };
 
@@ -689,6 +1176,9 @@
 
     var SVG = 'http://www.w3.org/2000/svg';
     var ICON = [39, 55];
+    var PLATE = [116, 124], ACROSS = 124, TWO_ROWS = 256, SHORT = 150, PILES = [118, 94], HAND = [78, 110];
+    /** The measures of the desktop page's table (ui/seat.py, ui/table_view.py, ui/hand.py): the page lays its own table
+     * out by the same rules, so that the seats, the stage, the piles and the hand stand where they do there. */
     /** The sign of a suit in a 12 by 12 box; an unknown suit is a small ring. */
     var SUITS = {
         hearts: [['path', {d: 'M6 11.2C-2.6 5.2 0.5 0 6 3.5 11.5 0 14.6 5.2 6 11.2Z'}]],
@@ -729,7 +1219,9 @@
         return svg;
     }
 
-    /** One card, or an empty slot (``card`` null) with the word ``slot`` in it. */
+    /** One card, or an empty slot (``card`` null) with the word ``slot`` in it.  ``state.strip``: a card of the hand that the
+     * next one lies over -- it keeps its suit and its rank on one line at the top of the strip that shows of it, and its
+     * name under them, two letters on a line (ui/card.py, ``_paint_strip``). */
     function cardNode(card, size, state) {
         state = state || {};
         var width = (size === 'icon' ? ICON : CARD_SIZES[size])[0];
@@ -737,7 +1229,7 @@
         var unit = height / 110;
         var node = document.createElement(state.clickable ? 'button' : 'div');
         node.className = 'sk-card sk-card--' + size + (state.dim ? ' is-dim' : '') + (state.chosen ? ' is-chosen' : '')
-            + (state.offered ? ' is-offered' : '') + (state.clickable ? ' is-clickable' : '');
+            + (state.offered ? ' is-offered' : '') + (state.clickable ? ' is-clickable' : '') + (state.strip ? ' is-strip' : '');
         node.style.setProperty('--u', unit);
         node.style.width = width + 'px';
         node.style.height = height + 'px';
@@ -760,14 +1252,21 @@
         face.appendChild(frame);
         var corner = el('div', 'sk-card-corner');
         var rank = el('span', 'sk-card-rank', rankOf(card));
-        rank.style.fontSize = Math.max(6, Math.round(17 * unit)) + 'px';
-        corner.appendChild(rank);
-        corner.appendChild(suitNode(card.suit, 12.5 * unit, card.red ? 'var(--sk-red-suit)' : 'var(--sk-black-suit)'));
+        rank.style.fontSize = Math.max(6, Math.round((state.strip ? 15 : 17) * unit)) + 'px';
+        var suit = suitNode(card.suit, (state.strip ? 11.5 : 12.5) * unit, card.red ? 'var(--sk-red-suit)' : 'var(--sk-black-suit)');
+        if (state.strip) {
+            corner.appendChild(suit);
+            corner.appendChild(rank);
+        } else {
+            corner.appendChild(rank);
+            corner.appendChild(suit);
+        }
         face.appendChild(corner);
         var name = el('div', 'sk-card-name', card.name || '');
-        name.style.fontSize = Math.max(6, Math.floor(Math.min(16 * unit, (width - 9 * unit) / Math.max((card.name || '').length, 1)))) + 'px';
+        name.style.fontSize = (state.strip ? Math.max(6, Math.round(12 * unit))
+            : Math.max(6, Math.floor(Math.min(16 * unit, (width - 9 * unit) / Math.max((card.name || '').length, 1))))) + 'px';
         face.appendChild(name);
-        if (card.tag && unit >= 0.8) {
+        if (card.tag && unit >= 0.8 && !state.strip) {
             var tag = el('div', 'sk-card-tag', card.tag);
             tag.style.fontSize = Math.max(6, Math.round(9.5 * unit)) + 'px';
             face.appendChild(tag);
@@ -775,41 +1274,79 @@
         return node;
     }
 
+    /** One seat: a plate taller than it is wide (ui/seat.py).  While a seat can be clicked for what is chosen, its plate is
+     * a button. */
     function plateNode(plate) {
-        var node = el('div', 'sk-plate' + (plate.dead ? ' is-dead' : '') + (plate.current ? ' is-current' : ''));
+        var node = document.createElement(plate.targetable ? 'button' : 'div');
+        node.className = 'sk-plate' + (plate.dead ? ' is-dead' : '') + (plate.current ? ' is-current' : '')
+            + (plate.targetable ? ' is-targetable' : '') + (plate.targeted ? ' is-targeted' : '');
+        if (plate.targetable) {
+            node.type = 'button';
+            node.dataset.act = 'seat';
+            node.dataset.id = plate.id;
+        }
         node.title = plate.tip.join('\n');
         node.style.setProperty('--kingdom', plate.colour);
         node.style.setProperty('--role', plate.roleColour);
-        var head = el('div', 'sk-plate-head');
-        head.appendChild(el('span', 'sk-plate-name', plate.name));
+        var head = el('span', 'sk-plate-head');
         head.appendChild(el('span', 'sk-plate-kingdom', plate.kingdom));
-        if (plate.you) head.appendChild(el('span', 'sk-plate-you', '你'));
+        head.appendChild(el('span', 'sk-plate-name' + (plate.dying ? ' is-dying' : ''), plate.name));
         if (plate.role) {
             head.appendChild(el('span', 'sk-plate-role' + (plate.roleKind === 'unknown' ? ' is-unknown' : ''), plate.role));
         }
-        var body = el('div', 'sk-plate-body');
-        var hp = el('span', 'sk-hp');
-        for (var index = 0; index < plate.maxHp; index += 1) {
-            hp.appendChild(el('i', 'sk-dot' + (index < Math.max(plate.hp, 0) ? ' is-on' : '')));
-        }
-        body.appendChild(hp);
-        body.appendChild(el('span', 'sk-hand-icon'));
-        body.appendChild(el('span', 'sk-plate-hand', String(plate.hand)));
-        if (plate.right) {
-            var danger = plate.right === '阵亡' || !!plate.bubble;
-            body.appendChild(el('span', 'sk-plate-right' + (danger ? ' is-danger' : '') + (plate.bubble ? ' is-bubble' : ''), plate.right));
-        }
         node.appendChild(head);
-        node.appendChild(body);
-        if (plate.chips.length) {
-            var chips = el('div', 'sk-chips');
-            plate.chips.forEach(function (chip) {
-                var shown = el('span', 'sk-chip' + (chip.judge ? ' is-judge' : ''), chip.name);
-                shown.title = chip.tip;
-                chips.appendChild(shown);
-            });
-            node.appendChild(chips);
+        var rows = el('span', 'sk-plate-rows');
+        var hp = el('span', 'sk-plate-hp');
+        if (plate.tally.length) {
+            var count = el('span', 'sk-hp-count' + (plate.hp <= 0 ? ' is-down' : ''));
+            count.appendChild(el('b', 'sk-hp-now', plate.tally[0]));
+            count.appendChild(el('span', 'sk-hp-most', plate.tally[1]));
+            hp.appendChild(count);
+        } else {
+            var dots = el('span', 'sk-hp');
+            for (var index = 0; index < plate.maxHp; index += 1) {
+                dots.appendChild(el('i', 'sk-dot' + (index < Math.max(plate.hp, 0) ? ' is-on' : '')));
+            }
+            hp.appendChild(dots);
         }
+        rows.appendChild(hp);
+        var slots = el('span', 'sk-plate-slots');
+        plate.slots.forEach(function (slot) {
+            var shown = el('span', 'sk-slot' + (slot.filled ? ' is-filled' : ''), slot.name);
+            shown.title = slot.tip;
+            slots.appendChild(shown);
+        });
+        rows.appendChild(slots);
+        node.appendChild(rows);
+        var foot = el('span', 'sk-plate-foot');
+        foot.appendChild(el('i', 'sk-hand-icon'));
+        foot.appendChild(el('span', 'sk-plate-hand', String(plate.hand)));
+        plate.judge.forEach(function (card) {
+            var shown = el('span', 'sk-judge', card.letter);
+            shown.title = card.tip;
+            foot.appendChild(shown);
+        });
+        if (plate.right) {
+            foot.appendChild(el('span', 'sk-plate-right' + (plate.danger ? ' is-danger' : '') + (plate.bubble ? ' is-bubble' : ''), plate.right));
+        }
+        node.appendChild(foot);
+        return node;
+    }
+
+    /** One skill of the region of my skills (ui/skills.py): a button that stands pressed while the skill is being used, or a
+     * tag for a skill that is never chosen. */
+    function skillNode(skill) {
+        var node;
+        if (skill.kind === 'Skill') {
+            node = button('sk-btn-skill', 'skill', skill.text);
+            node.dataset.id = skill.id;
+            node.disabled = !skill.on;
+            node.classList.toggle('is-on', skill.active);
+            node.setAttribute('aria-pressed', skill.active ? 'true' : 'false');
+        } else {
+            node = el('span', 'sk-skill-tag', skill.text);
+        }
+        node.title = skill.tip;
         return node;
     }
 
@@ -827,9 +1364,14 @@
         this.drawn = {};
         this.nodes = {};
         this.lines = 0;
+        this.game = -1;
+        this.inDraw = false;
         this.build();
         if (root.ResizeObserver) {
-            this.watching = new ResizeObserver(this.layoutHand.bind(this));
+            var page = this;
+            this.watching = new ResizeObserver(function () { page.resized(); });
+            this.watching.observe(this.nodes.table);
+            this.watching.observe(this.nodes.stage);
             this.watching.observe(this.nodes.hand);
         }
     }
@@ -876,18 +1418,28 @@
         nodes.game.appendChild(nodes.body);
         nodes.centre = el('div', 'sk-centre');
         nodes.body.appendChild(nodes.centre);
+        // the table: the other seats' plates and the stage and the piles are placed by layoutTable() on a desk
         nodes.table = el('div', 'sk-table');
         nodes.centre.appendChild(nodes.table);
         nodes.seats = el('div', 'sk-seats');
         nodes.table.appendChild(nodes.seats);
         nodes.stage = el('div', 'sk-stage');
+        nodes.stageText = el('p', 'sk-stage-text');
+        nodes.stage.appendChild(nodes.stageText);
+        nodes.stageCards = el('div', 'sk-stage-cards');
+        nodes.stage.appendChild(nodes.stageCards);
+        nodes.stageTargets = el('p', 'sk-stage-targets');
+        nodes.stage.appendChild(nodes.stageTargets);
         nodes.table.appendChild(nodes.stage);
         nodes.piles = el('div', 'sk-piles');
         nodes.table.appendChild(nodes.piles);
+        // under the table: my plate, the region of my skills, and my hand
         nodes.strip = el('div', 'sk-strip');
         nodes.centre.appendChild(nodes.strip);
         nodes.mine = el('div', 'sk-mine');
         nodes.strip.appendChild(nodes.mine);
+        nodes.skills = el('div', 'sk-skills');
+        nodes.strip.appendChild(nodes.skills);
         nodes.hand = el('div', 'sk-hand');
         nodes.strip.appendChild(nodes.hand);
         nodes.log = el('aside', 'sk-log');
@@ -896,12 +1448,29 @@
         nodes.logView = el('div', 'sk-log-view');
         nodes.log.appendChild(nodes.logView);
 
+        // the line that answers: the sentence, and beside it the buttons that choose with; at the right the keys
         nodes.bar = el('div', 'sk-bar');
         nodes.game.appendChild(nodes.bar);
         nodes.barLeft = el('div', 'sk-bar-left');
         nodes.bar.appendChild(nodes.barLeft);
-        nodes.barRight = el('div', 'sk-bar-right');
-        nodes.bar.appendChild(nodes.barRight);
+        nodes.line = el('div', 'sk-bar-line');
+        nodes.barLeft.appendChild(nodes.line);
+        nodes.context = el('p', 'sk-context');
+        nodes.line.appendChild(nodes.context);
+        nodes.flow = el('div', 'sk-flow');
+        nodes.line.appendChild(nodes.flow);
+        nodes.note = el('p', 'sk-note');
+        nodes.barLeft.appendChild(nodes.note);
+        nodes.keys = el('div', 'sk-bar-keys');
+        nodes.bar.appendChild(nodes.keys);
+        nodes.end = button('', 'end', '结束回合');
+        nodes.keys.appendChild(nodes.end);
+        nodes.cancel = button('sk-btn-cancel', 'cancel', '取消');
+        nodes.keys.appendChild(nodes.cancel);
+        nodes.use = button('sk-primary', 'use', '使用');
+        nodes.keys.appendChild(nodes.use);
+        nodes.skip = button('', 'skip', '直接看结局');
+        nodes.keys.appendChild(nodes.skip);
 
         // the end of a game, over all of it
         nodes.overlay = el('div', 'sk-overlay');
@@ -939,8 +1508,10 @@
     Page.prototype.clicked = function (act, target) {
         var client = this.client;
         if (act === 'card') client.clickCard(target.dataset.id);
-        else if (act === 'option') client.clickOption(target.dataset.id);
-        else if (act === 'ok') client.ok();
+        else if (act === 'seat') client.clickSeat(target.dataset.id);
+        else if (act === 'skill') client.clickSkill(target.dataset.id);
+        else if (act === 'button') client.clickButton(target.dataset.id);
+        else if (act === 'use') client.use();
         else if (act === 'cancel') client.cancel();
         else if (act === 'end') client.end();
         else if (act === 'skip') client.skip();
@@ -1098,6 +1669,7 @@
 
     Page.prototype.drawGame = function () {
         var reading = read(this.client), nodes = this.nodes, client = this.client;
+        this.inDraw = true;
         // the line above the table
         nodes.title.hidden = !!client.embedded;
         nodes.mode.textContent = reading.top.mode;
@@ -1118,28 +1690,25 @@
         nodes.leave.textContent = reading.top.leaveText;
         nodes.leave.classList.toggle('is-armed', client.armed === 'leave');
         // the rest: a part is drawn again when what it shows changed
-        var page = this;
-        this.region('seats', reading.seats, function (holder, seats) {
-            page.nodes.table.dataset.count = seats.length;
+        this.region('seats', reading.seats, nodes.seats, function (holder, seats) {
             seats.forEach(function (seat) { holder.appendChild(plateNode(seat)); });
         });
-        this.region('mine', reading.me, function (holder, me) { holder.appendChild(plateNode(me)); });
-        this.drawnStageSize = this.stageSize();
-        this.region('stage', [reading.stage, this.drawnStageSize], function (holder, shown) {
-            var stage = shown[0];
-            holder.className = 'sk-stage' + (stage.damage ? ' is-damage' : '');
-            holder.appendChild(el('p', 'sk-stage-text', stage.words[0]));
-            if (stage.cards.length) {
-                var cards = el('div', 'sk-stage-cards');
-                stage.cards.forEach(function (item) {
-                    var card = findCard(client, item.id);
-                    if (card) cards.appendChild(cardNode(card, shown[1]));
-                });
-                holder.appendChild(cards);
-            }
-            if (stage.targets) holder.appendChild(el('p', 'sk-stage-targets', stage.targets));
-        });
-        this.region('piles', reading.piles, function (holder, piles) {
+        this.region('mine', reading.me, nodes.mine, function (holder, me) { holder.appendChild(plateNode(me)); });
+        this.layoutTable();
+        var stage = reading.stage, stageSize = this.stageSize(), stageKey = JSON.stringify([stage, stageSize]);
+        if (this.drawn.stage !== stageKey) {               // the stage keeps its three parts: they are drawn into
+            this.drawn.stage = stageKey;
+            nodes.stage.classList.toggle('is-damage', !!stage.damage);
+            nodes.stageText.textContent = stage.words[0];
+            nodes.stageCards.replaceChildren();
+            stage.cards.forEach(function (item) {
+                var card = findCard(client, item.id);
+                if (card) nodes.stageCards.appendChild(cardNode(card, stageSize));
+            });
+            nodes.stageTargets.textContent = stage.targets;
+            nodes.stageTargets.hidden = !stage.targets;
+        }
+        this.region('piles', reading.piles, nodes.piles, function (holder, piles) {
             holder.title = piles.tip;
             var deck = el('div', 'sk-pile');
             deck.appendChild(el('div', 'sk-deck'));
@@ -1151,50 +1720,49 @@
             discard.appendChild(el('span', 'sk-pile-count', piles.words[1]));
             holder.appendChild(discard);
         });
-        this.region('hand', reading.hand, function (holder, hand) {
-            hand.forEach(function (shown) {
+        var last = reading.hand.length - 1;
+        this.region('hand', reading.hand, nodes.hand, function (holder, hand) {
+            hand.forEach(function (shown, index) {
                 var card = client.model.hand.find(function (item) { return item.id === shown.id; });
-                if (card) holder.appendChild(cardNode(card, 'hand', shown));
+                if (card) holder.appendChild(cardNode(card, 'hand', Object.assign({}, shown, {strip: index < last})));
             });
             holder.dataset.count = hand.length;
         });
         this.layoutHand();
-        this.region('bar', reading.bar, function (holder, bar) {
-            var left = el('div', 'sk-bar-left'), right = el('div', 'sk-bar-right');
-            left.appendChild(el('p', 'sk-context', bar.context));
-            if (bar.options.length) {
-                var flow = el('div', 'sk-flow');
-                bar.options.forEach(function (option) {
-                    var look = option.look === 'Skill' ? 'sk-skill' : (option.look === 'Pass' ? 'sk-pass' : 'sk-option');
-                    var node = button(look, 'option', '');
-                    node.dataset.id = option.id;
-                    node.title = option.tip;
-                    if (option.card) {
-                        var found = client.model.request.options.find(function (item) { return item.id === option.id; });
-                        if (found) node.appendChild(cardNode(found.card, 'icon'));
-                    }
-                    node.appendChild(el('span', 'sk-option-text', option.text));
-                    node.classList.toggle('is-checkable', bar.ok);
-                    node.classList.toggle('is-checked', option.checked);
-                    node.setAttribute('aria-pressed', option.checked ? 'true' : 'false');
-                    flow.appendChild(node);
-                });
-                left.appendChild(flow);
-            }
-            if (bar.note) left.appendChild(el('p', 'sk-note', bar.note));
-            holder.appendChild(left);
-            var pair = el('div', 'sk-pair');
-            if (bar.ok) {
-                var ok = button('', 'ok', '确定');
-                ok.disabled = !bar.okOn;
-                pair.appendChild(ok);
-            }
-            if (bar.cancel) pair.appendChild(button('', 'cancel', '取消'));
-            if (pair.children.length) right.appendChild(pair);
-            if (bar.end) right.appendChild(button('', 'end', '结束回合'));
-            if (bar.skip) right.appendChild(button('', 'skip', '直接看结局'));
-            holder.appendChild(right);
+        this.region('skills', reading.skills, nodes.skills, function (holder, skills) {
+            skills.forEach(function (skill) { holder.appendChild(skillNode(skill)); });
         });
+        var bar = reading.bar, barKey = JSON.stringify(bar);
+        if (this.drawn.bar !== barKey) {
+            this.drawn.bar = barKey;
+            nodes.context.textContent = bar.context;
+            nodes.flow.replaceChildren();
+            bar.buttons.forEach(function (option) {
+                var node = button(option.look === 'Pass' ? 'sk-pass' : 'sk-option', 'button', '');
+                node.dataset.id = option.id;
+                node.title = option.tip;
+                if (option.card) {
+                    var found = client.model.request.options.find(function (item) { return item.id === option.id; });
+                    if (found) node.appendChild(cardNode(found.card, 'icon'));
+                }
+                node.appendChild(el('span', 'sk-option-text', option.text));
+                node.classList.toggle('is-checked', option.checked);
+                node.setAttribute('aria-pressed', option.checked ? 'true' : 'false');
+                nodes.flow.appendChild(node);
+            });
+            nodes.flow.hidden = !bar.buttons.length;
+            nodes.note.textContent = bar.note;
+            nodes.note.hidden = !bar.note;
+            nodes.end.hidden = !bar.end;
+            nodes.cancel.hidden = !bar.cancel;
+            nodes.cancel.disabled = !bar.cancelOn;
+            nodes.cancel.title = bar.cancelTip;
+            nodes.use.hidden = !bar.use;
+            nodes.use.disabled = !bar.useOn;
+            nodes.use.textContent = bar.word;
+            nodes.use.title = bar.useTip;
+            nodes.skip.hidden = !bar.skip;
+        }
         // the log: what is new is put under what is there
         var view = nodes.logView;
         if (this.game !== client.game) {                 // another game: the log is a new one
@@ -1223,37 +1791,139 @@
             nodes.overlayStatus.textContent = overlay.status;
             nodes.overlayStatus.hidden = !overlay.status;
         }
+        this.drawnSize = this.layoutKey();
+        this.inDraw = false;
     };
 
-    /** Draw ``value`` into the part called ``name`` when it differs from what was drawn there last. */
-    Page.prototype.region = function (name, value, draw) {
-        var key = JSON.stringify(value), holder = this.nodes[name];
+    /** Draw ``value`` into ``holder`` when it differs from what was drawn there last. */
+    Page.prototype.region = function (name, value, holder, draw) {
+        var key = JSON.stringify(value);
         if (this.drawn[name] === key) return;
         this.drawn[name] = key;
         holder.replaceChildren();
         draw(holder, value);
     };
 
-    /** The cards of the hand side by side, closer when there is no room (as the desktop lays them). */
-    /** The size of a card on the stage by the room there is (a phone's stage is narrow). */
-    Page.prototype.stageSize = function () {
-        var width = this.nodes.stage.clientWidth;
-        return width && width < 420 ? 'mid' : 'stage';
+    /** Whether the style sheet lays the table out in rows that wrap (a phone); on a desk the page places everything. */
+    Page.prototype.flows = function () {
+        return !!root.getComputedStyle && getComputedStyle(this.nodes.centre).getPropertyValue('--sk-table-flow').trim() === '1';
     };
 
-    Page.prototype.layoutHand = function () {
-        if (this.client.model && this.stageSize() !== this.drawnStageSize) {
-            this.drawGame();                              // the stage was made narrower or wider: its cards follow
+    /** Whether the stage is too short to have the sentence over its cards and the targets under them. */
+    Page.prototype.short = function () {
+        return this.nodes.stage.classList.contains('is-short');
+    };
+
+    /** The size of a card on the stage, by the room there is (``Stage._size`` of the desktop page). */
+    Page.prototype.stageSize = function () {
+        var stage = this.nodes.stage, width = stage.clientWidth, height = stage.clientHeight, short = this.short();
+        var room = short ? width : width - (width < 470 ? 134 : 0);       // the corner the piles stand in is kept clear
+        var names = !short && height >= 270 ? ['wide', 'stage', 'mid', 'hand'] : ['stage', 'mid', 'hand'];
+        if (short) return 'mini';
+        var found = names.find(function (name) {
+            return room >= CARD_SIZES[name][0] + 30 && height >= CARD_SIZES[name][1] + 90;
+        });
+        return found || 'mini';
+    };
+
+    /** What the table was drawn for: when the sizes it was laid out by change, it is drawn again. */
+    Page.prototype.layoutKey = function () {
+        var table = this.nodes.table, stage = this.nodes.stage;
+        return [table.clientWidth, table.clientHeight, stage.clientWidth, stage.clientHeight, this.stageSize(), this.flows()].join(' ');
+    };
+
+    /** Place the seats' plates, the stage and the piles as the desktop page does (``TableView._relayout``), by the width
+     * and the height the table has now: the seats in a column on each side of the stage, packed and centred -- the seat
+     * after mine at the bottom of the left one -- one other seat over the middle, two one on each side, and on a table too
+     * short for two seats over each other a row along the top with the piles at its right end.  On a phone the style
+     * sheet lays them out in rows, and nothing is placed here. */
+    Page.prototype.layoutTable = function () {
+        var nodes = this.nodes, table = nodes.table, stage = nodes.stage, piles = nodes.piles;
+        var plates = nodes.seats.children;
+        if (this.flows()) {
+            Array.prototype.forEach.call(plates, function (node) { node.style.cssText = ''; });
+            stage.style.cssText = '';
+            piles.style.cssText = '';
+            stage.classList.remove('is-short');
             return;
         }
+        var width = table.clientWidth, height = table.clientHeight, count = plates.length;
+        if (!width || !height) return;
+        var between = count === 2 || (count >= 3 && height >= TWO_ROWS), under = between ? 0 : PLATE[1] + 8;
+        var places = [], index;
+        if (count === 1) {
+            places = [[Math.floor((width - PLATE[0]) / 2), 0]];
+        } else if (count === 2) {
+            var middle = Math.floor((height - PLATE[1]) / 2);
+            places = [[0, middle], [width - PLATE[0], middle]];
+        } else if (between) {
+            // the seats after mine on the left, the first of them at the bottom; those before mine on the right, from the top
+            var afterMe = Math.floor((count + 1) / 2), rest = count - afterMe;
+            var leftTop = Math.floor((height - (afterMe * PLATE[1] + (afterMe - 1) * 8)) / 2);
+            var rightTop = Math.floor((height - (rest * PLATE[1] + (rest - 1) * 8)) / 2);
+            for (index = 0; index < count; index += 1) {
+                places.push(index < afterMe ? [0, leftTop + (afterMe - 1 - index) * (PLATE[1] + 8)]
+                                            : [width - PLATE[0], rightTop + (index - afterMe) * (PLATE[1] + 8)]);
+            }
+        } else {
+            for (index = 0; index < count; index += 1) places.push([index * ACROSS, 0]);
+        }
+        for (index = 0; index < count; index += 1) {
+            plates[index].style.left = places[index][0] + 'px';
+            plates[index].style.top = places[index][1] + 'px';
+        }
+        var left = between ? ACROSS : 0, stageWidth = width - (between ? 2 * ACROSS : 0), stageHeight = height - under;
+        var short = stageHeight < SHORT;
+        stage.style.left = left + 'px';
+        stage.style.top = under + 'px';
+        stage.style.width = stageWidth + 'px';
+        stage.style.height = stageHeight + 'px';
+        stage.style.paddingRight = (!short && stageWidth < 470 ? 134 : 6) + 'px';   // the piles' corner is kept clear
+        stage.classList.toggle('is-short', short);
+        var x, y;
+        if (under && count * ACROSS + PILES[0] <= width) {           // the right end of the row the seats stand in
+            x = width - PILES[0] - 8;
+            y = Math.floor((PLATE[1] - PILES[1]) / 2);
+        } else {                                                     // a corner of the stage
+            x = Math.max(left, left + stageWidth - 1 - PILES[0] - 8);
+            y = Math.max(under, under + stageHeight - 1 - PILES[1] - 8);
+        }
+        piles.style.left = x + 'px';
+        piles.style.top = y + 'px';
+    };
+
+    /** The cards of the hand in a row along the bottom, each under the next, the row centred and never wider than the
+     * room there is (``HandView._relayout``); the strips grow narrower when the hand is long, down to ``--sk-hand-least``
+     * -- and on a phone, where that is the least a finger reaches, the hand goes on in a second row.  A card that is not
+     * the last of its row is drawn as the strip that shows of it. */
+    Page.prototype.layoutHand = function () {
         var holder = this.nodes.hand, cards = holder.children, count = cards.length;
         if (!count) return;
-        var width = Math.max(holder.clientWidth, 200), cardWidth = CARD_SIZES.hand[0];
-        var step = count <= 1 ? 70 : Math.min(70, Math.max(25, (width - 16 - cardWidth) / (count - 1)));
-        var left = Math.round((width - (cardWidth + step * (count - 1))) / 2);
+        var style = root.getComputedStyle(holder);
+        var cap = parseFloat(style.getPropertyValue('--sk-hand-cap')) || 36;
+        var least = parseFloat(style.getPropertyValue('--sk-hand-least')) || 4;
+        var width = Math.max(holder.clientWidth, 200), cardWidth = HAND[0];
+        var step = count <= 1 ? Math.min(36, cap) : Math.min(cap, Math.max(least, (width - 12 - cardWidth) / (count - 1)));
+        var perRow = Math.max(1, Math.floor((width - 12 - cardWidth) / step) + 1);
+        var rows = Math.ceil(count / perRow);
+        holder.style.height = ((rows - 1) * 130 + 128) + 'px';
         for (var index = 0; index < count; index += 1) {
-            cards[index].style.left = Math.max(8, left + Math.round(index * step)) + 'px';
+            var row = Math.floor(index / perRow), inRow = index - row * perRow, inThis = Math.min(perRow, count - row * perRow);
+            var left = Math.round((width - (cardWidth + step * (inThis - 1))) / 2);
+            cards[index].style.left = Math.max(6, left + Math.round(inRow * step)) + 'px';
+            cards[index].style.top = (row * 130 + (cards[index].classList.contains('is-chosen') ? 0 : 12)) + 'px';
+            cards[index].classList.toggle('is-strip', inRow < inThis - 1);
         }
+    };
+
+    /** The table, the stage or the hand was made another size: all is placed again, and drawn again when what a card
+     * or a seat shows depends on it. */
+    Page.prototype.resized = function () {
+        var client = this.client;
+        if (this.inDraw || !client.model || client.screen !== 'game') return;
+        this.layoutTable();
+        this.layoutHand();
+        if (this.layoutKey() !== this.drawnSize) this.drawGame();
     };
 
     Page.prototype.close = function () {

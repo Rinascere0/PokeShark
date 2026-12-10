@@ -6,20 +6,24 @@ decides what a click or the clock answers; the rest draws into an element and co
 two are run here in node:
 
 - what the page reads is what the desktop page shows for the same models -- the seven samples of
-  ``tests/shark_views/`` and a few models made as ``tests/test_shark_ui.py`` makes them -- after the same clicks:
-  every word, every tool tip, and whether each thing can be clicked;
+  ``tests/shark_views/`` and models of real stops made as ``tests/test_shark_ui.py`` makes them -- after the same
+  clicks: every word, every tool tip, whether each thing can be clicked, and what is chosen;
+- the page's copy of the rules of a click (``plan``, ``Choice`` and the clicks of ``Client``, which are
+  ``pokeshark/presenter.py``'s) is held to the presenter's on random walks of clicks over the stops of real games;
 - what the client answers: a pause is held as long as the model says, the speed and the clock of a test are
   its own, 认输 and 离开 are asked for twice, a refusal is said;
 - the client plays a whole game over a real ``SharkLink``, to the same end as the desktop page does.
 
-What the third part does with the elements is looked at in a browser (``tests/test_shark_page_browser.py``).
-node has to be on the PATH, and PyQt5 for the cases that compare with the desktop; what is missing is skipped.
+What the third part does with the elements is looked at in a headless browser by hand; no test of this repository
+drives it.  node has to be on the PATH, and PyQt5 for the cases that compare with the desktop; what is missing is
+skipped.
 """
 from __future__ import annotations
 
 import html
 import json
 import os
+import random
 import re
 import contextlib
 import copy
@@ -35,7 +39,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pokeshark import pacing, presenter, records                             # noqa: E402
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
-from pokeshark.table import PLAY, HUMAN, Table, TableSetup, fingerprint       # noqa: E402
+from pokeshark.table import PLAY, PROMPT, HUMAN, Table, TableSetup, fingerprint  # noqa: E402
 from tests import sample_views                                                # noqa: E402
 
 try:
@@ -56,26 +60,26 @@ NBSP = chr(0xA0)
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning", "identity": "rebel", "seed": BASE_SEED}
 THE_END = {"outcome": "loss", "result": "turncoat_side_win", "end_reason": "normal", "turns": 65}
 STATS = {"games": 3, "win": 1, "loss": 1, "draw": 1, "unfinished": 0}
-PLAYING = "出牌阶段：点一张手牌，再点它要做的事。"
-FLASH = "flash:card:hearts_K_standard_2"
 ZHENG = "skill:zhiheng:choose"
+DUEL_SEED = 20261210                  # the games of the region of skills are played from this seed
 
 
 def _node():
     return shutil.which("node")
 
 
-def _run(cases, script=SCRIPT):
-    """What the driver prints for ``cases``, run in node (the cases are bound to INPUT of the program)."""
+def _run(cases, head=None, tail=None):
+    """What the driver prints for ``cases``, run in node (the cases are bound to INPUT of the program): ``head`` is the
+    driver and ``tail`` what it is told to do with the cases -- those of the readings unless others are given."""
     program = cases if isinstance(cases, str) else json.dumps(cases)
-    result = subprocess.run([_node(), "-", str(script)], input=DRIVER + "\nvar INPUT = " + program + ";\n" + RUN,
+    result = subprocess.run([_node(), "-", str(SCRIPT)], input=(DRIVER if head is None else head) + "\nvar INPUT = " + program + ";\n"
+                            + (RUN if tail is None else tail),
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120, encoding="utf-8")
     if result.returncode != 0:
         raise AssertionError("node failed:\n" + result.stderr[-3000:])
     return json.loads(result.stdout)
 
 
-# The driver: a client with a clock of the test, given the models and the steps of each case.
 DRIVER = r"""
 'use strict';
 var fs = require('fs');
@@ -117,9 +121,9 @@ function run(test) {
         step.left = waits.left();
         step.screen = client.screen;
         step.kept = test.store ? JSON.parse(JSON.stringify(test.store)) : null;
-        step.state = {note: client.note, warn: client.warn, status: client.status, armed: client.armed, selected: client.selected,
-                      chosen: client.chosenIds.slice(), lines: client.lines.length, gone: client.gone, auto: client.auto,
-                      speed: client.speed, last: client.lastSetup, bubbles: Object.assign({}, client.bubbles)};
+        step.state = {note: client.note, warn: client.warn, status: client.status, armed: client.armed, choice: client.choice.data(),
+                      lines: client.lines.length, gone: client.gone, auto: client.auto, speed: client.speed, last: client.lastSetup,
+                      bubbles: Object.assign({}, client.bubbles)};
         return step;
     };
     if (test.form) {
@@ -133,8 +137,10 @@ function run(test) {
     (test.do || []).forEach(function (what) {
         var name = what.split(':')[0], id = what.slice(name.length + 1);
         if (name === 'card') client.clickCard(id);
-        else if (name === 'option') client.clickOption(id);
-        else if (name === 'ok') client.ok();
+        else if (name === 'seat') client.clickSeat(id);
+        else if (name === 'skill') client.clickSkill(id);
+        else if (name === 'button') client.clickButton(id);
+        else if (name === 'use') client.use();
         else if (name === 'cancel') client.cancel();
         else if (name === 'end') client.end();
         else if (name === 'skip') client.skip();
@@ -217,25 +223,50 @@ def _plain(words):
 
 
 def _plate(widget):
-    """One seat as it is drawn: the painter's words in their order, and what they say (taken from that order)."""
+    """One seat as it is drawn.  The painter's words are read in their order -- the kingdom, the role, the name, the
+    points of vigour once there are more than four, the four slots, the cards in hand, the judgement area and the words
+    at the right -- and each is held to what the seat says; a name too long for its room is elided by the painter, so
+    there what it began as is taken."""
     seat = widget.seat()
     words = _painted(widget, seat_ui)
-    rest = words[2:]                                   # after the name and the kingdom
-    you = bool(seat["me"])
-    if you:
-        assert rest.pop(0) == "你"
-    role = "" if not rest or rest[0] == str(seat["hand"]) else rest.pop(0)
-    hand = int(rest.pop(0))
+    rest = words[1:]                                   # after the kingdom
+
+    def near(drawn, whole):
+        return drawn == whole or (drawn.endswith("…") and whole.startswith(drawn[:-1]))
+
+    assert words[0] == seat["hero"]["kingdom_name"], words
+    role = ""
+    if seat["role_name"] or (widget._identities and not seat["me"]):
+        role = rest.pop(0)
+        assert role == (seat["role_name"] or "？"), words
+    assert near(rest.pop(0), seat["hero"]["name"]), words
+    tally = []
+    if seat["max_hp"] > len(seat["slots"]):            # more than four points: x/y, no dots
+        tally = [rest.pop(0), rest.pop(0)]
+        assert tally == [str(seat["hp"]), f"/{seat['max_hp']}"], words
+    slots = []
+    for slot in seat["slots"]:
+        whole = slot["card"]["name"] if slot["card"] else slot["name"]
+        assert near(rest.pop(0), whole), (words, slot)
+        slots.append({"name": whole, "filled": slot["card"] is not None,
+                      "tip": "装备：" + seat_ui.card_words(slot["card"]) if slot["card"] else slot["name"]})
+    assert rest.pop(0) == str(seat["hand"]), words
+    judge = []
+    for index, letter in enumerate(seat_ui.judge_letters(seat)):
+        assert rest.pop(0) == letter, words
+        card = seat["judge"][min(index, len(seat["judge"]) - 1)]
+        judge.append({"letter": letter, "tip": "判定区：" + seat_ui.card_words(card)})
     right = rest[0] if rest else ""
-    named = bool(seat["role_name"])
-    return {"id": seat["id"], "order": seat["order"], "words": words, "dead": not seat["alive"], "current": seat["current"],
-            "bubble": widget._bubble, "name": words[0], "kingdom": words[1], "colour": seat["hero"]["colour"], "you": you,
-            "role": role, "roleKind": "named" if named else ("unknown" if role == "？" else "none"),
-            "roleColour": seat["role_colour"] or "#9aa7b9", "hp": seat["hp"], "maxHp": seat["max_hp"], "hand": hand,
-            "right": right,
-            "chips": [{"name": chip.text(), "judge": chip.property("judge") == "true", "tip": chip.toolTip()}
-                      for chip in widget._chips if chip.isVisible()],
-            "tip": _plain(widget.toolTip())}
+    assert not rest[1:], words
+    bubble = widget._bubble
+    role_kind = "named" if seat["role_name"] else ("unknown" if role == "？" else "none")
+    return {"id": seat["id"], "order": seat["order"], "dead": not seat["alive"], "current": seat["current"], "bubble": bubble,
+            "name": seat["hero"]["name"], "kingdom": seat["hero"]["kingdom_name"], "colour": seat["hero"]["colour"], "you": bool(seat["me"]),
+            "dying": seat["alive"] and seat["hp"] <= 0,   # the name is written in the colour of danger then
+            "role": "" if role_kind == "none" else role, "roleKind": role_kind,
+            "roleColour": seat["role_colour"] or "#9aa7b9", "hp": seat["hp"], "maxHp": seat["max_hp"], "tally": tally, "slots": slots,
+            "hand": seat["hand"], "judge": judge, "right": right, "danger": right == "阵亡" or bool(bubble),
+            "targetable": widget.targetable(), "targeted": widget.targeted(), "tip": _plain(widget.toolTip())}
 
 
 def _reading(page):
@@ -257,17 +288,21 @@ def _reading(page):
         "piles": {"words": _painted(piles, view_ui),
                   "top": {"id": piles._face.card()["id"], "name": piles._face.card()["name"]} if piles._face.card() else None,
                   "tip": piles.toolTip()},
+        "skills": [{"id": skill_id, "text": widget.text(), "kind": widget.objectName(),
+                    "on": kind == "button" and widget.isEnabled(),      # a tag is never on, however enabled its label is
+                    "active": kind == "button" and widget.isChecked(), "tip": widget.toolTip()}
+                   for widget, skill_id, kind in page.skills._shown],
         "hand": [{"id": card["id"], "name": page.hand.face(card["id"]).card()["name"], "clickable": page.hand.face(card["id"]).clickable(),
                   "dim": page.hand.face(card["id"])._dim, "chosen": page.hand.face(card["id"])._chosen,
                   "offered": page.hand.face(card["id"])._offered, "tip": page.hand.face(card["id"]).toolTip()}
                  for card in page.model()["hand"]],
         "bar": {"context": bar.context(), "note": bar.lbl_note.text() if bar.lbl_note.isVisible() else "",
-                "options": [{"id": option_id, "text": bar.button(option_id).text(), "card": not bar.button(option_id).icon().isNull(),
-                             "look": bar.button(option_id).objectName(),
-                             "checked": bar.button(option_id).isCheckable() and bar.button(option_id).isChecked(),
+                "buttons": [{"id": option_id, "text": bar.button(option_id).text(), "card": not bar.button(option_id).icon().isNull(),
+                             "look": bar.button(option_id).objectName(), "checked": bar.button(option_id).isChecked(),
                              "tip": bar.button(option_id).toolTip()} for option_id in bar.options()],
-                "ok": bar.btn_ok.isVisible(), "okOn": bar.btn_ok.isVisible() and bar.btn_ok.isEnabled(),
-                "cancel": bar.btn_cancel.isVisible(), "end": bar.btn_end.isVisible(), "skip": bar.btn_skip.isVisible()},
+                "word": bar.btn_use.text(), "use": bar.btn_use.isVisible(), "useOn": bar.btn_use.isEnabled(), "useTip": bar.btn_use.toolTip(),
+                "cancel": bar.btn_cancel.isVisible(), "cancelOn": bar.btn_cancel.isEnabled(), "cancelTip": bar.btn_cancel.toolTip(),
+                "end": bar.btn_end.isVisible(), "skip": bar.btn_skip.isVisible()},
         "log": [line.replace(NBSP, " ") for line in page.log.text().split("\n")] if page.log.text() else [],
     }
 
@@ -294,10 +329,16 @@ def _click(page, what):
     name, _, id_ = what.partition(":")
     if name == "card":
         page._card_clicked(id_)
-    elif name == "option":
-        page._option_clicked(id_)
-    elif name in ("ok", "cancel", "end", "skip"):
-        {"ok": page._ok_clicked, "cancel": page._cancel_clicked, "end": page._end_clicked, "skip": page._skip_clicked}[name]()
+    elif name == "seat":
+        page._seat_clicked(id_)
+    elif name == "skill":
+        page._skill_clicked(id_)
+    elif name == "button":
+        page._button_clicked(id_)
+    elif name == "use":
+        page._use_clicked()
+    elif name in ("cancel", "end", "skip"):
+        {"cancel": page._cancel_clicked, "end": page._end_clicked, "skip": page._skip_clicked}[name]()
     elif name in ("resign", "leave"):
         (page.top_bar.btn_resign if name == "resign" else page.top_bar.btn_leave).click()
     elif name == "speed":
@@ -313,6 +354,7 @@ def _click(page, what):
         page.setup_panel.roles.setCurrentIndex(page.setup_panel.roles.findData(id_))
     else:
         raise ValueError(what)
+
 
 
 @unittest.skipUnless(QPainter is not None and _node() is not None, "needs PyQt5 and node")
@@ -334,7 +376,9 @@ class ReadingsTests(unittest.TestCase):
     @classmethod
     def models_made_live(cls):
         """Models the files do not keep: the first play phase of the other two modes, the prompt of 制衡 that takes
-        several answers, a stop whose stage shows nothing of its own, and one where a seat loses vigour."""
+        several answers, a stop whose stage shows nothing of its own, one where a seat loses vigour -- and the stops
+        that show the region of skills and the line under the hand: 奇袭 chosen by its button, 仁德 and 激将 of the lord,
+        观星 asked, 观星排序 (its answers carry pictures), and a prompt answered with a card outside the hand."""
         def game(mode, seed):
             return Table(TableSetup(mode=mode, difficulty="medium", hero="sunquan", seed=seed), presentation=True,
                          pace=lambda kind: 1)
@@ -369,25 +413,46 @@ class ReadingsTests(unittest.TestCase):
             look(model)
             transition = table.step(transition.request.id, table.computer_answer(transition.request))
         assert found["bare"] is not None and found["hit"] is not None, "the game of the samples has no such stop"
+        duel = dict(mode="duel", difficulty="medium", seed=DUEL_SEED)
+        five = dict(mode="five_player_identity", difficulty="medium", seed=DUEL_SEED)
+
+        def outside(model):                             # a prompt whose answer is a card that is not in the hand
+            mine = {card["id"] for card in model["hand"]}
+            return any(option["card"] and option["card"]["id"] not in mine for option in model["request"]["options"])
+
+        found["ganning"] = _stop(dict(duel, hero="ganning"), PLAY)
+        found["liubei"] = _stop(dict(five, hero="liubei", identity="lord"), PLAY)
+        found["guanxing"] = _stop(dict(duel, hero="zhugeliang"), PROMPT, "guanxing")
+        found["order"] = _stop(dict(mode="duel", difficulty="medium", hero="zhugeliang", seed=BASE_SEED + 3), PROMPT, "guanxing_order",
+                                yes_to=("guanxing",))            # the game tests/test_shark_ui.py takes it from
+        found["icons"] = _stop(dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED), PROMPT, where=outside)
         return found
 
     def cases(self):
         made, live = self.made, self.live
         play = made["play"]
         first = next(card["id"] for card in play["hand"] if card["usable"])
-        duel, zhiheng = live["duel"], live["zhiheng"]
-        options = [option["id"] for option in zhiheng["request"]["options"]]
+        flash = next(card["id"] for card in made["prompt"]["hand"] if card["option"])
+        ganning = live["ganning"]
+        club = next(card["id"] for card in ganning["hand"] if card["name"] == "决斗" and card["suit"] == "clubs")
+        other = next(seat["id"] for seat in ganning["seats"] if not seat["me"])
+        cards = [card["id"] for card in live["zhiheng"]["hand"] if card.get("option")]
+        order, icons = live["order"]["request"]["options"], live["icons"]["request"]["options"]
         form = {"form": made["setup"], "stats": STATS, "name": self.theme.name}
         return [
             ("opening", {"models": [made["opening"]]}),
-            ("play", {"models": [play], "do": ["card:" + first, "card:" + first]}),
-            ("prompt", {"models": [made["prompt"]], "do": ["option:pass"]}),
-            ("discard", {"models": [made["discard"]]}),
+            ("play", {"models": [play], "do": ["card:" + first, "card:" + first, "cancel"]}),
+            ("prompt", {"models": [made["prompt"]], "do": ["card:" + flash, "cancel", "cancel"]}),
+            ("discard", {"models": [made["discard"]], "do": ["card:" + made["discard"]["hand"][0]["id"]]}),
             ("spectate", {"models": [made["spectate"]]}),
             ("result", {"models": [made["result"]]}),
-            ("duel", {"models": [duel], "do": ["card:" + duel["hand"][0]["id"], "cancel", "option:" + ZHENG]}),
-            ("zhiheng", {"models": [zhiheng], "do": ["option:" + options[0], "option:" + options[1], "ok", "cancel"]}),
-            ("two", {"models": [live["two"]]}),
+            ("制衡 is played by its button", {"models": [live["duel"]], "do": ["card:" + live["duel"]["hand"][0]["id"], "cancel", "skill:zhiheng"]}),
+            ("what 制衡 goes on to ask", {"models": [live["zhiheng"]], "do": ["card:" + cards[0], "card:" + cards[1], "cancel", "use"]}),
+            ("奇袭 by its button, a card, and a seat", {"models": [ganning], "do": ["skill:qixi", "card:" + club, "seat:" + other, "cancel"]}),
+            ("仁德 and 激将 of the lord", {"models": [live["liubei"]]}),
+            ("观星 is asked: its button is the yes", {"models": [live["guanxing"]], "do": ["skill:guanxing", "skill:guanxing"]}),
+            ("观星排序: answers with pictures", {"models": [live["order"]], "do": ["button:" + order[1]["id"]]}),
+            ("a prompt answered with a card outside the hand", {"models": [live["icons"]], "do": ["button:" + icons[0]["id"]]}),
             ("the stage keeps the cards of the action before", {"models": [made["opening"], live["bare"]]}),
             ("a seat that lost vigour", {"models": [live["hit"]]}),
             ("认输 and 离开 are asked for twice", {"models": [play], "do": ["resign", "resign", "leave"]}),
@@ -403,7 +468,7 @@ class ReadingsTests(unittest.TestCase):
 
     def desktop_steps(self, case):
         """The readings of a desktop page that is given the models and the steps of ``case``: one after each model,
-        one after each step, and what it answered for each step."""
+        one after each step, what it answered for each step, and what it holds as chosen."""
         page = page_module.SharkPage(settings=dict(case.get("settings", {})), data_dir=self.room / "data",
                                      embedded=bool(case.get("embedded")), pace=pacing.Pacer())   # the speed is read back
         page.resize(1136, 772)
@@ -412,8 +477,11 @@ class ReadingsTests(unittest.TestCase):
         answered, out = [], []
 
         def note(extra=None):
-            out.append({"reading": _form_reading(page) if page.showing_setup() else _reading(page),
-                        "answered": list(answered), **(extra or {})})
+            item = {"reading": _form_reading(page) if page.showing_setup() else _reading(page),
+                    "answered": list(answered), **(extra or {})}
+            if not page.showing_setup():
+                item["choice"] = page.choice.data()
+            out.append(item)
             answered.clear()
 
         try:
@@ -458,6 +526,9 @@ class ReadingsTests(unittest.TestCase):
                 answers = [message["answer"] for message in have["sent"] if message["kind"] == "answer"]
                 self.assertEqual(answers, want["answered"], f"{name}, step {index}")
                 problems += [f"{name}, step {index}: {line}" for line in differences(shown, read)]
+                if "choice" in want:
+                    problems += [f"{name}, step {index}: the choice differs: {line}"
+                                 for line in differences(want["choice"], have["state"]["choice"])]
         self.assertEqual(problems, [])
         # the end of the game is laid over the table: the words of the model, and the seed the model carries
         result = self.made["result"]
@@ -465,6 +536,22 @@ class ReadingsTests(unittest.TestCase):
             "title": result["result"]["title"], "text": result["result"]["text"],
             "facts": "打了 " + str(result["result"]["turns"]) + " 回合" + GAP + "·" + GAP + "种子 " + str(result["seed"]),
             "status": "", "tips": {"again": "同样的设置，另起一局", "back": "回到开局的页面，换模式、武将或身份"}}})
+
+
+def _stop(setup: dict, kind: str, prompt: str | None = None, where=None, yes_to=()) -> dict:
+    """The model of the first stop of ``kind`` (of the prompt ``prompt``, one that ``where`` accepts) of a game from
+    ``setup``; the computer answers every request on the way there, and yes to the prompts ``yes_to``."""
+    table = Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1)
+    theme, transition, after = presenter.Theme.load(), table.start(), 0
+    while transition.request is not None:
+        model = presenter.game_view(table, theme, after=after)
+        after = model["seq"]
+        if transition.request.kind == kind and (prompt is None or transition.request.prompt == prompt) and (
+                where is None or where(model)):
+            return model
+        answer = {"type": "choice", "ids": ["yes"]} if transition.request.prompt in yes_to else table.computer_answer(transition.request)
+        transition = table.step(transition.request.id, answer)
+    raise AssertionError(f"the game has no stop {prompt or kind}")
 
 
 def differences(want, have, place=""):
@@ -565,7 +652,7 @@ class ClientTests(unittest.TestCase):
     def test_a_spectator_s_page_goes_on_by_itself_and_offers_to_see_the_end(self):
         spectate = self.samples["spectate"]
         number = spectate["request"]["id"]
-        first, almost, gone, card, option, end, skip = self.play(models=[spectate], do=["wait:1099", "wait:1", "card:x", "option:x", "end", "skip"])
+        first, almost, gone, card, option, end, skip = self.play(models=[spectate], do=["wait:1099", "wait:1", "card:x", "button:x", "end", "skip"])
         self.assertEqual((first["left"], almost["sent"], gone["sent"]), ([1100], [], self.answer_to(number, {"type": "next"})))
         self.assertEqual([step["sent"] for step in (card, option, end, skip)], [[], [], [], []])    # each request once
         asked = self.play(models=[spectate], do=["card:x", "end", "skip"])
@@ -591,39 +678,72 @@ class ClientTests(unittest.TestCase):
 
     # the clicks
 
-    def test_what_is_clicked_in_the_play_phase_answers(self):
+    def test_in_the_play_phase_a_card_is_chosen_and_the_key_that_confirms_plays_it(self):
         play = self.samples["play"]
         number = play["request"]["id"]
-        card = next(item for item in play["hand"] if item["usable"])
-        action = next(item for item in play["request"]["actions"] if item["card"] and item["card"]["id"] == card["id"])
-        first, chosen, again, played, end, end_again, skip = self.play(models=[play], do=["card:" + card["id"], "card:" + card["id"],
-                                                                                        "option:" + action["id"], "end", "end", "skip"])
-        self.assertEqual((first["sent"], chosen["sent"], again["sent"]), ([], [], []))
-        self.assertEqual((chosen["state"]["selected"], again["state"]["selected"]), (card["id"], None))
-        self.assertEqual((played["sent"], end["sent"], end_again["sent"], skip["sent"]),
-                         (self.answer_to(number, {"type": "action", "id": action["id"]}), [], [], []))
-        _, end, skip = self.play(models=[play], do=["end", "skip"])
-        self.assertEqual((end["sent"], skip["sent"]), (self.answer_to(number, {"type": "end"}), []))
+        free = next(item for item in play["request"]["actions"] if item["card"] and not item["targets"])
+        aimed = next(item for item in play["request"]["actions"] if item["card"] and item["targets"])
+        nothing = dict(asked=number, cards=[], skill=None, by_skill=False, targets=[], chosen=[], default=None)
+        first, chosen, came_up, nothing_sent, end, end_again, skip = self.play(
+            models=[play], do=["card:" + free["card"]["id"], "card:" + free["card"]["id"], "use", "end", "end", "skip"])
+        self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["bar"]["useOn"]), ([], nothing, False))
+        self.assertEqual((chosen["sent"], chosen["state"]["choice"]["cards"], chosen["reading"]["bar"]["useOn"], chosen["reading"]["bar"]["useTip"]),
+                         ([], [free["card"]["id"]], True, "使用【闪电】"))
+        self.assertEqual((came_up["state"]["choice"], came_up["reading"]["bar"]["useOn"]), (nothing, False))   # clicked again: it comes up
+        self.assertEqual((nothing_sent["sent"], end["sent"], end_again["sent"], skip["sent"]),
+                         ([], self.answer_to(number, {"type": "end"}), [], []))           # each request is answered once
+        # a card that is for a seat: 使用 waits until one is chosen; a seat clicked again is let go
+        first, chosen, too_soon, aimed_at, let_go, aimed_again, played = self.play(
+            models=[play], do=["card:" + aimed["card"]["id"], "use", "seat:" + aimed["targets"][0], "seat:" + aimed["targets"][0],
+                               "seat:" + aimed["targets"][0], "use"])
+        self.assertEqual((first["sent"], chosen["sent"], chosen["state"]["choice"]["cards"], chosen["reading"]["bar"]["cancelOn"]),
+                         ([], [], [aimed["card"]["id"]], True))
+        self.assertEqual((too_soon["sent"], too_soon["reading"]["bar"]["useOn"]), ([], False))
+        self.assertEqual((aimed_at["state"]["choice"]["targets"], aimed_at["reading"]["bar"]["useOn"], aimed_at["reading"]["bar"]["useTip"]),
+                         (aimed["targets"], True, "使用【乐不思蜀】" + GAP + "→ 黄盖"))
+        self.assertEqual((let_go["state"]["choice"]["targets"], let_go["reading"]["bar"]["useOn"]), ([], False))
+        self.assertEqual((aimed_again["reading"]["bar"]["useOn"], played["sent"]), (True, self.answer_to(number, {"type": "action", "id": aimed["id"]})))
 
-    def test_what_is_clicked_in_a_prompt_answers_and_a_prompt_of_several_keeps_the_choice_until_确定(self):
+    def test_in_a_prompt_an_answer_goes_down_until_the_key_that_confirms_and_取消_declines_the_prompt(self):
         prompt, discard, zhiheng = self.samples["prompt"], self.samples["discard"], self.zhiheng
+        number = prompt["request"]["id"]
         flash = next(item for item in prompt["hand"] if item["option"])
-        first, card, again = self.play(models=[prompt], do=["card:" + flash["id"], "option:pass"])
-        self.assertEqual((first["sent"], card["sent"]), ([], self.answer_to(prompt["request"]["id"], {"type": "choice", "ids": [flash["option"]]})))
-        self.assertEqual(again["sent"], [])
-        _, one, two = self.play(models=[prompt], do=["option:pass", "end"])
-        self.assertEqual((one["sent"], two["sent"]), (self.answer_to(prompt["request"]["id"], {"type": "choice", "ids": ["pass"]}), []))
-        first = self.play(models=[discard], do=["card:" + discard["hand"][0]["id"]])
-        self.assertEqual(first[-1]["sent"], self.answer_to(discard["request"]["id"], {"type": "choice", "ids": [discard["hand"][0]["option"]]}))
-        options = [option["id"] for option in zhiheng["request"]["options"]]
-        steps = self.play(models=[zhiheng], do=["ok", "option:" + options[0], "option:" + options[1], "option:" + options[0], "ok", "cancel", "ok"])
-        first, nothing, one, two, back, ok, cancel, nothing_again = steps
-        self.assertEqual((nothing["sent"], one["sent"], two["sent"], back["sent"]), ([], [], [], []))
-        self.assertEqual([step["state"]["chosen"] for step in steps], [[], [], [options[0]], [options[0], options[1]], [options[1]],
-                                                                       [options[1]], [], []])
-        self.assertEqual((ok["reading"]["bar"]["ok"], ok["reading"]["bar"]["okOn"], ok["reading"]["bar"]["cancel"]), (True, True, True))
-        self.assertEqual(ok["sent"], self.answer_to(zhiheng["request"]["id"], {"type": "choice", "ids": [options[1]]}))
-        self.assertEqual(cancel["reading"]["bar"]["okOn"], False)                       # nothing chosen: 确定 waits
+        nothing = dict(asked=number, cards=[], skill=None, by_skill=False, targets=[], chosen=[], default=None)
+        down = dict(nothing, chosen=[flash["option"]])
+        first, chosen, up, down_again, played, end, skip = self.play(
+            models=[prompt], do=["card:" + flash["id"], "card:" + flash["id"], "card:" + flash["id"], "use", "end", "skip"])
+        self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelOn"],
+                          first["reading"]["bar"]["cancelTip"]), ([], nothing, False, True, "放弃响应"))
+        self.assertEqual((chosen["sent"], chosen["state"]["choice"], chosen["reading"]["bar"]["useOn"], chosen["reading"]["bar"]["useTip"]),
+                         ([], down, True, "打出【闪】（hearts:K）"))
+        self.assertEqual((up["state"]["choice"], up["reading"]["bar"]["useOn"]), (nothing, False))
+        self.assertEqual((down_again["state"]["choice"], played["sent"]), (down, self.answer_to(number, {"type": "choice", "ids": [flash["option"]]})))
+        self.assertEqual([step["sent"] for step in (end, skip)], [[], []])
+        # 取消 first puts what was chosen back, and declines the prompt only when nothing of it was
+        _, chosen, cleared, declined, again = self.play(models=[prompt], do=["card:" + flash["id"], "cancel", "cancel", "cancel"])
+        self.assertEqual([step["sent"] for step in (chosen, cleared, declined, again)],
+                         [[], [], self.answer_to(number, {"type": "choice", "ids": ["pass"]}), []])
+        self.assertEqual((cleared["state"]["choice"], cleared["reading"]["bar"]["cancelOn"]), (nothing, True))
+        # a prompt that takes one answer (the discard phase; its key says 弃置): a card takes the place of the one that was down
+        cards = [item["id"] for item in discard["hand"] if item.get("option")]
+        first, one, other, played = self.play(models=[discard], do=["card:" + cards[0], "card:" + cards[1], "use"])
+        self.assertEqual((first["sent"], first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"]), ([], "弃置", False))
+        self.assertEqual((one["state"]["choice"]["chosen"], one["reading"]["bar"]["useTip"]), (["discard:card:spades_A_standard_1"], "闪电 spades:A"))
+        self.assertEqual((other["state"]["choice"]["chosen"], other["reading"]["bar"]["useTip"]), (["discard:card:hearts_A_standard_1"], "桃园结义 hearts:A"))
+        self.assertEqual(played["sent"], self.answer_to(discard["request"]["id"], {"type": "choice", "ids": ["discard:card:hearts_A_standard_1"]}))
+        # one that takes several keeps what is down, in the order it went down, until its key
+        cards = [item["id"] for item in zhiheng["hand"] if item.get("option")]
+        one, two, one_again, played, again = self.play(models=[zhiheng], do=["card:" + cards[0], "card:" + cards[1], "card:" + cards[0], "use", "use"])[1:]
+        self.assertEqual([step["state"]["choice"]["chosen"] for step in (one, two, one_again)],
+                         [["discard:card:spades_A_standard_2"], ["discard:card:spades_A_standard_2", "discard:card:spades_2_standard_2"],
+                          ["discard:card:spades_2_standard_2"]])
+        self.assertEqual((one["sent"], two["sent"], one_again["sent"]), ([], [], []))
+        self.assertEqual((two["reading"]["bar"]["word"], two["reading"]["bar"]["useTip"]), ("弃置", "决斗 spades:A；雌雄双股剑 spades:2"))
+        self.assertEqual((played["sent"], again["sent"]),
+                         (self.answer_to(zhiheng["request"]["id"], {"type": "choice", "ids": ["discard:card:spades_2_standard_2"]}), []))
+        _, one, cleared, nothing_sent = self.play(models=[zhiheng], do=["card:" + cards[0], "cancel", "use"])
+        self.assertEqual((one["reading"]["bar"]["useOn"], cleared["state"]["choice"]["chosen"], cleared["reading"]["bar"]["useOn"],
+                          nothing_sent["sent"]), (True, [], False, []))
 
     # what the server says
 
@@ -761,6 +881,156 @@ class ClientTests(unittest.TestCase):
         lines = [{"seq": number, "turn": 1, "text": f"line {number}", "private": number % 2 == 0} for number in range(1501)]
         kept = self.play(models=[dict(opening, log=lines)])[0]["reading"]["log"]
         self.assertEqual((kept[:2], kept[-1], len(kept)), (["[1] line 1", "[1] line 2"], "[1] line 1500", 1500))
+
+
+# ---- the page's copy of the rules of a click -------------------------------------------------------------------------
+
+
+WALKS = r"""
+'use strict';
+require(process.argv[2]);
+var PokeShark = globalThis.PokeShark;
+function work() {
+    return INPUT.map(function (test) {
+        var sent = [];
+        var client = new PokeShark.Client(function (message) { sent.push(message); }, {
+            clock: {set: function () { return 0; }, clear: function () {}},
+            store: {get: function () { return null; }, set: function () {}}
+        });
+        client.take({v: 1, kind: 'table', view: test.model});
+        return test.steps.map(function (what) {
+            var name = what.split(':')[0], id = what.slice(name.length + 1), before = sent.length;
+            if (name === 'card') client.clickCard(id);
+            else if (name === 'seat') client.clickSeat(id);
+            else if (name === 'skill') client.clickSkill(id);
+            else if (name === 'button') client.clickButton(id);
+            else if (name === 'use') client.use();
+            else if (name === 'cancel') client.cancel();
+            else throw new Error('no such step: ' + what);
+            return {choice: client.choice.data(), plan: PokeShark.plan(client.model, client.choice),
+                    answers: sent.slice(before).map(function (message) { return message.answer; })};
+        });
+    });
+}
+"""
+WALK_RUN = "process.stdout.write(JSON.stringify(work()));\n"
+CLICKS = {"card": presenter.click_card, "seat": presenter.click_seat, "skill": presenter.click_skill,
+          "button": presenter.click_button, "use": presenter.use, "cancel": presenter.cancel}
+WALK_SEED = 20261210
+"""Games whose every stop waited for the person is walked on: heroes whose skills take a card, a seat, two seats or
+nothing, a lord's, a pair used as one, in the three modes."""
+WALK_GAMES = [
+    dict(mode="duel", difficulty="medium", hero="guanyu", seed=WALK_SEED),
+    dict(mode="duel", difficulty="medium", hero="ganning", seed=WALK_SEED),
+    dict(mode="duel", difficulty="medium", hero="liubei", seed=WALK_SEED),
+    dict(mode="duel", difficulty="medium", hero="sunquan", seed=WALK_SEED),
+    dict(mode="duel", difficulty="medium", hero="zhugeliang", seed=WALK_SEED),
+    dict(mode="duel", difficulty="medium", hero="zhangliao", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="diaochan", identity="lord", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="caocao", identity="lord", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="zhangfei", identity="lord", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="liubei", identity="rebel", seed=WALK_SEED),
+    dict(mode="two_heroes", difficulty="medium", hero="sunquan", seed=WALK_SEED + 1),
+    dict(mode="duel", difficulty="medium", hero="zhenji", seed=WALK_SEED + 2),
+    dict(mode="duel", difficulty="medium", hero="huangyueying", seed=WALK_SEED + 3),
+    dict(mode="duel", difficulty="medium", hero="huanggai", seed=WALK_SEED + 4),
+    dict(mode="duel", difficulty="medium", hero="xuchu", seed=WALK_SEED + 5),
+    dict(mode="duel", difficulty="medium", hero="simayi", seed=WALK_SEED + 6),
+]
+
+
+def _stops_of(setup: dict) -> list[dict]:
+    """Every stop of a game at which the person has to answer, the model without its log."""
+    table = Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1)
+    theme = presenter.Theme.load()
+    transition, after, found = table.start(), 0, []
+    while transition.request is not None:
+        model = presenter.game_view(table, theme, after=after)
+        after = model["seq"]
+        if presenter.waits_for_person(model):
+            found.append(dict(model, log=[], sounds=[]))
+        transition = table.step(transition.request.id, table.computer_answer(transition.request))
+    return found
+
+
+def _walk_click(model: dict, choice, what: str):
+    name, _, id_ = what.partition(":")
+    return CLICKS[name](model, choice, id_) if name in ("card", "seat", "skill", "button") else CLICKS[name](model, choice)
+
+
+def _make_walk(rng: random.Random, model: dict, length: int = 10) -> list[str]:
+    """Steps of clicks until one of them answers: mostly what can be clicked now, sometimes anything, sometimes a key."""
+    choice = presenter.Choice()
+    choice.sync(model)
+    mine = next(seat for seat in model["seats"] if seat["me"])
+    steps = []
+    for _ in range(length):
+        view = presenter.plan(model, choice)
+        good, any_ = [], []
+        good += ["card:" + card_id for card_id in view["clickable"]]
+        good += ["seat:" + seat_id for seat_id in view["targetable"]]
+        good += ["button:" + button["id"] for button in view["buttons"]]
+        for entry in view["skills"]:
+            (good if entry["on"] else any_).append("skill:" + entry["id"])
+        any_ += ["card:" + card["id"] for card in model["hand"]]
+        any_ += ["seat:" + seat["id"] for seat in model["seats"]]
+        any_ += ["card:nope", "seat:nope", "skill:nope", "button:nope"]
+        if model["request"]["kind"] == PROMPT:
+            any_ += ["button:" + option["id"] for option in model["request"]["options"]]
+            any_ += ["skill:" + skill["id"] for skill in mine["hero"]["skills"]]
+        roll = rng.random()
+        if roll < 0.08:
+            step = "use"
+        elif roll < 0.18:
+            step = "cancel"
+        else:
+            step = rng.choice(good if good and roll < 0.9 else any_)
+        steps.append(step)
+        if _walk_click(model, choice, step) is not None:
+            break                                   # the request is answered: the walk is over
+    return steps
+
+
+def _python_walk(model: dict, steps: list[str]) -> list[dict]:
+    """What the presenter comes to on each step: the choice as it stands after the click, and the plan of it."""
+    choice = presenter.Choice()
+    choice.sync(model)
+    out = []
+    for what in steps:
+        answer = _walk_click(model, choice, what)
+        out.append({"choice": choice.data(), "plan": json.loads(json.dumps(presenter.plan(model, choice))),
+                    "answers": [answer] if answer is not None else []})
+    return out
+
+
+@unittest.skipUnless(_node() is not None, "needs node")
+class MirrorTests(unittest.TestCase):
+    """The page's copy of the rules of a click is ``pokeshark/presenter.py``'s.  On every stop of the games of
+    ``WALK_GAMES`` at which the person has to answer, a random walk of clicks -- a card, a seat, a skill's button, a
+    button of the line, 使用 or 取消 -- is done on a ``presenter.Choice`` and on the client in node; after every step
+    the choice, the whole plan and what was answered are the same.  The walks are drawn by ``WALK_SEED``, so that the
+    same walks come every time."""
+
+    def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
+        stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]
+        rng = random.Random(WALK_SEED)
+        cases = [{"model": model, "steps": _make_walk(rng, model)} for model in stops]
+        expected = [_python_walk(case["model"], case["steps"]) for case in cases]
+        got = _run(cases, WALKS, WALK_RUN)
+        self.assertEqual(len(got), len(cases))
+        problems = []
+        for index, (case, want, have) in enumerate(zip(cases, expected, got)):
+            self.assertEqual(len(have), len(case["steps"]), f"stop {index}")
+            lines = differences(want, have, "step")
+            if lines:
+                request = case["model"]["request"]
+                problems.append(f"stop {index} ({request['kind']} {request['prompt']!r}), steps {case['steps']}: " + "; ".join(lines[:4]))
+        self.assertEqual(problems[:10], [])
+        # what was walked: stops of both kinds, thousands of steps, and walks that came to an answer
+        self.assertGreaterEqual(len(cases), 500)
+        self.assertEqual({case["model"]["request"]["kind"] for case in cases}, {"play", "prompt"})
+        self.assertGreaterEqual(sum(len(case["steps"]) for case in cases), 3000)
+        self.assertGreaterEqual(sum(1 for record in expected if record[-1]["answers"]), 100)
 
 
 # ---- a whole game over the link ----------------------------------------------------------------------------------
