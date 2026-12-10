@@ -21,8 +21,12 @@ python run.py
 ```
 
 The set-up asks for the mode, the difficulty, the hero and the role (or draws them), and a seed if the same
-game is wanted again.  At the table: click a card of the hand, then what to do with it; a prompt is answered
-by its buttons or by a card of the hand; `结束回合` ends the play phase.  `托管` lets the computer play for
+game is wanted again.  At the table: click a card of the hand, then -- when the card is for a seat --
+that seat's plate, then `使用`; `取消` puts back what was clicked.  A prompt is answered the same way, or by the
+buttons beside the sentence.  `取消` and `使用` are always on the line under the hand while the page waits for
+you; `结束回合` is there in the play phase.  A skill of your hero that is not a locked skill is a button in the
+region between your plate and your hand: click it, then the cards and the seats it asks for, then `使用`.
+Locked skills are tags there.  `托管` lets the computer play for
 you until it is clicked again, `1×`–`4×` is how long each action is held before the game goes on, `认输` and
 `离开` are asked for twice.  After the game the end is laid over the table: `再来一局` plays the same set-up
 with another seed, `返回开局` goes back to the set-up.
@@ -46,7 +50,8 @@ python serve.py
 It prints `PokeShark's page: http://127.0.0.1:8765/`: open that address.  `--port` chooses another port (0
 takes a free one) and `--host` another address.  The game runs in that process and the browser is the screen
 of the one seat a person plays; the controls are those of the window.  A phone can play too: under 960 × 560
-the page is a column that scrolls up and down, never sideways.  What was chosen last time and the speed are
+the page is a column that scrolls up and down, never sideways; held sideways and 720 wide or more it is two blocks --
+the table on the left, your plate, the line that answers, the hand and the log on the right.  What was chosen last time and the speed are
 kept by the browser.  Games that ended are kept in `saves/records.jsonl` as the window keeps them.  Up to
 sixteen pages play at once; a page that goes away drops its game (one that had ended was kept).
 
@@ -87,11 +92,11 @@ alone.
 | `pokeshark/engine/` | The rules: the turn engine (a coroutine that stops wherever a person is needed), the state, what each seat may see, and the computer's play for the three difficulties |
 | `pokeshark/data/` | The cards, the heroes and their skills, the modes: identifiers and numbers, and the words of the standard theme |
 | `pokeshark/table.py` | `Table`: the game as the pages and the server talk to it — numbered requests, answers checked as a whole, a view per seat, and the record that plays a game again |
-| `pokeshark/presenter.py` | The model a page draws, made from what the table shows: names and words from the theme, everything as data a JSON file can carry |
+| `pokeshark/presenter.py` | The model a page draws, made from what the table shows: names and words from the theme, everything as data a JSON file can carry -- and the rules of a click (`Choice`, `plan`), which both pages follow |
 | `pokeshark/pacing.py` | How long each action is held at which speed; the pauses change nothing in the game |
 | `pokeshark/themes/` | The theme packs: `sanguosha.json`, the standard game, written from the data by `tools/make_theme.py` |
 | `pokeshark/records.py` | The games that ended, kept as JSON lines |
-| `pokeshark/ui/` | The desktop page: one control, `SharkPage`, that runs in a window of its own and on a page of the lobby |
+| `pokeshark/ui/` | The desktop page: one control, `SharkPage`, that runs in a window of its own and on a page of the lobby: the set-up, the table with the plates, the stage and the piles, the region of skills, the hand, the log and the line that answers |
 | `pokeshark/server.py` | `SharkLink`: what a page and the server say to each other -- it takes the messages of one page, checks them, hands them to a `Table` and sends the page the model to draw.  The small server of this repository and the lobby of Pokemon Battle Env both use this one copy |
 | `pokeshark/web/` | The web page: `shark.js` (what it shows, what a click answers, how it is drawn) and `shark.css`; `index.html` is the page on its own |
 | `serve.py` | The small server for the page on its own: the page's three files and one WebSocket, the standard library alone |

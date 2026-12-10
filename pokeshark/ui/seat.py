@@ -1,30 +1,39 @@
-"""One seat of the table as it is drawn.
+"""One seat of the table as it is drawn: a plate taller than it is wide.
 
-Its hero, kingdom and role on the first line; its vigour, how many cards it holds and how far it is on the
-second; under them a chip for each card it has equipped and each card lying in its judgement area.  A seat that
-has fallen is dimmed and stamped; the seat whose turn it is has a golden edge; when it loses vigour, the number
-lost stands where its distance was, for a moment.
+Its kingdom and its hero's name on the first line, with its role at the right of that line.  Under them four rows on
+each side: its vigour in a column at the left -- a dot for every point it has at most, and ``x/y`` once that is more
+than four -- and its four slots for equipment in a column at the right, each with the card in it or with the word of
+the slot.  Under those, how many cards it holds, one letter for every card lying in its judgement area, and how far
+the seat is.  A seat that has fallen is dimmed and stamped 阵亡; the seat whose turn it is has a golden edge; when it
+loses vigour, the number lost stands where its distance was, for a moment.  While a card or a skill is chosen that can
+be for a seat, the seats it can be for are outlined and may be clicked (``set_choosing``, ``clicked``).
 """
 
 from __future__ import annotations
 
 from html import escape
 
-from PyQt5.QtCore import QPointF, QRectF, QSize, Qt, QTimer
-from PyQt5.QtGui import QColor, QFont, QPainter, QPen
-from PyQt5.QtWidgets import QLabel, QWidget
+from PyQt5.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PyQt5.QtWidgets import QToolTip, QWidget
+
+from pokeshark import presenter
 
 from . import theme
 
-FULL_WIDTH = 280
-COMPACT_WIDTH = 216
-HEAD = 52                 # the two lines
-BOTTOM = 8                # the room under the last row of chips
-SIDE = 12                 # the room left and right
-CHIP_HEIGHT = 22
-CHIP_GAP = 6
-ROW = CHIP_HEIGHT + 5     # a row of chips, with the gap under it
-ROOM = 24                 # a chip's padding and border, around its text
+WIDTH = 116
+HEIGHT = 124
+EDGE = 5                 # the kingdom's colour along the left of the plate
+HEAD = 24                # the first line
+ROW = 19                 # one of the four rows under it
+ROWS = len(presenter.EQUIP_SLOTS)
+FOOT = HEIGHT - HEAD - ROW * ROWS     # the line under them
+LEFT = EDGE + 4          # where the columns begin
+HP_RIGHT = 41            # the vigour stands between LEFT and this; the slots from this to the right edge
+ROOM = WIDTH - 6         # the right edge of what is written
+JUDGE_SIDE = 16
+JUDGE_SHOWN = 2          # how many judgement cards have a letter of their own
+JUDGE_COLOUR = "#9a6bbf"
 
 
 def _colour(name: str) -> QColor:
@@ -38,13 +47,22 @@ def card_words(card: dict) -> str:
     return words + (f"：{card['text']}" if card.get("text") else "")
 
 
+def judge_letters(seat: dict) -> list[str]:
+    """What stands for the cards in the judgement area of ``seat``: the first letter of each; when there are more
+    than ``JUDGE_SHOWN``, the last one counts those that have no letter."""
+    letters = [card["name"][:1] for card in seat["judge"]]
+    if len(letters) > JUDGE_SHOWN:
+        letters = letters[:JUDGE_SHOWN - 1] + [f"+{len(letters) - JUDGE_SHOWN + 1}"]
+    return letters
+
+
 def tooltip_of(seat: dict) -> str:
     """What the seat says when the mouse rests on it, as rich text."""
     hero = seat["hero"]
-    lines = [f"<b>{escape(hero['name'])}</b>\u3000{escape(hero['kingdom_name'])}"
-             + (f"\u3000{escape(seat['role_name'])}" if seat["role_name"] else ""),
-             f"体力 {seat['hp']}/{seat['max_hp']}\u3000手牌 {seat['hand']}"
-             + (f"\u3000距离 {seat['distance']}" if not seat["me"] and seat["distance"] is not None else "")]
+    lines = [f"<b>{escape(hero['name'])}</b>　{escape(hero['kingdom_name'])}"
+             + (f"　{escape(seat['role_name'])}" if seat["role_name"] else ""),
+             f"体力 {seat['hp']}/{seat['max_hp']}　手牌 {seat['hand']}"
+             + (f"　距离 {seat['distance']}" if not seat["me"] and seat["distance"] is not None else "")]
     skills = [f"【{escape(skill['name'])}】{'主公技，' if skill['lord'] else ''}{escape(skill['text'])}"
               for skill in hero["skills"]]
     if skills:
@@ -56,22 +74,23 @@ def tooltip_of(seat: dict) -> str:
 
 
 class SeatPlate(QWidget):
-    """One seat.  ``set_seat`` shows a seat's dictionary of the model (``presenter.game_view``); ``hit`` puts a
-    number on the plate for a moment.  ``heightForWidth`` says how tall it is: its chips wrap."""
+    """One seat, ``WIDTH`` by ``HEIGHT``.  ``set_seat`` shows a seat's dictionary of the model (``presenter.game_view``);
+    ``set_choosing`` says whether the seat can be clicked for what is chosen and whether it is chosen; ``hit`` puts a
+    number on the plate for a moment.  ``clicked`` carries the id of the seat."""
+
+    clicked = pyqtSignal(str)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._seat: dict | None = None
         self._identities = True
-        self._compact = False
-        self._chips_shown = True
+        self._targetable = self._targeted = False
+        self._under_mouse = self._pressed = False
         self._bubble = ""
-        self._chips: list[QLabel] = []
-        self._rows = 0
         self._bubble_timer = QTimer(self)
         self._bubble_timer.setSingleShot(True)
         self._bubble_timer.timeout.connect(self._bubble_gone)
-        self.setFixedHeight(HEAD + BOTTOM)
+        self.setFixedSize(WIDTH, HEIGHT)
 
     # -- what is shown ----------------------------------------------------------------------------------------
 
@@ -83,41 +102,23 @@ class SeatPlate(QWidget):
         question mark where its role would be."""
         self._seat = seat
         self._identities = identities
-        cards = list(seat["equips"]) + list(seat["judge"])
-        if [chip.property("card") for chip in self._chips] != [card["id"] for card in cards]:
-            for chip in self._chips:                  # gone now, not when the event loop gets to it
-                chip.hide()
-                chip.setParent(None)
-                chip.deleteLater()
-            self._chips = []
-            for number, card in enumerate(cards):
-                chip = QLabel(self)
-                chip.setObjectName("Chip")
-                chip.setProperty("judge", "true" if number >= len(seat["equips"]) else "false")
-                chip.setProperty("card", card["id"])
-                chip.setFixedHeight(CHIP_HEIGHT)
-                self._chips.append(chip)
-        for number, (chip, card) in enumerate(zip(self._chips, cards)):
-            chip.setText(card["name"])
-            chip.setProperty("name", card["name"])
-            chip.setFixedWidth(chip.fontMetrics().horizontalAdvance(card["name"]) + ROOM)
-            chip.setToolTip(("判定区：" if number >= len(seat["equips"]) else "装备：") + card_words(card))
         self.setToolTip(tooltip_of(seat))
-        self._relayout()
-        self.updateGeometry()
         self.update()
 
-    def set_compact(self, compact: bool, chips: bool = True) -> None:
-        """Compact: narrower, and one row of chips at the most (those that do not fit are counted).  ``chips``
-        False: no chips at all, on a table too short to have them (the tool tip still lists the cards)."""
-        compact, chips = bool(compact), bool(chips)
-        if compact != self._compact or chips != self._chips_shown:
-            self._compact, self._chips_shown = compact, chips
-            self._relayout()
-            self.updateGeometry()
+    def set_choosing(self, targetable: bool, targeted: bool = False) -> None:
+        """``targetable``: the seat can be clicked for what is chosen now; ``targeted``: it is chosen."""
+        targetable, targeted = bool(targetable), bool(targetable and targeted)
+        if (targetable, targeted) != (self._targetable, self._targeted):
+            self._targetable, self._targeted = targetable, targeted
+            self.setCursor(Qt.PointingHandCursor if targetable else Qt.ArrowCursor)
+            self.update()
 
-    def chips_shown(self) -> bool:
-        return self._chips_shown
+    def targetable(self) -> bool:
+        """Whether a click on the plate is told (``clicked``) now."""
+        return self._targetable
+
+    def targeted(self) -> bool:
+        return self._targeted
 
     def hit(self, text: str, ms: int = 900) -> None:
         """Show ``text`` on the plate for ``ms`` milliseconds (how much vigour the seat lost)."""
@@ -129,67 +130,16 @@ class SeatPlate(QWidget):
         self._bubble = ""
         self.update()
 
-    # -- how much room it takes -------------------------------------------------------------------------------
-
-    def plate_width(self) -> int:
-        return COMPACT_WIDTH if self._compact else FULL_WIDTH
-
-    def hasHeightForWidth(self) -> bool:
-        return True
-
-    def heightForWidth(self, width: int) -> int:
-        rows = len(self._rows_for(width)) if self._chips and self._chips_shown else 0
-        return HEAD + BOTTOM + ROW * rows
-
-    def sizeHint(self) -> QSize:
-        return QSize(self.plate_width(), self.heightForWidth(self.plate_width()))
-
-    def minimumSizeHint(self) -> QSize:
-        return QSize(self.plate_width(), HEAD + BOTTOM)
-
-    def _rows_for(self, width: int) -> list[list]:
-        """Which chips go on which row when the plate is ``width`` wide.  A compact plate has one row: the chips
-        that fit, then ``[n]`` for the ``n`` that do not."""
-        rows: list[list] = [[]]
-        x = SIDE
-        for number, chip in enumerate(self._chips):
-            if rows[-1] and x + chip.width() > width - SIDE:
-                if self._compact:
-                    return [rows[-1][:-1] + [[len(self._chips) - len(rows[-1]) + 1]]]
-                rows.append([])
-                x = SIDE
-            rows[-1].append(number)
-            x += chip.width() + CHIP_GAP
-        return rows
-
-    def _relayout(self) -> None:
-        width = self.width() if self.width() > 1 else self.plate_width()
-        rows = self._rows_for(width) if self._chips_shown else []
-        self._rows = len(rows) if self._chips else 0
-        for chip in self._chips:
-            chip.hide()
-        y = HEAD
-        for row in rows:
-            x = SIDE
-            for item in row:
-                if isinstance(item, list):                  # [how many chips are not shown]: the last chip counts them
-                    chip = self._chips[-1]
-                    text = f"+{item[0]}"
-                    chip.setToolTip(f"还有 {item[0]} 张，这里放不下")
-                else:
-                    chip = self._chips[item]
-                    text = chip.property("name")             # back from counting, when it did
-                if chip.text() != text:
-                    chip.setText(text)
-                    chip.setFixedWidth(chip.fontMetrics().horizontalAdvance(text) + ROOM)
-                chip.show()
-                chip.move(x, y)
-                x += chip.width() + CHIP_GAP
-            y += ROW
-        self.setFixedHeight(HEAD + BOTTOM + ROW * self._rows)
-
-    def resizeEvent(self, _event) -> None:
-        self._relayout()
+    def _right(self) -> tuple[str, bool, str]:
+        """What stands at the right of the last line: the words, whether they are a warning, and their colour."""
+        seat = self._seat
+        if self._bubble:
+            return self._bubble, True, "danger"
+        if not seat["alive"]:
+            return "阵亡", True, "danger"
+        if not seat["me"] and seat["distance"] is not None:
+            return f"距离 {seat['distance']}", False, "muted"
+        return "", False, ""
 
     # -- painting ---------------------------------------------------------------------------------------------
 
@@ -201,83 +151,184 @@ class SeatPlate(QWidget):
         if seat is None:
             return
         width = self.width()
-        alive = seat["alive"]
-        if not alive:
+        if not seat["alive"]:
             painter.setOpacity(0.5)
-        painter.setBrush(_colour("surface"))
-        painter.setPen(QPen(_colour("accent") if seat["current"] else _colour("border"), 2 if seat["current"] else 1))
-        painter.drawRoundedRect(QRectF(0.5, 0.5, width - 1, HEAD - 1), 10, 10)
+
+        # the plate: its kingdom's colour along the left, and the edge (golden on the seat whose turn it is, red on a
+        # seat that is chosen)
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(seat["hero"]["colour"]))
-        painter.drawRoundedRect(QRectF(0.5, 0.5, 5, HEAD - 1), 2, 2)
+        painter.drawRoundedRect(QRectF(0.5, 0.5, width - 1, HEIGHT - 1), 10, 10)
+        painter.setBrush(_colour("surface"))
+        painter.drawRoundedRect(QRectF(EDGE, 0.5, width - EDGE - 0.5, HEIGHT - 1), 8, 8)
+        if self._targetable and self._under_mouse:
+            painter.setBrush(QColor(255, 255, 255, 16))
+            painter.drawRoundedRect(QRectF(EDGE, 0.5, width - EDGE - 0.5, HEIGHT - 1), 8, 8)
+        edge = 2 if (seat["current"] or self._targeted) else 1
+        painter.setPen(QPen(_colour("danger") if self._targeted else _colour("accent" if seat["current"] else "border"), edge))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(QRectF(edge / 2, edge / 2, width - edge, HEIGHT - edge), 10, 10)
+        if self._targetable:
+            pen = QPen(_colour("accent_dim"), 1.2)
+            pen.setStyle(Qt.DashLine)
+            pen.setDashPattern([3, 2])
+            painter.setPen(pen)
+            painter.drawRoundedRect(QRectF(3.5, 3.5, width - 7, HEIGHT - 7), 7, 7)
 
         font = QFont(self.font())
-        font.setPixelSize(16)
-        font.setBold(True)
-        painter.setFont(font)
-        painter.setPen(_colour("danger") if alive and seat["hp"] <= 0 else _colour("text"))
-        painter.drawText(QRectF(SIDE + 3, 4, 170, 24), Qt.AlignLeft | Qt.AlignVCenter, seat["hero"]["name"])
-        x = SIDE + 3 + painter.fontMetrics().horizontalAdvance(seat["hero"]["name"]) + 8
 
-        font.setPixelSize(12)
-        painter.setFont(font)
+        # the first line: the kingdom, the name, and the role at the right (named when it is known, a question mark
+        # when the mode hides it)
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor(seat["hero"]["colour"]))
-        painter.drawRoundedRect(QRectF(x, 9, 20, 18), 4, 4)
+        painter.drawRoundedRect(QRectF(LEFT, 4, 16, 16), 3, 3)
+        font.setPixelSize(11)
+        font.setBold(False)
+        metrics = QFontMetrics(font)
+        painter.setFont(font)
         painter.setPen(QColor("#ffffff"))
-        painter.drawText(QRectF(x, 9, 20, 18), Qt.AlignCenter, seat["hero"]["kingdom_name"])
-        x += 27
-        if seat["me"]:
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(_colour("accent"))
-            painter.drawRoundedRect(QRectF(x, 10.5, 22, 15), 3, 3)
-            painter.setPen(QColor("#1c1c1c"))
-            painter.drawText(QRectF(x, 10.5, 22, 15), Qt.AlignCenter, "你")
-
-        # the role on the right: named when it is known, a question mark when the mode hides it
-        role = seat["role_name"]
+        painter.drawText(QRectF(LEFT, 4, 16, 16), Qt.AlignCenter, seat["hero"]["kingdom_name"])
+        role, known = seat["role_name"], True
         if role is None and self._identities and not seat["me"]:
-            role, fill, ink, outline = "？", None, _colour("muted"), _colour("muted")
+            role, known = "？", False
         elif role is None:
             role = ""
-        else:
+        role_left = ROOM
+        if role:
+            role_width = metrics.horizontalAdvance(role) + (12 if known else 8)
+            box = QRectF(ROOM - role_width, 4.5, role_width, 15)
+            role_left = box.left() - 4
             fill = QColor(seat["role_colour"] or theme.TOKENS["muted"])
             fill.setAlpha(215)
-            ink, outline = QColor("#ffffff"), None
-        if role:
-            role_width = painter.fontMetrics().horizontalAdvance(role) + 16
-            box = QRectF(width - SIDE + 4 - role_width, 9.5, role_width, 17)
-            painter.setPen(QPen(outline, 1) if outline else Qt.NoPen)
-            painter.setBrush(fill if fill else Qt.NoBrush)
-            painter.drawRoundedRect(box, 8, 8)
-            painter.setPen(ink)
+            painter.setPen(Qt.NoPen if known else QPen(_colour("muted"), 1))
+            painter.setBrush(fill if known else Qt.NoBrush)
+            painter.drawRoundedRect(box, 7.5, 7.5)
+            painter.setPen(QColor("#ffffff") if known else _colour("muted"))
             painter.drawText(box, Qt.AlignCenter, role)
+        font.setPixelSize(14)
+        font.setBold(True)
+        metrics = QFontMetrics(font)
+        painter.setFont(font)
+        painter.setPen(_colour("danger") if seat["alive"] and seat["hp"] <= 0 else _colour("text"))
+        name_left, name_room = LEFT + 20, max(0, int(role_left) - LEFT - 20)
+        painter.drawText(QRectF(name_left, 3, name_room, 18), Qt.AlignLeft | Qt.AlignVCenter,
+                         metrics.elidedText(seat["hero"]["name"], Qt.ElideRight, name_room))
 
-        # the second line: vigour, the cards in hand, and how far the seat is
-        painter.setPen(QPen(_colour("danger"), 1.2))
-        painter.setBrush(QColor(35, 43, 56))
-        for index in range(seat["max_hp"]):
-            painter.drawEllipse(QPointF(SIDE + 3 + 6 + index * 16, 38), 5.4, 5.4)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(_colour("success"))
-        for index in range(max(seat["hp"], 0)):
-            painter.drawEllipse(QPointF(SIDE + 3 + 6 + index * 16, 38), 4.4, 4.4)
-        x = SIDE + 3 + max(seat["max_hp"], 2) * 16 + 6
-        painter.drawRoundedRect(QRectF(x, 31.5, 9, 13), 2, 2)
-        painter.setPen(_colour("text"))
-        painter.drawText(QRectF(x + 13, 28, 60, 20), Qt.AlignLeft | Qt.AlignVCenter, str(seat["hand"]))
-        if self._bubble:
-            right, colour, bold = self._bubble, _colour("danger"), True
-        elif not alive:
-            right, colour, bold = "阵亡", _colour("danger"), True
-        elif not seat["me"] and seat["distance"] is not None:
-            right, colour, bold = f"距离 {seat['distance']}", _colour("muted"), False
-        else:
-            right = ""
-        if right:
-            font.setBold(bold)
-            if self._bubble:
-                font.setPixelSize(15)
+        # under it, four rows: the vigour in a column at the left
+        if seat["max_hp"] > ROWS:                       # more than four points: x/y, one over the other when side by
+            now, most = str(seat["hp"]), f"/{seat['max_hp']}"     # side they would be wider than the column
+            font.setPixelSize(16)
+            font.setBold(True)
+            big, tall = QFontMetrics(font), 18
             painter.setFont(font)
-            painter.setPen(colour)
-            painter.drawText(QRectF(width - SIDE - 100, 27, 102, 22), Qt.AlignRight | Qt.AlignVCenter, right)
+            small = QFont(font)
+            small.setPixelSize(12)
+            thin = QFontMetrics(small)
+            side_by_side = big.horizontalAdvance(now) + thin.horizontalAdvance(most) <= HP_RIGHT - LEFT
+            middle = HEAD + ROW * ROWS / 2
+            top = middle - (9 if side_by_side else 19)
+            left = LEFT + max(0, (HP_RIGHT - LEFT - big.horizontalAdvance(now) - thin.horizontalAdvance(most)) // 2)
+            painter.setPen(_colour("danger") if seat["hp"] <= 0 else _colour("success"))
+            painter.drawText(QRectF(left, top, big.horizontalAdvance(now) + 2, tall), Qt.AlignLeft | Qt.AlignVCenter, now)
+            painter.setFont(small)
+            painter.setPen(_colour("muted"))
+            where = QRectF(left + big.horizontalAdvance(now), top, thin.horizontalAdvance(most) + 2, tall) if side_by_side \
+                else QRectF(LEFT, middle + 1, HP_RIGHT - LEFT, 16)
+            painter.drawText(where, Qt.AlignLeft | Qt.AlignVCenter, most)
+        else:
+            for index in range(seat["max_hp"]):
+                middle = QPoint(LEFT + 16, round(HEAD + ROW * index + ROW / 2))
+                if index < max(seat["hp"], 0):
+                    painter.setPen(Qt.NoPen)
+                    painter.setBrush(_colour("success"))
+                    painter.drawEllipse(middle, 5, 5)
+                else:
+                    painter.setPen(QPen(_colour("danger"), 1.2))
+                    painter.setBrush(QColor(35, 43, 56))
+                    painter.drawEllipse(middle, 5, 5)
+
+        # and the four slots for equipment in a column at the right: the card in the slot, or the word of the slot
+        font.setBold(False)
+        for index, slot in enumerate(seat["slots"]):
+            font.setPixelSize(12 if slot["card"] else 11)
+            metrics = QFontMetrics(font)
+            painter.setFont(font)
+            painter.setPen(_colour("text") if slot["card"] else _colour("disabled"))
+            room = ROOM - HP_RIGHT
+            word = metrics.elidedText(slot["card"]["name"] if slot["card"] else slot["name"], Qt.ElideRight, room)
+            painter.drawText(QRectF(HP_RIGHT, HEAD + ROW * index, room, ROW), Qt.AlignLeft | Qt.AlignVCenter, word)
+
+        # the last line: the cards in hand, the judgement area, and how far the seat is
+        top = HEAD + ROW * ROWS
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(_colour("text"))
+        painter.drawRoundedRect(QRectF(LEFT, top + 5.5, 9, 13), 2, 2)
+        font.setPixelSize(12)
+        painter.setFont(font)
+        painter.setPen(_colour("text"))
+        painter.drawText(QRectF(LEFT + 12, top, 24, FOOT), Qt.AlignLeft | Qt.AlignVCenter, str(seat["hand"]))
+        font.setPixelSize(10)
+        painter.setFont(font)
+        x = HP_RIGHT
+        for letter in judge_letters(seat):
+            painter.setPen(QPen(QColor(JUDGE_COLOUR), 1))
+            painter.setBrush(_colour("card"))
+            painter.drawRoundedRect(QRectF(x, top + 4, JUDGE_SIDE, JUDGE_SIDE), 3, 3)
+            painter.setPen(_colour("text"))
+            painter.drawText(QRectF(x, top + 4, JUDGE_SIDE, JUDGE_SIDE), Qt.AlignCenter, letter)
+            x += JUDGE_SIDE + 2
+        right, danger, colour = self._right()
+        if right:
+            font.setPixelSize(13 if self._bubble else (12 if danger else 11))
+            font.setBold(danger)
+            painter.setFont(font)
+            painter.setPen(_colour(colour))
+            painter.drawText(QRectF(ROOM - 60, top, 60, FOOT), Qt.AlignRight | Qt.AlignVCenter, right)
+
+    # -- the mouse --------------------------------------------------------------------------------------------
+
+    def mousePressEvent(self, event) -> None:
+        if self._targetable and event.button() == Qt.LeftButton:
+            self._pressed = True
+            event.accept()
+
+    def mouseReleaseEvent(self, event) -> None:
+        pressed, self._pressed = self._pressed, False
+        if pressed and self._seat is not None and self.rect().contains(event.pos()):
+            self.clicked.emit(self._seat["id"])
+            event.accept()
+
+    def enterEvent(self, _event) -> None:
+        self._under_mouse = True
+        if self._targetable:
+            self.update()
+
+    def leaveEvent(self, _event) -> None:
+        self._under_mouse = False
+        if self._targetable:
+            self.update()
+
+    def event(self, event) -> bool:
+        """What a card on the plate says when the mouse rests on that line: an equipment slot or a judgement card."""
+        if event.type() == QEvent.ToolTip and self._seat is not None:
+            words = self._tip_at(event.pos())
+            if words:
+                QToolTip.showText(event.globalPos(), words)
+                return True
+        return super().event(event)
+
+    def _tip_at(self, position: QPoint) -> str:
+        seat = self._seat
+        top = HEAD + ROW * ROWS
+        if HEAD <= position.y() < top and position.x() >= HP_RIGHT:
+            slot = seat["slots"][min(ROWS - 1, (position.y() - HEAD) // ROW)]
+            return "装备：" + card_words(slot["card"]) if slot["card"] else slot["name"]
+        step = JUDGE_SIDE + 2
+        if position.y() >= top and HP_RIGHT <= position.x() < HP_RIGHT + JUDGE_SHOWN * step:
+            index = min(len(seat["judge"]) - 1, (position.x() - HP_RIGHT) // step)
+            if index >= 0:
+                return "判定区：" + card_words(seat["judge"][index])
+        return ""
+
+    def sizeHint(self) -> QSize:
+        return QSize(WIDTH, HEIGHT)

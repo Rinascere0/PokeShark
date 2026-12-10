@@ -49,9 +49,6 @@ QLabel#Verdict { font-size: 16px; color: @muted@; }
 QLabel#Context { color: @text@; font-size: 13px; }
 QLabel#Hint { color: @muted@; font-size: 12px; }
 QLabel#Note { color: @danger@; font-size: 13px; }
-QLabel#Chip { background: @card@; border: 1px solid @border@; border-radius: 9px; padding: 1px 8px;
-              font-size: 12px; color: @text@; }
-QLabel[judge="true"] { border-color: #9a6bbf; }
 QFrame#Panel { background: @surface@; border: 1px solid @border@; border-radius: 10px; }
 QFrame#Overlay { background-color: rgba(18, 24, 31, 214); }
 QPushButton { background: @card@; color: @text@; border: 1px solid @border@; border-radius: 6px;
@@ -72,7 +69,11 @@ QPushButton#Danger:checked, QPushButton#Danger[arming="true"] { background: @dan
                                                                 border-color: @danger@; }
 QPushButton#Speed { padding: 4px 9px; min-width: 30px; }
 QPushButton#Pass { color: @muted@; }
-QPushButton#Skill { color: @accent@; border-color: @accent_dim@; }
+QPushButton#Skill { color: @accent@; border-color: @accent_dim@; padding: 4px 6px; }
+QPushButton#Skill:hover { background: @hover@; border-color: @accent@; }
+QPushButton#Skill:disabled { color: @disabled@; border-color: @border@; background: transparent; }
+QPushButton#Skill:checked { background: @selected@; border-color: @accent@; color: #ffffff; }
+QLabel#SkillTag { color: @muted@; background: @card@; border: 1px solid @border@; border-radius: 6px; font-size: 12px; }
 QPushButton#Option { padding: 4px 10px; text-align: left; }
 QComboBox { background: @card@; color: @text@; border: 1px solid @border@; border-radius: 6px; padding: 4px 10px;
             min-height: 22px; }

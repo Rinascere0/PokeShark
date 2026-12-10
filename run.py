@@ -19,18 +19,19 @@ from PyQt5.QtWidgets import QApplication, QMainWindow  # noqa: E402
 
 from pokeshark import __version__  # noqa: E402
 from pokeshark.ui import theme  # noqa: E402
-from pokeshark.ui.page import MINIMUM_SIZE, SharkPage  # noqa: E402
+from pokeshark.ui.page import SharkPage  # noqa: E402
 
 DEFAULT_SIZE = (1240, 820)
 
 
 def build_window(data_dir=None, settings=None) -> QMainWindow:
-    """A window with the page in it: 1240 by 820, and never smaller than the page's least size."""
+    """A window with the page in it: 1240 by 820, and never smaller than the page's least size -- which is the page's
+    to say: 900 × 560, taller while the line under the hand needs two rows.  No least size is set on the window
+    itself, for one set by hand would stand in place of what its layout asks of the page."""
     window = QMainWindow()
     window.setObjectName("SharkWindow")
     window.setCentralWidget(SharkPage(settings=settings, data_dir=data_dir))
     window.setWindowTitle(f"PokeShark {__version__}")
-    window.setMinimumSize(*MINIMUM_SIZE)
     window.resize(*DEFAULT_SIZE)
     window.setStyleSheet(f"QMainWindow {{ background: {theme.TOKENS['background']}; }}")
     return window
