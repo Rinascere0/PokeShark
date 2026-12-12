@@ -1577,26 +1577,29 @@ class ClientTests(unittest.TestCase):
     def test_the_log_has_two_levels_chosen_by_two_keys_and_the_one_chosen_is_kept(self):
         """Two levels, 战斗 and 全部, by two keys; the one chosen is kept and read back.  The level of the battle shows the
         cards played, the damage, the healing, the equipment, the skills and the end of the game -- of the log of the
-        sample that saw the end of a game: 67 lines under 17 heads, where everything is 97 under 19."""
+        sample that saw the end of a game: 67 lines under 18 heads, where everything is 96 under 19 (2026-12-12: until the
+        window of 无懈可击 left the use of 乐不思蜀 -- the user's sixth list, item 1 -- everything was 97 under 19 and the
+        battle 67 under 17: the window's line at the use is gone, and the game's 无懈可击, played at turn 48 then, is played
+        at turn 50, a turn that had no line of the battle)."""
         result = self.samples["result"]
         shown = [line for line in result["log"] if line["kind"] != "turn"]
         battle = [line for line in shown if line["level"] == 0]
         first, at_battle, again, odd = self.play(models=[result], store={}, do=["level:0", "level:1", "level:7"])
         self.assertEqual((first["reading"]["top"]["logLevel"], first["reading"]["top"]["logTitle"], first["reading"]["top"]["logLevels"]),
                          (1, "对战记录", ["战斗", "全部"]))
-        self.assertEqual((len(first["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (116, 97, 19))
+        self.assertEqual((len(first["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (115, 96, 19))
         self.assertEqual((at_battle["reading"]["top"]["logLevel"], len(at_battle["reading"]["log"]), len(battle),
-                          len({line["turn"] for line in battle})), (0, 84, 67, 17))
+                          len({line["turn"] for line in battle})), (0, 85, 67, 18))
         # ... and they are the lines of the log that are of the battle, each with the sign of its kind before it
         self.assertEqual([text for text in at_battle["reading"]["log"] if not text.startswith("第 ")],
                          [presenter.LOG_ICONS[line["kind"]] + " " + _shown(line) for line in battle])
-        self.assertEqual((again["reading"]["top"]["logLevel"], len(again["reading"]["log"])), (1, 116))
-        self.assertEqual((odd["reading"]["top"]["logLevel"], len(odd["reading"]["log"])), (1, 116))     # no third level: everything
+        self.assertEqual((again["reading"]["top"]["logLevel"], len(again["reading"]["log"])), (1, 115))
+        self.assertEqual((odd["reading"]["top"]["logLevel"], len(odd["reading"]["log"])), (1, 115))     # no third level: everything
         self.assertEqual([step["kept"] for step in (first, at_battle, again, odd)], [{}, {"pokeshark.settings.log_level": "0"},
                                                                                      {"pokeshark.settings.log_level": "1"},
                                                                                      {"pokeshark.settings.log_level": "1"}])
         read = self.play(models=[result], store={"pokeshark.settings.log_level": "0"})[0]
-        self.assertEqual((read["reading"]["top"]["logLevel"], len(read["reading"]["log"])), (0, 84))
+        self.assertEqual((read["reading"]["top"]["logLevel"], len(read["reading"]["log"])), (0, 85))
 
     def test_the_log_is_opened_and_shut_by_its_keys_and_how_the_player_left_it_is_kept(self):
         """The keys of the log: the strip's » shuts it, its « opens it, and the key on the line above the table turns it over.
@@ -2077,8 +2080,9 @@ class WholeGameTests(unittest.TestCase):
         told = [event for event in link.table.events(HUMAN) if event["kind"] == "log"]
         lines = presenter.game_view(link.table, presenter.Theme.load())["log"]
         shown = [line for line in lines if line["kind"] != "turn"]
-        self.assertEqual((len(lines), len(told)), (527, 527))
-        self.assertEqual((len(done["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (461, 398, 63))
+        # (527, 527) and (461, 398, 63) until 2026-12-12: five lines fewer since no window of 无懈可击 is opened as a 乐不思蜀 is used
+        self.assertEqual((len(lines), len(told)), (522, 522))
+        self.assertEqual((len(done["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (456, 393, 63))
         self.assertEqual((done["reading"]["bar"]["context"], done["reading"]["top"]["turn"], done["reading"]["top"]["autoOn"]),
                          ("对局结束。", "对局结束", True))
         self.assertEqual(done["reading"]["log"][:4], ["第 0 回合", "· 正式对局已建立，使用108张标准牌组。", "第 1 回合\u00a0 孙权",

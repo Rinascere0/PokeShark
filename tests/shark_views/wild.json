@@ -745,7 +745,7 @@
  },
  "log": [
   {
-   "seq": 449,
+   "seq": 446,
    "turn": 29,
    "text": "迅捷虫弃置1张牌。",
    "private": false,
@@ -757,7 +757,7 @@
    "owner": null
   },
   {
-   "seq": 450,
+   "seq": 447,
    "turn": 29,
    "text": "迅捷虫的回合结束。",
    "private": false,
@@ -769,7 +769,7 @@
    "owner": null
   },
   {
-   "seq": 451,
+   "seq": 448,
    "turn": 30,
    "text": "重泥挽马的回合开始。",
    "private": false,
@@ -783,5 +783,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 451
+ "seq": 448
 }

@@ -558,7 +558,7 @@
  },
  "log": [
   {
-   "seq": 501,
+   "seq": 499,
    "turn": 31,
    "text": "夏侯惇弃置1张牌。",
    "private": false,
@@ -570,7 +570,7 @@
    "owner": null
   },
   {
-   "seq": 502,
+   "seq": 500,
    "turn": 31,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -584,5 +584,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 502
+ "seq": 500
 }

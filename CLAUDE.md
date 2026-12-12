@@ -114,6 +114,12 @@ data/  <-  engine/  <-  table.py  <-  scripted.py, selfplay.py          (tests/ 
   recordings of before in the digest alone and both corpora were recorded again, `docs/RULES_CORE.md` section 7).
   Before such a change replay both corpora on the tree as it is and count what may differ; a game whose course
   changes where none was declared is a defect, not a digest.
+- **A delayed trick is answered before its judgement alone** (2026-12-12): `_use_resolving_card` puts a 乐不思蜀 into the
+  judgement area of its target without opening the window of 无懈可击, and `_resolve_judgment_zone` asks before the
+  judgement (until then the window was opened as the card was used too: `docs/RULES_CORE.md` section 5, item 7).  A window
+  of 无懈可击 writes a line to the log as it closes whether or not anybody was asked, so a change that takes one out differs
+  in the digest of every game that came to it: say so first, and compare whole games (their log, their public actions, the
+  state they ended in, what the computer chose), not digests alone.
 - Asking the rules a question is not free where a locked skill is on the table: `kill_targets` puts its question to
   the skills, and `rules.applies` lets 龙头地鼠's 破格 draw a card each time it is asked (PENDING 73).  `_actions_of_card`
   asks whom a wielder can hit once for each wielder, as it did before that day -- one ask more changed the course of
