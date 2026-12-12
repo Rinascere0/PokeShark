@@ -1,0 +1,42 @@
+"""What a skill of the wild kingdom leaves on the table, and the states a hero can be in: identifiers here, the
+words of the standard theme beside them.  The rules read the identifiers; a page takes the words from the theme
+(``tools/make_theme.py`` writes them there).
+
+A pile is a named place over a hero's card where cards are put one by one (泥, 气, 雾, ...): a zone of its own for
+every hero and pile.  A state is something true of a hero that a page shows beside the piles (沙隐: 沙漠蜻蜓 is
+hidden in the sand).
+"""
+
+from __future__ import annotations
+
+
+PILES = {
+    "mud": "泥",
+    "qi": "气",
+    "fog": "雾",
+    "star": "星",
+    "feather": "羽",
+    "flower": "花",
+    "sand": "沙",
+    "doom": "厄",
+    "analysis": "析",
+    "snow": "雪",
+}
+"""The piles, by the id the rules know them by.  ``analysis`` is the card 3D龙Z lays face down over another hero's
+card (分析), which the user's text calls only 武将牌上方的牌.  ``snow`` is the whole hand of 雪妖女 laid over its
+card as the armour 雪衣 (雪隐)."""
+
+
+STATES = {
+    "cut": "切裂",
+    "sand_hide": "沙隐",
+    "fanatic": "专爱",
+    "snow": "雪衣",
+    "lightning": "静电",
+    "snipe": "狙击",
+    "burn": "点燃",
+    "wish": "祈愿",
+    "pouch": "颊囊",
+    "disguised": "幻影",
+}
+"""The states a hero (or, for 切裂, a card) can be shown in: the id, and the word a page writes."""

@@ -49,7 +49,24 @@ KEYS = {"open": ("v", "kind", "mode", "difficulty", "hero", "identity", "seed"),
         "leave": ("v", "kind")}
 """The keys of each message of the page, and no others."""
 SETUP_KEYS = ("mode", "difficulty", "hero", "identity", "seed")
+"""What a page says of the game it opens."""
+OPTIONAL = {"pool"}
+"""The one key a message may carry beside its own: ``open`` may say ``pool`` (which heroes are drawn from: standard,
+wild or all; left out or null: standard).  A page of before there were more heroes than twenty-five sends none."""
 WENT_WRONG = "这一局没有走通；请重新开局。"
+ART_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ttf": "font/ttf", ".otf": "font/otf"}
+"""The type each file of a theme's art is given in."""
+
+
+def art_file(address: Any, theme: presenter.Theme | None = None) -> tuple[Path, str] | None:
+    """The file of the theme's art that ``address`` names, and the type to give it in; None when the theme has no such
+    file.  Both servers give the pictures through this one -- ``serve.py`` under ``/art/`` and the lobby of Pokemon
+    Battle Env under ``/shark/art/`` -- and the address is looked up among the theme's own (``Theme.art_path``),
+    never joined to a directory: what a page asks for cannot be anything but a picture the theme has."""
+    found = (theme if theme is not None else presenter.Theme.load()).art_path(address if isinstance(address, str) else None)
+    if found is None:
+        return None
+    return found, ART_TYPES.get(found.suffix.lower(), "application/octet-stream")
 
 
 class Gone(Exception):
@@ -118,7 +135,7 @@ class SharkLink:
         if type(version) is not int or version != VERSION or not isinstance(kind, str) or kind not in KEYS:
             self._refuse(None, "message", f"a message is one of {', '.join(KEYS)} of version {VERSION}")
             return
-        if set(message) != set(KEYS[kind]):
+        if set(message) - (OPTIONAL if kind == "open" else set()) != set(KEYS[kind]):
             self._refuse(None, "message", f"a message of kind {kind} has the keys {', '.join(KEYS[kind])}")
             return
         if kind == "leave":
@@ -136,7 +153,8 @@ class SharkLink:
             self._refuse(None, "setup", wrong)
             return
         try:
-            table = Table(TableSetup(**{key: message[key] for key in SETUP_KEYS}), presentation=True,
+            table = Table(TableSetup(**{key: message[key] for key in SETUP_KEYS},
+                                     hero_pool=message.get("pool") or "standard"), presentation=True,
                           pace=pacing.Pacer())
             table.start()
         except ValueError as error:                    # what the table says of a set-up it does not know
@@ -159,8 +177,8 @@ class SharkLink:
             word = message[key]
             if not isinstance(word, str) or not word or len(word) > WORD_LIMIT:
                 return f"{key} is a word of the form"
-        for key in ("hero", "identity"):
-            word = message[key]
+        for key in ("hero", "identity", "pool"):
+            word = message.get(key)
             if word is not None and (not isinstance(word, str) or len(word) > WORD_LIMIT):
                 return f"{key} is a word of the form, or nothing"
         seed = message["seed"]

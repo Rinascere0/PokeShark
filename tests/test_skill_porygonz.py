@@ -1,0 +1,122 @@
+"""The skills of 3D龙Z (porygonz): 下载 and 分析."""
+
+from __future__ import annotations
+
+from pokeshark.engine.gameplay import GameEngine
+from pokeshark.engine.state import Visibility
+
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option
+
+TABLE = ("porygonz", "guanyu", "lvbu", "machao", "zhaoyun")
+"""The table of the scenes: 3D龙Z with its neighbours (关羽, 马超) in reach and 吕布, 赵云 across."""
+
+
+class XiazaiTests(SkillCase):
+    def test_a_hero_out_of_reach_with_more_hand_cards_than_equipment_loses_a_hand_card(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        self.give(engine, "AI2", "tao", "duel")
+        route = Router({"xiazai": YES, "xiazai:target": lambda request: option(request, value="AI2"), "fenxi": PASS})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.kinds(engine, "P1"), ["tao"])                  # one of the two, at random
+        self.assertEqual(self.kinds(engine, "AI2"), ["duel"])
+        self.assertEqual(self.asked(route), [("P1", "xiazai"), ("P1", "xiazai:target"), ("P1", "fenxi")])
+        self.told(engine, 0, "3D龙Z发动下载，获得吕布一张手牌。")
+
+    def test_a_hero_out_of_reach_with_no_more_hand_cards_than_equipment_loses_an_equipment_the_hero_picks(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        self.give(engine, "AI2", "duel")
+        bagua = self.equip(engine, "AI2", "bagua_formation")[0]
+        route = Router({"xiazai": YES, "xiazai:target": lambda request: option(request, value="AI2"),
+                        "xiazai:card": lambda request: option(request, value=bagua), "fenxi": PASS})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.kinds(engine, "P1", equipment=True), ["bagua_formation"])
+        self.assertEqual(self.kinds(engine, "AI2", equipment=True), ["duel"])
+        self.assertEqual(self.asked(route), [("P1", "xiazai"), ("P1", "xiazai:target"), ("P1", "xiazai:card"),
+                                             ("P1", "fenxi")])
+        self.told(engine, 0, "3D龙Z发动下载，获得吕布的【八卦阵】（spades:2）。")
+
+    def test_saying_no_takes_nothing_and_nobody_is_named_where_the_others_are_in_reach(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        self.give(engine, "AI2", "tao", "duel")
+        route = Router({"xiazai": PASS})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.asked(route), [("P1", "xiazai")])
+        self.assertEqual(self.hand_count(engine, "P1"), 0)
+        self.assertEqual(self.kinds(engine, "AI2"), ["tao", "duel"])
+        engine = self.scene(("porygonz", "guanyu"))                         # a duel: the other is a neighbour
+        self.clear_hand(engine)
+        self.give(engine, "AI1", "tao", "duel")
+        route = Router({"xiazai": YES})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.asked(route), [])
+        self.assertEqual(self.hand_count(engine, "P1"), 0)
+
+
+class FenxiTests(SkillCase):
+    def marked(self) -> tuple[GameEngine, Router]:
+        """3D龙Z draws two cards by 无中生有 and lays its spade 杀, face down, over 关羽."""
+        engine = self.scene(("porygonz", "guanyu"))
+        self.clear_hand(engine)
+        spade = self.give(engine, "P1", "sha", suit="spades")[0]
+        self.give(engine, "P1", "draw_two", "draw_two")
+        self.clear_hand(engine, "AI1")
+        route = Router({"fenxi": YES, "fenxi:card": lambda request: option(request, value=spade),
+                        "fenxi:target": lambda request: option(request, value="AI1")})
+        self.acted(engine, "play:draw_two", route)
+        return engine, route
+
+    def test_a_card_obtained_outside_the_draw_phase_is_laid_face_down_over_another_hero_one_a_hero(self) -> None:
+        engine, route = self.marked()
+        self.assertEqual(self.kinds(engine, "P1"), ["draw_two", "steal", "duel"])    # the two drawn; the 杀 was laid
+        self.assertEqual(self.asked(route), [("P1", "fenxi"), ("P1", "fenxi:card"), ("P1", "fenxi:target")])
+        mark = self.pile(engine, "AI1", "analysis")[0]
+        self.assertEqual(self.suit_of(engine, mark), "spades")
+        self.assertEqual(engine.state.cards[mark].owner_id, "P1")          # seen by 3D龙Z alone
+        self.assertEqual(engine.state.cards[mark].visibility, Visibility.OWNER_ONLY)
+        self.told(engine, 0, "3D龙Z使用【无中生有】。", "3D龙Z发动分析，将一张手牌背面朝上置于关羽的武将牌上方。")
+        route = Router({"fenxi": YES})
+        self.acted(engine, "play:draw_two", route)                         # the only other hero carries a mark already
+        self.assertEqual(self.asked(route), [])                            # one mark a hero: not asked
+        self.assertEqual(self.kinds(engine, "P1"), ["steal", "duel", "sha", "sha"])
+        self.assertEqual(len(self.pile(engine, "AI1", "analysis")), 1)
+
+    def test_a_card_of_the_same_suit_used_by_the_marked_hero_is_void_and_the_mark_goes(self) -> None:
+        engine, _ = self.marked()
+        self.clear_hand(engine, "AI1")
+        kill = self.give(engine, "AI1", "sha", suit="spades")[0]
+        self.give(engine, "P1", "shan")
+        self.it_is_the_turn_of(engine, "AI1")
+        mark = len(self.texts(engine))
+        route = Router({"fenxi": YES})
+        self.acted(engine, f"play:kill:{kill}:P1", route, seat="AI1")
+        self.assertEqual(self.hp(engine, "P1"), 3)                          # it never came to the 闪
+        self.assertEqual(self.kinds(engine, "P1"), ["draw_two", "steal", "duel", "shan"])
+        self.assertEqual(self.asked(route), [("P1", "fenxi")])
+        self.assertEqual(self.pile(engine, "AI1", "analysis"), ())
+        self.told(engine, mark, "关羽使用【杀】。", "3D龙Z发动分析，令【杀】（spades:8）失效，弃置关羽武将牌上方的牌。", "【杀】失效。")
+
+    def test_a_card_of_another_suit_goes_on_as_any_card_and_the_draw_phase_is_not_heard(self) -> None:
+        engine, _ = self.marked()
+        self.clear_hand(engine, "AI1")
+        kill = self.give(engine, "AI1", "sha", suit="hearts")[0]
+        self.give(engine, "P1", "shan")
+        self.it_is_the_turn_of(engine, "AI1")
+        mark = len(self.texts(engine))
+        route = Router({"flash": FIRST})
+        self.acted(engine, f"play:kill:{kill}:P1", route, seat="AI1")
+        self.assertEqual(self.asked(route), [("P1", "flash")])             # 分析 is not asked
+        self.assertEqual(self.kinds(engine, "P1"), ["draw_two", "steal", "duel"])
+        self.assertEqual(len(self.pile(engine, "AI1", "analysis")), 1)     # the mark stays
+        self.told(engine, mark, "关羽使用【杀】。", "【杀】已锁定3D龙Z为实际目标。", "3D龙Z打出或视为打出【闪】。")
+        engine = self.scene(("porygonz", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        route = Router()
+        mark = len(self.texts(engine))
+        self.finish_turn(engine, route)                                    # its next turn, the draw phase included
+        self.assertEqual(self.asked(route), [])
+        self.assertEqual(self.kinds(engine, "P1"), ["tao", "sha", "sha"])  # two drawn there, none laid
+        self.told(engine, mark, "3D龙Z的回合结束。", "3D龙Z的回合开始。", "3D龙Z摸了2张牌。")

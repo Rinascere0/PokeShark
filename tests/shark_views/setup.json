@@ -1,5 +1,12 @@
 {
  "view": 1,
+ "art": {
+  "table": "art/table.jpg",
+  "card_back": "art/card_back.png",
+  "key": "art/key.png",
+  "key_gold": "art/key_gold.png",
+  "font": "art/display.ttf"
+ },
  "modes": [
   {
    "id": "duel",
@@ -52,16 +59,19 @@
      "name": "奸雄",
      "text": "每次受到由牌造成的伤害并在濒死流程后存活时，可获得仍处于本次结算中的伤害牌；无对应实体牌或牌已离开结算区域时不能获得。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "hujia",
      "name": "护驾",
      "text": "需要使用或打出闪时，可令其他魏势力角色按行动顺序依次选择是否提供一张合法闪；首个成功提供者结束询问，该闪视为曹操使用或打出。",
      "lord": true,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/caocao.png"
   },
   {
    "id": "simayi",
@@ -77,16 +87,19 @@
      "name": "反馈",
      "text": "每次受到一次伤害并存活后，可获得伤害来源的一张手牌或装备；隐藏手牌随机取得。一次多点伤害只发动一次。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "guicai",
      "name": "鬼才",
      "text": "任意角色判定牌翻开后、最终生效前，可打出一张手牌替换；被替换牌进入弃牌堆，替换牌成为最终判定牌。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/simayi.png"
   },
   {
    "id": "xiahoudun",
@@ -102,9 +115,11 @@
      "name": "刚烈",
      "text": "每次受到一次伤害并存活后，可判定；最终结果不是红桃时，伤害来源选择同时弃两张手牌，否则受到夏侯惇造成的1点伤害。来源不足两张手牌时只能受伤。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/xiahoudun.png"
   },
   {
    "id": "zhangliao",
@@ -120,9 +135,11 @@
      "name": "突袭",
      "text": "摸牌阶段开始前，可完全放弃正常摸牌，改为选择一至两名有手牌的其他角色，并从每名目标随机获得一张手牌；必须先选完目标再依次取牌。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/zhangliao.png"
   },
   {
    "id": "xuchu",
@@ -138,9 +155,11 @@
      "name": "裸衣",
      "text": "摸牌阶段开始前，可令本阶段少摸一张；若如此做，本回合出牌阶段内由许褚使用的杀，或以许褚为伤害来源的决斗，造成伤害时伤害值＋1。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/xuchu.png"
   },
   {
    "id": "guojia",
@@ -156,16 +175,19 @@
      "name": "天妒",
      "text": "自己的判定牌最终生效后，可获得该判定牌。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "yiji",
      "name": "遗计",
      "text": "每受到1点伤害并在濒死流程后存活，可摸两张牌，再分别将这两张牌交给任意角色；可给同一角色，也可保留给自己。多点伤害逐点处理。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/guojia.png"
   },
   {
    "id": "zhenji",
@@ -181,16 +203,19 @@
      "name": "倾国",
      "text": "可将一张黑色手牌当闪使用或打出；装备区牌不能用于倾国。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "luoshen",
      "name": "洛神",
      "text": "回合开始阶段可判定；黑色则获得最终判定牌，并可再次判定；红色或主动停止时结束。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/zhenji.png"
   },
   {
    "id": "liubei",
@@ -206,16 +231,19 @@
      "name": "仁德",
      "text": "出牌阶段可分次将任意张手牌交给其他角色；本阶段累计首次达到两张时立即回复1点体力。即使当时满体力导致没有实际回复，本阶段之后也不再次触发回复。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "jijiang",
      "name": "激将",
      "text": "需要使用或打出杀时，可令其他蜀势力角色按行动顺序依次选择是否提供一张合法杀；首个成功提供者结束询问，该杀视为刘备使用或打出，伤害来源与奖惩归刘备。",
      "lord": true,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/liubei.png"
   },
   {
    "id": "guanyu",
@@ -231,9 +259,11 @@
      "name": "武圣",
      "text": "可将一张红色手牌或装备区牌当杀使用或打出；若转换装备会使该杀不再满足发动前条件，则不能用该装备完成此次转换。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/guanyu.png"
   },
   {
    "id": "zhangfei",
@@ -249,9 +279,11 @@
      "name": "咆哮",
      "text": "出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
      "lord": false,
-     "locked": true
+     "locked": true,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/zhangfei.png"
   },
   {
    "id": "zhugeliang",
@@ -267,16 +299,19 @@
      "name": "观星",
      "text": "回合开始阶段可查看牌堆顶X张牌，X为存活角色数与5中的较小值；将任意张按自定顺序置于牌堆顶，其余按自定顺序置于牌堆底。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "kongcheng",
      "name": "空城",
      "text": "锁定效果；没有手牌时不能成为杀或决斗的目标。已经合法成为目标后才失去最后手牌，不撤销既有目标。",
      "lord": false,
-     "locked": true
+     "locked": true,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/zhugeliang.png"
   },
   {
    "id": "zhaoyun",
@@ -292,9 +327,11 @@
      "name": "龙胆",
      "text": "可将手牌中的杀当闪、闪当杀使用或打出；不能借此把八卦阵产生的虚拟闪再转成杀。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/zhaoyun.png"
   },
   {
    "id": "machao",
@@ -310,16 +347,19 @@
      "name": "马术",
      "text": "锁定效果；计算自己到其他角色的距离时－1。",
      "lord": false,
-     "locked": true
+     "locked": true,
+     "kind": "common"
     },
     {
      "id": "tieji",
      "name": "铁骑",
      "text": "使用杀指定一名目标后，可为该目标判定；最终结果为红色时，该目标不能以闪响应此杀。此效果不会令原本因仁王盾而无效的黑色杀恢复有效。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/machao.png"
   },
   {
    "id": "huangyueying",
@@ -335,16 +375,19 @@
      "name": "集智",
      "text": "每使用一张非延时锦囊，在该锦囊开始结算前可摸一张牌。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "qicai",
      "name": "奇才",
      "text": "锁定效果；使用锦囊不受距离限制，但仍须满足目标、区域和其他条件。",
      "lord": false,
-     "locked": true
+     "locked": true,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/huangyueying.png"
   },
   {
    "id": "sunquan",
@@ -360,16 +403,19 @@
      "name": "制衡",
      "text": "每个出牌阶段限一次，可弃任意张手牌和／或装备，再摸等量牌；至少须弃一张。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "jiuyuan",
      "name": "救援",
      "text": "锁定效果；其他吴势力角色在孙权濒死时对其使用桃，孙权在该桃原有回复外额外回复1点体力。",
      "lord": true,
-     "locked": true
+     "locked": true,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/sunquan.png"
   },
   {
    "id": "ganning",
@@ -385,9 +431,11 @@
      "name": "奇袭",
      "text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/ganning.png"
   },
   {
    "id": "lvmeng",
@@ -403,9 +451,11 @@
      "name": "克己",
      "text": "若本回合出牌阶段没有使用或打出过杀，可跳过弃牌阶段；自己发起决斗并在出牌阶段打出杀也会破坏克己条件。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/lvmeng.png"
   },
   {
    "id": "huanggai",
@@ -421,9 +471,11 @@
      "name": "苦肉",
      "text": "出牌阶段可失去1点体力；若进入濒死，先完整处理濒死，存活后再摸两张牌。每个出牌阶段可多次发动。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/huanggai.png"
   },
   {
    "id": "zhouyu",
@@ -439,16 +491,19 @@
      "name": "英姿",
      "text": "摸牌阶段可额外摸一张牌。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "fanjian",
      "name": "反间",
      "text": "每个出牌阶段限一次，指定一名其他角色；目标先选一种花色，再随机抽取并展示周瑜一张手牌，将其移入专用结算区。若花色不符，先受到周瑜造成的1点伤害；目标存活后才最终获得该牌，目标死亡则牌退回周瑜手中。结算完成前任何角色均不能使用、弃置或取得该牌。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/zhouyu.png"
   },
   {
    "id": "daqiao",
@@ -464,16 +519,19 @@
      "name": "国色",
      "text": "出牌阶段可将一张方块手牌或装备区牌当乐不思蜀使用。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "liuli",
      "name": "流离",
      "text": "成为杀的目标时、进入闪或八卦响应之前，可弃一张手牌或装备，将此杀转移给大乔此时攻击范围内的另一名合法角色；不能转回杀的使用者，支付装备后按支付后的范围检查转移目标。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/daqiao.png"
   },
   {
    "id": "luxun",
@@ -489,16 +547,19 @@
      "name": "谦逊",
      "text": "锁定效果；不能成为顺手牵羊或乐不思蜀的目标。",
      "lord": false,
-     "locked": true
+     "locked": true,
+     "kind": "common"
     },
     {
      "id": "lianying",
      "name": "连营",
      "text": "每当失去最后一张手牌时，可立即摸一张牌。要求同时支付多张牌的代价不能用中途连营补足；依次响应则可在两次响应间正常触发。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/luxun.png"
   },
   {
    "id": "sunshangxiang",
@@ -514,16 +575,19 @@
      "name": "结姻",
      "text": "每个出牌阶段限一次，弃两张手牌并选择一名受伤男性角色；孙尚香和目标各回复1点体力。只有男性目标必须处于受伤状态；孙尚香满体力不妨碍发动，但她自己的回复不产生实际变化。不能在没有受伤男性目标时只治疗自己。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "xiaoji",
      "name": "枭姬",
      "text": "每失去装备区里的一张牌后，可摸两张牌；弃置手牌中的装备牌不触发。角色死亡清理装备时不触发普通存活技能。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/sunshangxiang.png"
   },
   {
    "id": "huatuo",
@@ -539,16 +603,19 @@
      "name": "急救",
      "text": "自己的回合外，可将一张红色手牌或装备区牌当桃使用；自己的回合内即使濒死也不能发动。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "qingnang",
      "name": "青囊",
      "text": "每个出牌阶段限一次，弃一张手牌并令一名受伤角色回复1点体力；可以选择自己。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/huatuo.png"
   },
   {
    "id": "lvbu",
@@ -564,9 +631,11 @@
      "name": "无双",
      "text": "锁定效果；吕布使用杀时，目标须连续提供两张闪才抵消；与吕布进行决斗的另一方每轮须连续打出两张杀。只提供一张时该牌已被使用但整组响应失败。",
      "lord": false,
-     "locked": true
+     "locked": true,
+     "kind": "common"
     }
-   ]
+   ],
+   "art": "art/hero/lvbu.png"
   },
   {
    "id": "diaochan",
@@ -582,15 +651,1381 @@
      "name": "离间",
      "text": "每个出牌阶段限一次，弃一张手牌或装备并选择两名男性角色；指定其中一人为决斗发起方，视为其对另一人使用决斗。此决斗不能被无懈可击响应。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     },
     {
      "id": "biyue",
      "name": "闭月",
      "text": "回合结束阶段可摸一张牌；必须先完成弃牌阶段，不能用预期的闭月摸牌减少弃牌数。",
      "lord": false,
-     "locked": false
+     "locked": false,
+     "kind": "common"
     }
+   ],
+   "art": "art/hero/diaochan.png"
+  },
+  {
+   "id": "excadrill",
+   "name": "龙头地鼠",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "poge",
+     "name": "破格",
+     "text": "锁定技，每当其他角色对你触发锁定技时，你无视之，并摸一张牌。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "xatu",
+   "name": "预言鸟",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "yuzhi",
+     "name": "预知",
+     "text": "出牌阶段限一次，你可以声明一种牌的类型，然后从牌堆顶亮出两张牌。若其中有牌类型与声明相符，你可以将其中一张交给任意一名角色，且目标可以选择立即使用之。然后，你将剩余的牌以任意顺序至于牌堆顶或者弃牌堆。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "hoothoot",
+   "name": "猫头夜鹰",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "bumian",
+     "name": "不眠",
+     "text": "出牌阶段限一次，你可以展示所有手牌。若其中没有你当前可以使用的牌，你可以连续亮出牌堆顶的牌，直到亮出你当前可以使用的牌为止并获得此牌，再将其余以此法亮出的牌置入弃牌堆。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "hawlucha",
+   "name": "摔角鹰人",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "zashua",
+     "name": "杂耍",
+     "text": "你可将区域内任一张牌当【杀】使用或打出，且使用时可为此【杀】增加至多两个额外的目标。若此牌是你装备区内最后一张牌，此【杀】伤害+1。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "qingshen",
+     "name": "轻身",
+     "text": "当你失去装备区最后一张牌时，若于你回合内，你于该阶段结束后，可以执行一个额外的出牌阶段；若于你回合外，你可以立即摸两张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "kingdra",
+   "name": "刺龙王",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "juji",
+     "name": "狙击",
+     "text": "出牌阶段，若你的伤害牌的某个目标被抵消效果，则你可令本阶段使用的下一张伤害牌不可被该角色响应。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "qingkuai",
+     "name": "轻快",
+     "text": "出牌阶段，若你装备区没有牌，则你可以使用任意数量的【杀】，且无视距离。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "accelgor",
+   "name": "迅捷虫",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "zhuanai",
+     "name": "专爱",
+     "text": "出牌阶段，你可以获得如下效果直到阶段结束：若你使用或打出的牌与此阶段使用的第一张牌类型相同，此牌不可被响应；否则，你须额外弃一张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "scizor",
+   "name": "巨钳螳螂",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "jishi",
+     "name": "技师",
+     "text": "你可将以下对应的牌交换使用或打出：【杀】-【决斗】，【闪】-【无懈可击】，【桃】-【桃园结义】，每种交换方式每阶段限一次。你以此法使用或打出的牌不可被【闪】或【无懈可击】响应。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "feidan",
+     "name": "飞弹",
+     "text": "限定技，准备阶段，你可弃一张牌并对攻击范围内一名体力不大于你的角色造成一点伤害，然后立即结束回合。若目标因此死亡，则重置该技能。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "aipom",
+   "name": "长尾怪手",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "zhencang",
+     "name": "珍藏",
+     "text": "每当一张牌因获得、弃置或移动而离开你的区域时，你可以立刻获得之，然后弃置一张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "mudsdale",
+   "name": "重泥挽马",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "naili",
+     "name": "耐力",
+     "text": "当你受到伤害时，你可以摸一张牌，并将一张牌置于武将牌上方，称为【泥】。回合开始阶段，你须将所有【泥】交给任意一名角色或弃置。当你拥有【泥】时，你获得【坚岩】（锁定技，当你受到不大于【泥】的数量的伤害时，防止之）",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "mali",
+     "name": "马力",
+     "text": "限定技，回合开始阶段，你可以弃置所有【泥】（至少一张），并对至多为弃置数量的角色造成一点伤害。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "chandelure",
+   "name": "水晶灯火灵",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "chuantou",
+     "name": "穿透",
+     "text": "当你使用【杀】命中后，可以视为对下一名武将使用一张【杀】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "clefable",
+   "name": "皮可西",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "tianran",
+     "name": "天然",
+     "text": "锁定技，其他角色对你造成的伤害固定为1，你造成的伤害固定为1。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    },
+    {
+     "id": "moshou",
+     "name": "魔守",
+     "text": "锁定技，你只能受到【杀】或【决斗】造成的伤害。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "sableye",
+   "name": "勾魂眼",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "ezuo",
+     "name": "恶作",
+     "text": "在合理的时机，你可将一张红色基本牌当任意非延时锦囊使用或打出。若有其他角色被此牌造成伤害，这些角色可依次选择视为对你使用一张【杀】。每阶段限一次。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "mozhuang",
+     "name": "魔装",
+     "text": "锁定技，当你成为任意非延时锦囊的目标时，将目标转移为使用者。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "rotom",
+   "name": "洛托姆",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "xifa",
+     "name": "戏法",
+     "text": "出牌阶段限一次，你可以指定一名其他角色并选择一项：1.交换你与其装备区里相同位置的牌。若你于交换前在此位置没有牌，你需交给一张手牌；2.获得其一张手牌，然后交给其一张手牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "guihuo",
+     "name": "鬼火",
+     "text": "回合结束阶段，你可以弃一张牌并进行一次判定：若花色相同，你可指定一名角色，令其在你的下个回合开始前对你造成的非火焰伤害-1；否则，你获得判定牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "umbreon",
+   "name": "月精灵",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "qizha",
+     "name": "欺诈",
+     "text": "你使用【杀】时，可以额外发动目标角色武器的效果。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "kangaskhan",
+   "name": "袋龙",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "xuqi",
+     "name": "蓄气",
+     "text": "回合结束阶段，若你于此回合未使用或打出过任何牌，你可摸一张牌，并将一张牌至于武将牌上方，称为【气】。当你的【气】的数量不少于2，你获得【气魄】；否则，你获得【忍气】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "froslass",
+   "name": "雪妖女",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "xueyin",
+     "name": "雪隐",
+     "text": "回合结束阶段，你可将所有手牌当一张特殊的防具牌（锁定技，你不受任何除【南蛮入侵】和【万箭齐发】以外的非火焰伤害；你可以于回合外将其当【杀】或【闪】使用或打出，且此牌不可因其他方式被移出装备区）使用。若你如此做，在下个回合开始阶段，你弃置之，并摸等同于其中黑色牌数量的牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "baobao",
+     "name": "雹暴",
+     "text": "觉醒技，当你受到一次火焰伤害后，你可对伤害来源造成等量伤害，然后你失去【雪隐】，获得【冰魄】（锁定技，当你将受到一次不小于你的体力值的非火焰伤害时，防止之）",
+     "lord": false,
+     "locked": false,
+     "kind": "awaken"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "conkeldurr",
+   "name": "修缮老头",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "quanli",
+     "name": "全力",
+     "text": "锁定技，你的伤害牌均视为【杀】。你的红色【杀】造成伤害+1，黑色【杀】攻击距离+1。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "porygonz",
+   "name": "3D龙Z",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "xiazai",
+     "name": "下载",
+     "text": "回合开始阶段，你可指定一名你攻击距离以外的角色。若其手牌数大于装备区牌数，你获得其一张手牌；否则，你获得其装备区一张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "fenxi",
+     "name": "分析",
+     "text": "每当你于摸牌阶段以外获得一张牌，你可将一张手牌背面朝上置于一名其他武将牌上方（每名角色限一张）。若其他角色使用或打出的牌与其武将牌上方花色相同，你可令此牌失效，然后弃置其上方的牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "espeon",
+   "name": "太阳精灵",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "yuanshi",
+     "name": "远视",
+     "text": "锁定技，当你有手牌时，你跳过摸牌阶段；当你失去最后一张手牌时，你立即摸两张牌。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    },
+    {
+     "id": "wangpai",
+     "name": "王牌",
+     "text": "当你因响应而需要打出一张牌时，若你只有一张手牌且与之类型相同，你可以将该牌打出代替之。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "serperior",
+   "name": "君主蛇",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "gupi",
+     "name": "孤僻",
+     "text": "锁定技，回合外，每当你获得一张牌，你须立即弃置两张牌；每当你不因使用或打出而失去一张牌时，你立即摸两张牌。当你以此法摸牌或弃牌时，此技能无效。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "togekiss",
+   "name": "波克基斯",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "tianen",
+     "name": "天恩",
+     "text": "当你进行一次判定时，你可弃一张牌并改为亮出牌堆顶两张牌，将其中一张牌作为判定牌并获得另一张。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "qiangyun",
+     "name": "强运",
+     "text": "当你使用【杀】造成伤害时，你可进行一次判定：若为红桃，你可以选择回复一点体力，或令此【杀】伤害+1：若为黑桃，你可选择摸一张牌，或者弃置目标一张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "donphan",
+   "name": "顿甲",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "jianying",
+     "name": "坚硬",
+     "text": "限定技，当你将受到一次不小于你体力值的伤害时，你可取消之，将体力降为1，并对伤害来源造成同样的伤害。然后重置【地震】，并且【地震】可以取消任意名目标，目标中体力最多的角色将受到2点伤害。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    },
+    {
+     "id": "dizhen",
+     "name": "地震",
+     "text": "限定技，出牌阶段，你可以令攻击范围内所有其他角色受到一点无来源的伤害，然后若其中有角色体力比你少，你须减一点体力。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "weavile",
+   "name": "玛狃拉",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "yanggong",
+     "name": "佯攻",
+     "text": "出牌阶段，你可将一张牌背面朝上声明为【杀】并使用，目标可选择是否打出【闪】响应之，然后你明置之。若此【杀】为假，且目标响应，则此【杀】变为真并仍然有效，且不计入使用次数；反之，此牌失效，且计入使用次数。若此【杀】为真，则按【杀】结算之。每阶段限一次。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "yapo",
+     "name": "压迫",
+     "text": "锁定技，其他角色每回复一点体力时，须弃置一张牌。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "staraptor",
+   "name": "姆克鹰",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "sheshen",
+     "name": "舍身",
+     "text": "锁定技，你使用【杀】造成的伤害+1。每以此法造成一次伤害时，你失去一点体力。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    },
+    {
+     "id": "huoming",
+     "name": "豁命",
+     "text": "限定技，当你进入濒死状态时，你可以对任一名角色造成一点伤害，然后立即死亡。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "emboar",
+   "name": "炎武王",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "fanquan",
+     "name": "返拳",
+     "text": "每当你受到【杀】造成的伤害时，结算后，你可以弃一张牌并视为对伤害来源使用一张【决斗】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "shuangren",
+     "name": "双刃",
+     "text": "每当你使用【决斗】指定目标后，你可与目标进行一次拼点，点数较小者因此【决斗】受到的伤害+1。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "beautifly",
+   "name": "狩猎凤蝶",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "tuipi",
+     "name": "蜕皮",
+     "text": "每回合限一次，回合开始或结束阶段，你可弃置区域内一张牌然后摸一张牌。然后，若被弃置的牌位于装备区或判定区，你可以将一张牌置于武将牌上方，称为【羽】。当你有【羽】时，你拥有下列效果之一：1.出牌阶段额外使用一张【杀】；2.你的手牌上限+1；3.你计算与其他角色的距离-1。每当你获得（或失去）一张【羽】，你可重新选择效果。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "diewu",
+     "name": "蝶舞",
+     "text": "觉醒技，回合开始阶段，若你的【羽】的数量大于或等于3，你须减一点体力上限并获得【轻羽】（回合开始阶段，你可弃置一张【羽】并获得【轻身】、【轻快】直至回合结束），且以后你于【蜕皮】获得【羽】时，你可将之交给任一名其他角色。",
+     "lord": false,
+     "locked": false,
+     "kind": "awaken"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "bellossom",
+   "name": "美丽花",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "shengzhang",
+     "name": "生长",
+     "text": "每当你使用或打出一张梅花基本牌或锦囊牌，你可以摸一张牌并将一张牌置于武将牌上方，称为【花】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "maosheng",
+     "name": "茂盛",
+     "text": "回合开始阶段，若你【花】的数量为3张或更多，你须减一点体力上限并获得【花舞】（你可于回合内任一阶段弃置一张【花】并发动相应效果：回合开始、结束~摸一张牌；判定~替换判定牌；摸牌~少摸一张牌并回复一点体力；出牌~使下一张【杀】造成的伤害+1；弃牌~取消弃牌，并视为使用了一张【五谷丰登】）",
+     "lord": false,
+     "locked": false,
+     "kind": "awaken"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "starmie",
+   "name": "宝石海星",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "xunxing",
+     "name": "迅星",
+     "text": "锁定技，出牌阶段，当你使用【杀】时，若为你于该阶段使用的第一张牌则此【杀】不可被闪避。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    },
+    {
+     "id": "faguang",
+     "name": "发光",
+     "text": "回合开始阶段，你可展示所有手牌，然后令攻击范围内所有角色选择一项执行：1.对你使用一张【杀】 2.令你摸一张牌 3.获得你一张手牌并视为你对其使用一张【杀】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "meowth",
+   "name": "喵喵",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "shihuang",
+     "name": "拾荒",
+     "text": "回合外，每当一张装备牌因弃置而将进入弃牌堆时，你可进行一次判定，若为黑色，你获得此牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "jubao",
+     "name": "聚宝",
+     "text": "出牌阶段，当你使用装备牌时，你可以从所有体力比你多的角色分别获得一张手牌。然后，若此时你的手牌数超过体力上限，你须将武将牌翻面并立即结束回合。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "latias",
+   "name": "拉帝亚斯",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "miwu",
+     "name": "迷雾",
+     "text": "每当你造成伤害时，你可以摸一张牌并弃置X张牌（X为目标所持【雾】的数量），然后将一张牌置于目标武将牌上方，称为【雾】。目标会根据持有【雾】的数量，逐层获得以下效果：两张：计算与你的距离时始终+1；三张：每回合对你造成的第一次伤害-1。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "jinghua",
+     "name": "净化",
+     "text": "限定技，你可以对任意名角色选择一项：1.弃置其所有【雾】，若数量不少于3张则令其翻面，若少于3张则弃置其等量的牌 2.令其获得所有【雾】。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "latios",
+   "name": "拉帝欧斯",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "liuxing",
+     "name": "流星",
+     "text": "每当你使用【杀】造成伤害时，你可展示一张手牌并进行一次判定，若两张牌类型、花色均不同，你可将其中一张收入手牌，另一张置于目标武将牌上方，称为【星】。其他角色每有一张【星】，你计算与其距离时便-1。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "xingqun",
+     "name": "星群",
+     "text": "限定技，回合开始阶段，你可减一点体力上限并弃置场上所有【星】，对所有被弃置【星】的角色造成与其【星】等量的伤害，然后立即结束回合并将武将牌翻面。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "metagross",
+   "name": "巨金怪",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "jingti",
+     "name": "净体",
+     "text": "锁定技，你造成的伤害不可被降低。你受到的伤害均视为普通伤害。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    },
+    {
+     "id": "yingzhao",
+     "name": "硬爪",
+     "text": "你对距离为1的目标使用的【杀】命中后，你可以弃一张基本牌并令此【杀】伤害+1。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "talonflame",
+   "name": "烈箭隼",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "jifeng",
+     "name": "疾风",
+     "text": "其他角色回合开始或结束时，你可以对其使用一张【杀】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "menggong",
+     "name": "猛攻",
+     "text": "每回合限一次，当你需要使用或打出【杀】时，你可以展示所有手牌。若其中没有【杀】，则你可以亮出牌堆顶一张牌。若此牌为【杀】，你立刻将其使用或打出；否则，你获得之。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "medicham",
+   "name": "恰雷姆",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "mingxiang",
+     "name": "冥想",
+     "text": "锁定技，当你于每回合第一次造成或受到伤害时，你须将武将牌翻面。当你的武将牌为正面时，你使用【杀】造成伤害+1；为反面时，每回合受到的第一次伤害-1。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "chansey",
+   "name": "吉利蛋",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "qiyuan",
+     "name": "祈愿",
+     "text": "回合结束时，你可以弃置一张红色基本牌并指定任意一名角色。该角色下一个回合开始时，若其在此期间共减少1点体力或以下，则摸一张牌；否则，回复一点体力。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "gardevoir",
+   "name": "沙奈朵",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "tegong",
+     "name": "特攻",
+     "text": "当你使用【杀】指定目标后，你可展示目标一张手牌，若与此【杀】花色相同，则此【杀】不可被闪避；否则，弃置之。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "gaoyin",
+     "name": "高音",
+     "text": "锁定技，若你使用【杀】的目标装备区有防具，此杀伤害+1。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "comfey",
+   "name": "花疗环环",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "yaowen",
+     "name": "妖吻",
+     "text": "每当你造成一点伤害时，你可以让目标选择一项：交给你一张牌，或令你回复一点体力。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "kingler",
+   "name": "劈斩司令",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "liren",
+     "name": "利刃",
+     "text": "当你使用杀造成伤害时，你可以选择该角色任一张牌，将之标记为【切裂】状态，每名角色只能存在一张被【切裂】的牌。该牌：1.若为手牌，则不可被使用；若在装备区，则失效；2. 不可因任何方式失去，只能通过对你造成伤害以取消【切裂】状态。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "gallade",
+   "name": "艾路雷朵",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "jinzhan",
+     "name": "近战",
+     "text": "锁定技，你计算与其他角色距离时-1。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    },
+    {
+     "id": "yingyong",
+     "name": "英勇",
+     "text": "你对距离不大于1的角色可以将【杀】当作【决斗】使用，每回合每名角色限一次。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "aegislash",
+   "name": "坚盾剑怪",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "zhanzi",
+     "name": "战姿",
+     "text": "回合开始时，你可以选择获得技能【剑姿】（锁定技，你使用技能造成的伤害均+1，你受到的伤害均+1）或【盾姿】（锁定技，你被杀命中时，使用者需额外丢弃一张手牌，否则伤害-1）。游戏开始时，默认为【盾姿】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "yingqiu",
+     "name": "影球",
+     "text": "出牌阶段，当你使用的任一张伤害牌结算后，可丢弃一张黑色牌，视为对其目标之一使用一张【杀】。若该【杀】造成伤害，你获得【影袭】直至回合结束（你可以选择一名攻击范围内的其他角色并对其造成一点伤害，若其未死亡，该角色亦对你造成一点伤害）。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "absol",
+   "name": "阿勃梭鲁",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "zai_e",
+     "name": "灾厄",
+     "text": "当你造成伤害时，你可以将一张牌背面朝上置于该武将牌上，称为【厄】。其他角色回合开始时，可选择弃置一张手牌并翻开最顶层的【厄】，若两者花色相同，则获得这张【厄】，并可重复此过程直至花色不同。当一名角色回合开始时，若其拥有至少三张【厄】，则其立即减3点体力并获得所有【厄】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "mightyena",
+   "name": "大狼犬",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "zhanhou",
+     "name": "战吼",
+     "text": "摸牌阶段，你可以少摸一张牌，使你于下个出牌阶段造成的第一次伤害+1。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "tanlan",
+     "name": "贪婪",
+     "text": "每当你造成一次伤害，你摸与伤害数值等量的牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "pachirisu",
+   "name": "贪心栗鼠",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "jianang",
+     "name": "颊囊",
+     "text": "出牌阶段，当你使用【桃】、【酒】或【无中生有】时，你可以选择延迟其作用，并在此阶段后的一个合适时机生效，此效果只可同时存在一次。另外，若于此期间你至少进行了一个回合，你回复一点体力。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "infernape",
+   "name": "烈焰猴",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "dianran",
+     "name": "点燃",
+     "text": "出牌阶段，你可弃一张红色牌，使你使用的下一张【杀】附加火属性。然后，若此【杀】造成伤害，你可弃置其装备区内一张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "menghuo",
+     "name": "猛火",
+     "text": "觉醒技，当你处于濒死状态时，你须减一点体力上限并将体力变为等同于全场最少者，然后更新【点燃】（锁定技，你使用【杀】或【万箭齐发】造成的伤害均为火焰伤害），并获得【灼炎】（每当你将造成一次火焰伤害时，若目标体力比你多，你可令该伤害+1）。当前回合结束后，你可以执行一个额外的回合。",
+     "lord": false,
+     "locked": false,
+     "kind": "awaken"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "electivire",
+   "name": "雷电兽",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "bilei",
+     "name": "避雷",
+     "text": "每阶段限一次，当一次雷属性伤害即将生效，你可以选择：1.取消之并回复一点体力 2.转移之。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "jingdian",
+     "name": "静电",
+     "text": "出牌阶段，你可以弃一张牌并使此阶段造成的伤害均为雷属性。若你于此阶段没有造成任何伤害，你须在下一个弃牌阶段额外弃一张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "xudian",
+     "name": "蓄电",
+     "text": "觉醒技，当你造成至少3点雷属性伤害时，你须减一点体力上限并更新【静电】（锁定技，你造成的伤害均为雷属性）",
+     "lord": false,
+     "locked": false,
+     "kind": "awaken"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "flygon",
+   "name": "沙漠蜻蜓",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "fuyou",
+     "name": "浮游",
+     "text": "锁定技，你不能成为【过河拆桥】的目标。当你处于【沙隐】状态，你亦不能成为【顺手牵羊】的目标。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    },
+    {
+     "id": "liusha",
+     "name": "流沙",
+     "text": "回合结束阶段，你可以将一张牌置于武将牌上方，称为【沙】，你至多拥有3张【沙】。若你于此回合没有造成任何伤害，你进入【沙隐】状态（当你于回合外需要响应【南蛮入侵】或【决斗】而打出【杀】，或响应【万箭齐发】或【杀】而打出【闪】时，你可以将一张与伤害牌花色相同的【沙】当作相应的牌打出）。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "shayu",
+     "name": "沙狱",
+     "text": "限定技，你可以弃置全部【沙】并防止一次即将到来的伤害。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "zoroark",
+   "name": "索罗亚克",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "huanying",
+     "name": "幻影",
+     "text": "选择此武将时，你可以选择分发到的另外一张武将牌作为伪装，并获得其非锁定技。当你第一次受伤后，其他角色于其下个回合开始时会被告知场上存在索罗亚克，并可质疑一名角色是否为伪装。若正确，则你失去伪装，且此技能失效；若错误，或所有角色均放弃质疑，则伪装无法再次被质疑。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "dahan",
+     "name": "大喊",
+     "text": "限定技，出牌阶段，你可以对攻击范围内所有角色造成一点伤害。然后，其中体力比你少的角色可依次选择视为对你使用一张【杀】。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "ditto",
+   "name": "百变怪",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "bianshen",
+     "name": "变身",
+     "text": "回合开始阶段，你可以获得场上任一个武将的一个技能。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "tidai",
+     "name": "替代",
+     "text": "当你成为某张牌或某个技能的目标时，你可以获得来源的一个技能直至结算完成。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "lucario",
+   "name": "路卡利欧",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "bodao",
+     "name": "波导",
+     "text": "当你将造成一次伤害时，你可以防止之；当你将受到一次伤害时，伤害来源可防止之。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "delphox",
+   "name": "妖火红狐",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "moshu",
+     "name": "魔术",
+     "text": "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  }
+ ],
+ "pools": [
+  {
+   "id": "wild",
+   "name": "宝可梦",
+   "note": "以宝可梦命名的五十个武将",
+   "heroes": [
+    "excadrill",
+    "xatu",
+    "hoothoot",
+    "hawlucha",
+    "kingdra",
+    "accelgor",
+    "scizor",
+    "aipom",
+    "mudsdale",
+    "chandelure",
+    "clefable",
+    "sableye",
+    "rotom",
+    "umbreon",
+    "kangaskhan",
+    "froslass",
+    "conkeldurr",
+    "porygonz",
+    "espeon",
+    "serperior",
+    "togekiss",
+    "donphan",
+    "weavile",
+    "staraptor",
+    "emboar",
+    "beautifly",
+    "bellossom",
+    "starmie",
+    "meowth",
+    "latias",
+    "latios",
+    "metagross",
+    "talonflame",
+    "medicham",
+    "chansey",
+    "gardevoir",
+    "comfey",
+    "kingler",
+    "gallade",
+    "aegislash",
+    "absol",
+    "mightyena",
+    "pachirisu",
+    "infernape",
+    "electivire",
+    "flygon",
+    "zoroark",
+    "ditto",
+    "lucario",
+    "delphox"
+   ]
+  },
+  {
+   "id": "standard",
+   "name": "三国",
+   "note": "三国杀的二十五个武将",
+   "heroes": [
+    "caocao",
+    "simayi",
+    "xiahoudun",
+    "zhangliao",
+    "xuchu",
+    "guojia",
+    "zhenji",
+    "liubei",
+    "guanyu",
+    "zhangfei",
+    "zhugeliang",
+    "zhaoyun",
+    "machao",
+    "huangyueying",
+    "sunquan",
+    "ganning",
+    "lvmeng",
+    "huanggai",
+    "zhouyu",
+    "daqiao",
+    "luxun",
+    "sunshangxiang",
+    "huatuo",
+    "lvbu",
+    "diaochan"
    ]
   }
  ],

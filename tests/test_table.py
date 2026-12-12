@@ -108,7 +108,8 @@ class TableTests(unittest.TestCase):
             self.assertIsInstance(table.setup.seed, int)
             self.assertIsNone(table.setup.identity)
             self.assertEqual(table.record["setup"], {
-                "mode": "five_player_identity", "difficulty": "medium", "hero": table.setup.hero, "identity": None})
+                "mode": "five_player_identity", "difficulty": "medium", "hero": table.setup.hero, "identity": None,
+                "pool": "standard"})
             self.assertEqual(Table.replay(table.record).setup, table.setup)
         self.assertNotEqual(first.setup.seed, second.setup.seed, "a seed left empty is drawn anew")
         table = Table(TableSetup(mode="five_player_identity", hero="guanyu", identity="lord", seed=1))
@@ -255,7 +256,7 @@ class TableTests(unittest.TestCase):
                 run_out(table, ScriptedPlayer(style="active"))
                 record = json.loads(json.dumps(table.record, ensure_ascii=False))
                 self.assertEqual(set(record), {"version", "rules", "engine", "data", "seed", "setup", "steps", "outcome"})
-                self.assertEqual(set(record["setup"]), {"mode", "difficulty", "hero", "identity"})
+                self.assertEqual(set(record["setup"]), {"mode", "difficulty", "hero", "identity", "pool"})
                 self.assertEqual(record["seed"], table.setup.seed)
                 again = Table.replay(record)
                 self.assertEqual(fingerprint(again), fingerprint(table))

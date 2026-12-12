@@ -8,6 +8,7 @@ from typing import Any
 from pokeshark.engine.actions import ChoiceOption, DecisionRequest, GameAction
 from pokeshark.engine.observation import ObservationView, ObservedPlayer
 from pokeshark.engine.random_stream import FixedSeedRandom
+from pokeshark.engine.skills import SKILLS
 from pokeshark.data.ai_personalities import (
     PERSONALITIES_BY_HERO,
     Personality,
@@ -15,6 +16,63 @@ from pokeshark.data.ai_personalities import (
 from pokeshark.data.cards import CARD_BY_ID
 from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.data.modes import Difficulty
+
+
+_OFFENSIVE_SKILLS = frozenset(skill.id for skill in SKILLS.values() if skill.offensive)
+"""The skills of the wild kingdom that harm: what a player did with one is evidence of whose side it is on."""
+
+
+def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tuple[str, ...] | None:
+    """What the computer chooses in a prompt of a skill of the wild kingdom, by what the skill said the choice is
+    for (``ai`` in the context of the request): whether it wants what is asked (``want``), and by what it goes among
+    the cards or the seats offered (``pick``: the cards of the least or the most worth; an enemy, an ally, itself).
+    None where the hint says nothing it can go by: the rules of the other prompts apply then."""
+    options = request.options
+    if not options:
+        return ()
+    wanted = hint.get("want")
+    if wanted is not None:
+        taken = next((option.choice_id for option in options if option.category != "pass"), None)
+        if wanted:
+            return taken if taken is not None else options[0].choice_id
+        passed = next((option.choice_id for option in options if option.category == "pass"), None)
+        return passed if passed is not None else ()
+    pick = hint.get("pick")
+    if pick == "first":
+        return options[0].choice_id
+    pool = [option for option in options if option.category != "pass"]
+    if not pool:
+        return options[0].choice_id
+    if pick in ("least", "most"):
+        pool = [option for option in pool if option.category in hint.get("categories", ())] or pool
+        ranked = sorted(pool, key=lambda option: (_card_value(option.value), option.choice_id))
+        if pick == "most":
+            ranked.reverse()
+        count = request.min_choices if not hint.get("optional") else int(hint.get("count", 0 if pick == "least" else 1))
+        count = max(count, request.min_choices)
+        taken = tuple(option.choice_id for option in ranked[:min(count, len(ranked))])
+        return taken[0] if len(taken) == 1 and request.max_choices == 1 else taken
+    if pick in ("enemy", "ally", "self"):
+        own = next(player for player in view.players if player.player_id == view.viewer_id)
+        beliefs = infer_public_identities(view)
+        by_seat = {player.player_id: player for player in view.players}
+
+        def rank(option) -> tuple:
+            target = by_seat.get(option.value)
+            if target is None:
+                return (2, option.choice_id)
+            with_me = _team_probability(view, own, target, beliefs)
+            hurt = target.hp - (0 if pick == "ally" else target.hp)      # an enemy low in vigour, an ally that is wounded
+            return (-with_me if pick == "ally" else with_me, hurt if pick == "ally" else target.hp, option.choice_id)
+
+        ranked = sorted(pool, key=rank)
+        if pick == "self":
+            ranked.sort(key=lambda option: option.value != own.player_id)
+        count = request.min_choices if not hint.get("optional") else int(hint.get("count", 1))
+        count = max(count, request.min_choices)
+        taken = tuple(option.choice_id for option in ranked[:min(count, len(ranked))])
+        return taken[0] if len(taken) == 1 and request.max_choices == 1 else taken
+    return None
 
 
 _NO_BENEFIT_FRIENDLY_TARGET_FEATURES = frozenset({
@@ -309,7 +367,7 @@ def infer_public_identities(view: ObservationView) -> dict[str, dict[str, float]
     offensive = {
         "kill", "sha", "duel", "dismantle", "steal", "indulgence", "lightning",
         "wusheng", "longdan", "tieji", "serpent_spear", "fanjian",
-    }
+    } | _OFFENSIVE_SKILLS
     for action in view.public_actions:
         if not any(
             target.player_id in action.target_ids and target.identity == "lord"
@@ -337,6 +395,10 @@ def _simple_action_score(view: ObservationView, action: GameAction) -> int:
     target = next((player for player in view.players if player.player_id in action.intent.target_ids), None)
     kind = action.action_id
     intent = action.intent
+    skill = SKILLS.get(intent.skill_id) if intent.skill_id else None
+    if skill is not None:
+        # a skill of the wild kingdom: worth what the skill says, by what it sees
+        return skill.ai_value if skill.ai_want(view) else 0
     feature = _action_feature(action)
     targets = tuple(
         player for player in view.players
@@ -387,6 +449,10 @@ def _simple_option(view: ObservationView, request: DecisionRequest) -> tuple[str
     own = next(player for player in view.players if player.player_id == view.viewer_id)
     context = dict(request.context)
     pass_id = next((option.choice_id for option in request.options if option.category == "pass"), None)
+    if isinstance(context.get("ai"), dict):
+        by_hint = _by_hint(view, request, context["ai"])
+        if by_hint is not None:
+            return by_hint, "skill_hint"
 
     if request.kind == "rescue":
         target = next((player for player in view.players if player.player_id == context.get("target_id")), None)
@@ -801,6 +867,9 @@ def _equipment_pressure(player: ObservedPlayer) -> int:
 def _action_feature(action: GameAction) -> str:
     intent = action.intent
     action_id = action.action_id
+    if intent.skill_id in SKILLS:
+        # a skill of the wild kingdom: what it is like, where it says (杂耍 is a 杀)
+        return SKILLS[intent.skill_id].ai_feature or intent.skill_id
     if intent.skill_id:
         key = intent.skill_id.rsplit(".", 1)[-1]
         return {

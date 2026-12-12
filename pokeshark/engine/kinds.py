@@ -17,6 +17,7 @@ class DamageKind(StrEnum):
     FANJIAN = "fanjian"
     GANG_LIE = "gang_lie"
     LIGHTNING = "lightning"
+    SKILL = "skill"
 
 
 class KillReason(StrEnum):

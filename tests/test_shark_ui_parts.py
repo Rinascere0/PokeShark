@@ -1,0 +1,535 @@
+"""The pieces of the desktop page since the user's UI review of 2026-12-11, each on its own (``tests/test_shark_ui.py`` has the
+page as a whole): how the hand is measured; how the table chooses where the seats stand -- with as many as eight, more than a
+game of the rules has (until 2026-12-12 seven or more raised an error on the page: the layouts for them had been looked at in
+pictures made by hand and never laid by a test); the two kinds of a seat's card; the keys of the log; the least size of the page
+and its layout, at once; the motion; and the sprites the host keeps for the heroes the theme has no portrait of.  Every
+number is what a probe printed under the font the gates run with (``FONTCONFIG_FILE``), or how things stand to each other.
+Skipped without PyQt5.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+try:
+    from PyQt5 import sip
+    from PyQt5.QtCore import QEvent, QPoint, QRect, QRectF, QSize
+    from PyQt5.QtTest import QTest
+    from PyQt5.QtWidgets import QApplication, QLabel
+except ImportError:                                       # pragma: no cover
+    raise unittest.SkipTest("PyQt5 is not installed")
+
+from pokeshark import pacing, presenter
+from pokeshark.data import cards as card_data
+from pokeshark.ui import art as art_ui
+from pokeshark.ui import card as card_ui
+from pokeshark.ui import fx as fx_ui
+from pokeshark.ui import hand as hand_ui
+from pokeshark.ui import seat as seat_ui
+from pokeshark.ui import table_view as view_ui
+from tests import sample_views
+from tests import test_shark_ui as T
+
+APP = None
+
+
+def setUpModule():
+    global APP
+    T.setUpModule()
+    APP = T.APP
+
+
+GIF = (b"GIF89a\x01\x00\x01\x00\x81\x00\x00\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00!\xff\x0bNETSCAPE2.0"
+       b"\x03\x01\x00\x00\x00!\xf9\x04\x00\x0a\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x08\x04\x00\x01"
+       b"\x04\x04\x00!\xf9\x04\x01\x0a\x00\x01\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x81\x00\x00\xff\x00\x00\x00"
+       b"\x00\x00\x00\x00\x00\x00\x08\x04\x00\x01\x04\x04\x00;")
+"""An animated picture of one pixel: its first frame is red."""
+PNG = (b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x02\x00\x00\x00\x01\x08\x06\x00\x00\x00\xf4\x22"
+       b"\x7f\x8a\x00\x00\x00\x11IDATx\x9ccd\xf8\xcf\xf0\x9f\x81\x81\x81\x01\x00\x0c\x06\x02\x00\x84\xfb\x0b\x80"
+       b"\x00\x00\x00\x00IEND\xaeB`\x82")
+"""A picture two pixels wide and one high, green."""
+
+
+class HandMeasureTests(unittest.TestCase):
+    """The user's review of 2026-12-11 (牌少时整张，牌多时再叠): a hand is drawn with its cards whole wherever they fit."""
+
+    def test_the_hand_is_whole_at_the_largest_size_whose_cards_fit_and_overlapped_where_none_does(self):
+        measure = hand_ui.HandView._measure
+        self.assertEqual(hand_ui.WHOLE, ("hand", "small", "mid"))
+        for count in (0, 1, 2, 3):                         # few cards: the full size, as far from each other as they may be
+            for width in (436, 482, 550, 680):
+                self.assertEqual(measure(count, width), ("hand", 112.0), (count, width))
+        self.assertEqual([(name, round(step, 2)) for name, step in
+                          (measure(count, width) for count, width in ((4, 436), (5, 436), (5, 482), (5, 550), (6, 436), (6, 482), (6, 550),
+                                                                       (7, 680), (8, 550), (14, 436)))],
+                         [("hand", 106.67), ("mid", 85.0), ("small", 94.5), ("hand", 108.5), ("hand", 64.0), ("hand", 73.2),
+                          ("mid", 90.8), ("small", 96.0), ("hand", 62.0), ("hand", 24.62)])
+        for count in range(1, 21):                        # and always: the largest size whose cards fit side by side; a card and
+            for width in (300, 436, 482, 550, 680, 800):  # the room after it between two while they fit, never less than LEAST
+                name, step = measure(count, width)
+                room = max(width, 200) - 2 * hand_ui.SIDE
+                self.assertEqual(name, next((size for size in hand_ui.WHOLE if count <= 1 or count * card_ui.SIZES[size][0] <= room), "hand"), (count, width))
+                if count > 1:
+                    self.assertEqual(step, min(float(card_ui.SIZES[name][0] + hand_ui.GAP), max(float(hand_ui.LEAST), (room - card_ui.SIZES[name][0]) / (count - 1))),
+                                     (count, width))
+
+
+class TableChoiceTests(unittest.TestCase):
+    """How the table chooses where the seats stand (``ui/table_view.py``), for one to eight seats besides mine."""
+
+    ROOMS = ((880, 399), (880, 424), (752, 267), (590, 243), (834, 243), (948, 504), (636, 424), (704, 528))
+    """The table as it is at the sizes the lobby's main area has (1136 × 716 with the log open and shut, 1062 × 584, 900 × 560,
+    and with five to eight seats in two columns), as a probe found it."""
+    S, C = seat_ui.STANDARD, seat_ui.COMPACT
+    CHOSEN = {1: [("row", S), ("row", S), ("beside", S), ("beside", S), ("beside", S), ("row", S), ("row", S), ("row", S)],
+              2: [("row", S), ("row", S), ("sides", S), ("sides", S), ("sides", S), ("row", S), ("row", S), ("row", S)],
+              3: [("row", S), ("row", S), ("columns", C), ("columns", C), ("columns", C), ("row", S), ("row", S), ("row", S)],
+              4: [("row", S), ("row", S), ("columns", C), ("columns", C), ("columns", C), ("row", S), ("top", S), ("top", S)],
+              5: [("top", S), ("top", S), ("top", C), ("columns", C), ("top", C), ("row", S), ("columns", C), ("columns", C)],
+              6: [("columns", C), ("columns", C), ("top", C), ("columns", C), ("top", C), ("top", S), ("columns", C), ("columns", C)],
+              7: [("top", C), ("top", C), ("columns", C), ("columns", C), ("columns", C), ("columns", C), ("top", C), ("columns", C)],
+              8: [("top", C), ("top", C), ("columns", C), ("columns", C), ("columns", C), ("columns", C), ("top", C), ("columns", C)]}
+
+    def test_the_layout_of_one_to_eight_seats_by_the_room_there_is(self):
+        for count, chosen in self.CHOSEN.items():
+            for room, (how, kind) in zip(self.ROOMS, chosen):
+                self.assertEqual(view_ui.TableView._choose(count, *room), (how, kind), (count, room))
+
+
+class ManySeatsTests(T.PageCase):
+    """Models made by hand with five to eight seats besides mine -- more than a game of the rules has -- on the page at the
+    sizes the lobby's main area has: the cards of the seats are laid as ``_choose`` says, whole inside the table and off the
+    stage, whatever the number.  (2026-12-12: with seven or more the page raised an error instead.)"""
+
+    def model(self, others: int) -> dict:
+        base = json.loads(json.dumps(sample_views.stored()["play"]))
+        mine = next(seat for seat in base["seats"] if seat["me"])
+        theirs = [seat for seat in base["seats"] if not seat["me"]]
+        seats = []
+        for index in range(others):
+            seat = json.loads(json.dumps(theirs[index % len(theirs)]))     # copies of the other seats, named anew
+            seat["id"], seat["order"] = f"X{index + 1}", index + 1
+            seats.append(seat)
+        base["seats"] = [mine] + seats
+        base["me"] = mine["id"]
+        return base
+
+    def test_five_to_eight_seats_are_laid_out_and_none_stands_outside_the_table(self):
+        page, view = self.page, None
+        for others in (5, 6, 7, 8):
+            model = self.model(others)
+            for size in ((1240, 820), (1136, 716), (1062, 584), (900, 560)):
+                page.resize(*size)
+                APP.processEvents()
+                page.present(model)
+                T.settle()
+                view = page.table_view
+                where = (others, size)
+                plates = view.plates()
+                self.assertEqual([plate.seat()["order"] for plate in plates], list(range(1, others + 1)), where)
+                how, kind = view_ui.TableView._choose(others, view.width(), view.height())
+                self.assertEqual((view.layout_name(), sorted({plate.kind() for plate in plates})), (how, [kind]), where)
+                self.assertTrue(all(view.rect().contains(plate.geometry()) for plate in plates), (where, [plate.geometry() for plate in plates]))
+                self.assertTrue(all(not plate.geometry().intersects(view._stage.geometry()) for plate in plates), (where, view._stage.geometry()))
+                self.assertTrue(view.rect().contains(view._piles.geometry()), (where, view._piles.geometry()))
+                self.assertGreater(view._stage.width(), 0)
+                self.assertGreaterEqual(min(plate.geometry().height() for plate in plates), seat_ui.size_of(seat_ui.COMPACT).height(), where)
+
+
+class SeatCardTests(unittest.TestCase):
+    """A seat's card (``ui/seat.py``): two kinds -- the standard card 140 × 176 and the compact one 108 × 108 -- each with its
+    room of three pixels round it on the page."""
+
+    def test_the_two_kinds_of_card_and_their_rows(self):
+        standard, compact = seat_ui.SPECS[seat_ui.STANDARD], seat_ui.SPECS[seat_ui.COMPACT]
+        self.assertEqual(sorted(seat_ui.SPECS), ["compact", "standard"])
+        self.assertEqual([(seat_ui.size_of(kind).width(), seat_ui.size_of(kind).height()) for kind in (seat_ui.STANDARD, seat_ui.COMPACT)],
+                         [(146, 182), (114, 114)])
+        self.assertEqual((seat_ui.WIDTH, seat_ui.HEIGHT, seat_ui.PAD), (146, 182, 3))
+        self.assertEqual({name: box.getRect() for name, box in seat_ui.rows_of(standard).items()},
+                         {"portrait": (6.0, 6.0, 128.0, 88.0), "name": (6.0, 94.0, 128.0, 20.0), "vigour": (6.0, 114.0, 128.0, 18.0), "equip": (6.0, 132.0, 128.0, 36.0)})
+        self.assertEqual({name: box.getRect() for name, box in seat_ui.rows_of(compact).items()},
+                         {"portrait": (4.0, 4.0, 100.0, 52.0), "name": (4.0, 56.0, 100.0, 18.0), "vigour": (4.0, 74.0, 100.0, 16.0), "equip": (4.0, 90.0, 100.0, 14.0)})
+        self.assertEqual([cell.getRect() for cell in seat_ui.equip_cells(standard)],
+                         [(6.0, 132.0, 62.0, 18.0), (72.0, 132.0, 62.0, 18.0), (6.0, 150.0, 62.0, 18.0), (72.0, 150.0, 62.0, 18.0)])
+        self.assertEqual([cell.getRect() for cell in seat_ui.equip_cells(compact)],
+                         [(4.0, 90.0, 23.5, 14.0), (29.5, 90.0, 23.5, 14.0), (55.0, 90.0, 23.5, 14.0), (80.5, 90.0, 23.5, 14.0)])
+        for spec in seat_ui.SPECS.values():               # the rows follow one another without a gap and stay on the card
+            rows = list(seat_ui.rows_of(spec).values())
+            self.assertTrue(all(over.bottom() == under.top() for over, under in zip(rows, rows[1:])), spec)
+            self.assertTrue(all(box.right() <= spec.width and box.bottom() <= spec.height for box in rows), spec)
+            self.assertTrue(all(cell.bottom() <= rows[-1].bottom() and cell.right() <= spec.width for cell in seat_ui.equip_cells(spec)), spec)
+
+
+class EquipChipTests(T.PageCase):
+    """The chip of a card a seat has equipped (``ui/seat.py``; 2026-12-12, the first verification of the redesign): a name
+    of four letters -- four of the cards of the equipment -- is written whole on the standard card, for the chip is as
+    wide as its cell, its rank stands in 9 px and the name in 10 (until then 诸葛连弩 came out as 诸葛…); one of five
+    letters does not fit at any size that reads and is cut short, the tool tip saying it."""
+
+    EQUIPMENT = ("武器", "防具", "+1 马", "-1 马")
+
+    def test_a_card_equipped_is_named_whole_up_to_four_letters_and_cut_short_at_five(self):
+        standard, compact = seat_ui.SPECS[seat_ui.STANDARD], seat_ui.SPECS[seat_ui.COMPACT]
+        self.assertEqual([seat_ui.equip_chip(cell, spec).getRect() for cell, spec in
+                          zip(seat_ui.equip_cells(standard)[:2] + seat_ui.equip_cells(compact)[:2], [standard, standard, compact, compact])],
+                         [(6.0, 133.0, 62.0, 16.0), (72.0, 133.0, 62.0, 16.0), (5.0, 91.0, 21.5, 12.0), (30.5, 91.0, 21.5, 12.0)])
+        self.assertEqual((seat_ui.CHIP_LEAD, seat_ui.EQUIP_FONT, seat_ui.EQUIP_RANK_FONT, seat_ui.BARE_RANK_FONT, seat_ui.LONG_FONTS), (2, 11, 9, 10, (10, 9)))
+        self.assertEqual([seat_ui.equip_font(name) for name in ("的卢", "寒冰剑", "诸葛连弩", "雌雄双股剑", "一二三四五六")], [11, 11, 10, 9, 9])
+        made = json.loads(json.dumps(sample_views.stored()["play"]))
+        mine = next(seat for seat in made["seats"] if seat["me"])
+        theme = presenter.Theme.load()
+        equipment = [view for view in (presenter.card_view(card_id, theme) for card_id in sorted(card_data.CARD_BY_ID))
+                     if view is not None and view.get("tag") in self.EQUIPMENT]
+        self.assertEqual((len(equipment), sorted({len(view["name"]) for view in equipment})), (19, [2, 3, 4, 5]))
+        page = self.page
+        chip = seat_ui.equip_chip(seat_ui.equip_cells(standard)[0], standard).center().toPoint()      # the weapon's chip
+        for view in equipment:
+            mine["slots"][0]["card"] = json.loads(json.dumps(view))
+            page.present(made)
+            T.settle()
+            said = T.painted(page.my_plate, seat_ui)
+            # the painter's words in their order: kingdom, role, name, cards held, then for the card of the first slot its
+            # rank and what is written of its name
+            self.assertEqual((said[4], said[5]), (view["rank"], view["name"] if len(view["name"]) <= 4 else view["name"][:3] + "…"),
+                             (view["name"], said))
+            self.assertEqual(page.my_plate._tip_at(chip).startswith("武器：" + view["name"]), True, view["name"])   # the chip is the weapon's slot
+
+
+class LogKeysTests(T.PageCase):
+    """The keys of the log (2026-12-12, found when the web page was held to the desktop one): the log's own key that shuts it
+    tells the page, which keeps the choice -- until then the page went on keeping "open" while the log stood shut --; the key
+    of the top bar turns the log over from the state shown, where nothing was kept: open on a page 1100 wide or wider, shut
+    under that; and the head of a turn in the log is the same line on both pages."""
+
+    def state(self) -> tuple:
+        page = self.page
+        return (page.log_open(), page._log_choice, page.top_bar.btn_log.isChecked(), page.log.width(), page.width())
+
+    def test_the_keys_of_the_log_and_the_choice_that_is_kept(self):
+        page = self.page
+        self.start(**T.FIVE)
+        T.turn(lambda: page.model()["request"] is not None, limit=120)
+        self.assertEqual(self.state(), (True, None, True, 260, 1240))      # nothing kept: open on a page this wide
+        self.assertIn("第 1 回合  孙权", page.log.text().splitlines())    # two spaces, as the web page shows them (its first is no-break)
+        page.log.btn_shut.click()
+        self.assertEqual(self.state(), (False, False, False, 34, 1240))
+        self.assertTrue(page.log.btn_open.isVisible())
+        page.log.btn_open.click()
+        self.assertEqual(self.state(), (True, True, True, 260, 1240))
+        page._log_choice = None
+        page._fit_log()
+        page.top_bar.btn_log.click()                                          # the key turns it over from the state shown
+        self.assertEqual(self.state(), (False, False, False, 34, 1240))
+        page.top_bar.btn_log.click()
+        self.assertEqual(self.state(), (True, True, True, 260, 1240))
+        page._log_choice = None
+        page.resize(1000, 700)
+        APP.processEvents()
+        page._fit_log()
+        self.assertEqual(self.state(), (False, None, False, 34, 1000))
+        page.top_bar.btn_log.click()
+        self.assertEqual(self.state(), (True, True, True, 224, 1000))
+
+
+class PageAtOnceTests(T.PageCase):
+    """The page says its least size and lays itself out as soon as a model is put on it, without a turn of the event loop
+    (2026-12-12: until then the page stayed a line short of what the hint over the hand needed until the loop came round, and
+    so did the game's part of the page)."""
+
+    def test_the_page_is_taller_at_once_while_the_red_line_is_shown(self):
+        page, bar = self.page, self.page.action_bar
+        page.resize(900, 560)
+        APP.processEvents()
+        page.present(json.loads(json.dumps(sample_views.stored()["play"])))
+        APP.processEvents()
+        before = page.minimumHeight()
+
+        def state():
+            return (page.minimumHeight(), page.minimumSizeHint().height(), bar.minimumHeight(), page.console.geometry().getRect(),
+                    page.table_view.geometry().getRect())
+
+        low = state()
+        bar.note("这一步不行：" + "原因说得很长，" * 14)
+        at_once = state()                                                       # said and laid out before the loop turns
+        self.assertGreater(at_once[0], before)
+        self.assertEqual(at_once[:2], (at_once[0], at_once[0]))                 # the page says as much as it asks
+        self.assertGreater(at_once[2], low[2])                                  # the hint is taller, the console with it, and the table shorter
+        self.assertGreater(at_once[3][3], low[3][3])
+        self.assertLess(at_once[4][3], low[4][3])
+        T.settle()
+        self.assertEqual(state(), at_once)
+        bar.note("")
+        T.settle()
+        self.assertEqual(page.minimumHeight(), before)
+
+    def test_a_model_is_laid_out_before_the_event_loop_turns(self):
+        page = self.page
+        page.resize(1136, 716)
+        APP.processEvents()
+        page.present(json.loads(json.dumps(sample_views.stored()["discard"])))
+
+        def laid():
+            return (page.console.geometry(), page.table_view.geometry(), page.hand.geometry(), page.keys.x(), page.tray.geometry(), page.log.geometry())
+
+        at_once = laid()
+        T.settle()
+        self.assertEqual(laid(), at_once)
+        self.assertTrue(page.tray.isVisible())
+
+
+class MotionTests(unittest.TestCase):
+    """The motion of the page (the user's review of 2026-12-11, 七): a card used flies from the hand to the stage and a line runs
+    from there to the seat it is for; a card a seat put on goes on from the stage to that seat's card; and nothing of it while
+    the pauses are not real (a test's page).  How it looks is seen in pictures; here only that it is on the page while it
+    goes and gone when it is over."""
+
+    def setUp(self):
+        self.room = Path(tempfile.mkdtemp(prefix="shark_motion_"))
+        self.addCleanup(shutil.rmtree, self.room, ignore_errors=True)
+        self.play = json.loads(json.dumps(sample_views.stored()["play"]))
+        me = self.play["me"]
+        self.target = next(seat for seat in self.play["seats"] if not seat["me"])
+        self.card = dict(self.play["hand"][1])
+
+    def used(self) -> dict:
+        model = json.loads(json.dumps(self.play))
+        model["stage"] = {"kind": "use", "text": "", "actor": model["me"], "cards": [dict(self.card)], "targets": [self.target["id"]],
+                          "damage": False, "name": None, "line": ""}
+        return model
+
+    def equipped(self) -> dict:
+        model = json.loads(json.dumps(self.play))          # the pause after: nothing in particular is shown
+        holder = next(seat for seat in model["seats"] if seat["id"] == self.target["id"])
+        holder["equips"] = holder["equips"] + [dict(self.card)]
+        next(slot for slot in holder["slots"] if slot["card"] is None)["card"] = dict(self.card)
+        return model
+
+    def page(self, pace) -> T.SharkPage:
+        page = T.SharkPage(settings={"pool": "standard"}, data_dir=self.room / "data", pace=pace)
+        page.resize(1240, 820)
+        page.show()
+        page._use_speed(4)
+        page.present(json.loads(json.dumps(self.play)))
+        QTest.qWait(80)
+        self.addCleanup(page.shutdown)
+        return page
+
+    @staticmethod
+    def flying(page) -> list:
+        """The faces in flight on the page: labels the size of a card of the stage."""
+        return [child for child in page.game.children() if isinstance(child, QLabel) and child.graphicsEffect() is not None]
+
+    @staticmethod
+    def trails(page) -> list:
+        return [child for child in page.game.children() if isinstance(child, fx_ui._Trail)]
+
+    def test_nothing_moves_while_the_pauses_are_not_real(self):
+        page = self.page(lambda kind: 1)
+        for model in (self.used(), self.equipped()):
+            page.present(model)
+            QTest.qWait(60)
+        self.assertEqual((page.fx.running(), self.flying(page), self.trails(page)), (0, [], []))
+
+    def test_a_card_used_flies_to_the_stage_and_a_line_runs_from_there_to_its_target(self):
+        with mock.patch.object(fx_ui, "FLY_MS", 20), mock.patch.object(fx_ui, "TRAIL_MS", 6000):
+            page = self.page(pacing.Pacer())
+            page.present(self.used())
+            QTest.qWait(180)
+            self.assertGreaterEqual(page.fx.running(), 1)
+            self.assertEqual(len(self.trails(page)), 1)
+            T.turn(lambda: not page.fx.running(), limit=20)
+            self.assertEqual((self.trails(page), self.flying(page)), ([], []))
+
+    def test_a_card_a_seat_put_on_goes_on_from_the_stage_to_that_seat_s_card(self):
+        with mock.patch.object(fx_ui, "FLY_MS", 2400):
+            page = self.page(pacing.Pacer())
+            page.present(self.used())
+            QTest.qWait(180)
+            self.assertGreaterEqual(len(self.flying(page)), 1)                # the card on its way to the stage
+            self.assertTrue(all(label.size() == QSize(128, 180) for label in self.flying(page)), [label.size() for label in self.flying(page)])
+            page.present(self.equipped())
+            QTest.qWait(180)
+            self.assertGreaterEqual(len(self.flying(page)), 2)                # ... and one on its way from there to the seat
+            T.turn(lambda: not page.fx.running(), limit=30)
+            QTest.qWait(50)
+            self.assertEqual((page.fx.running(), self.flying(page), self.trails(page)), (0, [], []))
+
+    @staticmethod
+    def _flush() -> None:
+        QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        APP.processEvents()
+
+    def test_a_glide_ends_when_its_card_is_let_go_and_later_motions_do_not_read_it(self):
+        """Regression for PENDING 76 (2026-12-12): before the fix, Fx._run kept the target widget in a dynamic property of
+        the animation and read every running motion's property when the next motion began, reading freed memory once a
+        gliding card of the hand was destroyed."""
+        with mock.patch.object(fx_ui, "LIFT_MS", 60000):
+            page = self.page(pacing.Pacer())
+            page.fx.stop()
+            self._flush()
+            sha = self.play["hand"][-1]["id"]
+            face = page.hand.face(sha)
+            page.fx.move(face, face.pos() + QPoint(0, -10))
+            self.assertEqual((page.fx.running(), page.fx.targets()), (1, (face,)))
+            model = json.loads(json.dumps(self.play))
+            model["hand"] = [card for card in model["hand"] if card["id"] != sha]
+            page.present(model)
+            self._flush()
+            self.assertTrue(sip.isdeleted(face))
+            remaining = tuple(page.hand.face(card["id"]) for card in model["hand"])
+            self.assertNotIn(face, page.fx.targets())
+            self.assertEqual(page.fx.targets(), remaining)
+            self.assertTrue(all(not sip.isdeleted(one) for one in page.fx.targets() if one is not None))
+            plate = page.table_view.plate(self.target["id"])
+            page.fx.number(plate, "-1", "danger")
+            self.assertEqual(page.fx.running(), len(remaining) + 1)
+            self.assertIsNone(page.fx.targets()[-1])
+            page.fx.stop()
+            self._flush()
+            self.assertEqual((page.fx.running(), page.fx.targets()), (0, ()))
+
+    def test_the_overlay_of_a_turning_card_goes_when_its_card_is_destroyed(self):
+        """A turning card's overlay is taken off the page as soon as the card it stood over goes."""
+        with mock.patch.object(fx_ui, "TURN_MS", 60000):
+            page = self.page(pacing.Pacer())                     # self.play's stage is a judgement -> turn runs on it
+            stage = page.table_view.stage()
+            face = stage.shown(stage.cards()[0]["id"])
+            self.assertEqual((page.fx.running(), page.fx.targets()), (1, (face,)))
+            self.assertEqual(len(page.game.findChildren(fx_ui._Turning)), 1)
+            face.hide()
+            face.setParent(None)
+            face.deleteLater()
+            self._flush()
+            self.assertTrue(sip.isdeleted(face))
+            self.assertEqual((page.fx.running(), page.fx.targets(), page.game.findChildren(fx_ui._Turning)), (0, (), []))
+
+    def test_no_more_than_cap_motions_go_at_one_time_and_oldest_are_taken_back(self):
+        """When more than fx.CAP motions are started at once, the oldest are ended and their labels removed."""
+        with mock.patch.object(fx_ui, "FLOAT_MS", 60000):
+            page = self.page(pacing.Pacer())
+            page.fx.stop()
+            self._flush()
+            plate = page.table_view.plate(self.target["id"])
+            host = plate.parentWidget()
+            for index in range(fx_ui.CAP + 5):
+                page.fx.number(plate, f"-{index + 1}", "danger")
+            self._flush()
+            floating = [child for child in host.children() if isinstance(child, QLabel) and child.graphicsEffect() is not None]
+            self.assertEqual((page.fx.running(), len(floating)), (fx_ui.CAP, fx_ui.CAP))
+            page.fx.stop()
+            self._flush()
+            floating = [child for child in host.children() if isinstance(child, QLabel) and child.graphicsEffect() is not None]
+            self.assertEqual((page.fx.running(), page.fx.targets(), floating), (0, (), []))
+
+    def test_whole_games_with_every_pause_at_zero_finish_under_the_cap_and_leave_nothing_behind(self):
+        """The lobby test's zero-pause pacing (every hold patched to 0) finishes whole games in both pools with at most
+        fx.CAP motions going at once and nothing left behind once stopped."""
+        for setup in (dict(T.FIVE), dict(T.FIVE, pool="wild", hero="", identity="", seed=T.BASE_SEED + 1)):
+            patchers = [mock.patch.object(pacing, name, {kind: 0 for kind in pacing.HOLD_MS} if name == "HOLD_MS" else 0)
+                        for name in ("HOLD_MS", "UNKNOWN_HOLD_MS", "SPECTATE_MS", "AUTO_MS")]
+            for patcher in patchers:
+                patcher.start()
+            try:
+                page = T.SharkPage(settings={"pool": setup["pool"]}, data_dir=self.room / ("zero_" + setup["pool"]), pace=pacing.Pacer())
+                page.resize(1240, 820)
+                page.show()
+                self.addCleanup(page.shutdown)
+                panel = page.setup_panel
+                panel.select({key: setup[key] for key in ("mode", "difficulty", "hero", "identity", "pool")})
+                panel.seed.setText(str(setup["seed"]))
+                panel.btn_start.click()
+                page.top_bar.btn_auto.click()
+                peak, began = 0, time.monotonic()
+                while page.model() is None or page.model()["result"] is None:
+                    APP.processEvents()
+                    peak = max(peak, page.fx.running())
+                    if time.monotonic() - began > 120:
+                        self.fail(f"{setup['pool']} game did not finish in 120 seconds")
+                self.assertIsNotNone(page.model()["result"], setup["pool"])
+                self.assertGreater(peak, 0, setup["pool"])
+                self.assertLessEqual(peak, fx_ui.CAP, setup["pool"])
+                page.fx.stop()
+                T.settle()
+                self._flush()
+                self.assertEqual((page.fx.running(), page.fx.targets(), self.flying(page), self.trails(page)),
+                                 (0, (), [], []), setup["pool"])
+            finally:
+                for patcher in patchers:
+                    patcher.stop()
+
+
+class SpriteArtTests(unittest.TestCase):
+    """The sprites the host keeps for the heroes the theme has no portrait of (2026-12-11: the heroes of the wild kingdom are
+    named after Pokemon and their sprites stay in the assets of the host, out of this repository): the page reads a file of
+    the directory it was told of, by a name it makes of the hero's id -- never anything else --, and gives the first frame of
+    an animated one; on a seat's card a sprite stands whole in the window, where a portrait covers it."""
+
+    def setUp(self):
+        self.room = Path(tempfile.mkdtemp(prefix="shark_sprites_"))
+        self.addCleanup(shutil.rmtree, self.room, ignore_errors=True)
+        self.sprites = self.room / "pkm"
+        self.sprites.mkdir()
+        for name, picture in (("pikachu.gif", GIF), ("porygon-z.png", PNG), ("both.gif", GIF), ("both.png", PNG), ("Pikachu.png", PNG),
+                              ("notes.txt", b"not a picture")):
+            (self.sprites / name).write_bytes(picture)
+        self.theme = presenter.Theme.load()
+        self.art = art_ui.Art(self.theme, self.sprites)
+
+    @staticmethod
+    def described(picture):
+        if picture is None:
+            return None
+        image = picture.toImage()
+        return (image.width(), image.height(), image.pixelColor(0, 0).name())
+
+    def test_a_sprite_is_read_by_the_name_the_page_makes_and_nothing_else_is(self):
+        art = self.art
+        self.assertEqual((art_ui.SPRITE, art_ui.SPRITE_FILES), ("sprite:", (".gif", ".png", ".jpg", ".webp")))
+        self.assertEqual(self.described(art.picture("sprite:pikachu")), (1, 1, "#ff0000"))      # the first frame of an animated one
+        self.assertEqual(self.described(art.picture("sprite:porygon-z")), (2, 1, "#00ff00"))
+        self.assertEqual(self.described(art.picture("sprite:both")), (1, 1, "#ff0000"))         # a file of an earlier sort comes first
+        for name in ("porygonz", "Pikachu", "mr.mime", "a" * 41, "", "../pikachu", "notes"):
+            self.assertEqual((art.picture("sprite:" + name), art.has("sprite:" + name)), (None, False), name)   # another name, another case, no name a file may have
+        self.assertIsNone(art.picture("sprite:"))
+        self.assertTrue(art.has("art/table.jpg"))                                          # the theme's own pictures as before
+        self.assertIs(art.picture("sprite:pikachu"), art.picture("sprite:pikachu"))           # kept, as they are
+        bare = art_ui.Art(self.theme)
+        self.assertEqual((bare.picture("sprite:pikachu"), bare.has("sprite:pikachu"), bare.fitted("sprite:pikachu", QSize(64, 64))),
+                         (None, False, None))                                              # the host said of no directory
+
+    def test_a_sprite_stands_whole_in_the_window_of_a_card_where_a_portrait_covers_it(self):
+        art = self.art
+        fitted = art.fitted("sprite:porygon-z", QSize(64, 64))
+        self.assertEqual((fitted.width(), fitted.height(), self.described(fitted)[2]), (64, 32, "#00ff00"))
+        self.assertEqual(seat_ui.sprite_address({"id": "pikachu"}), "sprite:pikachu")
+        self.assertEqual(seat_ui.sprite_address({"id": "mrmime"}), "sprite:mrmime")
+        self.assertEqual(seat_ui.sprite_address({"id": "a_b-c9"}), "sprite:a_b-c9")
+        self.assertEqual(seat_ui.SPRITE_ALIASES, {"porygonz": "porygon-z"})                  # the assets keep it under another name
+        self.assertEqual(seat_ui.sprite_address({"id": "porygonz"}), "sprite:porygon-z")
+        for hero_id in ("Mr.Mime", ""):                                                     # no name a file may have: no address
+            self.assertIsNone(seat_ui.sprite_address({"id": hero_id}))
+        window = QRectF(9, 9, 128, 88)
+        seats = sample_views.stored()
+        standard = next(seat for seat in seats["play"]["seats"] if not seat["me"])
+        wild = json.loads((sample_views.VIEWS / "wild.json").read_text(encoding="utf-8"))
+        hero = next(seat for seat in wild["seats"] if seat["me"])
+        self.assertEqual((hero["hero"]["id"], hero["hero"]["art"]), ("mudsdale", None))
+        picture, covers = seat_ui.SeatPlate._portrait(standard, art, window)
+        self.assertEqual((covers, (picture.width(), picture.height())), (True, (128, 176)))     # the theme's portrait covers the window
+        self.assertEqual(seat_ui.SeatPlate._portrait(hero, art, window), (None, False))       # no portrait, and the host has no sprite
+        picture, covers = seat_ui.SeatPlate._portrait(dict(hero, hero=dict(hero["hero"], id="pikachu")), art, window)
+        self.assertEqual((covers, self.described(picture)), (False, (88, 88, "#ff0000")))     # the sprite stands whole in it
+
+
+if __name__ == "__main__":
+    unittest.main()

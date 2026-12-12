@@ -13,10 +13,12 @@ from __future__ import annotations
 import json
 import re
 from importlib import resources
+from pathlib import Path
 from typing import Any, Mapping
 
 from pokeshark.data import cards as card_data
 from pokeshark.data import heroes as hero_data
+from pokeshark.data import marks as mark_data
 from pokeshark.data import modes as mode_data
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table
 
@@ -31,14 +33,79 @@ EQUIP_SLOTS = ("weapon", "armor", "horse_plus_one", "horse_minus_one")
 CARD = "card:"
 SUIT_ORDER = {"spades": 0, "hearts": 1, "clubs": 2, "diamonds": 3}
 
+ART = "art"
+"""The directory of a theme where its pictures are, by name: ``themes/<id>/art/``."""
+PICTURES = (".png", ".jpg", ".jpeg")
+FONTS = (".ttf", ".otf")
+"""What a page loads on both ends for what it is given (the desktop page has Qt, which reads no webp everywhere
+and no woff)."""
+ART_KINDS = ("table", "card_back", "key", "key_gold")
+"""The art that is one picture of the theme each: what lies under the page, the back of a card, and the frames of
+the keys (the one that confirms is ``key_gold``)."""
+
+
+def find_art(directory: Path | None) -> dict:
+    """The art a theme has, by address.  ``directory`` is the theme's own (``themes/<id>/``).  Nothing is declared
+    anywhere: what stands in its ``art`` directory is what there is -- ``hero/<id>.png`` is the portrait of that
+    hero, ``card/<id>.png`` the picture of that card, ``table`` what lies under the page, ``card_back`` the back of
+    a card, ``key`` and ``key_gold`` the frames of the keys, ``display.ttf`` a font for names.  An address is the
+    file's name under the theme's directory (``art/card/tao.png``); a page asks the theme for the file it names
+    (``Theme.art_path``).  A theme without such a directory, and a theme without this or that picture, is missing
+    nothing it needs: ``hero`` and ``card`` say which ones there are, the rest is None, and a page draws without
+    what is not there."""
+    art: dict = {"hero": {}, "card": {}, "font": None, **{kind: None for kind in ART_KINDS}}
+    root = directory / ART if directory is not None else None
+    if root is None or not root.is_dir():
+        return art
+    for group in ("hero", "card"):
+        folder = root / group
+        if folder.is_dir():
+            for file in sorted(folder.iterdir()):
+                if file.suffix.lower() in PICTURES and file.is_file():
+                    art[group][file.stem] = f"{ART}/{group}/{file.name}"
+
+    def first(stem: str) -> str | None:
+        for suffix in PICTURES:
+            if (root / f"{stem}{suffix}").is_file():
+                return f"{ART}/{stem}{suffix}"
+        return None
+
+    for kind in ART_KINDS:
+        art[kind] = first(kind)
+    for suffix in FONTS:
+        if (root / f"display{suffix}").is_file():
+            art["font"] = f"{ART}/display{suffix}"
+    return art
+
+
+def art_view(theme: "Theme") -> dict:
+    """The art of the theme that is not one card's or one hero's, as the model carries it: what lies under the page,
+    the back of a card, the frames of the keys and the font of names -- each an address, or None without one."""
+    return {kind: theme.art[kind] for kind in (*ART_KINDS, "font")}
+
+
+KEY_WORDS = ("结束回合", "取消", "直接看结局", "使用", "弃置", "确定")
+"""Every word a key under the hand can say (``ui/action_bar.py`` and ``confirm_word``)."""
+
+
+def display_words(theme: "Theme") -> list[str]:
+    """The words the page writes in the font of the theme, when it has one: the names of the cards, the names of the
+    heroes and the words of the keys.  Such a font has to have their letters (``tools/make_font.py`` makes one that
+    does); one it has not is written in the page's own font."""
+    return ([card_view(kind.kind_id, theme)["name"] for kind in card_data.CARD_KINDS]
+            + [hero_view(hero.hero_id, theme)["name"] for hero in hero_data.HEROES] + list(KEY_WORDS))
+
 
 class Theme:
-    """The words and colours of one theme."""
+    """The words and colours of one theme, and its art."""
 
-    def __init__(self, data: Mapping[str, Any]) -> None:
+    def __init__(self, data: Mapping[str, Any], directory: Path | None = None) -> None:
         self.data = data
         self.id: str = data["id"]
         self.name: str = data["name"]
+        self.directory = Path(directory) if directory is not None else None
+        """Where the theme's files are (``themes/<id>/``); None for words alone, which have no art."""
+        self.art = find_art(self.directory)
 
     @classmethod
     def load(cls, name: str = DEFAULT_THEME) -> "Theme":
@@ -46,9 +113,25 @@ class Theme:
         path = resources.files(THEMES).joinpath(f"{name}.json")
         if not path.is_file():
             raise ValueError(f"there is no theme pack named {name!r}")
-        theme = cls(json.loads(path.read_text(encoding="utf-8")))
+        theme = cls(json.loads(path.read_text(encoding="utf-8")),
+                    directory=Path(__file__).resolve().parent / "themes" / name)
         theme.check()
         return theme
+
+    def art_path(self, address: str | None) -> Path | None:
+        """The file of the theme's art that ``address`` names, or None when the theme has none there.  The address
+        is looked up among the theme's own and never joined to the directory: what comes from a page cannot name a
+        file."""
+        if not isinstance(address, str) or self.directory is None or address not in self.addresses():
+            return None
+        return self.directory / address
+
+    def addresses(self) -> set[str]:
+        """Every address of art the theme has."""
+        found = {address for address in (self.art[kind] for kind in (*ART_KINDS, "font")) if address}
+        for group in ("hero", "card"):
+            found.update(self.art[group].values())
+        return found
 
     def check(self) -> None:
         """``ValueError`` when the theme has no word for a card, a hero or a skill of the data."""
@@ -86,7 +169,8 @@ def card_view(card_id: str | None, theme: Theme) -> dict | None:
     """A card as a page draws it; None for no card.
 
     A card the data does not have passes with its id for a name, so that nothing is lost on the way to a page.
-    ``text`` is what the card does, for a tool tip.
+    ``text`` is what the card does, for a tool tip; ``art`` is the address of its picture in the theme, or None
+    when the theme has none for it (the page draws the card without one).
     """
     if not card_id:
         return None
@@ -107,20 +191,37 @@ def card_view(card_id: str | None, theme: Theme) -> dict | None:
         "colour": word.get("colour", "#9a9a9a"),
         "tag": word.get("tag", ""),           # the slot an equipment goes into, or what kind of trick it is
         "text": word.get("text", ""),
+        "art": theme.art["card"].get(definition.kind_id) if definition is not None else None,
     }
 
 
 def skill_view(skill_id: str, theme: Theme) -> dict:
     """A skill by its short or its full name.  ``locked``: the skill is always in effect and is never chosen (the data
-    says which are); a page shows such a skill as a tag and never as a button."""
+    says which are); a page shows such a skill as a tag and never as a button.  ``kind`` is what the data says it is:
+    common, locked, limited (once in a game), awaken (happens once, by itself)."""
     word = theme.data["skills"].get(short(skill_id), {})
     definition = next((skill for skill in hero_data.SKILLS if short(skill.skill_id) == short(skill_id)), None)
     return {"id": short(skill_id), "name": word.get("name", short(skill_id)), "text": word.get("text", ""),
-            "lord": bool(word.get("lord")), "locked": definition.locked if definition is not None else False}
+            "lord": bool(word.get("lord")), "locked": definition.locked if definition is not None else False,
+            "kind": definition.kind if definition is not None else "common"}
+
+
+def skill_standing(skill: dict, theme: Theme, gained: bool, used: bool) -> dict:
+    """A skill as a seat has it now (``skill_view`` of it, and): ``gained`` -- it was not its hero's own; ``spent`` --
+    a limited skill that was used in this game or an awaken one that happened, never to be chosen again; and ``tag``,
+    the one word a page writes beside its name, from the theme: 锁定技, 已用, 限定技, 觉醒技 or 获得 (nothing for a
+    skill that is simply its hero's own and to be chosen)."""
+    spent = used and skill["kind"] in ("limited", "awaken")
+    words = theme.data.get("skill_kinds", {})
+    tag = (words.get("locked", "") if skill["locked"] else words.get("spent", "") if spent
+           else words.get(skill["kind"], "") if skill["kind"] in ("limited", "awaken")
+           else words.get("gained", "") if gained else "")
+    return dict(skill, gained=gained, spent=spent, tag=tag)
 
 
 def hero_view(hero_id: str, theme: Theme) -> dict:
-    """A hero: name, kingdom and its colour, vigour, skills with what they do."""
+    """A hero: name, kingdom and its colour, vigour, skills with what they do, and the address of its portrait
+    (``art``; None when the theme has none for it)."""
     hero = hero_data.HERO_BY_ID[hero_id]
     word = theme.data["heroes"].get(hero_id, {})
     kingdom = word.get("kingdom") or theme.data.get("kingdoms_by_word", {}).get(hero.faction.value, hero.faction.value)
@@ -133,13 +234,16 @@ def hero_view(hero_id: str, theme: Theme) -> dict:
         "hp": hero.base_hp,
         "gender": word.get("gender", hero.gender.value),
         "skills": [skill_view(skill_id, theme) for skill_id in hero.skill_ids],
+        "art": theme.art["hero"].get(hero_id),
     }
 
 
 def setup_form(theme: Theme) -> dict:
-    """What the set-up panel offers: the modes, the difficulties, the heroes, the roles one may choose."""
+    """What the set-up panel offers: the modes, the difficulties, the heroes, the roles one may choose; and the
+    art of the theme that is not one card's or one hero's (``art``: the page draws with it before a game)."""
     return {
         "view": VIEW_VERSION,
+        "art": art_view(theme),
         "modes": [{
             "id": mode.mode_id,
             "name": theme.word("modes", mode.mode_id, mode.name),
@@ -150,10 +254,50 @@ def setup_form(theme: Theme) -> dict:
         "difficulties": [{"id": item.difficulty.value, "name": theme.word("difficulties", item.difficulty.value, item.label)}
                          for item in mode_data.DIFFICULTIES],
         "heroes": [hero_view(hero.hero_id, theme) for hero in hero_data.HEROES],
+        # which heroes a game is drawn from: the pools the set-up page offers, in its order (the first is the one a page
+        # chooses where nothing was chosen), and the heroes of each
+        "pools": [{"id": pool_id, "name": theme.data.get("pools", {}).get(pool_id, {}).get("name", mode_data.POOL_BY_ID[pool_id].name),
+                   "note": theme.data.get("pools", {}).get(pool_id, {}).get("note", mode_data.POOL_BY_ID[pool_id].note),
+                   "heroes": list(mode_data.heroes_of_pool(pool_id))} for pool_id in mode_data.PAGE_POOLS],
         "roles": [{"id": role.value, "name": theme.word("roles", role.value, role.value),
                    "colour": theme.colour("roles", role.value)}
                   for role in mode_data.Identity],
     }
+
+
+def seat_marks(seat: Mapping[str, Any], theme: Theme) -> list[dict]:
+    """The ``chips`` of a seat: what stands on its plate beside its hero, one chip for each thing the skills of the
+    wild kingdom left on it, in this order -- its card turned over (``turned``), a card of its areas marked 切裂 (``cut``), each of its
+    states (沙隐, 专爱, ...: ``state``), and each of its piles (泥, 气, ...: ``pile``).  A chip has the ``id`` of what
+    it stands for, its ``kind``, the short ``name`` it is drawn with (a pile's: its word and, from two cards on, how
+    many it holds -- those the seat may not see included) and what the mouse resting on it says (``tip``: a pile's
+    cards, as a page writes them, or how many lie there face down).  The words are the theme's."""
+    words = theme.data.get("marks", {})
+    marks = []
+    if seat["turned"]:
+        marks.append({"id": "turned", "kind": "turned", "name": words.get("turned", ""),
+                      "tip": words.get("turned_tip", "")})
+    if seat["cut"] is not None:
+        marks.append({"id": "cut", "kind": "cut", "name": theme.data.get("states", {}).get("cut", ""),
+                      "tip": words.get("cut_tip", "").format(card=card_named(seat["cut"]))})
+    for state in seat["states"]:
+        marks.append({"id": f"state:{state['id']}", "kind": "state", "name": state["name"], "tip": state["name"]})
+    for pile in seat["piles"]:
+        count = len(pile["cards"]) + pile["hidden"]
+        shown = [card_named(card) for card in pile["cards"]]
+        tip = "、".join(shown) if shown else ""
+        if pile["hidden"]:
+            hidden = words.get("hidden", "").format(count=pile["hidden"])
+            tip = f"{tip}；{hidden}" if tip else hidden
+        marks.append({"id": f"pile:{pile['id']}", "kind": "pile",
+                      "name": pile["name"] + (str(count) if count > 1 else ""), "tip": tip or pile["name"]})
+    return marks
+
+
+def card_named(card: Mapping[str, Any]) -> str:
+    """A card as it is named in a sentence a page writes: its name and, in brackets, the sign of its suit and its rank
+    (``【杀】（♠7）``)."""
+    return f"【{card['name']}】" + (f"（{suit_sign(card.get('suit'))}{card.get('rank') or ''}）" if card.get("suit") else "")
 
 
 def result_view(result: Mapping[str, Any], theme: Theme) -> dict:
@@ -177,6 +321,8 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
 
     ``after`` is the ``seq`` of the model given before: ``log`` and ``sounds`` hold what was told since, and
     ``seq`` is to be given next time.  A page that shows one model alone gives 0 and reads the whole log.
+    ``stage`` is the last action that was shown; its ``text`` is a line the rules said at times, and comes as a page
+    writes the suit of a card -- its sign, never its word (``in_signs``).
     """
     view = table.view(seat)
     mode = mode_data.MODE_BY_ID[view["mode"]]
@@ -187,7 +333,12 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
 
     seats = []
     for player in players:
-        hero = hero_view(player["hero"], theme)
+        hero = dict(hero_view(player["hero"], theme))
+        # the skills the seat has now (not only its hero's own: the ones it gained, without those it lost), each
+        # saying whether it was gained and whether it is spent (a limited or an awaken skill that happened)
+        gained, used = set(player.get("gained", ())), set(player.get("used", ()))
+        hero["skills"] = [skill_standing(skill_view(skill_id, theme), theme, skill_id in gained, skill_id in used)
+                          for skill_id in player.get("skills", ())]
         role = player["identity"]
         # a role is shown when the mode has roles and the seat's is known; the side of a seat that is not mine
         # is shown in the modes without roles (my own side needs no word: the plate says 你)
@@ -221,7 +372,19 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
             "marks": list(player["marks"]),
             "distance": player["distance"],
             "current": player["id"] == view["current"] and player["alive"],
+            # what the skills of the wild kingdom leave on the seat: the piles over its card (泥, 气, ...; ``hidden``:
+            # how many of their cards this seat may not see), what is true of it that a page shows beside them
+            # (沙隐, 专爱, ...), whether its card lies face down, and the card marked 切裂 where it can be seen;
+            # ``marks`` is the engine's own (the public marks of its cards), as before
+            "piles": [{"id": pile_id, "name": theme.data.get("piles", {}).get(pile_id, pile_id),
+                       "cards": [card for card_id in card_ids if (card := card_view(card_id, theme)) is not None],
+                       "hidden": hidden} for pile_id, card_ids, hidden in player.get("piles", ()) if card_ids or hidden],
+            "states": [{"id": state_id, "name": theme.data.get("states", {}).get(state_id, state_id)}
+                       for state_id in player.get("states", ())],
+            "turned": bool(player.get("turned")),
+            "cut": card_view(player["cut"], theme) if player.get("cut") else None,
         })
+        seats[-1]["chips"] = seat_marks(seats[-1], theme)
 
     request = view["request"]
     actions_by_card: dict[str, int] = {}
@@ -249,17 +412,33 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
         hand.append(dict(card, usable=count > 0, n_actions=count, option=option_by_card.get(card_id)))
 
     told = table.events(seat, after)
-    cue = next((event for event in reversed(table.events(seat)) if event["kind"] == "present"), None)
-    stage = {"kind": None, "text": "", "actor": None, "cards": [], "targets": [], "damage": False, "name": None}
+    events = table.events(seat)
+    cue = next((event for event in reversed(events) if event["kind"] == "present"), None)
+    stage = {"kind": None, "text": "", "actor": None, "cards": [], "targets": [], "damage": False, "name": None, "line": ""}
     if cue is not None and cue.get("event") is not None:
+        # what the rules said last before the action was shown -- a line of the log, since the action before it --: for a
+        # damage the sentence of it (the cue's own word says only how much was lost, ``-1``), which a page writes on the
+        # card of the seat that lost (the user's UI review of 2026-12-11).  Nothing was said of some actions: empty then
+        said, reached = "", False
+        for event in reversed(events):
+            if event is cue:
+                reached = True
+            elif reached and event["kind"] == "log":
+                said = event["text"]
+                break
+            elif reached and event["kind"] == "present":
+                break
         stage = {
             "kind": cue["event"],
-            "text": cue.get("label") or "",
+            # a line of the log at times (what a skill or a card ended by saying: 亮出牌堆顶1张牌：【桃】（hearts:8）): as a page
+            # writes a suit, its sign and never its word, as everywhere else (2026-12-11, the user saw the word here)
+            "text": in_signs(cue.get("label") or ""),
             "actor": cue.get("actor"),
             "cards": [card for card_id in cue["cards"] if (card := card_view(card_id, theme)) is not None],
             "targets": list(cue.get("targets") or []),
             "damage": cue["event"] == "damage",
             "name": cue.get("name"),
+            "line": in_signs(said),
         }
 
     asked = None
@@ -269,12 +448,21 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
             "kind": request["kind"],
             "seat": request["seat"],
             "prompt": request["prompt"],
-            "title": request["title"],
-            "message": request["message"],
+            # the words of a prompt (what it asks about a card at times: 获得了【杀】（clubs:4）；可以立即使用之) as a page writes
+            # a suit -- its sign, never its word
+            "title": in_signs(request["title"]),
+            "message": in_signs(request["message"]),
             "min": request["min"],
             "max": request["max"],
             "ms": request["ms"],
-            "options": [dict(option, card=card_view(option["card"], theme)) for option in request["options"]],
+            # what the rules say with the request (the seat a prompt is about, what 观星 looked at): the tray reads it
+            "context": dict(request["context"]),
+            # ``words``: the label as a page writes it where it cannot draw a sign in colour (a suit as its sign)
+            "options": [dict(option, card=card_view(option["card"], theme), words=in_signs(option["label"]))
+                        for option in request["options"]],
+            # everything the rules showed whole, as cards -- what 观星 looked at, what 五谷丰登 revealed --: the tray shows
+            # the whole of it (``tray_of``)
+            "pool": [card for card_id in request["context"].get("pool", ()) if (card := card_view(card_id, theme)) is not None],
             "actions": [{
                 "id": action["id"],
                 "label": action["label"],
@@ -298,9 +486,12 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
         "difficulty_name": theme.word("difficulties", table.setup.difficulty, table.setup.difficulty),
         "seed": table.setup.seed,               # the seed of this game, the one drawn too: the end of it names it
         "identities": identities,
+        "art": art_view(theme),                 # what lies under the page, the back of a card, the keys' frames, the font
         "turn": view["turn"],
         "phase": view["phase"],
         "phase_name": theme.word("phases", view["phase"], view["phase"]),
+        # the phases of a turn in their order, for a page's indicator (the theme's group is in the engine's order)
+        "phases": [{"id": phase_id, "name": name} for phase_id, name in theme.data["phases"].items()],
         "current": view["current"],
         "current_name": names.get(view["current"], view["current"]),
         "seats": seats,
@@ -312,7 +503,8 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
         },
         "stage": stage,
         "request": asked,
-        "log": [{key: event[key] for key in ("seq", "turn", "text", "private")} for event in told if event["kind"] == "log"],
+        # ``parts`` is ``text`` in pieces a page can draw: where the rules wrote a suit in words, a page draws its sign
+        "log": [_log_line(event, theme) for event in told if event["kind"] == "log"],
         "sounds": [event["name"] for event in told if event["kind"] == "sound"],
         "result": result_view(view["result"], theme) if view["result"] is not None else None,
         "seq": view["seq"],
@@ -331,6 +523,72 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
 PLAYED = ("flash", "kill", "negate", "peach")
 """The categories of the options of a prompt that play a card of the hand in answer to another card."""
 PLAYING = "出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。"
+# the hint a page writes by the keys (the review of 2026-12-11: a short line that says what to do next, by the state
+# of the game, and a second one with what is chosen; ``context`` stays the whole sentence, for the tool tip)
+HINT_PLAY = "请选择要使用的手牌或技能"
+HINT_SKILL_SEATS = "请选择【{}】的目标"
+HINT_CARD_SEATS = "请选择{}的目标"       # the cards of the hand come in their brackets
+HINT_READY = "已选{}{}"
+HINT_MORE_CARDS = "已选{}：再点一张手牌和它一起用"
+HINT_USE = "点「使用」"
+HINT_OR_SEAT = "，或先点一个角色"
+HINT_CHANGE_SEAT = "，或换一名角色"
+HINT_ANOTHER_SEAT = "再点一名角色"
+HINT_CLICK_SEATS = "点{}"
+HINT_WAITING = "{}的{}"
+BATTLE_KINDS = ("use", "response", "damage", "heal", "equip", "skill", "result")
+"""The kinds of lines of the log a page shows at its level of the battle (``log_kind``): cards played, damage,
+healing, equipment, skills and the end of the game."""
+DEFAULT_LOG_KINDS = {
+    "turn": ("的回合开始。", "的回合结束。"),
+    "result": ("对局结束",),
+    "damage": ("伤害", "濒死", "阵亡", "体力降至"),
+    "heal": ("回复",),
+    "skill": ("发动",),
+    "use": ("使用【",),
+    "response": ("打出",),
+    "equip": ("装备【",),
+    "judgement": ("判定",),
+    "draw": ("摸",),
+    "discard": ("弃置",),
+    "gain": ("获得", "取得"),
+    "target": ("已锁定",),
+    "chain": ("响应链",),
+}
+"""What the words of the standard theme's lines of the log say of their kind, the first kind that fits winning; the
+theme carries them (``log_kinds``), that a theme in another language carries its own."""
+
+
+LOG_ICONS = {"use": "\u2192", "response": "\u25c7", "damage": "\u25bc", "heal": "\u25b2", "equip": "\u25c6", "skill": "\u2605",
+             "judgement": "\u25a1", "draw": "\u25b3", "discard": "\u25bd", "gain": "\u203b", "result": "\u25a0"}
+LOG_MARK = "\u00b7"
+"""What stands before a line of the log on a page, by its kind: a small sign that tells at a glance what the line is
+about, beside its colour (the user's UI review of 2026-12-11: icons in the log).  A line of a kind that has no sign, or of
+no kind, has ``LOG_MARK``.  Both pages write them (``ui/panels.py``, ``shark.js`` ``logBlocks``)."""
+
+
+def log_kind(text: str, theme: "Theme | None" = None) -> tuple[str, int]:
+    """The kind of a line of the log and the level a page shows it at (0 the battle, 1 everything), told by its words:
+    the rules write their lines as sentences and say nowhere what they are about.  ``other`` when no kind fits."""
+    kinds = (theme.data.get("log_kinds", {}) if theme is not None else None) or DEFAULT_LOG_KINDS
+    for kind, words in kinds.items():
+        if any(word in text for word in words):
+            return kind, 0 if kind in BATTLE_KINDS else 1
+    return "other", 1
+
+
+def _log_line(event: Mapping[str, Any], theme: "Theme") -> dict:
+    """One line of the log as a page gets it: what the rules said (in pieces a page can draw: ``log_parts``), whether
+    only I was told, its kind and level (``log_kind``), and whose turn it opened when it is the line that opens one."""
+    text = event["text"]
+    kind, level = log_kind(text, theme)
+    # the first word of the kind ``turn`` in the theme is the one that opens a turn: what stands before it is whose
+    opening = ((theme.data.get("log_kinds", {}) or DEFAULT_LOG_KINDS).get("turn") or (None,))[0]
+    owner = text[:-len(opening)] if opening and text.endswith(opening) else None
+    return dict({key: event[key] for key in ("seq", "turn", "text", "private")},
+                parts=log_parts(text, event.get("cards") or (), theme), kind=kind, level=level, owner=owner)
+
+
 SEVERAL = "（可以多选：选好以后点「{}」）"
 OR_A_SEAT = "，或先点一个角色"
 ONE_SEAT_MORE = "：再点一名角色"
@@ -421,17 +679,104 @@ def confirm_word(request: Mapping[str, Any]) -> str:
     categories = {option["category"] for option in request["options"]}
     if request["options"] and categories <= {"pass", "discard"}:
         return "弃置"
-    if categories & set(PLAYED):
+    if categories & set(PLAYED) or categories <= {"pass", "use"}:
         return "使用"
     return "确定"
 
 
+SUIT_SIGNS = {"spades": "♠", "hearts": "♥", "clubs": "♣", "diamonds": "♦"}
+"""How a page writes the suit of a card in a sentence: its sign, never its word (the shapes on a card's face are the
+page's own)."""
+
+
+def suit_sign(suit: str | None) -> str:
+    """The sign of ``suit``; empty for none."""
+    return SUIT_SIGNS.get(suit or "", "")
+
+
+def card_point(card: Mapping[str, Any] | None) -> str:
+    """A card's suit and rank as a page writes them in a sentence: ``♠7``; empty where the card has neither."""
+    if not card:
+        return ""
+    return suit_sign(card.get("suit")) + str(card.get("rank") or "")
+
+
 def card_tip(card: Mapping[str, Any] | None) -> str:
-    """What a card says when the mouse rests on it."""
+    """What a card says when the mouse rests on it: its name, then its suit and rank (``杀　♠7``)."""
     if card is None:
         return ""
-    head = f"{card['name']}　{card.get('suit_name') or ''} {card.get('rank') or ''}".rstrip()
+    head = f"{card['name']}　{card_point(card)}".rstrip("　")
     return head + (f"\n{card['text']}" if card.get("text") else "")
+
+
+NOTED = re.compile(r"[（(]\s*(?P<first>spades|hearts|clubs|diamonds)(?:\s*[:：]\s*(?P<rank>\d{1,2}|[JQKA]))?\s*[）)]"
+                   r"|(?P<second>spades|hearts|clubs|diamonds)\s*[:：]\s*(?P<rank2>\d{1,2}|[JQKA])")
+"""How the rules write a card's suit and rank in a line of the log: in brackets after the card (``【杀】（clubs:4）``,
+``（diamonds）`` with the rank left out), or as a label made of the name and the two (``杀 clubs:3``)."""
+
+
+NAMED = re.compile(r"【[^【】]+】")
+"""A card named in a line of the log: the rules write a card's name in lenticular brackets."""
+
+
+def in_signs(text: str) -> str:
+    """``text`` with the suit and rank of a card as a page writes them where it cannot draw a sign in its colour:
+    ``闪（♥K）``, ``闪电 ♠A``.  ``log_parts`` says where they were written in words."""
+    return "".join(part if isinstance(part, str) else suit_sign(part["suit"]) + part["rank"] for part in log_parts(text))
+
+
+def log_parts(text: str, cards=(), theme: "Theme | None" = None) -> list:
+    """A line of the log in pieces a page can draw: strings as they are, and between them the suit and rank of a card
+    as ``{"suit": "clubs", "rank": "4"}`` wherever the rules wrote them in words -- the page draws the sign of the suit
+    in its colour and the rank after it, and no page writes the word of a suit (the user asked for signs,
+    2026-12-11).  The brackets the rules put them in stay.  A line without such a note is one string.
+
+    ``cards`` are the cards the line names in brackets, in that order (``EventLog.cards``): after each name that is
+    not already followed by such a note the suit and rank of its card comes, in brackets of the line's own --
+    ``张飞使用【杀】（`` ``♠7`` ``）。``.  Needs the ``theme`` to read a card; without it, or without cards, only the
+    notes the rules wrote are cut out."""
+    parts, start = [], 0
+    for found in NOTED.finditer(text):
+        cut, resume = found.start(), found.end()
+        if found.group("first"):                 # in brackets: they stay; what is between them becomes the sign and the rank
+            cut, resume = cut + 1, resume - 1
+        if text[start:cut]:
+            parts.append(text[start:cut])
+        parts.append({"suit": found.group("first") or found.group("second"), "rank": found.group("rank") or found.group("rank2") or ""})
+        start = resume
+    if start < len(text):
+        parts.append(text[start:])
+    parts = parts or [""]
+    if cards and theme is not None:
+        left = iter(cards)
+        made = []
+        for index, part in enumerate(parts):
+            if isinstance(part, str):
+                # a name at the end of this stretch that the rules wrote a note after already has its suit and rank
+                made.extend(_named(part, isinstance(parts[index + 1], dict) if index + 1 < len(parts) else False, left, theme))
+            else:
+                made.append(part)
+        parts = made
+    return parts
+
+
+def _named(piece: str, noted_after: bool, cards, theme: "Theme") -> list:
+    """``piece`` with the suit and rank of its card after each card it names, taken from ``cards`` in turn."""
+    made, start = [], 0
+    for found in NAMED.finditer(piece):
+        if noted_after and piece[found.end():].strip() in ("", "（", "("):
+            continue                                   # the rules opened a bracket of their own for it
+        card_id = next(cards, None)
+        card = card_view(card_id, theme) if card_id is not None else None
+        if card is None or not card.get("suit"):
+            continue
+        made.append(piece[start:found.end()])
+        made.append("（")
+        made.append({"suit": card["suit"], "rank": str(card.get("rank") or "")})
+        made.append("）")
+        start = found.end()
+    made.append(piece[start:])
+    return made
 
 
 CARD_ONLY = re.compile(r"[^\s【（]+ [a-z]+:\S+")
@@ -504,10 +849,14 @@ def _skill_entry(model: Mapping[str, Any], choice: Choice, skill: Mapping[str, A
     """One skill of the region (``skills_shown``) as it stands now."""
     request = model.get("request")
     mine = next(seat for seat in model["seats"] if seat["me"])
+    spent = bool(skill.get("spent"))
     entry = {"id": skill["id"], "name": skill["name"], "text": skill["text"], "lord": skill["lord"],
-             "locked": skill["locked"], "kind": "tag", "on": False, "active": False, "option": None, "hint": "", "tip": ""}
+             "locked": skill["locked"], "kind": "tag", "on": False, "active": False, "option": None, "hint": "", "tip": "",
+             # ``tag``: the word written beside the name (锁定技, 已用, 限定技, 觉醒技, 获得; ``skill_standing``);
+             # ``spent``: a limited skill that was used or an awaken one that happened -- a tag, never a button again
+             "tag": skill.get("tag", ""), "spent": spent}
     lord = model["identities"] and mine["role"] == "lord"
-    if not skill["locked"] and not (skill["lord"] and not lord):
+    if not skill["locked"] and not spent and not (skill["lord"] and not lord):
         entry["kind"] = "button"
         if waits_for_person(model):
             if request["kind"] == PLAY:
@@ -524,6 +873,7 @@ def _skill_entry(model: Mapping[str, Any], choice: Choice, skill: Mapping[str, A
                 entry["on"] = entry["option"] is not None
     entry["tip"] = f"【{skill['name']}】{skill['text']}" + (f"\n{entry['hint']}" if entry["hint"] else "")
     return entry
+
 
 
 def skills_shown(model: Mapping[str, Any], choice: Choice) -> list[dict]:
@@ -596,6 +946,10 @@ class Choice:
         self.chosen: list[str] = []
         self.default: str | None = None
         self.by_skill = False
+        self.order: list[str] | None = None      # the tray that arranges (观星): every card, those on top first
+        self.split = 0                           # ... and how many of them are on top
+        self.mark: int | None = None             # the card of it that was clicked and waits for the one it swaps with
+        self.note: str | None = None             # the tray of a seat's slots: the card clicked in the area chosen
 
     def data(self) -> dict:
         """The choice as data, to be compared with the web page's."""
@@ -638,17 +992,23 @@ def plan(model: Mapping[str, Any], choice: Choice) -> dict:
     view = {"asked": waits_for_person(model), "context": "", "buttons": [], "word": "使用", "use": False, "useOn": False,
             "useTip": "", "cancel": False, "cancelOn": False, "cancelTip": "", "end": False, "skip": False, "answer": None,
             "decline": None, "targetable": [], "targeted": [], "skills": [], "clickable": [], "dim": []}
+    view["hint"], view["detail"] = "", ""           # the short lines by the keys (the module's constants say them)
+    view["tray"], view["queue"] = None, []
     view["skills"] = skills_shown(model, choice) if model.get("seats") else []
     if is_over(model):
-        view["context"] = OVER
+        view["context"], view["hint"] = OVER, OVER
     elif request is None:
-        view["context"] = WAITING
+        view["context"], view["hint"] = WAITING, WAITING
     elif not view["asked"]:
         if spectating(model):
-            view["context"], view["skip"] = WATCHING, True
+            view["context"], view["hint"], view["skip"] = WATCHING, WATCHING, True
         else:
             cue = model["stage"]["text"]
             view["context"] = f"{model['current_name']}　{model['phase_name']}" + (f"：{cue}" if cue else "")
+            view["hint"] = HINT_WAITING.format(model["current_name"], model["phase_name"])
+            # what is chosen's line says what is shown: the word of the action -- for a loss the sentence the rules said
+            # (``stage["line"]``), for the cue's own word is only how much was lost
+            view["detail"] = (model["stage"].get("line") or cue) if model["stage"]["damage"] else cue
     else:
         if request["kind"] == PLAY:
             _plan_play(model, choice, view)
@@ -675,8 +1035,16 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     wanted = set(choice.cards)
     offering = [] if takes_cards and not choice.cards else [       # a skill that takes a card has it before its seats
         action for action in scope if set(cards_of(action)) == wanted]
-    targetable = seats_of(offering)
-    choice.targets = [seat_id for seat_id in choice.targets if seat_id in targetable]
+    every_seat = seats_of(offering)
+    choice.targets = [seat_id for seat_id in choice.targets if seat_id in every_seat]
+    targetable = every_seat
+    if choice.targets and not aimed_at(offering, choice.targets):
+        # a seat is chosen already and the choice is not a whole action: what is left to click is a seat that completes
+        # an action with what is chosen -- an action that names two seats (借刀杀人: who holds the weapon, then whom its
+        # 杀 is aimed at; 离间) is not completed by any seat the cards could name, only by one that pairs with the first
+        # (2026-12-11: until then every seat stayed outlined, and one that did not pair began the choice again).  Once
+        # the choice is whole every seat is outlined again: another one clicked begins the choice again, as before
+        targetable = seats_of([action for action in offering if set(choice.targets) <= set(action["targets"])])
     # one action at the most: what a card is by a skill and what it is without one are entered each on its own
     the_one = next(iter(aimed_at(offering, choice.targets)), None)
     view["answer"] = {"type": "action", "id": the_one["id"]} if the_one is not None else None
@@ -702,18 +1070,27 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     whom = "、".join(names_of(model).get(seat_id, seat_id) for seat_id in choice.targets)
     if skill is not None and not takes_cards:
         view["context"] = f"{lead}→ {whom}" if choice.targets else f"{lead}点要指定的角色"
+        view["hint"] = HINT_SKILL_SEATS.format(skill["name"])
+        view["detail"] = f"已选 {whom}" if choice.targets else ""
     elif not choice.cards:
         view["context"] = lead + skill["hint"] if skill is not None else PLAYING
+        view["hint"], view["detail"] = HINT_PLAY, (lead + skill["hint"] if skill is not None else "")
     elif choice.targets and the_one is None:              # one of two seats chosen
         view["context"] = f"{lead}已选{what}→ {whom}{ONE_SEAT_MORE}"
+        view["hint"], view["detail"] = HINT_READY.format(what, f"→ {whom}"), HINT_ANOTHER_SEAT
     elif choice.targets:
         view["context"] = f"{lead}已选{what}→ {whom}"
+        view["hint"] = HINT_READY.format(what, f"→ {whom}")
+        view["detail"] = HINT_USE + (HINT_CHANGE_SEAT if targetable else "")
     elif not offering:
         view["context"] = f"{lead}已选{what}：再点一张手牌和它一起用"
+        view["hint"], view["detail"] = HINT_MORE_CARDS.format(what), ""
     elif the_one is not None:
         view["context"] = f"{lead}已选{what}：点「使用」" + (OR_A_SEAT if targetable else "")
+        view["hint"], view["detail"] = HINT_READY.format(what, ""), HINT_USE + (HINT_OR_SEAT if targetable else "")
     else:
         view["context"] = f"{lead}已选{what}：点{seat_words(seats_needed(offering))}"
+        view["hint"], view["detail"] = HINT_CARD_SEATS.format(what), HINT_CLICK_SEATS.format(seat_words(seats_needed(offering)))
 
 
 def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
@@ -728,6 +1105,11 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     view["word"] = confirm_word(request)
     view["context"] = "　".join(part for part in (request["title"], request["message"]) if part) \
         + (SEVERAL.format(view["word"]) if request["max"] > 1 else "")
+    # the hint is what the prompt asks (its title), and under it what it says of it -- the rules' own words
+    view["hint"] = request["title"] or request["message"]
+    view["detail"] = (request["message"] if request["title"] else "") + (SEVERAL.format(view["word"]) if request["max"] > 1 else "")
+    tray = view["tray"] = tray_of(model, choice)
+    in_tray = {item["option"] for zone in tray["zones"] for item in zone["items"]} if tray is not None else set()
     for option in request["options"]:
         down = option["id"] in choice.chosen
         if decline is not None and option["id"] == decline["id"]:
@@ -737,6 +1119,8 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
         if option["id"] in in_hand:
             view["clickable"].append(in_hand[option["id"]])   # a card of the hand is clicked in the hand
             continue
+        if tray is not None and (option["card"] or option["id"] in in_tray):
+            continue                                   # the tray shows this answer: its cards are chosen there
         if option.get("seat") in others:
             view["targetable"].append(option["seat"])  # a seat is clicked on its plate
             if down:
@@ -745,14 +1129,262 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
         view["buttons"].append({"id": option["id"], "text": option_words(option["label"], option["card"]) if option["card"] else option["label"],
                                 "card": option["card"], "look": "Pass" if option["category"] == "pass" else "",
                                 "checked": down, "tip": card_tip(option["card"])})
-    labels = {option["id"]: option["label"] for option in request["options"]}
+    labels = {option["id"]: option["words"] for option in request["options"]}
     view["useOn"] = request["min"] <= len(choice.chosen) <= request["max"]
     view["answer"] = {"type": "choice", "ids": list(choice.chosen)} if view["useOn"] else None
     view["useTip"] = "；".join(labels[option_id] for option_id in choice.chosen) if view["useOn"] else ""
     view["use"] = view["cancel"] = True                 # the two keys are always on the line in a prompt
     view["decline"] = {"type": "choice", "ids": [decline["id"]]} if decline is not None else None
     view["cancelOn"] = view["decline"] is not None or bool(choice.chosen and choice.chosen != [choice.default])
-    view["cancelTip"] = decline["label"] if decline is not None else ""
+    view["cancelTip"] = decline["words"] if decline is not None else ""
+    if tray is not None and tray["layout"] in ("order", "areas") and (tray["layout"] == "order" or view["useOn"]):
+        # one arrangement of the tray is several answers to the rules: the key that confirms sends the first and the
+        # page sends the rest as the requests come (``queue``; ``followed`` says when)
+        steps = tray_steps(model, choice, tray)
+        if steps:
+            view["answer"], view["queue"], view["useOn"] = steps[0]["answer"], steps[1:], True
+            view["useTip"] = ""
+
+
+# -- the tray --------------------------------------------------------------------------------------------------------
+#
+# A prompt that is about cards is answered in a tray: a box over the table with the cards in full (the user asked for
+# it, 2026-12-11: "任何涉及牌操作的，都弹出一个框来选择操作，配合确定和取消键").  The keys are where they always were, on the
+# line under the hand.  What the tray holds is said here, and what a click in it comes to; the pages draw it and tell.
+
+ORDER_PROMPTS = ("guanxing_order", "guanxing_bottom_order")
+"""The prompts of 观星: the order of the top, then of the bottom."""
+AREA_PROMPTS = ("dismantle_area", "steal_area", "card_choice_area")
+"""The prompts that ask for an area of a seat: 过河拆桥, 顺手牵羊 and 寒冰剑 (which asks by the name of its own,
+``card_choice``)."""
+TRAY_LABELS = {"hand": "手牌", "equip": "装备", "shown": "展示牌", "top": "牌堆顶", "bottom": "牌堆底", "judge": "判定区"}
+PILE_LABELS = {f"pile:{pile_id}": word for pile_id, word in mark_data.PILES.items()}
+"""The zones of a pile of mine (``pile:<its id>``) and the word each is drawn with, a character under a character."""
+
+
+def tray_of(model: Mapping[str, Any], choice: Choice) -> dict | None:
+    """The tray a prompt is answered in; None where a prompt is answered elsewhere (nothing of it is a card: its
+    answers are buttons, seats or the skill's own).
+
+    ``layout`` is ``pick`` for cards to choose among -- my hand with the cards that answer lit and the rest dimmed,
+    my equipment, cards shown (all that 五谷丰登 revealed, a card taken already among them, dimmed) --; ``order`` for 观星: two rows, 牌堆顶 and 牌堆底, a click marking a card and a click
+    on another swapping the two; ``areas`` for 过河拆桥 and 顺手牵羊: the slots of the seat -- 手牌, 武器, 防具, +1 马,
+    −1 马 and 判定区 -- with what each holds, an empty one not to be chosen.  ``zones`` each have their ``id``,
+    ``label`` and ``items``: ``option`` (the answer an item stands for; None where it is none), ``card``, ``count`` (a
+    hand seen from outside), ``on`` (chosen), ``off`` (not to be chosen), ``mark`` and ``locked`` (the tray that
+    arranges: marked to be swapped; on top already and past moving); in ``areas`` each item has the ``id`` and ``label``
+    of its slot.  ``title`` and ``message`` are the request's, and ``min`` and ``max`` how many are chosen."""
+    request = model.get("request")
+    if request is None or request["kind"] != PROMPT or not waits_for_person(model):
+        return None
+    if request["prompt"] in ORDER_PROMPTS:
+        layout, zones = "order", _order_zones(model, choice)
+    elif request["prompt"] in AREA_PROMPTS:
+        layout, zones = "areas", [_areas_zone(model, choice)]
+    else:
+        layout, zones = "pick", _pick_zones(model, choice)
+        if not zones:
+            return None
+    return {"layout": layout, "title": request["title"], "message": request["message"],
+            "min": request["min"], "max": request["max"], "zones": zones}
+
+
+def tray_structure(tray: Mapping[str, Any] | None) -> tuple | None:
+    """What a tray holds without what is chosen or marked in it: two trays of one structure differ only in state, so a
+    page that shows one keeps its cards when the other comes (``ui/tray.py``; ``trayStructure`` of the page's script)."""
+    if tray is None:
+        return None
+
+    def item(entry: Mapping[str, Any]) -> tuple:
+        return (entry["option"], entry["card"]["id"] if entry["card"] else None, entry["count"],
+                entry.get("id"), entry.get("label"))
+
+    return (tray["layout"], tray["title"], tray["message"], tray["min"], tray["max"],
+            tuple((zone["id"], zone["label"], tuple(item(entry) for entry in zone["items"])) for zone in tray["zones"]))
+
+
+def _item(option: str | None, card: Mapping[str, Any] | None, choice: Choice, *, off: bool = False, count: int | None = None,
+          mark: bool = False, locked: bool = False, name: str | None = None, label: str | None = None, movable: bool = False) -> dict:
+    """One thing the tray shows.  ``option``: the answer it stands for (None: none, and so not to be chosen -- unless it
+    is ``movable``, a card of the tray that arranges, which is moved and not chosen)."""
+    item = {"option": option, "card": card, "count": count, "on": option is not None and option in choice.chosen,
+            "off": off or (option is None and not movable), "mark": mark, "locked": locked}
+    if name is not None:
+        item["id"], item["label"] = name, label
+    return item
+
+
+def _pick_zones(model: Mapping[str, Any], choice: Choice) -> list[dict]:
+    request = model["request"]
+    mine = next(seat for seat in model["seats"] if seat["me"])
+    hand = {card["id"]: card for card in model["hand"]}
+    equipped = {slot["card"]["id"]: slot["card"] for slot in mine["slots"] if slot["card"]}
+    first: dict[str, str] = {}
+    for option in request["options"]:
+        if option["card"] and option["card"]["id"] not in first:
+            first[option["card"]["id"]] = option["id"]       # a card that answers in two ways is shown with the first
+    zones = []
+    if any(card_id in first for card_id in hand):
+        zones.append({"id": "hand", "label": TRAY_LABELS["hand"],
+                      "items": [_item(first.get(card_id), card, choice) for card_id, card in hand.items()]})
+    items = [_item(option_id, equipped[card_id], choice) for card_id, option_id in first.items() if card_id in equipped]
+    if items:
+        zones.append({"id": "equip", "label": TRAY_LABELS["equip"], "items": items})
+    # a pile of mine the prompt is about (花舞: which 花) is a zone of its own, named by the pile (``pile:<its id>``)
+    mine_piles = {card["id"]: pile for pile in mine.get("piles", ()) for card in pile["cards"]}
+    for pile_id in dict.fromkeys(pile["id"] for pile in mine_piles.values()):
+        pile = next(item for item in mine["piles"] if item["id"] == pile_id)
+        items = [_item(first[card["id"]], card, choice) for card in pile["cards"] if card["id"] in first]
+        if items:
+            zones.append({"id": f"pile:{pile_id}", "label": f"【{pile['name']}】", "items": items})
+    # cards shown that are neither in my hand, nor my equipment, nor a pile of mine.  Where the rules said what was
+    # revealed whole (``context["pool"]``: the 展示牌 of 五谷丰登), those come first, in the order they were revealed, and one
+    # of them that is no answer -- taken already by another seat -- is dimmed and not to be chosen (2026-12-11, the user
+    # asked for the tray to hold every card that was revealed)
+    revealed = {card["id"]: card for card in request.get("pool", ())}
+    items = [_item(first.get(card_id), card, choice, off=card_id not in first) for card_id, card in revealed.items()]
+    items += [_item(option["id"], option["card"], choice) for option in request["options"]
+              if option["card"] and option["card"]["id"] not in hand and option["card"]["id"] not in equipped
+              and option["card"]["id"] not in mine_piles and option["card"]["id"] not in revealed]
+    if items:
+        zones.append({"id": "shown", "label": TRAY_LABELS["shown"], "items": items})
+    return zones
+
+
+def _order_zones(model: Mapping[str, Any], choice: Choice) -> list[dict]:
+    request = model["request"]
+    pool = [card["id"] for card in request["pool"]]
+    placed = [card_id for card_id in request["context"].get("top", ()) if card_id in pool]
+    if choice.order is None or sorted(choice.order) != sorted(pool):
+        # the arrangement starts as the cards came, all of them on top (nothing moved: the next draws are what they
+        # would have been) -- and, at the order of the bottom, under what is on top already
+        choice.order = placed + [card_id for card_id in pool if card_id not in placed]
+        choice.split = len(pool) if request["prompt"] == "guanxing_order" else len(placed)
+        choice.mark = None
+    cards = {card["id"]: card for card in request["pool"]}
+
+    def zone(zone_id: str, ids: list[str], offset: int) -> dict:
+        return {"id": zone_id, "label": TRAY_LABELS[zone_id],
+                "items": [_item(None, cards[card_id], choice, mark=choice.mark == offset + index, locked=card_id in placed,
+                                movable=True)
+                          for index, card_id in enumerate(ids)]}
+
+    top = choice.order[:choice.split]
+    return [zone("top", top, 0), zone("bottom", choice.order[choice.split:], len(top))]
+
+
+def _areas_zone(model: Mapping[str, Any], choice: Choice) -> dict:
+    request = model["request"]
+    seat = next((seat for seat in model["seats"] if seat["id"] == request["context"].get("target_id")), None)
+    offered = {option["id"] for option in request["options"]}
+    items: list[dict] = []
+    if seat is not None:
+        def area(area_id: str, name: str, label: str | None, card: Mapping[str, Any] | None = None,
+                 count: int | None = None) -> dict:
+            option = area_id if area_id in offered else None
+            # the area is chosen; where the player clicked one of several cards of it, that one alone is lit
+            on = option in choice.chosen and choice.note in (None, card["id"] if card else None)
+            # a slot that holds nothing is not to be chosen, though others of its area are
+            return dict(_item(option, card, choice, off=card is None and count is None, count=count, name=name, label=label), on=on)
+
+        items.append(area("hand", "hand", TRAY_LABELS["hand"], count=seat["hand"]))
+        items += [area("equipment", slot["id"], slot["name"], card=slot["card"]) for slot in seat["slots"]]
+        items += [area("judgment", "judge", TRAY_LABELS["judge"], card=card) for card in seat["judge"]] or [
+            area("judgment", "judge", TRAY_LABELS["judge"])]
+    return {"id": "areas", "label": "", "items": items}      # the slots are named over their cards; the seat is said in the sentence
+
+
+def tray_steps(model: Mapping[str, Any], choice: Choice, tray: Mapping[str, Any]) -> list[dict]:
+    """The answers one arrangement of the tray is, in the order the rules ask for them.  观星 asks for the top card by
+    card, then -- where some are left -- says the rest is left, then asks for the bottom card by card (with everything
+    on top the rules go on by themselves).  Here the first of those is sent by the key that confirms and the rest by
+    the page as the requests come (``queue`` of a plan, ``followed``).  An area of a seat whose cards are several is
+    asked for twice: the area, then the card -- the card the player clicked.  Each step says which prompt it is the
+    answer to (``prompt``)."""
+    request = model["request"]
+    if tray["layout"] != "order":
+        steps = [{"prompt": request["prompt"], "answer": {"type": "choice", "ids": list(choice.chosen)}}]
+        if choice.chosen and choice.chosen[0] in ("equipment", "judgment"):
+            cards = [item["card"]["id"] for item in tray["zones"][0]["items"]
+                     if item["option"] == choice.chosen[0] and item["card"]]
+            if len(cards) > 1 and choice.note in cards:
+                steps.append({"prompt": request["prompt"].rsplit("_", 1)[0] + "_visible_card",
+                              "answer": {"type": "choice", "ids": ["card:" + choice.note]}})
+        return steps
+    remaining = {option["card"]["id"] for option in request["options"] if option["card"]}
+    placed = sum(1 for item in tray["zones"][0]["items"] if item["locked"])
+    order = [card_id for card_id in choice.order if card_id in remaining]
+    on_top = order[:max(0, choice.split - placed)]
+    # the arrangement began earlier (the page was loaded anew, say): what is still on top goes where it can
+    on_bottom = order[len(on_top):] if request["prompt"] == "guanxing_order" else order
+    steps = [{"prompt": "guanxing_order", "answer": {"type": "choice", "ids": ["top:" + card_id]}} for card_id in on_top]
+    if request["prompt"] == "guanxing_order" and (on_bottom or not on_top):
+        # that the rest is left is said only where the last card was not just put on top: with every card on top the
+        # rules go on by themselves, and where nothing is left to place they wait to be told so
+        steps.append({"prompt": "guanxing_order", "answer": {"type": "choice", "ids": ["done"]}})
+    steps += [{"prompt": "guanxing_bottom_order", "answer": {"type": "choice", "ids": ["bottom:" + card_id]}} for card_id in on_bottom]
+    return steps
+
+
+def click_tray(model: Mapping[str, Any], choice: Choice, zone_id: str, index: int) -> dict | None:
+    """An item of the tray was clicked.  In the tray that picks, the answer it stands for goes down or comes up (what a
+    click on the card in the hand does); in the tray of a seat's slots the card clicked is remembered as the one to
+    take in the area chosen -- another card of the area chosen already is taken in its place, the same again lets the
+    area come up.  In the tray that arranges a click marks a card, a click on another swaps the two -- over
+    the two rows or within one --, and a click on the marked one lets it go.  Nothing is answered at once."""
+    request = model.get("request")
+    if request is None or not waits_for_person(model):
+        return None
+    tray = tray_of(model, choice)
+    at = next((number for number, zone in enumerate(tray["zones"]) if zone["id"] == zone_id), None) if tray else None
+    if at is None or not 0 <= index < len(tray["zones"][at]["items"]):
+        return None
+    item = tray["zones"][at]["items"][index]
+    if tray["layout"] == "order":
+        if item["locked"]:
+            return None
+        where = sum(len(zone["items"]) for zone in tray["zones"][:at]) + index
+        if choice.mark is None:
+            choice.mark = where
+        elif choice.mark == where:
+            choice.mark = None
+        else:
+            choice.order[choice.mark], choice.order[where] = choice.order[where], choice.order[choice.mark]
+            choice.mark = None
+        return None
+    if item["off"]:
+        return None
+    if tray["layout"] == "areas":
+        note = item["card"]["id"] if item["card"] else None
+        if item["option"] in choice.chosen and choice.note != note:
+            choice.note = note                     # another card of the area chosen already: that is the one to take
+            return None
+        choice.note = note
+    _pick(request, choice, item["option"])
+    return None
+
+
+def click_tray_row(model: Mapping[str, Any], choice: Choice, zone_id: str) -> dict | None:
+    """The clear part of a row of the tray that arranges was clicked: the marked card goes to the end of that row, the
+    last of it to be drawn.  Nothing is answered at once."""
+    request = model.get("request")
+    if request is None or not waits_for_person(model) or choice.mark is None or choice.order is None:
+        return None
+    tray = tray_of(model, choice)
+    if tray is None or tray["layout"] != "order" or zone_id not in ("top", "bottom"):
+        return None
+    card_id = choice.order[choice.mark]
+    was_on_top = choice.mark < choice.split
+    rest = [other for other in choice.order if other != card_id]
+    if zone_id == "top":
+        cut = choice.split - int(was_on_top)              # the end of the top row once the card is out of it
+        choice.order = rest[:cut] + [card_id] + rest[cut:]
+        choice.split += int(not was_on_top)
+    else:
+        choice.order = rest + [card_id]
+        choice.split -= int(was_on_top)
+    choice.mark = None
+    return None
 
 
 def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | None:
@@ -883,7 +1515,18 @@ def cancel(model: Mapping[str, Any], choice: Choice) -> dict | None:
         return view["decline"]
     choice.cards, choice.skill, choice.targets = [], None, []
     choice.chosen, choice.default, choice.by_skill = [], None, False
+    choice.order, choice.mark, choice.note = None, None, None      # the arrangement of a tray starts over
     return None
+
+
+def followed(model: Mapping[str, Any], queue: list) -> dict | None:
+    """The answer a page sends at once for the request waited with now, out of what the key that confirms left to send
+    when a tray was several answers to the rules (``queue`` of a plan): None when nothing is left or the request is not
+    the one the next of them is for.  The page sends it as it sends any answer and takes it off the queue."""
+    request = model.get("request")
+    if not queue or request is None or request["kind"] != PROMPT or request["prompt"] != queue[0]["prompt"]:
+        return None
+    return queue[0]["answer"]
 
 
 def cards_down(model: Mapping[str, Any], choice: Choice) -> list[str]:

@@ -3,8 +3,9 @@
 ## Licence
 
 Everything in this repository is under the MIT licence: the file `LICENSE` at the root carries it, with the
-copyright notice of PokeShark.  What was taken from pixel-sanguosha keeps that project's own notice, which
-follows.  Keep both notices when you redistribute.
+copyright notice of PokeShark.  What was taken from pixel-sanguosha keeps that project's own notices, which
+follow: its MIT notice for the rules and the tests, its CC-BY-4.0 attribution for the pictures of the theme.  The
+font of the theme is under the SIL Open Font License.  Keep these notices when you redistribute.
 
 ## pixel-sanguosha
 
@@ -15,13 +16,41 @@ The rules in `pokeshark/engine/`, the data in `pokeshark/data/` (`cards.py`, `he
 [pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) by ZDY, at commit `9caf964`, under the MIT
 licence below; they keep its copyright notice, in their original form and as changed here.
 
-What is not here from that project: its pictures, music, sounds and fonts (none of them), and its
+What is not here from that project: its music, sounds, recordings and fonts (none of them), and its
 application code (the window, the pages, the tutorial).  Its own notice limits the MIT licence to what its
 maintainer may licence — the source code, the tests, the build tools and its original documentation — and
-does not put its pictures, music, recordings or fonts under it; the licence of those is not verified, and
-none of them is here.
-What was changed in what was taken is written down in `docs/RULES_CORE.md`: the package was renamed, files
-and fields nobody used were removed, the rules were made to read identifiers instead of Chinese names, and
+does not put its pictures, music, recordings or fonts under it.
+
+### The pictures of the theme (CC-BY-4.0)
+
+The pictures of the default theme, in `pokeshark/themes/sanguosha/art/` -- the portraits of the heroes
+(`hero/`), the pictures of fourteen cards (`card/`), the table (`table.jpg`), the back of a card
+(`card_back.png`) and the frames of the keys (`key.png`, `key_gold.png`) -- come from the same project and
+the same commit, at the paths `tools/make_art.py` names.  They are not under the MIT licence: they are
+declared CC-BY-4.0 and redistributable, file by file, in that project's manifest of its assets
+(`docs/release/runtime-assets.json`), and they keep that licence here.  The attribution it requires:
+
+> The pictures of the theme of PokeShark (`pokeshark/themes/sanguosha/art/`) are by
+> **ZDY / 像素三国卡牌战；AI生成及项目组装** ([pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha),
+> commit `9caf964`), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+What was changed: the portraits are cut to the head and the shoulders and shrunk to 232 x 320; the pictures
+of the cards are cut out of the fronts of the cards and shrunk to 200 x 200; the table is shrunk to 1136
+pixels wide; the back of a card to 180 x 240; the PNG files are reduced to 256 colours where that makes them
+smaller.  The pages scale and crop them further as they draw.  `tools/make_art.py` makes them and, with
+`--check`, says whether what is here is what the manifest declares (by the hash it notes).
+
+The licence is the author's declaration in that manifest.  The manifest's own words are that it records
+where the evidence stands and does not promise that what AI made has nothing similar to it and no
+third-party rights problem ("本说明记录证据边界，不承诺 AI 输出不存在相似性或第三方权利问题").
+Nothing here says the author endorses PokeShark or its use of the pictures.
+
+The pictures of that project whose licence is pending in its manifest -- the fronts of 杀 and of the
+seventeen equipment cards, the identity cards -- are not here: the manifest does not put them under any
+licence.  Those cards are drawn without a picture.
+
+What was changed in what was taken under MIT is written down in `docs/RULES_CORE.md`: the package was
+renamed, files and fields nobody used were removed, the rules were made to read identifiers instead of Chinese names, and
 three defects of the turn flow were fixed.
 
 ```
@@ -54,7 +83,19 @@ SOFTWARE.
 reference for content and design (the 军争 card set, games of two to eight players, how skills are
 described).  No code of it is in this repository.
 
+## Resource Han Rounded
+
+`pokeshark/themes/sanguosha/art/display.ttf` is part of the Bold weight of
+[Resource Han Rounded CN](https://github.com/CyanoHao/Resource-Han-Rounded) by Cyano Hao (release 0.990,
+the file `ResourceHanRoundedCN-Bold.ttf`), a rounded font derived from Source Han Sans: the 269 letters of
+the names of the cards, of the seventy-five heroes (the twenty-five of the standard game and, since 2026-12-11,
+the fifty of the wild kingdom) and of the words of the keys, with ASCII -- 361 characters in all --, renamed
+"PokeShark Display" by `tools/make_font.py`.  It is under the SIL Open Font License 1.1 and keeps it: it is not under
+the MIT licence of the rest of this repository.  Its copyright and its licence are in the file (as a font
+shows them) and beside it, in `display-LICENSE.txt`.  It is not sold by itself.
+
 ## Names
 
-This project is not affiliated with 三国杀 (Sanguosha) or its publisher.  The game's names, the names of
-its cards and heroes and its artwork belong to their owners; what is licensed here is the code.
+This project is not affiliated with 三国杀 (Sanguosha) or its publisher.  The game's names and the names of
+its cards and heroes belong to their owners, and the artwork of the game itself is not here; the pictures
+of the theme are what the sections above say of them.  What is licensed here as its own is the code.

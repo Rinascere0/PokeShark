@@ -7,9 +7,42 @@
  "difficulty_name": "中等",
  "seed": 20261210,
  "identities": true,
+ "art": {
+  "table": "art/table.jpg",
+  "card_back": "art/card_back.png",
+  "key": "art/key.png",
+  "key_gold": "art/key_gold.png",
+  "font": "art/display.ttf"
+ },
  "turn": 37,
  "phase": "play",
  "phase_name": "出牌阶段",
+ "phases": [
+  {
+   "id": "preparation",
+   "name": "准备阶段"
+  },
+  {
+   "id": "judgment",
+   "name": "判定阶段"
+  },
+  {
+   "id": "draw",
+   "name": "摸牌阶段"
+  },
+  {
+   "id": "play",
+   "name": "出牌阶段"
+  },
+  {
+   "id": "discard",
+   "name": "弃牌阶段"
+  },
+  {
+   "id": "end",
+   "name": "结束阶段"
+  }
+ ],
  "current": "P1",
  "current_name": "张飞",
  "seats": [
@@ -33,9 +66,14 @@
       "name": "苦肉",
       "text": "出牌阶段可失去1点体力；若进入濒死，先完整处理濒死，存活后再摸两张牌。每个出牌阶段可多次发动。",
       "lord": false,
-      "locked": false
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
      }
-    ]
+    ],
+    "art": "art/hero/huanggai.png"
    },
    "hp": 4,
    "max_hp": 4,
@@ -70,7 +108,12 @@
    "judge": [],
    "marks": [],
    "distance": 1,
-   "current": false
+   "current": false,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
   },
   {
    "id": "P1",
@@ -92,9 +135,14 @@
       "name": "咆哮",
       "text": "出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
       "lord": false,
-      "locked": true
+      "locked": true,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": "锁定技"
      }
-    ]
+    ],
+    "art": "art/hero/zhangfei.png"
    },
    "hp": 5,
    "max_hp": 5,
@@ -117,7 +165,8 @@
      "suit_name": "黑桃",
      "colour": "#4f6fae",
      "tag": "武器",
-     "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。"
+     "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
+     "art": null
     },
     {
      "id": "card:clubs_2_standard_1",
@@ -132,7 +181,8 @@
      "suit_name": "梅花",
      "colour": "#4f6fae",
      "tag": "防具",
-     "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。"
+     "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
+     "art": null
     },
     {
      "id": "card:hearts_5_standard_2",
@@ -147,7 +197,8 @@
      "suit_name": "红桃",
      "colour": "#4f6fae",
      "tag": "-1 马",
-     "text": "-1马；你到其他角色的距离−1。"
+     "text": "-1马；你到其他角色的距离−1。",
+     "art": null
     }
    ],
    "slots": [
@@ -167,7 +218,8 @@
       "suit_name": "黑桃",
       "colour": "#4f6fae",
       "tag": "武器",
-      "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。"
+      "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
+      "art": null
      }
     },
     {
@@ -186,7 +238,8 @@
       "suit_name": "梅花",
       "colour": "#4f6fae",
       "tag": "防具",
-      "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。"
+      "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
+      "art": null
      }
     },
     {
@@ -210,14 +263,20 @@
       "suit_name": "红桃",
       "colour": "#4f6fae",
       "tag": "-1 马",
-      "text": "-1马；你到其他角色的距离−1。"
+      "text": "-1马；你到其他角色的距离−1。",
+      "art": null
      }
     }
    ],
    "judge": [],
    "marks": [],
    "distance": 0,
-   "current": true
+   "current": true,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
   },
   {
    "id": "AI3",
@@ -239,9 +298,14 @@
       "name": "克己",
       "text": "若本回合出牌阶段没有使用或打出过杀，可跳过弃牌阶段；自己发起决斗并在出牌阶段打出杀也会破坏克己条件。",
       "lord": false,
-      "locked": false
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
      }
-    ]
+    ],
+    "art": "art/hero/lvmeng.png"
    },
    "hp": 0,
    "max_hp": 4,
@@ -276,7 +340,12 @@
    "judge": [],
    "marks": [],
    "distance": null,
-   "current": false
+   "current": false,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
   },
   {
    "id": "AI2",
@@ -298,16 +367,25 @@
       "name": "观星",
       "text": "回合开始阶段可查看牌堆顶X张牌，X为存活角色数与5中的较小值；将任意张按自定顺序置于牌堆顶，其余按自定顺序置于牌堆底。",
       "lord": false,
-      "locked": false
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
      },
      {
       "id": "kongcheng",
       "name": "空城",
       "text": "锁定效果；没有手牌时不能成为杀或决斗的目标。已经合法成为目标后才失去最后手牌，不撤销既有目标。",
       "lord": false,
-      "locked": true
+      "locked": true,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": "锁定技"
      }
-    ]
+    ],
+    "art": "art/hero/zhugeliang.png"
    },
    "hp": 0,
    "max_hp": 3,
@@ -342,7 +420,12 @@
    "judge": [],
    "marks": [],
    "distance": null,
-   "current": false
+   "current": false,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
   },
   {
    "id": "AI4",
@@ -364,16 +447,25 @@
       "name": "结姻",
       "text": "每个出牌阶段限一次，弃两张手牌并选择一名受伤男性角色；孙尚香和目标各回复1点体力。只有男性目标必须处于受伤状态；孙尚香满体力不妨碍发动，但她自己的回复不产生实际变化。不能在没有受伤男性目标时只治疗自己。",
       "lord": false,
-      "locked": false
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
      },
      {
       "id": "xiaoji",
       "name": "枭姬",
       "text": "每失去装备区里的一张牌后，可摸两张牌；弃置手牌中的装备牌不触发。角色死亡清理装备时不触发普通存活技能。",
       "lord": false,
-      "locked": false
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
      }
-    ]
+    ],
+    "art": "art/hero/sunshangxiang.png"
    },
    "hp": 0,
    "max_hp": 3,
@@ -408,7 +500,12 @@
    "judge": [],
    "marks": [],
    "distance": null,
-   "current": false
+   "current": false,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
   }
  ],
  "hand": [
@@ -426,6 +523,7 @@
    "colour": "#4c8a5c",
    "tag": "延时锦囊",
    "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
+   "art": "art/card/lightning.png",
    "usable": true,
    "n_actions": 1,
    "option": null
@@ -444,6 +542,7 @@
    "colour": "#4c8a5c",
    "tag": "延时锦囊",
    "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。",
+   "art": "art/card/indulgence.png",
    "usable": true,
    "n_actions": 1,
    "option": null
@@ -462,6 +561,7 @@
    "colour": "#4c8a5c",
    "tag": "锦囊",
    "text": "所有受伤角色依次回复1点体力。",
+   "art": "art/card/peach_garden.png",
    "usable": true,
    "n_actions": 1,
    "option": null
@@ -480,6 +580,7 @@
    "colour": "#4c8a5c",
    "tag": "延时锦囊",
    "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
+   "art": "art/card/lightning.png",
    "usable": true,
    "n_actions": 1,
    "option": null
@@ -498,6 +599,7 @@
    "colour": "#b5553f",
    "tag": "",
    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+   "art": null,
    "usable": true,
    "n_actions": 1,
    "option": null
@@ -519,7 +621,8 @@
    "suit_name": "梅花",
    "colour": "#b5553f",
    "tag": "",
-   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。"
+   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+   "art": null
   }
  },
  "stage": {
@@ -540,12 +643,14 @@
     "suit_name": "梅花",
     "colour": "#b5553f",
     "tag": "",
-    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。"
+    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+    "art": null
    }
   ],
   "targets": [],
   "damage": false,
-  "name": null
+  "name": null,
+  "line": "无懈响应链结束，当前目标的锦囊效果生效。"
  },
  "request": {
   "id": 329,
@@ -557,7 +662,9 @@
   "min": 1,
   "max": 1,
   "ms": 0,
+  "context": {},
   "options": [],
+  "pool": [],
   "actions": [
    {
     "id": "play:lightning:card:hearts_Q_EX_1",
@@ -575,7 +682,8 @@
      "suit_name": "红桃",
      "colour": "#4c8a5c",
      "tag": "延时锦囊",
-     "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。"
+     "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
+     "art": "art/card/lightning.png"
     },
     "skill": null,
     "skill_name": null,
@@ -601,7 +709,8 @@
      "suit_name": "黑桃",
      "colour": "#4c8a5c",
      "tag": "延时锦囊",
-     "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。"
+     "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
+     "art": "art/card/lightning.png"
     },
     "skill": null,
     "skill_name": null,
@@ -627,7 +736,8 @@
      "suit_name": "红桃",
      "colour": "#4c8a5c",
      "tag": "锦囊",
-     "text": "所有受伤角色依次回复1点体力。"
+     "text": "所有受伤角色依次回复1点体力。",
+     "art": "art/card/peach_garden.png"
     },
     "skill": null,
     "skill_name": null,
@@ -653,7 +763,8 @@
      "suit_name": "黑桃",
      "colour": "#4c8a5c",
      "tag": "延时锦囊",
-     "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。"
+     "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。",
+     "art": "art/card/indulgence.png"
     },
     "skill": null,
     "skill_name": null,
@@ -683,7 +794,8 @@
      "suit_name": "方块",
      "colour": "#b5553f",
      "tag": "",
-     "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。"
+     "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+     "art": null
     },
     "skill": null,
     "skill_name": null,
@@ -704,37 +816,78 @@
    "seq": 638,
    "turn": 36,
    "text": "黄盖进行乐不思蜀判定，翻开【杀】（clubs:4）。",
-   "private": false
+   "private": false,
+   "parts": [
+    "黄盖进行乐不思蜀判定，翻开【杀】（",
+    {
+     "suit": "clubs",
+     "rank": "4"
+    },
+    "）。"
+   ],
+   "kind": "judgement",
+   "level": 1,
+   "owner": null
   },
   {
    "seq": 639,
    "turn": 36,
    "text": "乐不思蜀判定非红桃，黄盖跳过本回合出牌阶段。",
-   "private": false
+   "private": false,
+   "parts": [
+    "乐不思蜀判定非红桃，黄盖跳过本回合出牌阶段。"
+   ],
+   "kind": "judgement",
+   "level": 1,
+   "owner": null
   },
   {
    "seq": 641,
    "turn": 36,
    "text": "黄盖因【乐不思蜀】跳过出牌阶段。",
-   "private": false
+   "private": false,
+   "parts": [
+    "黄盖因【乐不思蜀】跳过出牌阶段。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
   },
   {
    "seq": 642,
    "turn": 36,
    "text": "黄盖的回合结束。",
-   "private": false
+   "private": false,
+   "parts": [
+    "黄盖的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
   },
   {
    "seq": 643,
    "turn": 37,
    "text": "张飞的回合开始。",
-   "private": false
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
   },
   {
    "seq": 644,
    "turn": 37,
    "text": "张飞摸了2张牌。",
-   "private": true
+   "private": true,
+   "parts": [
+    "张飞摸了2张牌。"
+   ],
+   "kind": "draw",
+   "level": 1,
+   "owner": null
   }
  ],
  "sounds": [

@@ -9,7 +9,7 @@
    clock it is given); the rest draws a reading into the element and connects the WebSocket.
 
    The rules of what a click comes to -- which cards of the hand, which seats and which skills can be clicked, what
-   the line under the hand says, what the keys answer -- are written once in pokeshark/presenter.py for the desktop
+   the hint over the hand says, what the keys answer -- are written once in pokeshark/presenter.py for the desktop
    page; plan(), Choice() and the functions around them here are that one, function by function, and
    tests/test_shark_client_js.py holds this copy to it on the same models and the same clicks. */
 
@@ -20,7 +20,9 @@
     var SPEEDS = [1, 2, 4];
     var SPECTATE_MS = 1100, AUTO_MS = 450, ARM_FOR = 3000, NOTE_FOR = 2600, BUBBLE_FOR = 900, KEEP_LOG = 1500;
     var PLAY = 'play', PROMPT = 'prompt', PRESENT = 'present', SPECTATE = 'spectate';
-    var CARD_SIZES = {hand: [78, 110], mini: [52, 74], mid: [84, 118], stage: [104, 146], wide: [128, 180]};
+    var CARD_SIZES = {hand: [104, 146], small: [92, 129], mini: [52, 74], mid: [84, 118], stage: [104, 146], wide: [128, 180]};
+    /* a card of the hand is as large as one on the stage (until 2026-12-11 it was 78 x 110: the user's UI review asked for
+       larger cards, whole while they fit) */
     var PLAYED = ['flash', 'kill', 'negate', 'peach'];
     var PLAYING = '出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。';
     var SEVERAL = '（可以多选：选好以后点「{}」）';
@@ -29,8 +31,22 @@
     var WAITING = '等待中…';
     var WATCHING = '你已经阵亡，正在观战。';
     var OVER = '对局结束。';
+    /* the hint by the keys and the line under it (presenter.py): a short line by the state of the game -- what to do
+       next --, and what is chosen or what the prompt says of it under it; ``context`` stays the whole sentence */
+    var HINT_PLAY = '请选择要使用的手牌或技能', HINT_SKILL_SEATS = '请选择【{}】的目标', HINT_CARD_SEATS = '请选择{}的目标';
+    var HINT_READY = '已选{}{}', HINT_MORE_CARDS = '已选{}：再点一张手牌和它一起用', HINT_USE = '点「使用」';
+    var HINT_OR_SEAT = '，或先点一个角色', HINT_CHANGE_SEAT = '，或换一名角色', HINT_ANOTHER_SEAT = '再点一名角色';
+    var HINT_CLICK_SEATS = '点{}', HINT_WAITING = '{}的{}';
+    var LOG_TITLE = '对战记录', LOG_LEVELS = ['战斗', '全部'];
+    /* the two levels of the log (the user's UI review of 2026-12-11): 0 the battle -- cards played, damage, healing,
+       equipment, skills --, 1 everything the rules say; the rules have no third, more detailed level */
+    var SPRITE_ALIASES = {porygonz: 'porygon-z'};
+    /* the heroes of the wild kingdom whose sprite the host keeps under another name (ui/seat.py) */
     var NO_CUE = '对局开始';
     var GAP = '\u3000';             // the full-width space the page writes between two things
+    /* between the number of a turn and whose it was, over the lines of a turn in the log: the desktop page writes it into rich
+     * text, and Qt folds a full-width space there into a plain one (ui/panels.py, ``_head``) -- so both pages write these two */
+    var HEAD_GAP = '\u00a0 ';
     var WENT_AWAY = '和服务器的连接断了；请刷新页面。';
     var OTHER_VERSION = '页面和服务器不是同一个版本；请刷新页面。';
     var TIPS = {
@@ -38,9 +54,14 @@
         resign: '认输：这一局按你输了记',
         leave: '离开这一局；没有打完的一局不记录',
         again: '同样的设置，另起一局',
-        back: '回到开局的页面，换模式、武将或身份'
+        back: '回到开局的页面，换模式、武将或身份',
+        log: '收起或展开右边的对战记录',
+        shut: '收起对战记录',
+        open: '展开对战记录',
+        battle: '只列出出牌、伤害、回复、装备和技能',
+        everything: '列出规则说的每一句'
     };
-    var SETTINGS = ('mode', 'difficulty', 'hero', 'identity', 'speed').split(' ');
+    var SETTINGS = ('mode', 'difficulty', 'hero', 'identity', 'pool', 'speed').split(' ');
 
     // -- what the model says ----------------------------------------------------------------------------------------
 
@@ -78,17 +99,30 @@
         return card.rank ? String(card.rank) : '';
     }
 
+    var SIGNS = {spades: '♠', hearts: '♥', clubs: '♣', diamonds: '♦'};
+    /** How a page writes the suit of a card in a sentence: its sign, never its word (presenter.SUIT_SIGNS). */
+    function signOf(suit) {
+        return SIGNS[suit] || '';
+    }
+
+    function pointOf(card) {
+        return signOf(card.suit) + rankOf(card);
+    }
+
     function tooltipOfCard(card) {
         if (!card) return '';
-        var head = (card.name + '\u3000' + (card.suit_name || '') + ' ' + rankOf(card)).replace(/\s+$/, '');
+        var head = (card.name + '\u3000' + pointOf(card)).replace(/\s+$/, '');
         return head + (card.text ? '\n' + card.text : '');
     }
 
     function cardWords(card) {
-        var suit = ((card.suit_name || '') + ' ' + rankOf(card)).trim();
-        return card.name + (suit ? '（' + suit + '）' : '') + (card.text ? '：' + card.text : '');
+        var point = pointOf(card);
+        return card.name + (point ? '（' + point + '）' : '') + (card.text ? '：' + card.text : '');
     }
 
+    /** What a seat says when the mouse rests on its plate (``tooltip_of`` of ui/seat.py): its hero, its vigour and its
+     * cards, its skills, its equipment and its judgement area -- and, at the end, the chips of it that say more than
+     * their word (a pile's cards). */
     function tooltipOfSeat(seat) {
         var hero = seat.hero;
         var lines = [hero.name + '\u3000' + hero.kingdom_name + (seat.role_name ? '\u3000' + seat.role_name : ''),
@@ -103,6 +137,9 @@
                 lines.push(pair[1].map(function (card) { return pair[0] + '：' + cardWords(card); }).join('\n'));
             }
         });
+        // what the skills of the wild kingdom left on the seat: the chips that say more than their word (a pile's cards)
+        var told = (seat.chips || []).filter(function (chip) { return chip.tip && chip.tip !== chip.name; });
+        if (told.length) lines.push(told.map(function (chip) { return chip.name + '：' + chip.tip; }).join('\n'));
         return lines.join('\n');
     }
 
@@ -112,10 +149,6 @@
 
     function actionWords(action) {
         return action.label + (action.target_names.length ? '\u3000→ ' + action.target_names.join('、') : '');
-    }
-
-    function hasDistance(seat) {
-        return !seat.me && seat.distance !== null && seat.distance !== undefined;
     }
 
     // -- the rules of a click: pokeshark/presenter.py, function by function ------------------------------------------------
@@ -193,16 +226,19 @@
         return null;
     }
 
-    /** What the key that confirms says: 使用, 弃置 or 确定. */
+    /** What the key that confirms says (presenter.confirmWord): 使用 in the play phase, and in a prompt whose answers play a
+     * card of the hand in answer to another (闪, 无懈可击, 桃) or whose answers are all to pass or to use; 弃置 when what is
+     * chosen is thrown away (the discard phase, 制衡); 确定 for any other choice. */
     function confirmWord(request) {
         if (request.kind === PLAY) return '使用';
-        var played = false, thrown = request.options.length > 0;
+        var thrown = request.options.length > 0, played = false, usable = true;
         request.options.forEach(function (option) {
             if (PLAYED.indexOf(option.category) >= 0) played = true;
             if (option.category !== 'pass' && option.category !== 'discard') thrown = false;
+            if (option.category !== 'pass' && option.category !== 'use') usable = false;
         });
         if (thrown) return '弃置';
-        return played ? '使用' : '确定';
+        return played || usable ? '使用' : '确定';
     }
 
     function escapeRe(text) {
@@ -261,13 +297,17 @@
         return actions.length ? actions[0].label : '';
     }
 
-    /** One skill of the region (``skillsShown``) as it stands now. */
+    /** One skill of the region (``skillsShown``) as it stands now (presenter._skill_entry). */
     function skillEntry(model, choice, skill) {
         var request = model.request || null, me = mine(model);
+        var spent = !!skill.spent;
         var entry = {id: skill.id, name: skill.name, text: skill.text, lord: !!skill.lord, locked: !!skill.locked, kind: 'tag',
-                     on: false, active: false, option: null, hint: '', tip: ''};
+                     on: false, active: false, option: null, hint: '', tip: '',
+                     // ``tag``: the word written beside the name (锁定技, 已用, 限定技, 觉醒技, 获得; the model says it of the skill);
+                     // ``spent``: a limited skill that was used or an awaken one that happened -- a tag, never a button again
+                     tag: skill.tag || '', spent: spent};
         var lord = !!model.identities && me.role === 'lord';
-        if (!skill.locked && !(skill.lord && !lord)) {
+        if (!skill.locked && !spent && !(skill.lord && !lord)) {
             entry.kind = 'button';
             if (waitsForPerson(model)) {
                 if (request.kind === PLAY) {
@@ -339,6 +379,10 @@
         this.targets = [];                 // the seats chosen
         this.chosen = [];                  // the options of a prompt that are down
         this.default = null;               // ... and the one the page put down itself
+        this.order = null;                 // the tray that arranges (观星): every card, those on top first
+        this.split = 0;                    // ... and how many of them are on top
+        this.mark = null;                  // the card of it that was clicked and waits for the one it swaps with
+        this.note = null;                  // the tray of a seat's slots: the card clicked in the area chosen
     };
 
     Choice.prototype.data = function () {
@@ -369,20 +413,24 @@
      * model no longer offers is dropped. */
     function plan(model, choice) {
         var request = model.request || null;
-        var view = {asked: waitsForPerson(model), context: '', buttons: [], word: '使用', use: false, useOn: false, useTip: '',
-                    cancel: false, cancelOn: false, cancelTip: '', end: false, skip: false, answer: null, decline: null,
-                    targetable: [], targeted: [], skills: [], clickable: [], dim: []};
+        var view = {asked: waitsForPerson(model), context: '', hint: '', detail: '', buttons: [], word: '使用', use: false,
+                    useOn: false, useTip: '', cancel: false, cancelOn: false, cancelTip: '', end: false, skip: false, answer: null,
+                    decline: null, targetable: [], targeted: [], skills: [], clickable: [], dim: [], tray: null, queue: []};
         view.skills = model.seats ? skillsShown(model, choice) : [];
         if (isOver(model)) {
-            view.context = OVER;
+            view.context = view.hint = OVER;
         } else if (!request) {
-            view.context = WAITING;
+            view.context = view.hint = WAITING;
         } else if (!view.asked) {
             if (spectating(model)) {
-                view.context = WATCHING;
+                view.context = view.hint = WATCHING;
                 view.skip = true;
             } else {
                 view.context = model.current_name + '　' + model.phase_name + (model.stage.text ? '：' + model.stage.text : '');
+                view.hint = HINT_WAITING.replace('{}', model.current_name).replace('{}', model.phase_name);
+                // what is chosen's line says what is shown: for a loss the sentence the rules said, for the cue's word is only
+                // how much was lost (ui/presenter.py, ``plan``)
+                view.detail = (model.stage.damage && model.stage.line) || model.stage.text || '';
             }
         } else if (request.kind === PLAY) {
             planPlay(model, choice, view);
@@ -415,8 +463,20 @@
         var wanted = choice.cards;
         var offering = takesCards && !choice.cards.length ? []                // a skill that takes a card has it before its seats
             : scope.filter(function (action) { return sameSet(cardsOf(action), wanted); });
-        var targetable = seatsOf(offering);
-        choice.targets = choice.targets.filter(function (seatId) { return targetable.indexOf(seatId) >= 0; });
+        var everySeat = seatsOf(offering);
+        choice.targets = choice.targets.filter(function (seatId) { return everySeat.indexOf(seatId) >= 0; });
+        var targetable = everySeat;
+        if (choice.targets.length && !aimedAt(offering, choice.targets).length) {
+            // a seat is chosen already and the choice is not a whole action: what is left to click is a seat that completes
+            // an action with what is chosen -- an action that names two seats (借刀杀人: who holds the weapon, then whom its
+            // 杀 is aimed at; 离间) is not completed by any seat the cards could name, only by one that pairs with the first
+            // (2026-12-11: until then every seat stayed outlined, and one that did not pair began the choice again).  Once
+            // the choice is whole every seat is outlined again: another one clicked begins the choice again, as before
+            // -- presenter._plan_play
+            targetable = seatsOf(offering.filter(function (action) {
+                return choice.targets.every(function (seatId) { return action.targets.indexOf(seatId) >= 0; });
+            }));
+        }
         var theOne = aimedAt(offering, choice.targets)[0] || null;            // one action at the most
         view.answer = theOne ? {type: 'action', id: theOne.id} : null;
         view.useOn = theOne !== null;
@@ -445,20 +505,36 @@
         var what = choice.cards.map(function (cardId) { return '【' + names[cardId] + '】'; }).join('');
         var seatNames = namesOf(model);
         var whom = choice.targets.map(function (seatId) { return seatNames[seatId] !== undefined ? seatNames[seatId] : seatId; }).join('、');
+        // the hint and the line under it (presenter._plan_play): what to do next by what is chosen
+        var ready = function (after) { return HINT_READY.replace('{}', what).replace('{}', after); };
         if (skill !== null && !takesCards) {
             view.context = choice.targets.length ? lead + '→ ' + whom : lead + '点要指定的角色';
+            view.hint = HINT_SKILL_SEATS.replace('{}', skill.name);
+            view.detail = choice.targets.length ? '已选 ' + whom : '';
         } else if (!choice.cards.length) {
             view.context = skill ? lead + skill.hint : PLAYING;
+            view.hint = HINT_PLAY;
+            view.detail = skill ? lead + skill.hint : '';
         } else if (choice.targets.length && !theOne) {                        // one of two seats chosen
             view.context = lead + '已选' + what + '→ ' + whom + ONE_SEAT_MORE;
+            view.hint = ready('→ ' + whom);
+            view.detail = HINT_ANOTHER_SEAT;
         } else if (choice.targets.length) {
             view.context = lead + '已选' + what + '→ ' + whom;
+            view.hint = ready('→ ' + whom);
+            view.detail = HINT_USE + (targetable.length ? HINT_CHANGE_SEAT : '');
         } else if (!offering.length) {
             view.context = lead + '已选' + what + '：再点一张手牌和它一起用';
+            view.hint = HINT_MORE_CARDS.replace('{}', what);
+            view.detail = '';
         } else if (theOne) {
             view.context = lead + '已选' + what + '：点「使用」' + (targetable.length ? OR_A_SEAT : '');
+            view.hint = ready('');
+            view.detail = HINT_USE + (targetable.length ? HINT_OR_SEAT : '');
         } else {
             view.context = lead + '已选' + what + '：点' + seatWords(seatsNeeded(offering));
+            view.hint = HINT_CARD_SEATS.replace('{}', what);
+            view.detail = HINT_CLICK_SEATS.replace('{}', seatWords(seatsNeeded(offering)));
         }
     }
 
@@ -479,11 +555,20 @@
         view.skills.forEach(function (entry) {
             if (entry.option) held[entry.option] = true;
         });
-        request.options.forEach(function (option) { labels[option.id] = option.label; });
-        var decline = declineOf(request);
+        request.options.forEach(function (option) { labels[option.id] = option.words; });   // a suit as its sign, never its word
+        var decline = declineOf(request), inTray = {};
         view.word = confirmWord(request);
         view.context = [request.title, request.message].filter(Boolean).join('　')
             + (request.max > 1 ? SEVERAL.replace('{}', view.word) : '');
+        // the hint is what the prompt asks (its title), and under it what it says of it -- the rules' own words
+        view.hint = request.title || request.message;
+        view.detail = (request.title ? request.message : '') + (request.max > 1 ? SEVERAL.replace('{}', view.word) : '');
+        view.tray = trayOf(model, choice);
+        if (view.tray) {
+            view.tray.zones.forEach(function (zone) {
+                zone.items.forEach(function (item) { if (item.option !== null) inTray[item.option] = true; });
+            });
+        }
         request.options.forEach(function (option) {
             var down = choice.chosen.indexOf(option.id) >= 0;
             if (decline && option.id === decline.id) return;                  // 取消 is the way to decline
@@ -492,6 +577,7 @@
                 view.clickable.push(inHand[option.id]);                       // a card of the hand is clicked in the hand
                 return;
             }
+            if (view.tray && (option.card || option.id in inTray)) return;    // the tray shows this answer: its cards are chosen there
             if (option.seat != null && others[option.seat]) {                 // a seat is clicked on its plate
                 view.targetable.push(option.seat);
                 if (down) view.targeted.push(option.seat);
@@ -507,7 +593,253 @@
         view.use = view.cancel = true;                                        // the two keys are always on the line in a prompt
         view.decline = decline ? {type: 'choice', ids: [decline.id]} : null;
         view.cancelOn = decline !== null || (choice.chosen.length > 0 && !sameList(choice.chosen, [choice.default]));
-        view.cancelTip = decline ? decline.label : '';
+        view.cancelTip = decline ? decline.words : '';
+        if (view.tray && (view.tray.layout === 'order' || view.tray.layout === 'areas')
+            && (view.tray.layout === 'order' || view.useOn)) {
+            // one arrangement of the tray is several answers to the rules: the key that confirms sends the first and the
+            // page sends the rest as the requests come (``queue``; ``followed`` says when)
+            var steps = traySteps(model, choice, view.tray);
+            if (steps.length) {
+                view.answer = steps[0].answer;
+                view.queue = steps.slice(1);
+                view.useOn = true;
+                view.useTip = '';
+            }
+        }
+    }
+
+    // -- the tray ---------------------------------------------------------------------------------------------
+    //
+    // A prompt that is about cards is answered in a tray: a box over the table with the cards in full (the user asked for
+    // it, 2026-12-11).  What it holds and what a click in it comes to are said here, as presenter.py says it (trayOf,
+    // clickTray, clickTrayRow, traySteps, followed); the keys that confirm it and cancel it are those of the box beside
+    // the hand (drawGame: .sk-keys).
+
+    var ORDER_PROMPTS = ['guanxing_order', 'guanxing_bottom_order'];
+    /* the prompts of 观星: the order of the top, then of the bottom */
+    var AREA_PROMPTS = ['dismantle_area', 'steal_area', 'card_choice_area'];
+    /* the prompts that ask for an area of a seat: 过河拆桥, 顺手牵羊 and 寒冰剑 */
+    var TRAY_LABELS = {hand: '手牌', equip: '装备', shown: '展示牌', top: '牌堆顶', bottom: '牌堆底', judge: '判定区'};
+
+    /** The tray a prompt is answered in (presenter.trayOf); null where a prompt is answered elsewhere (nothing of it is a
+     * card: its answers are buttons, seats or the skill's own).  ``layout`` is pick, order or areas. */
+    function trayOf(model, choice) {
+        var request = model.request || null;
+        if (!request || request.kind !== PROMPT || !waitsForPerson(model)) return null;
+        var layout, zones;
+        if (ORDER_PROMPTS.indexOf(request.prompt) >= 0) {
+            layout = 'order';
+            zones = orderZones(model, choice);
+        } else if (AREA_PROMPTS.indexOf(request.prompt) >= 0) {
+            layout = 'areas';
+            zones = [areasZone(model, choice)];
+        } else {
+            layout = 'pick';
+            zones = pickZones(model, choice);
+            if (!zones.length) return null;
+        }
+        return {layout: layout, title: request.title, message: request.message, min: request.min, max: request.max, zones: zones};
+    }
+
+    /** One thing the tray shows: ``option`` is the answer it stands for (null: none, and so not to be chosen -- unless it
+     * is ``movable``, a card of the tray that arranges, which is moved and not chosen). */
+    function trayItem(option, card, choice, extra) {
+        extra = extra || {};
+        var item = {option: option === undefined ? null : option, card: card || null,
+                    count: extra.count === undefined ? null : extra.count,
+                    on: option !== null && option !== undefined && choice.chosen.indexOf(option) >= 0,
+                    off: !!extra.off || ((option === null || option === undefined) && !extra.movable),
+                    mark: !!extra.mark, locked: !!extra.locked};
+        if (extra.name !== undefined) {
+            item.id = extra.name;
+            item.label = extra.label === undefined ? null : extra.label;
+        }
+        return item;
+    }
+
+    function pickZones(model, choice) {
+        var request = model.request, hand = {}, equipped = {}, first = {}, zones = [], items = [], revealed = {};
+        var me = model.seats.filter(function (seat) { return seat.me; })[0];
+        model.hand.forEach(function (card) { hand[card.id] = card; });
+        me.slots.forEach(function (slot) { if (slot.card) equipped[slot.card.id] = slot.card; });
+        request.options.forEach(function (option) {
+            if (option.card && !(option.card.id in first)) first[option.card.id] = option.id;   // a card that answers in two ways is shown with the first
+        });
+        if (Object.keys(hand).some(function (cardId) { return cardId in first; })) {
+            zones.push({id: 'hand', label: TRAY_LABELS.hand,
+                        items: Object.keys(hand).map(function (cardId) { return trayItem(cardId in first ? first[cardId] : null, hand[cardId], choice); })});
+        }
+        Object.keys(first).forEach(function (cardId) {
+            if (cardId in equipped) items.push(trayItem(first[cardId], equipped[cardId], choice));
+        });
+        if (items.length) zones.push({id: 'equip', label: TRAY_LABELS.equip, items: items});
+        // a pile of mine the prompt is about (花舞: which 花) is a zone of its own, named by the pile (``pile:<its id>``), between
+        // the equipment and the cards shown; its cards are the pile's that answer, in the order the pile has them
+        var minePiles = {}, inPile = {};
+        (me.piles || []).forEach(function (pile) { pile.cards.forEach(function (card) { minePiles[card.id] = pile; }); });
+        Object.keys(minePiles).forEach(function (cardId) {
+            var pile = minePiles[cardId];
+            if (inPile[pile.id]) return;
+            inPile[pile.id] = true;
+            var whole = me.piles.filter(function (item) { return item.id === pile.id; })[0];
+            var cards = whole.cards.filter(function (card) { return card.id in first; }).map(function (card) {
+                return trayItem(first[card.id], card, choice);
+            });
+            if (cards.length) zones.push({id: 'pile:' + pile.id, label: '【' + whole.name + '】', items: cards});
+        });
+        // cards shown that are neither in my hand, nor my equipment, nor a pile of mine.  Where the rules said what was
+        // revealed whole (``context.pool``: the 展示牌 of 五谷丰登), those come first, in the order they were revealed, and one
+        // of them that is no answer -- taken already by another seat -- is dimmed and not to be chosen (2026-12-11, the
+        // user asked for the tray to hold every card that was revealed)
+        revealed = {};
+        (request.pool || []).forEach(function (card) { revealed[card.id] = card; });
+        items = (request.pool || []).map(function (card) {
+            return trayItem(first[card.id] === undefined ? null : first[card.id], card, choice, {off: !(card.id in first)});
+        });
+        items = items.concat(request.options.filter(function (option) {
+            return option.card && !(option.card.id in hand) && !(option.card.id in equipped) && !(option.card.id in minePiles)
+                && !(option.card.id in revealed);
+        }).map(function (option) { return trayItem(option.id, option.card, choice); }));
+        if (items.length) zones.push({id: 'shown', label: TRAY_LABELS.shown, items: items});
+        return zones;
+    }
+
+    function orderZones(model, choice) {
+        var request = model.request, pool, placed, cards = {}, top;
+        (request.pool || []).forEach(function (card) { cards[card.id] = card; });
+        pool = Object.keys(cards);
+        placed = ((request.context || {}).top || []).filter(function (cardId) { return pool.indexOf(cardId) >= 0; });
+        if (choice.order === null || choice.order.slice().sort().join('\n') !== pool.slice().sort().join('\n')) {
+            // the arrangement starts as the cards came, all of them on top -- and, at the order of the bottom, under what is
+            // on top already
+            choice.order = placed.concat(pool.filter(function (cardId) { return placed.indexOf(cardId) < 0; }));
+            choice.split = request.prompt === 'guanxing_order' ? pool.length : placed.length;
+            choice.mark = null;
+        }
+        top = choice.order.slice(0, choice.split);
+        function zone(zoneId, ids, offset) {
+            return {id: zoneId, label: TRAY_LABELS[zoneId],
+                    items: ids.map(function (cardId, index) {
+                        return trayItem(null, cards[cardId], choice, {mark: choice.mark === offset + index, locked: placed.indexOf(cardId) >= 0, movable: true});
+                    })};
+        }
+        return [zone('top', top, 0), zone('bottom', choice.order.slice(choice.split), top.length)];
+    }
+
+    function areasZone(model, choice) {
+        var request = model.request, offered = {}, items = [];
+        var seat = model.seats.filter(function (item) { return item.id === (request.context || {}).target_id; })[0] || null;
+        request.options.forEach(function (option) { offered[option.id] = true; });
+        if (seat) {
+            var area = function (areaId, name, label, card, count) {
+                var option = offered[areaId] ? areaId : null;
+                // the area is chosen; where the player clicked one of several cards of it, that one alone is lit
+                var on = option !== null && choice.chosen.indexOf(option) >= 0
+                    && (choice.note === null || choice.note === (card ? card.id : null));
+                // a slot that holds nothing is not to be chosen, though others of its area are
+                var item = trayItem(option, card || null, choice, {count: count === undefined ? null : count, name: name, label: label,
+                                                               off: !card && count === undefined});
+                item.on = on;
+                return item;
+            };
+            items.push(area('hand', 'hand', TRAY_LABELS.hand, null, seat.hand));
+            seat.slots.forEach(function (slot) { items.push(area('equipment', slot.id, slot.name, slot.card || null)); });
+            if (seat.judge.length) seat.judge.forEach(function (card) { items.push(area('judgment', 'judge', TRAY_LABELS.judge, card)); });
+            else items.push(area('judgment', 'judge', TRAY_LABELS.judge, null));
+        }
+        return {id: 'areas', label: '', items: items};          // the slots are named over their cards; the seat is said in the sentence
+    }
+
+    /** The answers one arrangement of the tray is, in the order the rules ask for them (presenter.traySteps). */
+    function traySteps(model, choice, tray) {
+        var request = model.request, steps = [], remaining = {}, placed, order, onTop, onBottom;
+        if (tray.layout !== 'order') {
+            steps.push({prompt: request.prompt, answer: {type: 'choice', ids: choice.chosen.slice()}});
+            if (choice.chosen.length && (choice.chosen[0] === 'equipment' || choice.chosen[0] === 'judgment')) {
+                var cards = tray.zones[0].items.filter(function (item) { return item.option === choice.chosen[0] && item.card; })
+                    .map(function (item) { return item.card.id; });
+                if (cards.length > 1 && cards.indexOf(choice.note) >= 0) {
+                    steps.push({prompt: request.prompt.replace(/_[^_]*$/, '_visible_card'),
+                                answer: {type: 'choice', ids: ['card:' + choice.note]}});
+                }
+            }
+            return steps;
+        }
+        request.options.forEach(function (option) { if (option.card) remaining[option.card.id] = true; });
+        placed = tray.zones[0].items.filter(function (item) { return item.locked; }).length;
+        order = choice.order.filter(function (cardId) { return remaining[cardId]; });
+        onTop = order.slice(0, Math.max(0, choice.split - placed));
+        // the arrangement began earlier (the page was loaded anew, say): what is still on top goes where it can
+        onBottom = request.prompt === 'guanxing_order' ? order.slice(onTop.length) : order;
+        onTop.forEach(function (cardId) { steps.push({prompt: 'guanxing_order', answer: {type: 'choice', ids: ['top:' + cardId]}}); });
+        // that the rest is left is said only where the last card was not just put on top: with every card on top the
+        // rules go on by themselves, and where nothing is left to place they wait to be told so
+        if (request.prompt === 'guanxing_order' && (onBottom.length || !onTop.length)) steps.push({prompt: 'guanxing_order', answer: {type: 'choice', ids: ['done']}});
+        onBottom.forEach(function (cardId) { steps.push({prompt: 'guanxing_bottom_order', answer: {type: 'choice', ids: ['bottom:' + cardId]}}); });
+        return steps;
+    }
+
+    /** An item of the tray was clicked (presenter.click_tray).  Nothing is answered at once. */
+    function clickTray(model, choice, zoneId, index) {
+        var request = model.request || null, tray, at, item, where, held, note;
+        if (!request || !waitsForPerson(model)) return null;
+        tray = trayOf(model, choice);
+        at = tray ? tray.zones.map(function (zone) { return zone.id; }).indexOf(zoneId) : -1;
+        if (at === null || at < 0 || !tray.zones[at].items[index]) return null;
+        item = tray.zones[at].items[index];
+        if (tray.layout === 'order') {
+            if (item.locked) return null;
+            where = tray.zones.slice(0, at).reduce(function (sum, zone) { return sum + zone.items.length; }, 0) + index;
+            if (choice.mark === null) choice.mark = where;
+            else if (choice.mark === where) choice.mark = null;
+            else {
+                held = choice.order[choice.mark];
+                choice.order[choice.mark] = choice.order[where];
+                choice.order[where] = held;
+                choice.mark = null;
+            }
+            return null;
+        }
+        if (item.off) return null;
+        if (tray.layout === 'areas') {
+            note = item.card ? item.card.id : null;
+            if (item.option !== null && choice.chosen.indexOf(item.option) >= 0 && choice.note !== note) {
+                choice.note = note;                 // another card of the area chosen already: that is the one to take
+                return null;
+            }
+            choice.note = note;
+        }
+        pick(request, choice, item.option);
+        return null;
+    }
+
+    /** The clear part of a row of the tray that arranges was clicked (presenter.click_tray_row). */
+    function clickTrayRow(model, choice, zoneId) {
+        var request = model.request || null, tray, cardId, wasOnTop, rest, cut;
+        if (!request || !waitsForPerson(model) || choice.mark === null || choice.order === null) return null;
+        tray = trayOf(model, choice);
+        if (!tray || tray.layout !== 'order' || (zoneId !== 'top' && zoneId !== 'bottom')) return null;
+        cardId = choice.order[choice.mark];
+        wasOnTop = choice.mark < choice.split;
+        rest = choice.order.filter(function (other) { return other !== cardId; });
+        if (zoneId === 'top') {
+            cut = choice.split - (wasOnTop ? 1 : 0);                  // the end of the top row once the card is out of it
+            choice.order = rest.slice(0, cut).concat([cardId], rest.slice(cut));
+            choice.split += wasOnTop ? 0 : 1;
+        } else {
+            choice.order = rest.concat([cardId]);
+            choice.split -= wasOnTop ? 1 : 0;
+        }
+        choice.mark = null;
+        return null;
+    }
+
+    /** The answer a page sends at once for the request waited with now, out of what the key that confirm left to send
+     * when a tray was several answers to the rules (presenter.followed). */
+    function followed(model, queue) {
+        var request = model.request || null;
+        if (!queue || !queue.length || !request || request.kind !== PROMPT || request.prompt !== queue[0].prompt) return null;
+        return queue[0].answer;
     }
 
     /** A prompt: an option was clicked.  It comes up when it was down; a prompt that takes several answers keeps what
@@ -550,35 +882,112 @@
         return letters;
     }
 
-    /** One seat as the page draws it: a plate taller than it is wide.  ``view`` is the plan of what is chosen now (it
-     * says which seats can be clicked). */
+    /** The address of art a model carries (null when the theme has none): a page that reads a model written before
+     * there was art sees no key there. */
+    function artOf(item) {
+        return item && item.art ? item.art : null;
+    }
+
+    /** Where the sprites the host keeps are served from (``PokeShark.mount(el, {sprites})``): with a slash at its end, or
+     * null where the host said of none. */
+    function spritesAt(base) {
+        return base ? String(base).replace(/\/*$/, '/') : null;
+    }
+
+    /** The file of the sprite the host keeps for ``hero``, for a hero the theme has no portrait of: the heroes named after
+     * Pokemon (their sprites stay out of the game's repository).  The name is the hero's id -- under the name the host's
+     * assets keep it where that is another (``SPRITE_ALIASES``) -- and nothing a model or a page carries is taken for it:
+     * one that is not a name a file may have has no sprite (ui/seat.py, ``sprite_address`` of the desktop page). */
+    function spriteOf(hero, page) {
+        if (!page.sprites || !/^[a-z0-9_-]{1,40}$/.test(hero.id)) return null;
+        return page.sprites + (SPRITE_ALIASES[hero.id] || hero.id) + '.gif';
+    }
+
+    /** One seat as the page draws it: a card led by the portrait of its hero (ui/seat.py).  ``view`` is the plan of what
+     * is chosen now (it says which seats can be clicked). */
     function readPlate(seat, model, page, view) {
         var bubble = page.bubbles[seat.id] || '';
         var role = seat.role_name || '';
         var roleKind = role ? 'named' : (model.identities && !seat.me ? 'unknown' : 'none');
         if (roleKind === 'unknown') role = '？';
-        var right = bubble || (!seat.alive ? '阵亡' : (hasDistance(seat) ? '距离 ' + seat.distance : ''));
+        var art = artOf(seat.hero);
         return {
             id: seat.id, order: seat.order, dead: !seat.alive, current: !!seat.current, bubble: bubble,
             name: seat.hero.name, kingdom: seat.hero.kingdom_name, colour: seat.hero.colour, you: !!seat.me,
+            art: art,                                           // the portrait the theme has of the hero, if it has one
+            sprite: art ? null : spriteOf(seat.hero, page),    // else the sprite the host keeps for it, if it said where
             dying: seat.alive && seat.hp <= 0,                   // the name is written in the colour of danger then
+            // its card lies face down: the plate is hatched (its next turn is skipped)
+            turned: !!seat.turned,
             role: roleKind === 'none' ? '' : role, roleKind: roleKind, roleColour: seat.role_colour || '#9aa7b9',
             hp: seat.hp, maxHp: seat.max_hp,
-            tally: seat.max_hp > 4 ? [String(seat.hp), '/' + seat.max_hp] : [],   // more than four points: x/y, no dots
+            tally: seat.max_hp > 5 ? [String(seat.hp), '/' + seat.max_hp] : [],   // more points than the column holds as dots (five): x/y
             slots: seat.slots.map(function (slot) {
-                return {name: slot.card ? slot.card.name : slot.name, filled: !!slot.card,
-                        tip: slot.card ? '装备：' + cardWords(slot.card) : slot.name};
+                // the card in the slot is marked 切裂 (利刃): it does nothing -- its name is struck out
+                var cut = !!slot.card && !!seat.cut && seat.cut.id === slot.card.id;
+                return {name: slot.card ? slot.card.name : slot.name, filled: !!slot.card, cut: cut,
+                        // the card in the slot, as the plate draws it: the sign of its suit, its rank, its name
+                        card: slot.card ? {suit: slot.card.suit, red: !!slot.card.red, rank: rankOf(slot.card), name: slot.card.name} : null,
+                        slot: slot.name,                // the word of the slot (武器, 防具, +1 马, -1 马): said by the tool tip where it holds a card, not written on the plate
+                        // what the mouse resting on the slot says: the word of the slot, then the card; nothing where it holds none
+                        tip: slot.card ? slot.name + '：' + cardWords(slot.card) : ''};
+            }),
+            // the chips of its line of marks, in the order the model has them: what the skills of the wild kingdom left on
+            // the seat (``chips`` of the model) -- the page draws as many as fit, and counts the rest
+            chips: (seat.chips || []).map(function (chip) {
+                return {id: chip.id, kind: chip.kind, name: chip.name, tip: chip.tip || ''};
             }),
             hand: seat.hand,
             judge: judgeLetters(seat).map(function (letter, index) {
                 var card = seat.judge[Math.min(index, seat.judge.length - 1)];
                 return {letter: letter, tip: '判定区：' + cardWords(card)};
             }),
-            right: right, danger: right === '阵亡' || !!bubble,
-            // the rules never name my own seat as the one an action or an answer is for, and my plate is not clicked
-            targetable: !seat.me && view.targetable.indexOf(seat.id) >= 0, targeted: !seat.me && view.targeted.indexOf(seat.id) >= 0,
+            fallen: !seat.alive,                                // 阵亡 over its portrait
+            // a seat of a prompt that is my own seat is a button on the line (``plan`` of a prompt), never my plate; an
+            // action of the play that names my own seat (借刀杀人: whom the 杀 is aimed at can be the user of the trick,
+            // 2026-12-11) is: my plate is then clicked like any other
+            targetable: view.targetable.indexOf(seat.id) >= 0, targeted: view.targeted.indexOf(seat.id) >= 0,
             tip: tooltipOfSeat(seat).split('\n')
         };
+    }
+
+    /** The phases of a turn as the top of the page shows them (ui/panels.py, ``TopBar``), in their order: the one the game
+     * is in is ``on``, those before it ``done``, those after it ``next``; a game that is over has none ``on``.  A model written
+     * before there were phases has none here. */
+    function phasesOf(model) {
+        var phases = model.phases || [], at = -1;
+        phases.forEach(function (phase, index) { if (phase.id === model.phase) at = index; });
+        return phases.map(function (phase, index) {
+            return {id: phase.id, name: phase.name, short: phase.name.length >= 4 ? phase.name.slice(0, 2) : phase.name,
+                    state: over_(model) || at < 0 ? 'none' : (index === at ? 'on' : (index < at ? 'done' : 'next'))};
+        });
+    }
+
+    function over_(model) {
+        return model.result !== null && model.result !== undefined;
+    }
+
+    /** What the log shows for ``lines`` at ``level`` (0 the battle, 1 everything), in order (ui/panels.py, ``LogPanel``):
+     * over the lines of each turn a head -- ``第 N 回合`` and whose it was, read off the line that opened the turn --, then
+     * the lines of it.  The line that opens a turn is never a line of its own. */
+    function logBlocks(lines, level) {
+        var blocks = [], shownTurn = null;
+        lines.forEach(function (line, index) {
+            if (!line || line.kind === 'turn' || (level === 0 && line.level === 1)) return;
+            if (line.turn !== shownTurn) {
+                shownTurn = line.turn;
+                var owner = '';
+                for (var before = index - 1; before >= 0; before -= 1) {
+                    if (lines[before].turn === line.turn && lines[before].owner) { owner = lines[before].owner; break; }
+                    if (lines[before].turn !== line.turn) break;
+                }
+                blocks.push({kind: 'head', turn: line.turn, text: '第 ' + line.turn + ' 回合' + (owner ? HEAD_GAP + owner : '')});
+            }
+            // the sign of the line's kind stands before its words (``LOG_ICONS`` of the presenter)
+            blocks.push({kind: 'line', turn: line.turn, text: (LOG_ICONS[line.kind] || LOG_MARK) + ' ' + line.text, parts: line.parts,
+                         of: line.kind || 'other', private: !!line.private});
+        });
+        return blocks;
     }
 
     /** What the game shows for the model the page holds (``page`` is a Client, or what one keeps of its state). */
@@ -589,7 +998,6 @@
         choice.sync(model);
         var view = plan(model, choice);
         var me = mine(model);
-        var role = me.role_name && model.identities ? me.role_name : '';
         var stage = model.stage;
         var targets = stage.targets.map(function (target) {
             var seat = model.seats.find(function (item) { return item.id === target; });
@@ -601,11 +1009,20 @@
         cardsDown(model, choice).forEach(function (cardId) { down[cardId] = true; });
         var asking = !!model.request && model.request.kind === PROMPT;
         return {
+            // what the theme has for the page itself (the table, the card back, the frames of the keys, its font):
+            // addresses, or null for what it has none of
+            art: model.art || {table: null, card_back: null, key: null, key_gold: null, font: null},
             top: {
                 title: page.embedded ? '' : 'PokeShark',
                 mode: model.mode_name + GAP + model.difficulty_name,
-                turn: over ? '对局结束' : '第 ' + model.turn + ' 回合' + GAP + model.phase_name + GAP + '·' + GAP + model.current_name,
-                me: '你：' + me.hero.name + '（' + me.hero.kingdom_name + '）' + (role ? GAP + role : ''),
+                turn: over ? '对局结束' : '第 ' + model.turn + ' 回合',
+                turnPhase: over ? '' : model.phase_name,       // written after it where the line is too narrow for the chips
+                who: over ? '' : model.current_name,          // the seat whose turn it is (my own card says who I am)
+                // the phases of a turn as chips (ui/panels.py): the one the game is in is ``on``, those before it ``done``
+                phases: phasesOf(model),
+                logOpen: page.logOpen !== null && page.logOpen !== undefined ? !!page.logOpen : null,
+                logLevel: page.logLevel === 0 ? 0 : 1,
+                logTitle: LOG_TITLE, logLevels: LOG_LEVELS.slice(),
                 auto: me.alive && !over, autoOn: page.auto, resign: !over && !watching,
                 armed: page.armed === 'resign' ? '确认认输' : (page.armed === 'leave' ? '确认离开' : ''),
                 resignText: page.armed === 'resign' ? '确认认输' : '认输',
@@ -618,26 +1035,26 @@
             me: readPlate(me, model, page, view),
             stage: {
                 words: line ? [stage.text || NO_CUE, line] : [stage.text || NO_CUE],
-                cards: cards.map(function (card) { return {id: card.id, name: card.name}; }),
+                cards: cards.map(function (card) { return {id: card.id, name: card.name, art: artOf(card)}; }),
                 text: stage.text, targets: line, damage: !!stage.damage
             },
             piles: {
                 words: ['牌堆 ' + model.table.deck, '弃牌 ' + model.table.discard_count],
-                top: model.table.discard_top ? {id: model.table.discard_top.id, name: model.table.discard_top.name} : null,
+                top: model.table.discard_top ? {id: model.table.discard_top.id, name: model.table.discard_top.name, art: artOf(model.table.discard_top)} : null,
                 tip: '牌堆还剩 ' + model.table.deck + ' 张；弃牌堆 ' + model.table.discard_count + ' 张'
             },
             skills: view.skills.map(function (entry) {
-                return {id: entry.id, text: entry.name, kind: entry.kind === 'button' ? 'Skill' : 'SkillTag',
+                return {id: entry.id, text: skillWords(entry), kind: entry.kind === 'button' ? 'Skill' : 'SkillTag',
                         on: entry.kind === 'button' && entry.on, active: entry.active, tip: entry.tip};
             }),
             hand: model.hand.map(function (card) {
                 var offered = asking && !!card.option;
-                return {id: card.id, name: card.name,
+                return {id: card.id, name: card.name, art: artOf(card),
                         clickable: view.clickable.indexOf(card.id) >= 0, dim: view.dim.indexOf(card.id) >= 0,
                         chosen: !!down[card.id], offered: offered, tip: tooltipOfCard(card)};
             }),
             bar: {
-                context: view.context,
+                context: view.context, hint: view.hint, detail: view.detail,
                 buttons: view.buttons.map(function (entry) {
                     return {id: entry.id, text: entry.text, card: !!entry.card, look: entry.look, checked: entry.checked, tip: entry.tip};
                 }),
@@ -645,7 +1062,8 @@
                 cancel: view.cancel, cancelOn: view.cancelOn, cancelTip: view.cancelTip,
                 end: view.end, skip: view.skip, note: page.note || page.status || ''
             },
-            log: page.lines.map(function (line) { return '[' + line.turn + '] ' + line.text; }),
+            log: logBlocks(page.lines, page.logLevel).map(function (block) { return block.text; }),
+            tray: readTray(view.tray, model),
             overlay: over ? {
                 title: model.result.title, text: model.result.text,
                 facts: '打了 ' + model.result.turns + ' 回合' + GAP + '·' + GAP + '种子 ' + model.seed, status: page.status,
@@ -654,29 +1072,69 @@
         };
     }
 
+    /** What the tray writes at the left of a zone: the word of a pile of mine alone (a character under a character, as the
+     * desktop's tray writes it: the plan names the zone 【泥】, and the pile's word is the model's), else the name the plan
+     * gives the zone. */
+    function zoneLabel(zone, model) {
+        if (!model || zone.id.indexOf('pile:') !== 0) return zone.label;
+        var id = zone.id.slice('pile:'.length), me = mine(model);
+        var pile = me && (me.piles || []).filter(function (item) { return item.id === id; })[0];
+        return pile ? pile.name : zone.label;
+    }
+
+    /** What the tray shows (``read``): nothing while it is away; else what it holds -- each thing by the answer it stands
+     * for, the card it shows, how many cards a hand seen from outside holds and the name of its slot -- and whether it
+     * can be clicked and whether it is dim, chosen or marked, as a card of the hand is told. */
+    function readTray(tray, model) {
+        if (!tray) return null;
+        return {
+            layout: tray.layout, title: tray.title, message: tray.message,
+            zones: tray.zones.map(function (zone) {
+                return {id: zone.id, label: zoneLabel(zone, model), items: zone.items.map(function (item) {
+                    var live = !item.off && !item.locked;
+                    return {option: item.option, card: item.card ? {id: item.card.id, name: item.card.name} : null, count: item.count,
+                            label: item.label === undefined ? null : item.label,
+                            clickable: live, dim: !live, chosen: !!(item.on || item.mark), mark: !!item.mark};
+                })};
+            })
+        };
+    }
+
     function stageTargets(stage, targets) {
         if (stage.damage) return targets.concat([stage.text]).join('\u3000').trim();
         return targets.length ? '→ ' + targets.join('、') : '';
+    }
+
+    /** What a skill says in the region of my skills: its name, and after it the word that says what it is (锁定技, 已用, 限定技,
+     * 觉醒技, 获得; ``tag`` of the plan's entry) where there is one -- as ui/skills.py writes it. */
+    function skillWords(entry) {
+        return entry.name + (entry.tag ? ' ' + entry.tag : '');
     }
 
     /** What the set-up shows before a game (``page`` as for ``read``). */
     function readForm(page) {
         var form = page.form;
         if (!form) return null;
-        var mode = page.mode(), difficulty = page.difficulty();
-        var heroFound = page.chosen.hero ? form.heroes.findIndex(function (item) { return item.id === page.chosen.hero; }) : -1;
+        var mode = page.mode(), difficulty = page.difficulty(), pool = page.pool();
+        var pools = page.pools(), offered = page.heroes();
+        var heroFound = page.chosen.hero ? offered.findIndex(function (item) { return item.id === page.chosen.hero; }) : -1;
         var roleFound = mode.identities && page.chosen.identity
             ? form.roles.findIndex(function (item) { return item.id === page.chosen.identity; }) : -1;
         var heroIndex = heroFound + 1;                   // the first choice is 随机武将
         var roleIndex = roleFound + 1;
-        var hero = heroFound >= 0 ? form.heroes[heroFound] : null;
+        var hero = heroFound >= 0 ? offered[heroFound] : null;
         var stats = page.stats;
         return {
+            art: form.art || {table: null, card_back: null, key: null, key_gold: null, font: null},   // as for ``read``
             title: page.embedded ? '' : 'PokeShark', subtitle: page.themeName,
             modes: form.modes.map(function (item) { return [item.id, item.name, item.id === mode.id]; }),
             note: mode.note,
             difficulties: form.difficulties.map(function (item) { return [item.id, item.name, item.id === difficulty.id]; }),
-            heroes: [['', '随机武将']].concat(form.heroes.map(function (item) {
+            // the pools of heroes: one checkable button for each, saying the pool's name, its note the button's tool tip
+            // (ui/setup_panel.py); the heroes offered below are those of the pool chosen
+            pools: pools.map(function (item) { return [item.id, item.name, !!pool && item.id === pool.id]; }),
+            poolNotes: pools.map(function (item) { return item.note || ''; }),
+            heroes: [['', '随机武将']].concat(offered.map(function (item) {
                 return [item.id, item.kingdom_name + '\u3000' + item.name + '（' + item.hp + '）'];
             })),
             hero: heroIndex,
@@ -684,7 +1142,7 @@
             role: roleIndex, rolesOn: !!mode.identities,
             heroNote: hero ? [hero.kingdom_name + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力'].concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
-                : ['每局从 ' + form.heroes.length + ' 个武将里抽一个。'],
+                : ['每局从 ' + offered.length + ' 个武将里抽一个。'],
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,
             stats: stats && stats.games ? '已记录 ' + stats.games + ' 局：胜 ' + stats.win + '\u3000负 ' + stats.loss + '\u3000平 '
                 + stats.draw + '\u3000未打完 ' + stats.unfinished : ''
@@ -725,12 +1183,15 @@
         this.themeName = '';
         this.model = null;
         this.choice = new Choice();             // what was clicked for the request waited with now
+        this.queue = [];                        // answers still to send of one arrangement of the tray (presenter.followed)
         this.armed = '';                        // the button that waits for its second click: resign or leave
         this.note = '';                         // why a step was refused
         this.warn = '';                         // why a game could not be started
         this.status = '';                       // what the server says of itself, or that it is gone
         this.stageCards = [];                   // the cards of the action shown before this one
         this.bubbles = {};                      // how much vigour a seat lost, for a moment, by seat
+        this.vigour = {};                       // the vigour of every seat as the model before showed it
+        this.hits = {};                         // what every seat lost (above zero) or gained since then, by seat, until the page shows it
         this.lines = [];                        // the log as it is shown
         this.lastSetup = null;
         this.answered = -1;                     // the request answered last, until the next model comes
@@ -738,15 +1199,59 @@
         this.seed = '';                         // what stands in the field of the seed (the page's, not the game's)
         this.auto = false;
         this.gone = false;                      // the server is no longer there
+        this.art = options.art || '/art/';
+        this.sprites = spritesAt(options.sprites);
+        /** Where the host keeps sprites for the heroes the theme has no portrait of (``spriteOf``), or null. */
+        this.logLevel = Number(this.read('log_level', 1)) === 0 ? 0 : 1;
+        this.logOpen = this.read('log_open', null);
+        this.logOpen = this.logOpen === null ? null : String(this.logOpen) === 'true';
+        /** The level the log is shown at and whether the player last had it open: null where nothing was kept, and the page
+         * then has it open on a window wide enough for it and shut to a strip on a narrower one (ui/page.py). */
+        /** Where the pictures of the theme are given from (the game's server under /art/, the lobby of Pokemon
+         * Battle Env under /shark/art/): an address of art in the model (``art/card/tao.png``) is fetched from
+         * ``artUrl(this.art, address)``. */
         var page = this;
         this.speed = this.read('speed', 1);
         this.speed = SPEEDS.indexOf(Number(this.speed)) >= 0 ? Number(this.speed) : 1;
         this.chosen = {};
-        ['mode', 'difficulty', 'hero', 'identity'].forEach(function (key) {
+        ['mode', 'difficulty', 'hero', 'identity', 'pool'].forEach(function (key) {
             var kept = page.read(key, '');
             page.chosen[key] = kept === null || kept === undefined ? '' : String(kept);
         });
     }
+
+    /** The level the log is shown at (0 the battle, 1 everything); ``logShown`` is what stands in it then. */
+    Client.prototype.logShown = function () {
+        return logBlocks(this.lines, this.logLevel);
+    };
+
+    Client.prototype.setLogLevel = function (level) {
+        level = Number(level) === 0 ? 0 : 1;
+        if (level !== this.logLevel) {
+            this.logLevel = level;
+            this.keep('log_level', level);
+            this.touch();
+        }
+    };
+
+    /** The player opened or shut the log: it is kept, and it stays so at every width. */
+    Client.prototype.setLogOpen = function (on) {
+        on = !!on;
+        if (on !== this.logOpen) {
+            this.logOpen = on;
+            this.keep('log_open', on);
+            this.touch();
+        }
+    };
+
+    /** The key of the log on the line above the table was pressed: the log is turned over from the state shown, not only
+     * from what was kept.  Where nothing was kept (``logOpen`` null) it stands open on a page ``wide`` enough for it -- the page
+     * says whether it is (``LOG_FROM``) -- and shut under that; so the key shuts it there at its first press.  (2026-12-12:
+     * until then the first press left it open on a wide page.  The key of the desktop page does the same, ui/page.py,
+     * ``_log_toggled``.) */
+    Client.prototype.toggleLog = function (wide) {
+        this.setLogOpen(!(this.logOpen === null ? !!wide : this.logOpen));
+    };
 
     Client.prototype.touch = function () {
         if (this.changed) this.changed();
@@ -810,9 +1315,12 @@
         this.form = message.form;
         this.stats = message.stats || null;
         this.themeName = message.name || '';
+        // a hero kept that is not in the pool kept (or the form's first) gives way to a drawn one, as the desktop's does
+        if (this.chosen.hero && !inPool(this.chosen.hero, this.pool())) this.chosen.hero = '';
         this.screen = 'setup';
         this.model = null;
         this.choice.reset();
+        this.queue = [];
         this.armed = '';
         this.note = '';
         this.auto = false;
@@ -835,16 +1343,40 @@
         if (view.stage.cards.length) this.stageCards = view.stage.cards.slice(0, 3);
         else if (view.stage.kind === null) this.stageCards = [];
         this.bubbles = {};
+        // what every seat lost or gained since the model before (ui/fx.py, ``SharkPage._lost``): a number rises from the card of
+        // each on the page, and the card of one that lost shakes.  The figure is read off the two models: the rules say it in a
+        // sentence, not as a number
+        var was = this.vigour, page_ = this;
+        this.vigour = {};
+        this.hits = {};
+        view.seats.concat([view.me]).forEach(function (seat) {
+            page_.vigour[seat.id] = seat.hp;
+            if (was[seat.id] !== undefined && was[seat.id] !== seat.hp) page_.hits[seat.id] = was[seat.id] - seat.hp;
+        });
         if (view.stage.damage) {
+            // what is written on the card of a seat that lost: the sentence the rules said of it (``stage.line``), or the word of
+            // the action where nothing was said (ui/table_view.py, ``hit_words``)
             var bubbles = this.bubbles;
-            view.stage.targets.forEach(function (seat) { bubbles[seat] = view.stage.text; });
+            view.stage.targets.forEach(function (seat) { bubbles[seat] = view.stage.line || view.stage.text; });
         }
         this.stop('bubble');
         if (view.stage.damage) this.after('bubble', BUBBLE_FOR, this.bubblesGone.bind(this));
         var lines = this.lines;
-        view.log.forEach(function (line) { lines.push({turn: line.turn, text: line.text, private: !!line.private}); });
+        view.log.forEach(function (line) {
+            lines.push({turn: line.turn, text: shownLog(line), private: !!line.private, parts: line.parts,
+                        kind: line.kind || 'other', level: line.level === 0 ? 0 : 1, owner: line.owner || ''});
+        });
         if (lines.length > KEEP_LOG) this.lines = lines.slice(lines.length - KEEP_LOG);
         if (isOver(view) || spectating(view)) this.disarm();
+        var follow = followed(view, this.queue);
+        if (follow !== null) {
+            // the request is one the tray's arrangement answers: its answer goes at once, and the page is drawn for the
+            // request that comes of it
+            this.queue.shift();
+            this.answer(follow, true);
+            return;
+        }
+        this.queue = [];
         this.arm();
         this.touch();
     };
@@ -901,10 +1433,12 @@
         else this.arm();
     };
 
-    /** Give the server an answer to the request the page shows; False when that one was answered already. */
-    Client.prototype.answer = function (payload) {
+    /** Give the server an answer to the request the page shows; False when that one was answered already.  An answer
+     * that is not one the tray left to send puts an end to those. */
+    Client.prototype.answer = function (payload, queued) {
         var request = requestOf(this.model);
         if (this.gone || !request || request.id === this.answered) return false;
+        if (!queued) this.queue = [];
         this.answered = request.id;
         this.send({v: VERSION, kind: 'answer', request: request.id, answer: payload});
         return true;
@@ -919,34 +1453,68 @@
 
     // the set-up
 
+    /** One of the set-up's choices was made (the button of a mode, a difficulty or a pool of heroes; a hero, a role).
+     * Another pool of heroes: the hero chosen stays where it is in this pool, else one is drawn again
+     * (``SetupPanel._pool_changed`` of the desktop page). */
     Client.prototype.choose = function (key, id) {
         this.chosen[key] = id;
+        if (key === 'pool' && this.chosen.hero && !inPool(this.chosen.hero, this.pool())) this.chosen.hero = '';
         this.touch();
     };
 
-    /** ``chosen``: mode, difficulty, hero (empty: drawn), identity (empty: drawn) and seed (a whole number, or
-     *  null when left empty -- and 0 is as good as empty, as on the desktop). */
+    /** Whether ``heroId`` is one of the heroes of ``pool``. */
+    function inPool(heroId, pool) {
+        return !!pool && pool.heroes.indexOf(heroId) >= 0;
+    }
+
+    /** The pools of heroes the form names (none in a form without them: then every hero is offered and no pool is sent). */
+    Client.prototype.pools = function () {
+        return this.form && this.form.pools ? this.form.pools : [];
+    };
+
+    /** The pool of heroes chosen: the one kept that the form has, else the first of the form; null where the form names none. */
+    Client.prototype.pool = function () {
+        var chosen = this.chosen.pool, pools = this.pools();
+        return pools.find(function (item) { return item.id === chosen; }) || pools[0] || null;
+    };
+
+    /** The heroes the set-up offers: those of the pool chosen, in the order of the form. */
+    Client.prototype.heroes = function () {
+        var heroes = this.form ? this.form.heroes : [], pool = this.pool();
+        return pool ? heroes.filter(function (hero) { return pool.heroes.indexOf(hero.id) >= 0; }) : heroes;
+    };
+
+    /** ``chosen``: mode, difficulty, hero (empty: drawn), identity (empty: drawn), pool (the pool of heroes drawn from; where
+     *  it is not said, the pool chosen now) and seed (a whole number, or null when left empty -- and 0 is as good as empty,
+     *  as on the desktop). */
     Client.prototype.start = function (chosen) {
         if (this.gone || !this.form) return;            // nothing to choose from: no game
         this.game += 1;
         this.screen = 'setup';                   // the table comes with the first model of the game
         this.model = null;
+        var pool = chosen.pool !== undefined ? chosen.pool : (this.pool() ? this.pool().id : '');
         var setup = {mode: chosen.mode, difficulty: chosen.difficulty, hero: chosen.hero || null,
-                     identity: chosen.identity || null, seed: chosen.seed ? chosen.seed : null};
+                     identity: chosen.identity || null, seed: chosen.seed ? chosen.seed : null, pool: pool || null};
         this.warn = '';
         this.status = '';
-        this.lastSetup = {mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero, identity: setup.identity, seed: null};
+        this.lastSetup = {mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero, identity: setup.identity,
+                          pool: setup.pool, seed: null};
         var page = this;
         ['mode', 'difficulty', 'hero', 'identity'].forEach(function (key) { page.keep(key, chosen[key] || ''); });
+        this.keep('pool', (chosen.pool !== undefined ? chosen.pool : this.chosen.pool) || '');
         this.choice.reset();
         this.lines = [];
         this.stageCards = [];
         this.bubbles = {};
+        this.vigour = {};
+        this.hits = {};
         this.answered = -1;
         this.note = '';
         this.stopTimers();
-        this.send({v: VERSION, kind: 'open', mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero,
-                   identity: setup.identity, seed: setup.seed});
+        var opened = {v: VERSION, kind: 'open', mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero,
+                      identity: setup.identity, seed: setup.seed};
+        if (setup.pool) opened.pool = setup.pool;      // which heroes are drawn from: the pool chosen (a form that names none sends no pool)
+        this.send(opened);
         this.touch();
     };
 
@@ -1045,6 +1613,23 @@
         return this.cameTo(null);
     };
 
+    /** An item of the tray was clicked (presenter.click_tray): in the tray that picks, its answer goes down or comes up;
+     * in the tray that arranges, a card is marked or two are swapped.  Nothing is answered at once. */
+    Client.prototype.clickTray = function (zoneId, index) {
+        var model = this.model;
+        if (!model) return this.cameTo(null);
+        clickTray(model, this.choice, zoneId, index);
+        return this.cameTo(null);
+    };
+
+    /** The clear part of a row of the tray that arranges was clicked (presenter.click_tray_row). */
+    Client.prototype.clickTrayRow = function (zoneId) {
+        var model = this.model;
+        if (!model) return this.cameTo(null);
+        clickTrayRow(model, this.choice, zoneId);
+        return this.cameTo(null);
+    };
+
     /** A button of the region of skills was clicked.  In a prompt the skill's answer goes down or comes up.  In the
      * play phase the skill is chosen, and what it takes is clicked after it (a card of the hand, then the seats); one
      * that takes nothing is played at once (苦肉), and one chosen already comes up. */
@@ -1080,9 +1665,13 @@
 
     /** What the key that confirms (使用, 弃置, 确定) answers now. */
     Client.prototype.use = function () {
-        var model = this.model;
+        var model = this.model, view;
         if (!model || !waitsForPerson(model)) return this.cameTo(null);
-        return this.cameTo(plan(model, this.choice).answer);
+        view = plan(model, this.choice);
+        // one arrangement of the tray is several answers to the rules (观星, an area with several cards): this is the
+        // first, the rest are sent as the requests come (``gotTable``, ``followed``)
+        this.queue = view.answer !== null ? view.queue.slice() : [];
+        return this.cameTo(view.answer, true);
     };
 
     /** What 取消 answers now.  What was chosen on purpose is put back first -- a skill chosen with the rest; a prompt
@@ -1101,13 +1690,16 @@
         choice.chosen = [];
         choice.default = null;
         choice.by_skill = false;
+        choice.order = null;                  // the arrangement of a tray starts over
+        choice.mark = null;
+        choice.note = null;
         return this.cameTo(null);
     };
 
     /** Go on with what a click came to: an answer is given to the server; a choice that changed is shown (and what was
      * said of a refusal goes with the line that is drawn again, as on the desktop page). */
-    Client.prototype.cameTo = function (answer) {
-        if (answer !== null) return this.answer(answer);
+    Client.prototype.cameTo = function (answer, queued) {
+        if (answer !== null) return this.answer(answer, queued);      // ``queued``: one of the answers the tray left to send
         this.stop('note');
         this.note = '';
         this.touch();
@@ -1169,6 +1761,7 @@
     root.PokeShark = {
         version: VERSION, read: read, readForm: readForm, Client: Client,
         plan: plan, Choice: Choice, cardsDown: cardsDown,          // the page's copy of the presenter's rules
+        trayOf: trayOf, clickTray: clickTray, clickTrayRow: clickTrayRow, followed: followed,
         waitsForPerson: waitsForPerson, tooltipOfCard: tooltipOfCard, cardWords: cardWords
     };
 
@@ -1176,7 +1769,28 @@
 
     var SVG = 'http://www.w3.org/2000/svg';
     var ICON = [39, 55];
-    var PLATE = [116, 124], ACROSS = 124, TWO_ROWS = 256, SHORT = 150, PILES = [118, 94], HAND = [78, 110];
+    var SEAT_PAD = 3;
+    /* the card of a seat with the room round it (ui/seat.py, ``SPECS`` and ``PAD``): the whole one and the compact one */
+    var SEAT = {standard: [140 + 2 * SEAT_PAD, 176 + 2 * SEAT_PAD], compact: [108 + 2 * SEAT_PAD, 108 + 2 * SEAT_PAD]};
+    var PLATE = SEAT.standard;
+    var SHORT = 150, TOP_ROW = SEAT.standard[1] + 8 + SHORT, PILES = [118, 94], ROW_PILES = 126, LOG_FROM = 1100, TRAY_LEAST = [310, 120];
+    /* a stage shorter than ``SHORT`` has its sentence at the left of its cards; how tall the table has to be for a row of
+     * whole cards along its top with such a stage under it (``TOP_ROW``); the room the piles take at the end of a row; from
+     * what width of the page the log stands open where nothing was kept; how much of a stage the tray needs to stand in it */
+    var HAND = [104, 146], HAND_HEIGHT = 176, HAND_RAISED = 24, HAND_BOTTOM = 6, HAND_SIDE = 6, HAND_GAP = 8;
+    var LOG_ICONS = {use: '\u2192', response: '\u25c7', damage: '\u25bc', heal: '\u25b2', equip: '\u25c6', skill: '\u2605',
+                     judgement: '\u25a1', draw: '\u25b3', discard: '\u25bd', gain: '\u203b', result: '\u25a0'}, LOG_MARK = '\u00b7';
+    /* what stands before a line of the log by its kind (presenter.LOG_ICONS, LOG_MARK) */
+    var HAND_WHOLE = ['hand', 'small', 'mid'];
+    /* the sizes a card of the hand is drawn in while its cards stand side by side, the largest first (ui/hand.py, ``WHOLE``): the
+       largest at which the whole hand fits the room is the one drawn; where none fits the hand is overlapped at the largest */
+    var TURNED = ['judgement', 'judgement_replace'];
+    /* the kinds of action whose card is turned over on the stage (ui/fx.py, ``TURNED``) */
+    /* the cards of the hand (ui/hand.py): the row they stand in, how far a chosen one stands out of it, the margin at its
+     * foot and its sides, and the room between two whole cards */
+    var MARK_GAP = 3, SKILL_ENTRY = 28, SKILL_GAP = 4, SKILL_LEAST = 18, SKILL_HEIGHT = 182;
+    /** Between two chips of a plate's line of marks (ui/seat.py); the height of one skill in the region of my skills, the
+     * gap between two, and a skill's least height where more than four share the region (ui/skills.py). */
     /** The measures of the desktop page's table (ui/seat.py, ui/table_view.py, ui/hand.py): the page lays its own table
      * out by the same rules, so that the seats, the stage, the piles and the hand stand where they do there. */
     /** The sign of a suit in a 12 by 12 box; an unknown suit is a small ring. */
@@ -1203,6 +1817,13 @@
         return node;
     }
 
+    /** The class of the name of a card on a chip of equipment, by how many letters the name has: four are written in 10 px
+     *  (``is-long``), five in 9 (``is-longer``: the chip says what it can and the tool tip the rest) -- ``equip_font`` and
+     *  ``LONG_FONTS`` of ui/seat.py.  In 11 px four did not fit whole (2026-12-12: 诸葛连弩 came out as 诸葛…). */
+    function equipFont(name) {
+        return name.length >= 5 ? ' is-longer' : name.length === 4 ? ' is-long' : '';
+    }
+
     function suitNode(suit, side, colour) {
         var svg = document.createElementNS(SVG, 'svg');
         svg.setAttribute('viewBox', '-0.2 -0.2 12.4 12.4');
@@ -1219,18 +1840,177 @@
         return svg;
     }
 
-    /** One card, or an empty slot (``card`` null) with the word ``slot`` in it.  ``state.strip``: a card of the hand that the
-     * next one lies over -- it keeps its suit and its rank on one line at the top of the strip that shows of it, and its
-     * name under them, two letters on a line (ui/card.py, ``_paint_strip``). */
-    function cardNode(card, size, state) {
+    // -- the art of the theme ----------------------------------------------------------------------------------------
+
+    var DISPLAY = 'PokeSharkDisplay';
+    /** The name the font of the theme is loaded under (``useFont``): shark.css names it first for the words written large. */
+
+    /** Where a picture of the theme is fetched from: ``base`` is where its server gives the art from, ``address`` is
+     * what the model carries (``art/card/tao.png``). */
+    function artUrl(base, address) {
+        return String(base || '').replace(/\/*$/, '/') + address;
+    }
+
+    /** An address for a style sheet (``url("...")``): nothing in it can end the string. */
+    function cssUrl(base, address) {
+        return 'url("' + artUrl(base, address).replace(/["\\\n\r\f]/g, '') + '")';
+    }
+
+    /** Load the font of the theme (``address``, a file of its art) for the page, once; ``done`` is called when it is
+     * there (or when there is none to load): the page then writes its large words in it.  Where there is no
+     * ``FontFace`` (node, an old browser) or no font, the page keeps its own font. */
+    function useFont(base, address, done) {
+        if (!address || !root.FontFace || !root.document || !root.document.fonts) return false;
+        var face = new root.FontFace(DISPLAY, cssUrl(base, address));
+        root.document.fonts.add(face);
+        face.load().then(function () { done(); }, function () { /* not loaded: the page keeps its own font */ });
+        return true;
+    }
+
+    var CARD_SAFE = 8, CARD_GLYPH = 11.5, CARD_RANK = 13, CARD_GAP = 2, CARD_NAME = 16, CARD_LEAST = 14, CARD_STRIP_NAME = 14, CARD_ROW = 15, CARD_TOP = 40, CARD_TAG = 9.5;
+    var CARD_WHOLE_NAME = 11;
+    /* the least a letter of a name is drawn at when the name goes on one line on a card of the hand that the next one lies
+     * over (ui/card.py); under it the name has two letters on a line */
+    /* the measures of a card in hundredths of its height: ui/card.py, which says what each is */
+
+    /** The box nothing is written outside on a card ``width`` wide: ``CARD_SAFE`` from its edges -- or in a strip of the hand,
+     * from the card that lies over it, which leaves ``reveal`` seen.  ``[left, right]`` in pixels. */
+    function writtenBox(width, reveal, unit) {
+        var safe = CARD_SAFE * unit;
+        return reveal ? [safe, reveal - 2.5 * unit] : [safe, width - safe];
+    }
+
+    /** A card drawn another size (a name of ``CARD_SIZES``): the size the style and ``placeFace`` go by. */
+    function sizeCard(node, size) {
+        var side = CARD_SIZES[size];
+        node.className = node.className.replace(/\bsk-card--\S+/, 'sk-card--' + size);
+        node.style.setProperty('--u', side[1] / 110);
+        node.style.width = side[0] + 'px';
+        node.style.height = side[1] + 'px';
+        node.skSize = size;
+    }
+
+    /** The first line of a card: the sign of the suit in the colour of the suit, the rank after it in black. */
+    function placeCorner(node, card, left, right, unit) {
+        var corner = el('div', 'sk-card-corner');
+        corner.style.left = left + 'px';
+        corner.style.top = left + 'px';
+        corner.style.width = Math.max(0, right - left) + 'px';
+        corner.style.gap = (CARD_GAP * unit) + 'px';
+        if (card.suit) corner.appendChild(suitNode(card.suit, CARD_GLYPH * unit, card.red ? 'var(--sk-red-suit)' : 'var(--sk-black-suit)'));
+        if (card.rank) {
+            var rank = el('span', 'sk-card-rank', String(card.rank));
+            // bold digits are about 0.64 of their size wide each (10 is the widest rank): the size comes down to fit
+            var after = left + (card.suit ? (CARD_GLYPH + CARD_GAP) * unit : 0);
+            var most = Math.max(5, Math.floor((right - after) / (0.64 * String(card.rank).length)));
+            rank.style.fontSize = Math.min(Math.max(6, Math.round(CARD_RANK * unit)), most) + 'px';
+            corner.appendChild(rank);
+        }
+        node.appendChild(corner);
+    }
+
+    /** The name of a card under its first line (ui/card.py, ``place``): on a whole face with a picture, or on one of the hand
+     * that shows enough for its name on one line (``part``), one line under the suit and the rank -- at the left of what is seen
+     * on that one; on paper across the middle, on two lines where one would be under ``CARD_LEAST``; in a strip two letters on a
+     * line. */
+    function placeName(node, card, left, room, unit, strip, height, part) {
+        var name = card.name || '', count = Math.max(name.length, 1);
+        var lines, px, lineHeight, top;
+        if (strip) {
+            var per = 2;
+            px = Math.max(6, Math.min(Math.round(CARD_STRIP_NAME * unit), Math.floor(room / per)));
+            if (px < Math.round(10 * unit)) per = 1;
+            lines = [];
+            for (var start = 0; start < Math.min(name.length, 2 * per); start += per) lines.push(name.slice(start, start + per));
+            lineHeight = CARD_ROW * unit;
+            top = (CARD_SAFE + CARD_GLYPH + 3.5) * unit;
+        } else if (card.art || part) {
+            lines = [name];
+            px = Math.max(6, Math.min(Math.round(CARD_NAME * unit), Math.floor(room / count)));
+            lineHeight = 17 * unit;
+            top = (CARD_SAFE + CARD_GLYPH + 2) * unit;
+        } else {
+            var first = Math.floor(count / 2);   // 青龙偃月刀 is 青龙 / 偃月刀: the shorter half comes first
+            lines = Math.floor(room / count) >= Math.round(CARD_LEAST * unit) ? [name] : [name.slice(0, first), name.slice(first)];
+            var widest = Math.max.apply(null, lines.map(function (line) { return line.length; }));
+            px = Math.max(6, Math.min(Math.round(CARD_NAME * unit), Math.floor(room / Math.max(widest, 1))));
+            lineHeight = px + 2 * unit;
+            top = 42 * unit + (48 * unit - lineHeight * lines.length) / 2;
+        }
+        var shown = el('div', 'sk-card-name' + (part ? ' is-at-left' : ''));
+        shown.style.left = left + 'px';
+        shown.style.top = top + 'px';
+        shown.style.width = Math.max(0, room) + 'px';
+        shown.style.fontSize = px + 'px';
+        shown.style.lineHeight = lineHeight + 'px';
+        lines.forEach(function (line, index) {
+            if (index) shown.appendChild(document.createElement('br'));
+            shown.appendChild(document.createTextNode(line));
+        });
+        node.appendChild(shown);
+    }
+
+    /** Everything a card shows and writes on its face, for how much of it is seen: ``reveal`` 0 is a whole face.  A card of the
+     * hand the next one lies over is told how much of it that leaves seen (``Page.layoutHand``): where enough shows for its name
+     * on one line -- ``CARD_WHOLE_NAME`` a letter at the least -- its face is as a whole one's, its name at the left of what is
+     * seen and the picture of the theme under it (the next card covers the rest); where little shows it is a strip: paper with
+     * words only, its name two letters on a line, whatever picture the theme has (ui/card.py, ``place``; until 2026-12-11 the
+     * hand was always strips: the user's UI review asked for whole cards while they fit). */
+    function placeFace(node, card, size, reveal, base) {
+        var side = size === 'icon' ? ICON : CARD_SIZES[size];
+        var width = side[0], height = side[1], unit = height / 110, name = card.name || '';
+        if (reveal >= width) reveal = 0;                 // as much of the card is seen as there is: a whole face
+        var box = writtenBox(width, reveal, unit), room = box[1] - box[0];
+        var one = name ? Math.max(6, Math.min(Math.round(CARD_NAME * unit), Math.floor(room / name.length))) : 0;
+        var strip = !!reveal && one < Math.round(CARD_WHOLE_NAME * unit);
+        var picture = !strip && card.art ? card.art : null;
+        node.classList.toggle('is-strip', strip);
+        node.classList.toggle('has-art', !!picture);
+        ['sk-card-art', 'sk-card-corner', 'sk-card-name', 'sk-card-tag'].forEach(function (kind) {
+            var old = node.querySelector('.' + kind);
+            if (old) old.remove();
+        });
+        // the picture of the card when the theme has one: from 40 hundredths of its height down, in a window of its own
+        if (picture) {
+            var art = document.createElement('img');
+            art.className = 'sk-card-art';
+            art.alt = '';
+            art.draggable = false;
+            art.src = artUrl(base, picture);
+            art.style.left = (5 * unit) + 'px';
+            art.style.top = (CARD_TOP * unit) + 'px';
+            art.style.width = (width - 10 * unit) + 'px';
+            art.style.height = (height - (CARD_TOP + 5) * unit) + 'px';
+            node.appendChild(art);                    // on the card itself, like its words: place() counts from its edges
+        }
+        placeCorner(node, card, box[0], box[1], unit);
+        placeName(node, card, box[0], room, unit, strip, height, !!reveal && !strip);
+        if (card.tag && unit >= 0.8 && !reveal) {       // a card the next one lies over has no room for the tag
+            var tag = el('div', 'sk-card-tag' + (picture ? ' is-chip' : ''), card.tag);
+            tag.style.left = box[0] + 'px';
+            tag.style.top = (height - 22 * unit) + 'px';
+            tag.style.fontSize = Math.max(6, Math.round(CARD_TAG * unit)) + 'px';
+            tag.style.lineHeight = (picture ? 13 : 14) * unit + 'px';
+            if (picture) tag.style.minWidth = (25 * unit) + 'px';
+            else tag.style.width = Math.max(0, box[1] - box[0]) + 'px';
+            node.appendChild(tag);
+        }
+        node.skReveal = reveal;
+    }
+
+    /** One card, or an empty slot (``card`` null) with the word ``slot`` in it.  Where everything on it goes is that of the
+     * desktop page (ui/card.py, ``place``; ``placeFace`` here): the sign of the suit and the rank, in black, on the first line;
+     * the name under it; nothing nearer to an edge of the card than ``CARD_SAFE``.  ``state.strip`` with ``state.reveal``: a card
+     * of the hand that the next one lies over, and how much of it that leaves seen (0 where it is not laid out yet: a whole
+     * face until ``Page.layoutHand`` says).  ``base``: where the pictures of the theme come from. */
+    function cardNode(card, size, state, base) {
         state = state || {};
-        var width = (size === 'icon' ? ICON : CARD_SIZES[size])[0];
-        var height = (size === 'icon' ? ICON : CARD_SIZES[size])[1];
-        var unit = height / 110;
+        var side = size === 'icon' ? ICON : CARD_SIZES[size];
+        var width = side[0], height = side[1];
         var node = document.createElement(state.clickable ? 'button' : 'div');
         node.className = 'sk-card sk-card--' + size + (state.dim ? ' is-dim' : '') + (state.chosen ? ' is-chosen' : '')
-            + (state.offered ? ' is-offered' : '') + (state.clickable ? ' is-clickable' : '') + (state.strip ? ' is-strip' : '');
-        node.style.setProperty('--u', unit);
+            + (state.offered ? ' is-offered' : '') + (state.clickable ? ' is-clickable' : '');
+        node.style.setProperty('--u', height / 110);
         node.style.width = width + 'px';
         node.style.height = height + 'px';
         if (state.clickable) {
@@ -1246,95 +2026,138 @@
             return node;
         }
         node.title = tooltipOfCard(card);
-        node.setAttribute('aria-label', tooltipOfCard(card).split('\n')[0]);
+        node.skCard = card;
+        node.skSize = size;
+        // what a reader that does not see is told: the suit by its word, which it says better than a sign
+        node.setAttribute('aria-label', card.name + (card.suit_name && rankOf(card) ? ' ' + card.suit_name + ' ' + rankOf(card) : ''));
         var frame = el('div', 'sk-card-frame');          // the frame inside the face, in the colour of the card
         frame.style.setProperty('--frame', card.colour || '#9a9a9a');
         face.appendChild(frame);
-        var corner = el('div', 'sk-card-corner');
-        var rank = el('span', 'sk-card-rank', rankOf(card));
-        rank.style.fontSize = Math.max(6, Math.round((state.strip ? 15 : 17) * unit)) + 'px';
-        var suit = suitNode(card.suit, (state.strip ? 11.5 : 12.5) * unit, card.red ? 'var(--sk-red-suit)' : 'var(--sk-black-suit)');
-        if (state.strip) {
-            corner.appendChild(suit);
-            corner.appendChild(rank);
-        } else {
-            corner.appendChild(rank);
-            corner.appendChild(suit);
-        }
-        face.appendChild(corner);
-        var name = el('div', 'sk-card-name', card.name || '');
-        name.style.fontSize = (state.strip ? Math.max(6, Math.round(12 * unit))
-            : Math.max(6, Math.floor(Math.min(16 * unit, (width - 9 * unit) / Math.max((card.name || '').length, 1))))) + 'px';
-        face.appendChild(name);
-        if (card.tag && unit >= 0.8 && !state.strip) {
-            var tag = el('div', 'sk-card-tag', card.tag);
-            tag.style.fontSize = Math.max(6, Math.round(9.5 * unit)) + 'px';
-            face.appendChild(tag);
-        }
+        placeFace(node, card, size, state.strip ? (state.reveal || 0) : 0, base);
         return node;
     }
 
-    /** One seat: a plate taller than it is wide (ui/seat.py).  While a seat can be clicked for what is chosen, its plate is
-     * a button. */
-    function plateNode(plate) {
+    /** One seat: a card led by the portrait of its hero (ui/seat.py).  While a seat can be clicked for what is chosen, its card
+     * is a button.  The portrait is the theme's picture of the hero (``plate.art``), over the whole window of it, or -- for a hero
+     * the theme has no portrait of -- a sprite the host keeps (``plate.sprite``), standing whole in the middle of the window; with
+     * neither, a ground in the colour of the kingdom.  The kingdom and the role are badges over the corners of the portrait; under
+     * it the name, the vigour as a row of dots with how many cards the seat holds at the right of the row, then a chip for each
+     * card it has equipped (nothing where a slot holds none); over the foot of the portrait stand the letters of its judgement
+     * area and its chips of marks -- the chips of what the skills of the wild kingdom left on it, all of them made here, and
+     * ``fitMarks`` keeps those that fit.  A seat that has fallen says 阵亡 over its portrait; one whose card lies face down has
+     * its portrait hatched; the name of a card marked 切裂 in its equipment is struck out; what the seat lost stands for a moment
+     * on a band over the lower half of its portrait.  Which card it is -- the whole one or the compact one (ui/seat.py, ``SPECS``) --
+     * is said by the layout, by the class ``is-compact`` (``Page.layoutTable``). */
+    function plateNode(plate, base) {
         var node = document.createElement(plate.targetable ? 'button' : 'div');
         node.className = 'sk-plate' + (plate.dead ? ' is-dead' : '') + (plate.current ? ' is-current' : '')
-            + (plate.targetable ? ' is-targetable' : '') + (plate.targeted ? ' is-targeted' : '');
+            + (plate.targetable ? ' is-targetable' : '') + (plate.targeted ? ' is-targeted' : '')
+            + (plate.turned ? ' is-turned' : '') + (plate.bubble ? ' has-bubble' : '');
+        // every plate says which seat it is: a number that rises from it (``showLost``), the way shown to it from a card on
+        // the stage (``drawTrail``) and a card that comes to its equipment (``flyCards``) look for it by that (``plateOf``).
+        // Until 2026-12-11 only a plate that could be chosen had it, and none of those found the others.
+        node.dataset.id = plate.id;
         if (plate.targetable) {
             node.type = 'button';
             node.dataset.act = 'seat';
-            node.dataset.id = plate.id;
         }
         node.title = plate.tip.join('\n');
         node.style.setProperty('--kingdom', plate.colour);
         node.style.setProperty('--role', plate.roleColour);
-        var head = el('span', 'sk-plate-head');
-        head.appendChild(el('span', 'sk-plate-kingdom', plate.kingdom));
-        head.appendChild(el('span', 'sk-plate-name' + (plate.dying ? ' is-dying' : ''), plate.name));
+        if (plate.art) {
+            node.classList.add('has-art');
+            node.style.setProperty('--sk-portrait', cssUrl(base, plate.art));    // the veil is the style sheet's
+        }
+        var card = el('span', 'sk-seat');
+        var portrait = el('span', 'sk-portrait');
+        if (plate.sprite) {
+            // the sprite of the host: where it is not there after all (the assets of this host have none), the ground stays
+            var sprite = document.createElement('img');
+            sprite.className = 'sk-sprite';
+            sprite.alt = '';
+            sprite.draggable = false;
+            sprite.src = plate.sprite;
+            sprite.addEventListener('error', function () { sprite.remove(); });
+            portrait.appendChild(sprite);
+        }
+        portrait.appendChild(el('span', 'sk-badge sk-kingdom', plate.kingdom));
         if (plate.role) {
-            head.appendChild(el('span', 'sk-plate-role' + (plate.roleKind === 'unknown' ? ' is-unknown' : ''), plate.role));
+            portrait.appendChild(el('span', 'sk-badge sk-role' + (plate.roleKind === 'unknown' ? ' is-unknown' : ''), plate.role));
         }
-        node.appendChild(head);
-        var rows = el('span', 'sk-plate-rows');
-        var hp = el('span', 'sk-plate-hp');
-        if (plate.tally.length) {
-            var count = el('span', 'sk-hp-count' + (plate.hp <= 0 ? ' is-down' : ''));
-            count.appendChild(el('b', 'sk-hp-now', plate.tally[0]));
-            count.appendChild(el('span', 'sk-hp-most', plate.tally[1]));
-            hp.appendChild(count);
-        } else {
-            var dots = el('span', 'sk-hp');
-            for (var index = 0; index < plate.maxHp; index += 1) {
-                dots.appendChild(el('i', 'sk-dot' + (index < Math.max(plate.hp, 0) ? ' is-on' : '')));
-            }
-            hp.appendChild(dots);
-        }
-        rows.appendChild(hp);
-        var slots = el('span', 'sk-plate-slots');
-        plate.slots.forEach(function (slot) {
-            var shown = el('span', 'sk-slot' + (slot.filled ? ' is-filled' : ''), slot.name);
-            shown.title = slot.tip;
-            slots.appendChild(shown);
-        });
-        rows.appendChild(slots);
-        node.appendChild(rows);
+        if (plate.targeted) portrait.appendChild(el('span', 'sk-target-mark'));
+        // over the foot of the portrait (ui/seat.py ``judge_letters`` and ``marks_of``): a letter for every card in the judgement
+        // area, then the chips of marks -- its card turned over and a card marked 切裂 in the colour of danger, a pile in the
+        // colour of the accent, a state muted -- and a last one counting those that do not fit, which ``fitMarks`` decides once
+        // the plate is on the page
         var foot = el('span', 'sk-plate-foot');
-        foot.appendChild(el('i', 'sk-hand-icon'));
-        foot.appendChild(el('span', 'sk-plate-hand', String(plate.hand)));
         plate.judge.forEach(function (card) {
             var shown = el('span', 'sk-judge', card.letter);
             shown.title = card.tip;
             foot.appendChild(shown);
         });
-        if (plate.right) {
-            foot.appendChild(el('span', 'sk-plate-right' + (plate.danger ? ' is-danger' : '') + (plate.bubble ? ' is-bubble' : ''), plate.right));
+        var marks = el('span', 'sk-plate-marks');
+        plate.chips.forEach(function (chip) {
+            var shown = el('i', 'sk-mark is-' + chip.kind, chip.name);
+            if (chip.tip) shown.title = chip.tip;
+            marks.appendChild(shown);
+        });
+        var more = el('i', 'sk-mark is-more', '+0');
+        more.hidden = true;
+        marks.appendChild(more);
+        foot.appendChild(marks);
+        portrait.appendChild(foot);
+        if (plate.fallen) portrait.appendChild(el('span', 'sk-fallen', '阵亡'));
+        card.appendChild(portrait);
+        card.appendChild(el('span', 'sk-plate-name' + (plate.dying ? ' is-dying' : ''), plate.name));
+        // the vigour (ui/seat.py): a dot for every point the seat has at most, the first ones filled, and x/y once there are more
+        // than five (no seat has more); none on a seat that has fallen, which says 阵亡 over its portrait
+        var vigour = el('span', 'sk-plate-vigour');
+        if (plate.tally.length) {
+            var count = el('span', 'sk-hp-count' + (plate.hp <= 0 ? ' is-down' : ''));
+            count.appendChild(el('b', 'sk-hp-now', plate.tally[0]));
+            count.appendChild(el('span', 'sk-hp-most', plate.tally[1]));
+            vigour.appendChild(count);
+        } else if (!plate.dead) {
+            for (var index = 0; index < plate.maxHp; index += 1) {
+                vigour.appendChild(el('i', 'sk-dot' + (index < Math.max(plate.hp, 0) ? ' is-on' : '')));
+            }
         }
-        node.appendChild(foot);
+        card.appendChild(vigour);
+        var hand = el('span', 'sk-plate-hand');
+        hand.appendChild(el('i', 'sk-hand-icon'));
+        hand.appendChild(document.createTextNode(String(plate.hand)));
+        card.appendChild(hand);
+        // what the seat has equipped: a chip for each card that is there -- the sign of its suit in the colour of the suit as a dark
+        // panel shows it, its rank, its name (the word of the slot is said by the tool tip) -- and nothing where none is (until
+        // 2026-12-11 every empty slot had a line: the user's UI review found that untidy).  No name is ever written past the card:
+        // a name of four letters is written in 10 px and one of five in 9 (``equipFont``, as ``equip_font`` of ui/seat.py), for
+        // in 11 px the chip -- 64 wide, with the sign and the rank before the name -- cut 诸葛连弩 to 诸葛… (2026-12-12).
+        // While what the seat lost stands over the portrait (``bubble``) the foot is not drawn, as the desktop paints none
+        var equips = el('span', 'sk-equips');
+        plate.slots.forEach(function (slot) {
+            var shown = el('span', 'sk-equip' + (slot.filled ? ' is-filled' : '') + (slot.cut ? ' is-cut' : ''));
+            if (slot.card) {
+                shown.title = slot.tip;
+                shown.appendChild(suitNode(slot.card.suit, 9, slot.card.red ? 'var(--sk-red-suit-lit)' : 'currentColor'));
+                shown.appendChild(el('b', 'sk-equip-rank', rankOf(slot.card)));
+                shown.appendChild(el('span', 'sk-equip-name' + equipFont(slot.card.name), slot.card.name));
+            }
+            equips.appendChild(shown);
+        });
+        card.appendChild(equips);
+        node.appendChild(card);
+        // when the seat loses vigour, what the rules said of it stands for a moment on a dark band over the lower half of the portrait
+        if (plate.bubble) {
+            var band = el('span', 'sk-plate-bubble');
+            band.appendChild(el('span', 'sk-plate-bubble-text', plate.bubble));
+            node.appendChild(band);
+        }
         return node;
     }
 
     /** One skill of the region of my skills (ui/skills.py): a button that stands pressed while the skill is being used, or a
-     * tag for a skill that is never chosen. */
+     * tag for a skill that is never chosen (a locked one, a lord's while I am not the lord, a limited one that was used).  What
+     * it says is its name and the word that says what it is. */
     function skillNode(skill) {
         var node;
         if (skill.kind === 'Skill') {
@@ -1363,9 +2186,12 @@
         this.client = client;
         this.drawn = {};
         this.nodes = {};
-        this.lines = 0;
-        this.game = -1;
+        this.stageIds = [];                         // the cards the stage showed (``flights``)
+        this.logAt = 0;                              // how many blocks of the log are on the page
+        this.logGame = -1;                           // the game whose log is on the page
+        this.logLevel = null;                        // the level it was drawn at
         this.inDraw = false;
+        this.fontAsked = false;                // whether the font of the theme was asked to be loaded
         this.build();
         if (root.ResizeObserver) {
             var page = this;
@@ -1375,6 +2201,107 @@
             this.watching.observe(this.nodes.hand);
         }
     }
+
+    /** Draw the tray (``presenter.tray_of``) into ``holder``: its name and what it says, then its zones -- a label at
+     * their left and their items after it.  An item is a card whole (``cardNode``), the back of the theme's cards with
+     * how many there are (a hand seen from outside), or a slot that holds nothing; one not to be chosen is dimmed, a
+     * chosen one lit, a marked one (the tray that arranges) raised.  In the tray of a seat's slots the name of the slot
+     * stands over its card.  A click on an item is ``tray`` with its zone and its place there; on the clear part of a
+     * row of the tray that arranges, ``tray-row`` with the row. */
+    function drawTray(holder, tray, client, size) {
+        var base = client.art, hasBack = !!(client.model.art && client.model.art.card_back), slots = tray.layout === 'areas';
+        size = size || 'hand';                           // the size of its cards: whole, or mini where the table is too short
+        holder.replaceChildren();
+        holder.className = 'sk-tray is-on sk-tray--' + tray.layout + (size === 'mini' ? ' sk-tray--mini' : '');
+        holder.appendChild(el('div', 'sk-tray-title', tray.title));
+        if (tray.message) holder.appendChild(el('p', 'sk-tray-message', tray.message));
+        tray.zones.forEach(function (zone) {
+            var row = el('div', 'sk-tray-zone' + (tray.layout === 'order' ? ' is-order' : ''));
+            row.dataset.act = 'tray-row';
+            row.dataset.zone = zone.id;
+            var label = zoneLabel(zone, client.model);
+            if (label) row.appendChild(el('span', 'sk-tray-label', label));
+            zone.items.forEach(function (item, index) {
+                var node;
+                if (item.card || !item.count) {
+                    node = el('div', 'sk-tray-item', '');
+                    node.appendChild(cardNode(item.card, size, {slot: !item.card ? item.label : undefined}, base));
+                } else {
+                    // a hand seen from outside: the back of the theme's cards and how many there are
+                    node = el('div', 'sk-tray-item sk-tray-hidden' + (hasBack ? ' has-back' : ''));
+                    node.appendChild(el('span', 'sk-tray-count', '×' + item.count));
+                }
+                if (slots && item.label && (item.card || item.count)) {
+                    node.classList.add('has-caption');
+                    node.appendChild(el('span', 'sk-tray-caption', item.label));
+                }
+                if (item.card) node.title = tooltipOfCard(item.card);
+                node.dataset.act = 'tray';
+                node.dataset.zone = zone.id;
+                node.dataset.index = String(index);
+                setTrayState(node, item);
+                row.appendChild(node);
+            });
+            holder.appendChild(row);
+        });
+    }
+
+    /** What a tray holds, without what is chosen or marked in it (presenter.tray_structure): the same, and its cards
+     * are those drawn already. */
+    function trayStructure(tray) {
+        return JSON.stringify([tray.layout, tray.title, tray.message, tray.min, tray.max, tray.zones.map(function (zone) {
+            return [zone.id, zone.label, zone.items.map(function (item) {
+                return [item.option, item.card ? item.card.id : null, item.count,
+                        item.id === undefined ? null : item.id, item.label === undefined ? null : item.label];
+            })];
+        })]);
+    }
+
+    /** Whether an item of the tray is chosen, marked or may be clicked (its card and its caption likewise). */
+    function setTrayState(node, item) {
+        var card = node.querySelector('.sk-card'), caption = node.querySelector('.sk-tray-caption'), live = !item.off && !item.locked;
+        node.classList.toggle('is-mark', !!item.mark);
+        node.classList.toggle('is-on', !!item.on);
+        node.classList.toggle('is-clickable', live);
+        if (card) {
+            card.classList.toggle('is-dim', !live);
+            card.classList.toggle('is-chosen', !!(item.on || item.mark));
+            card.classList.toggle('is-clickable', live);
+        }
+        if (caption) caption.classList.toggle('is-on', !!item.on);
+    }
+
+    /** Draw the tray into its holder.  Drawn anew at every click, its cards would be made again and their pictures
+     * loaded once more -- a blink at each click --, so where only what is chosen or marked in it changed the cards stay
+     * and their state is set again. */
+    Page.prototype.drawTrayRegion = function (tray, client) {
+        var holder = this.nodes.tray, key = JSON.stringify(tray), structure, nodes;
+        if (this.drawn.tray === key) return;
+        this.drawn.tray = key;
+        if (!tray) {
+            holder.replaceChildren();
+            this.drawn.trayStructure = '';
+            return;
+        }
+        structure = trayStructure(tray);
+        nodes = holder.querySelectorAll('.sk-tray-item');
+        if (this.drawn.trayStructure === structure && nodes.length === tray.zones.reduce(function (sum, zone) { return sum + zone.items.length; }, 0)) {
+            var at = 0;
+            tray.zones.forEach(function (zone) { zone.items.forEach(function (item) { setTrayState(nodes[at++], item); }); });
+            return;
+        }
+        this.drawn.trayStructure = structure;
+        drawTray(holder, tray, client);                  // drawn from whole cards: ``fitTray`` says whether they fit
+    };
+
+    /** The tray is too tall for the table with its cards whole (观星 where the room is low): its cards are mini then, as
+     * the desktop page has them (``Tray.card_size`` of ui/tray.py).  It is drawn from whole cards whenever it is drawn
+     * anew -- on a resize too -- so that it is whole again where there is room. */
+    Page.prototype.fitTray = function (tray, client) {
+        var holder = this.nodes.tray;
+        if (holder.classList.contains('sk-tray--mini') || holder.hidden) return;
+        if (holder.scrollHeight > holder.clientHeight + 1) drawTray(holder, tray, client, 'mini');
+    };
 
     Page.prototype.build = function () {
         var nodes = this.nodes, element = this.element;
@@ -1391,11 +2318,25 @@
         nodes.top.appendChild(nodes.title);
         nodes.mode = el('span', 'sk-top-mode');
         nodes.top.appendChild(nodes.mode);
-        nodes.turn = el('span', 'sk-top-turn');
-        nodes.top.appendChild(nodes.turn);
-        nodes.me = el('span', 'sk-top-me');
-        nodes.top.appendChild(nodes.me);
         nodes.top.appendChild(el('span', 'sk-top-space'));
+        // the middle of the line (ui/panels.py, ``TopBar``): whose turn and which phase of it -- the phases of a turn as chips
+        // (the one the game is in golden), and the seat whose turn it is.  A line too narrow for the chips (the style sheet
+        // takes them off) has the phase in words after the number of the turn
+        nodes.turn = el('span', 'sk-top-turn');
+        nodes.turnWord = el('span', 'sk-top-turn-word');
+        nodes.turn.appendChild(nodes.turnWord);
+        nodes.turnPhase = el('span', 'sk-top-turn-phase');
+        nodes.turn.appendChild(nodes.turnPhase);
+        nodes.top.appendChild(nodes.turn);
+        nodes.phases = el('span', 'sk-phases');
+        nodes.phases.setAttribute('aria-hidden', 'true');
+        nodes.top.appendChild(nodes.phases);
+        nodes.who = el('span', 'sk-top-who');
+        nodes.top.appendChild(nodes.who);
+        nodes.top.appendChild(el('span', 'sk-top-space'));
+        nodes.logKey = button('sk-speed', 'log', '战报');
+        nodes.logKey.setAttribute('aria-pressed', 'true');
+        nodes.top.appendChild(nodes.logKey);
         nodes.auto = button('sk-toggle', 'auto', '托管');
         nodes.auto.title = TIPS.auto;
         nodes.auto.setAttribute('aria-pressed', 'false');
@@ -1433,48 +2374,79 @@
         nodes.table.appendChild(nodes.stage);
         nodes.piles = el('div', 'sk-piles');
         nodes.table.appendChild(nodes.piles);
-        // under the table: my plate, the region of my skills, and my hand
-        nodes.strip = el('div', 'sk-strip');
+        // the tray: over the table while a prompt about cards is answered (drawGame)
+        nodes.tray = el('div', 'sk-tray');
+        nodes.tray.hidden = true;
+        nodes.table.appendChild(nodes.tray);
+        // the console under the table (the user's UI review of 2026-12-11 asked for the bottom of the page to be one piece,
+        // ui/page.py): my card, the region of my skills, and over my hand the hint of what to do next with the buttons that
+        // choose with it; at the right of the hand, one under the other, the keys that answer -- from the top the key that
+        // confirms (使用, 弃置 or 确定), 取消, 结束回合 (直接看结局 in its place while the seat has fallen and watches).
+        // Held sideways they are a row, put in their order by the style sheet: 结束回合, 取消, the key.
+        // The box is always there and always as wide
+        // (the style sheet says 96): a box that went and came would move the hand beside it (ui/action_bar.py,
+        // AnswerKeys)
+        nodes.strip = el('div', 'sk-console');
         nodes.centre.appendChild(nodes.strip);
         nodes.mine = el('div', 'sk-mine');
         nodes.strip.appendChild(nodes.mine);
         nodes.skills = el('div', 'sk-skills');
         nodes.strip.appendChild(nodes.skills);
-        nodes.hand = el('div', 'sk-hand');
-        nodes.strip.appendChild(nodes.hand);
-        nodes.log = el('aside', 'sk-log');
-        nodes.body.appendChild(nodes.log);
-        nodes.log.appendChild(el('div', 'sk-hint', '战报'));
-        nodes.logView = el('div', 'sk-log-view');
-        nodes.log.appendChild(nodes.logView);
-
-        // the line that answers: the sentence, and beside it the buttons that choose with; at the right the keys
+        nodes.mid = el('div', 'sk-mid');
+        nodes.strip.appendChild(nodes.mid);
+        // the hint over the hand (ui/action_bar.py, ``ActionBar``): the line that says what to do next and the line under it,
+        // and the buttons that choose with beside them
         nodes.bar = el('div', 'sk-bar');
-        nodes.game.appendChild(nodes.bar);
-        nodes.barLeft = el('div', 'sk-bar-left');
-        nodes.bar.appendChild(nodes.barLeft);
+        nodes.mid.appendChild(nodes.bar);
+        nodes.hint = el('p', 'sk-hint-line');
+        nodes.bar.appendChild(nodes.hint);
         nodes.line = el('div', 'sk-bar-line');
-        nodes.barLeft.appendChild(nodes.line);
-        nodes.context = el('p', 'sk-context');
-        nodes.line.appendChild(nodes.context);
+        nodes.bar.appendChild(nodes.line);
+        nodes.detail = el('p', 'sk-detail');
+        nodes.line.appendChild(nodes.detail);
         nodes.flow = el('div', 'sk-flow');
         nodes.line.appendChild(nodes.flow);
         nodes.note = el('p', 'sk-note');
-        nodes.barLeft.appendChild(nodes.note);
-        nodes.keys = el('div', 'sk-bar-keys');
-        nodes.bar.appendChild(nodes.keys);
-        nodes.end = button('', 'end', '结束回合');
-        nodes.keys.appendChild(nodes.end);
-        nodes.cancel = button('sk-btn-cancel', 'cancel', '取消');
-        nodes.keys.appendChild(nodes.cancel);
+        nodes.bar.appendChild(nodes.note);
+        nodes.hand = el('div', 'sk-hand');
+        nodes.mid.appendChild(nodes.hand);
+        nodes.keys = el('div', 'sk-keys');
+        nodes.keys.setAttribute('role', 'group');
+        nodes.keys.setAttribute('aria-label', '应答');
+        nodes.strip.appendChild(nodes.keys);
         nodes.use = button('sk-primary', 'use', '使用');
         nodes.keys.appendChild(nodes.use);
+        nodes.cancel = button('sk-btn-cancel', 'cancel', '取消');
+        nodes.keys.appendChild(nodes.cancel);
+        nodes.end = button('', 'end', '结束回合');
+        nodes.keys.appendChild(nodes.end);
         nodes.skip = button('', 'skip', '直接看结局');
         nodes.keys.appendChild(nodes.skip);
+        // the log beside the table (ui/panels.py, ``LogPanel``): its head -- the name, the keys of its two levels and the key
+        // that shuts it --, what it shows, and shut to a strip the key that opens it
+        nodes.log = el('aside', 'sk-log');
+        nodes.body.appendChild(nodes.log);
+        nodes.logHead = el('div', 'sk-log-head');
+        nodes.log.appendChild(nodes.logHead);
+        nodes.logHead.appendChild(el('span', 'sk-log-title', LOG_TITLE));
+        nodes.logLevels = LOG_LEVELS.map(function (word, index) {
+            var node = button('sk-level', 'level', word);
+            node.dataset.id = String(index);
+            node.setAttribute('aria-pressed', 'false');
+            return node;
+        });
+        nodes.logLevels.forEach(function (node) { nodes.logHead.appendChild(node); });
+        nodes.logShut = button('sk-shut', 'shut', '»');
+        nodes.logHead.appendChild(nodes.logShut);
+        nodes.logView = el('div', 'sk-log-view');
+        nodes.log.appendChild(nodes.logView);
+        nodes.logOpenKey = button('sk-shut sk-log-open', 'open', '«');
+        nodes.log.appendChild(nodes.logOpenKey);
 
         // the end of a game, over all of it
         nodes.overlay = el('div', 'sk-overlay');
         nodes.overlay.hidden = true;
+        nodes.overlay.setAttribute('aria-live', 'polite');
         element.appendChild(nodes.overlay);
         nodes.overlayTitle = el('div', 'sk-overlay-title');
         nodes.overlay.appendChild(nodes.overlayTitle);
@@ -1503,6 +2475,31 @@
             var field = event.target.dataset.field;
             if (field === 'hero' || field === 'identity') page.client.choose(field, event.target.value);
         });
+        // the mouse comes onto a card of the hand or leaves it: the card shows its whole face meanwhile (``Page.handOver``)
+        [['mouseover', true], ['mouseout', false]].forEach(function (watched) {
+            element.addEventListener(watched[0], function (event) {
+                var card = event.target.closest ? event.target.closest('.sk-hand .sk-card') : null;
+                if (card && element.contains(card) && !(event.relatedTarget && card.contains(event.relatedTarget))) {
+                    page.handOver(card, watched[1]);
+                }
+            });
+        });
+    };
+
+    /** The mouse came onto the card ``node`` of the hand, or left it (``HandView._relayout`` of ui/hand.py): while it rests on one
+     * that can be clicked, that card shows its whole face -- the next one does not lie over it then -- and lies over its
+     * neighbours (the stylesheet lifts it); the face is drawn for what is seen again when the mouse leaves. */
+    Page.prototype.handOver = function (node, over) {
+        if (!node.skCard) return;
+        var may = node.classList.contains('is-clickable') && !node.classList.contains('is-dim');
+        if (over && may) {
+            node.classList.add('is-hovered');
+            if (node.skReveal !== 0) placeFace(node, node.skCard, node.skSize, 0, this.client.art);
+        } else {
+            node.classList.remove('is-hovered');
+            var reveal = parseFloat(node.dataset.reveal) || 0;
+            if (node.skReveal !== reveal) placeFace(node, node.skCard, node.skSize, reveal, this.client.art);
+        }
     };
 
     Page.prototype.clicked = function (act, target) {
@@ -1511,6 +2508,8 @@
         else if (act === 'seat') client.clickSeat(target.dataset.id);
         else if (act === 'skill') client.clickSkill(target.dataset.id);
         else if (act === 'button') client.clickButton(target.dataset.id);
+        else if (act === 'tray') client.clickTray(target.dataset.zone, Number(target.dataset.index));
+        else if (act === 'tray-row') client.clickTrayRow(target.dataset.zone);
         else if (act === 'use') client.use();
         else if (act === 'cancel') client.cancel();
         else if (act === 'end') client.end();
@@ -1518,8 +2517,16 @@
         else if (act === 'resign') client.twoStep('resign');
         else if (act === 'leave') client.twoStep('leave');
         else if (act === 'auto') client.setAuto(!client.auto);
+        // the keys of the log say which way (``open``, ``shut``); its key on the line above the table turns it over from the
+        // state shown -- not only from what was kept: where nothing was kept it stands open on a wide page, and the key shuts
+        // it there at its first press (``fitLog``; the key of the desktop page does the same, ui/panels.py, ``TopBar``)
+        else if (act === 'log' || act === 'open' || act === 'shut') {
+            if (act === 'log') client.toggleLog(this.element.clientWidth >= LOG_FROM);
+            else client.setLogOpen(act === 'open');                       // the strip's « opens, its » shuts
+        }
+        else if (act === 'level') client.setLogLevel(Number(target.dataset.id));
         else if (act === 'speed') client.setSpeed(Number(target.dataset.id));
-        else if (act === 'mode' || act === 'difficulty') client.choose(act, target.dataset.id);
+        else if (act === 'mode' || act === 'difficulty' || act === 'pool') client.choose(act, target.dataset.id);
         else if (act === 'start') this.start();
         else if (act === 'lobby') client.toLobby();
         else if (act === 'again') client.again();
@@ -1528,10 +2535,11 @@
 
     /** 开始对局: what the widgets of the set-up say, as the desktop's ``SetupPanel.setup()`` gives it. */
     Page.prototype.start = function () {
-        var client = this.client, mode = client.mode();
+        var client = this.client, mode = client.mode(), pool = client.pool();
         var seed = this.nodes.seed.value.trim();
         client.start({mode: mode.id, difficulty: client.difficulty().id, hero: client.chosen.hero,
                       identity: mode.identities ? client.chosen.identity : '',
+                      pool: pool ? pool.id : '',
                       seed: /^\d+$/.test(seed) ? Number(seed) : null});
     };
 
@@ -1550,7 +2558,9 @@
 
     Page.prototype.drawSetup = function () {
         var reading = readForm(this.client), nodes = this.nodes;
-        var key = reading ? JSON.stringify([reading.title, reading.subtitle, reading.modes, reading.difficulties, reading.heroes, reading.roles]) : '';
+        if (reading) this.drawArt(reading.art);
+        var key = reading ? JSON.stringify([reading.title, reading.subtitle, reading.modes, reading.difficulties, reading.pools,
+                                            reading.heroes, reading.roles]) : '';
         if (this.drawn.form !== key) {
             this.drawn.form = key;
             nodes.setup.replaceChildren();
@@ -1583,6 +2593,11 @@
         });
         reading.modes.forEach(function (item, index) { this.setOn(nodes.setupModes[index], item[2]); }, this);
         reading.difficulties.forEach(function (item, index) { this.setOn(nodes.setupDifficulties[index], item[2]); }, this);
+        // the pool of heroes chosen, and what the mouse says of each of them
+        reading.pools.forEach(function (item, index) {
+            this.setOn(nodes.setupPools[index], item[2]);
+            nodes.setupPools[index].title = reading.poolNotes[index];
+        }, this);
     };
 
     Page.prototype.setOn = function (node, on) {
@@ -1617,9 +2632,16 @@
         choices(row('模式'), reading.modes, 'mode', nodes.setupModes);
         nodes.setupNote = el('p', 'sk-hint sk-setup-note');
         panel.appendChild(nodes.setupNote);
+        var difficultyRow = row('难度');
         nodes.setupDifficulties = [];
-        choices(row('难度'), reading.difficulties, 'difficulty', nodes.setupDifficulties);
-        var heroes = row('武将');
+        choices(difficultyRow, reading.difficulties, 'difficulty', nodes.setupDifficulties);
+        // the row of the heroes says which heroes are drawn from, as on the desktop page: a key for each pool the form
+        // names, before the list, for the list is the pool's (2026-12-11, what the user asked for: 宝可梦 or 三国 --
+        // until then three keys stood on the row of the difficulties after the word 武将池, where they were not seen).
+        // A form that names none has no keys, and offers every hero
+        var heroes = row('角色');
+        nodes.setupPools = [];
+        if (reading.pools.length) choices(heroes, reading.pools, 'pool', nodes.setupPools);
         nodes.setupHeroes = el('select', 'sk-select');
         nodes.setupHeroes.dataset.field = 'hero';
         reading.heroes.forEach(function (item) {
@@ -1669,12 +2691,25 @@
 
     Page.prototype.drawGame = function () {
         var reading = read(this.client), nodes = this.nodes, client = this.client;
+        this.drawArt(reading.art);
         this.inDraw = true;
+        var flights = this.flights(reading),                   // first: where the cards that come onto the stage stood
+            turnMs = this.ms(300);                           // a card that was turned over turns for this long
         // the line above the table
         nodes.title.hidden = !!client.embedded;
         nodes.mode.textContent = reading.top.mode;
-        nodes.turn.textContent = reading.top.turn;
-        nodes.me.textContent = reading.top.me;
+        nodes.turnWord.textContent = reading.top.turn;
+        nodes.turnPhase.textContent = reading.top.turnPhase ? GAP + reading.top.turnPhase : '';
+        nodes.who.textContent = reading.top.who;
+        // the phases of a turn as chips: which is golden is what the reading says of the one the game is in
+        this.region('phases', reading.top.phases, nodes.phases, function (holder, phases) {
+            phases.forEach(function (phase) {
+                var chip = el('span', 'sk-phase' + (phase.state === 'on' ? ' is-on' : phase.state === 'done' ? ' is-done' : ''), phase.short);
+                chip.title = phase.name;
+                holder.appendChild(chip);
+            });
+        });
+        this.fitLog();
         nodes.auto.disabled = !reading.top.auto;
         nodes.auto.classList.toggle('is-on', reading.top.autoOn);
         nodes.auto.setAttribute('aria-pressed', reading.top.autoOn ? 'true' : 'false');
@@ -1690,11 +2725,19 @@
         nodes.leave.textContent = reading.top.leaveText;
         nodes.leave.classList.toggle('is-armed', client.armed === 'leave');
         // the rest: a part is drawn again when what it shows changed
-        this.region('seats', reading.seats, nodes.seats, function (holder, seats) {
-            seats.forEach(function (seat) { holder.appendChild(plateNode(seat)); });
+        var drawn = this.region('seats', reading.seats, nodes.seats, function (holder, seats) {
+            var base = client.art;
+            seats.forEach(function (seat) { holder.appendChild(plateNode(seat, base)); });
         });
-        this.region('mine', reading.me, nodes.mine, function (holder, me) { holder.appendChild(plateNode(me)); });
+        drawn = this.region('mine', reading.me, nodes.mine, function (holder, me) { holder.appendChild(plateNode(me, client.art)); }) || drawn;
         this.layoutTable();
+        this.showLost();
+        if (drawn) {
+            // the plates are new on the page: which chips of their line of marks fit is the browser's to say, and a name
+            // that would be cut short has less of a font
+            this.fitMarks();
+            this.fitNames();
+        }
         var stage = reading.stage, stageSize = this.stageSize(), stageKey = JSON.stringify([stage, stageSize]);
         if (this.drawn.stage !== stageKey) {               // the stage keeps its three parts: they are drawn into
             this.drawn.stage = stageKey;
@@ -1703,20 +2746,30 @@
             nodes.stageCards.replaceChildren();
             stage.cards.forEach(function (item) {
                 var card = findCard(client, item.id);
-                if (card) nodes.stageCards.appendChild(cardNode(card, stageSize));
+                if (!card) return;
+                var node = cardNode(card, stageSize, null, client.art);
+                // a card that was turned over (a judgement) and came just now turns into place (ui/fx.py, ``turn``)
+                if (TURNED.indexOf(stage.kind) >= 0 && flights.some(function (flight) { return flight.id === item.id; })) {
+                    node.classList.add('is-turned');
+                    node.style.animationDuration = turnMs + 'ms';
+                    node.addEventListener('animationend', function () { node.classList.remove('is-turned'); });
+                }
+                nodes.stageCards.appendChild(node);
             });
             nodes.stageTargets.textContent = stage.targets;
             nodes.stageTargets.hidden = !stage.targets;
         }
+        this.flyCards(flights);
+        this.drawTrail(stage, flights);
         this.region('piles', reading.piles, nodes.piles, function (holder, piles) {
             holder.title = piles.tip;
             var deck = el('div', 'sk-pile');
-            deck.appendChild(el('div', 'sk-deck'));
+            deck.appendChild(el('div', client.model.art && client.model.art.card_back ? 'sk-deck has-back' : 'sk-deck'));
             deck.appendChild(el('span', 'sk-pile-count', piles.words[0]));
             holder.appendChild(deck);
             var discard = el('div', 'sk-pile');
             var card = client.model.table.discard_top;
-            discard.appendChild(card ? cardNode(card, 'mini') : cardNode(null, 'mini'));
+            discard.appendChild(card ? cardNode(card, 'mini', null, client.art) : cardNode(null, 'mini'));
             discard.appendChild(el('span', 'sk-pile-count', piles.words[1]));
             holder.appendChild(discard);
         });
@@ -1724,18 +2777,34 @@
         this.region('hand', reading.hand, nodes.hand, function (holder, hand) {
             hand.forEach(function (shown, index) {
                 var card = client.model.hand.find(function (item) { return item.id === shown.id; });
-                if (card) holder.appendChild(cardNode(card, 'hand', Object.assign({}, shown, {strip: index < last})));
+                if (card) holder.appendChild(cardNode(card, 'hand', Object.assign({}, shown, {strip: index < last}), client.art));
             });
             holder.dataset.count = hand.length;
         });
         this.layoutHand();
         this.region('skills', reading.skills, nodes.skills, function (holder, skills) {
+            // a skill has its height by how many there are (ui/skills.py): four have 28 px each; more -- gained from other
+            // heroes -- share the height of the region, down to 18 px each
+            var height = skills.length > 4 ? Math.max(SKILL_LEAST, Math.floor((SKILL_HEIGHT - SKILL_GAP * (skills.length - 1)) / skills.length))
+                : SKILL_ENTRY;
+            holder.style.setProperty('--sk-skill-height', height + 'px');
             skills.forEach(function (skill) { holder.appendChild(skillNode(skill)); });
         });
+        // the tray is drawn from what the plan holds, cards whole: ``read`` tells it as the page shows it (for the tests)
+        var tray = reading.tray ? plan(client.model, client.choice).tray : null;
+        this.drawTrayRegion(tray, client);
+        nodes.tray.hidden = !tray;
+        if (tray) this.fitTray(tray, client);
+        this.placeTray();
         var bar = reading.bar, barKey = JSON.stringify(bar);
         if (this.drawn.bar !== barKey) {
             this.drawn.bar = barKey;
-            nodes.context.textContent = bar.context;
+            // the hint says what to do next and the line under it what is chosen or what the prompt says of it; the whole
+            // sentence that said where the player is (until 2026-12-11) is the tool tip of the hint
+            nodes.hint.textContent = bar.hint || bar.context;
+            nodes.hint.title = bar.context;
+            nodes.detail.textContent = bar.detail || '';
+            nodes.detail.hidden = !bar.detail;
             nodes.flow.replaceChildren();
             bar.buttons.forEach(function (option) {
                 var node = button(option.look === 'Pass' ? 'sk-pass' : 'sk-option', 'button', '');
@@ -1743,7 +2812,7 @@
                 node.title = option.tip;
                 if (option.card) {
                     var found = client.model.request.options.find(function (item) { return item.id === option.id; });
-                    if (found) node.appendChild(cardNode(found.card, 'icon'));
+                    if (found) node.appendChild(cardNode(found.card, 'icon', null, client.art));
                 }
                 node.appendChild(el('span', 'sk-option-text', option.text));
                 node.classList.toggle('is-checked', option.checked);
@@ -1763,20 +2832,16 @@
             nodes.use.title = bar.useTip;
             nodes.skip.hidden = !bar.skip;
         }
-        // the log: what is new is put under what is there
-        var view = nodes.logView;
-        if (this.game !== client.game) {                 // another game: the log is a new one
+        // the log (ui/panels.py, ``LogPanel``): by turns, each under its head, the lines coloured by their kind, at the level
+        // shown; what is new is put under what is there
+        var view = nodes.logView, blocks = client.logShown ? client.logShown() : [];
+        if (this.logGame !== client.game || this.logLevel !== client.logLevel) {   // another game, or another level
             view.replaceChildren();
-            this.lines = 0;
-            this.game = client.game;
+            this.logAt = 0;
+            this.logGame = client.game;
+            this.logLevel = client.logLevel;
         }
-        for (; this.lines < client.lines.length; this.lines += 1) {
-            var line = client.lines[this.lines];
-            var shownLine = el('div', 'sk-log-line' + (line.private ? ' is-private' : ''));
-            shownLine.appendChild(el('span', 'sk-log-turn', '[' + line.turn + ']'));
-            shownLine.appendChild(document.createTextNode(' ' + line.text));
-            view.appendChild(shownLine);
-        }
+        for (; this.logAt < blocks.length; this.logAt += 1) view.appendChild(this.logNode(blocks[this.logAt]));
         view.scrollTop = view.scrollHeight;
         // the end of the game
         var overlay = reading.overlay, wasHidden = nodes.overlay.hidden;
@@ -1795,13 +2860,251 @@
         this.inDraw = false;
     };
 
-    /** Draw ``value`` into ``holder`` when it differs from what was drawn there last. */
+    /** Whether the page moves: where who looks at it did not ask that nothing animate (``prefers-reduced-motion``).  A reader
+     * without a window (node, in the tests) has no ``matchMedia`` and moves nothing. */
+    Page.prototype.moves = function () {
+        return !!root.matchMedia && !root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    };
+
+    /** The point of the edge of ``box`` (4px outside it) on the way from the middle of ``box`` towards the point (``x``,
+     * ``y``) (ui/fx.py, ``_edge``). */
+    function edgeOf(box, x, y) {
+        var cx = box.left + box.width / 2, cy = box.top + box.height / 2, dx = x - cx, dy = y - cy;
+        if (!dx && !dy) return [cx, cy];
+        var step = Math.min(dx ? (box.width / 2 + 4) / Math.abs(dx) : Infinity, dy ? (box.height / 2 + 4) / Math.abs(dy) : Infinity);
+        return [cx + dx * step, cy + dy * step];
+    }
+
+    /** How long a motion of ``base`` milliseconds lasts at the speed chosen (ui/fx.py). */
+    Page.prototype.ms = function (base) {
+        return Math.max(40, Math.round(base / Math.max(1, this.client.speed || 1)));
+    };
+
+    /** The cards that came onto the stage with the model now -- played, or put on, or turned over: each with where it stood before on the
+     * page (``flyCards``; ui/fx.py, ``SharkPage._leaving``).  One that stood in my hand has its rectangle there; one another seat played has
+     * the middle of that seat's card (``stage.actor``).  Asked before anything is drawn again: a card that left the hand is still in it. */
+    Page.prototype.flights = function (reading) {
+        var shown = reading.stage.cards.map(function (item) { return item.id; }), page = this;
+        var fresh = shown.filter(function (id) { return page.stageIds.indexOf(id) < 0; });
+        this.stageIds = shown;
+        var found = [];
+        Array.prototype.forEach.call(this.nodes.hand.children, function (node) {
+            if (fresh.indexOf(node.dataset.id) >= 0) {
+                found.push({id: node.dataset.id, from: node.getBoundingClientRect(), card: node.skCard, size: node.skSize});
+            }
+        });
+        var model = this.client.model, actor = model && model.stage.actor;
+        var plate = fresh.length && actor ? this.plateOf(actor) : null;
+        if (plate) {
+            var box = plate.getBoundingClientRect(), seat = [box.left + box.width / 2, box.top + box.height / 2];
+            fresh.forEach(function (id) {
+                if (!found.some(function (flight) { return flight.id === id; })) found.push({id: id, from: null, seat: seat, card: null});
+            });
+        }
+        // the cards that leave the stage with this model, where they stood: one that a seat put on goes on from the stage
+        // to the card of that seat (``flyCards``; ui/fx.py, ``SharkPage._gone``)
+        var leaving = [];
+        Array.prototype.forEach.call(this.nodes.stageCards.children, function (node) {
+            if (node.skCard && shown.indexOf(node.skCard.id) < 0) {
+                leaving.push({id: node.skCard.id, from: node.getBoundingClientRect(), card: node.skCard, size: node.skSize});
+            }
+        });
+        this.leaving = leaving;
+        return found;
+    };
+
+    /** The card of the seat ``id`` on the page: my own, or one on the table (null where there is none). */
+    Page.prototype.plateOf = function (id) {
+        if (this.client.model && this.client.model.me === id) return this.nodes.mine.firstElementChild;
+        return this.element.querySelector('.sk-plate[data-id="' + id + '"]');
+    };
+
+    /** A copy of each card of ``flights`` glides from where it stood -- the hand, or the card of the seat that played it -- to the card of
+     * the stage that shows it, and fades on the way. */
+    Page.prototype.flyCards = function (flights) {
+        if (!flights.length || !this.moves() || !root.Element || !Element.prototype.animate) return;
+        var page = this, ms = this.ms(220);
+        flights.forEach(function (flight) {
+            var target = null;
+            Array.prototype.forEach.call(page.nodes.stageCards.children, function (node) {
+                if (node.skCard && node.skCard.id === flight.id) target = node;
+            });
+            if (!target || !target.offsetWidth) return;
+            var to = target.getBoundingClientRect(), from = flight.from;
+            if (!from || !from.width) {                  // played by another seat: from the middle of its card
+                if (!flight.seat) return;
+                from = {left: flight.seat[0] - to.width / 2, top: flight.seat[1] - to.height / 2, width: to.width, height: to.height};
+            }
+            var copy = document.createElement('div');
+            copy.className = 'sk-flight';
+            copy.style.width = from.width + 'px';
+            copy.style.height = from.height + 'px';
+            copy.appendChild(cardNode(flight.card || target.skCard, flight.from ? (flight.size || 'hand') : target.skSize, null,
+                                      page.client.art));
+            page.element.appendChild(copy);
+            var glide = copy.animate([
+                {transform: 'translate(' + from.left + 'px, ' + from.top + 'px)', opacity: 1},
+                {transform: 'translate(' + to.left + 'px, ' + to.top + 'px) scale(' + (to.width / from.width).toFixed(3) + ')', opacity: 0.2}],
+                {duration: ms, easing: 'ease-out'});
+            glide.onfinish = function () { copy.remove(); };
+        });
+        // a card a seat put on goes on from the stage to the card of the seat that holds it now, and fades on the way
+        var model = this.client.model;
+        (this.leaving || []).forEach(function (left) {
+            var seat = model && model.seats.filter(function (one) {
+                return (one.equips || []).some(function (equip) { return equip.id === left.id; });
+            })[0];
+            var plate = seat ? page.plateOf(seat.id) : null;
+            if (!plate || !left.from.width) return;
+            var to = plate.getBoundingClientRect(), copy = document.createElement('div');
+            copy.className = 'sk-flight';
+            copy.style.width = left.from.width + 'px';
+            copy.style.height = left.from.height + 'px';
+            copy.appendChild(cardNode(left.card, left.size, null, page.client.art));
+            page.element.appendChild(copy);
+            var glide = copy.animate([
+                {transform: 'translate(' + left.from.left + 'px, ' + left.from.top + 'px)', opacity: 1},
+                {transform: 'translate(' + (to.left + to.width / 2 - left.from.width * 0.25).toFixed(1) + 'px, '
+                    + (to.top + to.height / 2 - left.from.height * 0.25).toFixed(1) + 'px) scale(0.5)', opacity: 0.15}],
+                {duration: ms, easing: 'ease-out'});
+            glide.onfinish = function () { copy.remove(); };
+        });
+    };
+
+    /** A line from the card on the stage to the card of each seat the play is for -- seen once the card has come to the
+     * stage, for a moment, then gone (ui/fx.py, ``Fx.trail``): the user's UI review of 2026-12-11 asked that the way to
+     * the target be shown.  Red while what is shown is a loss, else the colour of what a play can be for. */
+    Page.prototype.drawTrail = function (stage, flights) {
+        // the seats a play is for, by id: the reading says their names (what the stage writes under its cards)
+        var targets = this.client.model && this.client.model.stage.targets || [];
+        if (!flights.length || !targets.length || !this.moves() || !root.Element || !Element.prototype.animate) return;
+        var page = this, source = null;
+        Array.prototype.forEach.call(this.nodes.stageCards.children, function (node) {
+            if (!source && node.skCard && node.skCard.id === flights[0].id && node.offsetWidth) source = node;
+        });
+        if (!source) return;
+        var from = source.getBoundingClientRect(), ms = this.ms(420), flyMs = this.ms(220);
+        targets.forEach(function (id) {
+            var plate = page.plateOf(id);
+            if (!plate) return;
+            var to = plate.getBoundingClientRect(), start = edgeOf(from, to.left + to.width / 2, to.top + to.height / 2),
+                end = edgeOf(to, from.left + from.width / 2, from.top + from.height / 2);
+            if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 1) return;
+            var line = el('div', 'sk-trail' + (stage.damage ? ' is-danger' : ''));
+            line.style.left = start[0].toFixed(1) + 'px';
+            line.style.top = (start[1] - 1).toFixed(1) + 'px';
+            line.style.width = Math.hypot(end[0] - start[0], end[1] - start[1]).toFixed(1) + 'px';
+            line.style.transform = 'rotate(' + Math.atan2(end[1] - start[1], end[0] - start[0]) + 'rad)';
+            page.element.appendChild(line);
+            var shown = line.animate([{opacity: 1}, {opacity: 0}], {duration: ms, delay: flyMs, fill: 'forwards'});
+            shown.onfinish = function () { line.remove(); };
+        });
+    };
+
+    /** What the seats lost and gained since the model before (``client.hits``): a number rises from the card of each, and the card
+     * of one that lost shakes.  Shown once: what was shown is forgotten. */
+    Page.prototype.showLost = function () {
+        var page = this, hits = this.client.hits || {}, model = this.client.model, ids = Object.keys(hits);
+        if (ids.length) {
+            this.client.hits = {};
+            if (this.moves()) {
+                ids.forEach(function (id) {
+                    var mine = !!model && model.me === id;
+                    var plate = mine ? page.nodes.mine.firstElementChild
+                                    : page.element.querySelector('.sk-plate[data-id="' + id + '"]');
+                    if (!plate) return;
+                    var lost = hits[id];
+                    var number = el('span', 'sk-number' + (lost > 0 ? ' is-lost' : ' is-gained'), (lost > 0 ? '-' : '+') + Math.abs(lost));
+                    number.style.animationDuration = page.ms(650) + 'ms';
+                    plate.appendChild(number);
+                    number.addEventListener('animationend', function () { number.remove(); });
+                    if (lost > 0) {
+                        plate.style.animationDuration = page.ms(260) + 'ms';
+                        plate.classList.add('is-hit');
+                        plate.addEventListener('animationend', function (event) {
+                            if (event.target === plate) plate.classList.remove('is-hit');
+                        });
+                    }
+                });
+            }
+        }
+    };
+
+    /** The log stands as the player last had it; where nothing was kept, open on a page wide enough for it and shut to a strip
+     * on a narrower one (ui/page.py).  Its key on the line above the table says which it is. */
+    Page.prototype.fitLog = function () {
+        var client = this.client, nodes = this.nodes;
+        var open = client.logOpen === null ? this.element.clientWidth >= LOG_FROM : client.logOpen;
+        nodes.log.classList.toggle('is-shut', !open);
+        nodes.logKey.classList.toggle('is-on', open);
+        nodes.logKey.setAttribute('aria-pressed', open ? 'true' : 'false');
+        nodes.logKey.title = open ? TIPS.shut : TIPS.open;
+        nodes.logShut.title = TIPS.shut;
+        nodes.logOpenKey.title = TIPS.open;
+        nodes.logLevels.forEach(function (node, index) {
+            var on = index === client.logLevel;
+            node.classList.toggle('is-on', on);
+            node.setAttribute('aria-pressed', on ? 'true' : 'false');
+            node.title = index === 0 ? TIPS.battle : TIPS.everything;
+        });
+    };
+
+    /** One block of the log as the page shows it: a head of a turn (``第 N 回合`` and whose it was), or a line of the rules in
+     * the colour of its kind, the sign of its kind before it -- with the suit of a card as its sign where the rules wrote its word. */
+    Page.prototype.logNode = function (block) {
+        if (block.kind === 'head') return el('div', 'sk-log-head-line', block.text);
+        var shown = el('div', 'sk-log-line' + (block.private ? ' is-private' : '') + (block.of ? ' is-' + block.of : ''));
+        shown.appendChild(el('span', 'sk-log-mark', LOG_ICONS[block.of] || LOG_MARK));
+        shown.appendChild(document.createTextNode(' '));
+        logPieces(block).forEach(function (piece) {
+            if (typeof piece === 'string') {
+                shown.appendChild(document.createTextNode(piece));
+            } else {
+                // the suit and the rank of a card the rules wrote in words: the sign of the suit in the colour of the
+                // suit (as a dark panel shows it), the rank after it
+                var point = el('span', 'sk-point');
+                point.appendChild(el('span', 'sk-point-suit ' + (piece.suit === 'hearts' || piece.suit === 'diamonds' ? 'is-red' : 'is-black'), signOf(piece.suit)));
+                if (piece.rank) point.appendChild(el('span', 'sk-point-rank', piece.rank));
+                shown.appendChild(point);
+            }
+        });
+        return shown;
+    };
+
+    /** Put the art of the theme on the page -- the picture of the table under everything, the back of the cards on the
+     * the pile, the frames of the keys, its font -- from what the model (or the form) says the theme has
+     * (``read().art``); shark.css reads it off the classes and the variables set here.  Done again only when that
+     * changes. */
+    Page.prototype.drawArt = function (art) {
+        var key = JSON.stringify(art), element = this.element, page = this;
+        if (this.drawn.art === key) return;
+        this.drawn.art = key;
+        element.classList.toggle('has-table', !!art.table);
+        element.classList.toggle('has-frames', !!art.key && !!art.key_gold);
+        var variables = {table: '--sk-table-picture', card_back: '--sk-card-back-picture', key: '--sk-key-picture',
+                         key_gold: '--sk-key-gold-picture'};
+        Object.keys(variables).forEach(function (kind) {
+            element.style.setProperty(variables[kind], art[kind] ? cssUrl(page.client.art, art[kind]) : 'none');
+        });
+        if (art.font && !this.fontAsked) {
+            this.fontAsked = true;
+            // the names are written in the font of the theme once it is there: one that is wider than the page's own may
+            // need less of a size still
+            useFont(this.client.art, art.font, function () {
+                element.classList.add('has-font');
+                page.fitNames();
+            });
+        }
+    };
+
+    /** Draw ``value`` into ``holder`` when it differs from what was drawn there last; whether it was drawn anew. */
     Page.prototype.region = function (name, value, holder, draw) {
         var key = JSON.stringify(value);
-        if (this.drawn[name] === key) return;
+        if (this.drawn[name] === key) return false;
         this.drawn[name] = key;
         holder.replaceChildren();
         draw(holder, value);
+        return true;
     };
 
     /** Whether the style sheet lays the table out in rows that wrap (a phone); on a desk the page places everything. */
@@ -1814,11 +3117,16 @@
         return this.nodes.stage.classList.contains('is-short');
     };
 
+    /** Whether the piles stand in the stage (its corner): what the stage shows keeps clear of them then (ui/table_view.py). */
+    Page.prototype.pilesInside = function () {
+        return this.nodes.piles.classList.contains('is-inside');
+    };
+
     /** The size of a card on the stage, by the room there is (``Stage._size`` of the desktop page). */
     Page.prototype.stageSize = function () {
         var stage = this.nodes.stage, width = stage.clientWidth, height = stage.clientHeight, short = this.short();
-        var room = short ? width : width - (width < 470 ? 134 : 0);       // the corner the piles stand in is kept clear
-        var names = !short && height >= 270 ? ['wide', 'stage', 'mid', 'hand'] : ['stage', 'mid', 'hand'];
+        var room = short ? width : width - (this.pilesInside() ? 126 : 0);       // the corner the piles stand in is kept clear
+        var names = !short && height >= 270 ? ['wide', 'stage', 'mid'] : ['stage', 'mid'];
         if (short) return 'mini';
         var found = names.find(function (name) {
             return room >= CARD_SIZES[name][0] + 30 && height >= CARD_SIZES[name][1] + 90;
@@ -1832,89 +3140,306 @@
         return [table.clientWidth, table.clientHeight, stage.clientWidth, stage.clientHeight, this.stageSize(), this.flows()].join(' ');
     };
 
-    /** Place the seats' plates, the stage and the piles as the desktop page does (``TableView._relayout``), by the width
-     * and the height the table has now: the seats in a column on each side of the stage, packed and centred -- the seat
-     * after mine at the bottom of the left one -- one other seat over the middle, two one on each side, and on a table too
-     * short for two seats over each other a row along the top with the piles at its right end.  On a phone the style
+    /** Rows of ``count`` cards ``side`` wide along the top of a table ``width`` wide, as many on a row as fit (``TableView._rows``
+     * of ui/table_view.py): how many rows there are, and how many cards stand on a full one. */
+    function rowsOf(count, side, width) {
+        var perRow = Math.max(1, Math.floor((width + 8) / (side + 8)));
+        return {rows: Math.ceil(count / perRow), perRow: Math.min(perRow, count)};
+    }
+
+    /** How ``count`` seats stand on a table ``width`` by ``height``, and of which kind their cards are: that of the desktop page
+     * (``TableView._choose`` of ui/table_view.py) -- whole cards wherever they fit: ``row``: a row of whole cards along the top,
+     * the piles at its right end; ``top``: such a row with the piles in the stage, or rows of compact cards on a table too short
+     * for two over each other; ``columns``: two columns; ``sides``: one on each side of the stage; ``beside``: one at the left
+     * edge.  Where nothing fits (many seats on a small table) the columns are of compact cards, fanned. */
+    Page.prototype.choose = function (count, width, height) {
+        var big = SEAT.standard, small = SEAT.compact;
+        var fits = count * big[0] + (count - 1) * 8 <= width;          // a row of whole cards fits the width
+        if (height >= TOP_ROW && fits) {
+            if (count * big[0] + (count - 1) * 8 + ROW_PILES <= width) return ['row', 'standard'];
+            return ['top', 'standard'];
+        }
+        if (count >= 3) {
+            var rows = Math.ceil(count / 2);                           // two columns: as many cards over each other
+            if (rows * big[1] + (rows - 1) * 8 <= height) return ['columns', 'standard'];
+            if (rows * small[1] + (rows - 1) * 8 <= height) return ['columns', 'compact'];
+            if (count * small[0] + (count - 1) * 8 <= width) return ['top', 'compact'];   // too short for two over each other
+            if (rowsOf(count, small[0], width).rows * (small[1] + 8) + SHORT <= height) return ['top', 'compact'];
+            return ['columns', 'compact'];                              // fanned (``layoutTable``)
+        }
+        if (count === 2) return ['sides', height >= big[1] ? 'standard' : 'compact'];
+        if (count === 1) return ['beside', height >= big[1] ? 'standard' : 'compact'];
+        return ['top', 'compact'];
+    };
+
+    /** Place the seats' cards, the stage and the piles as the desktop page does (``TableView._relayout``), by the width and the
+     * height the table has now -- the module of the desktop page says how they stand by the room there is.  On a phone the style
      * sheet lays them out in rows, and nothing is placed here. */
     Page.prototype.layoutTable = function () {
         var nodes = this.nodes, table = nodes.table, stage = nodes.stage, piles = nodes.piles;
-        var plates = nodes.seats.children;
+        var plates = nodes.seats.children, index;
         if (this.flows()) {
-            Array.prototype.forEach.call(plates, function (node) { node.style.cssText = ''; });
+            Array.prototype.forEach.call(plates, function (node) {
+                node.style.cssText = '';
+                node.classList.add('is-compact');
+            });
             stage.style.cssText = '';
             piles.style.cssText = '';
+            nodes.tray.style.cssText = '';
             stage.classList.remove('is-short');
+            piles.classList.remove('is-inside');
             return;
         }
         var width = table.clientWidth, height = table.clientHeight, count = plates.length;
         if (!width || !height) return;
-        var between = count === 2 || (count >= 3 && height >= TWO_ROWS), under = between ? 0 : PLATE[1] + 8;
-        var places = [], index;
-        if (count === 1) {
-            places = [[Math.floor((width - PLATE[0]) / 2), 0]];
-        } else if (count === 2) {
-            var middle = Math.floor((height - PLATE[1]) / 2);
-            places = [[0, middle], [width - PLATE[0], middle]];
-        } else if (between) {
-            // the seats after mine on the left, the first of them at the bottom; those before mine on the right, from the top
-            var afterMe = Math.floor((count + 1) / 2), rest = count - afterMe;
-            var leftTop = Math.floor((height - (afterMe * PLATE[1] + (afterMe - 1) * 8)) / 2);
-            var rightTop = Math.floor((height - (rest * PLATE[1] + (rest - 1) * 8)) / 2);
-            for (index = 0; index < count; index += 1) {
-                places.push(index < afterMe ? [0, leftTop + (afterMe - 1 - index) * (PLATE[1] + 8)]
-                                            : [width - PLATE[0], rightTop + (index - afterMe) * (PLATE[1] + 8)]);
+        var chosen = this.choose(count, width, height), how = chosen[0], kind = chosen[1];
+        var side = SEAT[kind][0], down = SEAT[kind][1];
+        var places = [], inside = true, gap = 8, room, rows = 1;
+        if (how === 'row' || how === 'top') {
+            // rows along the top: in one row of whole cards the seats are spread over the width -- less what the piles take at
+            // its right end when they stand there --, the first seat after mine at the left; the stage has the rest of the
+            // table under them.  More seats than a row holds stand in as few rows as fit (``rowsOf``)
+            if (how === 'row') {
+                inside = count * side + (count - 1) * gap + ROW_PILES > width;
+                room = width - (inside ? 0 : ROW_PILES);
+                for (index = 0; index < count; index += 1) {
+                    places.push([Math.round((index + 0.5) * room / count - side / 2), 0]);
+                }
+            } else {
+                var lined = rowsOf(count, side, width);
+                rows = lined.rows;
+                for (index = 0; index < count; index += 1) {
+                    var row = Math.floor(index / lined.perRow), first = index - row * lined.perRow, onRow = Math.min(lined.perRow, count - row * lined.perRow);
+                    places.push([Math.round((first + 0.5) * width / onRow - side / 2), row * (down + gap)]);
+                }
             }
+            stage.style.left = '0px';
+            stage.style.top = (rows * down + rows * gap) + 'px';
+            stage.style.width = width + 'px';
+            stage.style.height = (height - rows * down - rows * gap) + 'px';
+        } else if (how === 'columns') {
+            // two columns, each packed and centred: the seats after mine on the left, the first of them at the bottom; those before
+            // mine on the right, from the top down.  Where a column is taller than the table the cards are fanned: as far apart
+            // as the table allows, so that each is seen
+            var afterMe = Math.floor((count + 1) / 2), rest = count - afterMe;
+            var tall = down + gap;
+            if (afterMe > 1 && afterMe * down + (afterMe - 1) * gap > height) tall = Math.max(1, (height - down) / (afterMe - 1));
+            var leftTop = Math.max(0, Math.floor((height - (afterMe * down + (afterMe - 1) * gap)) / 2));
+            var rightTop = Math.max(0, Math.floor((height - (rest * down + (rest - 1) * gap)) / 2));
+            for (index = 0; index < count; index += 1) {
+                places.push(index < afterMe ? [0, Math.round(leftTop + (afterMe - 1 - index) * tall)]
+                                            : [width - side, Math.round(rightTop + (index - afterMe) * tall)]);
+            }
+            stage.style.left = (side + gap) + 'px';
+            stage.style.top = '0px';
+            stage.style.width = (width - 2 * (side + gap)) + 'px';
+            stage.style.height = height + 'px';
+        } else if (how === 'sides') {
+            var middle = Math.floor((height - down) / 2);          // one on each side, in the middle of the table's height
+            places = [[0, middle], [width - side, middle]];
+            stage.style.left = (side + gap) + 'px';
+            stage.style.top = '0px';
+            stage.style.width = (width - 2 * (side + gap)) + 'px';
+            stage.style.height = height + 'px';
         } else {
-            for (index = 0; index < count; index += 1) places.push([index * ACROSS, 0]);
+            places = [[0, 0]];                                     // beside: at the left edge; the stage has what is right of it
+            stage.style.left = (side + gap) + 'px';
+            stage.style.top = '0px';
+            stage.style.width = (width - side - gap) + 'px';
+            stage.style.height = height + 'px';
         }
         for (index = 0; index < count; index += 1) {
             plates[index].style.left = places[index][0] + 'px';
             plates[index].style.top = places[index][1] + 'px';
+            plates[index].classList.toggle('is-compact', kind === 'compact');
         }
-        var left = between ? ACROSS : 0, stageWidth = width - (between ? 2 * ACROSS : 0), stageHeight = height - under;
-        var short = stageHeight < SHORT;
-        stage.style.left = left + 'px';
-        stage.style.top = under + 'px';
-        stage.style.width = stageWidth + 'px';
-        stage.style.height = stageHeight + 'px';
-        stage.style.paddingRight = (!short && stageWidth < 470 ? 134 : 6) + 'px';   // the piles' corner is kept clear
+        var stageWidth = stage.clientWidth, stageHeight = stage.clientHeight, short = stageHeight < SHORT;
+        stage.style.paddingRight = (inside ? ROW_PILES : 6) + 'px';   // the piles' corner is kept clear (ui/table_view.py, ``content``)
         stage.classList.toggle('is-short', short);
-        var x, y;
-        if (under && count * ACROSS + PILES[0] <= width) {           // the right end of the row the seats stand in
-            x = width - PILES[0] - 8;
-            y = Math.floor((PLATE[1] - PILES[1]) / 2);
-        } else {                                                     // a corner of the stage
-            x = Math.max(left, left + stageWidth - 1 - PILES[0] - 8);
-            y = Math.max(under, under + stageHeight - 1 - PILES[1] - 8);
+        piles.classList.toggle('is-inside', inside);
+        if (inside) {                         // the top right corner of the stage (ui/table_view.py, ``_relayout``): eight columns
+            piles.style.left = Math.max(0, stage.offsetLeft + stageWidth - PILES[0] - 9) + 'px';   // short of its last one -- the ninth
+            piles.style.top = Math.min(stage.offsetTop + 8, Math.max(0, height - PILES[1])) + 'px';  // is where that column is counted from
+        } else {                                                   // the right end of the row, at the top
+            piles.style.left = (width - PILES[0]) + 'px';
+            piles.style.top = '0px';
         }
-        piles.style.left = x + 'px';
-        piles.style.top = y + 'px';
     };
 
-    /** The cards of the hand in a row along the bottom, each under the next, the row centred and never wider than the
-     * room there is (``HandView._relayout``); the strips grow narrower when the hand is long, down to ``--sk-hand-least``
-     * -- and on a phone, where that is the least a finger reaches, the hand goes on in a second row.  A card that is not
-     * the last of its row is drawn as the strip that shows of it. */
+    /** Where the tray stands (ui/page.py, ``SharkPage._place_tray``): over the stage, from its top, while what it holds fits in the
+     * stage with its cards whole; else, its cards still whole, at the bottom of the table -- over the foot of the cards of seats
+     * that stand in a row along the top, their portraits, names and vigour left seen --; with mini cards (``fitTray``) within the
+     * stage where those fit, else at the bottom of the table again.  A stage too small to hold the tray at all gives way to the
+     * whole table.  Asked once the tray is drawn -- its height is what it holds -- and whenever the table is laid out again; a
+     * phone's column lays the tray out itself (``layoutTable`` clears what was set here). */
+    Page.prototype.placeTray = function () {
+        var nodes = this.nodes, tray = nodes.tray, table = nodes.table, stage = nodes.stage;
+        if (tray.hidden || this.flows() || !table.clientWidth) return;
+        var width = table.clientWidth, height = table.clientHeight, stageWidth = stage.clientWidth, stageHeight = stage.clientHeight;
+        var gives = stageWidth < TRAY_LEAST[0] || stageHeight < TRAY_LEAST[1];      // the stage gives way to the whole table
+        var tall = function (wide) {                       // how tall the tray is at the width ``wide``, when nothing caps it
+            tray.style.width = 'min(620px, ' + wide + 'px)';
+            tray.style.maxHeight = 'none';
+            return tray.offsetHeight;
+        };
+        var put = function (left, top, wide, most) {
+            tray.style.left = left + 'px';
+            tray.style.top = top + 'px';
+            tray.style.width = 'min(620px, ' + wide + 'px)';
+            tray.style.maxHeight = most + 'px';
+        };
+        var stageLeft = stage.offsetLeft + stageWidth / 2, natural = tall(gives ? width : stageWidth);
+        if (!gives && natural <= stageHeight) return put(stageLeft, stage.offsetTop, stageWidth, stageHeight);
+        natural = tall(width);
+        if (natural <= height) return put(width / 2, height - natural, width, natural);
+        put(gives ? width / 2 : stageLeft, gives ? 0 : stage.offsetTop, gives ? width : stageWidth, gives ? height : stageHeight);
+    };
+
+    /** The size the cards of the hand are drawn at (``HandView._measure`` of ui/hand.py): side by side, whole, at the largest of
+     * ``HAND_WHOLE`` whose cards all fit the room between two cards' side margins; where none does, the largest, overlapped.  On a
+     * phone the stylesheet lays the hand out in rows and the cards keep the full size. */
+    Page.prototype.handSize = function (count, width) {
+        if (this.flows()) return 'hand';
+        var room = Math.max(width, 200) - 2 * HAND_SIDE;
+        return HAND_WHOLE.filter(function (name) { return count <= 1 || count * CARD_SIZES[name][0] <= room; })[0] || 'hand';
+    };
+
+    /** The cards of the hand in a row under the table (``HandView._relayout`` of ui/hand.py): side by side, whole, with ``HAND_GAP``
+     * between them, as long as they fit -- at a smaller size where they fit so (``handSize``) --; a hand too long for the room at
+     * any size is overlapped at the full size, each card under the next, and each is told how much of it is seen (``placeFace``) --
+     * never less than ``--sk-hand-least``, and on a phone, where that is the least a finger reaches, the hand goes on in another
+     * row.  The row is centred; a card that is chosen stands raised out of it. */
     Page.prototype.layoutHand = function () {
         var holder = this.nodes.hand, cards = holder.children, count = cards.length;
-        if (!count) return;
+        if (!count) { this.fitWords(); return; }
         var style = root.getComputedStyle(holder);
-        var cap = parseFloat(style.getPropertyValue('--sk-hand-cap')) || 36;
         var least = parseFloat(style.getPropertyValue('--sk-hand-least')) || 4;
-        var width = Math.max(holder.clientWidth, 200), cardWidth = HAND[0];
-        var step = count <= 1 ? Math.min(36, cap) : Math.min(cap, Math.max(least, (width - 12 - cardWidth) / (count - 1)));
-        var perRow = Math.max(1, Math.floor((width - 12 - cardWidth) / step) + 1);
+        var rowHeight = parseFloat(style.getPropertyValue('--sk-hand-row')) || HAND_HEIGHT;
+        var width = Math.max(holder.clientWidth, 200), size = this.handSize(count, width);
+        var cardWidth = CARD_SIZES[size][0], cardHeight = CARD_SIZES[size][1];
+        var step = count <= 1 ? cardWidth + HAND_GAP
+            : Math.min(cardWidth + HAND_GAP, Math.max(least, (width - 2 * HAND_SIDE - cardWidth) / (count - 1)));
+        var perRow = Math.max(1, Math.floor((width - 2 * HAND_SIDE - cardWidth) / step) + 1);
         var rows = Math.ceil(count / perRow);
-        holder.style.height = ((rows - 1) * 130 + 128) + 'px';
+        holder.style.height = ((rows - 1) * rowHeight + HAND_HEIGHT) + 'px';
         for (var index = 0; index < count; index += 1) {
             var row = Math.floor(index / perRow), inRow = index - row * perRow, inThis = Math.min(perRow, count - row * perRow);
             var left = Math.round((width - (cardWidth + step * (inThis - 1))) / 2);
-            cards[index].style.left = Math.max(6, left + Math.round(inRow * step)) + 'px';
-            cards[index].style.top = (row * 130 + (cards[index].classList.contains('is-chosen') ? 0 : 12)) + 'px';
-            cards[index].classList.toggle('is-strip', inRow < inThis - 1);
+            cards[index].style.left = Math.max(HAND_SIDE, left + Math.round(inRow * step)) + 'px';
+            cards[index].style.top = (row * rowHeight + HAND_HEIGHT - HAND_BOTTOM - cardHeight
+                                      - (cards[index].classList.contains('is-chosen') ? HAND_RAISED : 0)) + 'px';
+            var over = inRow < inThis - 1 && step < cardWidth;   // the next card lies over this one (a whole one does not)
+            var reveal = over && !cards[index].classList.contains('is-hovered') ? step : 0;
+            cards[index].dataset.reveal = over ? String(step) : '';
+            // a card the next one lies over is drawn for how much of it is seen: nothing it writes goes under that card
+            // (one the mouse rests on shows its whole face meanwhile); one made another size is drawn anew
+            if (cards[index].skCard && (cards[index].skReveal !== reveal || cards[index].skSize !== size)) {
+                if (cards[index].skSize !== size) sizeCard(cards[index], size);
+                placeFace(cards[index], cards[index].skCard, size, reveal, this.client.art);
+            }
         }
+        this.fitWords(holder);
     };
+
+    /** The marks of each plate on the page (``marks_of`` of ui/seat.py): over the foot of its portrait, after the letters of its
+     * judgement area, the chips from the left as far as they fit, and where any is left out a last one counting them (``+N``) --
+     * the chip that fits last gives way to the count where the foot has no room for both, and nothing is shown where it has no room
+     * even for the count.  How wide a word is, the browser says once the plate is on the page. */
+    Page.prototype.fitMarks = function () {
+        Array.prototype.forEach.call(this.element.querySelectorAll('.sk-plate-foot'), function (foot) {
+            // the room the chips have: the foot without the tiles of the judgement area before them
+            var marks = foot.querySelector('.sk-plate-marks');
+            if (!marks || !foot.clientWidth) return;
+            var chips = marks.children, more = chips[chips.length - 1], left = 0, at = 0, index;
+            var count = chips.length - 1, room = foot.clientWidth;
+            Array.prototype.forEach.call(foot.querySelectorAll('.sk-judge'), function (tile) { room -= tile.getBoundingClientRect().width + MARK_GAP; });
+            if (room <= 0) return;
+            var width = function (node) { return node.getBoundingClientRect().width; };
+            // every chip is shown before any is measured: the foot is fitted again on plates that are already on the page
+            // (``resized`` -- the frame after the first model of a game, a window made another size), and a chip that an
+            // earlier fitting left out is hidden and has no width -- counted as one that fits, it brought every chip out
+            // over the plate's edge (2026-12-11)
+            more.hidden = true;
+            for (index = 0; index < count; index += 1) chips[index].hidden = false;
+            while (at < count && left + width(chips[at]) <= room) {
+                left += width(chips[at]) + MARK_GAP;
+                at += 1;
+            }
+            var leftOut = count - at;
+            if (leftOut) {
+                more.hidden = false;
+                more.textContent = '+' + leftOut;
+                while (at > 0 && left + MARK_GAP + width(more) > room) {
+                    at -= 1;
+                    left -= width(chips[at]) + MARK_GAP;
+                    leftOut += 1;
+                    more.textContent = '+' + leftOut;
+                }
+                if (at === 0 && left + MARK_GAP + width(more) > room) leftOut = 0;    // no room even for the count: nothing is shown
+            }
+            for (index = 0; index < count; index += 1) chips[index].hidden = index >= at;
+            more.hidden = !leftOut;
+        });
+    };
+
+    /** The name of a hero on a plate has the font its length allows (ui/seat.py; shark.css says it by the name's length).
+     * Where the browser's font is wider than that and the name would be cut short, it has less of a size, a pixel at a time,
+     * down to 9 -- no name is ever cut short. */
+    Page.prototype.fitNames = function () {
+        Array.prototype.forEach.call(this.element.querySelectorAll('.sk-plate-name'), function (name) {
+            if (!name.clientWidth) return;
+            var size = parseFloat(root.getComputedStyle(name).fontSize);
+            for (var tries = 0; tries < 8 && name.scrollWidth > name.clientWidth && size > 9; tries += 1) {
+                size -= 1;
+                name.style.fontSize = size + 'px';
+            }
+        });
+    };
+
+    /** After the cards are on the page: what each card writes is measured as the browser laid it out, and made smaller
+     * letter by letter until it is inside the card (``CARD_SAFE`` from its edges; in a strip, in what the card over it leaves
+     * seen).  ``cardNode`` leaves room by its sums; this holds them where a font is wider than they assumed -- no words
+     * touch or cross the border of a card (the user asked for it, 2026-12-11). */
+    Page.prototype.fitWords = function (holder) {
+        var nodes = (holder || this.element).querySelectorAll('.sk-card');
+        Array.prototype.forEach.call(nodes, function (node) {
+            if (!node.offsetWidth) return;
+            var unit = node.offsetHeight / 110, box = node.getBoundingClientRect();
+            var reveal = parseFloat(node.dataset.reveal) || 0;
+            var x0 = box.left + CARD_SAFE * unit;
+            var x1 = reveal ? box.left + reveal - 2.5 * unit : box.right - CARD_SAFE * unit;
+            var y0 = box.top + CARD_SAFE * unit;
+            var y1 = box.bottom - CARD_SAFE * unit;
+            ['sk-card-rank', 'sk-card-name', 'sk-card-tag'].forEach(function (kind) {
+                var words = node.querySelector('.' + kind);
+                if (!words) return;
+                var size = parseFloat(words.style.fontSize) || parseFloat(root.getComputedStyle(words).fontSize);
+                for (var tries = 0; tries < 24; tries += 1) {
+                    var rect = words.getBoundingClientRect();
+                    var inside = rect.right <= x1 + 0.5 && rect.left >= x0 - 0.5 && rect.bottom <= y1 + 0.5 && rect.top >= y0 - 0.5;
+                    if (inside || size <= 6) break;
+                    size -= 1;
+                    words.style.fontSize = size + 'px';
+                }
+            });
+        });
+    };
+
+    /** A line of the log as the page shows it (``presenter.log_parts``): its pieces with the sign of a suit where the
+     * rules wrote its word; a line without such a note is shown as it is. */
+    function logPieces(line) {
+        if (!line.parts) return [' ' + line.text];
+        return line.parts.map(function (piece) {
+            return typeof piece === 'string' ? piece : {suit: piece.suit, rank: piece.rank || ''};
+        });
+    }
+
+    /** A line of the log in plain words: what a reader of the page's words sees, the same as the desktop page's log
+     * (tests/test_shark_client_js.py compares the two). */
+    function shownLog(line) {
+        if (!line.parts) return line.text;
+        return line.parts.map(function (piece) { return typeof piece === 'string' ? piece : signOf(piece.suit) + (piece.rank || ''); }).join('');
+    }
 
     /** The table, the stage or the hand was made another size: all is placed again, and drawn again when what a card
      * or a seat shows depends on it. */
@@ -1922,26 +3447,43 @@
         var client = this.client;
         if (this.inDraw || !client.model || client.screen !== 'game') return;
         this.layoutTable();
+        this.placeTray();
         this.layoutHand();
-        if (this.layoutKey() !== this.drawnSize) this.drawGame();
+        this.fitLog();
+        if (this.layoutKey() !== this.drawnSize) {
+            this.fitMarks();                             // a page shown where nothing had a size (a hidden page of the lobby)
+            this.fitNames();
+            this.drawn.tray = undefined;                 // the tray is drawn anew: whole cards, or mini where they do not fit
+            this.drawn.trayStructure = '';
+            this.drawGame();
+        }
     };
 
     Page.prototype.close = function () {
         if (this.watching) this.watching.disconnect();
         this.element.replaceChildren();
-        this.element.classList.remove('sk');
+        this.element.classList.remove('sk', 'has-table', 'has-frames', 'has-font');
+        this.element.style.removeProperty('--sk-table-picture');
+        this.element.style.removeProperty('--sk-card-back-picture');
+        this.element.style.removeProperty('--sk-key-picture');
+        this.element.style.removeProperty('--sk-key-gold-picture');
         delete this.element.pokeShark;
     };
 
     /** Build the page into ``element`` and connect it to ``options.ws`` (the path of the WebSocket).  ``embedded``:
-     *  the page is on a page of the lobby (no title of its own); ``leave``: what the button 返回大厅 calls.  The
-     *  handle has the ``client``, whose state ``PokeShark.read`` reads, and ``close``. */
+     *  the page is on a page of the lobby (no title of its own); ``leave``: what the button 返回大厅 calls;
+     *  ``art``: where the pictures of the theme are given from (``/art/`` of the game's own server by default; the
+     *  lobby gives its own); ``sprites``: where the host keeps sprites for the heroes the theme has no portrait of -- the
+     *  heroes named after Pokemon, whose pictures stay out of the game's repository --, a path ending in a slash (the lobby
+     *  gives ``/assets/pkm/``, the game's own server ``/sprites/`` when it is told a directory).  The handle has the
+     *  ``client``, whose state ``PokeShark.read`` reads, and ``close``. */
     function mount(element, options) {
         options = options || {};
         var socket = null, closed = false;
         var client = new Client(function (message) {
             if (socket && socket.readyState === 1) socket.send(JSON.stringify(message));
-        }, {embedded: options.embedded, leave: options.leave, store: options.store, clock: options.clock});
+        }, {embedded: options.embedded, leave: options.leave, store: options.store, clock: options.clock, art: options.art,
+            sprites: options.sprites});
         if (options.embedded) element.classList.add('sk-embedded');
         var page = new Page(element, client);
         client.changed = function () { page.draw(); };
@@ -1984,6 +3526,7 @@
 
     // on its own: index.html of this directory carries the script with the path of the WebSocket in data-ws
     if (typeof document !== 'undefined' && document.currentScript && document.currentScript.dataset.ws) {
-        mount(document.getElementById('shark'), {ws: document.currentScript.dataset.ws});
+        mount(document.getElementById('shark'), {ws: document.currentScript.dataset.ws, art: document.currentScript.dataset.art,
+              sprites: document.currentScript.dataset.sprites});
     }
 })(typeof window !== 'undefined' ? window : globalThis);

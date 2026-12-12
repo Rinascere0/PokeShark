@@ -1,37 +1,52 @@
-/* The page of PokeShark in a browser (shark.js draws into it).  The colours of the desktop page (pokeshark/ui/theme.py)
-   and its layout: the line above the table, the seats as plates taller than they are wide around the stage, my hand
-   under the table -- one mostly under the next -- with my plate and the region of my skills at its left, the log beside
-   it and the line that answers under all.  Under 960 × 560 -- a phone, the same line as the lobby of Pokemon Battle Env
-   takes -- the page is a column that scrolls; held sideways, and wide enough for it, two blocks.  Every rule is under .sk,
-   so that the
-   page changes nothing of the lobby it is mounted in (except .sk-own, the body of the page on its own). */
+/* The page of PokeShark in a browser (shark.js draws into it).  The colours of the desktop page (pokeshark/ui/theme.py) and its
+   layout, as the user's UI review of 2026-12-11 asked for it: the line above the table in three parts; the table open -- the
+   other seats as cards led by the portrait of their hero along the top, the stage on the table itself with no panel round it,
+   the piles at the top right --; one console under it with my card, my skills, the hint of what to do next over my hand (whole
+   while they fit) and the keys that answer; the log beside it, by turns, that can be shut to a strip.  Under 960 × 560 -- a
+   phone, the same line as the lobby of Pokemon Battle Env takes -- the page is a column that scrolls; held sideways, and wide
+   enough for it, two blocks.  Every rule is under .sk, so that the page changes nothing of the lobby it is mounted in (except
+   .sk-own, the body of the page on its own).
+
+   The art of the theme (pokeshark/presenter.py, find_art) is put on the page by shark.js (Page.drawArt): the classes has-table,
+   has-frames and has-font and the variables --sk-table-picture, --sk-card-back-picture, --sk-key-picture and
+   --sk-key-gold-picture; a card with a portrait of the theme has --sk-portrait of its own.  Without them the page is as it was
+   before there was art.  A hero the theme has no portrait of has the sprite the host keeps for it (an <img> of shark.js). */
 
 .sk {
-    --sk-background: #12181f;
-    --sk-surface: #1a222e;
-    --sk-card: #243040;
-    --sk-border: #34435a;
-    --sk-accent: #e2b23a;
-    --sk-accent-dim: #8a7232;
+    --sk-background: #141c24;
+    --sk-table: #203632;
+    --sk-surface: #253240;
+    --sk-card: #2c3b4c;
+    --sk-border: #3a4c61;
+    --sk-accent: #c6a460;           /* the colour of action: the seat whose turn it is, a card chosen, the key that confirms */
+    --sk-accent-dim: #8a7448;
+    --sk-target: #60b3d0;           /* what can be chosen: a seat that what is chosen can be for, a card a prompt waits for */
     --sk-text: #e9edf4;
     --sk-muted: #9aa7b9;
-    --sk-disabled: #62708a;
-    --sk-danger: #e06c74;
-    --sk-success: #5fc494;
-    --sk-hover: #2c3a4d;
-    --sk-pressed: #1f2a39;
-    --sk-selected: #30466b;
-    --sk-primary: #3558d6;
-    --sk-primary-hover: #4568e8;
-    --sk-primary-pressed: #2f4cb8;
+    --sk-disabled: #626d7b;
+    --sk-danger: #d16b65;
+    --sk-success: #65b994;          /* vigour, healing */
+    --sk-hover: #33445a;
+    --sk-pressed: #22303f;
+    --sk-selected: #4a3f25;
+    --sk-primary: #c6a460;
+    --sk-primary-hover: #d4b473;
+    --sk-primary-pressed: #b09050;
+    --sk-on-primary: #1c1408;       /* what is written on the key that confirms */
     --sk-paper: #f5eedc;
     --sk-ink: #22262e;
     --sk-red-suit: #c0392b;
     --sk-black-suit: #23272e;
-    --sk-table: #1b2733;
-    --sk-private: #e2b23a;
+    --sk-red-suit-lit: #ff9a92;     /* a red suit on a dark panel (a seat's card, the log): the dark red would not show */
+    --sk-private: #c6a460;
     --sk-turn: #7f8da3;
+    --sk-skill: #b07fd6;            /* a line of the log that tells of a skill */
+    --sk-judgement: #9a6bbf;        /* one that tells of a judgement, and the tile of a card in the judgement area */
+    --sk-display: "PokeSharkDisplay", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
+    /* the font of the theme first (loaded by shark.js under the name PokeSharkDisplay), then the page's own: for the
+     * words written large */
     container: sk / inline-size;
+    isolation: isolate;                        /* the picture of the table stands behind everything of the page, and of it alone */
     position: relative;
     display: flex; flex-direction: column;
     width: 100%;
@@ -46,15 +61,13 @@
 .sk [hidden] { display: none !important; }
 .sk p { margin: 0; }
 
-/* the page on its own (index.html of this directory): it fills the window, and scrolls under the desktop page's
-   least size.  It is as tall as what it holds when that is more -- the line that answers with its buttons in two
-   rows --; until then that line stood on the hand at the least size */
-.sk-own { margin: 0; background: #12181f; }
+/* the page on its own (index.html of this directory): it fills the window, and scrolls under the desktop page's least size */
+.sk-own { margin: 0; background: #141c24; }
 .sk-own > .sk { min-height: 560px; min-height: max(560px, 100vh); min-height: max(560px, 100dvh); }
-/* the page mounted on a page of the lobby of Pokemon Battle Env (PokeShark.mount with embedded: true): the page of
-   the lobby is as high as the room it has, and the game fills it -- never smaller than the desktop page's least
-   size, 900 x 560 (under that the lobby's page scrolls, as the desktop's does; the desktop layout is drawn for
-   that size, and a narrower room would squeeze it) */
+/* the page mounted on a page of the lobby of Pokemon Battle Env (PokeShark.mount with embedded: true): the page of the lobby is
+   as high as the room it has, and the game fills it -- never smaller than the desktop page's least size, 900 x 560 (under that
+   the lobby's page scrolls, as the desktop's does; the desktop layout is drawn for that size, and a narrower room would squeeze
+   it) */
 .sk.sk-embedded { min-height: 560px; min-height: max(560px, 100%); min-width: 900px; }
 
 /* buttons */
@@ -63,25 +76,46 @@
     color: var(--sk-text); background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 6px;
     font: inherit; line-height: inherit; cursor: pointer;
 }
-.sk-btn:hover:not(:disabled) { background: var(--sk-hover); border-color: #55688a; }
+.sk-btn:hover:not(:disabled) { background: var(--sk-hover); border-color: #5a7091; }
 .sk-btn:active:not(:disabled) { background: var(--sk-pressed); }
-.sk-btn:disabled { color: var(--sk-disabled); border-color: #2a3547; background: #1c2532; cursor: default; }
+.sk-btn:disabled { color: var(--sk-disabled); border-color: #2e3b4a; background: #1f2a36; cursor: default; }
 .sk-btn.is-on, .sk-btn.is-checked { background: var(--sk-selected); border-color: var(--sk-accent); color: #ffffff; }
 .sk-btn:focus-visible { border-color: var(--sk-accent); outline: none; }
-.sk-btn.sk-primary { min-height: 36px; padding: 7px 26px; color: #ffffff; background: var(--sk-primary); border-color: var(--sk-primary); font-weight: 600; }
+/* the key that confirms is the colour of action, with dark words on it (until 2026-12-11 it was blue) */
+.sk-btn.sk-primary { min-height: 36px; padding: 7px 26px; color: var(--sk-on-primary); background: var(--sk-primary); border-color: var(--sk-primary); font-weight: 700; }
 .sk-btn.sk-primary:hover:not(:disabled) { background: var(--sk-primary-hover); border-color: var(--sk-primary); }
 .sk-btn.sk-primary:active:not(:disabled) { background: var(--sk-primary-pressed); border-color: var(--sk-primary); }
-.sk-btn.sk-primary:disabled { color: var(--sk-disabled); background: #2a3347; border-color: #2a3347; }
-.sk-btn.sk-danger { color: var(--sk-danger); border-color: #7a3f45; }
-.sk-btn.sk-danger:hover:not(:disabled) { background: #3a2329; border-color: var(--sk-danger); }
+.sk-btn.sk-primary:disabled { color: var(--sk-disabled); background: #2e3a48; border-color: #2e3a48; }
+.sk-btn.sk-danger { color: var(--sk-danger); border-color: #6e3a3d; }
+.sk-btn.sk-danger:hover:not(:disabled) { background: #3a2628; border-color: var(--sk-danger); }
 .sk-btn.sk-danger.is-armed { color: #ffffff; background: var(--sk-danger); border-color: var(--sk-danger); }
 .sk-btn.sk-speed { min-width: 30px; padding: 4px 9px; }
 .sk-btn.sk-pass { color: var(--sk-muted); }
 .sk-btn.sk-option { min-height: 30px; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+/* the keys that answer (beside the hand, .sk-keys), when the theme has frames of its own: the frame is the border of the key --
+   nine pieces of the picture of the theme, its corners as they are (14 and 17 pixels of it), its edges and its middle stretched
+   to the key -- and the key has no background of its own.  The key is as tall as without the frame (36 pixels on a desk, 40 on a
+   phone): the eight pixels of the frame are taken out of its padding.  The words stand in the middle of the key's width, so that
+   直接看结局 (five) fits in the 96 of the box */
+.sk.has-frames .sk-keys .sk-btn {
+    border: 8px solid transparent; border-radius: 0; background: transparent;
+    border-image: var(--sk-key-picture) 14 fill stretch;
+    padding: 3px 0; line-height: 13px;
+}
+.sk.has-frames .sk-keys .sk-btn.sk-primary { border-image: var(--sk-key-gold-picture) 17 fill stretch; color: #ffffff; }
+.sk.has-frames .sk-keys .sk-btn:hover:not(:disabled) { background: transparent; filter: brightness(1.3); }
+.sk.has-frames .sk-keys .sk-btn:active:not(:disabled) { background: transparent; filter: brightness(0.8); }
+.sk.has-frames .sk-keys .sk-btn:disabled { background: transparent; filter: brightness(0.55); }
+.sk.has-frames .sk-keys .sk-btn:focus-visible { border-color: transparent; outline: 1px solid var(--sk-accent); outline-offset: -1px; }
+.sk.has-font .sk-keys .sk-btn { font-family: var(--sk-display); }
 /* a skill in the region of my skills: it stands pressed down while the skill is being used */
 .sk-btn.sk-btn-skill { min-height: 28px; padding: 3px 6px; color: var(--sk-accent); border-color: var(--sk-accent-dim); }
-.sk-btn.sk-btn-skill:hover:not(:disabled):not(.is-on) { color: #f0c85c; background: var(--sk-hover); }
+.sk-btn.sk-btn-skill:hover:not(:disabled):not(.is-on) { color: #e0c58a; background: var(--sk-hover); }
 .sk-btn.sk-btn-skill:disabled { color: var(--sk-disabled); border-color: var(--sk-border); background: transparent; }
+/* the keys of the log's two levels and the two that shut and open it */
+.sk-btn.sk-level { min-height: 20px; padding: 2px 8px; font-size: 11px; line-height: 14px; }
+.sk-btn.sk-level.is-on { color: var(--sk-on-primary); background: var(--sk-accent); border-color: var(--sk-accent); font-weight: 700; }
+.sk-btn.sk-shut { min-height: 20px; min-width: 20px; padding: 2px 0; font-size: 14px; line-height: 14px; }
 .sk-hint { color: var(--sk-muted); font-size: 12px; }
 .sk-note { color: var(--sk-danger); font-size: 13px; white-space: pre-line; }
 .sk-title { font-size: 16px; font-weight: 600; }
@@ -109,40 +143,66 @@
 }
 .sk-row-body > .sk-select, .sk-row-body > .sk-input { flex: 1 1 180px; }
 .sk-input { max-width: 260px; }
-.sk-select:hover:not(:disabled) { border-color: #55688a; }
+.sk-select:hover:not(:disabled) { border-color: #5a7091; }
 .sk-select:disabled, .sk-input:disabled { color: var(--sk-disabled); }
 .sk-select:focus-visible, .sk-input:focus-visible { border-color: var(--sk-accent); outline: none; }
 .sk-setup-hero { min-height: 58px; padding-left: 52px; }
 .sk-actions { display: flex; align-items: center; gap: 10px; }
 .sk-actions-space { flex: 1; }
 
+/* the picture of the table (art/table.jpg of the theme) under everything, darkened: the table is open, and this is what it is
+   made of (the line above it and the console under it are panels of their own, and the log) */
+.sk.has-table::before {
+    content: ""; position: absolute; z-index: -1; inset: 0;
+    background-image: linear-gradient(rgba(18, 24, 31, 0.59), rgba(18, 24, 31, 0.59)), var(--sk-table-picture);
+    background-position: center; background-size: cover;
+}
+
 /* the table during a game */
 .sk-game { flex: 1 1 auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 
-.sk-top { flex: none; display: flex; align-items: center; gap: 10px; height: 42px; white-space: nowrap; }
+/* the line above the table, in three parts: at the left what is played; in the middle whose turn it is and which phase of it --
+   the phases of a turn as chips, the one the game is in in the colour of action and those before it dim --; at the right the
+   controls that hold for the whole game.  A line too narrow for the chips has the phase in words after the number of the turn
+   (ui/panels.py, ``TopBar``) */
+.sk-top {
+    flex: none; height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap;
+    background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+}
 .sk-top-space { flex: 1; }
-.sk-top-mode, .sk-top-me { color: var(--sk-muted); font-size: 12px; }
+.sk-top-mode, .sk-top-who { color: var(--sk-muted); font-size: 12px; }
+.sk-top-turn { color: var(--sk-accent); font-size: 14px; font-weight: 700; }
+.sk-phases { display: flex; gap: 4px; }
+.sk-phase {
+    padding: 0 7px; border-radius: 9px; border: 1px solid var(--sk-border);
+    font-size: 11px; line-height: 16px; color: var(--sk-muted); background: var(--sk-card);
+}
+.sk-phase.is-on { color: var(--sk-on-primary); background: var(--sk-accent); border-color: var(--sk-accent); font-weight: 700; }
+.sk-phase.is-done { color: var(--sk-disabled); background: transparent; }
+.sk-phase.is-done::before { content: "\2713\a0"; }
 
 .sk-body { flex: 1; min-height: 0; display: flex; gap: 8px; }
 .sk-centre { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; --sk-table-flow: 0; }
 
-/* the table: the other seats' plates, the stage in the middle and the piles.  On a desk the script places them as the
-   desktop page does (Page.layoutTable), by the room there is, so that they take no room of their own here */
+/* the table: the other seats' cards, the stage in the middle and the piles.  On a desk the script places them as the desktop page
+   does (Page.layoutTable), by the room there is, so that they take no room of their own here */
 .sk-table { flex: 1 1 auto; min-height: 220px; position: relative; }
 .sk-seats { display: contents; }
 .sk-table .sk-plate { position: absolute; }
+/* the stage stands on the table itself: no panel round it; a soft shadow under its words keeps them readable over the picture
+   (ui/table_view.py, ``Stage``; until 2026-12-11 it was a dark glass panel with a frame: the user's UI review asked for it to go) */
 .sk-stage {
     position: absolute; min-width: 0; padding: 6px; overflow: hidden;
-    background: var(--sk-table); border: 1px solid var(--sk-border); border-radius: 26px;
     display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "text" "cards" "targets";
     align-content: center; justify-items: center; gap: 6px; text-align: center;
 }
+.sk-stage-text, .sk-stage-targets { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.7); }
 .sk-stage-text { grid-area: text; width: 100%; max-height: 90px; overflow: hidden; align-self: end; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .sk-stage-cards { grid-area: cards; display: flex; gap: 6px; }
 .sk-stage-targets { grid-area: targets; width: 100%; max-height: 96px; overflow: hidden; align-self: start; font-size: 14px; color: var(--sk-muted); overflow-wrap: anywhere; }
 .sk-stage.is-damage .sk-stage-targets { max-height: none; color: var(--sk-danger); font-weight: 700; }
-/* a stage too short for the sentence over its cards and the targets under them: the sentence and the targets stand at
-   its left and the cards at its right */
+/* a stage too short for the sentence over its cards and the targets under them: the sentence and the targets stand at its left
+   and the cards at its right */
 .sk-stage.is-short { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; grid-template-areas: "text cards" "targets cards"; gap: 2px 8px; justify-items: stretch; }
 .sk-stage.is-short .sk-stage-text { align-self: end; max-height: none; font-size: 13px; }
 .sk-stage.is-short .sk-stage-targets { max-height: none; }
@@ -155,79 +215,262 @@
     box-shadow: 2px -2px 0 -0.2px #223c60, 2px -2px 0 0.8px #6f8fc4, 4px -4px 0 -0.2px #223c60, 4px -4px 0 0.8px #6f8fc4;
 }
 .sk-deck::after { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--sk-accent); transform: rotate(45deg); }
+/* the theme has a picture of a card back: the pile is three of them, each a little aside and above the other
+   (ui/table_view.py); the top one lies where the pile always lay */
+.sk-deck.has-back {
+    left: 4px; top: 0; border: 0; border-radius: 0; box-shadow: none;
+    background: var(--sk-card-back-picture) center / cover no-repeat;
+}
+.sk-deck.has-back::before, .sk-deck.has-back::after {
+    content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; margin: 0;
+    background: inherit;
+}
+.sk-deck.has-back::before { transform: translate(-2px, 2px); }
+.sk-deck.has-back::after { transform: translate(-4px, 4px); }
 .sk-pile-count { position: absolute; left: 0; top: 80px; width: 100%; text-align: center; font-size: 11px; color: var(--sk-muted); }
 .sk-pile .sk-card { position: absolute; left: 4px; top: 0; }
 
-/* under the table: my plate, the region of my skills, and my hand (the script lays the cards out: Page.layoutHand) */
-.sk-strip { flex: none; display: flex; gap: 10px; height: 128px; }
-.sk-mine { flex: none; width: 116px; }
-.sk-skills { flex: none; width: 104px; display: flex; flex-direction: column; gap: 4px; }
-.sk-skill-tag { display: flex; align-items: center; justify-content: center; height: 28px; font-size: 12px; color: var(--sk-muted); background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 6px; }
-.sk-hand { flex: 1; min-width: 0; position: relative; --sk-hand-cap: 36; --sk-hand-least: 4; }
-.sk-hand .sk-card { position: absolute; }
-
-.sk-log { flex: none; width: 224px; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
-.sk-log-view {
-    flex: 1; min-height: 0; overflow: auto; contain: size; padding: 4px 6px;   /* size: its lines ask for no height */
-    color: var(--sk-text); background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
-    font-size: 12px; scrollbar-width: thin; scrollbar-color: #3b475c transparent;
+/* the console under the table: one bar with my card, the region of my skills, and over my hand the hint of what to do next with
+   the buttons that choose with it; at the right of the hand the keys that answer (ui/page.py, ui/action_bar.py; until 2026-12-11
+   these were three pieces under the table and a line of their own under the page: the user's UI review asked for one console).
+   The cards of the hand are placed by the script (Page.layoutHand): the row they stand in is 176, and they stand in the middle of
+   the console, as tall as my card beside them */
+.sk-console {
+    flex: none; min-height: 184px; padding: 0 10px;
+    display: flex; align-items: center; gap: 10px;
+    background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 12px;
 }
-.sk-log-line { overflow-wrap: anywhere; }
-.sk-log-turn { color: var(--sk-turn); }
-.sk-log-line.is-private { color: var(--sk-private); }
-
-/* the line that answers: the sentence that says where the player is, the buttons that choose with beside it, and at the
-   right 结束回合 and the two keys that are always there while the page waits for the player */
-.sk-bar { flex: none; min-height: 48px; padding: 8px 0; display: flex; align-items: flex-start; gap: 12px; }
-.sk-bar-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.sk-bar-line { display: flex; align-items: center; gap: 12px; min-height: 31px; }
-.sk-context { flex: 1 1 0; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.sk-mine { flex: none; width: 146px; }
+/* the region of my skills is as tall as my card (182, ui/skills.py): a skill has 28 px, four of them fit one under another (gap
+   4); more than four (gained from other heroes) share the height, never under 18 px each -- the script says which it is by
+   --sk-skill-height (Page.drawGame) -- and what does not fit is cut off */
+.sk-skills { flex: none; width: 104px; height: 182px; overflow: hidden; display: flex; flex-direction: column; gap: 4px; }
+.sk-skills > .sk-btn, .sk-skills > .sk-skill-tag { flex: none; height: var(--sk-skill-height, 28px); min-height: 0; }
+.sk-skill-tag { display: flex; align-items: center; justify-content: center; height: 28px; font-size: 12px; color: var(--sk-muted); background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 6px; }
+.sk-mid { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 4px 0; }
+/* the hint: a short line that says what to do next by the state of the game, and under it what is chosen or what the prompt says
+   of it, with the buttons beside it (ui/action_bar.py, ``ActionBar``); the whole sentence that stood here until 2026-12-11 is the
+   tool tip of the hint */
+.sk-bar { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
+.sk-bar-line { display: flex; align-items: center; gap: 12px; }
+.sk-hint-line { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.sk-detail { flex: 1 1 0; min-width: 0; color: var(--sk-muted); font-size: 12px; overflow-wrap: anywhere; }
 .sk-flow { flex: 0 1 auto; max-width: 75%; display: flex; flex-wrap: wrap; gap: 8px; }
-.sk-bar-keys { flex: none; display: flex; gap: 8px; }
-.sk-bar-keys .sk-btn { min-width: 76px; }
-.sk-bar-keys .sk-btn.sk-primary { min-width: 96px; }
+.sk-hand { flex: none; position: relative; height: 176px; --sk-hand-cap: 112; --sk-hand-least: 4; --sk-hand-row: 180; }
+.sk-hand .sk-card { position: absolute; }
+/* the keys that answer: at the right of the hand, one under the other -- from the top the key that confirms (使用, 弃置 or 确定 by
+   what is to be answered), 取消 and 结束回合 (直接看结局 in its place while the seat has fallen and watches; 取消 was on top until
+   2026-12-11: the user asked for the key that confirms to stand above it).  The box is always there and always 96 wide, whatever
+   keys are on it: a box that went and came would move the hand beside it (ui/action_bar.py, AnswerKeys) */
+.sk-keys { flex: none; width: 96px; align-self: center; display: flex; flex-direction: column; gap: 6px; }
+.sk-keys .sk-btn { width: 100%; min-width: 0; min-height: 36px; padding-left: 0; padding-right: 0; white-space: nowrap; }
 
-/* a seat: a plate taller than it is wide.  Its kingdom and its hero's name on the first line, with its role at the right
-   of that line; under them four rows on each side -- the vigour in a column at the left, a dot for every point it has
-   at most and x/y once that is more than four, and its four slots for equipment in a column at the right; under those,
-   how many cards it holds, a letter for every card in its judgement area, and how far the seat is */
+/* the log beside the table (ui/panels.py, ``LogPanel``): its head -- the name, a key for each of its two levels and the key that
+   shuts it --, then what it shows: by turns, each under its head (the number of the turn and whose it was), the lines coloured by
+   their kind.  Shut, it is a strip with the key that opens it, and the table has its room (the key 战报 on the line above the
+   table says which it is and changes it) */
+.sk-log {
+    flex: none; width: 224px; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px;
+    background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+}
+.sk-log-head { flex: none; display: flex; align-items: center; gap: 4px; }
+.sk-log-title { flex: 1; min-width: 0; color: var(--sk-muted); font-size: 12px; line-height: 20px; white-space: nowrap; }
+.sk-log-view {
+    flex: 1; min-height: 0; overflow: auto; contain: size; padding: 2px 4px 4px 2px;   /* size: its lines ask for no height */
+    color: var(--sk-text); font-size: 12px; scrollbar-width: thin; scrollbar-color: #42556c transparent;
+}
+.sk-log-head-line { margin-top: 7px; color: var(--sk-turn); font-size: 11px; }
+.sk-log-line { overflow-wrap: anywhere; }
+/* a line by its kind (presenter.log_kind): damage, healing and skills bold */
+.sk-log-line.is-damage { color: var(--sk-danger); font-weight: 600; }
+.sk-log-line.is-heal { color: var(--sk-success); font-weight: 600; }
+.sk-log-line.is-skill { color: var(--sk-skill); font-weight: 600; }
+.sk-log-line.is-judgement { color: var(--sk-judgement); }
+.sk-log-line.is-use, .sk-log-line.is-response { color: var(--sk-target); }
+.sk-log-line.is-equip { color: var(--sk-accent); }
+.sk-log-line.is-result { color: var(--sk-accent); }
+.sk-log-line.is-discard, .sk-log-line.is-target, .sk-log-line.is-chain, .sk-log-line.is-system { color: var(--sk-muted); }
+.sk-log-line.is-private { color: var(--sk-private); }
+/* the suit and the rank of a card in a line of the log, where the rules wrote the suit in words (shark.js, logPieces): the sign
+   of the suit in its colour as a dark panel shows it -- a red suit lit, a black suit in the colour of the line -- and the rank
+   after it */
+.sk-point-suit.is-red { color: var(--sk-red-suit-lit); }
+.sk-point-suit.is-black { color: inherit; }
+.sk-log.is-shut { width: 34px; padding: 6px 0; }
+.sk-log.is-shut > .sk-log-head, .sk-log.is-shut > .sk-log-view { display: none; }
+.sk-log:not(.is-shut) > .sk-log-open { display: none; }     /* open: the key that opens it is not on the page */
+
+/* a seat: a card led by the portrait of its hero (ui/seat.py).  The portrait stands over half the card -- the theme's picture of
+   the hero over the whole window of it, or a sprite of the host standing whole in the middle, or with neither a ground in the
+   colour of the kingdom --, with the kingdom and the role as badges over its corners; under it the name, the vigour as a row of
+   points (a dot for every point the seat has at most, the first ones filled) with how many cards it holds at the right of the
+   row, then a chip for each card it has equipped and nothing where a slot holds none (until 2026-12-11 every empty slot had a
+   line: the user's UI review found that untidy).  Over the foot of the portrait stand the letters of the judgement area and the
+   chips of marks -- the script keeps the chips that fit (Page.fitMarks).  A seat that has fallen says 阵亡 over its portrait and
+   is darkened; one whose card lies face down has its portrait hatched; what the seat lost stands for a moment on a band over the
+   lower half of the portrait.
+   The edge of the card says what the seat is to the action, and nothing else: the seat whose turn it is has a golden edge and a
+   mark over the middle of its top; a seat that what is chosen can be for is outlined in blue outside the card -- nothing in it
+   moves --, and one that is chosen has a blue edge and a ring over its portrait.  (Until 2026-12-11 one edge told the kingdom, the
+   turn and the choice, and a chosen seat was red like damage: the review asked the three apart.)
+   The card has 3 px of room round it for what is drawn outside it.  The compact card (``is-compact``, on a table that has not the
+   room for the whole one) is the same drawing smaller: its chips of equipment are the sign and the rank only */
 .sk-plate {
-    flex: none; width: 116px; height: 124px; padding: 0; margin: 0; appearance: none;
-    color: var(--sk-text); background: var(--sk-surface); border: 1px solid var(--sk-border);
-    border-left: 5px solid var(--kingdom, #9a9a9a); border-radius: 10px 8px 8px 10px;
+    flex: none; width: 146px; height: 182px; padding: 3px; margin: 0; appearance: none; position: relative; isolation: isolate;
+    color: var(--sk-text); background: none; border: 0;
     font: inherit; font-size: 12px; line-height: 1; text-align: left; white-space: nowrap;
 }
-.sk-plate.is-current { border-color: var(--sk-accent); border-width: 2px; border-left-width: 5px; }
-.sk-plate.is-dead { opacity: 0.5; }
-.sk-plate.is-targetable { cursor: pointer; outline: 1px dashed var(--sk-accent-dim); outline-offset: -5px; }
-.sk-plate.is-targetable:hover { background-image: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.06)); }
-.sk-plate.is-targetable:focus-visible { outline-color: var(--sk-accent); }
-.sk-plate.is-targeted { border-color: var(--sk-danger); border-width: 2px; border-left-width: 5px; }
-.sk-plate-head { display: flex; align-items: center; gap: 4px; height: 24px; padding: 4px 4px 4px 4px; }
-.sk-plate-kingdom { flex: none; width: 16px; height: 16px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 11px; line-height: 16px; color: #ffffff; background: var(--kingdom, #9a9a9a); }
-.sk-plate-name { flex: 1 1 0; min-width: 0; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.sk-seat {
+    position: absolute; inset: 3px; display: flex; flex-direction: column;
+    background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+}
+/* the kingdom's colour along the left of the card */
+.sk-seat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 10px 0 0 10px; background: var(--kingdom, #9a9a9a); pointer-events: none; }
+.sk-plate.is-current .sk-seat { border-color: var(--sk-accent); box-shadow: 0 0 0 2px var(--sk-accent); }
+.sk-plate.is-current::before { content: ""; position: absolute; z-index: 2; left: 50%; top: 0; width: 9px; height: 9px; margin-left: -4.5px; background: var(--sk-accent); transform: rotate(45deg); border-radius: 1px; }
+.sk-plate.is-targeted .sk-seat { border-color: var(--sk-target); box-shadow: 0 0 0 2px var(--sk-target); }
+.sk-plate.is-current.is-targeted .sk-seat { box-shadow: 0 0 0 2px var(--sk-target), 0 0 0 4px var(--sk-accent); }
+.sk-plate.is-targetable .sk-seat { outline: 1.4px dashed var(--sk-target); outline-offset: 1px; }
+.sk-plate.is-dead { opacity: 0.55; }
+.sk-plate.is-targetable { cursor: pointer; }
+.sk-plate.is-targetable:hover .sk-seat { background-image: linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.07)); }
+.sk-plate:focus-visible { outline: 2px solid var(--sk-accent); outline-offset: 0; }
+.sk-plate:focus-visible .sk-seat { outline: none; }
+.sk-portrait {
+    flex: none; position: relative; height: 88px; margin: 6px 6px 0; border-radius: 8px; overflow: hidden; isolation: isolate;
+    background: var(--sk-surface);
+    /* the window of the portrait over a ground in the colour of the kingdom -- its colour at a little over a third of its
+       brightness, down to the colour of the card --, under a veil that deepens towards its foot and keeps the badges and the marks
+       over it readable (ui/seat.py, ``paintEvent``).  Where the browser has no color-mix the ground is the colour of the card */
+    background-image: linear-gradient(rgba(37, 50, 64, 0) 55%, rgba(37, 50, 64, 0.16) 75%, rgba(37, 50, 64, 0.92)),
+        linear-gradient(color-mix(in srgb, var(--kingdom, #9a9a9a) 38%, #000000), var(--sk-surface));
+}
+/* the theme has a portrait of the hero: it covers the window -- what it leaves transparent shows the ground --, under the veil */
+@supports (background-image: linear-gradient(color-mix(in srgb, red 40%, blue))) {
+    .sk-plate.has-art .sk-portrait {
+        background-image: linear-gradient(rgba(37, 50, 64, 0) 55%, rgba(37, 50, 64, 0.16) 75%, rgba(37, 50, 64, 0.92)),
+            var(--sk-portrait, none),
+            linear-gradient(color-mix(in srgb, var(--kingdom, #9a9a9a) 38%, #000000), var(--sk-surface));
+        background-position: center, center top, center; background-size: auto, cover, auto;
+    }
+}
+@supports not (background-image: linear-gradient(color-mix(in srgb, red 40%, blue))) {
+    .sk-plate.has-art .sk-portrait {
+        background-image: linear-gradient(rgba(37, 50, 64, 0) 55%, rgba(37, 50, 64, 0.16) 75%, rgba(37, 50, 64, 0.92)),
+            var(--sk-portrait, none);
+        background-position: center, center top; background-size: auto, cover;
+    }
+}
+.sk-sprite { position: absolute; left: 50%; top: 50%; height: 100%; max-width: 100%; transform: translate(-50%, -50%); pointer-events: none; }
+.sk-badge {
+    position: absolute; top: 2px; z-index: 1; height: 18px; padding: 0 5px; border-radius: 9px;
+    display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; color: #ffffff; background: var(--kingdom, #9a9a9a);
+}
+.sk-badge.sk-kingdom { left: 2px; }
+.sk-badge.sk-role { right: 2px; background: var(--role, #9aa7b9); opacity: 0.9; }
+.sk-badge.sk-role.is-unknown { padding: 0 4px; color: var(--sk-muted); background: none; border: 1px solid var(--sk-muted); opacity: 1; }
+/* the mark of a seat that is chosen: a ring over the middle of its portrait */
+.sk-target-mark { position: absolute; z-index: 1; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2.4px solid var(--sk-target); border-radius: 50%; background: rgba(96, 179, 208, 0.16); pointer-events: none; }
+.sk-target-mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--sk-target); }
+.sk-fallen {
+    position: absolute; z-index: 2; left: 50%; top: 50%; height: 26px; padding: 0 8px; transform: translate(-50%, -50%);
+    display: inline-flex; align-items: center; border-radius: 6px; background: rgba(12, 17, 25, 0.8);
+    color: var(--sk-danger); font-size: 20px; font-weight: 700;
+}
+.sk.has-font .sk-fallen { font-family: var(--sk-display); }
+/* the foot of the portrait (ui/seat.py): a tile with the first letter of every card in the judgement area, then the marks -- a chip
+   is 13 px tall, its word in white and bold, 9 px: its card turned over or a card marked 切裂 in the colour of danger, a pile in
+   the colour of the accent, a state muted; the one counting the chips that do not fit is muted and fainter.  None while what the
+   seat lost stands over the portrait */
+.sk-plate-foot { position: absolute; z-index: 1; left: 3px; right: 3px; bottom: 3px; height: 13px; display: flex; align-items: center; gap: 3px; overflow: hidden; }
+.sk-plate.has-bubble .sk-plate-foot { visibility: hidden; }
+.sk-judge { flex: none; width: 14px; height: 14px; margin-right: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--sk-text); background: rgba(12, 17, 25, 0.6); border: 1px solid var(--sk-judgement); border-radius: 3px; }
+.sk-plate-marks { flex: 1 1 0; min-width: 0; display: flex; gap: 3px; height: 13px; overflow: hidden; }
+.sk-mark {
+    flex: none; display: flex; align-items: center; justify-content: center; height: 13px; padding: 0 3px;
+    border-radius: 7px; font-size: 9px; font-weight: 700; line-height: 13px; color: #ffffff;
+    background: rgba(154, 167, 185, 0.92);
+}
+.sk-mark.is-turned, .sk-mark.is-cut { background: rgba(209, 107, 101, 0.92); }
+.sk-mark.is-pile { background: rgba(198, 164, 96, 0.92); }
+.sk-mark.is-more { background: rgba(154, 167, 185, 0.59); }
+.sk-plate-name {
+    flex: none; height: 20px; margin: 0 6px;
+    font-size: 16px; font-weight: 700; line-height: 20px; overflow: hidden; text-overflow: ellipsis;
+}
+.sk.has-font .sk-plate-name { font-family: var(--sk-display); }
 .sk-plate-name.is-dying { color: var(--sk-danger); }
-.sk-plate-role { flex: none; padding: 0 6px; font-size: 11px; line-height: 15px; color: #ffffff; background: var(--role, #9aa7b9); border-radius: 8px; opacity: 0.84; }
-.sk-plate-role.is-unknown { padding: 0 5px; color: var(--sk-muted); background: none; border: 1px solid var(--sk-muted); opacity: 1; }
-.sk-plate-rows { display: flex; height: 76px; padding-right: 5px; }
-.sk-plate-hp { flex: none; width: 32px; margin-left: 4px; display: flex; align-items: center; justify-content: center; }
-.sk-hp { display: inline-flex; flex-direction: column; gap: 8px; }
-.sk-dot { width: 11px; height: 11px; border-radius: 50%; background: #232b38; border: 1px solid var(--sk-danger); }
-.sk-dot.is-on { background: var(--sk-success); border-color: var(--sk-success); }
-.sk-hp-count { display: flex; align-items: baseline; white-space: nowrap; }
-.sk-hp-now { font-size: 16px; font-weight: 700; color: var(--sk-success); }
+.sk-plate-vigour { flex: none; height: 18px; margin: 0 6px; padding-right: 36px; display: flex; align-items: center; gap: 3px; }
+.sk-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #1a222c; border: 1.2px solid var(--sk-muted); }
+.sk-dot.is-on { background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.55) 0 18%, rgba(255, 255, 255, 0) 21%), var(--sk-success); border-color: var(--sk-success); }
+.sk-hp-count { display: inline-flex; align-items: baseline; white-space: nowrap; }
+.sk-hp-now { font-size: 13px; font-weight: 700; color: var(--sk-success); }
 .sk-hp-most { font-size: 12px; color: var(--sk-muted); }
 .sk-hp-count.is-down .sk-hp-now { color: var(--sk-danger); }
-.sk-plate-slots { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.sk-slot { flex: 1; min-width: 0; display: flex; align-items: center; font-size: 11px; color: var(--sk-disabled); overflow: hidden; text-overflow: ellipsis; }
-.sk-slot.is-filled { font-size: 12px; color: var(--sk-text); }
-.sk-plate-foot { display: flex; align-items: center; height: 24px; padding: 0 5px 0 4px; }
-.sk-hand-icon { flex: none; width: 9px; height: 13px; border-radius: 2px; background: var(--sk-text); }
-.sk-plate-hand { flex: none; width: 20px; margin-left: 3px; font-size: 12px; color: var(--sk-text); }
-.sk-judge { flex: none; width: 16px; height: 16px; margin-right: 2px; display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--sk-text); background: var(--sk-card); border: 1px solid #9a6bbf; border-radius: 3px; }
-.sk-plate-right { margin-left: auto; font-size: 11px; color: var(--sk-muted); }
-.sk-plate-right.is-danger { font-size: 12px; font-weight: 700; color: var(--sk-danger); }
-.sk-plate-right.is-bubble { font-size: 13px; }
+/* how many cards the seat holds: the shape of a card and the number, at the right of the row of vigour */
+.sk-plate-hand { position: absolute; right: 8px; top: 114px; height: 18px; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: var(--sk-text); }
+/* the shape of a hand: two cards, one behind the other (ui/seat.py, ``HAND_ICON``) */
+.sk-hand-icon { flex: none; position: relative; width: 10px; height: 11px; }
+.sk-hand-icon::before, .sk-hand-icon::after { content: ""; position: absolute; width: 8px; height: 11px; border-radius: 2px; background: var(--sk-muted); }
+.sk-hand-icon::before { left: 2px; top: 0; opacity: 0.47; }
+.sk-hand-icon::after { left: 0; top: 1px; }
+.sk-equips { flex: 1; display: grid; margin: 0 6px 6px; grid-template-columns: 1fr 1fr; grid-auto-rows: 18px; column-gap: 3px; }
+/* the four slots of a seat (ui/seat.py, ``EQUIP_SLOTS``): the weapon, the armour, the two horses -- the whole card two by two.
+   One that holds a card is a chip 16 px tall with the sign of its suit, its rank and its name (the word of the slot is said by the
+   tool tip); one that holds nothing keeps its cell and shows nothing.  A card marked 切裂 (利刃) does nothing: its name in the
+   colour of what is disabled, struck out by a line in the colour of danger.  The rank stands in 9 px and the gaps are narrow, for
+   the chip is 64 wide and the name of four letters has need of the room (``equip_font`` of ui/seat.py): such a name is written in
+   10 px, one of five in 9 and cut short */
+.sk-equip {
+    min-width: 0; display: flex; align-items: center; margin: 1px 0; padding: 0 2px; visibility: hidden;
+    border-radius: 4px; background: rgba(12, 17, 25, 0.59); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+    font-size: 11px; line-height: 1; color: var(--sk-text);
+}
+.sk-equip:nth-child(1) { grid-area: 1 / 1; }
+.sk-equip:nth-child(2) { grid-area: 1 / 2; }
+.sk-equip:nth-child(3) { grid-area: 2 / 1; }
+.sk-equip:nth-child(4) { grid-area: 2 / 2; }
+.sk-equip.is-filled { visibility: visible; }
+.sk-equip-rank { flex: none; margin-left: 0.5px; font-size: 9px; font-weight: 700; }
+.sk-equip-name { flex: 1 1 0; min-width: 0; margin-left: 1px; overflow: hidden; text-overflow: ellipsis; }
+.sk-equip-name.is-long { font-size: 10px; }
+.sk-equip-name.is-longer { font-size: 9px; }
+.sk-equip.is-cut .sk-equip-name { color: var(--sk-disabled); text-decoration: line-through; text-decoration-color: var(--sk-danger); text-decoration-thickness: 1px; }
+/* what the seat lost, for a moment: what the rules said of it on a dark band over the lower half of the portrait (ui/seat.py) */
+.sk-plate-bubble {
+    position: absolute; z-index: 3; left: 11px; right: 11px; top: 53px; height: 42px;
+    display: flex; align-items: center; justify-content: center; padding: 0 6px; border-radius: 6px;
+    background: rgba(12, 17, 25, 0.89); color: var(--sk-danger); font-size: 12px; font-weight: 700;
+}
+.sk-plate-bubble-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a seat whose card lies face down: its portrait is hatched with the colour of the accent, faint -- a line every 12 px, rising to
+   the right (ui/seat.py) */
+.sk-plate.is-turned .sk-portrait::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(45deg, rgba(198, 164, 96, 0.27) 0 1px, rgba(198, 164, 96, 0) 1px 12px);
+}
+/* the compact card (ui/seat.py, ``SPECS``): 108 x 108, its portrait 52, its name 14 px, its chips of equipment the sign and the
+   rank only, four in a row */
+.sk-plate.is-compact { width: 114px; height: 114px; }
+.sk-plate.is-compact .sk-portrait { height: 52px; margin: 4px 4px 0; border-radius: 6px; }
+.sk-plate.is-compact .sk-badge { height: 15px; padding: 0 4px; font-size: 10px; }
+.sk-plate.is-compact .sk-plate-name { height: 18px; margin: 0 4px; font-size: 14px; line-height: 18px; }
+.sk-plate.is-compact .sk-plate-vigour { height: 16px; margin: 0 4px; padding-right: 28px; }
+.sk-plate.is-compact .sk-dot { width: 10px; height: 10px; }
+.sk-plate.is-compact .sk-plate-hand { top: 74px; right: 6px; height: 16px; font-size: 11px; }
+.sk-plate.is-compact .sk-equips { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 14px; column-gap: 2px; margin: 0 4px 4px; }
+.sk-plate.is-compact .sk-equip { padding: 0 3px; }
+.sk-plate.is-compact .sk-equip-rank { margin-left: 1.5px; font-size: 10px; }   /* no name beside it: as on the desktop's compact card */
+.sk-plate.is-compact .sk-equip:nth-child(2) { grid-area: 1 / 2; }
+.sk-plate.is-compact .sk-equip:nth-child(3) { grid-area: 1 / 3; }
+.sk-plate.is-compact .sk-equip:nth-child(4) { grid-area: 1 / 4; }
+.sk-plate.is-compact .sk-equip-name { display: none; }
+.sk-plate.is-compact .sk-plate-foot { left: 1px; right: 1px; bottom: 1px; height: 12px; }
+.sk-plate.is-compact .sk-judge { width: 12px; height: 12px; font-size: 10px; }
+.sk-plate.is-compact .sk-mark { height: 12px; }
+.sk-plate.is-compact .sk-fallen { height: 22px; font-size: 15px; }
+.sk-plate.is-compact .sk-target-mark { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+.sk-plate.is-compact .sk-plate-bubble { left: 9px; right: 9px; top: 33px; height: 24px; font-size: 10px; }
 
 /* a card: its measures are in hundredths of its height (--u) */
 .sk-card { position: relative; flex: none; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: initial; }
@@ -236,24 +479,85 @@
     background: var(--sk-paper); border: calc(1.2px * var(--u)) solid var(--sk-border); border-radius: calc(7px * var(--u));
 }
 .sk-card-frame { position: absolute; inset: calc(3.4px * var(--u)); border: calc(1.1px * var(--u)) solid var(--frame, #9a9a9a); border-radius: calc(4.4px * var(--u)); pointer-events: none; }
-.sk-card-corner { position: absolute; left: calc(6.5px * var(--u)); top: calc(3.5px * var(--u)); width: calc(34px * var(--u)); display: flex; flex-direction: column; align-items: flex-start; line-height: 1; }
-.sk-card-rank { font-weight: 700; }
-.sk-card-name { position: absolute; left: calc(3px * var(--u)); top: 63%; width: calc(100% - 8px * var(--u)); transform: translateY(-50%); text-align: center; font-weight: 700; line-height: 1; color: var(--sk-ink); }
-.sk-card-tag { position: absolute; left: calc(2px * var(--u)); bottom: calc(6px * var(--u)); width: calc(100% - 4px * var(--u)); text-align: center; line-height: 1; color: #6d717c; }
+/* where the words of a card go is said by shark.js (cardNode, after ui/card.py ``place``): the first line is the sign of the
+   suit in the colour of the suit and the rank in black; the name is under it; nothing is written nearer than 8 hundredths of the
+   card's height to an edge of the card */
+.sk-card-corner { position: absolute; display: flex; flex-direction: row; align-items: center; line-height: 1; }
+.sk-card-rank { font-weight: 700; color: var(--sk-ink); }
+.sk-card-name { position: absolute; text-align: center; font-weight: 700; white-space: nowrap; color: var(--sk-ink); }
+.sk-card-tag { position: absolute; text-align: center; color: #6d717c; }
+/* the theme has a picture for the card: it stands from 40 hundredths of the card's height down, in a window of its own; the kind
+   of the card is a small chip over the corner of the picture */
+.sk-card-art { position: absolute; object-fit: cover; border-radius: calc(4px * var(--u)); pointer-events: none; }
+.sk-card-tag.is-chip {
+    width: auto; min-width: calc(25px * var(--u)); padding: 0 calc(4px * var(--u)); box-sizing: border-box;
+    color: #6d717c; background: rgba(245, 238, 220, 0.88); border-radius: calc(3px * var(--u));
+}
+/* the font of the theme: the names of the cards and of the heroes (not the strips of the hand: the desktop page keeps them in
+   its own font) */
+.sk.has-font .sk-card-name, .sk.has-font .sk-plate-name { font-family: var(--sk-display); }
+.sk-card.is-strip .sk-card-name { font-family: inherit; }
 .sk-card.is-slot .sk-card-face { background: rgba(255, 255, 255, 0.04); border: calc(1.2px * var(--u)) dotted var(--sk-border); }
-.sk-card-slot { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(9.5px * var(--u)); color: var(--sk-muted); }
-/* a card of the hand that the next one lies over: in the strip at its left the suit and the rank on one line, the name
-   under them two letters on a line */
-.sk-card.is-strip .sk-card-corner { left: calc(5.5px * var(--u)); top: calc(5px * var(--u)); width: auto; flex-direction: row; align-items: center; gap: calc(1.5px * var(--u)); }
-.sk-card.is-strip .sk-card-rank { line-height: calc(12px * var(--u)); }
-.sk-card.is-strip .sk-card-name { left: calc(3.5px * var(--u)); top: calc(25px * var(--u)); width: calc(34px * var(--u)); transform: none; text-align: left; line-height: calc(13.5px * var(--u)); white-space: normal; word-break: break-all; }
-.sk-card.is-dim { opacity: 0.4; }
+.sk-card-slot { position: absolute; inset: calc(4px * var(--u)); display: flex; align-items: center; justify-content: center; font-size: calc(9.5px * var(--u)); color: var(--sk-muted); }
+/* a card of the hand that the next one lies over: where little of it shows it is paper with words only (ui/card.py), its name two
+   letters on a line; where enough shows, its name is on one line at the left of what is seen */
+.sk-card.is-strip .sk-card-name { text-align: left; white-space: normal; word-break: break-all; }
+.sk-card-name.is-at-left { text-align: left; }
+/* a card nothing can be done with is greyed by a wash over its face: it stays paper, never see-through, and its name reads still */
+.sk-card.is-dim::after { content: ''; position: absolute; inset: calc(1.2px * var(--u)); border-radius: calc(7px * var(--u)); background: rgba(18, 24, 31, 0.43); pointer-events: none; }
 .sk-card.is-chosen .sk-card-face { border-color: var(--sk-accent); border-width: calc(2.6px * var(--u)); }
-.sk-card.is-offered .sk-card-face { border-color: var(--sk-success); border-width: calc(2.6px * var(--u)); }
+/* one of the answers a prompt waits for: the colour of what can be chosen (it was green until 2026-12-11) */
+.sk-card.is-offered .sk-card-face { border-color: var(--sk-target); border-width: calc(2.6px * var(--u)); }
 .sk-card.is-clickable { cursor: pointer; }
 .sk-card.is-clickable:hover:not(.is-dim) .sk-card-face { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.13); }
+.sk-card.is-clickable:hover:not(.is-dim):not(.is-chosen) .sk-card-face { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.13), 0 0 0 calc(1.6px * var(--u)) var(--sk-target); }
+/* a card the mouse rests on stands a little out of the row (8 px, ui/hand.py ``HOIST``); a chosen one stands further out, and
+   the script says where (Page.layoutHand) */
+.sk-hand .sk-card.is-clickable { transition: transform 0.12s ease-out; }
+.sk-hand .sk-card.is-clickable:hover:not(.is-dim):not(.is-chosen) { transform: translateY(-8px); }
+/* ... and over the cards beside it, with its whole face: the script draws it so while the mouse is on it (Page.handOver) */
+.sk-hand .sk-card.is-hovered { z-index: 2; }
 .sk-card.is-clickable:focus-visible { outline: none; }
 .sk-card.is-clickable:focus-visible .sk-card-face { border-color: var(--sk-accent); }
+
+/* the motion of the page (ui/fx.py; the user's UI review of 2026-12-11, its third part): a card of the hand glides to where it
+   stands -- raised when it is chosen --, a number rises from the card of a seat that lost or gained vigour and the card of one
+   that lost shakes, and a card that leaves the hand for the stage flies there.  Nothing of it for who asked that nothing
+   animate.  The script says how long each takes at the speed chosen */
+.sk-hand .sk-card { transition: top 0.12s ease-out; }
+.sk-flight { position: fixed; left: 0; top: 0; z-index: 8; pointer-events: none; transform-origin: 0 0; }
+/* the way from a card played on the stage to the seat it is for (shark.js, ``drawTrail``): a line and a ring where it meets the seat */
+.sk-trail { position: fixed; left: 0; top: 0; height: 2px; z-index: 7; border-radius: 1px; pointer-events: none; transform-origin: 0 0;
+    background: linear-gradient(90deg, rgba(96, 179, 208, 0.2), var(--sk-target)); }
+.sk-trail::after { content: ""; position: absolute; right: -7px; top: -4px; width: 8px; height: 8px; box-sizing: border-box;
+    border: 2px solid var(--sk-target); border-radius: 50%; }
+.sk-trail.is-danger { background: linear-gradient(90deg, rgba(209, 107, 101, 0.2), var(--sk-danger)); }
+.sk-trail.is-danger::after { border-color: var(--sk-danger); }
+@media (prefers-reduced-motion: no-preference) {
+    .sk-number {
+        position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 8px; border-radius: 8px;
+        background: rgba(12, 17, 25, 0.75); font-size: 20px; font-weight: 700; line-height: 26px; pointer-events: none;
+        animation: sk-rise 0.65s ease-out forwards;
+    }
+    .sk-number.is-lost { color: var(--sk-danger); }
+    .sk-number.is-gained { color: var(--sk-success); }
+    @keyframes sk-rise {
+        from { opacity: 1; transform: translate(-50%, -50%); }
+        to { opacity: 0; transform: translate(-50%, calc(-50% - 34px)); }
+    }
+    .sk-plate.is-hit { animation: sk-shake 0.26s ease-out; }
+    @keyframes sk-shake {
+        0%, 100% { translate: 0 0; }
+        20% { translate: 3px 0; }
+        40% { translate: -3px 0; }
+        60% { translate: 2px 0; }
+        80% { translate: -1px 0; }
+    }
+    /* a card that was turned over on the stage -- a judgement -- turns into place: edge-on, it comes face up (the script
+       says how long at the speed chosen) */
+    .sk-stage-cards .sk-card.is-turned { animation: sk-turn 0.3s ease-out; transform-origin: 50% 50%; }
+    @keyframes sk-turn { from { transform: perspective(600px) rotateY(90deg); } to { transform: perspective(600px) rotateY(0deg); } }
+}
 
 /* the end of the game, over all of the table */
 .sk-overlay {
@@ -265,28 +569,100 @@
 .sk-overlay-text { font-size: 16px; color: var(--sk-muted); }
 .sk-overlay-facts { color: var(--sk-muted); font-size: 12px; }
 
-/* a page narrower than 1040: the mode is not written above the table */
+/* a line above the table narrower than 1080 has no room for the chips of the phases: the phase stands in words after the number
+   of the turn then; narrower than 1040 the mode is not written (ui/panels.py, ``TopBar._fit``) */
+@container sk (max-width: 1079px) {
+    .sk-phases { display: none; }
+}
+@container sk (min-width: 1080px) {
+    .sk-top-turn-phase { display: none; }
+}
 @container sk (max-width: 1039px) {
     .sk-top-mode { display: none; }
 }
+/* a page 1240 wide or more has the log the wider one (ui/panels.py, ``LogPanel.WIDE``) */
+@container sk (min-width: 1240px) {
+    .sk-log { width: 260px; }
+}
 
-/* a phone: under 960 × 560 the page is a column that scrolls sideways never.  The style sheet lays the table out -- the
-   seats in rows that wrap, the stage under them, the piles in a corner of it (the script places nothing: it reads
-   --sk-table-flow) -- and nothing a finger touches is under 40 × 40: the strips of the hand are 40 wide at the least,
-   and the hand goes on in another row when there is no room */
+/* the tray: a prompt about cards is answered in a box over the table (shark.js drawTray; ui/tray.py): its name and what it says,
+   then a zone a row -- its name at the left, a character under a character, and its items after it.  An item is a card whole, the
+   back of the theme's cards with how many there are (a hand seen from outside), or an empty slot; one not to be chosen is dimmed,
+   a chosen one lit, a marked one (the tray that arranges: click two cards to swap them) raised.  The two keys stay where they
+   always are, beside the hand */
+.sk-tray {
+    position: absolute; z-index: 6; top: 0; left: 50%; transform: translateX(-50%); width: min(620px, 100%);
+    box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 14px;
+    border: 1px solid var(--sk-accent-dim); border-radius: 12px; background: #151d27;
+}
+.sk-tray[hidden] { display: none; }
+.sk-tray-title { color: var(--sk-accent); font-size: 15px; font-weight: 600; }
+.sk-tray-message { margin: 6px 0 0; color: var(--sk-muted); font-size: 12px; }
+.sk-tray-zone {
+    position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; margin-top: 6px;
+    padding: 8px 2px 8px 34px; min-height: 162px; border-radius: 8px;
+}
+.sk-tray-zone + .sk-tray-zone { border-top: 1px solid var(--sk-border); border-top-left-radius: 0; border-top-right-radius: 0; }
+.sk-tray--order .sk-tray-zone { background: rgba(255, 255, 255, 0.06); cursor: pointer; }   /* a clear part of the row takes the marked card */
+.sk-tray--areas .sk-tray-zone { padding-left: 2px; }                       /* the slots of a seat name themselves: no column for a name */
+/* too tall for the table with its cards whole (观星 where the room is low): its cards are mini, the rows closer */
+.sk-tray--mini .sk-tray-zone { padding-top: 4px; padding-bottom: 4px; min-height: 82px; }   /* the mini card and its padding */
+.sk-tray--mini .sk-tray-hidden { width: 52px; height: 74px; }
+.sk-tray-label {
+    position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 26px; text-align: center;
+    color: var(--sk-accent); font-size: 12px; font-weight: 600; line-height: 15px;
+    writing-mode: vertical-rl; text-orientation: upright;
+}
+.sk-tray-item { position: relative; flex: none; padding-top: 8px; }                     /* the room a marked card is raised into */
+.sk-tray-item.is-mark { transform: translateY(-8px); }
+.sk-tray-item.is-mark .sk-card { box-shadow: 0 0 0 2px var(--sk-accent), 0 6px 12px rgba(0, 0, 0, 0.45); }
+.sk-tray-item.has-caption { padding-top: 24px; }
+.sk-tray-item.is-clickable { cursor: pointer; }
+.sk-tray-item.is-clickable.sk-tray-hidden:hover { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.13); }
+.sk-tray-item.is-on.sk-tray-hidden { box-shadow: 0 0 0 2.6px var(--sk-accent), 0 6px 12px rgba(0, 0, 0, 0.45); }   /* a hand taken as a whole */
+.sk-tray-caption { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: var(--sk-muted); font-size: 12px; line-height: 16px; }
+.sk-tray-caption.is-on { color: var(--sk-accent); font-weight: 700; }
+/* a hand seen from outside: the back of the cards and how many there are */
+.sk-tray-hidden {
+    width: 104px; height: 146px; border-radius: 7px;       /* the room a mark needs, and the band of a caption, are the item's padding */
+    background: #223c60; border: 1.2px solid #6f8fc4;
+}
+.sk-tray-hidden::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+    background: var(--sk-accent); transform: rotate(45deg);
+}
+.sk-tray-hidden.has-back { border: 0; background: var(--sk-card-back-picture) center / cover no-repeat; }
+.sk-tray-hidden.has-back::after { content: none; }
+.sk-tray-count {
+    position: absolute; right: 2px; bottom: 2px; z-index: 1; padding: 0 5px; border-radius: 5px;
+    background: rgba(18, 24, 31, 0.85); color: var(--sk-text); font-size: 12px; font-weight: 700; line-height: 18px;
+}
+
+/* a phone: under 960 × 560 the page is a column that scrolls sideways never.  The style sheet lays the table out -- the seats as
+   compact cards in rows that wrap, the stage under them, the piles in a corner of it (the script places nothing: it reads
+   --sk-table-flow) --, the console is rows that wrap, and nothing a finger touches is under 40 × 40: the cards of the hand show
+   40 px at the least, and the hand goes on in another row when there is no room */
 @media (max-width: 959px), (max-height: 559px) {
     .sk-own > .sk { height: auto; min-height: 100vh; min-height: 100dvh; }
+    /* the page is a long column: the picture of the table lies under the top of it only (stretched over a column it would be a
+       great deal too close) */
+    .sk.has-table::before { bottom: auto; height: 520px; }
     .sk.sk-embedded { height: auto; min-height: 100%; min-width: 0; }   /* as tall as its content, as wide as the lobby's page */
     .sk-game { height: auto; min-height: 0; padding: 8px; }
-    .sk-top { height: auto; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--sk-border); white-space: normal; }
+    .sk-top { height: auto; min-height: 44px; flex-wrap: wrap; gap: 6px; padding: 4px 8px 8px; white-space: normal; }
     .sk-top .sk-btn { order: 1; min-height: 40px; min-width: 40px; }
     .sk-top-space { order: 2; flex: 0 0 100%; height: 0; }
-    .sk-top > .sk-title, .sk-top-mode, .sk-top-turn, .sk-top-me { order: 3; }
-    .sk-top-me { flex: 0 0 100%; }
+    .sk-top > .sk-title, .sk-top-mode, .sk-top-turn, .sk-top-who, .sk-phases { order: 3; }
+    .sk-phases { flex: 0 0 100%; flex-wrap: wrap; }
     .sk-body { flex: none; flex-direction: column; }
     .sk-centre { flex: none; --sk-table-flow: 1; }
     .sk-table { flex: none; min-height: 0; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; justify-content: center; }
-    .sk-table .sk-plate { position: static; }
+    .sk-table .sk-plate { position: relative; }             /* in a row, not placed */
+    /* the tray is a block at the top of the table's, as wide as it: the page is a column that scrolls */
+    .sk-tray { position: static; transform: none; width: auto; max-height: none; margin: 0 0 2px; order: -1; }
+    .sk-tray-zone { min-height: 0; }
+    .sk-tray--mini .sk-tray-zone { min-height: 0; }
+    .sk-tray--order .sk-tray-zone { min-height: 126px; }
     .sk-stage {
         position: static; flex: 0 0 100%; width: auto; height: auto; min-height: 210px; margin-top: 2px; padding: 8px 134px 8px 8px;
     }
@@ -294,18 +670,23 @@
     .sk-piles { right: 8px; bottom: 8px; }
     .sk-pile .sk-card { cursor: default; }
     .sk-stage-text { max-height: 60px; font-size: 13px; }
-    .sk-strip { flex-direction: row; flex-wrap: wrap; height: auto; gap: 6px; align-items: flex-start; }
-    .sk-hand { flex: 0 0 100%; --sk-hand-cap: 44; --sk-hand-least: 40; }
-    .sk-skills { height: auto; }
-    .sk-skills .sk-btn { min-height: 40px; }
-    .sk-skill-tag { height: 40px; }
-    .sk-log { width: auto; }
-    .sk-log-view { flex: none; max-height: 110px; contain: none; }
-    .sk-bar { min-height: 0; padding: 8px 0; flex-direction: column; align-items: stretch; gap: 8px; }
-    .sk-bar-line { flex-direction: column; align-items: stretch; gap: 8px; min-height: 0; }
+    /* the console is rows that wrap: my card and my skills side by side; the keys that answer, a finger's width every key, at
+       the right; then the hint over the hand, and the hand with the whole width */
+    .sk-console { height: auto; min-height: 0; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; padding: 8px; }
+    .sk-skills { flex: 1 1 120px; height: auto; }
+    .sk-skills .sk-btn, .sk-skill-tag { min-height: 40px; }
+    .sk-skills > .sk-btn, .sk-skills > .sk-skill-tag { height: 40px; min-height: 40px; }   /* many skills or few: each is as tall as a finger needs */
+    .sk-mid { flex: 0 0 100%; order: 1; padding: 0; }
+    .sk-bar { padding: 0 2px; }
+    .sk-bar-line { flex-wrap: wrap; }
     .sk-flow { max-width: none; }
-    .sk-bar-keys { flex-direction: row; flex-wrap: wrap; }
-    .sk-bar-keys .sk-btn { flex: 1 1 30%; }
+    .sk-hand { --sk-hand-least: 40; --sk-hand-row: 184; }
+    .sk-keys { flex: 0 0 auto; flex-direction: row; width: auto; margin-left: auto; justify-content: flex-end; }
+    .sk-keys .sk-btn { flex: 0 1 auto; width: auto; min-height: 40px; }
+    .sk-log { width: auto; }
+    .sk-log.is-shut { width: auto; }
+    .sk-log-view { flex: none; max-height: 110px; contain: none; }
+    .sk-btn.sk-level, .sk-btn.sk-shut { min-height: 40px; min-width: 40px; }
     .sk-setup { height: auto; justify-content: flex-start; padding: 8px; }
     .sk-panel { padding: 16px; }
     .sk-row { flex-wrap: wrap; }
@@ -315,35 +696,42 @@
     .sk-btn.sk-option { min-height: 40px; }
     .sk-setup-hero { min-height: 0; padding-left: 0; }
 }
-/* held sideways and wide enough for two blocks (from 720 the line above the table is one line): the table on the left;
-   on the right my plate and my skills, the line that answers, the hand and the log.  Every row is as tall as what
-   stands in it, so nothing stands on anything; the page is as tall as all that together and scrolls when the window is
-   lower -- what is under the fold is the log, never the keys.  Held sideways and narrower than that, the page is the
-   column of a phone held upright */
+/* held sideways and wide enough for two blocks (from 720 the line above the table is one line): the table on the left; on the
+   right my card, the hint, the keys that answer, the hand and the log, and my skills under my card -- a hero that gained the
+   skills of others has six, and the region is tall: beside my card it would push the keys under the fold.  Every row is as tall as
+   what stands in it, so nothing stands on anything; the page is as tall as all that together and scrolls when the window is lower
+   -- what is under the fold is the log, never the keys.  Held sideways and narrower than that, the page is the column of a phone
+   held upright */
 @media (min-width: 720px) and (max-height: 559px) {
     .sk-game {
         display: grid; gap: 8px; align-content: start;
-        grid-template-columns: minmax(0, 1fr) 116px minmax(290px, 0.72fr);
+        grid-template-columns: minmax(0, 1fr) 146px minmax(290px, 0.72fr);
         grid-template-rows: auto auto auto auto auto;
-        grid-template-areas: "top top top" "table mine skills" "table bar bar" "table hand hand" "table log log";
+        grid-template-areas: "top top top" "table mine bar" "table skills keys" "table skills hand" "table skills log";
     }
-    .sk-top { grid-area: top; flex-wrap: nowrap; gap: 10px; padding-bottom: 0; border-bottom: none; white-space: nowrap; }
+    .sk-top { grid-area: top; flex-wrap: nowrap; gap: 8px; padding: 0 12px; white-space: nowrap; }
+    .sk.has-table::before { bottom: 0; height: auto; }        /* held sideways the page is not so long */
     .sk-top .sk-btn { order: 0; }
     .sk-top-space { order: 0; flex: 1 1 0; height: auto; }
-    .sk-top > .sk-title, .sk-top-mode, .sk-top-turn, .sk-top-me { order: 0; }
-    .sk-top-me { flex: 0 0 auto; }
-    .sk-body, .sk-centre, .sk-strip { display: contents; }
+    .sk-top > .sk-title, .sk-top-mode, .sk-top-turn, .sk-top-who, .sk-phases { order: 0; }
+    .sk-phases { flex: 0 1 auto; flex-wrap: nowrap; }
+    .sk-body, .sk-centre, .sk-console, .sk-mid { display: contents; }
     .sk-table { grid-area: table; }
-    .sk-mine { grid-area: mine; }
-    .sk-skills { grid-area: skills; align-self: start; }
-    .sk-bar { grid-area: bar; }
-    /* under the sentence the keys, and the buttons under them: the keys stay inside the window, however many rows
-       the buttons take */
-    .sk-bar-left, .sk-bar-line { display: contents; }
-    .sk-context { order: 1; }
-    .sk-bar-keys { order: 2; }
-    .sk-flow { order: 3; }
-    .sk-note { order: 4; }
+    .sk-mine { grid-area: mine; align-self: start; }
+    .sk-skills { grid-area: skills; align-self: start; flex: none; }
+    .sk-bar { grid-area: bar; align-self: end; }
+    /* the keys that answer are a row of the right block, under the hint and over the hand: they stay inside the window, however
+       many rows the buttons take; 结束回合 at the left, the key that confirms at the right */
+    .sk-bar-line { display: contents; }
+    .sk-detail { order: 1; }
+    .sk-flow { order: 2; }
+    .sk-note { order: 3; }
+    .sk-keys { grid-area: keys; flex-direction: row; width: auto; margin-left: 0; gap: 6px; }
+    .sk-keys .sk-btn { flex: 1 1 0; width: auto; min-height: 40px; }
+    .sk-keys [data-act="end"], .sk-keys [data-act="skip"] { order: 0; }
+    .sk-keys [data-act="cancel"] { order: 1; }
+    .sk-keys [data-act="use"] { order: 2; }
     .sk-hand { grid-area: hand; }
     .sk-log { grid-area: log; min-height: 0; }
+    .sk-log.is-shut { width: auto; }
 }

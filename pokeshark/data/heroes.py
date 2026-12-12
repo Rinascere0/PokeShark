@@ -11,11 +11,19 @@ class Faction(StrEnum):
     SHU = "蜀"
     WU = "吴"
     QUN = "群"
+    WILD = "野"
 
 
 class Gender(StrEnum):
     MALE = "男性"
     FEMALE = "女性"
+    NONE = "无性别"
+
+
+KINDS = ("common", "locked", "limited", "awaken")
+"""What sort of skill it is, as a page says beside its name: one that is chosen (``common``), one that is always in
+effect and never chosen (``locked``: 锁定技), one that may be used once in a game (``limited``: 限定技) and one that
+happens once in a game when its moment comes and is not chosen (``awaken``: 觉醒技)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,13 +34,19 @@ class SkillDefinition:
     description: str
     is_lord_skill: bool
     text_key: str
+    kind: str = "common"
+
+    def __post_init__(self) -> None:
+        if self.kind not in KINDS:
+            raise ValueError(f"unknown kind of skill: {self.kind}")
 
     @property
     def locked(self) -> bool:
         """Whether the skill is always in effect, so that the player never chooses to use it: the rules call most of
         these a locked effect (锁定效果); 咆哮 says so by what it does (there is nothing in it to choose).  The rules do
-        not read this -- a page shows such a skill as a tag and never as a button."""
-        return self.skill_id in LOCKED_SKILLS
+        not read this -- a page shows such a skill as a tag and never as a button.  A skill of the wild kingdom is
+        locked by its ``kind``; the standard heroes', which have no kind but the common one, by ``LOCKED_SKILLS``."""
+        return self.kind == "locked" or self.skill_id in LOCKED_SKILLS
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,20 +76,31 @@ def _hero(
     faction: Faction,
     gender: Gender,
     base_hp: int,
-    skills: tuple[tuple[str, str, str, bool], ...],
+    skills: tuple[tuple[str, str, str, bool] | tuple[str, str, str, bool, str], ...],
 ) -> None:
     skill_ids = tuple(f"{hero_id}.{skill_id}" for skill_id, *_ in skills)
     _heroes.append(HeroDefinition(
         hero_id=hero_id, name=name, faction=faction, gender=gender,
         base_hp=base_hp, skill_ids=skill_ids, asset_key=f"heroes.{hero_id}",
     ))
-    for skill_id, skill_name, description, is_lord_skill in skills:
-        full_id = f"{hero_id}.{skill_id}"
-        _skills.append(SkillDefinition(
-            skill_id=full_id, hero_id=hero_id, name=skill_name,
-            description=description, is_lord_skill=is_lord_skill,
-            text_key=f"skills.{full_id}.description",
-        ))
+    for skill_id, skill_name, description, is_lord_skill, *kind in skills:
+        _define(f"{hero_id}.{skill_id}", hero_id, skill_name, description, is_lord_skill, kind[0] if kind else "common")
+
+
+def _define(full_id: str, hero_id: str, name: str, description: str, is_lord_skill: bool, kind: str) -> None:
+    _skills.append(SkillDefinition(
+        skill_id=full_id, hero_id=hero_id, name=name,
+        description=description, is_lord_skill=is_lord_skill,
+        text_key=f"skills.{full_id}.description", kind=kind,
+    ))
+
+
+def _granted(hero_id: str, *skills: tuple[str, str, str, str]) -> None:
+    """A skill no hero starts with: one another skill of ``hero_id`` grants in play (坚岩, which 耐力 gives while its
+    owner holds 泥).  It is a skill like any other -- it may be gained, lost and asked for -- and is defined here so
+    that it has a name and a text.  Each tuple is its id, its name, its text and its kind."""
+    for skill_id, name, description, kind in skills:
+        _define(f"{hero_id}.{skill_id}", hero_id, name, description, False, kind)
 
 
 _hero("caocao", "曹操", Faction.WEI, Gender.MALE, 4, (
@@ -173,8 +198,222 @@ _hero("diaochan", "貂蝉", Faction.QUN, Gender.FEMALE, 3, (
 ))
 
 
+# ---- the fifty heroes of the wild kingdom --------------------------------------------------------------------------------
+#
+# The user's first design of PokeShark's own skills (2026-12-11), as it was written: each text is the user's.  These
+# heroes have a kingdom of their own and no gender (雌雄双股剑 works on them, 离间 and 结姻 do not choose them).  The
+# words that say what kind of skill it is (锁定技, 限定技, 觉醒技) are at the head of the user's text; ``kind`` repeats
+# it for a page.  How each text is read where it can be read in more than one way is in ``docs/SKILLS.md``.
+
+STANDARD_HEROES = tuple(_heroes)
+STANDARD_SKILLS = tuple(_skills)
+"""The twenty-five heroes the rules were taken with, and their skills: the corpus of recorded games is played with
+them alone (``tools/corpus.py``)."""
+
+_hero("excadrill", "龙头地鼠", Faction.WILD, Gender.NONE, 4, (
+    ("poge", "破格", "锁定技，每当其他角色对你触发锁定技时，你无视之，并摸一张牌。", False, "locked"),
+))
+_hero("xatu", "预言鸟", Faction.WILD, Gender.NONE, 4, (
+    ("yuzhi", "预知", "出牌阶段限一次，你可以声明一种牌的类型，然后从牌堆顶亮出两张牌。若其中有牌类型与声明相符，你可以将其中一张交给任意一名角色，且目标可以选择立即使用之。然后，你将剩余的牌以任意顺序至于牌堆顶或者弃牌堆。", False),
+))
+_hero("hoothoot", "猫头夜鹰", Faction.WILD, Gender.NONE, 4, (
+    ("bumian", "不眠", "出牌阶段限一次，你可以展示所有手牌。若其中没有你当前可以使用的牌，你可以连续亮出牌堆顶的牌，直到亮出你当前可以使用的牌为止并获得此牌，再将其余以此法亮出的牌置入弃牌堆。", False),
+))
+_hero("hawlucha", "摔角鹰人", Faction.WILD, Gender.NONE, 3, (
+    ("zashua", "杂耍", "你可将区域内任一张牌当【杀】使用或打出，且使用时可为此【杀】增加至多两个额外的目标。若此牌是你装备区内最后一张牌，此【杀】伤害+1。", False),
+    ("qingshen", "轻身", "当你失去装备区最后一张牌时，若于你回合内，你于该阶段结束后，可以执行一个额外的出牌阶段；若于你回合外，你可以立即摸两张牌。", False),
+))
+_hero("kingdra", "刺龙王", Faction.WILD, Gender.NONE, 3, (
+    ("juji", "狙击", "出牌阶段，若你的伤害牌的某个目标被抵消效果，则你可令本阶段使用的下一张伤害牌不可被该角色响应。", False),
+    ("qingkuai", "轻快", "出牌阶段，若你装备区没有牌，则你可以使用任意数量的【杀】，且无视距离。", False, "locked"),
+))
+_hero("accelgor", "迅捷虫", Faction.WILD, Gender.NONE, 4, (
+    ("zhuanai", "专爱", "出牌阶段，你可以获得如下效果直到阶段结束：若你使用或打出的牌与此阶段使用的第一张牌类型相同，此牌不可被响应；否则，你须额外弃一张牌。", False),
+))
+_hero("scizor", "巨钳螳螂", Faction.WILD, Gender.NONE, 3, (
+    ("jishi", "技师", "你可将以下对应的牌交换使用或打出：【杀】-【决斗】，【闪】-【无懈可击】，【桃】-【桃园结义】，每种交换方式每阶段限一次。你以此法使用或打出的牌不可被【闪】或【无懈可击】响应。", False),
+    ("feidan", "飞弹", "限定技，准备阶段，你可弃一张牌并对攻击范围内一名体力不大于你的角色造成一点伤害，然后立即结束回合。若目标因此死亡，则重置该技能。", False, "limited"),
+))
+_hero("aipom", "长尾怪手", Faction.WILD, Gender.NONE, 4, (
+    ("zhencang", "珍藏", "每当一张牌因获得、弃置或移动而离开你的区域时，你可以立刻获得之，然后弃置一张牌。", False),
+))
+_hero("mudsdale", "重泥挽马", Faction.WILD, Gender.NONE, 4, (
+    ("naili", "耐力", "当你受到伤害时，你可以摸一张牌，并将一张牌置于武将牌上方，称为【泥】。回合开始阶段，你须将所有【泥】交给任意一名角色或弃置。当你拥有【泥】时，你获得【坚岩】（锁定技，当你受到不大于【泥】的数量的伤害时，防止之）", False),
+    ("mali", "马力", "限定技，回合开始阶段，你可以弃置所有【泥】（至少一张），并对至多为弃置数量的角色造成一点伤害。", False, "limited"),
+))
+_granted("mudsdale", ("jianyan", "坚岩", "锁定技，当你受到不大于【泥】的数量的伤害时，防止之。", "locked"))
+_hero("chandelure", "水晶灯火灵", Faction.WILD, Gender.NONE, 3, (
+    ("chuantou", "穿透", "当你使用【杀】命中后，可以视为对下一名武将使用一张【杀】。", False),
+))
+_hero("clefable", "皮可西", Faction.WILD, Gender.NONE, 3, (
+    ("tianran", "天然", "锁定技，其他角色对你造成的伤害固定为1，你造成的伤害固定为1。", False, "locked"),
+    ("moshou", "魔守", "锁定技，你只能受到【杀】或【决斗】造成的伤害。", False, "locked"),
+))
+_hero("sableye", "勾魂眼", Faction.WILD, Gender.NONE, 3, (
+    ("ezuo", "恶作", "在合理的时机，你可将一张红色基本牌当任意非延时锦囊使用或打出。若有其他角色被此牌造成伤害，这些角色可依次选择视为对你使用一张【杀】。每阶段限一次。", False),
+    ("mozhuang", "魔装", "锁定技，当你成为任意非延时锦囊的目标时，将目标转移为使用者。", False, "locked"),
+))
+_hero("rotom", "洛托姆", Faction.WILD, Gender.NONE, 3, (
+    ("xifa", "戏法", "出牌阶段限一次，你可以指定一名其他角色并选择一项：1.交换你与其装备区里相同位置的牌。若你于交换前在此位置没有牌，你需交给一张手牌；2.获得其一张手牌，然后交给其一张手牌。", False),
+    ("guihuo", "鬼火", "回合结束阶段，你可以弃一张牌并进行一次判定：若花色相同，你可指定一名角色，令其在你的下个回合开始前对你造成的非火焰伤害-1；否则，你获得判定牌。", False),
+))
+_hero("umbreon", "月精灵", Faction.WILD, Gender.NONE, 4, (
+    ("qizha", "欺诈", "你使用【杀】时，可以额外发动目标角色武器的效果。", False),
+))
+_hero("kangaskhan", "袋龙", Faction.WILD, Gender.NONE, 4, (
+    ("xuqi", "蓄气", "回合结束阶段，若你于此回合未使用或打出过任何牌，你可摸一张牌，并将一张牌至于武将牌上方，称为【气】。当你的【气】的数量不少于2，你获得【气魄】；否则，你获得【忍气】。", False),
+))
+_granted("kangaskhan",
+         ("qipo", "气魄", "出牌阶段，你可弃一张【气】，使你在本回合使用的【杀】不可被闪避。", "common"),
+         ("renqi", "忍气", "限定技，当你进入濒死状态时，你可弃置所有【气】并立即执行一个额外的回合。若你于该回合内造成了伤害，你可将体力回复至上限，并失去【蓄气】，获得【轻身】。", "limited"))
+_hero("froslass", "雪妖女", Faction.WILD, Gender.NONE, 4, (
+    ("xueyin", "雪隐", "回合结束阶段，你可将所有手牌当一张特殊的防具牌（锁定技，你不受任何除【南蛮入侵】和【万箭齐发】以外的非火焰伤害；你可以于回合外将其当【杀】或【闪】使用或打出，且此牌不可因其他方式被移出装备区）使用。若你如此做，在下个回合开始阶段，你弃置之，并摸等同于其中黑色牌数量的牌。", False),
+    ("baobao", "雹暴", "觉醒技，当你受到一次火焰伤害后，你可对伤害来源造成等量伤害，然后你失去【雪隐】，获得【冰魄】（锁定技，当你将受到一次不小于你的体力值的非火焰伤害时，防止之）", False, "awaken"),
+))
+_granted("froslass", ("bingpo", "冰魄", "锁定技，当你将受到一次不小于你的体力值的非火焰伤害时，防止之。", "locked"))
+_hero("conkeldurr", "修缮老头", Faction.WILD, Gender.NONE, 4, (
+    ("quanli", "全力", "锁定技，你的伤害牌均视为【杀】。你的红色【杀】造成伤害+1，黑色【杀】攻击距离+1。", False, "locked"),
+))
+_hero("porygonz", "3D龙Z", Faction.WILD, Gender.NONE, 3, (
+    ("xiazai", "下载", "回合开始阶段，你可指定一名你攻击距离以外的角色。若其手牌数大于装备区牌数，你获得其一张手牌；否则，你获得其装备区一张牌。", False),
+    ("fenxi", "分析", "每当你于摸牌阶段以外获得一张牌，你可将一张手牌背面朝上置于一名其他武将牌上方（每名角色限一张）。若其他角色使用或打出的牌与其武将牌上方花色相同，你可令此牌失效，然后弃置其上方的牌。", False),
+))
+_hero("espeon", "太阳精灵", Faction.WILD, Gender.NONE, 3, (
+    ("yuanshi", "远视", "锁定技，当你有手牌时，你跳过摸牌阶段；当你失去最后一张手牌时，你立即摸两张牌。", False, "locked"),
+    ("wangpai", "王牌", "当你因响应而需要打出一张牌时，若你只有一张手牌且与之类型相同，你可以将该牌打出代替之。", False),
+))
+_hero("serperior", "君主蛇", Faction.WILD, Gender.NONE, 4, (
+    ("gupi", "孤僻", "锁定技，回合外，每当你获得一张牌，你须立即弃置两张牌；每当你不因使用或打出而失去一张牌时，你立即摸两张牌。当你以此法摸牌或弃牌时，此技能无效。", False, "locked"),
+))
+_hero("togekiss", "波克基斯", Faction.WILD, Gender.NONE, 3, (
+    ("tianen", "天恩", "当你进行一次判定时，你可弃一张牌并改为亮出牌堆顶两张牌，将其中一张牌作为判定牌并获得另一张。", False),
+    ("qiangyun", "强运", "当你使用【杀】造成伤害时，你可进行一次判定：若为红桃，你可以选择回复一点体力，或令此【杀】伤害+1：若为黑桃，你可选择摸一张牌，或者弃置目标一张牌。", False),
+))
+_hero("donphan", "顿甲", Faction.WILD, Gender.NONE, 4, (
+    ("jianying", "坚硬", "限定技，当你将受到一次不小于你体力值的伤害时，你可取消之，将体力降为1，并对伤害来源造成同样的伤害。然后重置【地震】，并且【地震】可以取消任意名目标，目标中体力最多的角色将受到2点伤害。", False, "limited"),
+    ("dizhen", "地震", "限定技，出牌阶段，你可以令攻击范围内所有其他角色受到一点无来源的伤害，然后若其中有角色体力比你少，你须减一点体力。", False, "limited"),
+))
+_hero("weavile", "玛狃拉", Faction.WILD, Gender.NONE, 3, (
+    ("yanggong", "佯攻", "出牌阶段，你可将一张牌背面朝上声明为【杀】并使用，目标可选择是否打出【闪】响应之，然后你明置之。若此【杀】为假，且目标响应，则此【杀】变为真并仍然有效，且不计入使用次数；反之，此牌失效，且计入使用次数。若此【杀】为真，则按【杀】结算之。每阶段限一次。", False),
+    ("yapo", "压迫", "锁定技，其他角色每回复一点体力时，须弃置一张牌。", False, "locked"),
+))
+_hero("staraptor", "姆克鹰", Faction.WILD, Gender.NONE, 4, (
+    ("sheshen", "舍身", "锁定技，你使用【杀】造成的伤害+1。每以此法造成一次伤害时，你失去一点体力。", False, "locked"),
+    ("huoming", "豁命", "限定技，当你进入濒死状态时，你可以对任一名角色造成一点伤害，然后立即死亡。", False, "limited"),
+))
+_hero("emboar", "炎武王", Faction.WILD, Gender.NONE, 4, (
+    ("fanquan", "返拳", "每当你受到【杀】造成的伤害时，结算后，你可以弃一张牌并视为对伤害来源使用一张【决斗】。", False),
+    ("shuangren", "双刃", "每当你使用【决斗】指定目标后，你可与目标进行一次拼点，点数较小者因此【决斗】受到的伤害+1。", False),
+))
+_hero("beautifly", "狩猎凤蝶", Faction.WILD, Gender.NONE, 4, (
+    ("tuipi", "蜕皮", "每回合限一次，回合开始或结束阶段，你可弃置区域内一张牌然后摸一张牌。然后，若被弃置的牌位于装备区或判定区，你可以将一张牌置于武将牌上方，称为【羽】。当你有【羽】时，你拥有下列效果之一：1.出牌阶段额外使用一张【杀】；2.你的手牌上限+1；3.你计算与其他角色的距离-1。每当你获得（或失去）一张【羽】，你可重新选择效果。", False),
+    ("diewu", "蝶舞", "觉醒技，回合开始阶段，若你的【羽】的数量大于或等于3，你须减一点体力上限并获得【轻羽】（回合开始阶段，你可弃置一张【羽】并获得【轻身】、【轻快】直至回合结束），且以后你于【蜕皮】获得【羽】时，你可将之交给任一名其他角色。", False, "awaken"),
+))
+_granted("beautifly", ("qingyu", "轻羽", "回合开始阶段，你可弃置一张【羽】并获得【轻身】、【轻快】直至回合结束。", "common"))
+_hero("bellossom", "美丽花", Faction.WILD, Gender.NONE, 4, (
+    ("shengzhang", "生长", "每当你使用或打出一张梅花基本牌或锦囊牌，你可以摸一张牌并将一张牌置于武将牌上方，称为【花】。", False),
+    ("maosheng", "茂盛", "回合开始阶段，若你【花】的数量为3张或更多，你须减一点体力上限并获得【花舞】（你可于回合内任一阶段弃置一张【花】并发动相应效果：回合开始、结束~摸一张牌；判定~替换判定牌；摸牌~少摸一张牌并回复一点体力；出牌~使下一张【杀】造成的伤害+1；弃牌~取消弃牌，并视为使用了一张【五谷丰登】）", False, "awaken"),
+))
+_granted("bellossom", ("huawu", "花舞", "你可于回合内任一阶段弃置一张【花】并发动相应效果：回合开始、结束~摸一张牌；判定~替换判定牌；摸牌~少摸一张牌并回复一点体力；出牌~使下一张【杀】造成的伤害+1；弃牌~取消弃牌，并视为使用了一张【五谷丰登】。", "common"))
+_hero("starmie", "宝石海星", Faction.WILD, Gender.NONE, 3, (
+    ("xunxing", "迅星", "锁定技，出牌阶段，当你使用【杀】时，若为你于该阶段使用的第一张牌则此【杀】不可被闪避。", False, "locked"),
+    ("faguang", "发光", "回合开始阶段，你可展示所有手牌，然后令攻击范围内所有角色选择一项执行：1.对你使用一张【杀】 2.令你摸一张牌 3.获得你一张手牌并视为你对其使用一张【杀】。", False),
+))
+_hero("meowth", "喵喵", Faction.WILD, Gender.NONE, 3, (
+    ("shihuang", "拾荒", "回合外，每当一张装备牌因弃置而将进入弃牌堆时，你可进行一次判定，若为黑色，你获得此牌。", False),
+    ("jubao", "聚宝", "出牌阶段，当你使用装备牌时，你可以从所有体力比你多的角色分别获得一张手牌。然后，若此时你的手牌数超过体力上限，你须将武将牌翻面并立即结束回合。", False),
+))
+_hero("latias", "拉帝亚斯", Faction.WILD, Gender.NONE, 4, (
+    ("miwu", "迷雾", "每当你造成伤害时，你可以摸一张牌并弃置X张牌（X为目标所持【雾】的数量），然后将一张牌置于目标武将牌上方，称为【雾】。目标会根据持有【雾】的数量，逐层获得以下效果：两张：计算与你的距离时始终+1；三张：每回合对你造成的第一次伤害-1。", False),
+    ("jinghua", "净化", "限定技，你可以对任意名角色选择一项：1.弃置其所有【雾】，若数量不少于3张则令其翻面，若少于3张则弃置其等量的牌 2.令其获得所有【雾】。", False, "limited"),
+))
+_hero("latios", "拉帝欧斯", Faction.WILD, Gender.NONE, 4, (
+    ("liuxing", "流星", "每当你使用【杀】造成伤害时，你可展示一张手牌并进行一次判定，若两张牌类型、花色均不同，你可将其中一张收入手牌，另一张置于目标武将牌上方，称为【星】。其他角色每有一张【星】，你计算与其距离时便-1。", False),
+    ("xingqun", "星群", "限定技，回合开始阶段，你可减一点体力上限并弃置场上所有【星】，对所有被弃置【星】的角色造成与其【星】等量的伤害，然后立即结束回合并将武将牌翻面。", False, "limited"),
+))
+_hero("metagross", "巨金怪", Faction.WILD, Gender.NONE, 4, (
+    ("jingti", "净体", "锁定技，你造成的伤害不可被降低。你受到的伤害均视为普通伤害。", False, "locked"),
+    ("yingzhao", "硬爪", "你对距离为1的目标使用的【杀】命中后，你可以弃一张基本牌并令此【杀】伤害+1。", False),
+))
+_hero("talonflame", "烈箭隼", Faction.WILD, Gender.NONE, 3, (
+    ("jifeng", "疾风", "其他角色回合开始或结束时，你可以对其使用一张【杀】。", False),
+    ("menggong", "猛攻", "每回合限一次，当你需要使用或打出【杀】时，你可以展示所有手牌。若其中没有【杀】，则你可以亮出牌堆顶一张牌。若此牌为【杀】，你立刻将其使用或打出；否则，你获得之。", False),
+))
+_hero("medicham", "恰雷姆", Faction.WILD, Gender.NONE, 4, (
+    ("mingxiang", "冥想", "锁定技，当你于每回合第一次造成或受到伤害时，你须将武将牌翻面。当你的武将牌为正面时，你使用【杀】造成伤害+1；为反面时，每回合受到的第一次伤害-1。", False, "locked"),
+))
+_hero("chansey", "吉利蛋", Faction.WILD, Gender.NONE, 4, (
+    ("qiyuan", "祈愿", "回合结束时，你可以弃置一张红色基本牌并指定任意一名角色。该角色下一个回合开始时，若其在此期间共减少1点体力或以下，则摸一张牌；否则，回复一点体力。", False),
+))
+_hero("gardevoir", "沙奈朵", Faction.WILD, Gender.NONE, 3, (
+    ("tegong", "特攻", "当你使用【杀】指定目标后，你可展示目标一张手牌，若与此【杀】花色相同，则此【杀】不可被闪避；否则，弃置之。", False),
+    ("gaoyin", "高音", "锁定技，若你使用【杀】的目标装备区有防具，此杀伤害+1。", False, "locked"),
+))
+_hero("comfey", "花疗环环", Faction.WILD, Gender.NONE, 4, (
+    ("yaowen", "妖吻", "每当你造成一点伤害时，你可以让目标选择一项：交给你一张牌，或令你回复一点体力。", False),
+))
+_hero("kingler", "劈斩司令", Faction.WILD, Gender.NONE, 4, (
+    ("liren", "利刃", "当你使用杀造成伤害时，你可以选择该角色任一张牌，将之标记为【切裂】状态，每名角色只能存在一张被【切裂】的牌。该牌：1.若为手牌，则不可被使用；若在装备区，则失效；2. 不可因任何方式失去，只能通过对你造成伤害以取消【切裂】状态。", False),
+))
+_hero("gallade", "艾路雷朵", Faction.WILD, Gender.NONE, 4, (
+    ("jinzhan", "近战", "锁定技，你计算与其他角色距离时-1。", False, "locked"),
+    ("yingyong", "英勇", "你对距离不大于1的角色可以将【杀】当作【决斗】使用，每回合每名角色限一次。", False),
+))
+_hero("aegislash", "坚盾剑怪", Faction.WILD, Gender.NONE, 3, (
+    ("zhanzi", "战姿", "回合开始时，你可以选择获得技能【剑姿】（锁定技，你使用技能造成的伤害均+1，你受到的伤害均+1）或【盾姿】（锁定技，你被杀命中时，使用者需额外丢弃一张手牌，否则伤害-1）。游戏开始时，默认为【盾姿】。", False),
+    ("yingqiu", "影球", "出牌阶段，当你使用的任一张伤害牌结算后，可丢弃一张黑色牌，视为对其目标之一使用一张【杀】。若该【杀】造成伤害，你获得【影袭】直至回合结束（你可以选择一名攻击范围内的其他角色并对其造成一点伤害，若其未死亡，该角色亦对你造成一点伤害）。", False),
+))
+_granted("aegislash",
+         ("jianzi", "剑姿", "锁定技，你使用技能造成的伤害均+1，你受到的伤害均+1。", "locked"),
+         ("dunzi", "盾姿", "锁定技，你被杀命中时，使用者需额外丢弃一张手牌，否则伤害-1。", "locked"),
+         ("yingxi", "影袭", "你可以选择一名攻击范围内的其他角色并对其造成一点伤害，若其未死亡，该角色亦对你造成一点伤害。", "common"))
+_hero("absol", "阿勃梭鲁", Faction.WILD, Gender.NONE, 4, (
+    ("zai_e", "灾厄", "当你造成伤害时，你可以将一张牌背面朝上置于该武将牌上，称为【厄】。其他角色回合开始时，可选择弃置一张手牌并翻开最顶层的【厄】，若两者花色相同，则获得这张【厄】，并可重复此过程直至花色不同。当一名角色回合开始时，若其拥有至少三张【厄】，则其立即减3点体力并获得所有【厄】。", False),
+))
+_hero("mightyena", "大狼犬", Faction.WILD, Gender.NONE, 3, (
+    ("zhanhou", "战吼", "摸牌阶段，你可以少摸一张牌，使你于下个出牌阶段造成的第一次伤害+1。", False),
+    ("tanlan", "贪婪", "每当你造成一次伤害，你摸与伤害数值等量的牌。", False),
+))
+_hero("pachirisu", "贪心栗鼠", Faction.WILD, Gender.NONE, 4, (
+    ("jianang", "颊囊", "出牌阶段，当你使用【桃】、【酒】或【无中生有】时，你可以选择延迟其作用，并在此阶段后的一个合适时机生效，此效果只可同时存在一次。另外，若于此期间你至少进行了一个回合，你回复一点体力。", False),
+))
+_hero("infernape", "烈焰猴", Faction.WILD, Gender.NONE, 4, (
+    ("dianran", "点燃", "出牌阶段，你可弃一张红色牌，使你使用的下一张【杀】附加火属性。然后，若此【杀】造成伤害，你可弃置其装备区内一张牌。", False),
+    ("menghuo", "猛火", "觉醒技，当你处于濒死状态时，你须减一点体力上限并将体力变为等同于全场最少者，然后更新【点燃】（锁定技，你使用【杀】或【万箭齐发】造成的伤害均为火焰伤害），并获得【灼炎】（每当你将造成一次火焰伤害时，若目标体力比你多，你可令该伤害+1）。当前回合结束后，你可以执行一个额外的回合。", False, "awaken"),
+))
+_granted("infernape", ("zhuoyan", "灼炎", "每当你将造成一次火焰伤害时，若目标体力比你多，你可令该伤害+1。", "common"))
+_hero("electivire", "雷电兽", Faction.WILD, Gender.NONE, 4, (
+    ("bilei", "避雷", "每阶段限一次，当一次雷属性伤害即将生效，你可以选择：1.取消之并回复一点体力 2.转移之。", False),
+    ("jingdian", "静电", "出牌阶段，你可以弃一张牌并使此阶段造成的伤害均为雷属性。若你于此阶段没有造成任何伤害，你须在下一个弃牌阶段额外弃一张牌。", False),
+    ("xudian", "蓄电", "觉醒技，当你造成至少3点雷属性伤害时，你须减一点体力上限并更新【静电】（锁定技，你造成的伤害均为雷属性）", False, "awaken"),
+))
+_hero("flygon", "沙漠蜻蜓", Faction.WILD, Gender.NONE, 3, (
+    ("fuyou", "浮游", "锁定技，你不能成为【过河拆桥】的目标。当你处于【沙隐】状态，你亦不能成为【顺手牵羊】的目标。", False, "locked"),
+    ("liusha", "流沙", "回合结束阶段，你可以将一张牌置于武将牌上方，称为【沙】，你至多拥有3张【沙】。若你于此回合没有造成任何伤害，你进入【沙隐】状态（当你于回合外需要响应【南蛮入侵】或【决斗】而打出【杀】，或响应【万箭齐发】或【杀】而打出【闪】时，你可以将一张与伤害牌花色相同的【沙】当作相应的牌打出）。", False),
+    ("shayu", "沙狱", "限定技，你可以弃置全部【沙】并防止一次即将到来的伤害。", False, "limited"),
+))
+_hero("zoroark", "索罗亚克", Faction.WILD, Gender.NONE, 4, (
+    ("huanying", "幻影", "选择此武将时，你可以选择分发到的另外一张武将牌作为伪装，并获得其非锁定技。当你第一次受伤后，其他角色于其下个回合开始时会被告知场上存在索罗亚克，并可质疑一名角色是否为伪装。若正确，则你失去伪装，且此技能失效；若错误，或所有角色均放弃质疑，则伪装无法再次被质疑。", False),
+    ("dahan", "大喊", "限定技，出牌阶段，你可以对攻击范围内所有角色造成一点伤害。然后，其中体力比你少的角色可依次选择视为对你使用一张【杀】。", False, "limited"),
+))
+_hero("ditto", "百变怪", Faction.WILD, Gender.NONE, 3, (
+    ("bianshen", "变身", "回合开始阶段，你可以获得场上任一个武将的一个技能。", False),
+    ("tidai", "替代", "当你成为某张牌或某个技能的目标时，你可以获得来源的一个技能直至结算完成。", False),
+))
+_hero("lucario", "路卡利欧", Faction.WILD, Gender.NONE, 3, (
+    ("bodao", "波导", "当你将造成一次伤害时，你可以防止之；当你将受到一次伤害时，伤害来源可防止之。", False),
+))
+_hero("delphox", "妖火红狐", Faction.WILD, Gender.NONE, 3, (
+    ("moshu", "魔术", "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。", False),
+))
+
+WILD_HEROES = tuple(_heroes[len(STANDARD_HEROES):])
+"""The fifty heroes of the wild kingdom."""
+
 HEROES = tuple(_heroes)
 SKILLS = tuple(_skills)
 HERO_BY_ID = {hero.hero_id: hero for hero in HEROES}
 SKILL_BY_ID = {skill.skill_id: skill for skill in SKILLS}
+SKILL_BY_NAME = {skill.skill_id.rsplit(".", 1)[-1]: skill for skill in SKILLS}
+"""Every skill by the name the rules know it by."""
 

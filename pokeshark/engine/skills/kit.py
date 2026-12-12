@@ -1,0 +1,431 @@
+"""What a skill has to hand.  ``SkillRules`` inherits this mixin, so every method here is a method of the engine.
+
+A skill says what it does with these words of the rules' language -- who is there, what a card is, taking a card of
+another player, a contest of cards (拼点), laying a card over a card -- and never moves a card or changes a number
+by itself: what is done here goes the way the engine does it, so the other skills hear of it.
+
+Nothing here reads a word of a language: cards and players are asked for by what they are.  The Chinese in this
+module is what the rules say in their log and in their prompts.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from typing import Any
+
+from pokeshark.data.cards import CARD_BY_ID, CARD_KIND_BY_ID
+from pokeshark.data.marks import PILES
+from pokeshark.engine.actions import ChoiceOption
+from pokeshark.engine.skills.base import SKILLS, Skill
+from pokeshark.engine.state import Visibility, pile_zones
+
+IMMEDIATE_TRICKS = ("duel", "dismantle", "steal", "draw_two", "borrow_sword", "barbarians", "arrows", "peach_garden",
+                    "harvest", "negate")
+"""The tricks that are not delayed (恶作: a red basic card as any of them)."""
+
+AREAS = ("hand", "equipment", "judgement", "pile")
+"""The areas of a player a card can be taken from (``take``): its hand (hidden), its equipment, its judgement area
+and the piles over its card."""
+
+AnyGen = Generator[Any, Any, Any]
+
+
+class SkillKit:
+    """Mixed into ``GameEngine`` (through ``SkillRules``).  Written ``self``-less of the skills: a skill is given
+    the engine as ``g``."""
+
+    # -- who and what is there -----------------------------------------------------------------------------------
+
+    def alive(self, player_id: str | None) -> bool:
+        return player_id is not None and self._player(player_id).alive
+
+    def hp_of(self, player_id: str) -> int:
+        return self._player(player_id).hp
+
+    def max_hp_of(self, player_id: str) -> int:
+        return self._player(player_id).max_hp
+
+    def name(self, player_id: str | None) -> str:
+        """The hero's name as the log writes it (``'无来源'`` for nobody's)."""
+        return self._hero_name(self._player(player_id)) if player_id else "无来源"
+
+    def seats(self, start_id: str | None = None, *, others_of: str | None = None) -> tuple[str, ...]:
+        """The players alive, in turn order from ``start_id`` (from whose turn it is by default), without
+        ``others_of`` where it is said."""
+        start = start_id or self.state.current_player_id or self.state.players[0].player_id
+        return tuple(player.player_id for player in self._clockwise_order(start)
+                     if player.alive and player.player_id != others_of)
+
+    def answered_card(self) -> str | None:
+        """The card a player is being asked to answer now (the 杀, the trick), where there is one."""
+        return self._answer_to
+
+    def whose_turn(self) -> str | None:
+        return self.state.current_player_id
+
+    def in_own_turn(self, player_id: str) -> bool:
+        return self.state.current_player_id == player_id
+
+    def hand(self, player_id: str) -> tuple[str, ...]:
+        return tuple(self._zone(self._player(player_id).hand_zone_id).card_ids)
+
+    def equipment(self, player_id: str) -> tuple[str, ...]:
+        return tuple(self._zone(self._player(player_id).equipment_zone_id).card_ids)
+
+    def armour(self, player_id: str) -> str | None:
+        """The card of the player's armour, or None (one marked 切裂 is none: it does nothing)."""
+        return next((card_id for card_id in self.equipment(player_id)
+                     if self.card_subtype(card_id) == "armor" and not self.is_cut(player_id, card_id)), None)
+
+    def judgement_cards(self, player_id: str) -> tuple[str, ...]:
+        return tuple(self._zone(self._player(player_id).judgment_zone_id).card_ids)
+
+    def used_any_card(self, player_id: str) -> bool:
+        """Whether the player used or played a card in the turn going on."""
+        return player_id in self._used_any
+
+    def times_played_kill(self, player_id: str) -> int:
+        return self._kill_uses.get(player_id, 0)
+
+    def is_kill_target(self, player_id: str, target_id: str, card_id: str | None = None) -> bool:
+        """Whether the player may use a 杀 at the target now (how far its reach is, who cannot be named)."""
+        return target_id in self.kill_targets(player_id, cost_card_ids=(card_id,) if card_id else ())
+
+    def in_attack_range(self, player_id: str, target_id: str, card_id: str | None = None) -> bool:
+        return self.is_kill_target(player_id, target_id, card_id)
+
+    def card_is(self, player_id: str, card_id: str) -> str:
+        """What the card is when the player uses it: the kind it has, or what a skill makes every such card of
+        its hand (全力: a card that deals damage is a 杀)."""
+        kind_id = self.card_kind(card_id)
+        if self.hooked("card_is"):
+            return str(self.modify("card_is", kind_id, player=player_id, card=card_id))
+        return kind_id
+
+    def card_uses_as(self, player_id: str, card_id: str) -> tuple[tuple[str, Skill], ...]:
+        """The other kinds the player may use the card as, where a skill of its lets it: each with that skill."""
+        found: list[tuple[str, Skill]] = []
+        if not self.let_use_as(player_id):
+            return ()
+        for skill_id in self.skills_of(player_id):
+            skill = SKILLS.get(skill_id)
+            if skill is None or type(skill).uses_as is Skill.uses_as:
+                continue
+            for kind_id in skill.uses_as(self, player_id, card_id):
+                if kind_id != self.card_kind(card_id) and all(kind_id != had for had, _ in found):
+                    found.append((kind_id, skill))
+        return tuple(found)
+
+    def usable_now(self, player_id: str, card_id: str, *, as_kind: str | None = None) -> bool:
+        """Whether the player could use the card now, in its play phase: a 杀 while it may and someone is in reach,
+        a 桃 while it is wounded, a trick while there is whom it may name, what needs no one -- never a card that
+        only answers (闪, 无懈可击)."""
+        kind_id = as_kind or self.card_is(player_id, card_id)
+        player = self._player(player_id)
+        if kind_id == "sha":
+            return self._can_use_kill(player_id) and bool(self.card_targets(player_id, "sha", card_id))
+        if kind_id == "tao":
+            return player.hp < player.max_hp
+        if kind_id in ("duel", "dismantle", "steal", "indulgence"):
+            return bool(self.card_targets(player_id, kind_id, card_id))
+        if kind_id == "borrow_sword":
+            return any(target.player_id != player_id and self._weapon_ids(target.player_id)
+                       and self._borrow_sword_targets(target.player_id, player_id) for target in self.live_players())
+        if kind_id == "lightning":
+            return not self._has_same_delayed(player_id, "lightning")
+        return kind_id in ("draw_two", "barbarians", "arrows", "peach_garden", "harvest") or self.card_category(card_id) == "equipment"
+
+    def ask_card_targets(self, player_id: str, kind: str, title: str, message: str, card_id: str, *,
+                         as_kind: str | None = None) -> AnyGen:
+        """The player names whom the card is used at, as the card is offered in the play phase (a 杀 while the player
+        may use one; a trick where there is whom it may name; no one where the card names none).  None where the card
+        cannot be used now at all -- nothing it may name, or a 杀 the player may not use."""
+        kind_id = as_kind or self.card_is(player_id, card_id)
+        if kind_id in {"sha", "duel", "dismantle", "steal", "indulgence"}:
+            if kind_id == "sha" and not self._can_use_kill(player_id):
+                return None
+            seats = self.card_targets(player_id, kind_id, card_id)
+            if not seats:
+                return None
+            return (yield from self.ask_seats(player_id, kind, title, message, seats, least=1, most=1,
+                                               pick="duel" if kind_id == "duel" else "enemy"))
+        if kind_id == "tao" and self._player(player_id).hp >= self._player(player_id).max_hp:
+            return None
+        return ()
+
+    def card_targets(self, player_id: str, kind_id: str, card_id: str | None = None) -> tuple[str, ...]:
+        """Whom the player may name with a card of the kind ``kind_id`` (used as itself or through a skill): a 杀 by
+        how far it reaches, a 决斗 by who may be dueled, 过河拆桥 and 顺手牵羊 by who has a card to lose -- and
+        never whom a skill says cannot be named by it (浮游)."""
+        if kind_id == "sha":
+            seats = self.kill_targets(player_id, cost_card_ids=(card_id,) if card_id else ())
+        elif kind_id == "duel":
+            seats = tuple(seat for seat in self.seats(others_of=player_id)
+                          if not ("kongcheng" in self.skills_of(seat) and not self.hand(seat)))
+        elif kind_id in ("dismantle", "steal"):
+            seats = tuple(seat for seat in self.seats(others_of=player_id)
+                          if self._has_interactable_card(seat)
+                          and (kind_id != "steal" or "qicai" in self.skills_of(player_id) or self.distance(player_id, seat) == 1)
+                          and not (kind_id == "steal" and "qianxun" in self.skills_of(seat)))
+        elif kind_id == "indulgence":
+            seats = tuple(seat for seat in self.seats(others_of=player_id)
+                          if "qianxun" not in self.skills_of(seat) and not self._has_same_delayed(seat, "indulgence"))
+        else:
+            return ()
+        if self.hooked("untargetable"):
+            seats = tuple(seat for seat in seats if self.so_is("untargetable", source=player_id, target=seat,
+                                                               kind=kind_id, card=card_id) is None)
+        return seats
+
+    def card_kind(self, card_id: str) -> str:
+        return self._definition(card_id).kind_id
+
+    def card_category(self, card_id: str) -> str:
+        """``basic``, ``trick`` or ``equipment``."""
+        return CARD_BY_ID[self._definition(card_id).definition_id].category.value
+
+    def card_subtype(self, card_id: str) -> str | None:
+        return CARD_KIND_BY_ID[self.card_kind(card_id)].subtype
+
+    def card_suit(self, card_id: str) -> str:
+        return CARD_BY_ID[self._definition(card_id).definition_id].suit.value
+
+    def card_point(self, card_id: str) -> int:
+        return int(CARD_BY_ID[self._definition(card_id).definition_id].point)
+
+    def card_name(self, card_id: str) -> str:
+        return self._definition(card_id).name
+
+    def kind_name(self, kind_id: str) -> str:
+        """What the data calls a kind of card."""
+        return CARD_KIND_BY_ID[kind_id].name
+
+    def card_word(self, card_id: str) -> str:
+        """A card as the log names it, as the engine's own lines do: 【杀】（spades:7）-- the suit in the data's word
+        and the rank in a bracket of their own, which a page draws as the suit's sign and the rank (``log_parts``)."""
+        definition = CARD_BY_ID[self._definition(card_id).definition_id]
+        return f"【{self._definition(card_id).name}】（{definition.suit.value}:{definition.rank}）"
+
+    def named(self, card_ids: tuple[str, ...] | list[str]) -> str:
+        """Cards as the log names them, one after the other."""
+        return "、".join(self.card_word(card_id) for card_id in card_ids)
+
+    def where(self, card_id: str) -> str:
+        return self.state.cards[card_id].zone_id
+
+    def in_resolving(self, card_id: str | None) -> bool:
+        """Whether the card lies where a card lies while it is being used or judged."""
+        return card_id is not None and card_id in self._zone("resolving").card_ids
+
+    def holder_of(self, card_id: str) -> str | None:
+        """Whose area the card is in (hand, equipment, judgement or a pile), or None."""
+        zone = self.state.zones.get(self.state.cards[card_id].zone_id)
+        return zone.owner_id if zone is not None else None
+
+    def cards_of(self, player_id: str, *, kinds: tuple[str, ...] = (), category: str | None = None,
+                 color: str | None = None, suit: str | None = None, hand: bool = True, equipment: bool = True) -> tuple[str, ...]:
+        """The cards of the player's areas that are what was asked for: of one of the ``kinds``, of a sort
+        (``category``), of a colour (``red``, ``black``) or of a suit."""
+        found = []
+        for card_id in self.areas(player_id, hand=hand, equipment=equipment):
+            if kinds and self.card_kind(card_id) not in kinds:
+                continue
+            if category and self.card_category(card_id) != category:
+                continue
+            if color and self.color(card_id) != color:
+                continue
+            if suit and self.card_suit(card_id) != suit:
+                continue
+            found.append(card_id)
+        return tuple(found)
+
+    def basic_cards(self, player_id: str, **asked: Any) -> tuple[str, ...]:
+        return self.cards_of(player_id, category="basic", **asked)
+
+    def pile_word(self, pile_id: str) -> str:
+        return PILES[pile_id]
+
+    # -- asking --------------------------------------------------------------------------------------------------
+
+    def take(self, taker_id: str, holder_id: str, kind: str, title: str, message: str, *, skill: Skill | None = None,
+             areas: tuple[str, ...] = ("hand", "equipment", "judgement"), optional: bool = True,
+             word: str = "不取", want: bool = True) -> AnyGen:
+        """The taker names a card of the holder's -- one shown (of its equipment, its judgement area, the piles over
+        its card: carried by its option, so a page shows it) or one of its hidden hand, taken at random -- and gets
+        it.  The card's id, or None where nothing was taken.  What is taken goes to the taker's hand: the one who had
+        it loses it, and the skills hear of both."""
+        card_id = yield from self.name_card_of(taker_id, holder_id, kind, title, message, areas=areas, optional=optional,
+                                               word=word, want=want)
+        if card_id is None:
+            return None
+        if skill is not None:
+            self.say(skill, taker_id, f"获得{self.name(holder_id)}的一张牌", (card_id,))
+        yield from self.obtain(taker_id, (card_id,))
+        return card_id
+
+    def name_card_of(self, chooser_id: str, holder_id: str, kind: str, title: str, message: str, *,
+                     areas: tuple[str, ...] = ("hand", "equipment", "judgement"), optional: bool = True,
+                     word: str = "不取", want: bool = True) -> AnyGen:
+        """As ``take``, but only the choice: the card's id, or None.  ``chooser_id`` need not be the one to get it."""
+        holder = self._player(holder_id)
+        shown: list[str] = []
+        if "equipment" in areas:
+            shown += list(self._zone(holder.equipment_zone_id).card_ids)
+        if "judgement" in areas:
+            shown += list(self._zone(holder.judgment_zone_id).card_ids)
+        if "pile" in areas:
+            for zone in pile_zones(self.state, holder):
+                shown += [card_id for card_id in zone.card_ids
+                          if self.state.cards[card_id].visibility is Visibility.PUBLIC]
+        hidden = len(self._zone(holder.hand_zone_id).card_ids) if "hand" in areas else 0
+        options: list[ChoiceOption] = []
+        if optional:
+            options.append(ChoiceOption("pass", word, "pass"))
+        options += [ChoiceOption(f"take:{card_id}", self._card_label(card_id), "take_public", card_id) for card_id in shown]
+        if hidden:
+            options.append(ChoiceOption("hidden", "一张隐藏手牌", "take_hidden"))
+        if not shown and not hidden:
+            return None
+        answer = yield from self.ask(chooser_id, kind, title, message, tuple(options), least=0 if optional else 1, most=1,
+                                     context={"target_id": holder_id}, ai={"want": want})
+        if answer == "hidden" and self._zone(holder.hand_zone_id).card_ids:
+            return self.state.random_stream.choice(tuple(self._zone(holder.hand_zone_id).card_ids))
+        return answer.split(":", 1)[1] if isinstance(answer, str) and answer.startswith("take:") else None
+
+    def pindian(self, player_id: str, other_id: str, skill: Skill, title: str, message: str) -> AnyGen:
+        """A contest of cards (拼点): each names a card of its hand, both are shown, and the one of more points wins
+        (neither where they are equal).  Returns the two cards -- the player's first -- or two Nones where one of
+        them had no card to name.  Both cards go where a card used goes."""
+        mine = self.hand(player_id)
+        theirs = self.hand(other_id)
+        if not mine or not theirs or not self.alive(player_id) or not self.alive(other_id):
+            return None, None
+        self.say(skill, player_id, f"与{self.name(other_id)}拼点")
+        first = yield from self.ask_cards(player_id, self.prompt_of(skill, player_id, step="pindian"), title, message, mine,
+                                          category="pindian", pick="most")
+        second = yield from self.ask_cards(other_id, self.prompt_of(skill, other_id, step="pindian"), title, message, theirs,
+                                           category="pindian", pick="most")
+        if not first or not second:
+            return None, None
+        for card_id in (first[0], second[0]):
+            yield from self._move_with_loss_triggers(card_id, "resolving", owner_id=None, controller_id=None,
+                                                     visibility=Visibility.PUBLIC, how="used")
+        won = self.card_point(first[0]) > self.card_point(second[0])
+        lost = self.card_point(first[0]) < self.card_point(second[0])
+        self._append_log(f"{self.name(player_id)}拼点{self.card_word(first[0])}，{self.name(other_id)}拼点{self.card_word(second[0])}："
+                         f"{self.name(player_id) if won else self.name(other_id) if lost else '无人'}胜。", cards=(first[0], second[0]))
+        yield from self._present_action("pindian", player_id, card_ids=(first[0], second[0]), target_ids=(other_id,),
+                                        label="拼点")
+        for card_id in (first[0], second[0]):
+            if card_id in self._zone("resolving").card_ids:
+                self._discard_card(card_id)
+        return first[0], second[0]
+
+    def choose_cards_of(self, chooser_id: str, holder_id: str, kind: str, title: str, message: str, cards: tuple[str, ...],
+                        *, category: str = "discard", least: int = 1, most: int | None = None) -> AnyGen:
+        """The chooser names cards of the holder's (shown or made known to it); their ids."""
+        return (yield from self.ask_cards(chooser_id, kind, title, message, cards, category=category, least=least, most=most))
+
+    # -- doing ---------------------------------------------------------------------------------------------------
+
+    def put(self, skill: Skill, player_id: str, pile_id: str, card_ids: str | tuple[str, ...], *,
+            over: str | None = None, private: bool = False) -> AnyGen:
+        """Cards of the player's areas are laid over a card as the pile -- its own, or ``over`` another player's
+        (迷雾, 流星) -- said to be the skill's doing (to the player alone where what was laid down is not for others)."""
+        ids = (card_ids,) if isinstance(card_ids, str) else tuple(card_ids)
+        ids = tuple(card_id for card_id in ids if card_id in self.state.cards)
+        if not ids:
+            return ()
+        where = "" if over is None or over == player_id else f"{self.name(over)}的"
+        self.say(skill, player_id, f"将{self.named(ids)}置于{where}武将牌上方，称为【{PILES[pile_id]}】", ids, private=private)
+        yield from self.to_pile(over if over is not None else player_id, pile_id, ids)
+        return ids
+
+    def cut(self, player_id: str, card_id: str) -> None:
+        """A card of the player's areas is marked 切裂 (利刃): it cannot be used, an equipment so marked does
+        nothing, and it is not lost while the player lives -- only by the mark's maker being hurt by the player."""
+        self.set_state(player_id, "cut", True)
+        self.set_flag(player_id, "cut_card", card_id)
+
+    def uncut(self, player_id: str) -> None:
+        """The 切裂 mark is gone from the player's card."""
+        self.set_flag(player_id, "cut_card", None)
+        self.set_state(player_id, "cut", False)
+
+    def is_cut(self, player_id: str, card_id: str | None) -> bool:
+        return card_id is not None and self.flag(player_id, "cut_card") == card_id
+
+    def lend_weapon(self, player_id: str, kind_id: str) -> None:
+        """For the card being resolved the player has the weapon as if it were its own (欺诈)."""
+        self._lent[player_id] = kind_id
+
+    def unlend(self, player_id: str) -> None:
+        self._lent.pop(player_id, None)
+
+    def reveal_top(self, count: int, word: str) -> tuple[str, ...]:
+        """The top ``count`` cards of the draw pile are shown to all; they lie where a card used lies until a skill
+        puts them somewhere.  Fewer, or none, where the game ended."""
+        shown = self._draw_cards(count, word, judgment=True)
+        if not shown:
+            return ()
+        for card_id in shown:
+            self.state.cards[card_id].visibility = Visibility.PUBLIC
+        self._append_log(f"亮出牌堆顶{len(shown)}张牌：{self.named(shown)}。", cards=tuple(shown))
+        return tuple(shown)
+
+    def present(self, kind: str, actor_id: str | None, **what: Any) -> AnyGen:
+        """What a skill does is shown as what the rules do is (the same cues a page knows)."""
+        yield from self._present_action(kind, actor_id, **what)
+
+    def reveal(self, player_id: str, card_id: str) -> AnyGen:
+        """A card of the player's hand is shown to all (it lies where a card used lies until it is taken back)."""
+        if self.state.cards[card_id].zone_id != self._player(player_id).hand_zone_id:
+            return False
+        yield from self._move_with_loss_triggers(card_id, "resolving", owner_id=player_id, controller_id=player_id,
+                                                 visibility=Visibility.PUBLIC, how="shown")
+        self._append_log(f"{self.name(player_id)}展示{self.card_word(card_id)}。", cards=(card_id,))
+        yield from self._present_action("show", player_id, card_ids=(card_id,), label=f"{self.name(player_id)}展示手牌")
+        return True
+
+    def take_back(self, player_id: str, card_id: str) -> None:
+        """A card of the player's that was shown goes back to its hand; nothing is asked and nobody hears of it."""
+        if card_id in self.state.cards and self._player(player_id).alive:
+            self._move(card_id, self._player(player_id).hand_zone_id, owner_id=player_id, controller_id=player_id,
+                       visibility=Visibility.OWNER_ONLY)
+
+    def show_hand(self, player_id: str) -> AnyGen:
+        """All the player's hand is shown to all, where it stays."""
+        hand = self.hand(player_id)
+        for card_id in hand:
+            self.state.cards[card_id].visibility = Visibility.PUBLIC
+        self._append_log(f"{self.name(player_id)}展示所有手牌：{self.named(hand)}。", cards=hand)
+        yield from self._present_action("show", player_id, card_ids=hand, label=f"{self.name(player_id)}展示手牌")
+        for card_id in hand:
+            if self.state.cards[card_id].zone_id == self._player(player_id).hand_zone_id:
+                self.state.cards[card_id].visibility = Visibility.OWNER_ONLY
+        return hand
+
+    def set_hp(self, player_id: str, value: int) -> None:
+        """The player's vigour is ``value`` (at the least 1, at the most what it may have)."""
+        player = self._player(player_id)
+        player.hp = max(1, min(player.max_hp, int(value)))
+        self._append_log(f"{self.name(player_id)}的体力变为{player.hp}。")
+
+    def to_draw_pile(self, card_ids: tuple[str, ...], *, bottom: bool = False) -> None:
+        """Cards lie on the draw pile again: on top in the order given (the first drawn first), or under it."""
+        draw = self._zone("draw_pile")
+        for card_id in reversed(card_ids) if not bottom else card_ids:
+            if card_id not in self.state.cards:
+                continue
+            self._move(card_id, draw.zone_id, owner_id=None, controller_id=None, visibility=Visibility.HIDDEN)
+            draw.card_ids.remove(card_id)
+            if bottom:
+                draw.card_ids.append(card_id)
+            else:
+                draw.card_ids.insert(0, card_id)
+
+    def die(self, player_id: str, killer_id: str | None = None) -> AnyGen:
+        """The player dies now (豁命: it dies all the same)."""
+        if self._player(player_id).alive:
+            yield from self._player_dies(player_id, killer_id)
+

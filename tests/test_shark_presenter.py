@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import collections
 import copy
 import importlib.util
 import json
@@ -13,19 +14,32 @@ from pokeshark import pacing, presenter
 from pokeshark.data import cards as card_data
 from pokeshark.data import heroes as hero_data
 from pokeshark.data import modes as mode_data
+from pokeshark.engine.state import GamePhase
 from pokeshark.presenter import Theme, card_view, game_view, hero_view, option_words, setup_form, skill_view
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table, TableSetup, fingerprint
 
 from tests import sample_views
+from tests.skill_case import clear_hand, give
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
 GAME = dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED)
 MODEL_KEYS = {"view", "me", "mode", "mode_name", "difficulty", "difficulty_name", "seed", "identities", "turn", "phase",
               "phase_name", "current", "current_name", "seats", "hand", "table", "stage", "request", "log",
-              "sounds", "result", "seq"}
+              "sounds", "result", "seq", "art",          # art (stage L1): what the theme has for the page itself;
+              "phases"}                                  # phases (2026-12-11): the phases of a turn, for the page's indicator
+LINE_KEYS = {"seq", "turn", "text", "private", "parts", "kind", "level", "owner"}
+"""Of a line of the log: what the rules said and in what pieces a page draws it, and -- since the user's UI review of
+2026-12-11 asked for a log with levels, grouped by turns and with signs -- of what kind it is, at what level it is shown and
+whose turn it opens."""
+STAGE_KEYS = {"kind", "text", "actor", "cards", "targets", "damage", "name", "line"}
+"""Of the stage: the last action shown, and ``line``, what the rules said before it (2026-12-11: a page writes it on the card
+of the seat that lost vigour)."""
 SEAT_KEYS = {"id", "index", "order", "me", "control", "hero", "hp", "max_hp", "alive", "role", "role_name",
-             "role_colour", "hand", "equips", "slots", "judge", "marks", "distance", "current"}
+             "role_colour", "hand", "equips", "slots", "judge", "marks", "distance", "current",
+             "piles", "states", "turned", "cut", "chips"}          # what the skills of the wild kingdom leave (stage S)
+SKILL_KEYS = {"id", "name", "text", "lord", "locked", "kind"}      # of a skill as the set-up form says of it
+SKILL_KEYS_OF_A_SEAT = SKILL_KEYS | {"gained", "spent", "tag"}     # of a skill as a seat that has it now says of it
 DUEL_SEED = 20261210
 
 
@@ -64,6 +78,20 @@ def me(model: dict) -> dict:
 
 def own_cards(view: dict, seat: str = HUMAN) -> set:
     return set(next(player for player in view["seats"] if player["id"] == seat)["cards"] or [])
+
+
+def said_before(events: list, seq: int) -> str:
+    """What the rules said last before the last cue there is among ``events`` told up to ``seq``: the nearest line of the log
+    before that cue -- and nothing where the cue before it stands between, for then the line was said of that one.  This is
+    what ``stage["line"]`` says (``game_view``), worked out here the other way round: from the events, not kept from the walk."""
+    told = [event for event in events if event["seq"] <= seq]
+    last = max(index for index, event in enumerate(told) if event["kind"] == "present")
+    for event in reversed(told[:last]):
+        if event["kind"] == "log":
+            return event["text"]
+        if event["kind"] == "present":
+            break
+    return ""
 
 
 def first_stop(setup: dict, kind: str, prompt: str | None = None, where=None) -> dict:
@@ -151,6 +179,31 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(self.theme.colour("kingdoms", "wei"), self.theme.data["kingdoms"]["wei"]["colour"])
         self.assertEqual(self.theme.colour("kingdoms", "nowhere"), "#9a9a9a")
 
+    def test_the_theme_carries_the_words_that_say_of_what_kind_a_line_of_the_log_is(self):
+        """``log_kinds`` (2026-12-11): the rules write their lines of the log as sentences and say nowhere what they are about,
+        so a page tells the kind of a line by its words -- the first kind of this table that fits wins, and the kinds are
+        looked at in this order (a damage that came of a judgement is a damage, a skill that discards is a skill).  The table
+        is written into the theme from ``presenter.DEFAULT_LOG_KINDS``, that a theme in another language carries its own."""
+        words = {kind: list(said) for kind, said in presenter.DEFAULT_LOG_KINDS.items()}
+        self.assertEqual(self.theme.data["log_kinds"], words)
+        self.assertEqual(list(words), ["turn", "result", "damage", "heal", "skill", "use", "response", "equip", "judgement",
+                                       "draw", "discard", "gain", "target", "chain"])
+        self.assertEqual(make_theme_module().build()["log_kinds"], words)
+        self.assertEqual(words["turn"], ["的回合开始。", "的回合结束。"])
+        self.assertEqual(words["damage"], ["伤害", "濒死", "阵亡", "体力降至"])
+        # what stands before a line on a page, by its kind (``LOG_ICONS``): every kind of the battle has a sign of its own, the
+        # kinds that only tell -- whose turn it is, what was locked on, the end of a chain -- have the mark
+        self.assertEqual(presenter.LOG_ICONS, {"use": "→", "response": "◇", "damage": "▼", "heal": "▲", "equip": "◆",
+                                              "skill": "★", "judgement": "□", "draw": "△", "discard": "▽", "gain": "※",
+                                              "result": "■"})
+        self.assertEqual(presenter.LOG_MARK, "·")
+        self.assertEqual([kind for kind in presenter.BATTLE_KINDS if kind not in presenter.LOG_ICONS], [])
+        self.assertEqual([kind for kind in words if kind not in presenter.LOG_ICONS], ["turn", "target", "chain"])
+        self.assertEqual([kind for kind in presenter.LOG_ICONS if kind not in words], [])
+        signs = list(presenter.LOG_ICONS.values()) + [presenter.LOG_MARK]
+        self.assertEqual(len(set(signs)), len(signs))                       # no two kinds share a sign
+        self.assertEqual(presenter.BATTLE_KINDS, ("use", "response", "damage", "heal", "equip", "skill", "result"))
+
 
 class PacingTests(unittest.TestCase):
 
@@ -236,6 +289,21 @@ class CardAndHeroTests(unittest.TestCase):
         self.assertEqual(skill_view("ganning.qixi", self.theme), skill_view("qixi", self.theme))
         self.assertEqual(skill_view("qixi", self.theme)["name"], "奇袭")
 
+    def test_a_card_s_suit_and_rank_are_written_as_a_sign_and_a_number(self):
+        """A page writes the suit of a card as its sign and never as its word (the user asked for signs,
+        2026-12-11): in a sentence they are ``♣3``, and what a card says when the mouse rests on it begins with its
+        name and them."""
+        self.assertEqual([presenter.suit_sign(suit) for suit in ("spades", "hearts", "clubs", "diamonds", None, "")],
+                         ["♠", "♥", "♣", "♦", "", ""])
+        self.assertEqual((presenter.card_point(card_view("card:clubs_3_standard_2", self.theme)),
+                          presenter.card_point(card_view("card:hearts_Q_standard_1", self.theme)),
+                          presenter.card_point(card_view("card:diamonds_A_standard_1", self.theme)), presenter.card_point(None)),
+                         ("♣3", "♥Q", "♦A", ""))
+        self.assertEqual(presenter.card_tip(card_view("card:hearts_Q_standard_1", self.theme)),
+                         "桃\u3000♥Q\n受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。")
+        self.assertEqual(presenter.card_tip(card_view("card:nowhere", self.theme)), "card:nowhere")   # no suit, nothing to say of it
+        self.assertEqual(presenter.card_tip(None), "")
+
 
 class SetupFormTests(unittest.TestCase):
 
@@ -243,15 +311,16 @@ class SetupFormTests(unittest.TestCase):
         theme = Theme.load()
         form = setup_form(theme)
         self.assertEqual(form["view"], presenter.VIEW_VERSION)
-        self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "roles"})
+        self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "roles", "art"})   # art: stage L1; pools: stage S
         self.assertEqual([(mode["id"], mode["players"], mode["identities"]) for mode in form["modes"]],
                          [("duel", 2, False), ("two_heroes", 3, False), ("five_player_identity", 5, True)])
         self.assertEqual([mode["name"] for mode in form["modes"]], [mode.name for mode in mode_data.MODES])
         self.assertTrue(all(mode["note"] for mode in form["modes"]))
         self.assertEqual(form["difficulties"], [{"id": "simple", "name": "简单"}, {"id": "medium", "name": "中等"},
                                                 {"id": "hard", "name": "困难"}])
-        self.assertEqual(len(form["heroes"]), 25)
+        self.assertEqual(len(form["heroes"]), 75)
         self.assertEqual([hero["id"] for hero in form["heroes"]], [hero.hero_id for hero in hero_data.HEROES])
+        self.assertEqual({key for hero in form["heroes"] for skill in hero["skills"] for key in skill}, SKILL_KEYS)
         self.assertEqual(form["heroes"][0]["skills"][1]["name"], "护驾")
         self.assertEqual([role["id"] for role in form["roles"]], ["lord", "loyalist", "rebel", "turncoat"])
         self.assertEqual([role["name"] for role in form["roles"]], ["主公", "忠臣", "反贼", "内奸"])
@@ -288,6 +357,204 @@ class GameViewTests(unittest.TestCase):
         self.assertEqual([(line["seq"], line["turn"], line["text"], line["private"]) for line in lines],
                          [(event["seq"], event["turn"], event["text"], event["private"]) for event in events])
         self.assertEqual(presenter.game_view(self.table, self.theme, after=0)["log"], lines)
+
+    def test_no_line_of_the_log_shows_the_word_of_a_suit(self):
+        """The rules write the suit of a card in words (``翻开【杀】（clubs:4）``, ``五谷丰登展示：杀 clubs:5``); a page
+        draws the sign of the suit in its colour and the rank after it.  So every line comes in pieces -- its words,
+        and the suit and rank of a card wherever the rules wrote them -- and no piece that is words holds such a note
+        afterwards; the line as the rules wrote it stays beside them."""
+        lines = [line for model in self.models() for line in model["log"]]
+        noted = [line for line in lines if len(line["parts"]) > 1]
+        self.assertGreaterEqual(len(noted), 5)
+        self.assertTrue(any("五谷丰登" in line["text"] for line in noted) and any("判定" in line["text"] for line in noted))
+        events = [event for event in self.table.events(HUMAN) if event["kind"] == "log"]
+        for line, event in zip(lines, events):
+            self.assertEqual(set(line), LINE_KEYS)
+            self.assertEqual(line["parts"], presenter.log_parts(line["text"], event["cards"], self.theme))
+            for part in line["parts"]:
+                if isinstance(part, str):
+                    self.assertIsNone(presenter.NOTED.search(part), line["text"])
+                else:
+                    self.assertEqual(set(part), {"suit", "rank"}, line["text"])
+                    self.assertIn(part["suit"], presenter.SUIT_SIGNS)
+
+    def test_a_line_is_cut_where_the_rules_wrote_a_card_s_suit_and_rank(self):
+        """The three ways the rules write them: in brackets after the card (with the rank, or without it), and as a
+        label made of the card's name and the two.  The brackets stay; a line with no such note is one piece."""
+        self.assertEqual(presenter.log_parts("甘宁进行乐不思蜀判定，翻开【杀】（clubs:4）。"),
+                         ["甘宁进行乐不思蜀判定，翻开【杀】（", {"suit": "clubs", "rank": "4"}, "）。"])
+        self.assertEqual(presenter.log_parts("五谷丰登展示：杀 spades:3、丈八蛇矛 spades:K。"),
+                         ["五谷丰登展示：杀 ", {"suit": "spades", "rank": "3"}, "、丈八蛇矛 ", {"suit": "spades", "rank": "K"}, "。"])
+        self.assertEqual(presenter.log_parts("周瑜反间展示【闪】（diamonds）。"), ["周瑜反间展示【闪】（", {"suit": "diamonds", "rank": ""}, "）。"])
+        self.assertEqual(presenter.log_parts("张飞使用【杀】"), ["张飞使用【杀】"])
+        self.assertEqual(presenter.log_parts(""), [""])
+
+    def test_a_line_names_the_cards_it_speaks_of_and_the_model_writes_their_suit_and_rank(self):
+        """A card used, played, shown or equipped is named in brackets in a line of the log, and the line carries that card
+        (``cards`` of the event); the model writes the suit and rank of it after the name -- the user asked for the cards
+        of the log to show them (2026-12-11).  A card taken from a hidden hand is never named in a line told to
+        everyone: no line carries more cards than it names, and every card it carries is written."""
+        theme = self.theme
+        lines = presenter.game_view(self.table, theme, after=0)["log"]
+        events = [event for event in self.table.events(HUMAN) if event["kind"] == "log"]
+        self.assertEqual(len(lines), len(events))
+        self.assertTrue(all(set(event) >= {"seq", "kind", "turn", "text", "private", "cards"} for event in events))
+        used = [(line, event) for line, event in zip(lines, events) if "使用【" in line["text"]]
+        self.assertGreaterEqual(len(used), 10)
+        for line, event in zip(lines, events):
+            self.assertEqual(line["text"], event["text"])
+            self.assertLessEqual(len(event["cards"]), event["text"].count("【"), event["text"])
+            written = [(part["suit"], part["rank"]) for part in line["parts"] if isinstance(part, dict)]
+            for card_id in event["cards"]:
+                card = card_view(card_id, theme)
+                self.assertIn((card["suit"], str(card["rank"])), written, (event["text"], line["parts"]))
+        for line, event in used:
+            self.assertEqual(len(event["cards"]), 1, event["text"])
+            head, rest = re.search(r"使用【(.+?)】", line["text"]).span()
+            card = card_view(event["cards"][0], theme)
+            self.assertEqual(line["parts"], [line["text"][:head] + line["text"][head:rest], "（",
+                                            {"suit": card["suit"], "rank": card["rank"]}, "）", line["text"][rest:]])
+        # the card of a line told only to me is written too; one taken from a hidden hand is not named to everyone
+        for line, event in zip(lines, events):
+            if "随机取得" in event["text"] or "取得" in event["text"]:
+                self.assertEqual(event["cards"], (), event["text"])
+
+    def test_an_option_s_label_comes_to_a_page_in_signs(self):
+        """The label of an answer, as a page writes it where it cannot draw a sign in colour: a suit is its sign and never
+        its word.  The model carries it beside the label the rules wrote."""
+        suits = re.compile(r"spades|hearts|clubs|diamonds")
+        self.assertEqual(presenter.in_signs("打出【闪】（hearts:K）"), "打出【闪】（♥K）")
+        self.assertEqual(presenter.in_signs("下一张牌堆顶：杀 clubs:3"), "下一张牌堆顶：杀 ♣3")
+        self.assertEqual(presenter.in_signs("将剩余牌按原顺序置于牌堆底"), "将剩余牌按原顺序置于牌堆底")
+        seen = 0
+        for model, _, _ in self.stops:
+            for option in (model["request"] or {}).get("options", ()):
+                self.assertEqual(set(option), {"id", "label", "category", "card", "words"} | ({"seat"} if "seat" in option else set()), option)
+                self.assertEqual(option["words"], presenter.in_signs(option["label"]))
+                self.assertIsNone(suits.search(option["words"]), option)
+                seen += bool(suits.search(option["label"]))
+        self.assertGreater(seen, 10)                    # 16 in this game
+
+    def test_a_line_is_cut_after_each_card_it_names(self):
+        """``cards`` are the cards the line names in brackets, in that order: the suit and rank of each comes after its
+        name in brackets of the line's own, except where the rules wrote them right after it."""
+        theme = self.theme
+        kill, trick = "card:clubs_3_standard_2", "card:clubs_6_standard_1"
+        club3 = {"suit": "clubs", "rank": "3"}
+        self.assertEqual(card_view(kill, theme)["name"], "杀")
+        self.assertEqual(presenter.log_parts("张飞使用【杀】。", (kill,), theme),
+                         ["张飞使用【杀】", "（", club3, "）", "。"])
+        self.assertEqual(presenter.log_parts("张飞使用【杀】。"), ["张飞使用【杀】。"])               # no cards given: the line as it is
+        self.assertEqual(presenter.log_parts("张飞使用【杀】。", (kill,)), ["张飞使用【杀】。"])      # no theme to read the card
+        self.assertEqual(presenter.log_parts("张飞使用【杀】。", ("card:nowhere",), theme), ["张飞使用【杀】。"])
+        self.assertEqual(presenter.log_parts("仁王盾使黑色【杀】对甘宁无效。", (kill,), theme),
+                         ["仁王盾使黑色【杀】", "（", club3, "）", "对甘宁无效。"])
+        # a name that the rules wrote a note after keeps that one alone
+        self.assertEqual(presenter.log_parts("甘宁进行乐不思蜀判定，翻开【杀】（clubs:4）。", (kill,), theme),
+                         ["甘宁进行乐不思蜀判定，翻开【杀】（", {"suit": "clubs", "rank": "4"}, "）。"])
+        # the label the rules wrote with a name and its two
+        self.assertEqual(presenter.log_parts("五谷丰登展示：杀 spades:3、丈八蛇矛 spades:K。", (kill,), theme),
+                         ["五谷丰登展示：杀 ", {"suit": "spades", "rank": "3"}, "、丈八蛇矛 ", {"suit": "spades", "rank": "K"}, "。"])
+
+    def test_the_phases_of_a_turn_are_in_the_engine_s_order_and_named_by_the_theme(self):
+        """``phases`` (2026-12-11): the phases of a turn in the order the engine goes through them, each named as the theme
+        names it -- for the indicator of a page (准备 → 判定 → 摸牌 → 出牌 → 弃牌 → 结束).  The same list in every model, and
+        ``phase`` of a model is one of them, ``phase_name`` its name."""
+        phases = [("preparation", "准备阶段"), ("judgment", "判定阶段"), ("draw", "摸牌阶段"), ("play", "出牌阶段"),
+                  ("discard", "弃牌阶段"), ("end", "结束阶段")]
+        models = self.models()
+        self.assertEqual([phase["id"] for phase in models[0]["phases"]], [phase.value for phase in GamePhase])
+        self.assertEqual([(phase["id"], phase["name"]) for phase in models[0]["phases"]], phases)
+        self.assertEqual(dict(phases), self.theme.data["phases"])
+        for model in models:
+            self.assertEqual([(phase["id"], phase["name"]) for phase in model["phases"]], phases)
+            self.assertIn(model["phase"], [phase_id for phase_id, _ in phases])
+            self.assertEqual(model["phase_name"], dict(phases)[model["phase"]])
+        self.assertEqual(sorted({(model["phase"], model["phase_name"]) for model in models}),
+                         [("discard", "弃牌阶段"), ("end", "结束阶段"), ("judgment", "判定阶段"), ("play", "出牌阶段")])
+
+    def test_a_line_of_the_log_is_of_a_kind_by_its_words(self):
+        """``log_kind`` (2026-12-11): the kind of a line and the level a page shows it at -- 0 the battle, 1 everything --,
+        told by its words: the first kind of the theme's table that fits.  Without a theme, and with a theme that carries
+        no table, the words are the presenter's own (``DEFAULT_LOG_KINDS``); a theme in other words carries its own."""
+        theme = self.theme
+        said = [
+            ("周瑜使用【杀】。", "use", 0),
+            ("周瑜使用【赤兔】。", "use", 0),                       # a card of the equipment is used before it is put on
+            ("甘宁为南蛮入侵打出【杀】", "response", 0),
+            ("关羽打出或视为打出【闪】。", "response", 0),
+            ("孙权受到周瑜造成的1点杀伤害，体力降至3。", "damage", 0),
+            ("张辽阵亡，身份公开。", "damage", 0),
+            ("闪电判定：黑桃9，张角受到3点伤害。", "damage", 0),   # a damage that came of a judgement is a damage
+            ("孙权回复1点体力，当前3/4。", "heal", 0),
+            ("周瑜装备【赤兔】。", "equip", 0),
+            ("周瑜发动英姿。", "skill", 0),
+            ("孙权发动制衡，弃置1张牌并摸牌。", "skill", 0),        # a skill that discards and draws is a skill
+            ("对局结束：主公与忠臣胜利。", "result", 0),
+            ("张飞进行乐不思蜀判定，翻开【方天画戟】（diamonds:Q）。", "judgement", 1),
+            ("甘宁摸了2张牌。", "draw", 1),
+            ("夏侯惇弃置1张牌。", "discard", 1),
+            ("顺手牵羊取得周瑜的一张隐藏手牌。", "gain", 1),
+            ("【杀】已锁定孙权为实际目标。", "target", 1),
+            ("无懈响应链结束，当前目标的锦囊效果生效。", "chain", 1),
+            ("周瑜的回合开始。", "turn", 1),
+            ("正式对局已建立，使用108张标准牌组。", "other", 1),     # 使用 on its own is not a card used (使用【)
+            ("仁王盾使黑色【杀】对张飞无效。", "other", 1),
+            ("", "other", 1),
+        ]
+        for text, kind, level in said:
+            with self.subTest(line=text):
+                self.assertEqual(presenter.log_kind(text, theme), (kind, level))
+                self.assertEqual(presenter.log_kind(text), (kind, level))
+                self.assertEqual(presenter.log_kind(text, Theme(copy.deepcopy(theme.data))), (kind, level))
+        other = Theme(dict(copy.deepcopy(theme.data), log_kinds={"use": ["plays"], "hurt": ["loses"]}))
+        self.assertEqual([presenter.log_kind(text, other) for text in ("X plays Y", "X loses 1", "周瑜使用【杀】。")],
+                         [("use", 0), ("hurt", 1), ("other", 1)])     # a kind of its own is of the level of all unless it is of the battle
+        for table in ({}, None):
+            self.assertEqual(presenter.log_kind("周瑜使用【杀】。", Theme(dict(copy.deepcopy(theme.data), log_kinds=table))), ("use", 0))
+
+    def test_a_line_of_the_log_comes_to_a_page_with_its_kind_its_level_and_whose_turn_it_opens(self):
+        """``_log_line``: one line as a page gets it.  ``owner`` is the seat whose turn the line opens -- the words before
+        the first word of the kind ``turn`` --, and None on every other line."""
+        theme = self.theme
+        event = {"seq": 5, "turn": 2, "text": "周瑜使用【杀】", "private": False, "cards": ["card:hearts_10_standard_1"], "kind": "log"}
+        self.assertEqual(presenter._log_line(event, theme),
+                         {"seq": 5, "turn": 2, "text": "周瑜使用【杀】", "private": False,
+                          "parts": ["周瑜使用【杀】", "（", {"suit": "hearts", "rank": "10"}, "）", ""],
+                          "kind": "use", "level": 0, "owner": None})
+        opening = presenter._log_line(dict(event, seq=1, turn=1, text="周瑜的回合开始。", cards=()), theme)
+        self.assertEqual((opening["kind"], opening["level"], opening["owner"], opening["parts"]), ("turn", 1, "周瑜", ["周瑜的回合开始。"]))
+        self.assertIsNone(presenter._log_line(dict(event, text="周瑜的回合结束。", cards=()), theme)["owner"])
+        self.assertIsNone(presenter._log_line(dict(event, text="周瑜使用【杀】", cards=None), theme)["owner"])
+        self.assertTrue(presenter._log_line(dict(event, text="甘宁摸了2张牌。", private=True), theme)["private"])
+
+    def test_every_line_of_the_log_says_of_what_kind_it_is_and_at_what_level_a_page_shows_it(self):
+        """Over the whole game: the kind and the level of every line are ``log_kind``'s, and level 0 -- the battle -- is
+        exactly the kinds of ``BATTLE_KINDS``: cards played and answered, damage, healing, equipment, skills and the end of the
+        game.  Everything else is of the level of all: whose turn it is, what was drawn, discarded or taken, judgements, what
+        was locked on a target, the end of a chain of 无懈可击, and what fits no kind."""
+        lines = presenter.game_view(self.table, self.theme, after=0)["log"]
+        for line in lines:
+            self.assertEqual((line["kind"], line["level"]), presenter.log_kind(line["text"], self.theme))
+            self.assertEqual(line["level"] == 0, line["kind"] in presenter.BATTLE_KINDS)
+        # what this game says, by kind and level, and how much of it is the battle
+        self.assertEqual(sorted(collections.Counter((line["kind"], line["level"]) for line in lines).items()),
+                         [(("chain", 1), 57), (("damage", 0), 25), (("discard", 1), 20), (("draw", 1), 11), (("equip", 0), 17),
+                          (("gain", 1), 3), (("heal", 0), 6), (("judgement", 1), 4), (("other", 1), 11), (("response", 0), 13),
+                          (("result", 0), 1), (("skill", 0), 20), (("target", 1), 15), (("turn", 1), 71), (("use", 0), 76)])
+        self.assertEqual(sum(line["level"] == 0 for line in lines), 158)
+        self.assertEqual(sorted({line["kind"] for line in lines if line["level"] == 0}),
+                         ["damage", "equip", "heal", "response", "result", "skill", "use"])
+        self.assertEqual([(line["kind"], line["level"], line["text"]) for line in lines[:6]],
+                         [("other", 1, "正式对局已建立，使用108张标准牌组。"), ("turn", 1, "周瑜的回合开始。"), ("skill", 0, "周瑜发动英姿。"),
+                          ("use", 0, "周瑜使用【杀】。"), ("target", 1, "【杀】已锁定孙权为实际目标。"),
+                          ("damage", 0, "孙权受到周瑜造成的1点杀伤害，体力降至3。")])
+        # whose turn a line opens: once a turn, and never a line that closes one
+        openings = [line for line in lines if line["owner"] is not None]
+        self.assertEqual(len(openings), 36)
+        self.assertEqual(len([line for line in lines if line["text"].endswith("的回合结束。")]), 35)
+        self.assertTrue(all(line["kind"] == "turn" and line["owner"] + "的回合开始。" == line["text"] for line in openings))
+        self.assertTrue(all("的回合开始。" not in line["text"] for line in lines if line["owner"] is None))
 
     def test_my_hand_is_whole_and_the_others_are_counts(self):
         for model, _, view in self.stops:
@@ -386,7 +653,8 @@ class GameViewTests(unittest.TestCase):
 
     def test_the_stage_holds_the_last_action_that_was_shown(self):
         pauses = shown = 0
-        last = {"kind": None, "text": "", "actor": None, "cards": [], "targets": [], "damage": False, "name": None}
+        events = self.table.events(HUMAN)
+        last = {"kind": None, "text": "", "actor": None, "cards": [], "targets": [], "damage": False, "name": None, "line": ""}
         for model, request, _ in self.stops:
             if request is None:
                 break
@@ -400,15 +668,52 @@ class GameViewTests(unittest.TestCase):
                 if cue is not None:                      # a pause that shows nothing in particular leaves the stage as it is
                     shown += 1
                     stage = model["stage"]
-                    self.assertEqual(set(stage), {"kind", "text", "actor", "cards", "targets", "damage", "name"})
+                    self.assertEqual(set(stage), STAGE_KEYS)
+                    # the cue's words as a page writes a suit: its sign (``in_signs``) -- a cue at times says a line of the log
                     self.assertEqual((stage["kind"], stage["text"], stage["actor"], stage["name"]),
-                                     (cue["event"], cue["label"] or "", cue["actor"], cue["name"]))
+                                     (cue["event"], presenter.in_signs(cue["label"] or ""), cue["actor"], cue["name"]))
                     self.assertEqual([card["id"] for card in stage["cards"]], cue["cards"])
                     self.assertEqual(stage["targets"], cue["targets"])
                     self.assertEqual(stage["damage"], cue["event"] == "damage")
+                    # what the rules said before the cue, since the cue before it (``said_before``), a suit as its sign
+                    self.assertEqual(stage["line"], presenter.in_signs(said_before(events, model["seq"])))
                     last = stage
             self.assertEqual(model["stage"], last)
         self.assertEqual((pauses, shown), (268, 208))
+
+    def test_the_stage_says_what_the_rules_said_before_the_action(self):
+        """``stage["line"]`` (2026-12-11): what the rules said last before the action shown, since the action before it -- the
+        rules write a damage as a sentence and the cue of it says only how much was lost (``-1``), and a page writes the
+        sentence on the card of the seat that lost.  Nothing is taken from before the cue before: where two cues follow one
+        another with nothing said between, the line is empty, though the cue's own word is a sentence that was said of the
+        one before; where the rules said a line and the cue says it again, the line is the cue's word.  A suit in it is its
+        sign, as everywhere else (the game of 预知 below shows one).  The stops are told by ``seq``; what they show was
+        printed by a probe."""
+        at = {model["seq"]: model for model, request, _ in self.stops
+              if request is not None and request.kind == PRESENT and request.present is not None}
+
+        def shown_at(seq: int) -> tuple:
+            stage = at[seq]["stage"]
+            return stage["kind"], stage["text"], stage["line"]
+
+        self.assertEqual(len(at), 208)
+        # 周瑜's 杀 on 孙权: the cue of the damage says ``-1``; the sentence of it is its line
+        self.assertEqual(shown_at(10), ("damage", "−1", "孙权受到周瑜造成的1点杀伤害，体力降至3。"))
+        # the pause after the damage says that sentence again: nothing was said since the cue of the damage
+        self.assertEqual(shown_at(11), ("result", "孙权受到周瑜造成的1点杀伤害，体力降至3。", ""))
+        # a card put on: its use is shown -- the sentence of it was said before --, then that it is equipment, with
+        # nothing said between the two
+        self.assertEqual(shown_at(33), ("play", "周瑜使用【赤兔】", "周瑜使用【赤兔】。"))
+        self.assertEqual(shown_at(34), ("equip", "周瑜装备【赤兔】", ""))
+        # ... and the pause after it says what the rules said of it: the line and the cue's word are one
+        self.assertEqual(shown_at(36), ("result", "周瑜装备【赤兔】。", "周瑜装备【赤兔】。"))
+        # every cue of a damage in the game carries the sentence of it -- its own, and of the kind ``damage``
+        damages = [model["stage"] for model in at.values() if model["stage"]["kind"] == "damage"]
+        self.assertEqual((len(damages), sum(bool(stage["line"]) for stage in damages), len({stage["line"] for stage in damages})),
+                         (17, 17, 17))
+        self.assertEqual({presenter.log_kind(stage["line"])[0] for stage in damages}, {"damage"})
+        # a suit in a line is its sign, never its word
+        self.assertEqual([model["stage"]["line"] for model in self.models() if presenter.NOTED.search(model["stage"]["line"])], [])
 
     def test_the_words_of_the_model(self):
         for model in self.models():
@@ -517,6 +822,17 @@ class SampleTests(unittest.TestCase):
         self.assertEqual((result["result"]["outcome"], result["result"]["title"], result["result"]["turns"]),
                          ("loss", "你输了", 51))
         self.assertTrue(result["log"])
+        # what the rules said before the stage of each (``stage["line"]``): the sentence of the play shown -- which the
+        # pause after a card was put on says again --, and nothing where the cue before was said of already
+        self.assertEqual([(name, made[name]["stage"]["text"], made[name]["stage"]["line"]) for name in ("opening", "prompt", "discard", "wild")],
+                         [("opening", "周瑜使用【杀】", "周瑜使用【杀】。"), ("prompt", "张飞使用【杀】", "张飞使用【杀】。"),
+                          ("discard", "张飞装备【诸葛连弩】。", "张飞装备【诸葛连弩】。"), ("wild", "沙奈朵打出或视为打出【闪】。", "")])
+        # every sample of a game carries the phases of a turn, the same list (the set-up is a form and has none)
+        phases = [("preparation", "准备阶段"), ("judgment", "判定阶段"), ("draw", "摸牌阶段"), ("play", "出牌阶段"),
+                  ("discard", "弃牌阶段"), ("end", "结束阶段")]
+        for name in ("opening", "play", "prompt", "discard", "spectate", "result", "wild"):
+            self.assertEqual([(phase["id"], phase["name"]) for phase in made[name]["phases"]], phases, name)
+        self.assertNotIn("phases", made["setup"])
 
     def test_every_sample_is_a_model_a_json_file_can_carry(self):
         for name in sample_views.NAMES:
@@ -574,6 +890,14 @@ SAME = "same"
 """In a walk: the step changed nothing, the plan says what it said before."""
 
 
+def hinted(model: dict, choice) -> tuple:
+    """The two short lines the plan says by the keys (the user's UI review of 2026-12-11): the hint -- what to do next, by
+    the state of the game --, and under it what is chosen, or what the prompt says.  The whole sentence stays ``context``, the
+    tool tip of the hint."""
+    plan = presenter.plan(model, choice)
+    return plan["hint"], plan["detail"]
+
+
 def S(context: str, active=(), cards=(), skill=None, by=False, targets=(), options=(), default=None, clickable=(), dim=(),
       targetable=(), targeted=(), answer=None, buttons=()) -> tuple:
     """What ``said`` comes to, written in words: ``active`` the skill whose button is lit; ``cards`` those down, and
@@ -597,6 +921,67 @@ def K(ids) -> dict:
 def shown(plan: dict) -> list:
     """The buttons on the line of a plan as (id, text, checked)."""
     return [(entry["id"], entry["text"], entry["checked"]) for entry in plan["buttons"]]
+
+
+
+def said_tray(tray: Mapping[str, Any] | None) -> tuple | None:
+    """The tray of a plan as the tests compare it: None while there is none; else its layout, its name, what it says
+    and how many answers it takes; each zone by its id and its name, and each of its items by the answer it stands
+    for, what it shows -- a card as ``label`` writes it, ``×`` how many cards a hand seen from outside holds, ``[…]
+    `` the name of a slot that holds nothing -- and its flags: ``n`` chosen, ``f`` not to be chosen, ``m`` marked,
+    ``l`` locked."""
+    if tray is None:
+        return None
+
+    def item(entry: dict) -> tuple:
+        if entry["card"]:
+            thing = label(entry["card"])
+        elif entry["count"]:
+            thing = f"×{entry['count']}"
+        else:
+            thing = f"[{entry['label']}]"
+        return entry["option"], thing, "".join(letter for letter, flag in (("n", "on"), ("f", "off"), ("m", "mark"), ("l", "locked")) if entry[flag])
+
+    return (tray["layout"], tray["title"], tray["message"], tray["min"], tray["max"],
+            tuple((zone["id"], zone["label"], tuple(item(entry) for entry in zone["items"])) for zone in tray["zones"]))
+
+
+def borrow_offered(setup: dict) -> dict:
+    """The model of the first stop of the person's play phase at which they hold a 借刀杀人 that can be used: the game
+    from ``setup`` is played by the computer until then (2026-12-11: the card names both its seats when it is used, so
+    this is where the second is chosen -- until that day the rules asked for it after the card was played)."""
+    return first_stop(setup, PLAY, where=lambda model: any(action["id"].startswith("play:borrow_sword:")
+                                                          for action in model["request"]["actions"]))
+
+
+def stopped(setup: dict, kind: str, prompt: str | None = None) -> tuple[Table, dict]:
+    """A table of a game from ``setup`` brought by the computer's answers to its first stop of ``kind`` and of the
+    prompt ``prompt``, and the model of that stop; the request is waited with there."""
+    table = Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1)
+    transition, after, theme = table.start(), 0, Theme.load()
+    while transition.request is not None and not (transition.request.kind == kind and transition.request.prompt == prompt):
+        after = game_view(table, theme, after=after)["seq"]
+        transition = table.step(transition.request.id, table.computer_answer(transition.request))
+    assert transition.request is not None, f"the game has no stop {prompt}"
+    return table, game_view(table, theme, after=after)
+
+
+def answered_as_a_page(table: Table, model: dict, plan: dict, theme: Theme) -> list[dict]:
+    """Answer the request waited with as a page does for one arrangement of the tray (``ui/page.py``, ``Client.use``
+    of the page's script): the answer of the plan by the key that confirms, then each of its ``queue`` as the request
+    it is for comes, read from the model as a page reads it (``presenter.followed``).  The answers sent."""
+    queue, after, sent = list(plan["queue"]), model["seq"], [plan["answer"]]
+    table.step(table.pending.id, plan["answer"])
+    while queue:
+        model = game_view(table, theme, after=after)
+        after = model["seq"]
+        answer = presenter.followed(model, queue)
+        assert answer == queue[0]["answer"], (answer, queue)
+        queue.pop(0)
+        table.step(table.pending.id, answer)
+        sent.append(answer)
+    assert presenter.followed(game_view(table, theme, after=after), queue) is None
+    return sent
 
 
 DUEL = dict(mode="duel", difficulty="medium", seed=DUEL_SEED)
@@ -641,10 +1026,15 @@ class ChoiceTests(unittest.TestCase):
         cls.guanxing_order = first_stop(dict(DUEL, hero="zhugeliang"), PROMPT, "guanxing_order")
         cls.jianxiong = first_stop(dict(FIVE, hero="caocao", identity="lord"), PROMPT, "jianxiong")
         cls.zhiheng_cards = first_stop(dict(DUEL, hero="sunquan"), PROMPT, "zhiheng_cards")
+        # the tray (2026-12-11): 五谷丰登; 过河拆桥 on a seat with a hand alone and on one with a weapon, a horse and a card in its judgement area
+        cls.harvest = first_stop(FIVE, PROMPT, "harvest_pick")
+        cls.area_hand = first_stop(FIVE, PROMPT, "dismantle_area")
+        cls.area_full = first_stop(dict(FIVE, seed=20261218, hero="sunquan"), PROMPT, "dismantle_area")
 
-    def walk(self, model: dict, steps) -> presenter.Choice:
+    def walk(self, model: dict, steps, as_said=said) -> presenter.Choice:
         """Do each step on a choice in step with ``model``, and hold the plan to what it said when the test was
-        made."""
+        made.  ``as_said`` says what of the plan is held to ``steps``: ``said``, or ``hinted`` -- the two short
+        lines a page writes by its keys."""
         choice = presenter.Choice()
         choice.sync(model)
         before = None
@@ -652,10 +1042,10 @@ class ChoiceTests(unittest.TestCase):
             with self.subTest(step=do):
                 self.assertEqual(do(model, choice), returned)
                 if plan is not SAME:
-                    self.assertEqual(said(model, choice), plan)
+                    self.assertEqual(as_said(model, choice), plan)
                     before = plan
                 else:
-                    self.assertEqual(said(model, choice), before)
+                    self.assertEqual(as_said(model, choice), before)
         return choice
 
     def test_in_the_play_phase_a_card_is_clicked_then_its_seat_then_使用(self):
@@ -1074,12 +1464,15 @@ class ChoiceTests(unittest.TestCase):
     def test_a_locked_skill_is_a_tag_and_a_lord_skill_is_one_while_I_am_not_the_lord(self):
         """The region has one entry for each skill of my hero, in the hero's order.  A skill that is always in effect
         is a tag; so is a lord skill while I am not the lord; any other is a button, on when it can be used now.
-        Which skills are locked is the data's: the six whose text says so, and 咆哮, in which nothing is ever
-        chosen."""
+        Which skills are locked is the data's: of the standard game the six whose text says so, and 咆哮, in which
+        nothing is ever chosen; of the wild kingdom (2026-12-11) every skill the data says is of the kind ``locked``."""
         locked = [skill for skill in hero_data.SKILLS if skill.locked]
-        self.assertEqual([skill.name for skill in locked], ["咆哮", "空城", "马术", "奇才", "救援", "谦逊", "无双"])
-        self.assertEqual([skill.skill_id for skill in locked if "锁定效果" not in skill.description],
+        self.assertEqual([skill.name for skill in locked][:7], ["咆哮", "空城", "马术", "奇才", "救援", "谦逊", "无双"])
+        self.assertEqual(len(locked), 27)                        # the seven of the standard game and twenty of the wild kingdom
+        standard = [skill for skill in locked if skill.hero_id in {hero.hero_id for hero in hero_data.STANDARD_HEROES}]
+        self.assertEqual([skill.skill_id for skill in standard if "锁定效果" not in skill.description],
                          ["zhangfei.paoxiao"])   # nothing in it is ever chosen
+        self.assertTrue(all(skill.kind == "locked" for skill in locked if skill not in standard))
         self.assertTrue(all(skill_view(skill.skill_id, self.theme)["locked"] for skill in locked))
         self.assertFalse(any(skill_view(skill.skill_id, self.theme)["locked"] for skill in hero_data.SKILLS if not skill.locked))
         self.assertEqual([skill["locked"] for skill in hero_view("zhangfei", self.theme)["skills"]], [True])
@@ -1096,7 +1489,9 @@ class ChoiceTests(unittest.TestCase):
                              "active": False,
                              "option": None,
                              "hint": "",
-                             "tip": "【咆哮】出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。"
+                             "tip": "【咆哮】出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
+                             "spent": False,
+                             "tag": "锁定技",                   # the word the page writes after the name (2026-12-11)
                          })
         # 张飞: 咆哮 is always in effect, so a tag
         self.assertEqual(region_of(self.zhangfei), [("paoxiao", "tag", False, False, None, "")])
@@ -1156,8 +1551,9 @@ class ChoiceTests(unittest.TestCase):
                 self.assertEqual(option_words(label, {"name": name} if name else None), words)
         order = self.guanxing_order
         self.assertEqual([option["label"] for option in order["request"]["options"]], ["将剩余牌按原顺序置于牌堆底", "下一张牌堆顶：杀 diamonds:6", "下一张牌堆顶：闪 hearts:K"])
-        self.assertEqual([(button["text"], bool(button["card"])) for button in presenter.plan(order, presenter.Choice())["buttons"]],
-                         [("将剩余牌按原顺序置于牌堆底", False), ("下一张牌堆顶", True), ("下一张牌堆顶", True)])
+        # the answers that are cards are chosen in the tray and are no longer buttons with pictures on the line (2026-12-11)
+        self.assertEqual([(button["id"], button["text"], bool(button["card"])) for button in presenter.plan(order, presenter.Choice())["buttons"]],
+                         [("done", "将剩余牌按原顺序置于牌堆底", False)])
 
     def test_two_cards_that_are_used_as_one_are_found_in_either_order(self):
         """``offers`` and ``cards_after`` on a request made up to have the shape -- 丈八蛇矛 using two cards as one --
@@ -1242,7 +1638,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertIsNone(presenter.click_seat(model, choice, "AI1"))              # clicked again: it comes up
         self.assertEqual(presenter.plan(model, choice)["answer"], None)
         self.assertIsNone(presenter.cancel(model, choice))                         # nothing to put back and no way to decline
-        # a prompt whose answers are cards that are not in the hand, or words: buttons
+        # a prompt whose answers are words has a button on the line; one whose answers are cards has them in the tray
+        # and none on the line (2026-12-11)
         table = Table(TableSetup(mode="duel", difficulty="medium", hero="zhugeliang", seed=DUEL_SEED), presentation=True, pace=lambda kind: 1)
         transition, after = table.start(), 0
         while transition.request.prompt != "guanxing":
@@ -1254,17 +1651,18 @@ class ChoiceTests(unittest.TestCase):
         choice.sync(model)
         plan = presenter.plan(model, choice)
         self.assertEqual((model["request"]["prompt"], plan["word"], plan["cancelOn"], choice.chosen), ("guanxing_order", "确定", False, []))
-        self.assertEqual([(bool(entry["card"]), entry["checked"]) for entry in plan["buttons"]], [(False, False), (True, False), (True, False)])
+        self.assertEqual([(bool(entry["card"]), entry["checked"]) for entry in plan["buttons"]], [(False, False)])
         done = model["request"]["options"][0]
-        self.assertEqual(shown(plan)[0], (done["id"], done["label"], False))
-        self.assertEqual([(entry["text"], bool(entry["card"])) for entry in plan["buttons"][1:]], [("下一张牌堆顶", True)] * 2)   # what is done with the card: its own name is not written again
-        presenter.click_button(model, choice, model["request"]["options"][1]["id"])
-        self.assertEqual((choice.chosen, presenter.use(model, choice), choice.default),
-                         ([model["request"]["options"][1]["id"]], {"type": "choice", "ids": [model["request"]["options"][1]["id"]]}, None))
+        self.assertEqual(shown(plan), [(done["id"], done["label"], False)])
+        self.assertEqual([plan["tray"]["layout"], said_tray(plan["tray"])[5][0][2]], ["order", ((None, "杀♦6", ""), (None, "闪♥K", ""))])
+        # an answer goes down by its id wherever the page shows it (``click_button``), and the key that confirms answers it
+        take = self.harvest["request"]["options"][0]["id"]
+        presenter.click_button(self.harvest, choice, take)
+        self.assertEqual((choice.chosen, presenter.use(self.harvest, choice), choice.default), ([take], {"type": "choice", "ids": [take]}, None))
         # more answers than the prompt takes: the one down longest gives way
-        top = model["request"]["options"][1]["id"]
-        request = dict(model["request"], options=[dict(option, id=f"{index}") for index, option in enumerate(model["request"]["options"])], max=2)
-        model = dict(model, request=request)
+        request = dict(self.made["discard"]["request"], max=2,
+                       options=[dict(option, id=f"{index}") for index, option in enumerate(self.made["discard"]["request"]["options"][:3])])
+        model = dict(self.made["discard"], request=request)
         choice = presenter.Choice()
         choice.sync(model)
         self.assertEqual((choice.chosen, choice.asked), ([], model["request"]["id"]))   # nothing is put down: not a question
@@ -1311,6 +1709,872 @@ class ChoiceTests(unittest.TestCase):
         presenter.click_card(model, choice, kill["id"])
         self.assertEqual(presenter.plan(gone, choice)["context"], presenter.PLAYING)   # the model no longer has the card
         self.assertEqual((presenter.click_card(gone, choice, kill["id"]), choice.cards), (None, []))
+
+    # -- the hint over the hand: what to do next, and under it what is chosen ---------------------------------------------
+
+    def test_the_hint_over_the_hand_says_what_to_do_next_in_the_play_phase(self):
+        """``hint`` and ``detail`` of a plan (the user's UI review of 2026-12-11: a short line by the state of the game, that
+        one need not read the whole sentence to know what to do next; the sentence stays ``context``, the tool tip of the
+        hint).  In the play phase: choose a card or a skill; a card that is for a seat asks for its target -- by its
+        name as the rules bracket it, once (``HINT_CARD_SEATS``) --; with the seat chosen, what is chosen is the hint
+        and the detail says to press 使用, or to change the seat while others could be chosen; a card that needs no
+        seat asks for 使用 at once.  借刀杀人 names two seats: two are asked for, then one more, then 使用."""
+        made_play = self.made["play"]   # its 杀 can be for ['AI1']
+        self.walk(made_play, [
+            # nothing chosen yet
+            (lambda m, c: None,
+             None,
+             ("请选择要使用的手牌或技能", "")),
+            # a card that is for a seat
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+             None,
+             ("请选择【杀】的目标", "点要指定的角色")),
+            # a seat it cannot be for: nothing
+            (lambda m, c: presenter.click_seat(m, c, "nobody"),
+             None,
+             SAME),
+            # the seat it can be for
+            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+             None,
+             ("已选【杀】→ 黄盖", "点「使用」，或换一名角色")),
+            # the seat clicked again: let go
+            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+             None,
+             ("请选择【杀】的目标", "点要指定的角色")),
+            # the card clicked again: it comes up
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+             None,
+             ("请选择要使用的手牌或技能", "")),
+            # a card that needs no seat
+            (lambda m, c: presenter.click_card(m, c, card(m, "桃园结义")["id"]),
+             None,
+             ("已选【桃园结义】", "点「使用」")),
+        ], as_said=hinted)
+        self.walk(borrow_offered(dict(FIVE, seed=BASE_SEED, identity="lord")), [
+            # the card: two seats are to be chosen
+            (lambda m, c: presenter.click_card(m, c, "card:clubs_K_standard_1"),
+             None,
+             ("请选择【借刀杀人】的目标", "点两名角色")),
+            # who holds the weapon
+            (lambda m, c: presenter.click_seat(m, c, "AI2"),
+             None,
+             ("已选【借刀杀人】→ 周瑜", "再点一名角色")),
+            # and whom its 杀 is aimed at
+            (lambda m, c: presenter.click_seat(m, c, "AI4"),
+             None,
+             ("已选【借刀杀人】→ 周瑜、张飞", "点「使用」，或换一名角色")),
+        ], as_said=hinted)
+
+    def test_the_hint_of_a_skill_says_how_many_cards_and_seats_are_left_to_click(self):
+        """A skill chosen by its button: the hint still asks for a card or a skill, and under it stands what is left to click
+        for the skill (the ``hint`` of its entry in the region of skills); with a card down, the target of that card, by
+        its name alone.  A skill that takes no card asks for its own target (``HINT_SKILL_SEATS``), and under it, once
+        chosen, whom.  Of two cards used as one and of two seats: what is left after each."""
+        self.walk(self.ganning, [
+            # the button of 奇袭: its cards can be clicked, the others are dim
+            (lambda m, c: presenter.click_skill(m, c, "qixi"),
+             None,
+             ("请选择要使用的手牌或技能", "【奇袭】点一张手牌，再点要指定的角色")),
+            # a dim card: nothing
+            (lambda m, c: presenter.click_card(m, c, card(m, "爪黄飞电")["id"]),
+             None,
+             SAME),
+            # a black card
+            (lambda m, c: presenter.click_card(m, c, card(m, "决斗", "clubs")["id"]),
+             None,
+             ("请选择【决斗】的目标", "点要指定的角色")),
+            # the seat
+            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+             None,
+             ("已选【决斗】→ 黄盖", "点「使用」，或换一名角色")),
+        ], as_said=hinted)
+        # 仁德 takes a seat and no card
+        self.walk(self.liubei, [
+            (lambda m, c: presenter.click_skill(m, c, "rende"),
+             None,
+             ("请选择【仁德】的目标", "")),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+             None,
+             ("请选择【仁德】的目标", "已选 黄盖")),
+        ], as_said=hinted)
+        # 离间 takes a card and two seats
+        self.walk(self.diaochan, [
+            (lambda m, c: presenter.click_skill(m, c, "lijian"),
+             None,
+             ("请选择要使用的手牌或技能", "【离间】点一张手牌，再点两名角色")),
+            (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]),
+             None,
+             ("请选择【闪】的目标", "点两名角色")),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+             None,
+             ("已选【闪】→ 吕蒙", "再点一名角色")),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"),
+             None,
+             ("已选【闪】→ 吕蒙、甘宁", "点「使用」，或换一名角色")),
+        ], as_said=hinted)
+        # 丈八蛇矛 takes two cards as one
+        self.walk(self.guanyu_spear, [
+            (lambda m, c: presenter.click_skill(m, c, "serpent_spear"),
+             None,
+             ("请选择要使用的手牌或技能", "【丈八蛇矛】点两张手牌，再点要指定的角色")),
+            (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]),
+             None,
+             ("已选【桃】：再点一张手牌和它一起用", "")),
+            (lambda m, c: presenter.click_card(m, c, card(m, "无中生有")["id"]),
+             None,
+             ("请选择【桃】【无中生有】的目标", "点要指定的角色")),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+             None,
+             ("已选【桃】【无中生有】→ 黄盖", "点「使用」，或换一名角色")),
+        ], as_said=hinted)
+
+    def test_the_hint_of_a_prompt_is_what_it_asks_and_under_it_what_it_says_of_it(self):
+        """A prompt: the hint is its title and under it its message -- the rules' own words --, with how many answers it
+        takes where it takes several; the whole sentence is the two of them.  Where nothing is asked of the player: whose
+        pause it is and in which phase, and under it the word of the stage; watching and the end say so; before anything and
+        after everything, 等待中…"""
+        made = self.made
+
+        def hinted_of(model: dict) -> tuple:
+            return hinted(model, presenter.Choice())
+
+        asked = [made["prompt"], made["discard"], self.guanxing, self.guanxing_order, self.tuxi_targets, self.zhiheng_cards,
+                 self.harvest, made["wild"], self.jianxiong]
+        self.assertEqual([hinted_of(model) for model in asked], [
+            ("闪响应", "甘宁需要为【杀】打出第1张【闪】。"),
+            ("弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。"),
+            ("观星", "可查看牌堆顶至多五张牌，并选择牌堆顶顺序。"),
+            ("观星排序", "逐张选择要置于牌堆顶的顺序；完成后剩余牌按原顺序置底。"),
+            ("突袭", "先选择一至两名目标，再依次随机取得其手牌。"),
+            ("制衡", "选择一张或多张手牌与／或装备弃置。（可以多选：选好以后点「弃置」）"),
+            ("五谷丰登", "请选择一张展示牌；此效果不能主动放弃。"),
+            ("马力", "回合开始阶段，可以弃置1张【泥】，对至多1名角色各造成1点伤害。"),
+            ("奸雄", "牌造成伤害且曹操存活，可取得仍在结算中的伤害牌。")])
+        for model in asked:
+            plan = presenter.plan(model, presenter.Choice())
+            self.assertEqual(plan["context"], plan["hint"] + "　" + plan["detail"], model["request"]["prompt"])
+        # a prompt with a title and nothing said of it; one with a message only, that takes several answers
+        title_only = dict(made["prompt"], request=dict(made["prompt"]["request"], message=""))
+        message_only = dict(self.zhiheng_cards, request=dict(self.zhiheng_cards["request"], title=""))
+        self.assertEqual([hinted_of(model) for model in (title_only, message_only)],
+                         [("闪响应", ""), ("选择一张或多张手牌与／或装备弃置。", "（可以多选：选好以后点「弃置」）")])
+        self.assertEqual([presenter.plan(model, presenter.Choice())["context"] for model in (title_only, message_only)],
+                         ["闪响应", "选择一张或多张手牌与／或装备弃置。（可以多选：选好以后点「弃置」）"])
+        # where nothing is asked of the player
+        plans = [presenter.plan(model, presenter.Choice()) for model in (made["opening"], made["spectate"], made["result"], {"request": None, "result": None})]
+        self.assertEqual([(plan["hint"], plan["detail"]) for plan in plans],
+                         [("周瑜的出牌阶段", "周瑜使用【杀】"), (presenter.WATCHING, ""), (presenter.OVER, ""), (presenter.WAITING, "")])
+        self.assertEqual([plan["context"] for plan in plans],
+                         ["周瑜　出牌阶段：周瑜使用【杀】", presenter.WATCHING, presenter.OVER, presenter.WAITING])
+
+    # -- the tray: a prompt about cards is answered in a box over the table ------------------------------------------------
+
+    def tray_shown(self, model: dict, choice=None) -> tuple | None:
+        """The tray of the plan for ``model`` as ``said_tray`` writes it (``choice`` is put in step with the model)."""
+        choice = choice if choice is not None else presenter.Choice()
+        choice.sync(model)
+        return said_tray(presenter.plan(model, choice)["tray"])
+
+    def test_a_prompt_that_is_about_cards_is_answered_in_a_tray_and_its_cards_are_not_buttons_on_the_line(self):
+        """``tray_of``: 弃牌, a response, a cost and 五谷丰登 are answered among cards to pick (``pick``): my hand with
+        the cards that answer lit and the rest dimmed, my equipment, cards shown.  观星 is arranged in two rows
+        (``order``); 过河拆桥 and 顺手牵羊 pick among the slots of a seat (``areas``) -- 手牌, 武器, 防具, the two horses
+        and 判定区 -- with what each holds, a slot that holds nothing not to be chosen.  A prompt answered with seats,
+        with a skill's button or with yes has no tray, nor have the play phase, a pause and the end.  The cards a tray
+        shows are chosen there and are no longer buttons on the line under the hand (2026-12-11)."""
+        made, flash, discard, zhiheng = self.made, self.made["prompt"], self.made["discard"], self.zhiheng_cards
+        self.assertEqual([self.tray_shown(model) for model in (flash, discard, zhiheng, self.caocao_flash, self.harvest)], [
+            ("pick", "闪响应", "甘宁需要为【杀】打出第1张【闪】。", 1, 1,
+             (("hand", "手牌", (("flash:card:hearts_K_standard_2", "闪♥K", ""), ("flash:card:diamonds_2_standard_2", "闪♦2", ""))),)),
+            ("pick", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", 1, 1,
+             (("hand", "手牌", (("discard:card:spades_A_standard_1", "闪电♠A", ""), ("discard:card:hearts_A_standard_1", "桃园结义♥A", ""),
+                               ("discard:card:hearts_Q_EX_1", "闪电♥Q", ""), ("discard:card:clubs_K_standard_2", "无懈可击♣K", ""),
+                               ("discard:card:diamonds_3_standard_1", "闪♦3", ""), ("discard:card:diamonds_10_standard_1", "闪♦10", ""))),)),
+            ("pick", "制衡", "选择一张或多张手牌与／或装备弃置。", 1, 2,            # nothing in the hand at that stop: my equipment
+             (("equip", "装备", (("discard:card:spades_2_standard_2", "雌雄双股剑♠2", ""), ("discard:card:hearts_K_standard_1", "爪黄飞电♥K", ""))),)),
+            ("pick", "闪响应", "曹操需要为【杀】打出第1张【闪】。", 1, 1,            # the card that cannot answer is dimmed
+             (("hand", "手牌", ((None, "桃园结义♥A", "f"), ("flash:card:diamonds_J_standard_2", "闪♦J", ""))),)),
+            ("pick", "五谷丰登", "请选择一张展示牌；此效果不能主动放弃。", 1, 1,
+             (("shown", "展示牌", ((None, "方天画戟♦Q", "f"), ("take:card:clubs_7_standard_2", "杀♣7", ""))),))])   # the card taken already, dim (2026-12-11)
+        self.assertEqual([self.tray_shown(model) for model in (self.guanxing_order, self.area_hand, self.area_full)], [
+            ("order", "观星排序", "逐张选择要置于牌堆顶的顺序；完成后剩余牌按原顺序置底。", 1, 1,
+             (("top", "牌堆顶", ((None, "杀♦6", ""), (None, "闪♥K", ""))), ("bottom", "牌堆底", ()))),
+            ("areas", "过河拆桥", "选择孙尚香的一个有牌区域。", 1, 1,
+             (("areas", "", (("hand", "×3", ""), (None, "[武器]", "f"), (None, "[防具]", "f"), (None, "[+1 马]", "f"),
+                             (None, "[-1 马]", "f"), (None, "[判定区]", "f"))),)),
+            ("areas", "过河拆桥", "选择黄盖的一个有牌区域。", 1, 1,
+             (("areas", "", (("hand", "×3", ""), ("equipment", "青釭剑♠6", ""), ("equipment", "[防具]", "f"), ("equipment", "的卢♣5", ""),
+                             ("equipment", "[-1 马]", "f"), ("judgment", "乐不思蜀♠6", ""))),))])   # an empty slot of an area that has cards: not to be chosen
+        self.assertEqual([presenter.tray_of(model, presenter.Choice()) for model in (self.guanyu, self.tuxi_targets, self.guanxing)], [None, None, None])
+        self.assertEqual([presenter.plan(model, presenter.Choice())["tray"] for model in (made["opening"], made["spectate"], made["result"], {"request": None, "result": None})],
+                         [None, None, None, None])
+        # what the tray shows is chosen there: nothing of it is a button on the line; the other answers still are
+        self.assertEqual([[button["id"] for button in presenter.plan(model, presenter.Choice())["buttons"]]
+                          for model in (flash, discard, zhiheng, self.harvest, self.area_full)], [[], [], [], [], []])
+        self.assertEqual([(button["id"], button["text"], button["card"]) for button in presenter.plan(self.guanxing_order, presenter.Choice())["buttons"]],
+                         [("done", "将剩余牌按原顺序置于牌堆底", None)])
+        self.assertEqual([(button["id"], bool(button["card"])) for button in presenter.plan(self.caocao_flash, presenter.Choice())["buttons"]], [])
+        # the model says what the rules sent with the request: the cards 观星 looked at, as cards, and what is on top already
+        table, first = stopped(dict(DUEL, hero="zhugeliang"), PROMPT, "guanxing_order")
+        kill, flash = [card["id"] for card in first["request"]["pool"]]
+        self.assertEqual((first["request"]["pool"], first["request"]["context"]), ([card_view(kill, self.theme), card_view(flash, self.theme)],
+                                                                                   {"pool": [kill, flash], "top": []}))
+        for answer in ("top:" + kill, "done"):
+            table.step(table.pending.id, K([answer]))
+        bottom = game_view(table, self.theme, after=first["seq"])
+        # at the order of the bottom the pool is still everything that was looked at, and the top says what is on it already
+        self.assertEqual((bottom["request"]["prompt"], bottom["request"]["pool"], bottom["request"]["context"]),
+                         ("guanxing_bottom_order", [card_view(kill, self.theme), card_view(flash, self.theme)], {"pool": [kill, flash], "top": [kill]}))
+        self.assertEqual(self.area_full["request"]["context"], {"target_id": "AI2"})
+
+    def test_in_the_tray_that_picks_a_click_puts_an_answer_down_or_takes_it_up_and_leaves_a_dim_card_alone(self):
+        """``click_tray`` in the tray that picks: the answer the thing clicked stands for goes down or comes up, as a
+        click on the card in the hand does, and the key that confirms answers what is down.  A card that cannot answer
+        is dimmed and a click on it comes to nothing, as has a zone the tray does not hold or a place beyond its last
+        thing.  Answers that are not cards of the hand are clicked where the tray shows them: my equipment, cards
+        shown.  取消 puts back what the tray chose; where nothing is asked of the player a click comes to nothing."""
+        flash, choice = self.made["prompt"], presenter.Choice()
+        choice.sync(flash)
+        first, second = [card["option"] for card in flash["hand"]]
+        self.assertIsNone(presenter.click_tray(flash, choice, "hand", 0))
+        self.assertEqual((choice.chosen, presenter.use(flash, choice), said_tray(presenter.plan(flash, choice)["tray"])[5][0][2]),
+                         ([first], {"type": "choice", "ids": [first]}, ((first, "闪♥K", "n"), (second, "闪♦2", ""))))
+        presenter.click_tray(flash, choice, "hand", 1)                  # one answer: in place of the first
+        self.assertEqual((choice.chosen, presenter.use(flash, choice)), ([second], {"type": "choice", "ids": [second]}))
+        presenter.click_tray(flash, choice, "hand", 1)                  # clicked again: it comes up
+        self.assertEqual((choice.chosen, presenter.use(flash, choice)), ([], None))
+        # a card that cannot answer the prompt is dimmed, and a click on it comes to nothing
+        cao = self.caocao_flash
+        choice.sync(cao)
+        self.assertIsNone(presenter.click_tray(cao, choice, "hand", 0))
+        self.assertEqual((choice.chosen, presenter.use(cao, choice)), ([], None))
+        # where nothing is to be clicked: a zone the tray does not hold, a place beyond its last thing
+        self.assertEqual([presenter.click_tray(cao, choice, zone, index) for zone, index in (("shown", 0), ("hand", 7), ("hand", -1))], [None] * 3)
+        self.assertEqual(choice.chosen, [])
+        # answers that are not cards of the hand: my equipment (制衡 with nothing in the hand), cards shown (五谷丰登: the
+        # first card shown was taken already, so the one that answers is the second)
+        for model, zone, index in ((self.zhiheng_cards, "equip", 0), (self.harvest, "shown", 1)):
+            choice.sync(model)
+            option = model["request"]["options"][0]["id"]
+            self.assertIsNone(presenter.click_tray(model, choice, zone, index))
+            self.assertEqual((choice.chosen, presenter.use(model, choice)), ([option], {"type": "choice", "ids": [option]}))
+        self.assertIsNone(presenter.cancel(self.harvest, choice))      # 取消 puts back what the tray chose
+        self.assertEqual((choice.chosen, presenter.use(self.harvest, choice)), ([], None))
+        # nothing is asked of the player: a click in a tray comes to nothing
+        self.assertEqual([presenter.click_tray(self.made["opening"], choice, zone, index) for zone, index in (("hand", 0), ("top", 0))], [None, None])
+
+    def test_a_borrowed_sword_is_played_with_both_its_seats_and_the_key_that_confirms_waits_for_the_second(self):
+        """借刀杀人 (2026-12-11, the user: “期望是选完第一个目标后，‘确定’不应可以使能，必须继续选择第二个合法目标后才行；现在我测试效果是选择第一个目标后，可以直接点击确定”).
+        The card names two seats when it is used: the one that holds the weapon, and whom its 杀 is aimed at -- the
+        person's own seat among them.  The play offers one action for each pair; the key that confirms comes on only
+        once a whole pair is chosen; after one seat is chosen only the seats that complete an action with it can be
+        clicked; either seat may be clicked first (the answer names them as the card does)."""
+        card_id = "card:clubs_K_standard_1"
+
+        def said(model: dict, choice: presenter.Choice) -> tuple:
+            plan = presenter.plan(model, choice)
+            return S(plan["context"], targetable=plan["targetable"], targeted=plan["targeted"], answer=plan["answer"])
+
+        five = borrow_offered(dict(FIVE, seed=BASE_SEED, identity="lord"))
+        actions = [action for action in five["request"]["actions"] if action["id"].startswith("play:borrow_sword:")]
+        self.assertEqual([(action["targets"], action["target_names"]) for action in actions],
+                         [(["AI2", "P1"], ["周瑜", "甘宁"]), (["AI2", "AI4"], ["周瑜", "张飞"])])
+        self.assertEqual((actions[0]["card"]["name"], actions[0]["card"]["id"], presenter.seats_needed(actions)), ("借刀杀人", card_id, 2))
+        choice = presenter.Choice()
+        choice.sync(five)
+        self.assertIsNone(presenter.click_card(five, choice, card_id))
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】：点两名角色", targetable=["AI2", "P1", "AI4"]))
+        self.assertIsNone(presenter.use(five, choice))                 # no seat yet: nothing to confirm
+        self.assertIsNone(presenter.click_seat(five, choice, "AI2"))    # who holds the weapon
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 周瑜：再点一名角色", targetable=["AI2", "P1", "AI4"], targeted=["AI2"]))
+        self.assertIsNone(presenter.use(five, choice))                 # one seat is not the card: the key that confirms stays off
+        self.assertIsNone(presenter.click_seat(five, choice, "AI1"))    # a seat the card cannot name
+        self.assertEqual(choice.targets, ["AI2"])
+        self.assertIsNone(presenter.click_seat(five, choice, "AI4"))
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 周瑜、张飞", targetable=["AI2", "P1", "AI4"], targeted=["AI2", "AI4"],
+                                              answer=A(f"play:borrow_sword:{card_id}:AI2:AI4")))
+        self.assertEqual(presenter.use(five, choice), A(f"play:borrow_sword:{card_id}:AI2:AI4"))
+        self.assertIsNone(presenter.click_seat(five, choice, "AI4"))    # the second seat clicked again: let go
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 周瑜：再点一名角色", targetable=["AI2", "P1", "AI4"], targeted=["AI2"]))
+        self.assertIsNone(presenter.click_seat(five, choice, "P1"))     # the person's own seat is among those in reach
+        self.assertEqual((said(five, choice), presenter.plan(five, choice)["useTip"]),
+                         (S("已选【借刀杀人】→ 周瑜、甘宁", targetable=["AI2", "P1", "AI4"], targeted=["AI2", "P1"],
+                            answer=A(f"play:borrow_sword:{card_id}:AI2:P1")), "使用【借刀杀人】　→ 周瑜、甘宁"))
+        self.assertIsNone(presenter.cancel(five, choice))
+        self.assertEqual(said(five, choice), S(presenter.PLAYING, targetable=[]))
+        # the other way round: the one the 杀 is aimed at first; the answer names the seats as the card does
+        presenter.click_card(five, choice, card_id)
+        presenter.click_seat(five, choice, "P1")
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 甘宁：再点一名角色", targetable=["AI2", "P1"], targeted=["P1"]))
+        self.assertIsNone(presenter.use(five, choice))
+        presenter.click_seat(five, choice, "AI2")
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 甘宁、周瑜", targetable=["AI2", "P1", "AI4"], targeted=["P1", "AI2"],
+                                              answer=A(f"play:borrow_sword:{card_id}:AI2:P1")))
+        # two wielders, the second reaching one seat only (made up: a shape the games at hand do not come to): once a seat
+        # is chosen, only the seats that complete an action with it can be clicked
+        shaped = borrow_offered(dict(FIVE, seed=BASE_SEED, identity="lord"))
+        extra = dict(actions[0], id=f"play:borrow_sword:{card_id}:AI3:AI4", targets=["AI3", "AI4"], target_names=["大乔", "张飞"])
+        shaped["request"]["actions"] = [*shaped["request"]["actions"], extra]
+        choice = presenter.Choice()
+        choice.sync(shaped)
+        presenter.click_card(shaped, choice, card_id)
+        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】：点两名角色", targetable=["AI2", "P1", "AI4", "AI3"]))
+        presenter.click_seat(shaped, choice, "AI4")
+        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】→ 张飞：再点一名角色", targetable=["AI2", "AI4", "AI3"], targeted=["AI4"]))
+        self.assertIsNone(presenter.click_seat(shaped, choice, "P1"))    # in the reach of the other wielder only: not now
+        self.assertEqual(choice.targets, ["AI4"])
+        presenter.click_seat(shaped, choice, "AI3")
+        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】→ 张飞、大乔", targetable=["AI2", "P1", "AI4", "AI3"], targeted=["AI4", "AI3"],
+                                                answer=A(f"play:borrow_sword:{card_id}:AI3:AI4")))
+        # a duel: the wielder's reach holds the person alone, and that seat is chosen like any other
+        duel = borrow_offered(dict(DUEL, seed=20261208))
+        actions = [action for action in duel["request"]["actions"] if action["id"].startswith("play:borrow_sword:")]
+        self.assertEqual([(action["targets"], action["target_names"]) for action in actions], [(["AI1", "P1"], ["貂蝉", "吕布"])])
+        choice.sync(duel)
+        presenter.click_card(duel, choice, card_id)
+        self.assertEqual(said(duel, choice), S("已选【借刀杀人】：点两名角色", targetable=["AI1", "P1"]))
+        presenter.click_seat(duel, choice, "AI1")
+        self.assertEqual(said(duel, choice), S("已选【借刀杀人】→ 貂蝉：再点一名角色", targetable=["AI1", "P1"], targeted=["AI1"]))
+        self.assertIsNone(presenter.use(duel, choice))
+        presenter.click_seat(duel, choice, "P1")
+        self.assertEqual(said(duel, choice), S("已选【借刀杀人】→ 貂蝉、吕布", targetable=["AI1", "P1"], targeted=["AI1", "P1"],
+                                              answer=A(f"play:borrow_sword:{card_id}:AI1:P1")))
+
+    def test_the_tray_of_the_harvest_holds_every_card_that_was_revealed_and_a_card_taken_already_is_dimmed(self):
+        """五谷丰登 (2026-12-11, the user asked: “五谷丰登的响应栏里，应该一直出现全部初始牌（已被选择的虚化，不可选择）”).  The rules say
+        with every pick everything that was revealed (``context["pool"]``, in the order of the reveal), and the model has
+        it as cards (``request["pool"]``).  The tray's zone of cards shown holds all of them in that order: a card taken
+        already by another seat has no answer, is dimmed, and a click on it comes to nothing; those left answer as
+        before.  Until that day the tray held the cards left only."""
+        late = first_stop(dict(FIVE, seed=20261208, identity="rebel"), PROMPT, "harvest_pick",
+                          where=lambda model: len(model["request"]["options"]) < len(model["request"]["pool"]))
+        shown = ["card:diamonds_K_standard_2", "card:spades_Q_standard_1", "card:spades_4_standard_2",
+                 "card:diamonds_4_standard_2", "card:diamonds_Q_standard_1"]            # 紫骍, 丈八蛇矛, 顺手牵羊, 顺手牵羊, 桃
+        self.assertEqual((late["request"]["context"], [option["id"] for option in late["request"]["options"]]),
+                         ({"pool": shown}, ["take:card:spades_4_standard_2", "take:card:diamonds_4_standard_2",
+                                            "take:card:diamonds_Q_standard_1"]))
+        self.assertEqual(late["request"]["pool"], [card_view(card_id, self.theme) for card_id in shown])
+        self.assertEqual(self.tray_shown(late), ("pick", "五谷丰登", "请选择一张展示牌；此效果不能主动放弃。", 1, 1, (
+            ("shown", "展示牌", ((None, "紫骍♦K", "f"), (None, "丈八蛇矛♠Q", "f"), ("take:card:spades_4_standard_2", "顺手牵羊♠4", ""),
+                              ("take:card:diamonds_4_standard_2", "顺手牵羊♦4", ""), ("take:card:diamonds_Q_standard_1", "桃♦Q", ""))),)))
+        choice = presenter.Choice()
+        choice.sync(late)
+        # the cards taken already: a click comes to nothing; one of those left goes down
+        self.assertIsNone(presenter.click_tray(late, choice, "shown", 0))
+        self.assertIsNone(presenter.click_tray(late, choice, "shown", 1))
+        self.assertEqual((choice.chosen, presenter.use(late, choice)), ([], None))
+        presenter.click_tray(late, choice, "shown", 3)
+        self.assertEqual((choice.chosen, presenter.use(late, choice)),
+                         (["take:card:diamonds_4_standard_2"], {"type": "choice", "ids": ["take:card:diamonds_4_standard_2"]}))
+        # a duel, where the other seat takes the first card and one is left
+        duel = first_stop(dict(DUEL, seed=20261209, hero="caocao"), PROMPT, "harvest_pick",
+                          where=lambda model: len(model["request"]["options"]) < len(model["request"]["pool"]))
+        self.assertEqual((duel["request"]["context"], [option["id"] for option in duel["request"]["options"]]),
+                         ({"pool": ["card:spades_3_standard_2", "card:spades_A_standard_1"]}, ["take:card:spades_A_standard_1"]))
+        self.assertEqual(self.tray_shown(duel), ("pick", "五谷丰登", "请选择一张展示牌；此效果不能主动放弃。", 1, 1, (
+            ("shown", "展示牌", ((None, "顺手牵羊♠3", "f"), ("take:card:spades_A_standard_1", "闪电♠A", ""))),)))
+
+    def test_the_tray_shows_the_whole_hand_and_a_card_that_answers_in_two_ways_with_its_first_answer(self):
+        """A request made up to have a shape the games at hand do not come to: among the answers a card of the hand
+        that answers in two ways, my equipment, cards shown, a card of the hand that cannot answer and a plain button.
+        The hand is shown whole in its zone -- a card that answers in two ways with its first answer --, the equipment
+        and the cards shown in zones of their own, and the plain answer stays a button on the line.  A prompt that
+        takes two answers keeps what is down in the order it went down, the one down longest giving way to the next."""
+        flash, kill, peach = (card_view(f"card:{which}", self.theme) for which in
+                              ("diamonds_2_standard_1", "clubs_3_standard_1", "hearts_4_standard_1"))
+
+        def option(identifier, words, category, card):
+            return {"id": identifier, "label": words, "words": presenter.in_signs(words), "category": category, "card": card}
+
+        model = dict(self.made["discard"], request=dict(self.made["discard"]["request"], min=1, max=2, options=[
+            option("o:flash", "打出", "flash", dict(flash, id="card:c1")),         # the card itself
+            option("o:again", "再打出", "flash", dict(flash, id="card:c1")),       # and what a skill makes of it
+            option("o:equip", "弃置装备", "discard", dict(flash, id="card:e1")),
+            option("o:s1", "拿走", "take", dict(kill, id="card:s1")),
+            option("o:s2", "拿走", "take", dict(peach, id="card:s2")),
+            option("pass", "放弃", "pass", None)]),
+            hand=[dict(flash, id="card:c1", option="o:flash", usable=True), dict(kill, id="card:c2", option=None, usable=False)])
+        mine = next(seat for seat in model["seats"] if seat["me"])
+        model = dict(model, seats=[dict(seat, slots=[dict(slot, card=dict(flash, id="card:e1") if slot["id"] == "weapon" else slot["card"])
+                                               for slot in seat["slots"]]) if seat["me"] else seat for seat in model["seats"]])
+        choice = presenter.Choice()
+        choice.sync(model)
+        self.assertEqual(self.tray_shown(model, choice),
+                         ("pick", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", 1, 2,
+                          (("hand", "手牌", (("o:flash", "闪♦2", ""), (None, "过河拆桥♣3", "f"))), ("equip", "装备", (("o:equip", "闪♦2", ""),)),
+                           ("shown", "展示牌", (("o:s1", "过河拆桥♣3", ""), ("o:s2", "桃♥4", ""))))))
+        self.assertEqual((presenter.plan(model, choice)["buttons"], presenter.decline_of(model["request"])["id"]),
+                         ([], "pass"))                               # 放弃 is what 取消 says: no button of its own
+        down = [("hand", 0), ("hand", 1), ("equip", 0), ("shown", 0), ("shown", 1), ("shown", 1), ("hand", 0)]
+        said = []
+        for zone, index in down:
+            presenter.click_tray(model, choice, zone, index)
+            said.append((list(choice.chosen), [entry[2] for zone_said in self.tray_shown(model, choice)[5] for entry in zone_said[2]]))
+        self.assertEqual(said, [
+            (["o:flash"], ["n", "f", "", "", ""]),                 # the card that cannot answer: nothing
+            (["o:flash"], ["n", "f", "", "", ""]), (["o:flash", "o:equip"], ["n", "f", "n", "", ""]),
+            (["o:equip", "o:s1"], ["", "f", "n", "n", ""]),         # two are down: the one down longest gives way
+            (["o:s1", "o:s2"], ["", "f", "", "n", "n"]), (["o:s1"], ["", "f", "", "n", ""]),
+            (["o:s1", "o:flash"], ["n", "f", "", "n", ""])])
+        self.assertEqual(presenter.use(model, choice), {"type": "choice", "ids": ["o:s1", "o:flash"]})
+        self.assertIsNone(presenter.cancel(model, choice))
+        self.assertEqual((choice.chosen, presenter.use(model, choice)), ([], None))
+
+    def test_观星_is_arranged_in_the_tray_and_one_arrangement_is_answered_in_turn(self):
+        """The tray that arranges: the cards as they came, all of them on top.  A click marks a card, a click on the
+        marked one lets it go, a click on another swaps the two, and a click on the clear part of a row sends the
+        marked card to the end of that row; with nothing marked a row is clicked for nothing.  No click answers: the
+        key that confirms sends the first answer of the arrangement and the plan says the rest (``queue``), each with
+        the prompt it is the answer to -- the top card by card, then that the rest is left, then what is left, card
+        by card, for the bottom (with everything on top the rules go on by themselves and nothing is left to send).
+        ``followed`` gives the page the next of them for the request waited with, and no other.  What is on top
+        already (the order of the bottom) stands locked in the top row.  取消 starts the arrangement over."""
+        model, choice = self.guanxing_order, presenter.Choice()
+        choice.sync(model)
+        kill, flash = [card["id"] for card in model["request"]["pool"]]
+        plan = presenter.plan(model, choice)                                      # the arrangement is made as the tray is first asked of
+        self.assertEqual((choice.order, choice.split, choice.mark), ([kill, flash], 2, None))
+        self.assertEqual((plan["answer"], plan["queue"], plan["useOn"], plan["useTip"]),
+                         ({"type": "choice", "ids": ["top:" + kill]},
+                          [{"prompt": "guanxing_order", "answer": {"type": "choice", "ids": ["top:" + flash]}}], True, ""))   # all on top: the rules go on by themselves
+        presenter.click_tray(model, choice, "top", 0)                               # marked
+        self.assertEqual((choice.mark, self.tray_shown(model, choice)[5][0][2]), (0, ((None, "杀♦6", "m"), (None, "闪♥K", ""))))
+        presenter.click_tray(model, choice, "top", 0)                               # clicked again: let go
+        self.assertEqual((choice.mark, choice.order), (None, [kill, flash]))
+        presenter.click_tray(model, choice, "top", 0)
+        presenter.click_tray(model, choice, "top", 1)                               # swapped
+        self.assertEqual((choice.mark, choice.order, choice.split), (None, [flash, kill], 2))
+        self.assertEqual(self.tray_shown(model, choice)[5][0][2], ((None, "闪♥K", ""), (None, "杀♦6", "")))
+        presenter.click_tray_row(model, choice, "bottom")                           # nothing is marked: nothing comes of it
+        self.assertEqual(choice.order, [flash, kill])
+        presenter.click_tray(model, choice, "top", 0)                               # marked, then sent to the end of the bottom row
+        self.assertIsNone(presenter.click_tray_row(model, choice, "bottom"))
+        self.assertEqual((choice.mark, choice.order, choice.split), (None, [kill, flash], 1))
+        self.assertEqual(self.tray_shown(model, choice)[5], (("top", "牌堆顶", ((None, "杀♦6", ""),)), ("bottom", "牌堆底", ((None, "闪♥K", ""),))))
+        plan = presenter.plan(model, choice)
+        self.assertEqual(([plan["answer"]] + [step["answer"] for step in plan["queue"]], [step["prompt"] for step in plan["queue"]]),
+                         ([{"type": "choice", "ids": ["top:" + kill]}, {"type": "choice", "ids": ["done"]}, {"type": "choice", "ids": ["bottom:" + flash]}],
+                          ["guanxing_order", "guanxing_bottom_order"]))
+        presenter.click_tray(model, choice, "bottom", 0)                            # marked in the bottom row, sent back to the top
+        presenter.click_tray_row(model, choice, "top")
+        self.assertEqual((choice.order, choice.split), ([kill, flash], 2))
+        # the page's next answer out of the queue: for the request waited with now, and for no other
+        queue = [{"prompt": "guanxing_order", "answer": K(["done"])}, {"prompt": "guanxing_bottom_order", "answer": K(["bottom:x"])}]
+        self.assertEqual(presenter.followed(model, queue), K(["done"]))
+        self.assertEqual(presenter.followed(dict(model, request=dict(model["request"], prompt="guanxing_bottom_order")), queue), None)
+        self.assertEqual(presenter.followed(self.made["play"], queue[:1]), None)     # a play phase is not asked with a prompt
+        self.assertEqual([presenter.followed(have, left) for have, left in ((model, []), (self.made["play"], queue), (self.made["opening"], queue),
+                                                                            ({"request": None, "result": None}, queue))], [None] * 4)
+        # 取消: the arrangement starts over; asked of again, the cards are as they came
+        presenter.cancel(model, choice)
+        self.assertEqual((choice.order, choice.mark), (None, None))
+        self.assertEqual(self.tray_shown(model, choice)[5][0][2], ((None, "杀♦6", ""), (None, "闪♥K", "")))
+        # what is on top already is locked: at the order of the bottom it stands in the top row and is not moved
+        table, model = stopped(dict(DUEL, hero="zhugeliang"), PROMPT, "guanxing_order")
+        after = model["seq"]
+        for answer in ("top:" + kill, "done"):
+            table.step(table.pending.id, K([answer]))
+        bottom = game_view(table, self.theme, after=after)
+        self.assertEqual((bottom["request"]["prompt"], [card["id"] for card in bottom["request"]["pool"]], bottom["request"]["context"]["top"],
+                          [option["id"] for option in bottom["request"]["options"]]),
+                         ("guanxing_bottom_order", [kill, flash], [kill], ["bottom:" + flash]))
+        choice.sync(bottom)
+        self.assertEqual(self.tray_shown(bottom, choice),
+                         ("order", "观星排序", "选择剩余牌依次置于牌堆底的顺序。", 1, 1,
+                          (("top", "牌堆顶", ((None, "杀♦6", "l"),)), ("bottom", "牌堆底", ((None, "闪♥K", ""),)))))
+        self.assertIsNone(presenter.click_tray(bottom, choice, "top", 0))
+        self.assertEqual((choice.mark, choice.order, choice.split), (None, [kill, flash], 1))
+        plan = presenter.plan(bottom, choice)
+        self.assertEqual((plan["answer"], plan["queue"], [button["id"] for button in plan["buttons"]]), (K(["bottom:" + flash]), [], []))
+
+    def test_the_tray_of_a_seat_s_slots_shows_what_each_holds_and_the_card_clicked_is_the_one_taken(self):
+        """过河拆桥: the six slots of the seat -- 手牌 as the back of the cards with how many there are, 武器, 防具,
+        +1 马, −1 马 and 判定区 with the card each holds, or its name where it holds nothing.  A slot that holds
+        nothing is dimmed and not to be chosen, though other slots of its area have cards.  A click chooses the area
+        and remembers the card clicked; where that area has several cards only the one clicked is lit, and the plan
+        is two answers -- the area, then that card (``queue``); the hand and an area of one card are one answer."""
+        model, choice = self.area_full, presenter.Choice()
+        choice.sync(model)
+        target = next(seat for seat in model["seats"] if seat["id"] == model["request"]["context"]["target_id"])
+        weapon, horse, misery = [slot["card"]["id"] for slot in target["slots"] if slot["card"]] + [card["id"] for card in target["judge"]]
+        self.assertEqual([entry[2] for entry in said_tray(presenter.plan(model, choice)["tray"])[5][0][2]], ["", "", "f", "", "f", ""])
+        presenter.click_tray(model, choice, "areas", 2)                             # 防具 holds nothing: not to be chosen
+        self.assertEqual((choice.chosen, choice.note), ([], None))
+        presenter.click_tray(model, choice, "areas", 1)                             # the weapon: the equipment is the area chosen
+        self.assertEqual((choice.chosen, choice.note), (["equipment"], weapon))
+        self.assertEqual([entry[2] for entry in said_tray(presenter.plan(model, choice)["tray"])[5][0][2]], ["", "n", "f", "", "f", ""])
+        plan = presenter.plan(model, choice)
+        self.assertEqual((plan["answer"], plan["queue"], presenter.followed(dict(model, request=dict(model["request"], prompt="dismantle_visible_card")), plan["queue"])),
+                         (K(["equipment"]), [{"prompt": "dismantle_visible_card", "answer": K(["card:" + weapon])}], K(["card:" + weapon])))
+        presenter.click_tray(model, choice, "areas", 3)                             # the other card of that area is the one to take
+        self.assertEqual((choice.chosen, choice.note), (["equipment"], horse))
+        self.assertEqual(presenter.followed(dict(model, request=dict(model["request"], prompt="dismantle_visible_card")), presenter.plan(model, choice)["queue"]),
+                         K(["card:" + horse]))
+        self.assertEqual([entry[2] for entry in said_tray(presenter.plan(model, choice)["tray"])[5][0][2]], ["", "", "f", "n", "f", ""])
+        presenter.click_tray(model, choice, "areas", 5)                             # the judgement area: one card, one answer
+        self.assertEqual((choice.chosen, choice.note, presenter.plan(model, choice)["queue"]), (["judgment"], misery, []))
+        presenter.click_tray(model, choice, "areas", 5)                             # clicked again: it comes up
+        self.assertEqual((choice.chosen, presenter.use(model, choice)), ([], None))
+        presenter.click_tray(model, choice, "areas", 0)                             # the hand, taken as a whole
+        self.assertEqual((choice.chosen, choice.note, presenter.plan(model, choice)["queue"]), (["hand"], None, []))
+        # a target with a hand and nothing else: only the hand may be chosen
+        choice.sync(self.area_hand)
+        self.assertEqual([presenter.click_tray(self.area_hand, choice, "areas", index) for index in (1, 5)], [None, None])
+        self.assertEqual((choice.chosen, [entry[2] for entry in said_tray(presenter.tray_of(self.area_hand, choice))[5][0][2]]), ([], ["", "f", "f", "f", "f", "f"]))
+
+    def test_an_arrangement_of_the_tray_plays_out_through_the_table_as_it_was_arranged(self):
+        """Through real tables.  观星 arranged in the tray -- the two cards swapped, the first of them sent to the
+        bottom -- is answered by the key that confirm and then answer by answer as a page sends what the plan queued
+        (``followed``): the card put on top is the first drawn, the one put at the bottom is at the end of the deck.
+        过河拆桥 with the weapon clicked is answered twice -- the area, then that card -- and the card leaves the seat
+        for the discard pile."""
+        table, model = stopped(dict(DUEL, hero="zhugeliang", seed=DUEL_SEED + 3), PROMPT, "guanxing_order")
+        kill, flash = [card["id"] for card in model["request"]["pool"]]
+        choice = presenter.Choice()
+        choice.sync(model)
+        for zone, index in (("top", 0), ("top", 1), ("top", 0)):
+            presenter.click_tray(model, choice, zone, index)
+        presenter.click_tray_row(model, choice, "bottom")
+        self.assertEqual((choice.order, choice.split), ([kill, flash], 1))
+        mine = table._engine._player("P1").hand_zone_id
+        held = len(list(table._engine._zone(mine).card_ids))
+        self.assertEqual(answered_as_a_page(table, model, presenter.plan(model, choice), self.theme), [K(["top:" + kill]), K(["done"]), K(["bottom:" + flash])])
+        self.assertEqual([step["answer"] for step in table.record["steps"][-3:]], [K(["top:" + kill]), K(["done"]), K(["bottom:" + flash])])
+        while len(list(table._engine._zone(mine).card_ids)) == held and table.pending is not None:   # on to the draw
+            table.step(table.pending.id, {"type": "presented"} if table.pending.kind == PRESENT else table.computer_answer(table.pending))
+        drawn = list(table._engine._zone(mine).card_ids)[held:]
+        self.assertEqual((drawn[:1], list(table._engine._zone("draw_pile").card_ids)[-1:]), ([kill], [flash]))
+        table, model = stopped(dict(FIVE, seed=20261218, hero="sunquan"), PROMPT, "dismantle_area")
+        choice.sync(model)
+        presenter.click_tray(model, choice, "areas", 1)
+        target = model["request"]["context"]["target_id"]
+        weapon = next(seat for seat in model["seats"] if seat["id"] == target)["slots"][0]["card"]["id"]
+        self.assertEqual(answered_as_a_page(table, model, presenter.plan(model, choice), self.theme), [K(["equipment"]), K(["card:" + weapon])])
+        while table.pending is not None and table.pending.kind == PRESENT:                          # past the pause that shows it
+            table.step(table.pending.id, {"type": "presented"})
+        after = game_view(table, self.theme, after=0)
+        self.assertEqual(next(seat for seat in after["seats"] if seat["id"] == target)["slots"][0]["card"], None)
+
+
+class ArtTests(unittest.TestCase):
+    """The art of a theme (stage L1): what stands in its ``art`` directory, carried in the model as addresses."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.theme = Theme.load()
+
+    @staticmethod
+    def card_of(kind) -> dict:
+        """A card of the kind ``kind``, as ``card_view`` gives one."""
+        card_id = next(card_id for card_id, definition in card_data.CARD_BY_ID.items() if definition.kind_id == kind.kind_id)
+        return card_view(card_id, Theme.load())
+
+    def test_what_the_theme_has_is_what_stands_in_its_art_directory(self):
+        art, root = self.theme.art, self.theme.directory / "art"
+        self.assertEqual(art, presenter.find_art(self.theme.directory))
+        self.assertEqual(art["card"], {path.stem: f"art/card/{path.name}" for path in sorted((root / "card").iterdir())})
+        self.assertEqual(art["hero"], {path.stem: f"art/hero/{path.name}" for path in sorted((root / "hero").iterdir())})
+        self.assertEqual((art["table"], art["card_back"], art["key"], art["key_gold"], art["font"]),
+                         ("art/table.jpg", "art/card_back.png", "art/key.png", "art/key_gold.png", "art/display.ttf"))
+
+    def test_fourteen_cards_have_a_picture_and_杀_and_the_equipment_have_none(self):
+        """The pictures of 杀 and of the equipment cards are not one PokeShark may take (NOTICE.md): the theme has none,
+        and the model says so with None -- a page draws those cards as it did before there was art."""
+        with_art = sorted(kind.kind_id for kind in card_data.CARD_KINDS if self.card_of(kind)["art"])
+        self.assertEqual(with_art, ["arrows", "barbarians", "borrow_sword", "dismantle", "draw_two", "duel", "harvest",
+                                    "indulgence", "lightning", "negate", "peach_garden", "shan", "steal", "tao"])
+        for kind in card_data.CARD_KINDS:
+            with self.subTest(card=kind.kind_id):
+                self.assertEqual(self.card_of(kind)["art"], f"art/card/{kind.kind_id}.png" if kind.kind_id in with_art else None)
+
+    def test_every_hero_of_the_standard_game_has_its_portrait(self):
+        """The fifty heroes of the wild kingdom (2026-12-11) have none yet (PENDING_ISSUES.md, 54): a hero the theme has
+        no portrait of is drawn without one, its address is None."""
+        for hero in hero_data.STANDARD_HEROES:
+            with self.subTest(hero=hero.hero_id):
+                self.assertEqual(hero_view(hero.hero_id, self.theme)["art"], f"art/hero/{hero.hero_id}.png")
+        for hero in hero_data.WILD_HEROES:
+            with self.subTest(hero=hero.hero_id):
+                self.assertIsNone(hero_view(hero.hero_id, self.theme)["art"])
+
+    def test_the_form_and_the_model_carry_what_the_theme_has_for_the_page_itself(self):
+        art = {"table": "art/table.jpg", "card_back": "art/card_back.png", "key": "art/key.png",
+               "key_gold": "art/key_gold.png", "font": "art/display.ttf"}
+        self.assertEqual(presenter.art_view(self.theme), art)
+        self.assertEqual(setup_form(self.theme)["art"], art)
+        self.assertEqual([hero["art"] for hero in setup_form(self.theme)["heroes"]],
+                         [hero_view(hero.hero_id, self.theme)["art"] for hero in hero_data.HEROES])
+        model = game_view(five_player(), self.theme)
+        self.assertEqual(model["art"], art)
+        self.assertEqual([seat["hero"]["art"] for seat in model["seats"]],
+                         [f"art/hero/{seat['hero']['id']}.png" for seat in model["seats"]])
+
+    def test_an_address_names_a_picture_the_theme_has_and_no_other_file(self):
+        self.assertEqual(len(self.theme.addresses()), 44)      # the 25 heroes that have a portrait, 14 cards, 4 pictures, the font
+        for address in self.theme.addresses():
+            with self.subTest(address=address):
+                self.assertEqual(self.theme.art_path(address), self.theme.directory / address)
+                self.assertTrue(self.theme.art_path(address).is_file())
+        for address in (None, "", "art", "art/", "art/nope.png", "art/../serve.py", "art/../../serve.py", "../serve.py",
+                        "serve.py", "pokeshark/presenter.py", "themes/sanguosha.json", "art/display.txt", ["art/table.jpg"]):
+            with self.subTest(address=address):
+                self.assertIsNone(self.theme.art_path(address))
+
+    def test_a_theme_of_words_alone_has_no_art_and_the_model_says_so(self):
+        bare = Theme(copy.deepcopy(self.theme.data))
+        none = {"table": None, "card_back": None, "key": None, "key_gold": None, "font": None}
+        self.assertEqual(bare.art, {"hero": {}, "card": {}, **none})
+        self.assertIsNone(bare.art_path("art/table.jpg"))
+        self.assertEqual(presenter.art_view(bare), none)
+        self.assertEqual(setup_form(bare)["art"], none)
+        model = game_view(five_player(), bare)
+        self.assertEqual(model["art"], none)
+        self.assertTrue(all(seat["hero"]["art"] is None for seat in model["seats"]))
+        self.assertTrue(all(card["art"] is None for card in model["hand"]))
+
+    def test_a_card_the_data_does_not_have_has_no_picture_either(self):
+        self.assertIsNone(card_view("card:nowhere", self.theme)["art"])
+        self.assertIsNone(card_view("tao", self.theme)["art"])            # a kind is not a card: nothing is found for it
+
+    def test_the_words_the_page_writes_in_the_font_of_the_theme(self):
+        """``display_words``: the names of the cards, the names of the heroes and every word a key says -- and over whole
+        games the key that confirms says one of ``KEY_WORDS``."""
+        words = presenter.display_words(self.theme)
+        self.assertEqual(words, [self.theme.data["cards"][kind.kind_id]["name"] for kind in card_data.CARD_KINDS]
+                         + [self.theme.data["heroes"][hero.hero_id]["name"] for hero in hero_data.HEROES] + list(presenter.KEY_WORDS))
+        self.assertEqual(presenter.KEY_WORDS, ("结束回合", "取消", "直接看结局", "使用", "弃置", "确定"))
+        said = set()
+        for setup in (GAME, dict(mode="duel", difficulty="medium", seed=BASE_SEED), dict(mode="two_heroes", difficulty="hard", seed=5)):
+            for model, request, _ in walk(Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1), self.theme):
+                plan = presenter.plan(model, presenter.Choice())
+                if plan["use"]:
+                    said.add(plan["word"])
+        self.assertEqual(said, {"使用", "弃置", "确定"})
+
+
+class WildKingdomTests(unittest.TestCase):
+    """What the model says of the heroes of the wild kingdom and of what their skills leave on the table (2026-12-11,
+    stage S): the pools of heroes in the set-up, the skills a seat has now, the chips on its plate, a pile of mine in
+    the tray, what a seat may see of a pile laid face down, and a seat that hides behind another hero."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.theme = Theme.load()
+        cls.wild = json.loads((sample_views.VIEWS / "wild.json").read_text(encoding="utf-8"))
+
+    def standing(self, skill_id: str, gained: bool, used: bool) -> tuple:
+        skill = presenter.skill_standing(skill_view(skill_id, self.theme), self.theme, gained, used)
+        return skill["kind"], skill["locked"], skill["gained"], skill["spent"], skill["tag"]
+
+    def test_the_set_up_names_the_pools_of_heroes(self):
+        form = setup_form(self.theme)
+        self.assertEqual([(pool["id"], pool["name"], len(pool["heroes"])) for pool in form["pools"]],
+                         [("wild", "宝可梦", 50), ("standard", "三国", 25)])      # what the page offers, in its order (2026-12-11)
+        self.assertEqual([pool["id"] for pool in form["pools"]], list(mode_data.PAGE_POOLS))
+        self.assertTrue(all(pool["note"] for pool in form["pools"]))
+        self.assertEqual(form["pools"][1]["heroes"], [hero.hero_id for hero in hero_data.STANDARD_HEROES])
+        # every hero of the form is in one of the two, and each is the engine's pool, in its order
+        self.assertEqual(sorted(form["pools"][0]["heroes"] + form["pools"][1]["heroes"]), sorted(hero["id"] for hero in form["heroes"]))
+        self.assertEqual([pool["heroes"] for pool in form["pools"]],
+                         [list(mode_data.heroes_of_pool("wild")), list(mode_data.heroes_of_pool("standard"))])
+        self.assertEqual([pool["name"] for pool in form["pools"]], [mode_data.POOL_BY_ID[pool_id].name for pool_id in mode_data.PAGE_POOLS])
+        self.assertEqual([pool["note"] for pool in form["pools"]],
+                         [mode_data.POOL_BY_ID[pool_id].note for pool_id in mode_data.PAGE_POOLS])          # the theme says what the data does
+        self.assertEqual(mode_data.heroes_of_pool("wild")[:3], ("excadrill", "xatu", "hoothoot"))
+
+    def test_a_skill_of_the_form_says_what_sort_it_is(self):
+        form = setup_form(self.theme)
+        self.assertEqual({key for hero in form["heroes"] for skill in hero["skills"] for key in skill}, SKILL_KEYS)
+        self.assertEqual(skill_view("mali", self.theme),
+                         {"id": "mali", "name": "马力", "lord": False, "locked": False, "kind": "limited",
+                          "text": "限定技，回合开始阶段，你可以弃置所有【泥】（至少一张），并对至多为弃置数量的角色造成一点伤害。"})
+        self.assertEqual({(skill_view(skill.skill_id, self.theme)["kind"], skill_view(skill.skill_id, self.theme)["locked"])
+                          for skill in hero_data.SKILLS},
+                         {("common", False), ("common", True), ("locked", True), ("limited", False), ("awaken", False)})
+
+    def test_a_skill_says_whether_it_was_gained_and_whether_it_is_spent(self):
+        self.assertEqual(self.standing("naili", False, False), ("common", False, False, False, ""))
+        self.assertEqual(self.standing("mali", False, False), ("limited", False, False, False, "限定技"))
+        self.assertEqual(self.standing("mali", False, True), ("limited", False, False, True, "已用"))
+        self.assertEqual(self.standing("jianyan", True, False), ("locked", True, True, False, "锁定技"))
+        self.assertEqual(self.standing("qingshen", True, False), ("common", False, True, False, "获得"))
+        self.assertEqual(self.standing("diewu", False, False), ("awaken", False, False, False, "觉醒技"))
+        self.assertEqual(self.standing("diewu", False, True), ("awaken", False, False, True, "已用"))
+        self.assertEqual(self.standing("poge", False, False), ("locked", True, False, False, "锁定技"))
+        self.assertEqual(self.theme.data["skill_kinds"],
+                         {"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技", "spent": "已用", "gained": "获得"})
+
+    def test_the_seats_say_the_skills_they_have_now(self):
+        mine = me(self.wild)
+        self.assertEqual([(skill["id"], skill["kind"], skill["gained"], skill["spent"], skill["tag"]) for skill in mine["hero"]["skills"]],
+                         [("naili", "common", False, False, ""), ("mali", "limited", False, False, "限定技"),
+                          ("jianyan", "locked", True, False, "锁定技")])
+        self.assertEqual({key for seat in self.wild["seats"] for skill in seat["hero"]["skills"] for key in skill}, SKILL_KEYS_OF_A_SEAT)
+        # a seat that gained and lost nothing has its hero's own, as the set-up says of that hero
+        for seat in self.wild["seats"]:
+            if not any(skill["gained"] for skill in seat["hero"]["skills"]):
+                self.assertEqual([skill["id"] for skill in seat["hero"]["skills"]], [skill["id"] for skill in hero_view(seat["hero"]["id"], self.theme)["skills"]])
+                # nothing spent, and the word after the name is only what the skill's kind says
+                self.assertTrue(all(not skill["spent"] for skill in seat["hero"]["skills"]))
+                self.assertEqual([skill["tag"] for skill in seat["hero"]["skills"]],
+                                 [{"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技"}.get(skill["kind"], "")
+                                  for skill in seat["hero"]["skills"]])
+        self.assertEqual(sum(len(seat["piles"]) for seat in self.wild["seats"]), 1)
+
+    def test_the_seats_say_what_the_skills_left_on_them(self):
+        mine = me(self.wild)
+        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:hearts_4_standard_2", self.theme)], "hidden": 0}])
+        self.assertEqual(mine["chips"], [{"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【五谷丰登】（♥4）"}])
+        self.assertEqual((mine["states"], mine["turned"], mine["cut"], mine["marks"]), ([], False, None, []))
+        wished = next(seat for seat in self.wild["seats"] if seat["hero"]["name"] == "吉利蛋")
+        self.assertEqual(wished["states"], [{"id": "wish", "name": "祈愿"}])
+        self.assertEqual(wished["chips"], [{"id": "state:wish", "kind": "state", "name": "祈愿", "tip": "祈愿"}])
+        self.assertEqual(sum(bool(seat["chips"]) for seat in self.wild["seats"]), 2)
+        # of every seat: what it says of what was left on it is a chip for the turn-over, the cut card, each state and each pile
+        for seat in self.wild["seats"]:
+            self.assertEqual([(chip["kind"], chip["id"]) for chip in seat["chips"]],
+                             ([("turned", "turned")] if seat["turned"] else []) + ([("cut", "cut")] if seat["cut"] else [])
+                             + [("state", f"state:{state['id']}") for state in seat["states"]]
+                             + [("pile", f"pile:{pile['id']}") for pile in seat["piles"]])
+            for chip, pile in zip([chip for chip in seat["chips"] if chip["kind"] == "pile"], seat["piles"], strict=True):
+                self.assertEqual(chip["name"], pile["name"] + (str(len(pile["cards"])) if len(pile["cards"]) >= 2 else ""))
+
+    def test_the_chips_of_a_seat(self):
+        seat = {"turned": True, "cut": card_view("card:spades_7_standard_1", self.theme),
+                "states": [{"id": "sand_hide", "name": "沙隐"}],
+                "piles": [{"id": "flower", "name": "花", "cards": [card_view("card:hearts_3_standard_1", self.theme)], "hidden": 0},
+                          {"id": "doom", "name": "厄", "cards": [], "hidden": 3}]}
+        self.assertEqual(presenter.seat_marks(seat, self.theme), [
+            {"id": "turned", "kind": "turned", "name": "翻面", "tip": "武将牌背面朝上：跳过下一个回合，然后翻回正面。"},
+            {"id": "cut", "kind": "cut", "name": "切裂", "tip": "【南蛮入侵】（♠7）被标记为【切裂】：不能使用，装备着的失效。"},
+            {"id": "state:sand_hide", "kind": "state", "name": "沙隐", "tip": "沙隐"},
+            {"id": "pile:flower", "kind": "pile", "name": "花", "tip": "【桃】（♥3）"},
+            {"id": "pile:doom", "kind": "pile", "name": "厄3", "tip": "3 张背面朝上，你看不到"}])
+        self.assertEqual(presenter.seat_marks({"turned": False, "cut": None, "states": [], "piles": []}, self.theme), [])
+
+    def test_the_region_of_my_skills_says_what_each_skill_is(self):
+        plan = presenter.plan(self.wild, presenter.Choice())
+        self.assertEqual([(entry["id"], entry["kind"], entry["on"], entry["active"], entry["tag"], entry["spent"], entry["option"])
+                          for entry in plan["skills"]],
+                         [("naili", "button", False, False, "", False, None), ("mali", "button", True, True, "限定技", False, "yes"),
+                          ("jianyan", "tag", False, False, "锁定技", False, None)])
+        self.assertEqual(plan["word"], "确定")
+        self.assertEqual([presenter.option_words(option["label"], option["card"]) for option in self.wild["request"]["options"]], ["发动马力", "不发动"])
+
+    def test_a_spent_skill_is_a_tag_and_never_a_button_again(self):
+        model = copy.deepcopy(self.wild)
+        for skill in me(model)["hero"]["skills"]:
+            if skill["id"] == "mali":
+                skill.update(spent=True, tag="已用")
+        plan = presenter.plan(model, presenter.Choice())
+        mali = next(entry for entry in plan["skills"] if entry["id"] == "mali")
+        self.assertEqual((mali["kind"], mali["on"], mali["active"], mali["option"], mali["spent"], mali["tag"]),
+                         ("tag", False, False, None, True, "已用"))
+
+    def test_a_pile_of_mine_is_a_zone_of_the_tray(self):
+        model = copy.deepcopy(self.wild)
+        mine = me(model)
+        mine["piles"] = [{"id": "flower", "name": "花", "hidden": 0, "cards": [card_view("card:diamonds_5_standard_2", self.theme), card_view("card:hearts_4_standard_1", self.theme)]},
+                         {"id": "sand", "name": "沙", "hidden": 1, "cards": [card_view("card:clubs_9_standard_1", self.theme)]}]
+        mine["chips"] = presenter.seat_marks(mine, self.theme)
+        self.assertEqual([(chip["id"], chip["name"], chip["tip"]) for chip in mine["chips"][-2:]],
+                         [("pile:flower", "花2", "【贯石斧】（♦5）、【桃】（♥4）"), ("pile:sand", "沙2", "【杀】（♣9）；1 张背面朝上，你看不到")])
+        shown = card_view("card:diamonds_5_standard_2", self.theme)
+        model["request"] = dict(model["request"], prompt="huawu:judge", title="花舞", message="以哪张【花】作为判定牌？", min=1, max=1,
+                                context={}, actions=[],
+                                options=[{"id": "judge:" + shown["id"], "label": "贯石斧 diamonds:5", "category": "judge", "card": shown,
+                                          "seat": None, "words": "贯石斧 ♦5"}])
+        choice = presenter.Choice()
+        tray = presenter.tray_of(model, choice)
+        item = ("judge:" + shown["id"], shown["id"], None, None, None)
+        self.assertEqual(presenter.tray_structure(tray),
+                         ("pick", "花舞", "以哪张【花】作为判定牌？", 1, 1, (("pile:flower", "【花】", (item,)),)))
+        self.assertEqual(presenter.PILE_LABELS, {"pile:mud": "泥", "pile:qi": "气", "pile:fog": "雾", "pile:star": "星", "pile:feather": "羽",
+                                                 "pile:flower": "花", "pile:sand": "沙", "pile:doom": "厄", "pile:analysis": "析", "pile:snow": "雪"})
+
+    def test_the_key_says_what_is_done_with_the_card_chosen(self):
+        def word(*categories: str) -> str:
+            return presenter.confirm_word({"kind": PROMPT, "options": [{"category": category} for category in categories]})
+
+        self.assertEqual((word("pass", "use"), word("use")), ("使用", "使用"))
+        self.assertEqual([word(*categories) for categories in (("pass", "put"), ("pass", "show"), ("pass", "take_public", "take_hidden"),
+                                                              ("pindian",), ("pass", "yes"), ("pass", "target"))], ["确定"] * 6)
+        self.assertEqual((word("pass", "discard"), word("pass", "kill")), ("弃置", "使用"))
+
+    def test_what_a_seat_may_see_of_a_pile_laid_face_down(self):
+        table = Table(TableSetup(mode="five_player_identity", difficulty="simple", hero="porygonz", identity="rebel", seed=11,
+                                 hero_pool="wild"), presentation=True, pace=lambda kind: 1)
+        engine = table._engine
+        clear_hand(engine)
+        card = give(engine, "P1", "shan")[0]
+        list(engine.to_pile("AI2", "analysis", card, face_down=True, seen_by="P1"))
+        self.assertEqual(engine.card_kind(card), "shan")
+        seen = next(seat for seat in table.view("P1")["seats"] if seat["id"] == "AI2")
+        self.assertEqual((seen["piles"], seen["gained"]), ([["analysis", [card], 0]], []))
+        self.assertEqual(next(seat for seat in table.view("AI1")["seats"] if seat["id"] == "AI2")["piles"], [["analysis", [], 1]])
+        mine = next(seat for seat in presenter.game_view(table, self.theme, seat="P1")["seats"] if seat["id"] == "AI2")
+        self.assertEqual(mine["chips"], [{"id": "pile:analysis", "kind": "pile", "name": "析", "tip": "【闪】（♥2）"}])
+        theirs = next(seat for seat in presenter.game_view(table, self.theme, seat="AI1")["seats"] if seat["id"] == "AI2")
+        self.assertEqual(theirs["chips"], [{"id": "pile:analysis", "kind": "pile", "name": "析", "tip": "1 张背面朝上，你看不到"}])
+        self.assertNotIn(card, json.dumps(presenter.game_view(table, self.theme, seat="AI1")))
+
+    def test_a_seat_that_hides_behind_another_hero_is_that_hero_to_the_others(self):
+        table = Table(TableSetup(mode="duel", difficulty="simple", hero="zoroark", seed=20261211, hero_pool="wild"),
+                      presentation=True, pace=lambda kind: 1)
+        self.assertEqual(table._engine.flag("P1", "disguise"), "flygon")
+        mine = next(seat for seat in table.view(HUMAN)["seats"] if seat["id"] == "P1")
+        self.assertEqual((mine["hero"], mine["skills"], mine["gained"]), ("zoroark", ["huanying", "dahan", "liusha", "shayu"], ["liusha", "shayu"]))
+        theirs = next(seat for seat in table.view("AI1")["seats"] if seat["id"] == "P1")
+        self.assertEqual((theirs["hero"], theirs["skills"], theirs["gained"]), ("flygon", ["fuyou", "liusha", "shayu"], []))
+        for seat, name, gained in ((HUMAN, "索罗亚克", [False, False, True, True]), ("AI1", "沙漠蜻蜓", [False, False, False])):
+            hero = next(seat_ for seat_ in presenter.game_view(table, self.theme, seat=seat)["seats"] if seat_["id"] == "P1")["hero"]
+            self.assertEqual((hero["name"], [skill["gained"] for skill in hero["skills"]]), (name, gained))
+
+    def test_the_words_of_a_prompt_and_of_the_stage_write_a_suit_as_its_sign(self):
+        """A skill's prompt speaks of the card it showed (预知: 获得了【杀】（clubs:4）；可以立即使用之), and the stage at
+        times shows the last line of the rules (预言鸟发动预知，将【雌雄双股剑】（spades:2）置于牌堆顶。): both come to a
+        page as a page writes a suit -- its sign, never its word, as the log and the answers of a prompt do.  The user
+        saw the word on the stage (亮出牌堆顶1张牌：【桃】（hearts:8）, 2026-12-11).  ``stage["line"]`` -- what the rules
+        said before the action, here the line 预知 ended by, which the cue says again -- comes the same way."""
+        setup = dict(GAME, hero="xatu", identity="rebel", hero_pool="wild", seed=20261216)
+        table = Table(TableSetup(**setup), presentation=True, pace=pacing.Pacer(1))
+        noted = {"message": 0, "cue": 0}
+        first = {}
+        for model, request, _ in walk(table, self.theme):
+            if request is None:
+                break
+            if request.kind == PROMPT:
+                self.assertEqual((model["request"]["title"], model["request"]["message"]),
+                                 (presenter.in_signs(request.title), presenter.in_signs(request.message)))
+                if presenter.NOTED.search(request.message):
+                    noted["message"] += 1
+                    first.setdefault("message", (request.message, model["request"]["message"]))
+            cue = request.present if request.kind == PRESENT else None
+            if cue is not None and cue["label"]:
+                self.assertEqual(model["stage"]["text"], presenter.in_signs(cue["label"]))
+                if presenter.NOTED.search(cue["label"]):
+                    noted["cue"] += 1
+                    first.setdefault("cue", (cue["label"], model["stage"]["text"]))
+                    # the line the skill ended by is a line of the log as well: it is what was said before the cue
+                    first.setdefault("line", (cue["label"], model["stage"]["line"]))
+                    self.assertEqual(model["stage"]["line"], model["stage"]["text"])
+            for words in (model["stage"]["text"], model["stage"]["line"], model["request"]["message"] if model["request"] else ""):
+                self.assertIsNone(presenter.NOTED.search(words), words)
+        self.assertEqual(noted, {"message": 6, "cue": 3})            # what a probe printed for this game
+        self.assertEqual(first["message"], ("获得了【杀】（clubs:4）；可以立即使用之。", "获得了【杀】（♣4）；可以立即使用之。"))
+        self.assertEqual(first["cue"], ("预言鸟发动预知，将【雌雄双股剑】（spades:2）置于牌堆顶。", "预言鸟发动预知，将【雌雄双股剑】（♠2）置于牌堆顶。"))
+        self.assertEqual(first["line"], ("预言鸟发动预知，将【雌雄双股剑】（spades:2）置于牌堆顶。", "预言鸟发动预知，将【雌雄双股剑】（♠2）置于牌堆顶。"))
+        self.assertEqual(presenter.in_signs("亮出牌堆顶1张牌：【桃】（hearts:8）。"), "亮出牌堆顶1张牌：【桃】（♥8）。")
+
+    def test_the_lines_of_the_wild_kingdom_are_of_a_kind_and_a_level_too(self):
+        """The kind of a line is told by its words, which the skills of the wild kingdom write as the standard game does
+        (``log_kind``): what the sample holds -- a discard, the end of a turn and the opening of the next one, whose it is."""
+        self.assertEqual([(line["kind"], line["level"], line["owner"], line["text"]) for line in self.wild["log"]],
+                         [("discard", 1, None, "迅捷虫弃置1张牌。"), ("turn", 1, None, "迅捷虫的回合结束。"),
+                          ("turn", 1, "重泥挽马", "重泥挽马的回合开始。")])
+        self.assertEqual([(phase["id"], phase["name"]) for phase in self.wild["phases"]][:2], [("preparation", "准备阶段"), ("judgment", "判定阶段")])
+        self.assertEqual((self.wild["stage"]["kind"], self.wild["stage"]["text"], self.wild["stage"]["line"]),
+                         ("result", "沙奈朵打出或视为打出【闪】。", ""))
 
 
 if __name__ == "__main__":

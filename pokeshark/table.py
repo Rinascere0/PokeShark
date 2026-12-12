@@ -48,7 +48,7 @@ from pokeshark.data.modes import Difficulty, Identity, MODE_BY_ID
 from pokeshark.engine.actions import DecisionRequest
 from pokeshark.engine.ai import make_ai_policies
 from pokeshark.engine.gameplay import GameEngine, PresentationEvent
-from pokeshark.engine.match import HERO_IDS, create_match, resolve_roster
+from pokeshark.engine.match import HERO_IDS, POOLS, create_match, resolve_roster
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.state import snapshot_game_state
 
@@ -86,6 +86,7 @@ class TableSetup:
     hero: str | None = None          # None: drawn from the seed
     identity: str | None = None      # five_player_identity only; None: drawn
     seed: int | None = None          # None: drawn now
+    hero_pool: str = "standard"      # which heroes are drawn from: standard (the 25), wild (the 50) or all
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,16 +172,20 @@ class Table:
             if setup.mode != "five_player_identity":
                 raise ValueError("an identity is chosen in five_player_identity only")
             identity = Identity(setup.identity)
+        if setup.hero_pool not in POOLS:
+            raise ValueError(f"unknown pool of heroes: {setup.hero_pool}")
         if setup.hero is not None and setup.hero not in HERO_IDS:
             raise ValueError(f"unknown hero: {setup.hero}")
+        if setup.hero is not None and setup.hero not in POOLS[setup.hero_pool]:
+            raise ValueError(f"the hero is not in this pool of heroes: {setup.hero}")
         seed = secrets.randbelow(1 << 62) if setup.seed is None else setup.seed
-        hero = setup.hero or FixedSeedRandom(seed ^ HERO_DRAW_SALT).choice(HERO_IDS)
+        hero = setup.hero or FixedSeedRandom(seed ^ HERO_DRAW_SALT).choice(POOLS[setup.hero_pool])
         self.setup = TableSetup(setup.mode, difficulty.value, hero,
-                                identity.value if identity is not None else None, seed)
+                                identity.value if identity is not None else None, seed, setup.hero_pool)
         self.presentation = presentation
         self._pace = pace or (lambda cue: 0)
         roster = resolve_roster(mode_id=setup.mode, player_hero_id=hero, seed=seed,
-                                player_identity=identity, difficulty=difficulty)
+                                player_identity=identity, difficulty=difficulty, hero_pool=setup.hero_pool)
         state = create_match(roster, human_player_ids=frozenset({HUMAN}))
         self._engine = GameEngine(
             state, ai_by_player=make_ai_policies(state.players, seed=seed, difficulty=difficulty),
@@ -306,6 +311,11 @@ class Table:
                 "cards": list(player.own_hand_card_ids) if player.own_hand_card_ids is not None else None,
                 "equips": list(player.equipment_card_ids), "judge": list(player.judgment_card_ids),
                 "marks": list(player.public_marks), "distance": distances.get(player.player_id),
+                # what the skills of the wild kingdom leave on the table (a page shows it on the plate)
+                "skills": list(player.skills), "gained": list(player.gained), "lost": list(player.lost),
+                "used": list(player.used),
+                "piles": [[pile.pile_id, list(pile.card_ids), pile.hidden] for pile in player.piles],
+                "states": list(player.states), "turned": player.turned_over, "cut": player.cut_card_id,
             } for player in observation.players],
             "deck": observation.draw_pile_count,
             "discard": list(observation.discard_card_ids),
@@ -316,8 +326,9 @@ class Table:
 
     def events(self, seat: str | None = None, after: int = 0) -> tuple[dict, ...]:
         """What was told after event ``after``: to ``seat`` (its own private lines included), to everyone with
-        ``seat`` None.  A line is ``{"seq", "kind": "log", "turn", "text", "private"}``; an action to show is
-        ``{"seq", "kind": "present", ...}``; a sound cue ``{"seq", "kind": "sound", "name"}``."""
+        ``seat`` None.  A line is ``{"seq", "kind": "log", "turn", "text", "private", "cards"}`` (``cards``: the ids of
+        the cards the line names in brackets, in that order); an action to show is ``{"seq", "kind": "present", ...}``;
+        a sound cue ``{"seq", "kind": "sound", "name"}``."""
         if seat is not None and seat not in self.seats:
             raise ValueError(f"unknown seat: {seat}")
         return tuple({key: value for key, value in event.items() if key != "to"}
@@ -336,7 +347,9 @@ class Table:
             "data": pokeshark.DATA_SCHEMA_VERSION,
             "seed": self.setup.seed,
             "setup": {"mode": self.setup.mode, "difficulty": self.setup.difficulty,
-                      "hero": self.setup.hero, "identity": self.setup.identity},
+                      "hero": self.setup.hero, "identity": self.setup.identity,
+                      # absent in a record written before there was more than one pool: standard
+                      "pool": self.setup.hero_pool},
             "steps": [{"kind": step["kind"], "answer": dict(step["answer"])} for step in self._steps],
             "outcome": self._result.data() if self._result is not None else None,
         }
@@ -356,7 +369,8 @@ class Table:
                              f"{pokeshark.DATA_SCHEMA_VERSION!r}")
         setup = record["setup"]
         table = cls(TableSetup(mode=setup["mode"], difficulty=setup["difficulty"], hero=setup["hero"],
-                               identity=setup["identity"], seed=record["seed"]))
+                               identity=setup["identity"], seed=record["seed"],
+                               hero_pool=setup.get("pool", "standard")))
         table.start()
         for number, step in enumerate(record["steps"], start=1):
             request = table._request
@@ -472,7 +486,7 @@ class Table:
         for log in logs[first:]:
             self._seq += 1
             events.append({"seq": self._seq, "kind": "log", "turn": log.turn_number, "text": log.text,
-                           "private": bool(log.private_to), "to": tuple(log.private_to)})
+                           "private": bool(log.private_to), "to": tuple(log.private_to), "cards": tuple(log.cards)})
         if logs:
             self._log_mark = logs[-1]
         cue = engine.presentation_event

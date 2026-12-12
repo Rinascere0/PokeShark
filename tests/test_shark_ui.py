@@ -21,30 +21,37 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from PyQt5.QtCore import QEvent, QObject, QPoint, QRect, QSettings, QSize
-    from PyQt5.QtGui import QPainter, QPixmap
+    from PyQt5.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt
+    from PyQt5.QtGui import QColor, QFont, QFontInfo, QFontMetrics, QPainter, QPixmap, QRawFont
     from PyQt5.QtWidgets import QApplication, QLabel, QPushButton, QScrollArea, QWidget
 except ImportError:                                       # pragma: no cover
     raise unittest.SkipTest("PyQt5 is not installed")
 
 from pokeshark import pacing, presenter, records
+from pokeshark.data import cards as card_data
 from pokeshark.table import PLAY, PROMPT, PRESENT, SPECTATE, Table, TableSetup, fingerprint
 from pokeshark.ui import action_bar as bar_ui
+from pokeshark.ui import art as art_ui
+from pokeshark.ui import theme as theme_ui
 from pokeshark.ui import card as card_ui
 from pokeshark.ui import hand as hand_ui
 from pokeshark.ui import page as page_module
+from pokeshark.ui import panels as panels_ui
 from pokeshark.ui import seat as seat_ui
 from pokeshark.ui import skills as skills_ui
 from pokeshark.ui import table_view as view_ui
+from pokeshark.ui import tray as tray_ui
 from pokeshark.ui.page import MARGIN, MINIMUM_SIZE, SharkPage
 
 from tests import sample_views
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
-FIVE = dict(mode="five_player_identity", difficulty="medium", hero="ganning", identity="rebel", seed=BASE_SEED)
-DUEL = dict(mode="duel", difficulty="medium", hero="sunquan", identity="", seed=BASE_SEED + 3)
-WATCHED = dict(mode="five_player_identity", difficulty="medium", hero="", identity="", seed=BASE_SEED + 2)
+# the fixed games are of the standard heroes, so each names their pool: a set-up that is told none chooses the first of the
+# form (宝可梦 since 2026-12-11), whoever kept what
+FIVE = dict(mode="five_player_identity", difficulty="medium", hero="ganning", identity="rebel", pool="standard", seed=BASE_SEED)
+DUEL = dict(mode="duel", difficulty="medium", hero="sunquan", identity="", pool="standard", seed=BASE_SEED + 3)
+WATCHED = dict(mode="five_player_identity", difficulty="medium", hero="", identity="", pool="standard", seed=BASE_SEED + 2)
 PLAYING = "出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。"
 ZHENG = "skill:zhiheng:choose"
 """The action 制衡 is: the button of the skill is clicked, and this is played at once."""
@@ -68,24 +75,34 @@ def turn(until, limit: float = 60.0) -> None:
 
 
 def settle() -> None:
-    """Turn the event loop until the page has laid out what was just drawn (a wrapped label and the line under the
-    hand take a few turns)."""
+    """Turn the event loop until the page has laid out what was just drawn (a wrapped label takes a few turns)."""
     for _ in range(12):
         APP.processEvents()
 
 
 def words(page: SharkPage) -> list[str]:
-    return [label.text() for label in (page.top_bar.lbl_mode, page.top_bar.lbl_turn, page.top_bar.lbl_me)]
+    return [label.text() for label in (page.top_bar.lbl_mode, page.top_bar.lbl_turn, page.top_bar.lbl_who)]
 
 
 def buttons(page: SharkPage) -> list[QPushButton]:
-    """The buttons shown on the action bar."""
+    """The buttons shown on the action bar: the hint over the hand.  The keys that answer are not among them (they
+    stand beside the hand since 2026-12-11): ``keys`` reads them."""
     return [button for button in page.action_bar.findChildren(QPushButton) if button.isVisible()]
 
 
 def plates(page: SharkPage) -> list[tuple]:
-    return [(plate.seat()["id"], plate.seat()["order"], plate.seat()["hero"]["name"], plate.x(), plate.y())
+    """The cards of the other seats, in the order of play: the seat, its order, its hero, where its card stands, and
+    which card it is (``ui.seat.STANDARD`` or ``ui.seat.COMPACT``)."""
+    return [(plate.seat()["id"], plate.seat()["order"], plate.seat()["hero"]["name"], plate.x(), plate.y(), plate.kind())
             for plate in page.table_view.plates()]
+
+
+def phases(page: SharkPage) -> list[tuple[str, str]]:
+    """The chips of the phases of a turn (the user's UI review of 2026-12-11), in their order: the name of each and how
+    it looks -- ``PhaseOn`` is the one the game is in, ``PhaseDone`` one that is over, ``Phase`` one still to come."""
+    looks = [label.objectName() for label in page.top_bar.findChildren(QLabel)
+             if label.objectName() in ("PhaseOn", "PhaseDone", "Phase")]
+    return list(zip(page.top_bar.phase_chips(), looks))
 
 
 def last_step(page: SharkPage) -> dict:
@@ -93,10 +110,11 @@ def last_step(page: SharkPage) -> dict:
 
 
 def keys(page: SharkPage) -> list[tuple[str, bool]]:
-    """The keys at the right of the action bar (结束回合, 取消 and the key that confirms), with whether each does
-    anything now."""
-    bar = page.action_bar
-    return [(button.text(), button.isEnabled()) for button in (bar.btn_end, bar.btn_cancel, bar.btn_use, bar.btn_skip)
+    """The keys that answer, in the order they had on the line under the hand until 2026-12-11 (结束回合, 取消 and the key
+    that confirms), with whether each does anything now.  Since then they are one under the other in the box beside the
+    hand, from the top the key that confirms, 取消, 结束回合 (``SharkPage.keys``)."""
+    box = page.keys
+    return [(button.text(), button.isEnabled()) for button in (box.btn_end, box.btn_cancel, box.btn_use, box.btn_skip)
             if button.isVisible()]
 
 
@@ -119,9 +137,88 @@ def painted(widget, module) -> list[str]:
     return said
 
 
+def lines_drawn(widget, module) -> list[tuple[tuple[float, float, float, float], str, int]]:
+    """The straight lines the painter of ``widget`` draws, in their order: (x1, y1, x2, y2, the colour of the pen, how
+    solid it is) -- asked of the painter as ``painted`` asks for its words."""
+    drawn = []
+
+    class Recorder(QPainter):
+        def drawLine(self, *args):
+            colour = QColor(self.pen().color())
+            first, last = (args[0].p1(), args[0].p2()) if isinstance(args[0], QLineF) else args[:2]
+            drawn.append(((first.x(), first.y(), last.x(), last.y()), colour.name(), colour.alpha()))
+            return super().drawLine(*args)
+
+    picture = QPixmap(widget.size())
+    picture.fill()
+    with mock.patch.object(module, "QPainter", Recorder):
+        widget.render(picture)
+    return drawn
+
+
 def inside(bar, button) -> bool:
     """Whether ``button`` (on the action bar, or in the box of buttons on it) lies whole within the bar."""
     return bar.rect().contains(QRect(button.mapTo(bar, QPoint(0, 0)), button.size()))
+
+
+CONSOLE = {
+    "the console at the bottom of the game": 0,     # its bottom edge and the game's
+    "the table over the console": 8,                # the layout's spacing
+    "my card at the left of the console": 11,       # the console's margin of 10 and its edge of 1
+    "the skills at the right of my card": 10,
+    "the hand at the right of the skills": 10,
+    "the keys at the right of the console": 11,
+    "the hand at the bottom of the console": 1,     # the console's edge
+    "the hint over the hand": 4,
+    "the hint at the top of the console": 1,        # the console's edge
+    "the hint over the hand, from the left": 0,
+    "the hint as wide as the hand": 0,
+    "the hint as tall as it says it has to be": 0,
+    "the skills in the console": 0,                 # 0 when they are in it
+    "my card as large as a seat's card": 0,         # 0 when it is
+    "the keys as wide as their box": 0,
+}
+"""What ``the_console`` says of a page, in pixels: how the console stands since the user's UI review of 2026-12-11 -- one bar
+under the table with my card, the region of my skills, the hint over my hand and the keys that answer.  The height of the hint
+and of a key is the font's, so nothing here is compared to either: the three that stand beside the hand are as high as the
+middle of the console (``test_the_play_phase...`` holds that within a pixel)."""
+
+
+def the_console(page: SharkPage) -> dict:
+    """How the console stands: each a distance in pixels, to be compared with ``CONSOLE``."""
+    console, mine, skills, bar, hand, box = page.console, page.my_plate, page.skills, page.action_bar, page.hand, page.keys
+    return {"the console at the bottom of the game": console.geometry().bottom() - (page.game.height() - 1),
+            "the table over the console": console.y() - page.table_view.geometry().bottom() - 1,
+            "my card at the left of the console": mine.x(),
+            "the skills at the right of my card": skills.x() - mine.geometry().right() - 1,
+            "the hand at the right of the skills": hand.x() - skills.geometry().right() - 1,
+            "the keys at the right of the console": console.width() - box.geometry().right() - 1,
+            "the hand at the bottom of the console": console.height() - hand.geometry().bottom() - 1,
+            "the hint over the hand": hand.y() - bar.geometry().bottom() - 1,
+            "the hint at the top of the console": bar.y(),
+            "the hint over the hand, from the left": bar.x() - hand.x(),
+            "the hint as wide as the hand": bar.width() - hand.width(),
+            "the hint as tall as it says it has to be": bar.height() - bar.minimumHeight(),
+            "the skills in the console": skills.parentWidget() is not console,
+            "my card as large as a seat's card": (mine.width(), mine.height()) != (seat_ui.WIDTH, seat_ui.HEIGHT),
+            "the keys as wide as their box": box.width() - bar_ui.LEAST_WIDTH}
+
+
+def the_middle(page: SharkPage) -> list[int]:
+    """How far my card, the region of my skills and the keys stand from the middle of the console's height (a half
+    pixel at the most: the console is an odd number of pixels tall at times)."""
+    console = page.console.height()
+    return [2 * widget.y() + widget.height() - console for widget in (page.my_plate, page.skills, page.keys)]
+
+
+def console_room(page: SharkPage) -> tuple:
+    """Where the table stands on the game's part of the page (the top bar, the table, the console and the log): the
+    differences between what should meet -- the table's left edge and the game's; its top, a spacing under the top
+    bar; its right end, a spacing from the log's; the log's bottom edge and the game's --, all 0."""
+    game, view, log = page.game, page.table_view, page.log
+    return (view.x(), view.y() - page.top_bar.geometry().bottom() - 1 - 8,
+            view.width() - (game.width() - log.width() - 8), log.x() - view.geometry().right() - 1 - 8,
+            log.geometry().bottom() - game.height() + 1)
 
 
 def nothing_chosen(number) -> dict:
@@ -146,12 +243,13 @@ def room(page: SharkPage) -> QRect:
 
 
 _ORDER: list[dict] = []
+_BUTTONS: list[dict] = []
 
 
 def order_model() -> dict:
-    """观星排序 in a duel -- answers with pictures, one of them with words beside it -- from a game of a fixed seed:
-    with the font of the tests its picture buttons take two rows of the line under the hand at the least size of the
-    page.  Made once for a process; the model is given out as it is."""
+    """观星排序 in a duel -- its two cards arranged in the tray (2026-12-11; until then its answers were buttons with
+    pictures on the line under the hand) -- from a game of a fixed seed.  Made once for a process; the model is given
+    out as it is."""
     if not _ORDER:
         table = Table(TableSetup(mode="duel", difficulty="medium", hero="zhugeliang", seed=BASE_SEED + 3), presentation=True,
                       pace=lambda kind: 1)
@@ -168,6 +266,46 @@ def order_model() -> dict:
     return _ORDER[0]
 
 
+def stopped(setup: dict, prompt: str, where=None) -> tuple[Table, dict]:
+    """A table of a game from ``setup`` brought by the computer's answers to its first request of the prompt ``prompt``
+    (one that ``where`` accepts), and the model of that stop; the request is waited with there.  An identity left
+    empty (as the set-up panel takes it) is the seed's."""
+    table = Table(TableSetup(**{key: value for key, value in setup.items() if value != ""}), presentation=True, pace=lambda kind: 1)
+    theme, transition, after = presenter.Theme.load(), table.start(), 0
+    while transition.request.prompt != prompt or (where is not None and not where(presenter.game_view(table, theme, after=after))):
+        after = presenter.game_view(table, theme, after=after)["seq"]
+        transition = table.step(transition.request.id, table.computer_answer(transition.request))
+    return table, presenter.game_view(table, theme, after=after)
+
+
+def tray_shown(page: SharkPage) -> tuple:
+    """What the tray of the page shows, as the tests compare it: its layout, its name and what it says; then each zone
+    by its id and the name painted at its left, and each of its items -- what it shows (a card as ``card_words`` writes
+    it, ``×`` how many cards a hand seen from outside holds, the name of a slot that holds nothing in brackets), the
+    name of its slot over it where it has one, and whether it may be clicked, is dim, is chosen and is marked."""
+    tray = page.tray
+    assert tray.isVisible(), "the tray is away"
+    zones = []
+    for zone_id, members in tray.zones():
+        items = []
+        for member in members:
+            card = member.face.card() if member.face is not None else None
+            thing = card_ui.tooltip_of(card).split("\n")[0] if card is not None else ("×" + str(member.item["count"]) if member.item["count"] else f"[{member.slot_name}]")
+            items.append((thing, member.caption, member.may_click, member.dim(), member.chosen(), member.item["mark"]))
+        zones.append((zone_id, tray_ui.ZONE_LABELS.get(zone_id, ""), tuple(items)))
+    return (tray.view()["layout"], tray.title.text(), tray.message.text(), tuple(zones))
+
+
+def buttons_model() -> dict:
+    """A request made up from 观星排序: its three answers as words alone, buttons on the line under the hand.  A prompt's
+    cards are chosen in the tray since 2026-12-11, so no prompt of the game puts picture buttons on the line now; these
+    are for the line that needs more than one row.  Made once for a process; the model is given out as it is."""
+    if not _BUTTONS:
+        order = order_model()
+        _BUTTONS.append(dict(order, request=dict(order["request"], options=[dict(option, card=None) for option in order["request"]["options"]])))
+    return _BUTTONS[0]
+
+
 class PageCase(unittest.TestCase):
     """A page on a temporary data directory, with a dictionary for its settings and no pauses."""
 
@@ -176,7 +314,9 @@ class PageCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="shark_ui_")
         self.data = Path(self.tmp) / "data"
-        self.settings = {}
+        # the tests' games are those of the standard heroes unless a test says otherwise: they keep that pool.  A page
+        # with nothing kept chooses 宝可梦 (2026-12-11, WildKingdomSetUpTests)
+        self.settings = {"pool": "standard"}
         self.page = self.new_page()
         self.show(self.page)
         self.ended = []
@@ -208,7 +348,7 @@ class PageCase(unittest.TestCase):
         """Choose in the widgets of the set-up panel and click 开始对局."""
         setup = dict(FIVE, **chosen)
         panel = self.page.setup_panel
-        panel.select({key: setup[key] for key in ("mode", "difficulty", "hero", "identity")})
+        panel.select({key: setup[key] for key in ("mode", "difficulty", "hero", "identity", "pool") if key in setup})
         panel.seed.setText(str(setup["seed"]) if setup["seed"] is not None else "")
         panel.btn_start.click()
 
@@ -249,12 +389,14 @@ class SetUpTests(PageCase):
                    for button in panel.findChildren(QPushButton) if button.isCheckable()]
         self.assertEqual(toggles, [("斗将：1v1", "duel", True), ("力敌双雄：1v2", "two_heroes", False),
                                    ("尔虞我诈：五人身份局", "five_player_identity", False), ("简单", "simple", True),
-                                   ("中等", "medium", False), ("困难", "hard", False)])
-        self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": ""})
-        self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "seed": None})
+                                   ("中等", "medium", False), ("困难", "hard", False),
+                                   ("宝可梦", "wild", False), ("三国", "standard", True)])   # which heroes are drawn from: on the row of the heroes
+        self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard"})
+        self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard",
+                                          "seed": None})
         self.assertEqual([(panel.roles.itemText(index), panel.roles.itemData(index)) for index in range(panel.roles.count())],
                          [("随机身份", ""), ("主公", "lord"), ("忠臣", "loyalist"), ("反贼", "rebel"), ("内奸", "turncoat")])
-        self.assertEqual(panel.heroes.count(), 26)
+        self.assertEqual(panel.heroes.count(), 26)          # the standard pool (kept by the tests' settings): its 25 and a drawn one
         self.assertEqual((panel.heroes.itemText(0), panel.heroes.itemData(0)), ("随机武将", ""))
         self.assertEqual((panel.heroes.itemText(1), panel.heroes.itemData(1)), ("魏\u3000曹操（4）", "caocao"))
         self.assertEqual(panel.lbl_hero.text(), "每局从 25 个武将里抽一个。")
@@ -271,13 +413,14 @@ class SetUpTests(PageCase):
 
     def test_what_was_chosen_before_is_chosen_again_and_the_seed_is_a_number_or_nothing(self):
         page = self.new_page(settings={"mode": "five_player_identity", "difficulty": "hard", "hero": "guanyu",
-                                       "identity": "lord"})
+                                       "identity": "lord", "pool": "standard"})
         self.show(page)
         self.assertEqual(page.setup_panel.chosen(), {"mode": "five_player_identity", "difficulty": "hard",
-                                                     "hero": "guanyu", "identity": "lord"})
+                                                     "hero": "guanyu", "identity": "lord", "pool": "standard"})
         panel = self.page.setup_panel
         panel.select(DUEL)
-        self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "medium", "hero": "sunquan", "identity": ""})
+        self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "medium", "hero": "sunquan", "identity": "",
+                                           "pool": "standard"})
         panel.seed.setText("20261210")
         self.assertEqual(panel.setup()["seed"], 20261210)
         panel.seed.setText("12x")
@@ -331,22 +474,26 @@ class SetUpTests(PageCase):
         page._start(dict(mode="nowhere", difficulty="medium", hero="", identity="", seed=None))
         fits(panel.lbl_warn, "the warning")
         bar = page.action_bar
-        for name in ("prompt", "discard", "spectate", "result"):   # the line under the hand
+        for name in ("prompt", "discard", "spectate", "result"):   # the hint over the hand
             page.present(dict(sample_views.stored()[name]))
             APP.processEvents()
-            fits(bar.lbl_context, f"the context of {name}")
+            for label in (bar.lbl_hint, bar.lbl_detail):            # the short line, and what is chosen under it
+                if not label.isHidden():
+                    fits(label, f"the hint of {name}")
         bar.note("这一步不行：" + "这一步为什么不行要说得很长很长，" * 4)
         settle()
         self.assertGreaterEqual(bar.lbl_note.height(), needed(bar.lbl_note), "a long note under the buttons")
-        for widget in (bar.lbl_context, bar.lbl_note, bar.flow_box):  # inside the line, one under the other
+        # what is shown lies inside the hint, one under the other -- a label that is hidden takes no room
+        shown = [widget for widget in (bar.lbl_hint, bar.lbl_detail, bar.lbl_note, bar.flow_box) if not widget.isHidden()]
+        for widget in shown:
             self.assertTrue(bar.rect().contains(widget.geometry()), widget.objectName())
-        self.assertGreaterEqual(bar.lbl_note.y(), max(bar.lbl_context.geometry().bottom(), bar.flow_box.geometry().bottom()))
+        for over, under in zip(shown, shown[1:]):
+            self.assertGreaterEqual(under.y(), over.geometry().bottom() - 1, (over.objectName(), under.objectName()))
         self.assertFalse(bar.flow_box.isVisible())                  # nothing to choose with besides the keys
-        hand_bottom = page.hand.mapTo(page, page.hand.rect().bottomLeft()).y()
-        bar_top = bar.mapTo(page, bar.rect().topLeft()).y()
-        self.assertLess(hand_bottom, bar_top)                    # the line grew upward: the hand is still above it
-        self.assertLess(page.hand.mapTo(page, page.hand.rect().bottomLeft()).y(),
-                        page.action_bar.mapTo(page, page.action_bar.rect().topLeft()).y())
+        self.assertEqual(the_console(page), CONSOLE)                # the hand under the hint, whole in the console
+        self.assertEqual([abs(far) for far in the_middle(page)], [0, 0, 0])
+        self.assertTrue(page.console.rect().contains(page.hand.geometry()) and page.console.rect().contains(bar.geometry()))
+        self.assertGreater(page.hand.mapTo(page, page.hand.rect().topLeft()).y(), page.table_view.geometry().bottom())   # under the table
 
     def pages(self) -> list[SharkPage]:
         pages = [self.page] + [page for page in APP.topLevelWidgets() if isinstance(page, SharkPage) and page is not self.page]
@@ -395,31 +542,51 @@ class GameTests(PageCase):
         self.assertEqual(page.table().setup, TableSetup(mode="five_player_identity", difficulty="medium", hero="ganning",
                                                         identity="rebel", seed=BASE_SEED))
         self.assertEqual(self.settings, {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning",
-                                         "identity": "rebel"})
+                                         "identity": "rebel", "pool": "standard"})
         self.assertEqual((self.kind(), self.request()["id"]), (PRESENT, 1))
         self.assertEqual((page.model()["stage"]["kind"], page.model()["stage"]["text"]), ("play", "孙权使用【杀】"))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 1 回合　出牌阶段　·　孙权", "你：甘宁（吴）　反贼"])
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 1 回合", "孙权"])     # the phase is a chip since 2026-12-11
+        self.assertEqual(phases(page), [("准备", "PhaseDone"), ("判定", "PhaseDone"), ("摸牌", "PhaseDone"), ("出牌", "PhaseOn"),
+                                        ("弃牌", "Phase"), ("结束", "Phase")])
         view = page.table_view
-        packed = (view.height() - 2 * seat_ui.HEIGHT - 8) // 2    # two seats over each other, in the middle of the table's height
-        self.assertEqual((view.geometry(), packed), (QRect(0, 50, 984, 554), 149))
-        self.assertEqual(plates(page), [("AI4", 1, "张飞", 0, packed + seat_ui.HEIGHT + 8), ("AI3", 2, "大乔", 0, packed),
-                                         ("AI1", 3, "孙权", view.width() - seat_ui.WIDTH, packed),
-                                         ("AI2", 4, "周瑜", view.width() - seat_ui.WIDTH, packed + seat_ui.HEIGHT + 8)])
+        # the table: under the top bar, beside the log, over the console -- laid out as soon as the model is on the page
+        self.assertEqual(console_room(page), (0, 0, 0, 0, 0))
+        # ... and on it the other seats in a row of whole cards along the top, the first seat after mine at the left, spread
+        # evenly over the width less what the piles take at its right end; the stage has the rest of the table under them
+        # (the user's UI review of 2026-12-11: bigger cards, an open table)
+        self.assertEqual(view.layout_name(), view_ui.ROW)
+        self.assertEqual([(plate.kind(), plate.width(), plate.height(), plate.y()) for plate in view.plates()],
+                         [(seat_ui.STANDARD, seat_ui.WIDTH, seat_ui.HEIGHT, 0)] * 4)
+        room = view.width() - view_ui.ROW_PILES
+        self.assertEqual([plate.x() for plate in view.plates()],
+                         [round((index + 0.5) * room / 4 - seat_ui.WIDTH / 2) for index in range(4)])
+        self.assertEqual(plates(page), [("AI4", 1, "张飞", 30, 0, seat_ui.STANDARD), ("AI3", 2, "大乔", 235, 0, seat_ui.STANDARD),
+                                        ("AI1", 3, "孙权", 441, 0, seat_ui.STANDARD), ("AI2", 4, "周瑜", 646, 0, seat_ui.STANDARD)])
+        stage, piles = view.stage(), view._piles
+        self.assertEqual(stage.geometry(), QRect(0, seat_ui.HEIGHT + 8, view.width(), view.height() - seat_ui.HEIGHT - 8))
+        self.assertFalse(any(plate.geometry().intersects(stage.geometry()) for plate in view.plates()))
+        self.assertEqual((piles.geometry(), piles.parentWidget() is view), (QRect(view.width() - 118, 0, 118, 94), True))
         mine = page.my_plate
-        self.assertEqual((mine.seat()["id"], mine.seat()["hero"]["name"], (mine.width(), mine.height())),
-                         ("P1", "甘宁", (seat_ui.WIDTH, seat_ui.HEIGHT)))
-        self.assertEqual(page.log.text().splitlines(), ["[0] 正式对局已建立，使用108张标准牌组。", "[1] 孙权的回合开始。",
-                                                        "[1] 孙权使用【杀】。"])
+        self.assertEqual((mine.seat()["id"], mine.seat()["hero"]["name"], (mine.width(), mine.height()), mine.kind()),
+                         ("P1", "甘宁", (seat_ui.WIDTH, seat_ui.HEIGHT), seat_ui.STANDARD))
+        self.assertEqual(page.log.text().splitlines(), ["第 0 回合", "· 正式对局已建立，使用108张标准牌组。", "第 1 回合  孙权",
+                                                        "→ 孙权使用【杀】（♥10）。"])     # by turns, each line with its icon (2026-12-11)
+        self.assertEqual((page.log.count(), page.log.level()), (2, 1))     # the lines of the rules, not the heads; 全部
         bar = page.action_bar
-        self.assertEqual((bar.context(), bar.options()), ("孙权　出牌阶段：孙权使用【杀】", []))
-        self.assertEqual([button.isVisible() for button in (bar.btn_end, bar.btn_use, bar.btn_cancel)], [False] * 3)
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options()),
+                         ("孙权　出牌阶段：孙权使用【杀】", "孙权的出牌阶段", "孙权使用【杀】", []))   # the sentence is the hint's tool tip now
+        self.assertEqual(bar.lbl_hint.toolTip(), "孙权　出牌阶段：孙权使用【杀】")
+        self.assertEqual(the_console(page), CONSOLE)
+        self.assertEqual([button.isVisible() for button in (page.keys.btn_end, page.keys.btn_use, page.keys.btn_cancel)], [False] * 3)
         self.assertEqual((page.top_bar.btn_resign.isEnabled(), page.top_bar.btn_auto.isEnabled()), (True, True))
         self.assertEqual([card["name"] for card in page.model()["hand"]], ["乐不思蜀", "杀", "闪", "杀"])
         self.assertFalse(any(page.hand.face(card["id"]).clickable() for card in page.model()["hand"]))
         self.assertGreater(page.waiting(), 0)             # the pause is being held
-        self.assertEqual(painted(mine, seat_ui), ["吴", "反贼", "甘宁", "武器", "防具", "+1 马", "-1 马", "4"])
-        self.assertEqual(painted(view.plate("AI1"), seat_ui),
-                         ["吴", "主公", "孙权", "5", "/5", "武器", "防具", "+1 马", "-1 马", "5", "距离 2"])   # the lord is known; five points: x/y
+        # the card of a seat (the user's review of 2026-12-11): the kingdom, the role, the name and how many cards the seat
+        # holds are written; the vigour is a row of dots under the name, in no word, and a slot that holds nothing paints
+        # nothing (how far the seat is, is nowhere on the card)
+        self.assertEqual(painted(mine, seat_ui), ["吴", "反贼", "甘宁", "4"])
+        self.assertEqual(painted(view.plate("AI1"), seat_ui), ["吴", "主公", "孙权", "5"])   # the lord is known; the last word is its hand
 
     def test_the_pauses_pass_by_themselves_up_to_the_first_prompt(self):
         page = self.page
@@ -428,15 +595,16 @@ class GameTests(PageCase):
         turn(lambda: presenter.waits_for_person(page.model()))
         asked = self.request()
         self.assertEqual((asked["kind"], asked["prompt"], asked["id"]), (PROMPT, "flash", 14))
-        self.assertEqual(bar.context(), "闪响应　甘宁需要为【杀】打出第1张【闪】。")
-        self.assertEqual((bar.options(), keys(page), bar.btn_cancel.toolTip(), bar.btn_use.toolTip()),
+        self.assertEqual((bar.context(), bar.hint(), bar.detail()),
+                         ("闪响应　甘宁需要为【杀】打出第1张【闪】。", "闪响应", "甘宁需要为【杀】打出第1张【闪】。"))
+        self.assertEqual((bar.options(), keys(page), page.keys.btn_cancel.toolTip(), page.keys.btn_use.toolTip()),
                          ([], [("取消", True), ("使用", False)], "放弃响应", ""))   # 取消 is the way to decline, 使用 waits
-        self.assertEqual([button.isVisible() for button in (bar.btn_end, bar.btn_skip)], [False, False])
+        self.assertEqual([button.isVisible() for button in (page.keys.btn_end, page.keys.btn_skip)], [False, False])
         self.assertEqual([(card["name"], card["option"], page.hand.face(card["id"]).clickable(), page.hand.face(card["id"])._offered)
                           for card in page.model()["hand"]],
                          [("乐不思蜀", None, False, False), ("杀", None, False, False), ("闪", FLASH, True, True), ("杀", None, False, False)])
-        self.assertEqual(page.log.count(), 14)
-        self.assertEqual(page.top_bar.lbl_turn.text(), "第 1 回合　出牌阶段　·　孙权")
+        self.assertEqual(page.log.count(), 13)
+        self.assertEqual(page.top_bar.lbl_turn.text(), "第 1 回合")
 
     def test_a_prompt_of_one_answer_waits_for_使用_once_the_card_is_clicked(self):
         page = self.page
@@ -450,11 +618,12 @@ class GameTests(PageCase):
         face.clicked.emit("card:diamonds_2_standard_2")
         self.assertEqual(self.request()["id"], 14)           # clicked is not answered: 使用 answers
         self.assertEqual((face.y(), face._chosen, other.y(), other._chosen, page.choice.data()),
-                         (0, True, 12, False, dict(nothing_chosen(14), chosen=[FLASH])))
-        self.assertEqual((keys(page), bar.btn_use.toolTip()), ([("取消", True), ("使用", True)], label))
-        bar.btn_use.click()
+                         (0, True, 24, False, dict(nothing_chosen(14), chosen=[FLASH])))     # a chosen card stands 24 over the row
+
+        self.assertEqual((keys(page), page.keys.btn_use.toolTip()), ([("取消", True), ("使用", True)], presenter.in_signs(label)))
+        page.keys.btn_use.click()
         self.assertEqual((self.request()["id"], last_step(page), page.log.count()),
-                         (15, {"kind": "prompt", "answer": {"type": "choice", "ids": [FLASH]}}, 15))
+                         (15, {"kind": "prompt", "answer": {"type": "choice", "ids": [FLASH]}}, 14))
         self.assertEqual((page.choice.cards, page.choice.chosen, page.hand.chosen()), ([], [], []))
 
     def test_取消_puts_the_choice_back_first_and_then_declines_a_prompt(self):
@@ -464,9 +633,9 @@ class GameTests(PageCase):
         turn(lambda: presenter.waits_for_person(page.model()))
         APP.processEvents()
         page.hand.face("card:diamonds_2_standard_2").clicked.emit("card:diamonds_2_standard_2")
-        bar.btn_cancel.click()
-        self.assertEqual((self.request()["id"], page.choice.chosen, bar.btn_use.isEnabled()), (14, [], False))
-        bar.btn_cancel.click()
+        page.keys.btn_cancel.click()
+        self.assertEqual((self.request()["id"], page.choice.chosen, page.keys.btn_use.isEnabled()), (14, [], False))
+        page.keys.btn_cancel.click()
         self.assertEqual((self.request()["id"], last_step(page)), (15, {"kind": "prompt", "answer": {"type": "choice", "ids": ["pass"]}}))
 
     def test_shutting_the_page_down_stops_what_answered_by_itself(self):
@@ -501,7 +670,8 @@ class PlayTests(PageCase):
     def test_the_play_phase_offers_the_hand_and_what_the_hero_can_do_and_ends_the_turn(self):
         page, bar = self.page, self.page.action_bar
         self.assertEqual((self.kind(), self.request()["id"], page.model()["turn"]), (PLAY, 1, 1))
-        self.assertEqual((bar.context(), bar.options()), (PLAYING, []))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options()),
+                         (PLAYING, "请选择要使用的手牌或技能", "", []))     # a short line says what to do next (2026-12-11)
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", True, False), ("jiuyuan", "tag", False, False)])
         skill = page.skills.button("zhiheng")
         self.assertEqual((skill.text(), skill.objectName(), skill.isChecked(), skill.isEnabled()), ("制衡", "Skill", False, True))
@@ -516,21 +686,25 @@ class PlayTests(PageCase):
         settle()
         self.assertEqual(keys(page), [("结束回合", True), ("取消", False), ("使用", False)])   # the two keys are always there
         self.assertTrue(bar.flow_box.isHidden())                            # nothing to choose beside the sentence
-        self.assertEqual((page.skills.geometry(), page.my_plate.geometry(), page.hand.geometry()),
-                         (QRect(126, 609, 104, 124), QRect(0, 609, 116, 124), QRect(240, 609, 744, 128)))   # the region between my plate and the hand
-        self.assertEqual(bar.height(), 51)
-        self.assertEqual((bar.btn_use.toolTip(), bar.btn_cancel.toolTip(), bar.btn_skip.isVisible()), ("", "", False))
-        self.assertEqual(page.top_bar.lbl_me.text(), "你：孙权（吴）")     # a mode without roles: no word for my side
+        # the console (``the_console``): my card at its left, the region of my skills beside it -- as high as my card --,
+        # the hint over the hand and the keys at the hand's right; the whole as tall as the hand under the hint
+        self.assertEqual(the_console(page), CONSOLE)
+        self.assertEqual([abs(far) for far in the_middle(page)], [0, 0, 0])
+        self.assertEqual((page.skills.y(), page.skills.width(), page.skills.height()),
+                         (page.my_plate.y(), skills_ui.WIDTH, seat_ui.HEIGHT))
+        self.assertEqual((page.keys.btn_use.toolTip(), page.keys.btn_cancel.toolTip(), page.keys.btn_skip.isVisible()), ("", "", False))
+        self.assertEqual(words(page), ["斗将：1v1　中等", "第 1 回合", "孙权"])     # a mode without roles: no word for my side
         self.assertIsNone(page.my_plate.seat()["role_name"])
         self.assertEqual([(plate.seat()["id"], plate.seat()["hero"]["name"], plate.seat()["role_name"], plate.targetable())
                           for plate in page.table_view.plates()], [("AI1", "黄盖", None, False)])
         old = self.request()["id"]
-        bar.btn_end.click()
+        page.keys.btn_end.click()
         asked = self.request()                         # five cards in hand and a limit of four: one is to be discarded
         self.assertEqual((asked["kind"], asked["id"], asked["prompt"], asked["min"], asked["max"]), (PROMPT, old + 1, "discard", 1, 1))
         self.assertEqual(last_step(page), {"kind": "play", "answer": {"type": "end"}})
-        self.assertEqual((bar.context(), bar.options(), bar.btn_use.text(), keys(page)),
-                         ("弃牌阶段　手牌上限4张；当前5张，还需弃置1张。", [], "弃置", [("取消", False), ("弃置", False)]))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page)),
+                         ("弃牌阶段　手牌上限4张；当前5张，还需弃置1张。", "弃牌阶段", "手牌上限4张；当前5张，还需弃置1张。", [],
+                          "弃置", [("取消", False), ("弃置", False)]))
         self.assertTrue(all(page.hand.face(card["id"]).clickable() and page.hand.face(card["id"])._offered
                             for card in page.model()["hand"]))
 
@@ -539,41 +713,45 @@ class PlayTests(PageCase):
         card = page.model()["hand"][0]                 # 决斗: it is for the other seat
         face, other = page.hand.face(card["id"]), page.table_view.plate("AI1")
         rest = page.model()["hand"][1:]
-        self.assertEqual((face.y(), face._chosen, face.clickable(), other.targetable()), (12, False, True, False))
+        self.assertEqual((face.y(), face._chosen, face.clickable(), other.targetable()), (24, False, True, False))
         face.clicked.emit(card["id"])
         self.assertEqual((face.y(), face._chosen, sorted({page.hand.face(item["id"]).y() for item in rest}),
-                          [page.hand.face(item["id"])._chosen for item in rest]), (0, True, [12], [False] * 4))
-        self.assertEqual((page.choice.data(), bar.context(), bar.options(), keys(page)),
-                         (dict(nothing_chosen(1), cards=[card["id"]]), "已选【决斗】：点要指定的角色", [],
-                          [("结束回合", True), ("取消", True), ("使用", False)]))
+                          [page.hand.face(item["id"])._chosen for item in rest]), (0, True, [24], [False] * 4))
+        self.assertEqual((page.choice.data(), bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page)),
+                         (dict(nothing_chosen(1), cards=[card["id"]]), "已选【决斗】：点要指定的角色", "请选择【决斗】的目标", "点要指定的角色",
+                          [], [("结束回合", True), ("取消", True), ("使用", False)]))
         self.assertEqual((other.targetable(), other.targeted(), page.my_plate.targetable()), (True, False, False))
         other.clicked.emit("AI1")
         self.assertEqual((page.choice.targets, other.targetable(), other.targeted()), (["AI1"], True, True))
-        self.assertEqual((bar.context(), bar.btn_use.isEnabled(), bar.btn_use.toolTip()), ("已选【决斗】→ 黄盖", True, "使用【决斗】　→ 黄盖"))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
+                         ("已选【决斗】→ 黄盖", "已选【决斗】→ 黄盖", "点「使用」，或换一名角色", True, "使用【决斗】　→ 黄盖"))
         other.clicked.emit("AI1")                      # clicked again: it is let go, and 使用 waits again
-        self.assertEqual((page.choice.targets, other.targeted(), bar.btn_use.isEnabled()), ([], False, False))
+        self.assertEqual((page.choice.targets, other.targeted(), page.keys.btn_use.isEnabled(), bar.hint(), bar.detail()),
+                         ([], False, False, "请选择【决斗】的目标", "点要指定的角色"))
         other.clicked.emit("AI1")
-        bar.btn_use.click()
+        page.keys.btn_use.click()
         self.assertEqual((self.kind(), self.request()["id"]), (PRESENT, 2))
         self.assertEqual(page.table().record["steps"], [{"kind": "play", "answer": {"type": "action", "id": "play:duel:card:spades_A_standard_2:AI1"}}])
         self.assertEqual((page.choice.data(), other.targetable(), page.hand.face(page.model()["hand"][0]["id"]).y() if page.model()["hand"] else None),
-                         (nothing_chosen(None), False, 12 if page.model()["hand"] else None))
+                         (nothing_chosen(None), False, 24 if page.model()["hand"] else None))
 
     def test_choosing_the_card_again_or_取消_takes_the_choice_back(self):
         page, bar = self.page, self.page.action_bar
         card = page.model()["hand"][1]                 # 雌雄双股剑: it needs no seat
         page.hand.face(card["id"]).clicked.emit(card["id"])
-        self.assertEqual((bar.options(), bar.btn_cancel.isEnabled(), bar.context(), bar.btn_use.isEnabled(), bar.btn_use.toolTip()),
-                         ([], True, "已选【雌雄双股剑】：点「使用」", True, "装备【雌雄双股剑】"))
+        self.assertEqual((bar.options(), page.keys.btn_cancel.isEnabled(), bar.context(), bar.hint(), bar.detail(),
+                          page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
+                         ([], True, "已选【雌雄双股剑】：点「使用」", "已选【雌雄双股剑】", "点「使用」", True, "装备【雌雄双股剑】"))
         self.assertEqual([plate.targetable() for plate in page.table_view.plates()], [False])
         lines = page.log.count()                       # the model is drawn again; its lines are in the log already
         self.assertGreater(lines, 0)
-        bar.btn_cancel.click()
-        self.assertEqual((bar.options(), keys(page), bar.context(), page.choice.data(), page.log.count()),
-                         ([], [("结束回合", True), ("取消", False), ("使用", False)], PLAYING, nothing_chosen(1), lines))
+        page.keys.btn_cancel.click()
+        self.assertEqual((bar.options(), keys(page), bar.context(), bar.hint(), page.choice.data(), page.log.count()),
+                         ([], [("结束回合", True), ("取消", False), ("使用", False)], PLAYING, "请选择要使用的手牌或技能", nothing_chosen(1), lines))
         page.hand.face(card["id"]).clicked.emit(card["id"])
         page.hand.face(card["id"]).clicked.emit(card["id"])
-        self.assertEqual((page.choice.cards, page.hand.face(card["id"]).y(), bar.btn_use.isEnabled()), ([], 12, False))
+        self.assertEqual((page.choice.cards, page.hand.face(card["id"]).y(), page.keys.btn_use.isEnabled(), bar.hint(), bar.detail()),
+                         ([], 24, False, "请选择要使用的手牌或技能", ""))
 
     def test_制衡_is_played_at_once_and_its_prompt_keeps_the_cards_down_until_弃置(self):
         page, bar = self.page, self.page.action_bar
@@ -583,7 +761,7 @@ class PlayTests(PageCase):
         self.assertEqual((asked["kind"], asked["prompt"], asked["min"], asked["max"], asked["id"]), (PROMPT, "zhiheng_cards", 1, 5, 2))
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", False, True), ("jiuyuan", "tag", False, False)])   # its own prompt: lit, nothing to click
         self.assertEqual(last_step(page), {"kind": "play", "answer": {"type": "action", "id": ZHENG}})
-        self.assertEqual((bar.context(), bar.options(), bar.btn_use.text(), keys(page)),
+        self.assertEqual((bar.context(), bar.options(), page.keys.btn_use.text(), keys(page)),
                          ("制衡　选择一张或多张手牌与／或装备弃置。（可以多选：选好以后点「弃置」）", [], "弃置",
                           [("取消", False), ("弃置", False)]))
         hearts_k, spades_a, spades_2 = "card:hearts_K_standard_1", "card:spades_A_standard_2", "card:spades_2_standard_2"
@@ -596,15 +774,16 @@ class PlayTests(PageCase):
         self.assertEqual(page.choice.chosen, [labels[spades_a]])
         page.hand.face(spades_2).clicked.emit(spades_2)
         self.assertEqual((page.choice.chosen, page.hand.chosen()), ([labels[spades_a], labels[spades_2]], [spades_a, spades_2]))
-        bar.btn_cancel.click()
-        self.assertEqual((page.choice.chosen, page.hand.chosen(), bar.btn_use.isEnabled(), self.request()["id"]), ([], [], False, 2))
-        bar.btn_use.click()
+        page.keys.btn_cancel.click()
+        self.assertEqual((page.choice.chosen, page.hand.chosen(), page.keys.btn_use.isEnabled(), self.request()["id"]), ([], [], False, 2))
+        page.keys.btn_use.click()
         self.assertEqual(self.request()["id"], 2)           # nothing down: nothing is answered
         page.hand.face(hearts_k).clicked.emit(hearts_k)
         page.hand.face(spades_2).clicked.emit(spades_2)
-        self.assertEqual((sorted(page.hand.chosen()), bar.btn_use.toolTip()), ([hearts_k, spades_2],
-                         "；".join(option["label"] for option in asked["options"] if option["id"] in (labels[hearts_k], labels[spades_2]))))
-        bar.btn_use.click()
+        self.assertEqual((sorted(page.hand.chosen()), page.keys.btn_use.toolTip()), ([hearts_k, spades_2],
+                         "；".join(presenter.in_signs(option["label"]) for option in asked["options"]
+                                   if option["id"] in (labels[hearts_k], labels[spades_2]))))
+        page.keys.btn_use.click()
         self.assertEqual((self.kind(), self.request()["id"]), (PLAY, 3))
         self.assertEqual(last_step(page), {"kind": "prompt", "answer": {"type": "choice", "ids": [labels[hearts_k], labels[spades_2]]}})
         self.assertEqual([(card["name"], card["usable"]) for card in page.model()["hand"]],
@@ -615,7 +794,7 @@ class PlayTests(PageCase):
 # ---- the region of skills ------------------------------------------------------------------------------------------
 
 
-GANNING = dict(mode="duel", difficulty="medium", hero="ganning", identity="", seed=BASE_SEED + 3)
+GANNING = dict(mode="duel", difficulty="medium", hero="ganning", identity="", pool="standard", seed=BASE_SEED + 3)
 
 
 class SkillsTests(PageCase):
@@ -631,8 +810,9 @@ class SkillsTests(PageCase):
         self.assertTrue(all((page.hand.face(card["id"]).clickable(), not page.hand.face(card["id"])._dim) for card in page.model()["hand"]))
         page.skills.button("qixi").click()
         settle()
-        self.assertEqual((bar.context(), keys(page), page.skills.entries(), page.choice.data()),
-                         ("【奇袭】点一张手牌，再点要指定的角色", [("结束回合", True), ("取消", True), ("使用", False)],
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), keys(page), page.skills.entries(), page.choice.data()),
+                         ("【奇袭】点一张手牌，再点要指定的角色", "请选择要使用的手牌或技能", "【奇袭】点一张手牌，再点要指定的角色",
+                          [("结束回合", True), ("取消", True), ("使用", False)],
                           [("qixi", "button", True, True)], dict(nothing_chosen(1), skill="qixi", by_skill=True)))
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), page.hand.face(card["id"])._dim) for card in page.model()["hand"]],
                          [("决斗", True, False), ("雌雄双股剑", True, False), ("爪黄飞电", False, True), ("决斗", True, False), ("杀", False, True)])
@@ -642,12 +822,14 @@ class SkillsTests(PageCase):
         club = next(card["id"] for card in page.model()["hand"] if card["name"] == "决斗" and card["suit"] == "clubs")
         page.hand.face(club).clicked.emit(club)
         other = page.table_view.plate("AI1")
-        self.assertEqual((bar.context(), other.targetable(), page.choice.data(), page.hand.chosen()),
-                         ("【奇袭】已选【决斗】：点要指定的角色", True, dict(nothing_chosen(1), cards=[club], skill="qixi", by_skill=True), [club]))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), other.targetable(), page.choice.data(), page.hand.chosen()),
+                         ("【奇袭】已选【决斗】：点要指定的角色", "请选择【决斗】的目标", "点要指定的角色", True,
+                          dict(nothing_chosen(1), cards=[club], skill="qixi", by_skill=True), [club]))
         other.clicked.emit("AI1")
-        self.assertEqual((bar.context(), keys(page), bar.btn_use.toolTip()),
-                         ("【奇袭】已选【决斗】→ 黄盖", [("结束回合", True), ("取消", True), ("使用", True)], "奇袭：当过河拆桥使用　→ 黄盖"))
-        bar.btn_use.click()
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), keys(page), page.keys.btn_use.toolTip()),
+                         ("【奇袭】已选【决斗】→ 黄盖", "已选【决斗】→ 黄盖", "点「使用」，或换一名角色",
+                          [("结束回合", True), ("取消", True), ("使用", True)], "奇袭：当过河拆桥使用　→ 黄盖"))
+        page.keys.btn_use.click()
         settle()
         self.assertEqual((self.kind(), self.request()["prompt"], self.request()["id"], last_step(page)),
                          (PROMPT, "dismantle_area", 3, {"kind": "play", "answer": {"type": "action", "id": "skill:qixi:card:clubs_A_standard_2:AI1"}}))
@@ -659,22 +841,25 @@ class SkillsTests(PageCase):
         button = page.skills.button("qixi")
         button.click()
         settle()
-        self.assertEqual((button.isChecked(), button.isEnabled(), bar.btn_cancel.isEnabled()), (True, True, True))
+        self.assertEqual((button.isChecked(), button.isEnabled(), page.keys.btn_cancel.isEnabled()), (True, True, True))
         button.click()                                                   # clicked again: it comes up
         settle()
-        self.assertEqual((button.isChecked(), bar.context(), page.choice.data(), keys(page)), (False, PLAYING, nothing_chosen(1), [("结束回合", True), ("取消", False), ("使用", False)]))
+        self.assertEqual((button.isChecked(), bar.context(), bar.hint(), page.choice.data(), keys(page)),
+                         (False, PLAYING, "请选择要使用的手牌或技能", nothing_chosen(1), [("结束回合", True), ("取消", False), ("使用", False)]))
         button.click()
         settle()
-        bar.btn_cancel.click()                                           # 取消 puts the skill back too
+        page.keys.btn_cancel.click()                                           # 取消 puts the skill back too
         settle()
-        self.assertEqual((button.isChecked(), page.choice.data(), bar.context()), (False, nothing_chosen(1), PLAYING))
+        self.assertEqual((button.isChecked(), page.choice.data(), bar.context(), bar.hint()),
+                         (False, nothing_chosen(1), PLAYING, "请选择要使用的手牌或技能"))
 
     def test_a_locked_skill_is_a_tag(self):
         page = self.page
         self.start(mode="five_player_identity", difficulty="medium", hero="zhangfei", identity="lord", seed=BASE_SEED + 3)
         self.assertEqual(page.skills.entries(), [("paoxiao", "tag", False, False)])
-        tag, = [widget for widget, _, _ in page.skills._shown]
-        self.assertEqual((type(tag).__name__, tag.text(), tag.objectName(), tag.toolTip()[:4]), ("QLabel", "咆哮", "SkillTag", "【咆哮】"))
+        tag, = [widget for widget, *_ in page.skills._shown]
+        self.assertEqual((type(tag).__name__, tag.text(), tag.objectName(), tag.toolTip()[:4]),
+                         ("QLabel", "咆哮 锁定技", "SkillTag", "【咆哮】"))     # the word of what it is follows its name (2026-12-11)
         self.assertIsNone(page.skills.button("paoxiao"))
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), page.hand.face(card["id"])._dim) for card in page.model()["hand"]],
                          [("无懈可击", False, True), ("顺手牵羊", True, False), ("南蛮入侵", True, False), ("过河拆桥", True, False),
@@ -685,7 +870,7 @@ class SkillsTests(PageCase):
         self.start(mode="duel", difficulty="medium", hero="zhugeliang", identity="", seed=BASE_SEED + 3)
         turn(lambda: presenter.waits_for_person(page.model()))
         settle()
-        self.assertEqual((self.request()["prompt"], bar.options(), keys(page), bar.btn_use.text()),
+        self.assertEqual((self.request()["prompt"], bar.options(), keys(page), page.keys.btn_use.text()),
                          ("guanxing", [], [("取消", True), ("确定", True)], "确定"))   # the yes is down; no button stands on the line
         self.assertEqual(page.skills.entries(), [("guanxing", "button", True, True), ("kongcheng", "tag", False, False)])
         page.skills.button("guanxing").click()                           # the yes comes up
@@ -695,7 +880,7 @@ class SkillsTests(PageCase):
         page.skills.button("guanxing").click()                           # down again, now the player's own choice
         settle()
         self.assertEqual((page.choice.chosen, page.choice.default, keys(page)), (["yes"], None, [("取消", True), ("确定", True)]))
-        bar.btn_use.click()
+        page.keys.btn_use.click()
         settle()
         self.assertEqual((self.kind(), self.request()["prompt"], self.request()["id"], last_step(page)),
                          (PROMPT, "guanxing_order", 2, {"kind": "prompt", "answer": {"type": "choice", "ids": ["yes"]}}))
@@ -706,8 +891,8 @@ class SkillsTests(PageCase):
         self.assertEqual(page.skills.entries(), [])                     # no game yet
         self.start(**GANNING)
         settle()
-        self.assertEqual((page.skills.parentWidget() is page.game, page.skills.isHidden()), (True, False))
-        self.assertTrue(all(widget.parent() is page.skills for widget, _, _ in page.skills._shown))
+        self.assertEqual((page.skills.parentWidget() is page.console, page.skills.isHidden()), (True, False))   # in the console
+        self.assertTrue(all(widget.parent() is page.skills for widget, *_ in page.skills._shown))
 
 class EndTests(PageCase):
 
@@ -722,9 +907,11 @@ class EndTests(PageCase):
                                                   "turns": 65, "outcome_name": "负", "title": "你输了", "text": "内奸赢了"})
         self.assertEqual((page.overlay.isVisible(), page.overlay.lbl_title.text(), page.overlay.lbl_text.text(),
                           page.overlay.lbl_facts.text()), (True, "你输了", "内奸赢了", "打了 65 回合\u3000·\u3000种子 20261207"))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局\u3000中等", "对局结束", "你：甘宁（吴）\u3000反贼"])
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "对局结束", ""])
+        self.assertEqual(phases(page), [("准备", "Phase"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"),
+                                        ("弃牌", "Phase"), ("结束", "Phase")])     # no phase is the one the game is in
         self.assertEqual((page.top_bar.btn_resign.isEnabled(), page.top_bar.btn_auto.isEnabled()), (False, False))
-        self.assertEqual(page.action_bar.context(), "对局结束。")
+        self.assertEqual((page.action_bar.context(), page.action_bar.hint(), page.action_bar.detail()), ("对局结束。", "对局结束。", ""))
         path = records.record_file(self.data)
         self.assertEqual(path.relative_to(self.tmp).as_posix(), "data/records.jsonl")
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -732,7 +919,7 @@ class EndTests(PageCase):
         line = json.loads(lines[0])
         self.assertEqual(sorted(line), ["data", "engine", "outcome", "rules", "seed", "setup", "steps", "version", "where", "written"])
         self.assertEqual((line["where"], line["seed"], line["setup"]), ("standalone", BASE_SEED, {"mode": "five_player_identity",
-                         "difficulty": "medium", "hero": "ganning", "identity": "rebel"}))
+                         "difficulty": "medium", "hero": "ganning", "identity": "rebel", "pool": "standard"}))
         self.assertEqual(line["outcome"], {"outcome": "loss", "result": "turncoat_side_win", "end_reason": "normal", "turns": 65})
         self.assertEqual(len(line["steps"]), 65)
         again = Table.replay(line)
@@ -744,7 +931,7 @@ class EndTests(PageCase):
         self.assertEqual((page.showing_setup(), page.in_game(), page.overlay.isVisible()), (True, False, False))
         self.assertEqual(page.setup_panel.lbl_stats.text(), "已记录 1 局：胜 0\u3000负 1\u3000平 0\u3000未打完 0")
         self.assertEqual(page.setup_panel.chosen(), {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning",
-                                                     "identity": "rebel"})
+                                                     "identity": "rebel", "pool": "standard"})
 
     def test_resigning_is_asked_for_twice_and_ends_the_game_as_a_loss_that_is_kept(self):
         page = self.page
@@ -774,7 +961,7 @@ class EndTests(PageCase):
         self.assertNotEqual(setup.seed, DUEL["seed"])
         self.assertEqual((setup.mode, setup.difficulty, setup.hero, setup.identity), ("duel", "medium", "sunquan", None))
         self.assertEqual((page.overlay.isVisible(), page.model()["result"], page.log.count() > 0), (False, None, True))
-        self.assertEqual(self.settings, {"mode": "duel", "difficulty": "medium", "hero": "sunquan"})   # an empty role is not kept
+        self.assertEqual(self.settings, {"mode": "duel", "difficulty": "medium", "hero": "sunquan", "pool": "standard"})   # an empty role is not kept
 
     def test_leaving_is_asked_for_twice_and_drops_the_game_without_a_record(self):
         page = self.page
@@ -793,13 +980,17 @@ class EndTests(PageCase):
             page.top_bar.btn_auto.click()
             turn(lambda: presenter.spectating(page.model()), limit=120)
             self.assertEqual((self.kind(), page.model()["turn"]), (SPECTATE, 31))
-            self.assertEqual(page.action_bar.context(), "你已经阵亡，正在观战。")
-            self.assertEqual([button.text() for button in buttons(page)], ["直接看结局"])   # the only button on the bar
+            self.assertEqual((page.action_bar.context(), page.action_bar.hint(), page.action_bar.detail()),
+                             ("你已经阵亡，正在观战。", "你已经阵亡，正在观战。", ""))
+            self.assertEqual(([button.text() for button in buttons(page)], [button.text() for button in page.keys.shown()]),
+                             ([], ["直接看结局"]))                                # the only key on the box beside the hand, no button on the line
             self.assertEqual((page.top_bar.btn_resign.isEnabled(), page.top_bar.btn_auto.isEnabled()), (False, False))
             me = next(seat for seat in page.model()["seats"] if seat["me"])
             self.assertEqual((me["alive"], me["hp"], page.model()["hand"]), (False, 0, []))
-            self.assertEqual(words(page), ["尔虞我诈：五人身份局\u3000中等", "第 31 回合\u3000准备阶段\u3000·\u3000张辽", "你：甘宁（吴）\u3000反贼"])
-            page.action_bar.btn_skip.click()
+            self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 31 回合", "张辽"])
+            self.assertEqual(phases(page), [("准备", "PhaseOn"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"),
+                                            ("弃牌", "Phase"), ("结束", "Phase")])
+            page.keys.btn_skip.click()
             turn(lambda: page.model()["result"] is not None, limit=60)
         self.assertEqual(page.model()["result"], {"outcome": "loss", "result": "lord_side_win", "end_reason": "normal", "turns": 51,
                                                   "outcome_name": "负", "title": "你输了", "text": "主公和忠臣赢了"})
@@ -827,15 +1018,16 @@ class SpeedTests(PageCase):
 
     def test_the_speed_is_chosen_kept_and_read_again(self):
         page = self.page
-        self.assertEqual((page.speed(), self.settings), (1, {}))
+        self.assertEqual((page.speed(), self.settings), (1, {"pool": "standard"}))
         toggles = [button for button in page.top_bar.findChildren(QPushButton) if button.objectName() == "Speed"]
         self.assertEqual([(button.text(), button.isChecked()) for button in toggles], [("1×", True), ("2×", False), ("4×", False)])
         toggles[2].click()
         self.assertEqual((page.speed(), page.top_bar.speed(), page._pace("play"), page._pace.speed),
                          (4, 4, pacing.hold_ms("play", 4), 4))
-        self.assertEqual(([button.text() for button in toggles if button.isChecked()], self.settings), (["4×"], {"speed": 4}))
+        self.assertEqual(([button.text() for button in toggles if button.isChecked()], self.settings),
+                         (["4×"], {"pool": "standard", "speed": 4}))
         toggles[2].click()
-        self.assertEqual(self.settings, {"speed": 4})
+        self.assertEqual(self.settings, {"pool": "standard", "speed": 4})
         read = []
         for settings in (self.settings, {"speed": "2"}, {"speed": "quick"}, {"speed": None}):
             other = self.new_page(settings=settings)
@@ -858,7 +1050,8 @@ class QSettingsTests(unittest.TestCase):
     directory on a network file system, say) what is on disk is not looked at -- ``QSettings`` then keeps the values
     for the life of the process only, which is its doing and not the page's."""
 
-    CHOSEN = {"mode": "five_player_identity", "difficulty": "hard", "hero": "guanyu", "identity": "lord"}
+    CHOSEN = {"mode": "five_player_identity", "difficulty": "hard", "hero": "guanyu", "identity": "lord",
+              "pool": "standard"}                      # the pool of heroes is one of the kept choices (2026-12-11)
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="shark_ui_")
@@ -900,7 +1093,7 @@ class QSettingsTests(unittest.TestCase):
         page = self.new_page()
         self.assertIsInstance(page._settings, QSettings)
         self.assertEqual((page.speed(), page.setup_panel.chosen(), page._settings.allKeys()),
-                         (1, {"mode": "duel", "difficulty": "simple", "hero": "", "identity": ""}, []))
+                         (1, {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "wild"}, []))   # 宝可梦 where nothing is kept
         toggles = [button for button in page.top_bar.findChildren(QPushButton) if button.objectName() == "Speed"]
         toggles[1].click()
         self.assertEqual((page.speed(), page.top_bar.speed()), (2, 2))
@@ -910,10 +1103,10 @@ class QSettingsTests(unittest.TestCase):
         panel.btn_start.click()
         APP.processEvents()
         self.assertTrue(page.in_game())
-        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity"])   # a setting is written when it changes
+        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool"])   # a setting is written when it changes
         kept = QSettings(self.file, QSettings.IniFormat)             # another reader of the same settings
         self.assertEqual([str(kept.value(key)) for key in kept.allKeys()],
-                         ["hard", "guanyu", "lord", "five_player_identity", "2"])
+                         ["hard", "guanyu", "lord", "five_player_identity", "standard", "2"])
         self.close(page)
         again = self.new_page()
         self.addCleanup(self.close, again)
@@ -922,13 +1115,14 @@ class QSettingsTests(unittest.TestCase):
         again.setup_panel.btn_start.click()                           # the same choices once more: nothing is written again
         APP.processEvents()
         self.assertTrue(again.in_game())
-        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity"])
+        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool"])
         control = QSettings(os.path.join(self.tmp, "control.ini"), QSettings.IniFormat)
         control.setValue("probe", 1)
         control.sync()
         if control.status() == QSettings.NoError:                     # this machine lets QSettings write here
             self.assertEqual(Path(self.file).read_text(),
-                             "[General]\ndifficulty=hard\nhero=guanyu\nidentity=lord\nmode=five_player_identity\nspeed=2\n")
+                             "[General]\ndifficulty=hard\nhero=guanyu\nidentity=lord\nmode=five_player_identity\n"
+                             "pool=standard\nspeed=2\n")
 
 
 
@@ -1010,8 +1204,8 @@ class SampleTests(PageCase):
             return presenter.game_view(table, theme, after=after)
 
         cls.duel, cls.two = first_play("duel"), first_play("two_heroes")
-        # a five-player prompt whose answer is a card that is not in my hand (五谷丰登): its button carries a picture,
-        # which makes the line under the hand taller
+        # a five-player prompt whose answer is a card that is not in my hand (五谷丰登): the card is shown in the tray
+        # (until 2026-12-11 it was a button with a picture, which made the line under the hand taller)
         table = Table(TableSetup(mode="five_player_identity", difficulty="medium", seed=BASE_SEED), presentation=True,
                       pace=lambda kind: 500)
         transition, after, cls.icons = table.start(), 0, None
@@ -1034,88 +1228,97 @@ class SampleTests(PageCase):
         APP.processEvents()
         return buttons(self.page)
 
-    def table_room(self) -> QRect:
-        """Where the table is on the page: under the line above it, beside the log, over the hand and the line under it."""
-        page = self.page
-        return QRect(0, 42 + 8, page.game.width() - 224 - 8,
-                     page.game.height() - 42 - 8 - page.action_bar.height() - 8 - page.hand.height() - 8)
-
     def test_every_sample_fits_the_page_at_the_sizes_the_lobby_gives(self):
+        """Every sample on the page at the three sizes the main area of the lobby has (under the head of its page at
+        1440 × 900 and at 1366 × 768, and the least size): the page stays as it was made and needs no more; the table
+        takes the room between the top bar and the console, beside the log (``console_room``); the console is as it
+        always is (``the_console``), with my card, the region of my skills and the keys standing in the middle of its
+        height; the log stands open from 1100 wide and shut to a strip under that; the cards of the seats are whole
+        cards of one of the two kinds (``ui.seat``: 140 × 176, or 108 × 108 where the table is low), inside the table
+        and off the stage; the piles are inside the table, and inside the stage or clear of it; the faces of my hand
+        lie within the hand, as many as the model has -- side by side while they fit whole, overlapped at the full size
+        where they do not.  (Until the user's review of 2026-12-11 the hand stood in a strip under the table, with a
+        line under it that said how tall the page had to be.)"""
         page = self.page
         for name in ("opening", "play", "prompt", "discard", "spectate", "result", "icons"):
             model = self.made[name] if name != "icons" else self.icons
-            for size in ((1136, 716), (1062, 584), (900, 560)):  # the main area of the lobby under the head of its
-                shown = self.shown(model, size)                   # page at 1440 × 900, at 1366 × 768, and the least size
-                view, bar = page.table_view, page.action_bar
-                stage, piles = view._stage.geometry(), view._piles.geometry()
+            for size in ((1136, 716), (1062, 584), (900, 560)):
+                shown = self.shown(model, size)
+                view, bar, stage, piles = page.table_view, page.action_bar, page.table_view._stage, page.table_view._piles
+                where = (name, size)
                 need = page.minimumSizeHint()
-                self.assertEqual(page.size(), QSize(*size), (name, size))
-                self.assertLessEqual(need.width(), size[0], (name, size))
-                self.assertLessEqual(need.height(), size[1], (name, size))
-                self.assertEqual(view.geometry(), self.table_room(), (name, size))
+                self.assertEqual(page.size(), QSize(*size), where)
+                self.assertLessEqual(need.width(), size[0], where)
+                self.assertLessEqual(need.height(), size[1], where)
+                self.assertEqual(console_room(page), (0, 0, 0, 0, 0), where)
+                self.assertEqual(the_console(page), CONSOLE, where)
+                self.assertTrue(all(abs(far) <= 1 for far in the_middle(page)), (where, the_middle(page)))
+                self.assertEqual(page.log.is_open(), size[0] >= page_module.LOG_FROM, where)
+                self.assertEqual(page.log.width(), (panels_ui.LogPanel.WIDE if size[0] >= page_module.LOG_WIDE else panels_ui.LogPanel.WIDTH)
+                                 if page.log.is_open() else panels_ui.LogPanel.SHUT, where)
                 plates = view.plates()
-                self.assertEqual([(plate.width(), plate.height()) for plate in plates], [(seat_ui.WIDTH, seat_ui.HEIGHT)] * len(plates))
-                self.assertTrue(all(view.rect().contains(plate.geometry()) for plate in plates), (name, size))
-                self.assertTrue(all(not plate.geometry().intersects(stage) for plate in plates), (name, size, stage))
-                self.assertTrue(stage.width() > 0 and stage.height() > 0, (name, size, stage))
-                self.assertTrue(stage.contains(piles), (name, size))
+                self.assertTrue(all(plate.kind() in (seat_ui.STANDARD, seat_ui.COMPACT) for plate in plates), where)
+                self.assertTrue(all((plate.width(), plate.height()) == (seat_ui.size_of(plate.kind()).width(), seat_ui.size_of(plate.kind()).height())
+                                    for plate in plates), where)
+                self.assertTrue(all(view.rect().contains(plate.geometry()) for plate in plates), (where, [plate.geometry() for plate in plates]))
+                self.assertTrue(stage.width() > 0 and stage.height() > 0, (where, stage.geometry()))
+                self.assertTrue(all(not plate.geometry().intersects(stage.geometry()) for plate in plates), (where, stage.geometry()))
+                self.assertTrue(view.rect().contains(piles.geometry())
+                                and (stage.geometry().contains(piles.geometry()) or not piles.geometry().intersects(stage.geometry())),
+                                (where, piles.geometry(), stage.geometry()))
                 self.assertEqual((page.my_plate.width(), page.my_plate.height(), page.hand.height()),
-                                 (seat_ui.WIDTH, seat_ui.HEIGHT, hand_ui.HEIGHT), (name, size))
-                self.assertLess(page.hand.geometry().bottom(), page.action_bar.y())      # the plate stands beside the hand
-                self.assertEqual((page.my_plate.geometry().bottom(), page.action_bar.y()),
-                                 (page.hand.geometry().bottom() - (hand_ui.HEIGHT - seat_ui.HEIGHT),
-                                  page.hand.geometry().bottom() + 9), (name, size))
-                self.assertEqual((page.skills.geometry(), page.skills.size(), page.hand.x()),   # the region between my plate and the hand
-                                 (QRect(page.my_plate.geometry().right() + 11, page.hand.y(), skills_ui.WIDTH, seat_ui.HEIGHT),
-                                  QSize(skills_ui.WIDTH, seat_ui.HEIGHT), page.skills.geometry().right() + 11), (name, size))
+                                 (seat_ui.WIDTH, seat_ui.HEIGHT, hand_ui.HEIGHT), where)
                 mine = next(seat for seat in model["seats"] if seat["me"])
-                self.assertEqual([entry[0] for entry in page.skills.entries()], [skill["id"] for skill in mine["hero"]["skills"]], (name, size))
+                self.assertEqual([entry[0] for entry in page.skills.entries()], [skill["id"] for skill in mine["hero"]["skills"]], where)
                 faces = [face for face in page.hand._faces.values() if not face.isHidden()]
-                self.assertTrue(all(page.hand.rect().contains(face.geometry()) for face in faces), (name, size))
-                self.assertTrue(all(inside(bar, button) for button in shown), (name, size))
-                self.assertTrue(bar.flow_box.isHidden() or bar.flow_box.geometry().left() > bar.lbl_context.geometry().right(),
-                                (name, size))                            # the buttons stand beside the sentence, not over it
-                self.assertLessEqual(page.hand.step(), 36, (name, size))
+                self.assertEqual(len(faces), len(model["hand"]), where)
+                self.assertTrue(all(page.hand.rect().contains(face.geometry()) for face in faces), where)
+                drawn = page.hand.size_name()
+                self.assertLessEqual(page.hand.step(), card_ui.SIZES[drawn][0] + hand_ui.GAP, where)
+                self.assertEqual(page.hand.whole(), page.hand.step() >= card_ui.SIZES[drawn][0], where)
+                self.assertTrue(all(inside(bar, button) for button in shown), where)
+                self.assertTrue(bar.flow_box.isHidden() or not bar.flow_box.geometry().intersects(bar.lbl_hint.geometry()), where)
         page.resize(720, 456)                               # the least main area of the lobby (1024 × 640): the page
         APP.processEvents()
         self.assertEqual(page.size(), QSize(900, 560))    # stays at its least size and the host scrolls
 
     def stacked_right(self, where: str) -> None:
-        """The page is as tall as its least height, and at it the table, the row of the hand and the line under the
-        hand stand one under the other, the line as tall as it says it has to be."""
+        """The page is as tall as its least height, and at it the table and the console stand one over the other, the
+        console as it always is (``the_console``), the hint over the hand as tall as it says it has to be."""
         page, game = self.page, self.page.game
-        table, hand, bar = page.table_view, page.hand, page.action_bar
+        table, console, bar = page.table_view, page.console, page.action_bar
         if page.parentWidget() is None:                # a page shown on its own is never made shorter by itself
             page.resize(page.width(), page.minimumHeight())
         settle()
         self.assertEqual(page.height(), page.minimumHeight(), where)
-        self.assertEqual((hand.y(), bar.y(), bar.geometry().bottom()),
-                         (table.geometry().bottom() + 9, hand.geometry().bottom() + 9, game.height() - 1), where)
+        self.assertEqual((table.geometry().bottom() + 9, console.geometry().bottom()), (console.y(), game.height() - 1), where)
+        self.assertEqual(the_console(page), CONSOLE, where)
         self.assertEqual(bar.height(), bar.minimumHeight(), where)
 
     def test_with_the_buttons_in_two_rows_the_page_is_taller_and_nothing_stands_on_anything(self):
-        """The least size of the page is what it holds, under no less than ``MINIMUM_SIZE``.  With 观星排序 on the
-        line under the hand at 900 × 560 the picture buttons take two rows with the font of the tests and the line
-        is 158 tall: the page says it needs 596, the row of the hand stands under the table and the line under the
-        hand.  The page said 560 -- a least size set by hand stands in Qt's eyes in place of the height the layout
-        asks for -- and the hand stood 28 px over the bottom of the table (PENDING_ISSUES 41).  How many rows the
-        buttons take is the font's to say, so what is asserted is how things stand to each other."""
+        """The least size of the page is what it holds, under no less than ``MINIMUM_SIZE``.  With the three buttons of
+        ``buttons_model`` on the hint over the hand at 900 × 560, each on a row of its own, the page says it needs
+        more than 560: the console -- my card, the hint over the hand, the hand and the keys -- stands under the table.  Once the page said
+        560 -- a least size set by hand stands in Qt's eyes in place of the height the layout asks for -- and the hand
+        stood 28 px over the bottom of the table (PENDING_ISSUES 41).  How many rows the buttons take is the font's to
+        say, so what is asserted is how things stand to each other.  (Until 2026-12-11 the rows were made by the
+        picture buttons of 观星排序; its cards are arranged in the tray since.)"""
         page = self.page
-        self.shown(order_model(), MINIMUM_SIZE)
-        self.stacked_right("观星排序 at the least size")
+        self.shown(buttons_model(), MINIMUM_SIZE)
+        self.stacked_right("three buttons on the line at the least size")
 
     def test_however_many_rows_the_buttons_take_the_page_is_taller_then_short_again(self):
-        """Every button on a row of its own, whatever the font: five rows of picture buttons, the line 197 tall, and
-        the page 635 at its least width; the red line of a refused step makes both taller while it is shown (the
-        line 226, the page 664).  A short line afterwards leaves the least size at 900 × 560 again, the set-up after
-        that too, and on the short line the red line needs nothing more of the page: the table gives way."""
+        """Every button on a row of its own, whatever the font: the three buttons of ``buttons_model``, and the page
+        taller than its least height at its least width; the red line of a refused step makes both taller while it is
+        shown.  A short line afterwards leaves the least size at 900 × 560 again, the set-up after that too, and on
+        the short line the red line needs nothing more of the page: the table gives way."""
         page, bar = self.page, self.page.action_bar
         with mock.patch.object(bar_ui, "SHARE", 0.0):          # the buttons get none of the line they may take
-            self.shown(order_model(), MINIMUM_SIZE)
+            self.shown(buttons_model(), MINIMUM_SIZE)
             self.stacked_right("every button on a row of its own")
             tall = page.minimumHeight()
             self.assertGreater(tall, MINIMUM_SIZE[1])
-            self.assertEqual(bar.height(), bar.flow_box.height() + 16)      # the box of buttons is the tallest thing on the line
+            self.assertGreaterEqual(bar.height(), bar.flow_box.height())     # the box of buttons is on the line, whole
             bar.note("这一步不行：请选择一张手牌。")
             settle()
             self.stacked_right("every button on a row of its own, with the red line")
@@ -1135,7 +1338,7 @@ class SampleTests(PageCase):
         self.assertLess(bar.lbl_note.geometry().bottom(), bar.height())
         bar.note("")
         with mock.patch.object(bar_ui, "SHARE", 0.0):          # the buttons get none of the line they may take
-            self.shown(order_model(), MINIMUM_SIZE)
+            self.shown(buttons_model(), MINIMUM_SIZE)
         self.assertGreater(page.minimumHeight(), MINIMUM_SIZE[1])
         page.top_bar.btn_leave.click()                           # 离开 is asked for twice
         page.top_bar.btn_leave.click()
@@ -1144,9 +1347,10 @@ class SampleTests(PageCase):
 
     def test_in_a_scrolling_area_the_page_is_taller_while_the_line_is_and_short_again_after(self):
         """As the lobby of Pokemon Battle Env holds the page: in a scroll area that gives it at least its own least
-        size, in a room 500 tall.  With the buttons of the line in five rows the page is 635 and the area scrolls
-        under it; with a short line the page is 560 again and the area scrolls under 560 as before.  No layout places
-        the page there, so without the page making itself short the area would have kept 635."""
+        size, in a room 500 tall.  With the buttons of the line each on a row of its own the page is taller than 560
+        and the area scrolls under it; with a short line the page is 560 again and the area scrolls under 560 as
+        before.  No layout places the page there, so without the page making itself short the area would have kept
+        the taller page."""
         page = self.page
         area = QScrollArea()
         area.setWidgetResizable(True)
@@ -1159,7 +1363,7 @@ class SampleTests(PageCase):
             under = area.verticalScrollBar().maximum()
             self.assertGreater(under, 0)
             with mock.patch.object(bar_ui, "SHARE", 0.0):      # the buttons get none of the line they may take
-                page.present(dict(order_model()))
+                page.present(dict(buttons_model()))
             settle()
             self.stacked_right("every button on a row of its own, in the scroll area")
             tall = page.minimumHeight()
@@ -1168,7 +1372,7 @@ class SampleTests(PageCase):
             area.verticalScrollBar().setValue(area.verticalScrollBar().maximum())
             settle()
             corner = page.action_bar.mapTo(area.viewport(), QPoint(0, page.action_bar.height() - 1))
-            self.assertLess(corner.y(), area.viewport().height())       # the line under the hand, scrolled to
+            self.assertLess(corner.y(), area.viewport().height())       # the hint over the hand, scrolled to
             page.present(dict(self.made["play"]))
             settle()
             self.stacked_right("the play sample, in the scroll area")
@@ -1182,124 +1386,184 @@ class SampleTests(PageCase):
             APP.processEvents()
 
     def test_what_each_sample_shows(self):
+        """What each sample shows at the size the main area of the lobby has under the head of its page at 1440 × 900
+        (1136 × 716): the hint over the hand (what to do next, and the line under it), the keys, the words of the top bar
+        and the chips of the phases of a turn, what the stage shows, where the table, the stage, the piles and the cards
+        of the seats stand, and my hand.  (Until the user's review of 2026-12-11 the sentence of the game stood on a line
+        under the hand, with its buttons, and the seats stood two over two at the sides of the table.)"""
         page, bar, view = self.page, self.page.action_bar, self.page.table_view
         made = self.made
-        self.shown(made["opening"], (1136, 772))
-        self.assertEqual((bar.context(), bar.options()), ("周瑜　出牌阶段：周瑜使用【杀】", []))
-        self.assertEqual([button.isVisible() for button in (bar.btn_use, bar.btn_cancel, bar.btn_end, bar.btn_skip)], [False] * 4)
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 1 回合　出牌阶段　·　周瑜", "你：甘宁（吴）　反贼"])
-        stage = view._stage
+        stage, piles = view._stage, view._piles
+        keys_at = lambda: [button.isVisible() for button in (page.keys.btn_use, page.keys.btn_cancel, page.keys.btn_end, page.keys.btn_skip)]  # noqa: E731
+        row = lambda: [(plate.seat()["id"], plate.x(), plate.y(), plate.kind()) for plate in view.plates()]  # noqa: E731
+        self.shown(made["opening"], (1136, 716))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options()), ("周瑜　出牌阶段：周瑜使用【杀】", "周瑜的出牌阶段", "周瑜使用【杀】", []))
+        self.assertEqual((keys(page), keys_at(), words(page)), ([], [False] * 4, ["尔虞我诈：五人身份局　中等", "第 1 回合", "周瑜"]))
+        self.assertEqual(phases(page), [("准备", "PhaseDone"), ("判定", "PhaseDone"), ("摸牌", "PhaseDone"), ("出牌", "PhaseOn"),
+                                        ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("周瑜使用【杀】", "→ 孙权", ["杀"]))
-        packed = (view.height() - 2 * seat_ui.HEIGHT - 8) // 2
-        self.assertEqual((view.geometry(), packed, stage.geometry()), (QRect(0, 50, 880, 506), 125, QRect(124, 0, 632, 506)))
-        self.assertEqual([(plate.seat()["id"], plate.x(), plate.y(), (plate.width(), plate.height())) for plate in view.plates()],
-                         [("AI4", 0, packed + 132, (116, 124)), ("AI3", 0, packed, (116, 124)),
-                          ("AI1", 764, packed, (116, 124)), ("AI2", 764, packed + 132, (116, 124))])
-        self.shown(made["play"], (1136, 772))
-        self.assertEqual((bar.context(), bar.options(), keys(page)), (PLAYING, [], [("结束回合", True), ("取消", False), ("使用", False)]))
-        self.assertEqual([button.isVisible() for button in (bar.btn_use, bar.btn_cancel, bar.btn_end, bar.btn_skip)],
-                         [True, True, True, False])
+        # the table under the top bar, beside the log; the seats in a row along its top and the stage under them; how tall
+        # the table is, is what the console leaves (the hint over the hand is the font's)
+        self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().y(), piles.geometry(), view.layout_name()),
+                         (0, 52, 880, 190, QRect(762, 0, 118, 94), "row"))
+        tall = view.height()
+        self.assertEqual(stage.geometry().height(), tall - 190)
+        self.assertEqual(row(), [("AI4", 21, 0, seat_ui.STANDARD), ("AI3", 210, 0, seat_ui.STANDARD),
+                                        ("AI1", 398, 0, seat_ui.STANDARD), ("AI2", 587, 0, seat_ui.STANDARD)])
+        self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"]) for card in made["opening"]["hand"]],
+                         [("乐不思蜀", False, False), ("杀", False, False), ("闪", False, False), ("杀", False, False)])
+        self.assertEqual((page.hand.size_name(), page.hand.whole()), ("hand", True))
+        self.assertEqual(page.log.text().splitlines(), ["第 0 回合", "· 正式对局已建立，使用108张标准牌组。", "第 1 回合  周瑜",
+                                                        "★ 周瑜发动英姿。", "→ 周瑜使用【杀】（♥10）。"])
+        self.shown(made["play"], (1136, 716))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
+                         (PLAYING, "请选择要使用的手牌或技能", "", [], [("结束回合", True), ("取消", False), ("使用", False)], [True, True, True, False]))
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 37 回合", "张飞"])
+        self.assertEqual(phases(page)[3:], [("出牌", "PhaseOn"), ("弃牌", "Phase"), ("结束", "Phase")])
+        self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
+                         ("黄盖 · 乐不思蜀判定", "", ["杀"]))
+        self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (190, 880, QRect(762, 0, 118, 94)))
+        self.assertGreater(view.height(), tall)                             # no second line under the hint: the console a line shorter
+        self.assertEqual(stage.geometry().height(), view.height() - 190)
+        self.assertEqual(row(), [("AI3", 21, 0, seat_ui.STANDARD), ("AI2", 210, 0, seat_ui.STANDARD),
+                                        ("AI4", 398, 0, seat_ui.STANDARD), ("AI1", 587, 0, seat_ui.STANDARD)])
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["play"]["hand"]],
                          [("闪电", True, True, False), ("乐不思蜀", True, True, False), ("桃园结义", True, True, False),
                           ("闪电", True, True, False), ("杀", True, True, False)])
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 37 回合　出牌阶段　·　张飞", "你：张飞（蜀）　主公"])
+        self.assertEqual((page.hand.size_name(), page.hand.whole()), ("small", True))
         mine = page.my_plate
         self.assertEqual((mine.seat()["hero"]["name"], [(slot["card"]["name"] if slot["card"] else slot["name"]) for slot in mine.seat()["slots"]],
                           painted(mine, seat_ui)),
                          ("张飞", ["寒冰剑", "八卦阵", "+1 马", "赤兔"],
-                          ["蜀", "主公", "张飞", "5", "/5", "寒冰剑", "八卦阵", "+1 马", "赤兔", "5"]))
-        self.shown(made["prompt"], (1136, 772))
-        self.assertEqual((bar.context(), bar.options(), keys(page)), ("闪响应　甘宁需要为【杀】打出第1张【闪】。", [], [("取消", True), ("使用", False)]))
+                          # the painter's words in their order: the kingdom, the role, the name, how many cards the seat holds
+                          # (the vigour is a row of dots, written in no word), and for each card equipped its rank and its
+                          # name (a slot that holds nothing paints nothing; the word of the slot is the tool tip's)
+                          ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"]))
+        self.shown(made["prompt"], (1136, 716))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
+                         ("闪响应　甘宁需要为【杀】打出第1张【闪】。", "闪响应", "甘宁需要为【杀】打出第1张【闪】。", [], [("取消", True), ("使用", False)],
+                          [True, True, False, False]))
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["prompt"]["hand"]], [("闪", True, False, True)] * 2)
-        self.shown(made["discard"], (1136, 772))
-        self.assertEqual((bar.context(), bar.options(), bar.btn_use.text(), keys(page)),
-                         ("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。", [], "弃置", [("取消", False), ("弃置", False)]))
-        self.shown(made["spectate"], (1136, 772))
-        self.assertEqual((bar.context(), bar.options()), ("你已经阵亡，正在观战。", []))
-        self.assertEqual([button.isVisible() for button in (bar.btn_use, bar.btn_cancel, bar.btn_end, bar.btn_skip)], [False, False, False, True])
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 16 回合", "张飞"])
+        self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
+                         ("张飞使用【杀】", "→ 甘宁", ["杀"]))
+        self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 190))
+        self.assertEqual(row(), [("AI4", 21, 0, seat_ui.STANDARD), ("AI3", 210, 0, seat_ui.STANDARD),
+                                        ("AI1", 398, 0, seat_ui.STANDARD), ("AI2", 587, 0, seat_ui.STANDARD)])
+        self.shown(made["discard"], (1136, 716))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page), keys_at()),
+                         ("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", [], "弃置",
+                          [("取消", False), ("弃置", False)], [True, True, False, False]))
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 45 回合", "张飞"])
+        self.assertEqual(phases(page)[3:], [("出牌", "PhaseDone"), ("弃牌", "PhaseOn"), ("结束", "Phase")])
+        self.assertEqual(painted(page.my_plate, seat_ui), ["蜀", "主公", "张飞", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
+        self.assertEqual((page.hand.size_name(), page.hand.whole(), sum(not face.isHidden() for face in page.hand._faces.values())), ("hand", False, 6))
+        self.shown(made["spectate"], (1136, 716))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
+                         ("你已经阵亡，正在观战。", "你已经阵亡，正在观战。", "", [], [("直接看结局", True)], [False, False, False, True]))
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 31 回合", "张辽"])
+        self.assertEqual(phases(page), [("准备", "PhaseOn"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"), ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((page.top_bar.btn_auto.isEnabled(), page.top_bar.btn_resign.isEnabled(), page.model()["hand"]), (False, False, []))
-        self.shown(made["result"], (1136, 772))
-        self.assertEqual((bar.context(), bar.options()), ("对局结束。", []))
-        self.assertEqual(words(page)[1:], ["对局结束", "你：甘宁（吴）　反贼"])
-        self.assertEqual([button.isVisible() for button in (bar.btn_use, bar.btn_cancel, bar.btn_end, bar.btn_skip)], [False] * 4)
+        self.assertEqual(painted(page.my_plate, seat_ui), ["吴", "反贼", "甘宁", "0", "阵亡"])
+        self.shown(made["result"], (1136, 716))
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page)), ("对局结束。", "对局结束。", "", [], []))
+        self.assertEqual(words(page)[1:], ["对局结束", ""])
+        self.assertEqual((keys_at(), phases(page)), ([False] * 4, [(name, "Phase") for name in page.top_bar.phase_chips()]))
 
     def test_the_duel_and_the_one_against_two_put_their_seats_where_they_are(self):
-        page, view = self.page, self.page.table_view
+        """A duel and the game against two: the other seats in a row along the top of the table, spread over its width less
+        what the piles take at their right end, the stage under them over the whole width (until the user's review of
+        2026-12-11 the one other seat stood over the middle of the table and two stood one at each side)."""
+        page = self.page
+        view = page.table_view
         self.shown(self.duel, (1136, 772))
-        self.assertEqual([(plate.seat()["id"], plate.x(), plate.y(), (plate.width(), plate.height())) for plate in view.plates()],
-                         [("AI1", (view.width() - seat_ui.WIDTH) // 2, 0, (seat_ui.WIDTH, seat_ui.HEIGHT))])   # the only other
-        self.assertEqual(view._stage.geometry(), QRect(0, seat_ui.HEIGHT + 8, view.width(), view.height() - seat_ui.HEIGHT - 8))   # seat: over the middle
+        self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height())) for plate in view.plates()],
+                         [("AI1", 1, 304, 0, (seat_ui.WIDTH, seat_ui.HEIGHT))])     # round((0 + 0.5) * (880 - ROW_PILES) / 1 - 73)
+        self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), view._stage.geometry().y(), view._stage.geometry().width(),
+                          view.layout_name()), (0, 52, 880, 190, 880, "row"))        # the stage: under the row of seats, the rest of the table
+        self.assertEqual(view._stage.geometry().height(), view.height() - 190)
         self.assertEqual((page.action_bar.context(), page.action_bar.options()), (PLAYING, []))
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", True, False), ("jiuyuan", "tag", False, False)])
         self.assertEqual([card["name"] for card in page.model()["hand"]], ["决斗", "雌雄双股剑", "爪黄飞电", "决斗", "杀"])
         self.assertEqual([page.hand.face(card["id"])._last for card in page.model()["hand"]], [False, False, False, False, True])   # the last card lies under none
         self.shown(self.two, (1136, 772))
-        middle = (view.height() - seat_ui.HEIGHT) // 2    # two: one on each side, in the middle of the table's height
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
-                         [("AI1", 1, 0, middle), ("AI2", 2, view.width() - seat_ui.WIDTH, middle)])
-        self.assertEqual((view._stage.geometry().x(), view._stage.geometry().width()), (seat_ui.WIDTH + 8, view.width() - 2 * (seat_ui.WIDTH + 8)))
+                         [("AI1", 1, 116, 0), ("AI2", 2, 492, 0)])                    # round((index + 0.5) * 754 / 2 - 73)
+        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (seat_ui.HEIGHT + 8, view.width()))
         self.assertEqual(len(page.model()["hand"]), 7)
         self.assertEqual([card["name"] for card in page.model()["hand"]],
                          ["决斗", "雌雄双股剑", "闪", "无中生有", "爪黄飞电", "决斗", "闪"])
 
     def test_a_table_too_short_for_two_seats_over_each_other_has_them_in_a_row_along_the_top(self):
+        """The icons sample (五谷丰登 answered with a card that is not in my hand: the card is in the tray) at the least size
+        of the page: four seats as compact cards in two columns at the sides of the table, the stage between them and the
+        piles in its corner.  A long line in red under the hint makes the console taller and the table shorter than two
+        compact cards over each other: the seats then stand in a row along the top, the stage is short, and the piles stay
+        inside the table at the corner of the stage.  (Until the user's review of 2026-12-11 the seats stood in two rows
+        and the piles stood at the right end of the row.)"""
         page = self.page
         view, bar = page.table_view, page.action_bar
         shown = self.shown(self.icons, (900, 560))
-        self.assertEqual([(button.text(), not button.icon().isNull()) for button in shown], [("", True), ("取消", False), ("确定", False)])
-        self.assertEqual((self.icons["request"]["prompt"], view.two_rows()), ("harvest_pick", True))
-        self.assertLessEqual(bar.height(), 83)              # the picture's button beside the sentence: the line stays low
-        bar.note("这一步不行：" + "原因说得很长，" * 14)       # a line in red under the buttons makes the line taller
-        APP.processEvents()
-        self.assertFalse(view.two_rows())
-        self.assertEqual([(plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
-                         [(order, (order - 1) * (seat_ui.WIDTH + 8), 0) for order in (1, 2, 3, 4)])
-        stage, piles, faces = view._stage, view._piles, view._stage._faces
-        self.assertEqual(stage.geometry(), QRect(0, seat_ui.HEIGHT + 8, view.width(), view.height() - seat_ui.HEIGHT - 8))
-        self.assertEqual((piles.geometry(), piles.parentWidget() is view), (QRect(view.width() - 118 - 8, 15, 118, 94), True))
-        self.assertTrue(view.rect().contains(piles.geometry()) and not piles.geometry().intersects(stage.geometry()))
+        self.assertEqual(([button.text() for button in shown], [text for text, _ in keys(page)]), ([], ["取消", "确定"]))   # the card shown is in the tray: no button on the hint, the two keys beside the hand
+        self.assertEqual((self.icons["request"]["prompt"], page.tray.isVisible(), view.layout_name()), ("harvest_pick", True, "columns"))
+        self.assertEqual([(plate.seat()["order"], plate.x(), (plate.width(), plate.height()), plate.kind()) for plate in view.plates()],
+                         [(1, 0, (114, 114), seat_ui.COMPACT), (2, 0, (114, 114), seat_ui.COMPACT),
+                          (3, 720, (114, 114), seat_ui.COMPACT), (4, 720, (114, 114), seat_ui.COMPACT)])
+        self.assertTrue(all(view.rect().contains(plate.geometry()) for plate in view.plates()))
+        stage, piles = view._stage, view._piles
+        self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().x(), stage.geometry().width(), piles.geometry()),
+                         (0, 52, 834, 122, 590, QRect(585, 8, 118, 94)))     # the stage between the two columns, the piles in its corner
+        self.assertEqual((stage.geometry().y(), stage.geometry().height()), (0, view.height()))
+        bar.note("这一步不行：" + "原因说得很长，" * 14)       # a line in red under the hint makes the console taller
+        settle()
+        self.assertEqual(view.layout_name(), "top")
+        self.assertEqual([(plate.seat()["order"], plate.geometry().getRect()) for plate in view.plates()],
+                         [(1, (47, 0, 114, 114)), (2, (256, 0, 114, 114)), (3, (464, 0, 114, 114)), (4, (673, 0, 114, 114))])
+        self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().x(), stage.geometry().width(), stage.geometry().y(),
+                          piles.geometry()), (0, 52, 834, 0, 834, 122, QRect(707, 126, 118, 94)))   # the stage's corner, inside the table
+        self.assertEqual(stage.geometry().height(), view.height() - 122)
+        self.assertTrue(view.rect().contains(piles.geometry()) and stage.geometry().contains(piles.geometry()))
         self.assertTrue(stage.short())
-        self.assertEqual([face.size() for face in faces if face.isVisible()], [QSize(52, 74)])
-        self.assertTrue(all(stage.rect().contains(face.geometry()) for face in faces if face.isVisible()))
+        self.assertEqual([face.size() for face in stage._faces if face.isVisible()], [QSize(52, 74)])
+        self.assertTrue(all(stage.rect().contains(face.geometry()) for face in stage._faces if face.isVisible()))
         self.assertIn("五谷丰登", painted(stage, view_ui)[0])
         bar.note("")
-        for _ in range(12):                               # the line takes a few turns of the loop to be low again
-            APP.processEvents()
-        self.assertTrue(view.two_rows())
-        self.assertEqual(sorted({plate.x() for plate in view.plates()}), [0, view.width() - seat_ui.WIDTH])
-        self.assertEqual(piles.geometry(), QRect(stage.geometry().right() - 118 - 8, stage.geometry().bottom() - 94 - 8, 118, 94))   # the stage's corner
+        settle()
+        self.assertEqual((view.layout_name(), sorted({plate.x() for plate in view.plates()})), ("columns", [0, 720]))
+        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (122, 590, QRect(585, 8, 118, 94)))
 
-    def test_the_buttons_with_pictures_stay_whole_after_a_click_and_on_the_next_such_prompt(self):
+    def test_the_buttons_stay_whole_after_a_click_and_on_the_next_prompt_with_more_of_them(self):
         """The box of buttons on the line is measured from the buttons themselves.  One that was just added under a
         box already on the page said it was empty until the event loop came, and the box came out with no height: the
-        button was clipped after its click drew the line again, and on a second prompt with pictures in a row."""
+        button was clipped after its click drew the line again, and on a second prompt with several buttons.  (Until
+        2026-12-11 the prompts that had picture buttons made these rows; their cards are arranged in the tray since,
+        and the buttons of the line are words.)"""
         page, bar = self.page, self.page.action_bar
         page.resize(900, 560)
         settle()
-        page.present(dict(self.icons))
+        page.present(dict(self.order))
         settle()
         first = [button for button, _ in bar._buttons]
-        self.assertEqual([(button.geometry(), inside(bar, button), button.icon().isNull()) for button in first], [(QRect(0, 0, 73, 67), True, False)])
-        self.assertEqual(bar.flow_box.size(), QSize(73, 67))
+        self.assertEqual([(button.text(), inside(bar, button), button.icon().isNull()) for button in first], [("将剩余牌按原顺序置于牌堆底", True, True)])
+        self.assertEqual((bar.flow_box.size(), first[0].size()), (first[0].size(), first[0].size()))
         first[0].click()                                      # the answer goes down: the line is drawn again
         settle()
-        self.assertEqual([(button.geometry(), inside(bar, button)) for button, _ in bar._buttons], [(QRect(0, 0, 73, 67), True)])
-        self.assertEqual((page.choice.chosen, bar.btn_use.isEnabled()), (["take:card:clubs_8_standard_2"], True))
-        page.present(dict(self.order))                        # another prompt with pictures, in a row
+        self.assertEqual([(button.text(), button.geometry(), inside(bar, button)) for button, _ in bar._buttons],
+                         [("将剩余牌按原顺序置于牌堆底", first[0].geometry(), True)])
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), (["done"], True))
+        page.present(dict(buttons_model()))                   # another prompt, with three buttons of words
         settle()
         buttons = [button for button, _ in bar._buttons]
-        self.assertEqual([button.text() for button in buttons], ["将剩余牌按原顺序置于牌堆底", "下一张牌堆顶", "下一张牌堆顶"])
-        self.assertEqual((buttons[0].height() < buttons[1].height(), all(button.height() == buttons[1].height() for button in buttons[1:])),
-                         (True, True))                          # words alone are lower than a picture
+        self.assertEqual([button.text() for button in buttons], ["将剩余牌按原顺序置于牌堆底", "下一张牌堆顶：杀 diamonds:6", "下一张牌堆顶：闪 hearts:K"])
         self.assertTrue(all(inside(bar, button) for button in buttons))   # whole within the line, in as many rows as they take
+        self.assertGreaterEqual(bar.flow_box.height(), buttons[0].height())
         placed = [button.geometry() for button in buttons]
-        bar._buttons[1][0].click()                              # the answer goes down: the line is drawn again
+        bar._buttons[2][0].click()                              # the answer goes down: the line is drawn again
         settle()
-        self.assertEqual(page.choice.chosen, ["top:card:diamonds_6_standard_2"])
-        self.assertEqual([button.geometry() for button, _ in bar._buttons], placed)   # each where it was, and whole
+        self.assertEqual((page.choice.chosen, [button.geometry() for button, _ in bar._buttons]), (["top:card:hearts_K_standard_2"], placed))
         self.assertTrue(all(inside(bar, button) for button, _ in bar._buttons))
 
 
@@ -1311,10 +1575,11 @@ class CardTests(unittest.TestCase):
     def test_a_card_is_drawn_at_every_size_and_as_a_picture_for_a_button(self):
         theme = presenter.Theme.load()
         card = presenter.card_view("card:hearts_Q_standard_1", theme)
-        self.assertEqual(card_ui.SIZES, {"hand": (78, 110), "mini": (52, 74), "mid": (84, 118), "stage": (104, 146), "wide": (128, 180)})
+        self.assertEqual(card_ui.SIZES, {"hand": (104, 146), "small": (92, 129), "mini": (52, 74), "mid": (84, 118), "stage": (104, 146),
+                                         "wide": (128, 180)})
         for name, (width, height) in card_ui.SIZES.items():
             face = card_ui.CardFace(name)
-            self.assertEqual((face.width(), face.height(), face.sizeHint()), (width, height, QSize(width, height)))
+            self.assertEqual((face.width(), face.height(), face.sizeHint(), face.size_name()), (width, height, QSize(width, height), name))
             face.set_card(dict(card, name="青龙偃月刀", tag="武器"))
             face.show()
             APP.processEvents()
@@ -1322,33 +1587,429 @@ class CardTests(unittest.TestCase):
             self.assertEqual((image.width(), image.height()), (width, height), name)
             face.close()
         pixmap = card_ui.card_pixmap(card)
-        self.assertEqual((pixmap.width(), pixmap.height(), pixmap.devicePixelRatio()), (78, 110, 2.0))
-        self.assertEqual(card_ui.tooltip_of(card), "桃\u3000红桃 Q\n受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。")
+        self.assertEqual((pixmap.width(), pixmap.height(), pixmap.devicePixelRatio()), (78, 110, 2.0))     # 39 × 55 on the screen
+        self.assertEqual(card_ui.tooltip_of(card), "桃\u3000♥Q\n受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。")
         self.assertEqual(card_ui.tooltip_of(None), "")
-        self.assertEqual(card_ui.STRIP, 36)
+        self.assertEqual((card_ui.SAFE, card_ui.WHOLE_NAME), (8, 11))
         for suit in ("spades", "hearts", "clubs", "diamonds"):
             box = card_ui.suit_path(suit).boundingRect()
             self.assertGreaterEqual((box.left(), box.top()), (0.0, 0.0), suit)
             self.assertLessEqual((box.right(), box.bottom()), (12.1, 12.1), suit)
             self.assertGreater(box.width(), 9.0, suit)
 
-    def test_a_card_of_the_hand_is_drawn_as_the_strip_that_shows_of_it_and_the_last_one_whole(self):
+    def test_a_card_of_the_hand_is_seen_whole_or_as_a_strip_by_how_much_of_it_shows_and_the_last_one_whole(self):
+        """A card of the hand that lies under the next one (the user's review of 2026-12-11: 牌少时整张，牌多时再叠 -- a hand
+        is drawn with its cards whole wherever they fit, overlapped where they do not).  Seen 40 pixels, 桃 and 爪黄飞电 are
+        the two cases: a name that fits on one line at a size that reads is written whole, with the suit and the rank over
+        it (``seen`` says how much is seen); a name of four letters that would not is the strip that shows of it -- the
+        suit and the rank on its first line and its name under them, as many letters on a line as are read there.  What
+        is seen at other widths is ``test_nothing_a_card_writes...``'s to say (it is the font's).  The last card of the
+        hand lies under none and shows its whole face, the tag of an equipment on it."""
         theme = presenter.Theme.load()
-        for card_id, strip, whole in (("card:hearts_Q_standard_1", ["Q", "桃"], ["Q", "桃"]),                         # 桃: no tag
-                                      ("card:hearts_K_standard_1", ["K", "爪黄", "飞电"], ["K", "爪黄飞电", "+1 马"])):  # 爪黄飞电, a +1 horse
-            face = card_ui.CardFace("hand", strip=True)
-            self.assertEqual((face.width(), face.height()), (78, 110))
+        # 爪黄飞电, a +1 horse: no picture the theme may use, and its name has four letters
+        for card_id, strip, seen, whole in (("card:hearts_Q_standard_1", ["Q", "桃"], 40, ["Q", "桃"]),
+                                            ("card:hearts_K_standard_1", ["K", "爪", "黄"], 0.0, ["K", "爪黄", "飞电", "+1 马"])):
+            face = card_ui.CardFace("hand", None, strip=True)
+            self.assertEqual((face.width(), face.height()), card_ui.SIZES["hand"])
             face.set_card(presenter.card_view(card_id, theme))
+            face.set_reveal(40)                       # the next card of the hand lies over all but 40 pixels of it
             face.show()
             APP.processEvents()
-            self.assertEqual(painted(face, card_ui), strip)                # what shows once the next card lies over it
+            self.assertEqual((painted(face, card_ui), face.placed()["seen"]), (strip, seen), card_id)    # what shows once the next card lies over it
             face.set_last(True)                                           # the last card of the hand lies under none
             APP.processEvents()
-            self.assertEqual(painted(face, card_ui), whole)
-            face.set_last(False)
-            APP.processEvents()
-            self.assertEqual(painted(face, card_ui), strip)
+            self.assertEqual((painted(face, card_ui), face.placed()["seen"]), (whole, 0.0), card_id)     # its whole face
             face.close()
+
+# ---- the face of a card: its rank in black, nothing over its border ------------------------------------------------
+
+
+def lies_in(inside: QRectF, left: float, top: float, right: float, bottom: float) -> bool:
+    """Whether the rectangle ``inside`` lies within the one from ``(left, top)`` to ``(right, bottom)``."""
+    return (inside.left() >= left - 0.01 and inside.top() >= top - 0.01
+            and inside.right() <= right + 0.01 and inside.bottom() <= bottom + 0.01)
+
+
+def darkest(image, box: QRectF, ratio: float = 1.0) -> QColor:
+    """The darkest pixel of ``image`` inside ``box`` (in the widget's own pixels): the strokes of dark letters."""
+    best = None
+    for y in range(max(0, round(box.top() * ratio)), min(image.height(), round(box.bottom() * ratio) + 1)):
+        for x in range(max(0, round(box.left() * ratio)), min(image.width(), round(box.right() * ratio) + 1)):
+            colour = image.pixelColor(x, y)
+            if best is None or colour.lightness() < best.lightness():
+                best = colour
+    return best
+
+
+def has_colour(image, box: QRectF, colour: QColor, far: int = 1, ratio: float = 1.0) -> bool:
+    """Whether a pixel of ``image`` inside ``box`` (in the widget's own pixels) is ``colour``, within ``far`` in every
+    channel."""
+    channels = (colour.red(), colour.green(), colour.blue())
+    for y in range(max(0, round(box.top() * ratio)), min(image.height(), round(box.bottom() * ratio) + 1)):
+        for x in range(max(0, round(box.left() * ratio)), min(image.width(), round(box.right() * ratio) + 1)):
+            found = image.pixelColor(x, y)
+            if all(abs(getattr(found, part)() - value) <= far for part, value in zip(("red", "green", "blue"), channels)):
+                return True
+    return False
+
+
+def washed(paper: QColor, over: tuple) -> QColor:
+    """``paper`` with the colour ``over`` (red, green, blue, alpha) laid over it."""
+    return QColor(*[round(getattr(paper, part)() * (255 - over[3]) / 255 + value * over[3] / 255)
+                    for part, value in zip(("red", "green", "blue"), over)])
+
+
+class FaceTests(PageCase):
+    """How a card looks on a page with the art of the theme (the user's ask and review of 2026-12-11): nothing a card
+    writes touches or crosses its border, in any size it is drawn in and however much of it is seen in the hand; the
+    rank is written in ink and the sign of the suit in the colour of the suit; a card shows the picture the theme has
+    as far as it is seen; a card nothing can be done with is greyed and still paper; a seat's card writes what it has
+    equipped on a chip for each card and its vigour as a row of dots; the log shows the sign of a suit, never its word."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.theme = presenter.Theme.load()
+        cls.cards = [view for view in (presenter.card_view(card_id, cls.theme) for card_id in sorted(card_data.CARD_BY_ID))
+                     if view is not None]
+
+    def card_of(self, name: str, suit: str) -> dict:
+        return next(view for view in self.cards if view["name"] == name and view["suit"] == suit)
+
+    def holder(self, colour: str = "") -> QWidget:
+        """A shown widget for the faces of cards to lie on, with the art of the page; its background is ``colour``."""
+        holder = QWidget()
+        holder.art = self.page.art                    # what ``art.of`` looks for: the holder stands for a page
+        holder.setStyleSheet(f"background: {colour};" if colour else "")
+        holder.resize(240, 140)
+        holder.show()
+        settle()
+        self.addCleanup(holder.deleteLater)
+        self.addCleanup(holder.close)
+        return holder
+
+    @staticmethod
+    def face(holder: QWidget, view: dict, *, strip: bool = False, reveal: float = 0.0, last: bool = False, dim: bool = False):
+        face = card_ui.CardFace("hand", holder, strip=strip)
+        face.set_card(view)
+        face.set_reveal(reveal)
+        face.set_last(last)
+        face.set_state(dim=dim)
+        face.move(10, 10)
+        face.show()
+        APP.processEvents()
+        return face
+
+    def look(self, placed: dict, height: int, label: tuple, whole: bool, name: str = "") -> None:
+        """One card as ``place`` put it: nothing over an edge (``SAFE`` from the edges of the card; in a strip, short
+        of the card that lies over it), none of it on another; and what a whole face shows, it shows whole."""
+        left, right = placed["safe"]
+        top, bottom = card_ui.SAFE * placed["unit"], height - card_ui.SAFE * placed["unit"]
+        written = [(where, card_ui.ink_of(placed[where])) for where in ("rank", "tag") if placed[where] is not None]
+        written += [("name", card_ui.ink_of(line)) for line in placed["name"]]
+        for where, box in written:
+            self.assertTrue(lies_in(box, left, top, right, bottom),
+                            (label, "the " + where, box.getRect(), (left, top, right, bottom)))
+        sign = placed["glyph"]
+        if sign is not None:
+            self.assertTrue(lies_in(sign, left, top, right, bottom), (label, "the sign of the suit"))
+        if placed["chip"] is not None:
+            self.assertTrue(lies_in(placed["chip"], left, top, right, bottom), (label, "the chip of the tag"))
+        under = sign.bottom() if sign is not None else top
+        if placed["rank"] is not None:
+            box = card_ui.ink_of(placed["rank"])
+            self.assertTrue(box.top() >= under - 0.5 or sign is None or box.left() >= sign.right(), (label, "the rank on the sign"))
+            under = max(under, box.bottom())
+        for line in placed["name"]:
+            box = card_ui.ink_of(line)
+            self.assertTrue(box.top() >= under - 0.5, (label, "the name on what is above it", box.top(), under))
+            under = max(under, box.bottom())
+        if placed["tag"] is not None:
+            self.assertTrue(card_ui.ink_of(placed["tag"]).top() >= under - 0.5, (label, "the tag on the name"))
+        if whole:
+            self.assertIsNotNone(placed["rank"], (label, "the rank is not written"))
+            self.assertEqual("".join(line.words for line in placed["name"]), name, (label, "the name is not written whole"))
+
+    def test_nothing_a_card_writes_touches_or_crosses_its_border_in_any_size(self):
+        """Every card of the data, in the sizes a page draws it in, as a whole face with the picture the theme has for it
+        and without one: the rank, the name, the tag, the sign of the suit and the chip lie inside the box nothing is
+        written outside, and none of them lies on another -- by what the glyphs cover (``ink_of``), in the font the page
+        gives its cards and in the default one.  A whole face writes its rank and its whole name.
+
+        The same of every card seen from 8 to 80 pixels (the user's review of 2026-12-11: 牌少时整张，牌多时再叠 -- a card
+        of the hand lies under the next one as far as it must): nothing crosses whatever is seen.  A card whose name
+        fits on one line at a size that reads (``WHOLE_NAME``) is seen -- its whole name on one line and a window for the
+        picture the theme has for it, with its rank and the sign of its suit where there is room for them; seen less, it
+        is a strip: the first letters of its name, two on a line (the rank alone as the first line where the two do not
+        go together), nothing where even a letter would be too small to read -- and no picture."""
+        hand_height = card_ui.SIZES["hand"][1]
+        self.assertEqual(len(self.cards), 108)
+        self.assertGreater(sum(1 for view in self.cards if self.page.art.has(view["art"])), 50)
+        for font in (self.page.font(), APP.font()):
+            for size, (_, height) in card_ui.SIZES.items():
+                for view in self.cards:
+                    for pictures in (self.page.art, None):
+                        placed = card_ui.place(view, size, 0.0, pictures, font)
+                        self.look(placed, height, (size, view["name"], pictures is not None), True, view["name"])
+                        self.assertEqual(placed["window"] is not None, pictures is not None and self.page.art.has(view["art"]))
+            for view in self.cards:
+                for reveal in (80, 64, 60, 56, 52, 48, 44, 40, 36, 32, 30, 28, 24, 20, 16, 12, 8):
+                    placed = card_ui.place(view, "hand", reveal, self.page.art, font)
+                    name = view["name"]
+                    where = ("strip", reveal, name)
+                    self.look(placed, hand_height, where, False, name)
+                    lines = [line.words for line in placed["name"]]
+                    if placed["seen"]:
+                        self.assertEqual(lines, [name], where)
+                        self.assertEqual(placed["window"] is not None, self.page.art.has(view["art"]), where)
+                        continue
+                    self.assertIsNone(placed["window"], where)
+                    if placed["rank"] is None and lines and lines[0] == view["rank"]:
+                        lines = lines[1:]                        # the first line is the rank alone
+                    self.assertTrue(name.startswith("".join(lines)) and all(len(line) <= 2 for line in lines), (where, lines))
+
+    def test_the_first_line_of_a_card_is_the_sign_of_its_suit_and_its_rank_in_black(self):
+        """On a card of every size, and on a strip of the hand: the rank is written in ink -- never in the colour of
+        the page's words, which no one could read on paper -- and the sign of the suit beside it in the colour of the
+        suit.  Read off pictures taken offscreen, inside what the letters cover."""
+        tokens = theme_ui.TOKENS
+        self.assertNotEqual(tokens["ink"], tokens["text"])
+        holder = self.holder()
+        for name, suit in (("杀", "spades"), ("杀", "clubs"), ("桃", "hearts"), ("闪", "diamonds")):
+            sign = QColor(tokens["red_suit"] if suit in ("hearts", "diamonds") else tokens["black_suit"])
+            for size in card_ui.SIZES:
+                view = self.card_of(name, suit)
+                face = card_ui.CardFace(size, holder)
+                face.set_card(view)
+                face.move(10, 10)
+                face.show()
+                APP.processEvents()
+                image, placed, ratio = face.grab().toImage(), face.placed(), face.devicePixelRatioF()
+                # black: no stroke of it is far from the ink of the theme (a thin stroke of a small letter is greyed at
+                # its edge); on paper in the colour of the page's words, as the rank once was, the darkest pixel is paper
+                self.assertLess(darkest(image, card_ui.ink_of(placed["rank"]), ratio).lightness(), QColor(tokens["ink"]).lightness() + 25,
+                                (name, suit, size))
+                self.assertTrue(has_colour(image, placed["glyph"], sign, 1, ratio), (name, suit, size))
+                face.close()
+            face = self.face(holder, self.card_of(name, suit), strip=True, reveal=40)      # seen 40 pixels: a strip of the hand
+            image, placed, ratio = face.grab().toImage(), face.placed(), face.devicePixelRatioF()
+            self.assertLess(darkest(image, card_ui.ink_of(placed["rank"]), ratio).lightness(), QColor(tokens["ink"]).lightness() + 25,
+                            (name, suit, "strip"))
+            self.assertTrue(has_colour(image, placed["glyph"], sign, 1, ratio), (name, suit, "strip"))
+            face.close()
+
+    def test_a_card_shows_the_picture_the_theme_has_as_far_as_it_is_seen_and_a_strip_seen_too_little_is_paper(self):
+        """The user's review of 2026-12-11 (牌少时整张，牌多时再叠): the cards of the hand lie side by side, whole, where they
+        fit, and under one another as far as they must where they do not.  A card shows the picture the theme has for it
+        in as far as it is seen -- the last card, that lies under none, on its whole face, and one that lies under the
+        next wherever its name is read (a window for the picture; nothing less is a strip); a strip seen too little for
+        that is paper with its words on it, whatever picture the theme has; and a card the theme has no picture it may
+        use (杀, the equipment, the horses) is paper in every case.  Nothing is see-through: on a ground of magenta
+        every pixel under the words is paper or the picture."""
+        holder = self.holder("#ff00ff")                # nothing a card has: a pixel that were see-through would show it
+        paper = QColor(theme_ui.TOKENS["paper"])
+        with_picture = [view for view in self.cards if self.page.art.has(view["art"])]
+        self.assertEqual((len(with_picture), len(self.cards) - len(with_picture)), (59, 49))
+        for view in self.cards:
+            for last, reveal, under_words in ((True, 0.0, ((10, 110), (52, 116), (94, 110), (94, 124))), (False, 40, ((30, 110), (60, 120), (20, 132), (90, 110))),
+                                              (False, 24, ((30, 110), (60, 120), (20, 132), (90, 110))), (False, 20, ((30, 110), (60, 120), (20, 132), (90, 110)))):
+                face = self.face(holder, view, strip=not last, reveal=reveal, last=last)
+                placed = face.placed()
+                image, ratio = face.grab().toImage(), face.devicePixelRatioF()
+                window, where = placed["window"], (view["name"], last, reveal)
+                # the picture where the theme has one and the card is seen enough for it; where it is seen, its whole name on one line
+                self.assertEqual(window is not None, bool(self.page.art.has(view["art"]) and (last or placed["seen"])), where)
+                if placed["seen"]:
+                    self.assertEqual([line.words for line in placed["name"]], [view["name"]], where)
+                if window is not None:                  # the picture lies in its window from its top left corner
+                    picture = self.page.art.scaled(view["art"], window.size().toSize(), ratio).toImage()
+                    for x, y in ((30, 70), (24, 110), (40, 100)):
+                        self.assertTrue(within(image.pixelColor(round(x * ratio), round(y * ratio)),
+                                               picture.pixelColor(round((x - window.left()) * ratio), round((y - window.top()) * ratio)), 3), (where, x, y))
+                else:                                  # paper under its words
+                    for x, y in under_words:
+                        self.assertEqual(image.pixelColor(round(x * ratio), round(y * ratio)).name(), paper.name(), (where, x, y))
+                face.close()
+
+    def test_a_card_nothing_can_be_done_with_is_greyed_and_still_paper(self):
+        """Greyed, never see-through: the colour of the card is its paper under a grey wash, not the colour of what
+        lies behind it; a card something can be done with is paper there."""
+        holder = self.holder("#ff00ff")
+        tokens = theme_ui.TOKENS
+        view = self.card_of("杀", "spades")
+        for dim in (False, True):
+            face = self.face(holder, view, dim=dim)
+            found = (pixel(face, 85, 60), pixel(face, 85, 80))
+            if dim:
+                for colour in found:
+                    self.assertTrue(within(colour, washed(QColor(tokens["paper"]), card_ui.DIM), 1), colour.name())
+                    self.assertFalse(within(colour, QColor("#ff00ff"), 60), colour.name())
+            else:
+                self.assertEqual([colour.name() for colour in found], [tokens["paper"]] * 2)
+            face.close()
+
+    def test_a_seats_card_writes_what_it_has_equipped_on_a_chip_for_each_card(self):
+        """A seat's card (the user's review of 2026-12-11: a portrait with the kingdom and the role as badges over its corners,
+        the name under it, the vigour as a row of dots, how many cards it holds, and what it has equipped as chips): for
+        each slot that holds a card a chip -- the sign of its suit (a red suit lit, a black one in the colour of the card's
+        words), its rank and the card's name; a slot that holds nothing shows nothing at all and says nothing under the
+        mouse (the review found the empty slots untidy; the word of the slot is the tool tip of its chip, never written).
+        The rows of the card add up to its height, the cells of the four slots to the row of the equipment."""
+        tokens = theme_ui.TOKENS
+        self.page.present(json.loads(json.dumps(sample_views.build(self.theme)["play"])))
+        settle()
+        plate = self.page.my_plate
+        slots = plate.seat()["slots"]
+        spec = seat_ui.SPECS[seat_ui.STANDARD]
+        self.assertEqual([slot["card"]["name"] if slot["card"] else None for slot in slots], ["寒冰剑", "八卦阵", None, "赤兔"])
+        self.assertEqual([(slot["card"]["suit"], slot["card"]["rank"]) for slot in slots if slot["card"]],
+                         [("spades", "2"), ("clubs", "2"), ("hearts", "5")])
+        self.assertEqual(painted(plate, seat_ui),
+                         ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"])
+        self.assertEqual((plate.width(), plate.height(), plate.kind(), plate.card_rect().getRect()), (146, 182, seat_ui.STANDARD, (3.0, 3.0, 140.0, 176.0)))
+        self.assertEqual({name: box.getRect() for name, box in plate.rows().items()},
+                         {"portrait": (9.0, 9.0, 128.0, 88.0), "name": (9.0, 97.0, 128.0, 20.0), "vigour": (9.0, 117.0, 128.0, 18.0), "equip": (9.0, 135.0, 128.0, 36.0)})
+        self.assertEqual([cell.getRect() for cell in seat_ui.equip_cells(spec)],
+                         [(6.0, 132.0, 62.0, 18.0), (72.0, 132.0, 62.0, 18.0), (6.0, 150.0, 62.0, 18.0), (72.0, 150.0, 62.0, 18.0)])
+        image, ratio = plate.grab().toImage(), plate.devicePixelRatioF()
+        tips = []
+        for index, slot in enumerate(slots):
+            cell = seat_ui.equip_cells(spec)[index]
+            chip = seat_ui.equip_chip(cell, spec)           # as wide as its cell on this card (``equip_chip``)
+            middle = chip.center().y()
+            tips.append(plate._tip_at(QPoint(int(chip.center().x()), int(middle))))
+            if slot["card"] is None:
+                continue
+            sign = QRectF(chip.left() + seat_ui.CHIP_LEAD, middle - seat_ui.GLYPH / 2, seat_ui.GLYPH, seat_ui.GLYPH)
+            own = QColor(tokens["red_suit_lit"] if slot["card"]["red"] else tokens["text"])
+            other = QColor(tokens["text" if slot["card"]["red"] else "red_suit_lit"])
+            self.assertTrue(has_colour(image, sign, own, 1, ratio), (slot, own))
+            self.assertFalse(has_colour(image, sign, other, 0, ratio), slot)
+        self.assertEqual(tips, ["武器：寒冰剑（♠2）：范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
+                                "防具：八卦阵（♣2）：防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
+                                "",
+                                "-1 马：赤兔（♥5）：-1马；你到其他角色的距离−1。"])
+        self.assertEqual(plate._tip_at(QPoint(12, 124)), "体力 5/5")             # the row of the vigour says how much there is
+        self.assertEqual(plate._tip_at(QPoint(12, 30)), "")                      # the portrait says nothing
+
+    def test_the_vigour_is_a_row_of_dots_under_the_name_and_what_a_seat_lost_stands_for_a_moment_on_a_band(self):
+        """The vigour of a seat is a row of dots under its name, the first as many filled as it has (the user's review of
+        2026-12-11: 体力用横向圆点), written in no word; five is the most a row holds, more are written x/y (no seat has more
+        than five -- a skill can only lower the most).  A seat that has fallen says 阵亡 over its portrait.  What a seat
+        lost, for a moment, stands on a dark band over the lower half of its portrait, in the colour of danger, cut short
+        where it is longer than the band is wide, while the dots and the chips of its equipment are still painted.  A
+        card it has equipped that is marked 切裂 (利刃) has its name struck out; a seat turned over has its portrait
+        hatched.  (Until the user's fifth list of 2026-12-11 the vigour was a line under the name, then a column at the
+        right of the plate with a thin line between two slots.)"""
+        tokens = theme_ui.TOKENS
+        made = sample_views.build(self.theme)
+        spec = seat_ui.SPECS[seat_ui.STANDARD]
+        shown = json.loads(json.dumps(made["play"]))
+        self.page.present(shown)
+        settle()
+        plate = self.page.my_plate
+        self.assertEqual((plate.seat()["hp"], plate.seat()["max_hp"], seat_ui.POINTS), (5, 5, 5))
+        self.assertEqual([(point.x(), point.y()) for point in seat_ui.dot_centres(spec, 5)],
+                         [(13.0, 123.0), (28.0, 123.0), (43.0, 123.0), (58.0, 123.0), (73.0, 123.0)])
+        self.assertEqual(seat_ui.dot_centres(spec, 1), [QPointF(13.0, 123.0)])
+        self.assertEqual(lines_drawn(plate, seat_ui), [])
+
+        def dots() -> list[bool]:
+            image, ratio = plate.grab().toImage(), plate.devicePixelRatioF()
+            return [has_colour(image, QRectF(centre.x() - 4, centre.y() - 4, 8, 8), QColor(tokens["success"]), 1, ratio)
+                    for centre in seat_ui.dot_centres(spec, plate.seat()["max_hp"])]
+
+        self.assertEqual(dots(), [True] * 5)                                  # five of five
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"])
+        self.page.present(json.loads(json.dumps(made["prompt"])))
+        settle()
+        self.assertEqual((plate.seat()["hp"], plate.seat()["max_hp"]), (3, 4))
+        self.assertEqual(dots(), [True, True, True, False])                   # three of four: the fourth is hollow
+        # a seat that has fallen: 阵亡 over its portrait, and no cards said to be held
+        fallen = json.loads(json.dumps(made["play"]))
+        mine = next(seat for seat in fallen["seats"] if seat["me"])
+        mine["alive"], mine["hp"] = False, 0
+        self.page.present(fallen)
+        settle()
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔", "阵亡"])
+        self.assertEqual(lines_drawn(plate, seat_ui), [])
+        # more points than the row holds: x/y, in the colour of success while the seat lives
+        seven = json.loads(json.dumps(made["play"]))
+        mine = next(seat for seat in seven["seats"] if seat["me"])
+        mine["hp"], mine["max_hp"] = 6, 7
+        self.page.present(seven)
+        settle()
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6/7", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"])
+        image, ratio = plate.grab().toImage(), plate.devicePixelRatioF()
+        tally = QRectF(6, 114, 46, 18)
+        self.assertEqual([has_colour(image, tally, QColor(tokens[colour]), 1, ratio) for colour in ("success", "danger", "text")], [True, False, False])
+        # what the seat lost, for a moment: on a dark band over the lower half of its portrait; the dots and the equipment still
+        self.page.present(shown)
+        settle()
+        plate.hit("大乔受到许褚造成的1点南蛮入侵伤害，体力降至2。")
+        settle()
+        said = painted(plate, seat_ui)
+        self.assertEqual((said[:-1], said[-1].startswith("大乔受到许褚造成"), said[-1].endswith("…")),
+                         (["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"], True, True))   # cut short where it is longer than the band is wide
+        window = plate.rows()["portrait"]
+        band = QRectF(window.left() + 2, window.center().y(), window.width() - 4, window.height() / 2 - 2)
+        self.assertEqual(band.getRect(), (11.0, 53.0, 124.0, 42.0))
+        image = plate.grab().toImage()
+        self.assertTrue(has_colour(image, band.adjusted(2, 2, -2, -2), QColor(12, 17, 25), 14, ratio))
+        self.assertTrue(has_colour(image, band, QColor(tokens["danger"]), 1, ratio))
+        self.assertTrue(has_colour(image, QRectF(9, 119, 80, 8), QColor(tokens["success"]), 1, ratio))
+        self.assertTrue(has_colour(image, QRectF(8, 133, 60, 16), QColor(tokens["text"]), 1, ratio))
+        plate._bubble_gone()
+        settle()
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"])
+        # a card marked 切裂 in the equipment: its name is struck out
+        cut = json.loads(json.dumps(made["play"]))
+        mine = next(seat for seat in cut["seats"] if seat["me"])
+        mine["cut"] = dict(mine["slots"][0]["card"])
+        self.page.present(cut)
+        settle()
+        strike = lines_drawn(plate, seat_ui)
+        self.assertEqual((len(strike), strike[0][1:]), (1, (tokens["danger"], 255)))
+        cell = seat_ui.equip_cells(spec)[0]
+        (x1, y1, x2, y2) = strike[0][0]
+        self.assertTrue(y1 == y2 == cell.center().y() and cell.left() < x1 < x2 <= cell.right() - 1, (strike, cell.getRect()))   # through the name on the first chip
+        turned = json.loads(json.dumps(made["play"]))
+        next(seat for seat in turned["seats"] if seat["me"])["turned"] = True
+        self.page.present(turned)
+        settle()
+        self.assertEqual(len(lines_drawn(plate, seat_ui)), 26)                 # its portrait is hatched
+
+    def test_the_log_shows_the_sign_of_a_suit_and_the_rank_after_it(self):
+        """A line of the log as the log panel draws it: the words of the rules, and where they wrote the suit of a
+        card in words the sign of the suit (a red suit lit, a black one in the colour of the line) and the rank; a
+        line without such a note as it is."""
+        sign, lit = '<span style="color:%s">%s</span>', theme_ui.TOKENS["red_suit_lit"]
+        texts = ("甘宁进行乐不思蜀判定，翻开【杀】（clubs:4）。", "五谷丰登展示：杀 spades:3、丈八蛇矛 spades:K。", "周瑜反间展示【闪】（diamonds）。",
+                 "张飞使用【杀】。")
+        parts = (["甘宁进行乐不思蜀判定，翻开【杀】（", {"suit": "clubs", "rank": "4"}, "）。"],
+                 ["五谷丰登展示：杀 ", {"suit": "spades", "rank": "3"}, "、丈八蛇矛 ", {"suit": "spades", "rank": "K"}, "。"],
+                 ["周瑜反间展示【闪】（", {"suit": "diamonds", "rank": ""}, "）。"], ["张飞使用【杀】。"])
+        shown = ("甘宁进行乐不思蜀判定，翻开【杀】（" + sign % ("inherit", "♣") + "4）。",
+                 "五谷丰登展示：杀 " + sign % ("inherit", "♠") + "3、丈八蛇矛 " + sign % ("inherit", "♠") + "K。",
+                 "周瑜反间展示【闪】（" + sign % (lit, "♦") + "）。", "张飞使用【杀】。")
+        for text, cut, rich in zip(texts, parts, shown):
+            self.assertEqual(presenter.log_parts(text), cut)
+            self.assertEqual(panels_ui._words({"text": text, "parts": cut}), rich)
+        # a card the line carries (the user asked for the cards of the log to show their suit and rank): after its name
+        text = "张飞使用【杀】。"
+        self.assertEqual(presenter.log_parts(text, ("card:clubs_3_standard_2",), self.theme),
+                         ["张飞使用【杀】", "（", {"suit": "clubs", "rank": "3"}, "）", "。"])
+        model = json.loads(json.dumps(sample_views.build(self.theme)["play"]))
+        model["log"] = [{"seq": index + 1, "turn": 3, "private": index == 2, "text": text, "parts": cut}
+                        for index, (text, cut) in enumerate(zip(texts, parts))]
+        model["log"][-1]["parts"] = presenter.log_parts(text, ("card:clubs_3_standard_2",), self.theme)
+        self.page.present(model)
+        settle()
+        # each line under the head of its turn, with the sign of its kind before it (the user's review of 2026-12-11:
+        # 按回合分组、带图标)
+        self.assertEqual(self.page.log.text().split("\n"),
+                         ["第 3 回合", "· 甘宁进行乐不思蜀判定，翻开【杀】（♣4）。", "· 五谷丰登展示：杀 ♠3、丈八蛇矛 ♠K。",
+                          "· 周瑜反间展示【闪】（♦）。", "· 张飞使用【杀】（♣3）。"])
+        self.assertEqual((self.page.log.count(), self.page.log.level()), (4, 1))
 
 
 # ---- the window --------------------------------------------------------------------------------------------------
@@ -1383,9 +2044,9 @@ class WindowTests(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_the_window_s_least_size_is_the_page_s_to_say(self):
-        """Nothing sets a least size on the window: it takes the page's, and the page says more while the line under
-        the hand needs it.  From 900 × 560, with every button of 观星排序 on a row of its own, the window grows to
-        the 635 the page needs and the line under the hand is whole on it; with a short line the least size is
+        """Nothing sets a least size on the window: it takes the page's, and the page says more while the hint over
+        the hand needs it.  From 900 × 560, with every button of ``buttons_model`` on a row of its own, the window
+        grows to what the page needs and the hint over the hand is whole on it; with a short hint the least size is
         900 × 560 again, and the window can be made that small again.  With 900 × 560 set on the window itself the
         line would have been cut off at the bottom of the window (PENDING_ISSUES 41)."""
         spec = importlib.util.spec_from_file_location("shark_run", ROOT / "run.py")
@@ -1400,7 +2061,7 @@ class WindowTests(unittest.TestCase):
             settle()
             self.assertEqual((window.size(), window.minimumSize()), (QSize(*MINIMUM_SIZE), QSize(*MINIMUM_SIZE)))
             with mock.patch.object(bar_ui, "SHARE", 0.0):      # the buttons get none of the line they may take
-                page.present(dict(order_model()))
+                page.present(dict(buttons_model()))
             settle()
             need = page.minimumHeight()
             self.assertGreater(need, MINIMUM_SIZE[1])
@@ -1420,6 +2081,806 @@ class WindowTests(unittest.TestCase):
             QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
             APP.processEvents()
             shutil.rmtree(tmp, ignore_errors=True)
+
+
+
+# ---- the keys that answer -----------------------------------------------------------------------------------------
+
+
+class KeysTests(PageCase):
+    """The keys that answer -- 结束回合, 取消 and the key that confirms -- stand beside the hand, at its right under the
+    right end of the table, as high as the middle of the console: one under the other, from the top the key that
+    confirms, 取消, 结束回合 (2026-12-11: the user found them too far from the hand where they stood, at the right end
+    of the line under it, in the corner of the page; and asked for the key that confirms to stand above 取消, which
+    was on top until then; their review of the same day put the hand and them into one console).  What is asserted
+    is how things stand to each other: the height of a key is the font's."""
+
+    SHOWN = {"play": ["使用", "取消", "结束回合"], "prompt": ["使用", "取消"], "discard": ["弃置", "取消"], "wild": ["确定", "取消"],
+             "spectate": ["直接看结局"], "opening": []}
+
+    def test_the_keys_stand_beside_the_hand_under_the_right_end_of_the_table(self):
+        page = self.page
+        made = sample_views.stored()
+        for name, words in self.SHOWN.items():
+            for size in ((1240, 820), (1136, 716), (1062, 584), (900, 560)):
+                page.resize(*size)
+                APP.processEvents()
+                page.present(dict(made[name]))
+                settle()
+                hand, box, console = page.hand, page.keys, page.console
+                where = (name, size)
+                self.assertEqual([button.text() for button in box.shown()], words, where)
+                # the box: as wide as a key, at the right of the hand, its right end a spacing in from the table's, as high
+                # as the middle of the console (since the user's review of 2026-12-11 the hand and the keys are in the console)
+                self.assertEqual((box.x(), box.width(), box.geometry().right()),
+                                 (hand.geometry().right() + 11, bar_ui.LEAST_WIDTH, page.table_view.geometry().right() - 11), where)
+                self.assertLessEqual(abs(2 * box.y() + box.height() - console.height()), 1, (where, box.geometry()))
+                # the hand under the table: its place is the console's, the table's the page's
+                self.assertTrue(hand.mapTo(page, QPoint(0, 0)).y() > page.table_view.geometry().bottom() and box.height() <= hand.height(), where)
+                # the keys on it: one under the other from the top, as wide as the box, all one height, their words whole
+                shown = box.shown()
+                tall = shown[0].height() if shown else 0
+                for index, button in enumerate(shown):
+                    self.assertEqual((button.width(), button.height(), button.y()),
+                                     (box.width(), tall, index * (tall + bar_ui.KEY_GAP)), (where, button.text()))
+                    self.assertLessEqual(button.sizeHint().width(), button.width(), (where, button.text()))
+
+    def test_the_box_of_the_keys_is_always_there_so_the_hand_does_not_move_when_keys_come_and_go(self):
+        """While the computer plays no key is on the box; the box stays, as wide as ever, and the hand with it: as wide, as far
+        from the left and from the foot of the page in every state (the console is a line taller while the hint over the
+        hand has its second line, and the table that much shorter: the hand stays where it is)."""
+        page = self.page
+        made = sample_views.stored()
+        for size in ((1240, 820), (900, 560)):
+            page.resize(*size)
+            APP.processEvents()
+            page.present(dict(made["opening"]))
+            settle()
+            self.assertEqual((page.keys.shown(), page.keys.height(), page.keys.width()), ([], 0, bar_ui.LEAST_WIDTH), size)
+            self.assertFalse(page.keys.isHidden())
+            hand = page.hand.geometry()
+            foot = hand.bottom() + page.console.y()
+            for name in ("play", "prompt", "spectate", "discard", "opening", "play"):
+                page.present(dict(made[name]))
+                settle()
+                self.assertEqual((page.hand.geometry().x(), page.hand.width(), page.hand.geometry().bottom() + page.console.y(), page.keys.width(), page.keys.x()),
+                                 (hand.x(), hand.width(), foot, bar_ui.LEAST_WIDTH, hand.right() + 11), (name, size))
+
+    BORROW = dict(mode="five_player_identity", difficulty="medium", hero="ganning", identity="lord", seed=20261207)
+    """A game in which the person's play phase holds a 借刀杀人 that can be used: 周瑜 holds a weapon, and its reach holds
+    the person and 张飞."""
+    BORROW_DUEL = dict(mode="duel", difficulty="medium", hero="lvbu", seed=20261208)
+    """The same in a duel: the opponent holds a weapon, and the person alone is in its reach."""
+    BORROW_CARD = "card:clubs_K_standard_1"
+
+    @staticmethod
+    def borrow_offered(model: dict) -> bool:
+        return any(action["id"].startswith("play:borrow_sword:") for action in model["request"]["actions"] if model["request"])
+
+    def plates_on(self) -> list[tuple[str, bool, bool]]:
+        """The plates that can be clicked or are chosen, mine last: (seat, can be clicked, chosen)."""
+        return [(plate.seat()["id"], plate.targetable(), plate.targeted())
+                for plate in [*self.page.table_view.plates(), self.page.my_plate] if plate.targetable() or plate.targeted()]
+
+    def test_the_key_that_confirms_waits_for_both_seats_of_a_borrowed_sword(self):
+        """借刀杀人 names two seats when it is used: who holds the weapon, then whom its 杀 is aimed at (2026-12-11, the
+        user: “选完第一个目标后，‘确定’不应可以使能，必须继续选择第二个合法目标后才行；现在我测试效果是选择第一个目标后，可以直接点击确定”).
+        Once the card is down every seat it can name is outlined -- the person's own plate among them, for that seat can
+        be the one aimed at -- and the key that confirms is off.  After the first seat is clicked the sentence asks for
+        one more and the key stays off: pressing it answers nothing, and a seat that pairs with nothing chosen is not for
+        clicking.  After the second seat the key is on, and it answers the action that names both.  取消 puts it all
+        back; either seat may be clicked first."""
+        page = self.page
+        page.resize(1136, 716)
+        APP.processEvents()
+        playing = [("结束回合", True), ("取消", False), ("使用", False)]
+        waiting = [("结束回合", True), ("取消", True), ("使用", False)]
+        ready = [("结束回合", True), ("取消", True), ("使用", True)]
+        for name, setup, wielder, third in (("five", self.BORROW, "AI2", "AI4"), ("duel", self.BORROW_DUEL, "AI1", None)):
+            model = stopped(setup, "", where=self.borrow_offered)[1]
+            hero = {seat["id"]: seat["hero"]["name"] for seat in model["seats"]}
+            holder, mine = hero[wielder], hero["P1"]
+            outlined = ([(third, True, False)] if third else []) + [(wielder, True, False), ("P1", True, False)]    # the table's order, mine last
+            with mock.patch.object(page, "_answer") as answer:
+                page.present(dict(model))
+                settle()
+                self.assertEqual((page.action_bar.context(), keys(page), self.plates_on(), page.my_plate.cursor().shape()),
+                                 (presenter.PLAYING, playing, [], Qt.ArrowCursor), name)
+                page._card_clicked(self.BORROW_CARD)
+                settle()
+                self.assertEqual((page.action_bar.context(), keys(page), self.plates_on(), page.my_plate.cursor().shape()),
+                                 ("已选【借刀杀人】：点两名角色", waiting, outlined, Qt.PointingHandCursor), name)
+                page._use_clicked()                          # no seat yet: nothing is answered
+                settle()
+                answer.assert_not_called()
+                page._seat_clicked(wielder)
+                settle()
+                self.assertEqual((page.action_bar.context(), keys(page), self.plates_on()),
+                                 (f"已选【借刀杀人】→ {holder}：再点一名角色", waiting,
+                                  [(seat, True, seat == wielder) for seat, _on, _chosen in outlined]), name)
+                page._use_clicked()                          # one seat is not the card: the key that confirms does nothing
+                settle()
+                answer.assert_not_called()
+                page._seat_clicked("AI1" if third else "AI2")     # a seat that pairs with the one chosen: not for clicking
+                settle()
+                self.assertEqual([chosen for _seat, _on, chosen in self.plates_on()], [seat == wielder for seat, _on, _chosen in outlined], name)
+                page.my_plate.clicked.emit("P1")             # the person's own plate: the one aimed at
+                settle()
+                self.assertEqual((page.action_bar.context(), keys(page), self.plates_on()),
+                                 (f"已选【借刀杀人】→ {holder}、{mine}", ready,
+                                  [(seat, True, seat in (wielder, "P1")) for seat, _on, _chosen in outlined]), name)
+                page._use_clicked()
+                settle()
+                answer.assert_called_once_with({"type": "action", "id": f"play:borrow_sword:{self.BORROW_CARD}:{wielder}:P1"}, queued=True)
+                page._cancel_clicked()
+                settle()
+                self.assertEqual((page.action_bar.context(), keys(page), self.plates_on(), page.my_plate.cursor().shape()),
+                                 (presenter.PLAYING, playing, [], Qt.ArrowCursor), name)
+                if not third:
+                    continue
+                # the other way round: the person's own seat first, then who holds the weapon; the answer names them as the
+                # card does
+                page._card_clicked(self.BORROW_CARD)
+                settle()
+                page._seat_clicked("P1")
+                settle()
+                self.assertEqual((page.action_bar.context(), keys(page), self.plates_on()),
+                                 (f"已选【借刀杀人】→ {mine}：再点一名角色", waiting, [(wielder, True, False), ("P1", True, True)]), name)
+                page._seat_clicked(wielder)
+                settle()
+                self.assertEqual((page.action_bar.context(), keys(page), self.plates_on(), page.keys.btn_use.toolTip()),
+                                 (f"已选【借刀杀人】→ {mine}、{holder}", ready, [(third, True, False), (wielder, True, True), ("P1", True, True)],
+                                  f"使用【借刀杀人】　→ {holder}、{mine}"), name)
+                page._cancel_clicked()
+                settle()
+
+# ---- the tray -----------------------------------------------------------------------------------------------------
+
+
+class TrayTests(PageCase):
+    """The tray: a prompt about cards is answered in a box over the table, the cards in full, the keys where they
+    always are (2026-12-11); where the box stands is the user's review of that day's (``SharkPage._place_tray``)."""
+
+    AREA = dict(mode="five_player_identity", difficulty="medium", hero="sunquan", identity="", seed=20261218)
+    """A game in which 过河拆桥 asks for an area of a seat that has a weapon, a horse and a card in its judgement area."""
+    HARVEST = dict(mode="duel", difficulty="medium", hero="caocao", seed=20261209)
+    """A game in which the other seat takes a card of the 五谷丰登 before my pick comes."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.made = sample_views.build()
+        cls.order = order_model()
+        cls.area = stopped(cls.AREA, "dismantle_area")[1]
+        cls.harvest = stopped(cls.HARVEST, "harvest_pick",
+                              where=lambda model: len(model["request"]["options"]) < len(model["request"]["pool"]))[1]
+        cls.off = stopped(dict(mode="five_player_identity", difficulty="medium", hero="caocao", identity="lord", seed=20261210), "flash",
+                              where=lambda model: any(option["id"] == "hujia" for option in model["request"]["options"]))[1]
+
+    def tray(self, model: dict, size=(1136, 716)) -> tuple:
+        """Show ``model`` on the page at ``size`` and say what the tray shows then."""
+        self.page.resize(*size)
+        APP.processEvents()
+        self.page.present(dict(model))
+        settle()
+        return tray_shown(self.page)
+
+    def test_the_tray_is_up_for_a_prompt_about_cards_and_away_the_rest_of_the_time(self):
+        """闪响应, 弃牌, 观星排序 and 过河拆桥 are answered in the tray; a pause, the play phase, a spectator's stop and
+        the end have none.  弃牌 and 闪响应 show my hand whole with what answers clickable; 过河拆桥 the slots of the
+        seat -- 手牌 with how many, the weapon, an empty 防具, the horse, an empty −1 马 and the judgement card -- each
+        named over it, the empty ones dim and not to be clicked.  The cards the tray shows are no longer buttons on
+        the hint over the hand."""
+        page, bar, made = self.page, self.page.action_bar, self.made
+        for name in ("opening", "play", "spectate", "result"):
+            page.present(dict(made[name]))
+            APP.processEvents()
+            self.assertFalse(page.tray.isVisible(), name)
+        self.assertEqual(self.tray(made["prompt"]), ("pick", "闪响应", "甘宁需要为【杀】打出第1张【闪】。", (
+            ("hand", "手牌", (("闪　♥K", None, True, False, False, False), ("闪　♦2", None, True, False, False, False))),)))
+        discard = self.tray(made["discard"])
+        self.assertEqual((discard[:3], [zone[0] for zone in discard[3]], len(discard[3][0][2]), {item[1:] for item in discard[3][0][2]}),
+                         (("pick", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。"), ["hand"], 6, {(None, True, False, False, False)}))
+        self.assertEqual([item[0] for item in discard[3][0][2]], ["闪电　♠A", "桃园结义　♥A", "闪电　♥Q", "无懈可击　♣K", "闪　♦3", "闪　♦10"])
+        self.assertEqual(self.tray(self.order), ("order", "观星排序", "逐张选择要置于牌堆顶的顺序；完成后剩余牌按原顺序置底。", (
+            ("top", "牌堆顶", (("杀　♦6", None, True, False, False, False), ("闪　♥K", None, True, False, False, False))),
+            ("bottom", "牌堆底", ()))))
+        self.assertEqual(self.tray(self.area), ("areas", "过河拆桥", "选择黄盖的一个有牌区域。", (
+            ("areas", "", (("×3", "手牌", True, False, False, False), ("青釭剑　♠6", "武器", True, False, False, False),
+                           ("[防具]", None, False, True, False, False), ("的卢　♣5", "+1 马", True, False, False, False),
+                           ("[-1 马]", None, False, True, False, False), ("乐不思蜀　♠6", "判定区", True, False, False, False))),)))
+        # the off card: a card of the hand that cannot answer is dim and not to be clicked, the 闪 beside it is not
+        off = self.tray(self.off)
+        self.assertEqual((off[0], off[1], [(item[0], item[2], item[3]) for item in off[3][0][2]]),
+                         ("pick", "闪响应", [("桃园结义　♥A", False, True), ("闪　♦J", True, False)]))
+        for model in (made["prompt"], made["discard"], self.area):
+            self.shown_tray(model)
+            self.assertEqual(bar.options(), [], model["request"]["prompt"])
+        self.shown_tray(self.order)
+        self.assertEqual([(option_id, bar.button(option_id).text(), bar.button(option_id).icon().isNull()) for option_id in bar.options()],
+                         [("done", "将剩余牌按原顺序置于牌堆底", True)])
+
+    def shown_tray(self, model: dict, size=(1136, 716)) -> None:
+        self.page.resize(*size)
+        APP.processEvents()
+        self.page.present(dict(model))
+        settle()
+
+    def test_the_tray_stands_over_the_table_and_what_it_shows_lies_whole_within_it(self):
+        """At the sizes the main area of the lobby has, the tray is over the table, within its rectangle, as wide as it is
+        made or as what it stands in (``SharkPage._place_tray``, the user's review of 2026-12-11): from the top of the
+        stage where what it holds fits there with its cards whole; else, its cards still whole, at the bottom of the
+        table; else with mini cards, within the stage where those fit and at the bottom of the table again.  Its name,
+        what it says and the first thing of each of its zones lie within the tray.  The size of its cards is what fits
+        where it stands, and that is the font's to say (a line of the tray is a pixel taller under one font than under
+        another): it is compared only where one size cannot fit -- 观星排序, taller than every table here with its cards
+        whole, has mini cards and, at the least size, is no taller than the table."""
+        page, tray = self.page, self.page.tray
+        for model in (self.made["prompt"], self.made["discard"], self.order, self.area, self.harvest):
+            for size in ((1136, 716), (1062, 584), (900, 560)):
+                self.shown_tray(model, size)
+                view = page.table_view
+                table = QRect(view.mapTo(page.game, QPoint(0, 0)), view.size())
+                stage = QRect(view.stage().mapTo(page.game, QPoint(0, 0)), view.stage().size())
+                where = (model["request"]["prompt"], size)
+                box = tray.geometry()
+                self.assertTrue(tray.isVisible() and table.contains(box), (where, box, table))
+                self.assertTrue(stage.contains(box) or box.bottom() == table.bottom(), (where, box, stage, table))
+                self.assertEqual(tray.width(), min(tray_ui.Tray.WIDTH, stage.width() if stage.contains(box) else table.width()), where)
+                self.assertTrue(tray.rect().contains(tray.title.geometry()) and tray.rect().contains(tray.message.geometry()), where)
+                for zone_id, members in tray.zones():
+                    if members:
+                        first = members[0]
+                        self.assertTrue(tray.rect().contains(QRect(first.mapTo(tray, QPoint(0, 0)), first.size())), (where, zone_id))
+                self.assertTrue(all(member.isVisible() and member.parentWidget() is tray.body for _, members in tray.zones() for member in members))
+        # 观星排序 is taller than the table of the least size with its cards whole: they are mini there, and the tray is
+        # no taller than the table; with its cards whole again where a prompt fits so
+        self.shown_tray(self.order, (900, 560))
+        table = QRect(page.table_view.mapTo(page.game, QPoint(0, 0)), page.table_view.size())
+        self.assertGreater(tray.needed_height(tray.width(), "hand"), table.height())
+        self.assertEqual(tray.geometry().bottom(), table.bottom())
+        self.assertTrue(all(tray.rect().contains(QRect(member.mapTo(tray, QPoint(0, 0)), member.size())) for member in tray.items()))
+        self.assertEqual((tray.items()[0].face.width(), tray.items()[0].face.height()), card_ui.SIZES["mini"])
+        page.resize(1136, 716)
+        settle()
+        table = QRect(page.table_view.mapTo(page.game, QPoint(0, 0)), page.table_view.size())
+        self.assertGreater(tray.needed_height(tray.width(), "hand"), table.height())   # whole, it is taller than the table there too
+        self.assertEqual(tray.card_size, "mini")
+        self.shown_tray(self.made["prompt"], (1136, 716))
+        self.assertEqual(tray.card_size, "hand")
+
+    def test_a_click_in_the_tray_puts_an_answer_down_and_the_key_that_confirms_answers_it(self):
+        """A click on a card of the tray is what a click on the card in the hand is: the answer goes down (the card is
+        lit, in the tray and in the hand), the key that confirms is on; clicked again it comes up.  A prompt of one
+        answer: the next takes the first one's place.  A thing that is dim is not to be clicked."""
+        page, bar = self.page, self.page.action_bar
+        self.shown_tray(self.made["prompt"])
+        first, second = page.tray.items()
+        self.assertIsNone(page._tray_clicked("hand", 0))
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), first.chosen(), second.chosen(), page.hand.chosen()),
+                         (["flash:card:hearts_K_standard_2"], True, True, False, ["card:hearts_K_standard_2"]))
+        page._tray_clicked("hand", 1)
+        settle()
+        self.assertEqual((page.choice.chosen, first.chosen(), second.chosen()), (["flash:card:diamonds_2_standard_2"], False, True))
+        page._tray_clicked("hand", 1)
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False))
+        page._tray_clicked("hand", 0)
+        settle()
+        with mock.patch.object(page, "_answer") as answer:
+            page.keys.btn_use.click()
+        answer.assert_called_once_with({"type": "choice", "ids": ["flash:card:hearts_K_standard_2"]}, queued=True)
+        self.shown_tray(self.made["discard"])
+        cards = page.tray.items()
+        page._tray_clicked("hand", 3)
+        page._tray_clicked("hand", 5)
+        settle()
+        self.assertEqual(([member.chosen() for member in cards], page.choice.chosen),
+                         ([False, False, False, False, False, True], ["discard:card:diamonds_10_standard_1"]))
+        page.keys.btn_cancel.click()                    # 弃牌 cannot be declined: 取消 only puts the card back
+        settle()
+        self.assertEqual((page.choice.chosen, [member.chosen() for member in page.tray.items()]), ([], [False] * 6))
+        # where nothing is to be clicked: a dim card, an empty slot, a zone the tray does not hold, a place beyond the last
+        self.shown_tray(self.off)
+        page._tray_clicked("hand", 0)
+        self.shown_tray(self.area)
+        for zone, index in (("areas", 2), ("areas", 4), ("hand", 0), ("areas", 6)):
+            page._tray_clicked(zone, index)
+        APP.processEvents()
+        self.assertEqual((page.choice.chosen, page.choice.note, page.keys.btn_use.isEnabled()), ([], None, False))
+
+    def test_the_tray_of_the_harvest_holds_every_card_that_was_revealed_and_the_one_taken_already_is_dim(self):
+        """五谷丰登 after the other seat took a card (2026-12-11, the user asked: “五谷丰登的响应栏里，应该一直出现全部初始牌
+        （已被选择的虚化，不可选择）”): the tray shows every card that was revealed, in their order -- the one taken already
+        (顺手牵羊) dim and not to be clicked, the one left (闪电) to be clicked -- where until that day it held the cards
+        left only.  The keys are where they always are, the key that confirms above 取消."""
+        page = self.page
+        self.assertEqual(self.tray(self.harvest, (1136, 716)), ("pick", "五谷丰登", "请选择一张展示牌；此效果不能主动放弃。", (
+            ("shown", "展示牌", (("顺手牵羊　♠3", None, False, True, False, False), ("闪电　♠A", None, True, False, False, False))),)))
+        self.assertEqual((self.tray(self.harvest, (1062, 584))[3], self.tray(self.harvest, (900, 560))[3]),
+                         (self.tray(self.harvest)[3],) * 2)
+        # the tray over the table, everything it shows within it; nothing of it a button on the line
+        for size, drawn in (((1136, 716), "hand"), ((1062, 584), None), ((900, 560), "mini")):    # mini where the table has not the room for it whole; at 1062 × 584 it is the font's to say
+            self.shown_tray(self.harvest, size)
+            tray = page.tray
+            table = QRect(page.table_view.mapTo(page.game, QPoint(0, 0)), page.table_view.size())
+            self.assertTrue(tray.isVisible() and table.contains(tray.geometry()) and tray.width() == tray_ui.Tray.WIDTH, size)
+            self.assertTrue(all(tray.rect().contains(QRect(member.mapTo(tray, QPoint(0, 0)), member.size())) for member in tray.items()), size)
+            self.assertEqual((self.page.action_bar.options(), [button.text() for button in page.keys.shown()]), ([], ["确定", "取消"]), size)
+            if drawn is not None:
+                self.assertEqual(tray.card_size, drawn, size)
+        # the card taken already is not to be clicked; the one left answers, and the key that confirms sends it
+        self.shown_tray(self.harvest)
+        page._tray_clicked("shown", 0)
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False))
+        page._tray_clicked("shown", 1)
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
+                         (["take:card:spades_A_standard_1"], True, "闪电 ♠A"))
+        with mock.patch.object(page, "_answer") as answer:
+            page.keys.btn_use.click()
+        answer.assert_called_once_with({"type": "choice", "ids": ["take:card:spades_A_standard_1"]}, queued=True)
+
+    def test_the_tray_of_a_seat_s_slots_remembers_the_card_clicked_and_the_rest_follows_the_first_answer(self):
+        """过河拆桥 on a seat with two cards among its equipment: the weapon clicked, the plan is two answers -- the
+        equipment, then that card; the other card of the area clicked, it is that one.  The key that confirms gives the
+        first to the table and keeps the second for the request that follows (``page._queue``)."""
+        page, bar = self.page, self.page.action_bar
+        self.shown_tray(self.area)
+        items = page.tray.items()
+        page._tray_clicked("areas", 1)
+        settle()
+        self.assertEqual((page.choice.chosen, page.choice.note, [member.chosen() for member in items], page.keys.btn_use.isEnabled()),
+                         (["equipment"], "card:spades_6_standard_2", [False, True, False, False, False, False], True))
+        page._tray_clicked("areas", 3)
+        settle()
+        self.assertEqual((page.choice.chosen, page.choice.note, [member.chosen() for member in items]), (["equipment"], "card:clubs_5_standard_1", [False, False, False, True, False, False]))
+        plan = presenter.plan(page.model(), page.choice)
+        self.assertEqual(plan["queue"], [{"prompt": "dismantle_visible_card", "answer": {"type": "choice", "ids": ["card:card:clubs_5_standard_1"]}}])
+        with mock.patch.object(page, "_answer") as answer:
+            page.keys.btn_use.click()
+        answer.assert_called_once_with({"type": "choice", "ids": ["equipment"]}, queued=True)
+        self.assertEqual(page._queue, plan["queue"])
+        page._tray_clicked("areas", 3)
+        settle()
+        self.assertEqual((page.choice.chosen, page.choice.note), ([], "card:clubs_5_standard_1"))
+        page._tray_clicked("areas", 5)                        # the judgement card: one answer, no card to name after
+        settle()
+        self.assertEqual(presenter.plan(page.model(), page.choice)["queue"], [])
+        page._tray_clicked("areas", 0)                        # the hand: one answer too
+        settle()
+        self.assertEqual((page.choice.chosen, page.choice.note, presenter.plan(page.model(), page.choice)["queue"]), (["hand"], None, []))
+
+    def test_a_chosen_card_of_the_tray_is_lit_a_dim_one_washed_and_a_marked_one_raised(self):
+        """How the tray shows its state: the edge of a chosen card in the colour of the accent (the border's colour
+        before), a card nothing can be done with washed grey, a marked card of the tray that arranges raised."""
+        page = self.page
+
+        def edge(member) -> list:
+            """The colours along the left edge of the card an item shows, over the middle of its height."""
+            image, ratio = member.face.grab().toImage(), member.face.devicePixelRatioF()
+            return [image.pixelColor(round(x * ratio), round(y * ratio)) for y in range(35, 75) for x in (0.4, 0.9)]      # the two pixel columns the edge is drawn in
+
+        def has(colours, colour, far=30) -> bool:
+            return any(within(one, colour, far) for one in colours)
+
+        self.shown_tray(self.area)
+        weapon = page.tray.items()[1]
+        self.assertTrue(has(edge(weapon), QColor(theme_ui.TOKENS["border"])) and not has(edge(weapon), QColor(theme_ui.TOKENS["accent"])), edge(weapon)[:4])
+        page._tray_clicked("areas", 1)
+        settle()
+        self.assertTrue(has(edge(weapon), QColor(theme_ui.TOKENS["accent"])) and not has(edge(weapon), QColor(theme_ui.TOKENS["border"])), edge(weapon)[:4])
+        self.shown_tray(self.off)
+        dim, lit = page.tray.items()
+        # the paper of the cards between the first line and the picture: the brightest pixel of it, on both cards
+        def brightest(member) -> int:
+            image = member.face.grab().toImage()
+            return max(image.pixelColor(x, y).lightness() for y in range(33, 39) for x in range(30, 49))
+        self.assertGreater(brightest(lit), 200)              # paper still
+        self.assertLess(brightest(dim), brightest(lit) - 80)  # washed grey all over
+        self.shown_tray(self.order)
+        first, second = page.tray.items()
+        self.assertEqual(first.face.y(), second.face.y())
+        page._tray_clicked("top", 0)
+        settle()
+        self.assertEqual((first.face.y(), second.face.y(), first.item["mark"], first.chosen()),
+                         (second.face.y() - tray_ui.TrayItem.LIFT, second.face.y(), True, True))   # raised into the room each item keeps, and lit
+
+    def test_观星_is_arranged_in_the_tray_and_the_page_plays_the_arrangement_out(self):
+        """Through a game on the page: 观星排序 comes up in the tray; a card is marked, two are swapped and the marked
+        one is sent to the bottom row; the key that confirms sends the first answer and the page the other two as the
+        requests come, with no click; the card put on top is the first drawn and the one put at the bottom is at the
+        end of the deck, and the tray is away again."""
+        page, bar = self.page, self.page.action_bar
+        self.start(mode="duel", hero="zhugeliang", identity="", seed=BASE_SEED + 3)
+        turn(lambda: (self.request() or {}).get("prompt") == "guanxing")
+        self.assertFalse(page.tray.isVisible())
+        page.keys.btn_use.click()                                   # the page put yes down itself
+        turn(lambda: (self.request() or {}).get("prompt") == "guanxing_order")
+        settle()
+        pool = [card["id"] for card in self.request()["pool"]]
+        self.assertEqual((tray_shown(page)[0], [member.face.card()["id"] for member in page.tray.zones()[0][1]]), ("order", pool))
+        page._tray_clicked("top", 0)
+        page._tray_clicked("top", 1)
+        page._tray_clicked("top", 0)
+        page._tray_row_clicked("bottom")
+        settle()
+        self.assertEqual([[member.face.card()["id"] for member in members] for _, members in page.tray.zones()], [[pool[0]], [pool[1]]])
+        before = len(page.table().record["steps"])
+        page.keys.btn_use.click()
+        turn(lambda: self.kind() == "play")
+        settle()
+        self.assertEqual([step["answer"] for step in page.table().record["steps"][before:]],
+                         [{"type": "choice", "ids": ["top:" + pool[0]]}, {"type": "choice", "ids": ["done"]}, {"type": "choice", "ids": ["bottom:" + pool[1]]}])
+        self.assertFalse(page.tray.isVisible())
+        self.assertEqual(list(page.table()._engine._zone("draw_pile").card_ids)[-1:], [pool[1]])
+        self.assertIn(pool[0], [card["id"] for card in page.model()["hand"]])
+
+    def test_an_area_of_several_cards_is_asked_for_twice_and_the_page_answers_the_second_time_by_itself(self):
+        """Through a game on the page: 过河拆桥 on a seat with two cards among its equipment.  The weapon is clicked in
+        the tray and the key that confirms pressed; the page then answers the request for the card by itself -- the
+        weapon -- and the game goes on; the weapon is no longer on the seat."""
+        page = self.page
+        self.start(**self.AREA)
+        page.top_bar.btn_auto.click()                         # the computer plays the person's seat up to that request
+        turn(lambda: (self.request() or {}).get("prompt") == "dismantle_area", limit=300.0)
+        page.top_bar.btn_auto.click()
+        settle()
+        self.assertFalse(page.top_bar.btn_auto.isChecked())
+        target = self.request()["context"]["target_id"]
+        weapon = next(seat for seat in page.model()["seats"] if seat["id"] == target)["slots"][0]["card"]["id"]
+        page._tray_clicked("areas", 1)
+        settle()
+        before = len(page.table().record["steps"])
+        page.keys.btn_use.click()
+        turn(lambda: (self.request() or {}).get("prompt") not in ("dismantle_area", "dismantle_visible_card"))
+        settle()
+        self.assertEqual([step["answer"] for step in page.table().record["steps"][before:]],
+                         [{"type": "choice", "ids": ["equipment"]}, {"type": "choice", "ids": ["card:" + weapon]}])
+        self.assertIsNone(next(seat for seat in page.model()["seats"] if seat["id"] == target)["slots"][0]["card"])
+        self.assertEqual(page._queue, [])
+
+
+# ---- the art of the theme ----------------------------------------------------------------------------------------
+
+
+def pixel(widget, x: float, y: float) -> QColor:
+    """The colour of the pixel at ``(x, y)`` of ``widget``, on a picture taken of it offscreen."""
+    return widget.grab().toImage().pixelColor(round(x * widget.devicePixelRatioF()), round(y * widget.devicePixelRatioF()))
+
+
+def within(one: QColor, other: QColor, far: int = 3) -> bool:
+    """Whether two colours are within ``far`` of each other in every channel."""
+    return all(abs(getattr(one, part)() - getattr(other, part)()) <= far for part in ("red", "green", "blue"))
+
+
+class ArtTests(PageCase):
+    """The art of the theme on the desktop page (stage L1): the pictures the theme has are on it; a theme of words alone
+    is drawn without, as before there was art; the font of the theme has every letter the page writes in it.  Whether a
+    picture is on the page is read off pictures taken offscreen, at points where nothing else is painted."""
+
+    def pages(self) -> list[SharkPage]:
+        return [self.page, *getattr(self, "more", ())]
+
+    def bare_page(self) -> SharkPage:
+        """A page of the words of the default theme with no art directory: a theme of words alone."""
+        bare = presenter.Theme(json.loads(json.dumps(self.page._theme.data)))
+        page = self.new_page(words=bare)
+        self.show(page)
+        self.more = [page]
+        return page
+
+    @staticmethod
+    def card_of(kind_id: str) -> str:
+        return next(card_id for card_id, definition in card_data.CARD_BY_ID.items() if definition.kind_id == kind_id)
+
+    def test_the_page_has_the_pictures_of_its_theme_on_it(self):
+        page = self.page
+        self.start()
+        theme = page._theme
+        for kind in presenter.ART_KINDS:
+            self.assertTrue(page.art.has(theme.art[kind]), kind)
+        for address in theme.addresses():
+            if address != theme.art["font"]:
+                self.assertFalse(page.art.picture(address).isNull(), address)
+        self.assertEqual(page.art.family(), "PokeShark Display")
+        # the table lies under everything: the margin at the left of the page is no longer the flat colour of the page
+        self.assertNotEqual(pixel(page, 4, 300).name(), theme_ui.TOKENS["background"])
+        # the pile is the back of the theme's cards: the pixel is the one of that picture, scaled as the page scales it
+        piles = page.table_view._piles
+        back = page.art.scaled(theme.art["card_back"], QSize(52, 74), piles.devicePixelRatioF())
+        self.assertTrue(within(pixel(piles, 10, 60), back.toImage().pixelColor(round(10 * piles.devicePixelRatioF()),
+                                                                           round((60 - 4) * piles.devicePixelRatioF()))))
+        # my card has the portrait of my hero over the window of its card, from its top, under a veil that covers nothing
+        # at the top of the window and nearly everything at its foot: where the picture is whole (it is a cut-out) the
+        # pixel is its own under the veil -- looked at in the upper band, where the veil is light -- and not the surface
+        plate = page.my_plate
+        ratio = plate.devicePixelRatioF()
+        window = plate.rows()["portrait"]
+        mine = next(seat for seat in page.model()["seats"] if seat["me"])
+        portrait, covers = plate._portrait(mine, page.art, window)
+        self.assertTrue(covers)
+        under = portrait.toImage()
+        corner = QPointF(round(window.center().x() - portrait.width() / (2 * portrait.devicePixelRatio())), round(window.top()))
+        stops = ((0.0, 0), (0.55, 40), (1.0, 235))                     # the veil: how solid, from the top of the window to its foot
+        shown, whole = plate.grab().toImage(), 0
+
+        def picture_pixel(x: int, y: int, dx: int = 0, dy: int = 0) -> QColor:
+            return under.pixelColor(round((x - corner.x() + dx) * ratio), round((y - corner.y() + dy) * ratio))
+
+        for y in range(int(window.top()) + 22, int(window.top()) + 46, 4):
+            for x in range(int(window.left()) + 40, int(window.right()) - 30, 6):
+                if not all(picture_pixel(x, y, dx, dy).alpha() >= 250 for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
+                    continue                                   # where the picture is see-through the ground of the kingdom shows
+                whole += 1
+                base = picture_pixel(x, y)
+                t = (y - window.top()) / window.height()
+                alpha = next(a0 + (a1 - a0) * (t - t0) / (t1 - t0) for (t0, a0), (t1, a1) in zip(stops, stops[1:]) if t <= t1)
+                veiled = QColor(*[round(part * alpha / 255 + value * (255 - alpha) / 255)
+                                  for part, value in zip((37, 50, 64), (base.red(), base.green(), base.blue()))])
+                have = shown.pixelColor(round(x * ratio), round(y * ratio))
+                self.assertTrue(within(have, veiled, 4), ((x, y), have.name(), veiled.name()))
+                self.assertFalse(within(have, QColor(theme_ui.TOKENS["surface"]), 6), (x, y))
+        self.assertGreaterEqual(whole, 20)
+        # each key is one of the page's keys and takes the frame of the theme: the stylesheet leaves its background to it
+        self.assertEqual([button.property("key") for button in (page.keys.btn_end, page.keys.btn_cancel, page.keys.btn_use, page.keys.btn_skip)],
+                         ["key", "key", "key_gold", "key"])
+        self.assertTrue(all(isinstance(button, bar_ui.Key) for button in (page.keys.btn_end, page.keys.btn_cancel, page.keys.btn_use, page.keys.btn_skip)))
+        self.assertTrue(page._framed())
+        self.assertIn("QPushButton[key] { background: transparent;", page.styleSheet())
+        self.assertIn('"PokeShark Display"', page.styleSheet())
+
+    def test_a_card_the_theme_has_a_picture_for_has_it_on_its_whole_face_and_not_on_a_strip_seen_too_little(self):
+        """A card the theme has a picture for: on its whole face the picture lies in its window under the name; a card of the
+        hand seen 28 pixels, too little for its name of four letters to be read on one line, is paper with its words only;
+        杀, whose picture the theme may not use, is paper on its whole face."""
+        theme = self.page._theme
+        with_art = sorted(theme.art["card"])[0]
+        holder = QWidget()
+        holder.art = self.page.art                    # what ``art.of`` looks for: the holder stands for a page
+        whole, strip, plain = (card_ui.CardFace("hand", holder), card_ui.CardFace("hand", holder, strip=True),
+                               card_ui.CardFace("hand", holder))
+        for face, card_id, reveal, at in ((whole, self.card_of(with_art), 0.0, (10, 8)), (strip, self.card_of(with_art), 28, (130, 8)),
+                                          (plain, self.card_of("sha"), 0.0, (250, 8))):
+            face.set_card(presenter.card_view(card_id, theme))
+            face.set_reveal(reveal)
+            face.move(*at)
+            face.show()
+        holder.resize(340, 170)
+        holder.show()
+        settle()
+        ratio = whole.devicePixelRatioF()
+        window = whole.placed()["window"]
+        self.assertIsNotNone(window)
+        picture = self.page.art.scaled(theme.art["card"][with_art], window.size().toSize(), ratio).toImage()
+        self.assertTrue(within(pixel(whole, 80, 70), picture.pixelColor(round((80 - window.left()) * ratio), round((70 - window.top()) * ratio))))   # the window: under the name
+        paper = QColor(theme_ui.TOKENS["paper"])
+        self.assertIsNone(strip.placed()["window"])
+        for x, y in ((30, 110), (60, 120), (90, 110)):                       # the strip shows its words only
+            self.assertTrue(within(pixel(strip, x, y), paper, 0), (x, y))
+        self.assertTrue(within(pixel(plain, 24, 98), paper, 0))                        # 杀 has no picture the theme may use
+        self.assertIsNone(plain.placed()["window"])
+        self.assertIs(art_ui.of(whole), self.page.art)
+        self.assertIsNone(art_ui.of(card_ui.CardFace("hand")))                       # a piece of the page on its own draws without
+        picture = card_ui.card_pixmap(presenter.card_view(self.card_of(with_art), theme))
+        self.assertEqual((picture.width(), picture.height(), picture.devicePixelRatio()), (78, 110, 2.0))   # 39 x 55 on the screen
+        holder.close()
+        holder.deleteLater()
+
+    def test_a_theme_of_words_alone_is_drawn_as_it_was_before_there_was_art(self):
+        bare = self.bare_page()
+        self.assertEqual(presenter.art_view(bare._theme), {kind: None for kind in (*presenter.ART_KINDS, "font")})
+        self.assertIsNone(bare.art.family())
+        self.assertFalse(bare._framed())
+        self.assertNotIn("QPushButton[key]", bare.styleSheet())
+        self.assertNotIn("PokeShark Display", bare.styleSheet())
+        self.assertIsNone(bare.art.picture("art/table.jpg"))
+        bare.setup_panel.select(FIVE)
+        bare.setup_panel.seed.setText(str(FIVE["seed"]))
+        bare.setup_panel.btn_start.click()
+        self.assertEqual(bare.model()["art"], {kind: None for kind in (*presenter.ART_KINDS, "font")})
+        self.assertTrue(all(card["art"] is None for card in bare.model()["hand"]))
+        self.assertEqual(pixel(bare, 4, 300).name(), theme_ui.TOKENS["background"])        # the flat colour again
+        self.assertTrue(within(pixel(bare.table_view._piles, 10, 60), QColor("#223c60"), 0))      # the pile as it was
+        self.assertTrue(within(pixel(bare.my_plate, 23, 150), QColor(theme_ui.TOKENS["surface"]), 0))   # a plate as it was: its surface where nothing is written
+        self.assertEqual(bare.keys.btn_use.property("key"), "key_gold")              # still one of the page's keys
+
+    def test_the_font_of_the_theme_has_every_letter_the_page_writes_in_it(self):
+        page = self.page
+        family = page.art.family()
+        self.assertIsNotNone(family)
+        font = QFont()
+        font.setFamily(family)
+        font.setPixelSize(16)
+        font.setBold(True)
+        self.assertEqual(QFontInfo(font).family(), family)             # Qt gives the family that was asked for
+        raw = QRawFont.fromFont(font)                               # the one font that was asked for, not what Qt falls back to
+        self.assertEqual((raw.isValid(), raw.familyName(), raw.styleName()), (True, family, "Bold"))
+        self.assertEqual({letter for word in presenter.display_words(page._theme) for letter in word
+                          if not raw.supportsCharacter(ord(letter))}, set())
+        self.assertTrue(all(raw.supportsCharacter(code) for code in range(0x20, 0x7F)))       # and the letters and figures of ASCII
+        self.assertFalse(raw.supportsCharacter(ord("魏")))           # ... and no more: a kingdom's name falls back to the page's font
+
+
+WILD_GAME = dict(mode="five_player_identity", difficulty="medium", hero="mudsdale", identity="rebel", seed=BASE_SEED)
+
+
+class WildKingdomSetUpTests(PageCase):
+    """Which heroes a game is drawn from (2026-12-11): the set-up offers two pools, 宝可梦 (the fifty heroes named after
+    Pokémon, the wild kingdom) and 三国 (the twenty-five the rules were taken with), and chooses 宝可梦 where nothing was
+    kept -- the user asked for the two by these names, having seen neither the heroes nor the keys that chose them.  The
+    heroes offered and the game laid out follow the pool.  (Stage S had three pools, 标准 / 野 / 全部, on the row of the
+    difficulties, 标准 the one chosen where nothing was kept; ``all`` is the corpus's and the tests' alone now.)"""
+
+    def pool_button(self, pool: str) -> QPushButton:
+        return next((button for button in self.page.findChildren(QPushButton) if button.property("id") == pool), None)
+
+    def anew(self, kept: dict) -> None:
+        """The page gives way to one made with ``kept`` as what it kept -- a dictionary of its own, so that what it keeps
+        from then on is seen there."""
+        self.page.shutdown()
+        self.page.close()
+        self.page.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        self.page = self.new_page(settings=kept)
+        self.show(self.page)
+
+    def test_the_set_up_names_the_two_pools_and_chooses_the_pokemon_one_where_nothing_was_kept(self):
+        self.anew({})
+        panel = self.page.setup_panel
+        self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()),
+                         ("wild", 51, "每局从 50 个武将里抽一个。"))
+        self.assertEqual([(button.text(), button.property("id"), button.isChecked(), button.toolTip())
+                          for button in (self.pool_button("wild"), self.pool_button("standard"))],
+                         [("宝可梦", "wild", True, "以宝可梦命名的五十个武将"), ("三国", "standard", False, "三国杀的二十五个武将")])
+        self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "",
+                                         "pool": "wild", "seed": None})
+        self.assertIsNone(self.pool_button("all"))                      # both pools at once is not offered
+        # what the old page could keep, both pools at once, is not offered any more: the first pool is chosen, and a hero of
+        # the Three Kingdoms kept with it gives way
+        self.anew({"pool": "all", "hero": "caocao"})
+        self.assertEqual((self.page.setup_panel.pool(), self.page.setup_panel.chosen()["hero"],
+                          self.page.setup_panel.heroes.count(), self.page.setup_panel.lbl_hero.text()),
+                         ("wild", "", 51, "每局从 50 个武将里抽一个。"))
+
+    def test_the_heroes_offered_are_those_of_the_pool_and_one_outside_it_gives_way(self):
+        panel = self.page.setup_panel                        # the tests keep the standard pool: it is on
+        self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()),
+                         ("standard", 26, "每局从 25 个武将里抽一个。"))
+        self.pool_button("wild").click()
+        self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()), ("wild", 51, "每局从 50 个武将里抽一个。"))
+        panel.heroes.setCurrentIndex(panel.heroes.findData("mudsdale"))
+        self.assertTrue(panel.lbl_hero.text().startswith("<div>野　重泥挽马　4 点体力<br/><b>【耐力】</b>"))
+        self.pool_button("standard").click()          # not in this one: one is drawn again
+        self.assertEqual((panel.heroes.currentData(), panel.heroes.count(), panel.heroes.findData("mudsdale"),
+                          panel.chosen()["pool"], panel.lbl_hero.text()), ("", 26, -1, "standard", "每局从 25 个武将里抽一个。"))
+        self.pool_button("wild").click()              # back: nothing is remembered of the hero that gave way
+        self.assertEqual((panel.heroes.currentData(), panel.heroes.count(), panel.lbl_hero.text()),
+                         ("", 51, "每局从 50 个武将里抽一个。"))
+
+    def test_a_game_is_laid_out_from_the_pool_chosen_and_the_choice_is_kept(self):
+        self.start(pool="wild", **WILD_GAME)
+        turn(lambda: self.kind() in (PLAY, PROMPT))
+        self.assertEqual((self.page.table().setup.hero_pool, self.page.table().setup.hero, self.settings["pool"]),
+                         ("wild", "mudsdale", "wild"))
+        heroes = [seat["hero"]["id"] for seat in self.page.model()["seats"]]
+        self.assertEqual(len(heroes), 5)
+        self.assertLessEqual(set(heroes), set(presenter.setup_form(presenter.Theme.load())["pools"][0]["heroes"]))
+        self.assertEqual([entry[:2] for entry in self.page.skills.entries()], [("naili", "button"), ("mali", "button")])
+        self.assertEqual([widget.text() for widget, *_ in self.page.skills._shown], ["耐力", "马力 限定技"])
+        self.page.shutdown()
+        self.page.close()
+        self.page = self.new_page()                   # a page made again with what was kept chooses the pool again
+        self.show(self.page)
+        self.assertEqual((self.page.setup_panel.pool(), self.page.setup_panel.chosen()["hero"], self.page.setup_panel.heroes.count()),
+                         ("wild", "mudsdale", 51))
+
+    def test_a_game_started_with_the_standard_pool_kept_is_of_the_standard_heroes(self):
+        self.start()
+        turn(lambda: self.kind() in (PLAY, PROMPT))
+        self.assertEqual((self.page.table().setup.hero_pool, self.settings["pool"]), ("standard", "standard"))
+
+    def test_a_game_started_where_nothing_was_kept_is_of_the_pokemon_heroes(self):
+        kept = {}
+        self.anew(kept)
+        self.page.setup_panel.btn_start.click()       # nothing is chosen: what the set-up shows as it stands is sent
+        turn(lambda: self.kind() in (PLAY, PROMPT))
+        pokemon = presenter.setup_form(presenter.Theme.load())["pools"][0]["heroes"]
+        setup = self.page.table().setup
+        self.assertEqual((setup.mode, setup.hero_pool, setup.hero in pokemon, self.page.setup_panel.pool()), ("duel", "wild", True, "wild"))
+        self.assertLessEqual({seat["hero"]["id"] for seat in self.page.model()["seats"]}, set(pokemon))
+        self.assertEqual(kept, {"mode": "duel", "difficulty": "simple", "pool": "wild"})   # kept with the rest; a hero that is drawn is not kept
+
+
+class WildSampleTests(PageCase):
+    """The sample ``wild`` on the page: the chips on the plates for what the skills left there, and the region of my
+    skills saying what each skill is."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.wild = json.loads((sample_views.VIEWS / "wild.json").read_text(encoding="utf-8"))
+
+    def test_the_chips_stand_on_the_plates_and_say_what_they_are_of(self):
+        page = self.page
+        page.present(self.wild)
+        settle()
+        wished = page.table_view.plate("AI4")
+        self.assertEqual((wished.seat()["hero"]["name"], seat_ui.marks_of(wished.seat())), ("吉利蛋", [("state", "祈愿")]))
+        self.assertIn("祈愿", painted(wished, seat_ui))
+        self.assertEqual((page.my_plate.seat()["hero"]["name"], seat_ui.marks_of(page.my_plate.seat())), ("重泥挽马", [("pile", "泥")]))
+        self.assertIn("泥", painted(page.my_plate, seat_ui))
+        self.assertTrue(page.my_plate.toolTip().endswith("泥：【五谷丰登】（♥4）"))
+        self.assertEqual((page.my_plate.width(), page.my_plate.height(), wished.width(), wished.height()), (146, 182, 146, 182))
+
+    def test_the_region_of_my_skills_says_what_each_skill_is_and_the_skill_that_asks_is_the_button(self):
+        page = self.page
+        page.present(self.wild)
+        settle()
+        self.assertEqual(page.skills.entries(), [("naili", "button", False, False), ("mali", "button", True, True),
+                                                 ("jianyan", "tag", False, False)])
+        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 限定技", "坚岩 锁定技"])
+        self.assertEqual((self.kind(), self.request()["prompt"], self.request()["max"], keys(page)),
+                         (PROMPT, "mali", 1, [("取消", True), ("确定", True)]))
+        self.assertNotIn("可以多选", page.action_bar.context())
+
+    def test_the_chips_of_the_marks_fit_what_they_can_and_count_the_rest(self):
+        """The marks a skill left on a seat are chips over the foot of its portrait, from the left as many as fit; one that
+        counts the rest comes last where not all of them fit (the user's review of 2026-12-11: 状态标记).  What is drawn
+        fits the room it has, chips and gaps; where not all fit, the count stands for the others and one chip more in its
+        place would not fit; where there is room for the count alone, it is all that is drawn; where there is none,
+        nothing.  How wide a word is depends on the font: the rooms here are counted from the widths the font gives, and
+        every room from nothing to what all six take is asked for.  Where nothing is said of the room the card's own is
+        taken, and what is drawn there holds to the same rule."""
+        chips = [{"kind": "pile", "name": "泥"}, {"kind": "state", "name": "沙隐"}, {"kind": "pile", "name": "雾12"},
+                 {"kind": "turned", "name": "翻面"}, {"kind": "cut", "name": "切裂"}, {"kind": "state", "name": "专爱"}]
+        every = [tuple(chip.values()) for chip in chips]
+        font = QFont()
+        font.setPixelSize(seat_ui.MARK_FONT)
+        font.setBold(True)
+        metrics = QFontMetrics(font)
+        width = lambda word: metrics.horizontalAdvance(word) + seat_ui.MARK_PAD          # noqa: E731 - a chip is its word and its padding
+        need = lambda listed: sum(width(word) for _, word in listed) + seat_ui.MARK_GAP * (len(listed) - 1)   # noqa: E731 - chips, gaps between
+        card = seat_ui.SPECS[seat_ui.STANDARD]
+        rooms = range(0, need(every) + 1)
+        for room in (*rooms, card.width - 2 * card.edge):
+            got = seat_ui.marks_of({"chips": chips}, room)
+            if not got:                                                     # not even the count
+                self.assertGreater(width(f"+{len(every)}"), room)
+                continue
+            self.assertLessEqual(need(got), room, (room, got))              # what is drawn fits
+            kept = [chip for chip in got if chip[0] != "more"]
+            self.assertEqual(kept, every[:len(kept)], room)                 # the first ones, in their order
+            if got[-1][0] != "more":                                        # all of them fit, and none is left to count
+                self.assertEqual(got, every, room)
+                continue
+            self.assertEqual(got[-1:], [("more", f"+{len(every) - len(kept)}")], (room, got))   # the rest are counted
+            if kept:                                                        # one chip more, in the count's place, would not fit
+                self.assertGreater(need(got[:-1] + [every[len(kept)], got[-1]]), room, (room, got))
+        self.assertEqual(seat_ui.marks_of({"chips": chips}, need(every)), every)     # the room they all take: all of them
+        self.assertEqual(seat_ui.marks_of({"chips": chips[:1]}), [("pile", "泥")])
+        self.assertEqual(seat_ui.marks_of({"chips": []}), [])
+        self.assertEqual(seat_ui.marks_of({}), [])
+
+    def test_more_than_four_skills_share_the_region_and_a_spent_one_is_a_tag(self):
+        panel = self.page.skills
+
+        def entry(index: int, **what) -> dict:
+            return dict({"id": f"s{index}", "name": f"技{index}", "text": "", "lord": False, "locked": False, "kind": "button",
+                         "on": index % 2 == 0, "active": False, "option": None, "hint": "", "tip": "", "tag": "", "spent": False}, **what)
+
+        six = [entry(0), entry(1, tag="限定技"), entry(2), entry(3), entry(4), entry(5, locked=True, kind="tag", on=False, tag="锁定技")]
+        panel.show_skills(six)
+        self.assertEqual([widget.text() for widget, *_ in panel._shown], ["技0", "技1 限定技", "技2", "技3", "技4", "技5 锁定技"])
+        heights = {widget.height() for widget, *_ in panel._shown}
+        self.assertEqual((len(heights), min(heights) >= skills_ui.LEAST_ENTRY), (1, True))
+        self.assertLessEqual(sum(widget.height() for widget, *_ in panel._shown) + skills_ui.GAP * 5, panel.height())
+        self.assertEqual([item[:2] for item in panel.entries()],
+                         [("s0", "button"), ("s1", "button"), ("s2", "button"), ("s3", "button"), ("s4", "button"), ("s5", "tag")])
+        panel.show_skills(six[:4])
+        self.assertEqual({widget.height() for widget, *_ in panel._shown}, {skills_ui.ENTRY})
+        panel.show_skills([entry(1, tag="已用", spent=True, kind="tag", on=False)])
+        self.assertEqual(([widget.text() for widget, *_ in panel._shown], panel.entries()), (["技1 已用"], [("s1", "tag", False, False)]))
 
 
 if __name__ == "__main__":

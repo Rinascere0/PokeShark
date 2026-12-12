@@ -47,18 +47,26 @@ class Engine:
         modes, heroes = importlib.import_module(f'{data}.modes'), importlib.import_module(f'{data}.heroes')
         self.make_ai_policies, self.GameEngine = ai.make_ai_policies, gameplay.GameEngine
         self.resolve_roster, self.create_match, self.snapshot_game_state = match.resolve_roster, match.create_match, state.snapshot_game_state
-        self.Difficulty, self.Identity, self.HERO_IDS = modes.Difficulty, modes.Identity, tuple(heroes.HEROES and hero.hero_id for hero in heroes.HEROES)
+        # the corpus is that of the twenty-five heroes the rules were taken with: a tree with more heroes than those
+        # has them under STANDARD_HEROES, and its games are laid out from them alone just as before
+        standard = tuple(hero.hero_id for hero in getattr(heroes, 'STANDARD_HEROES', heroes.HEROES))
+        self.Difficulty, self.Identity, self.HERO_IDS = modes.Difficulty, modes.Identity, standard
+        self.WILD_HERO_IDS = tuple(hero.hero_id for hero in heroes.HEROES if hero.hero_id not in standard)
 
-    def scenario(self, mode: str, index: int, base_seed: int) -> dict:
+    def scenario(self, mode: str, index: int, base_seed: int, pool: str = 'standard') -> dict:
         """The game ``index`` of a mode: its seed, the hero of the first seat and (in five players) its identity.
-        The seed is the same in every mode and difficulty, as in the upstream AI matrix."""
+        The seed is the same in every mode and difficulty, as in the upstream AI matrix.  ``pool`` is which heroes the
+        game is laid out from: the standard twenty-five, or all of them with the first seat's one of the wild fifty
+        (the second corpus, ``tests/corpus/skills.jsonl``)."""
         identities = (None,) + IDENTITIES
+        heroes = self.WILD_HERO_IDS if pool != 'standard' else self.HERO_IDS
         return {
             'mode': mode,
             'difficulty': None,
             'seed': base_seed + index,
-            'hero': self.HERO_IDS[(index * 7) % len(self.HERO_IDS)],
+            'hero': heroes[(index * 7) % len(heroes)],
             'identity': identities[index % len(identities)] if mode == 'five_player_identity' else None,
+            'pool': 'all' if pool != 'standard' else 'standard',
         }
 
     def play(self, scenario: dict, sink: list | None = None) -> dict:
@@ -66,7 +74,7 @@ class Engine:
         difficulty = self.Difficulty(scenario['difficulty'])
         identity = self.Identity(scenario['identity']) if scenario.get('identity') else None
         roster = self.resolve_roster(mode_id=scenario['mode'], player_hero_id=scenario['hero'], seed=scenario['seed'],
-                                     player_identity=identity, difficulty=difficulty)
+                                     player_identity=identity, difficulty=difficulty, hero_pool=scenario.get('pool', 'standard'))
         state = self.create_match(roster, human_player_ids=frozenset())
         policies = self.make_ai_policies(state.players, seed=scenario['seed'], difficulty=difficulty)
         if sink is not None:
@@ -112,9 +120,16 @@ class Timed:
 
 def canonical(value):
     """``value`` as JSON-safe data whose text does not depend on the process: dataclasses by their
-    fields, enums by their name, sets sorted, dictionaries by their sorted keys."""
+    fields, enums by their name, sets sorted, dictionaries by their sorted keys.
+
+    A field of a dataclass may say of itself that it is not in the digest, in its ``metadata`` under
+    ``"digest"``: ``"never"`` for one that says of a game nothing the digest does not already hold (the cards a
+    line of the log names: the line is in the digest), ``"default"`` for one added after a recording was made,
+    which is left out while it holds its default -- a game that never touched it has the digest it had when it
+    was recorded, and one that did has it in its digest."""
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return canonical({f.name: getattr(value, f.name) for f in dataclasses.fields(value)})
+        return canonical({f.name: getattr(value, f.name) for f in dataclasses.fields(value)
+                          if not _out_of_digest(f, getattr(value, f.name))})
     if isinstance(value, enum.Enum):
         return '%s.%s' % (type(value).__name__, value.name)
     if isinstance(value, dict):
@@ -128,6 +143,18 @@ def canonical(value):
     return repr(value)
 
 
+def _out_of_digest(field, value) -> bool:
+    """Whether ``field`` (by what its ``metadata`` says under ``"digest"``) is not in the digest as it holds ``value``:
+    never, or -- one added after a recording was made -- while it holds its default."""
+    rule = field.metadata.get("digest")
+    if rule == "never":
+        return True
+    if rule != "default":
+        return False
+    default = field.default_factory() if field.default_factory is not dataclasses.MISSING else field.default
+    return value == default
+
+
 def text_of(record: dict) -> str:
     return json.dumps(canonical(record), ensure_ascii=False, sort_keys=True, separators=(',', ':'))
 
@@ -138,17 +165,18 @@ def key_of(scenario: dict) -> str:
 
 def line_of(scenario: dict, record: dict) -> dict:
     return {'key': key_of(scenario), 'mode': scenario['mode'], 'difficulty': scenario['difficulty'], 'seed': scenario['seed'],
-            'hero': scenario['hero'], 'identity': scenario.get('identity'), 'outcome': record['outcome'], 'turns': record['turns'],
+            'hero': scenario['hero'], 'identity': scenario.get('identity'), 'pool': scenario.get('pool', 'standard'),
+            'outcome': record['outcome'], 'turns': record['turns'],
             'end_reason': record['end_reason'], 'logs': len(record['logs']), 'actions': len(record['actions']),
             'decisions': sum(len(t['actions']) for t in record['traces'].values()),
             'issues': len(record['issues']), 'digest': hashlib.sha256(text_of(record).encode('utf-8')).hexdigest()}
 
 
-def scenarios(engine: Engine, modes, difficulties, seeds: int, base_seed: int, shard: str):
+def scenarios(engine: Engine, modes, difficulties, seeds: int, base_seed: int, shard: str, pool: str = 'standard'):
     first, count = (int(part) for part in shard.split('/'))
     for mode in modes:
         for index in range(first, seeds, count):
-            base = engine.scenario(mode, index, base_seed)
+            base = engine.scenario(mode, index, base_seed, pool)
             for difficulty in difficulties:
                 yield dict(base, difficulty=difficulty)
 
@@ -157,12 +185,22 @@ def cmd_record(args) -> int:
     engine = Engine(args.tree, args.engine, args.data)
     written = 0
     with open(args.out, 'w', encoding='utf-8') as out:
-        for scenario in scenarios(engine, args.modes.split(','), args.difficulties.split(','), args.seeds, args.base_seed, args.shard):
+        for scenario in scenarios(engine, args.modes.split(','), args.difficulties.split(','), args.seeds, args.base_seed,
+                              args.shard, args.pool):
             line = line_of(scenario, engine.play(scenario))
-            out.write(json.dumps(line, ensure_ascii=False) + '\n')
+            out.write(json.dumps(line, ensure_ascii=False) + ('\n' if args.pool == 'standard' else '  # %s\n' % scenario['hero']))
             written += 1
     print('recorded %d games into %s' % (written, args.out))
     return 0
+
+
+def _pool_of(engine: Engine, row: dict) -> dict:
+    """What to say of the pool of heroes when the roster of a game of the corpus is laid out again: nothing to a tree
+    whose roster does not know of pools (it has the twenty-five heroes alone)."""
+    takes = getattr(engine.resolve_roster, '__code__', None)
+    if takes is not None and 'hero_pool' not in takes.co_varnames:
+        return {}
+    return {'hero_pool': row.get('pool', 'standard')}
 
 
 def lord_of(engine: Engine, row: dict) -> str | None:
@@ -171,7 +209,8 @@ def lord_of(engine: Engine, row: dict) -> str | None:
         return None
     identity = engine.Identity(row['identity']) if row.get('identity') else None
     roster = engine.resolve_roster(mode_id=row['mode'], player_hero_id=row['hero'], seed=row['seed'],
-                                   player_identity=identity, difficulty=engine.Difficulty(row['difficulty']))
+                                   player_identity=identity, difficulty=engine.Difficulty(row['difficulty']),
+                                   **_pool_of(engine, row))
     seats = ('P1', *(f'AI{index}' for index in range(1, len(roster.identities))))
     return next((roster.hero_ids[seats.index(player_id)] for player_id, role in roster.identities if role == 'lord'), None)
 
@@ -188,7 +227,8 @@ def cmd_compare(args) -> int:
         with open(path, encoding='utf-8') as source:
             for line in source:
                 if line.strip() and not line.startswith('#'):
-                    row = json.loads(line)
+                    # record ends the line of a game laid out from another pool with the hero of the person's seat
+                    row = json.loads(line.split('  # ')[0])
                     rows[row['key']] = row
         return rows
 
@@ -238,9 +278,10 @@ def cmd_compare(args) -> int:
 
 def cmd_one(args) -> int:
     engine = Engine(args.tree, args.engine, args.data)
+    pool = '' if args.hero else args.pool
     scenario = {'mode': args.mode, 'difficulty': args.difficulty, 'seed': args.seed,
-                'hero': args.hero or engine.scenario(args.mode, args.seed - args.base_seed, args.base_seed)['hero'],
-                'identity': args.identity or None}
+                'hero': args.hero or engine.scenario(args.mode, args.seed - args.base_seed, args.base_seed, pool)['hero'],
+                'identity': args.identity or None, 'pool': args.pool}
     record = engine.play(scenario)
     with open(args.dump, 'w', encoding='utf-8') as out:
         json.dump(canonical(record), out, ensure_ascii=False, indent=1)
@@ -287,6 +328,9 @@ def main(argv=None) -> int:
     record.add_argument('--seeds', type=int, default=200)
     record.add_argument('--base-seed', type=int, default=BASE_SEED)
     record.add_argument('--shard', default='0/1', help='i/n: this process plays the seeds i, i+n, ...')
+    record.add_argument('--pool', default='standard', choices=('standard', 'all'),
+                        help='standard: the twenty-five heroes (the first corpus); all: the first seat one of the wild fifty '
+                             'and every seat drawn from all the heroes (the second corpus, tests/corpus/skills.jsonl)')
 
     compare = commands.add_parser('compare', help='two corpus files against each other')
     compare.add_argument('before')
@@ -306,6 +350,7 @@ def main(argv=None) -> int:
     one.add_argument('--base-seed', type=int, default=BASE_SEED)
     one.add_argument('--hero', default='')
     one.add_argument('--identity', default='')
+    one.add_argument('--pool', default='standard', choices=('standard', 'all'))
     one.add_argument('--dump', required=True)
 
     bench = commands.add_parser('bench', help='how long the computer takes to decide')

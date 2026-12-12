@@ -8,8 +8,11 @@ plays it; the browser is the screen of the one seat a person plays), and the gam
 same page and hands the same link its own WebSocket; what is here is only the small server of the repository on
 its own.
 
-The page's files are three and named here (``PAGES``): nothing else is given out.  A browser may play from the
-page it was served from (its origin has to be the host it asked for), and up to ``MAX_LINKS`` pages play at once.
+The page's files are three and named here (``PAGES``): nothing else is given out, but the pictures of the theme
+under ``/art/`` (``ART``), and only those the theme has -- and, where ``--sprites`` names a directory of the host's,
+the sprites it keeps for the heroes the theme has no portrait of under ``/sprites/`` (``SPRITES``): files of that
+directory and of no other, by names the page makes of a hero's id.  A browser may play from the page it was served from (its
+origin has to be the host it asked for), and up to ``MAX_LINKS`` pages play at once.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:                  # so that ``pokeshark`` is found from wherever this is started
     sys.path.insert(0, str(ROOT))
 
-from pokeshark.server import Gone, SharkLink  # noqa: E402
+from pokeshark.server import Gone, SharkLink, art_file  # noqa: E402
 
 WEB = ROOT / "pokeshark" / "web"
 """Where the page's files are."""
@@ -41,6 +44,18 @@ PAGES = {"": ("index.html", "text/html; charset=utf-8"),
          "/shark.js": ("shark.js", "text/javascript; charset=utf-8"),
          "/shark.css": ("shark.css", "text/css; charset=utf-8")}
 """The pages, by the path they are asked for: the file under ``WEB`` and its type."""
+ART = "/art/"
+"""Where the pictures of the theme are given from: this and an address of its art (``presenter.find_art``, as the
+model carries it: ``art/card/tao.png``).  Only what the theme has is given (``pokeshark.server.art_file``)."""
+ART_ADDRESS = re.compile(r"art/[A-Za-z0-9_.\-/]+\Z")
+"""The shape of such an address; whether there is a picture there is the theme's to say."""
+SPRITES = "/sprites/"
+"""Where the sprites the host keeps are given from when ``--sprites`` named their directory (2026-12-11: the heroes of
+the wild kingdom are named after Pokemon, and their sprites stay in the assets of the host, out of this repository)."""
+SPRITE_NAME = re.compile(r"[a-z0-9_-]{1,40}\.(gif|png|jpg|webp)\Z")
+"""A file of the sprites by its name: what ``ui/art.py`` asks for (``sprite:<name>``), nothing a page could make a path of."""
+SPRITE_TYPES = {".gif": "image/gif", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp"}
+"""The shape of such an address; whether there is a picture there is the theme's to say."""
 SOCKET_PATH = "/ws"
 """Where the page plays."""
 DEFAULT_HOST, DEFAULT_PORT = "127.0.0.1", 8765
@@ -224,12 +239,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == SOCKET_PATH:
             self.play()
             return
+        if path.startswith(ART):
+            self.art(path[len(ART):])
+            return
+        if path.startswith(SPRITES):
+            self.sprite(path[len(SPRITES):])
+            return
         page = PAGES.get(path)
         if page is None:
             self.send_error(HTTPStatus.NOT_FOUND, "There is no such page here.")
             return
         name, kind = page
         body = (WEB / name).read_bytes()
+        if name == "index.html":
+            # where the page asks for the sprites of the host: said by the page only where this server gives them
+            body = body.replace(b"__SPRITES__", SPRITES.encode() if self.server.sprites else b"")
         self.send_response(HTTPStatus.OK)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -243,6 +267,38 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     do_HEAD = do_GET
+
+    def art(self, address: str) -> None:
+        """A picture of the theme (``/art/<address>``): one the theme has, or nothing."""
+        found = art_file(address) if ART_ADDRESS.fullmatch(address) else None
+        if found is None:
+            self.send_error(HTTPStatus.NOT_FOUND, "There is no such picture here.")
+            return
+        body = found[0].read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", found[1])
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def sprite(self, name: str) -> None:
+        """A sprite of the host (``/sprites/<name>``): a file of the directory ``--sprites`` named, and no other."""
+        found = self.server.sprites / name if self.server.sprites and SPRITE_NAME.fullmatch(name) else None
+        if found is None or not found.is_file():
+            self.send_error(HTTPStatus.NOT_FOUND, "There is no such picture here.")
+            return
+        body = found.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", SPRITE_TYPES[found.suffix])
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def policy(self) -> str:
         """What the page may load: itself, nothing else; it may talk to this host only."""
@@ -286,9 +342,10 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, *, data_dir=None, max_links: int = MAX_LINKS) -> None:
+    def __init__(self, address, *, data_dir=None, max_links: int = MAX_LINKS, sprites=None) -> None:
         super().__init__(address, Handler)
         self.data_dir = data_dir
+        self.sprites = Path(sprites) if sprites else None      # where the host keeps sprites for heroes the theme has no portrait of
         self.max_links = max_links
         self.links = 0
         self._counting = threading.Lock()
@@ -309,8 +366,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Serve the web page of PokeShark and play in the browser.")
     parser.add_argument("--host", default=DEFAULT_HOST, help=f"to answer on (default {DEFAULT_HOST})")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"to answer on (default {DEFAULT_PORT}; 0 chooses)")
+    parser.add_argument("--sprites", default=None,
+                        help="a directory of the host's with sprites for the heroes the theme has no portrait of "
+                             "(Pokemon Battle Env: resource/assets/pkm), given to the page under /sprites/")
     args = parser.parse_args(argv)
-    server = Server((args.host, args.port))
+    server = Server((args.host, args.port), sprites=args.sprites)
     host, port = server.server_address[:2]
     print(f"PokeShark's page: http://{host}:{port}/   (Ctrl+C stops it)", flush=True)
     try:

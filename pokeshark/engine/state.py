@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
+from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.engine.random_stream import FixedSeedRandom, RandomStreamSnapshot
 
 
@@ -31,6 +34,7 @@ class ZoneKind(StrEnum):
     RESOLVING = "resolving"
     RESPONSE = "response"
     TEMPORARY = "temporary"
+    PILE = "pile"
 
 
 class Visibility(StrEnum):
@@ -73,6 +77,10 @@ class PlayerState:
     equipment_zone_id: str = ""
     judgment_zone_id: str = ""
     public_marks: set[str] = field(default_factory=set)
+    flags: dict[str, Any] = field(default_factory=dict, metadata={"digest": "default"})
+    """What the skills of the wild kingdom keep of this hero (``engine/skills/rules.py``): the skills it gained and
+    lost, how often it used each, whether its card is turned over, the states it is in.  Empty while no skill touched
+    it: added after the corpus was recorded, and left out of a game's digest while it is empty."""
 
 
 @dataclass(slots=True)
@@ -125,6 +133,7 @@ class PlayerSnapshot:
     equipment_zone_id: str
     judgment_zone_id: str
     public_marks: tuple[str, ...]
+    flags: dict[str, Any] = field(default_factory=dict, metadata={"digest": "default"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +196,25 @@ def assert_card_zone_invariant(state: GameState) -> None:
                 raise ValueError(f"player {player.player_id} references unknown zone {zone_id}")
 
 
+def skills_of(player: PlayerState) -> tuple[str, ...]:
+    """The skills ``player`` has now, by the names the rules know them by: those of its hero in its order, without the
+    ones it lost, and then the ones it gained in the order it gained them."""
+    change = player.flags.get("skills")
+    base = tuple(skill_id.rsplit(".", 1)[-1] for skill_id in HERO_BY_ID[player.hero_id].skill_ids)
+    if not change:
+        return base
+    lost = set(change.get("lost", ()))
+    gained = tuple(skill_id for skill_id in change.get("gained", ()) if skill_id not in lost and skill_id not in base)
+    return tuple(skill_id for skill_id in base if skill_id not in lost) + gained
+
+
+def pile_zones(state: GameState, player: PlayerState) -> tuple[ZoneState, ...]:
+    """The piles over ``player``'s card, each a zone of its own (泥, 气, ...), in the order their names sort."""
+    return tuple(sorted((zone for zone in state.zones.values()
+                         if zone.kind is ZoneKind.PILE and zone.owner_id == player.player_id),
+                        key=lambda zone: zone.zone_id))
+
+
 def snapshot_game_state(state: GameState) -> GameStateSnapshot:
     return GameStateSnapshot(
         state_version=state.state_version,
@@ -203,6 +231,7 @@ def snapshot_game_state(state: GameState) -> GameStateSnapshot:
             equipment_zone_id=player.equipment_zone_id,
             judgment_zone_id=player.judgment_zone_id,
             public_marks=tuple(sorted(player.public_marks)),
+            flags=copy.deepcopy(player.flags),       # apart from the player: a snapshot is compared with a later one
         ) for player in state.players),
         cards=tuple(CardInstanceSnapshot(
             card_id=card.card_id,

@@ -10,6 +10,10 @@ line by line.
 
 A change to the presenter, to the theme or to the rules changes a sample.  That is meant to be seen: write the
 reason down (``docs/CHANGELOG.md``), then run with ``--write``.
+
+``wild`` (2026-12-11, stage S) is a moment of a game of the wild kingdom -- its heroes drawn from the pool ``wild``
+with 重泥挽马 as mine -- where my own skill asks me and the table carries what the skills left on it: a pile on my
+plate, a state on another.  The other samples are games of the standard heroes, as before.
 """
 
 from __future__ import annotations
@@ -24,8 +28,12 @@ BASE_SEED = 20261207
 SEEDS = 200
 """How many seeds a sample is looked for before the search gives up."""
 
-NAMES = ("setup", "opening", "play", "prompt", "discard", "spectate", "result")
+NAMES = ("setup", "opening", "play", "prompt", "discard", "spectate", "result", "wild")
 """The samples, in the order the files are read."""
+STANDARD = ("opening", "play", "prompt", "discard", "spectate")
+"""The samples looked for in games of the standard heroes."""
+WILD = ("wild",)
+"""The sample looked for in games of the wild kingdom."""
 
 
 def _equips(model: dict) -> int:
@@ -49,8 +57,19 @@ def _wanted() -> dict:
     def is_spectate(model, request):
         return request.kind == "spectate"
 
+    def is_wild(model, request):
+        # my own skill asks me (its button in the region of my skills is the answer) once the skills have left
+        # something on two seats at least: a pile on one of them, and something else somewhere
+        from pokeshark import presenter
+        from pokeshark.table import HUMAN
+        chips = [seat["chips"] for seat in model["seats"] if seat["chips"]]
+        kinds = {chip["kind"] for chips_of_seat in chips for chip in chips_of_seat}
+        return (request.kind == "prompt" and request.seat == HUMAN and bool(presenter.yes_of(model["request"]))
+                and any(chip["kind"] == "pile" for chips_of_seat in chips for chip in chips_of_seat)
+                and len(chips) >= 2 and len(kinds) >= 2)
+
     return {"opening": lambda model, request: True, "play": is_play, "prompt": is_prompt, "discard": is_discard,
-            "spectate": is_spectate}
+            "spectate": is_spectate, "wild": is_wild}
 
 
 def build(theme=None) -> dict:
@@ -64,34 +83,39 @@ def build(theme=None) -> dict:
     theme = theme or presenter.Theme.load()
     wanted = _wanted()
     made = {"setup": presenter.setup_form(theme)}
-
-    def found() -> bool:
-        return all(name in made for name in wanted)
-
     spectated = None                        # the seed of the spectate sample and how many answers led to it
-    for seed in range(BASE_SEED, BASE_SEED + SEEDS):
-        table = _game(seed)
-        transition = table.start()
-        after = steps = 0
-        while transition.request is not None:
-            model = presenter.game_view(table, theme, after=after)
-            after = model["seq"]
-            for name, holds in wanted.items():
-                if name not in made and holds(model, transition.request):
-                    made[name] = model
-                    if name == "spectate":
-                        spectated = (seed, steps)
-            if found():
+    for game_of, names in ((_game, STANDARD), (_wild_game, WILD)):
+        for seed in range(BASE_SEED, BASE_SEED + SEEDS):
+            table = game_of(seed)
+            transition = table.start()
+            after = steps = 0
+            while transition.request is not None:
+                model = presenter.game_view(table, theme, after=after)
+                after = model["seq"]
+                for name in names:
+                    if name not in made and wanted[name](model, transition.request):
+                        made[name] = model
+                        if name == "spectate":
+                            spectated = (seed, steps)
+                if all(name in made for name in names):
+                    break
+                transition = table.step(transition.request.id, table.computer_answer(transition.request))
+                steps += 1
+            if all(name in made for name in names):
                 break
-            transition = table.step(transition.request.id, table.computer_answer(transition.request))
-            steps += 1
-        if found():
-            break
     missing = [name for name in wanted if name not in made]
     if missing:
         raise ValueError(f"no game of {SEEDS} has a stop for: {', '.join(missing)}")
     made["result"] = _the_end(theme, *spectated)
     return made
+
+
+def _wild_game(seed: int):
+    """A five-player game of medium difficulty from ``seed`` with the heroes of the wild kingdom: 重泥挽马 is mine,
+    the others are drawn from the pool ``wild``."""
+    from pokeshark.table import Table, TableSetup
+    return Table(TableSetup(mode="five_player_identity", difficulty="medium", hero="mudsdale", seed=seed,
+                            hero_pool="wild"), presentation=True, pace=lambda kind: 500)
 
 
 def _game(seed: int):
