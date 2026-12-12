@@ -23,6 +23,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from PyQt5.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt
     from PyQt5.QtGui import QColor, QFont, QFontInfo, QFontMetrics, QPainter, QPixmap, QRawFont
+    from PyQt5.QtTest import QTest
     from PyQt5.QtWidgets import QApplication, QLabel, QPushButton, QScrollArea, QWidget
 except ImportError:                                       # pragma: no cover
     raise unittest.SkipTest("PyQt5 is not installed")
@@ -154,6 +155,24 @@ def lines_drawn(widget, module) -> list[tuple[tuple[float, float, float, float],
     with mock.patch.object(module, "QPainter", Recorder):
         widget.render(picture)
     return drawn
+
+
+def painted_in(widget, module) -> list[tuple[str, str]]:
+    """The words the painter of ``widget`` writes, each with the colour it is written in -- asked of the painter as ``painted``
+    asks for its words."""
+    said = []
+
+    class Recorder(QPainter):
+        def drawText(self, *args):
+            if isinstance(args[-1], str):
+                said.append((args[-1], self.pen().color().name()))
+            return super().drawText(*args)
+
+    picture = QPixmap(widget.size())
+    picture.fill()
+    with mock.patch.object(module, "QPainter", Recorder):
+        widget.render(picture)
+    return said
 
 
 def inside(bar, button) -> bool:
@@ -517,6 +536,42 @@ class InTheLobbyTests(PageCase):
         self.assertEqual(left, [1])
         self.assertTrue(page.showing_setup())
 
+    def test_the_page_says_when_a_game_comes_onto_it_and_when_it_leaves(self):
+        """``playing`` (the user's sixth list, 2026-12-12, item 4: “PokeShark标题可以像PBE对战一样，进入游戏就不显示了，给游戏画面足够空间”):
+        the lobby of the host hides the head of its page while a game is on show, as it does for a battle, and hears of it from
+        here.  True when the table comes onto the page -- a game begun from the set-up, or a model put on it --, False when the
+        set-up is back; said when it changes and only then.  The end of a game is laid over the table: the table stays."""
+        page, made, heard = self.page, sample_views.stored(), []
+        page.playing.connect(heard.append)
+        self.assertEqual((heard, page.showing_setup()), ([], True))
+        page.present(dict(made["opening"]))
+        APP.processEvents()
+        self.assertEqual((heard, page.showing_setup()), ([True], False))
+        page.present(dict(made["result"]))
+        APP.processEvents()
+        self.assertEqual(heard, [True])                      # a model after a model: nothing changed
+        page.top_bar.leave_clicked.emit()                    # what the lobby is asked for (the page itself asks twice)
+        APP.processEvents()
+        self.assertEqual((heard, page.showing_setup()), ([True, False], True))
+        page.overlay.back_clicked.emit()
+        APP.processEvents()
+        self.assertEqual((heard, page.showing_setup()), ([True, False], True))
+        self.start(**DUEL)
+        self.assertEqual((heard, page.in_game()), ([True, False, True], True))
+        page.top_bar.btn_resign.click()
+        page.top_bar.btn_resign.click()
+        APP.processEvents()
+        # the end of a game is laid over the table and the table stays on the page: the head of the page stays hidden
+        self.assertEqual((page.model()["result"]["end_reason"], page.overlay.isVisible(), heard), ("resigned", True, [True, False, True]))
+        page.overlay.btn_again.click()                       # 再来一局: another game on the same table
+        APP.processEvents()
+        self.assertEqual((page.in_game(), page.overlay.isVisible(), heard), (True, False, [True, False, True]))
+        page.top_bar.btn_resign.click()
+        page.top_bar.btn_resign.click()
+        APP.processEvents()
+        page.overlay.btn_back.click()                        # the way back to the set-up
+        self.assertEqual((page.showing_setup(), heard), (True, [True, False, True, False]))
+
     def test_a_game_that_ends_in_the_lobby_is_kept_as_one_played_there(self):
         with mock.patch.object(pacing, "AUTO_MS", 1), mock.patch.object(pacing, "SPECTATE_MS", 1):
             self.start(**DUEL)
@@ -583,10 +638,11 @@ class GameTests(PageCase):
         self.assertFalse(any(page.hand.face(card["id"]).clickable() for card in page.model()["hand"]))
         self.assertGreater(page.waiting(), 0)             # the pause is being held
         # the card of a seat (the user's review of 2026-12-11): the kingdom, the role, the name and how many cards the seat
-        # holds are written; the vigour is a row of dots under the name, in no word, and a slot that holds nothing paints
-        # nothing (how far the seat is, is nowhere on the card)
-        self.assertEqual(painted(mine, seat_ui), ["吴", "反贼", "甘宁", "4"])
-        self.assertEqual(painted(view.plate("AI1"), seat_ui), ["吴", "主公", "孙权", "5"])   # the lord is known; the last word is its hand
+        # holds are written; the vigour is a row of dots under the name, in no word, and a slot that holds nothing has the
+        # word of the slot in grey (2026-12-12, the user's sixth list; before that nothing: how far the seat is, is nowhere
+        # on the card)
+        self.assertEqual(painted(mine, seat_ui), ["吴", "反贼", "甘宁", "4", "武器", "防具", "+1 马", "-1 马"])
+        self.assertEqual(painted(view.plate("AI1"), seat_ui), ["吴", "主公", "孙权", "5", "武器", "防具", "+1 马", "-1 马"])   # the lord is known; its hand is the fourth word
 
     def test_the_pauses_pass_by_themselves_up_to_the_first_prompt(self):
         page = self.page
@@ -1439,8 +1495,9 @@ class SampleTests(PageCase):
                          ("张飞", ["寒冰剑", "八卦阵", "+1 马", "赤兔"],
                           # the painter's words in their order: the kingdom, the role, the name, how many cards the seat holds
                           # (the vigour is a row of dots, written in no word), and for each card equipped its rank and its
-                          # name (a slot that holds nothing paints nothing; the word of the slot is the tool tip's)
-                          ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"]))
+                          # name (a slot that holds nothing has the word of the slot in grey since 2026-12-12; nothing is said
+                          # under the mouse there)
+                          ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"]))
         self.shown(made["prompt"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
                          ("闪响应　甘宁需要为【杀】打出第1张【闪】。", "闪响应", "甘宁需要为【杀】打出第1张【闪】。", [], [("取消", True), ("使用", False)],
@@ -1467,7 +1524,7 @@ class SampleTests(PageCase):
         self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 31 回合", "张辽"])
         self.assertEqual(phases(page), [("准备", "PhaseOn"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"), ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((page.top_bar.btn_auto.isEnabled(), page.top_bar.btn_resign.isEnabled(), page.model()["hand"]), (False, False, []))
-        self.assertEqual(painted(page.my_plate, seat_ui), ["吴", "反贼", "甘宁", "0", "阵亡"])
+        self.assertEqual(painted(page.my_plate, seat_ui), ["吴", "反贼", "甘宁", "0", "武器", "防具", "+1 马", "-1 马", "阵亡"])
         self.shown(made["result"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page)), ("对局结束。", "对局结束。", "", [], []))
         self.assertEqual(words(page)[1:], ["对局结束", ""])
@@ -1664,7 +1721,8 @@ class FaceTests(PageCase):
     writes touches or crosses its border, in any size it is drawn in and however much of it is seen in the hand; the
     rank is written in ink and the sign of the suit in the colour of the suit; a card shows the picture the theme has
     as far as it is seen; a card nothing can be done with is greyed and still paper; a seat's card writes what it has
-    equipped on a chip for each card and its vigour as a row of dots; the log shows the sign of a suit, never its word."""
+    equipped on a chip for each card, the word of a slot that holds nothing in grey where its chip would be, and its vigour
+    as a row of dots; the log shows the sign of a suit, never its word."""
 
     @classmethod
     def setUpClass(cls):
@@ -1851,8 +1909,9 @@ class FaceTests(PageCase):
         """A seat's card (the user's review of 2026-12-11: a portrait with the kingdom and the role as badges over its corners,
         the name under it, the vigour as a row of dots, how many cards it holds, and what it has equipped as chips): for
         each slot that holds a card a chip -- the sign of its suit (a red suit lit, a black one in the colour of the card's
-        words), its rank and the card's name; a slot that holds nothing shows nothing at all and says nothing under the
-        mouse (the review found the empty slots untidy; the word of the slot is the tool tip of its chip, never written).
+        words), its rank and the card's name; a slot that holds nothing says nothing under the mouse (the word of the
+        slot is the tool tip of the chip of a card, never written beside one; since 2026-12-12 the word of an empty slot
+        stands in grey where its chip would be -- ``test_a_slot_of_the_equipment_that_holds_nothing_…``).
         The rows of the card add up to its height, the cells of the four slots to the row of the equipment."""
         tokens = theme_ui.TOKENS
         self.page.present(json.loads(json.dumps(sample_views.build(self.theme)["play"])))
@@ -1864,7 +1923,7 @@ class FaceTests(PageCase):
         self.assertEqual([(slot["card"]["suit"], slot["card"]["rank"]) for slot in slots if slot["card"]],
                          [("spades", "2"), ("clubs", "2"), ("hearts", "5")])
         self.assertEqual(painted(plate, seat_ui),
-                         ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"])
+                         ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"])
         self.assertEqual((plate.width(), plate.height(), plate.kind(), plate.card_rect().getRect()), (146, 182, seat_ui.STANDARD, (3.0, 3.0, 140.0, 176.0)))
         self.assertEqual({name: box.getRect() for name, box in plate.rows().items()},
                          {"portrait": (9.0, 9.0, 128.0, 88.0), "name": (9.0, 97.0, 128.0, 20.0), "vigour": (9.0, 117.0, 128.0, 18.0), "equip": (9.0, 135.0, 128.0, 36.0)})
@@ -1890,6 +1949,42 @@ class FaceTests(PageCase):
                                 "-1 马：赤兔（♥5）：-1马；你到其他角色的距离−1。"])
         self.assertEqual(plate._tip_at(QPoint(12, 124)), "体力 5/5")             # the row of the vigour says how much there is
         self.assertEqual(plate._tip_at(QPoint(12, 30)), "")                      # the portrait says nothing
+
+    def test_a_slot_of_the_equipment_that_holds_nothing_has_the_word_of_the_slot_in_grey_on_the_whole_card_and_nothing_on_the_compact_one(self):
+        """The user's sixth list (2026-12-12), item 6: “当前装备区空时，会感觉角色卡有一块不自然的空白，可以想办法填补，但是削弱存在感。比如用与真实装备反差的灰色label”.
+        On the whole card a slot that holds nothing has the word of the slot where its chip would be, in the colour of what
+        is disabled, and no chip: in every state the card is shown in -- while what the seat lost stands over its portrait,
+        once it has fallen -- and nothing is said under the mouse there.  The compact card (the other seats at the least size
+        of the page) has not the room for it and paints nothing, as the whole card did from 2026-12-11 to that day."""
+        tokens = theme_ui.TOKENS
+        made = sample_views.build(self.theme)
+        page = self.page
+        words = ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"]     # the sample of the play phase: a weapon, an armour and a horse
+        page.present(json.loads(json.dumps(made["play"])))
+        settle()
+        plate, spec = page.my_plate, seat_ui.SPECS[seat_ui.STANDARD]
+        self.assertEqual([(word, colour) for word, colour in painted_in(plate, seat_ui) if colour == tokens["disabled"]],
+                         [("+1 马", tokens["disabled"])])                                   # the word of the one empty slot, and nothing else, in grey
+        cell = seat_ui.equip_cells(spec)[2]
+        self.assertEqual(plate._tip_at(QPoint(int(cell.center().x()), int(cell.center().y()))), "")   # nothing under the mouse there
+        plate.hit("大乔受到许褚造成1点南蛮入侵伤害，体力降至2。")
+        settle()
+        said = painted(plate, seat_ui)
+        self.assertEqual((said[:-1], said[-1].startswith("大乔受到许褚造成"), said[-1].endswith("…")), (words, True, True))
+        plate._bubble_gone()                                # what the seat lost goes before the next model is looked at
+        settle()
+        # a seat with nothing equipped that has fallen (a spectator's stop): every slot named
+        page.present(json.loads(json.dumps(made["spectate"])))
+        settle()
+        dead, slots = ["吴", "反贼", "甘宁", "0", "武器", "防具", "+1 马", "-1 马", "阵亡"], ("武器", "防具", "+1 马", "-1 马")
+        self.assertEqual((painted(plate, seat_ui), [colour for word, colour in painted_in(plate, seat_ui) if word in slots]), (dead, [tokens["disabled"]] * 4))
+        page.resize(900, 560)
+        APP.processEvents()
+        settle()
+        self.assertEqual((plate.kind(), painted(plate, seat_ui)), (seat_ui.STANDARD, dead))     # my card stays the whole one
+        others = page.table_view.plates()
+        self.assertEqual([other.kind() for other in others], [seat_ui.COMPACT] * len(others))
+        self.assertTrue(all(not set(slots) & set(painted(other, seat_ui)) for other in others))
 
     def test_the_vigour_is_a_row_of_dots_under_the_name_and_what_a_seat_lost_stands_for_a_moment_on_a_band(self):
         """The vigour of a seat is a row of dots under its name, the first as many filled as it has (the user's review of
@@ -1919,7 +2014,7 @@ class FaceTests(PageCase):
                     for centre in seat_ui.dot_centres(spec, plate.seat()["max_hp"])]
 
         self.assertEqual(dots(), [True] * 5)                                  # five of five
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"])
         self.page.present(json.loads(json.dumps(made["prompt"])))
         settle()
         self.assertEqual((plate.seat()["hp"], plate.seat()["max_hp"]), (3, 4))
@@ -1930,7 +2025,7 @@ class FaceTests(PageCase):
         mine["alive"], mine["hp"] = False, 0
         self.page.present(fallen)
         settle()
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔", "阵亡"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔", "阵亡"])
         self.assertEqual(lines_drawn(plate, seat_ui), [])
         # more points than the row holds: x/y, in the colour of success while the seat lives
         seven = json.loads(json.dumps(made["play"]))
@@ -1938,7 +2033,7 @@ class FaceTests(PageCase):
         mine["hp"], mine["max_hp"] = 6, 7
         self.page.present(seven)
         settle()
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6/7", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6/7", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"])
         image, ratio = plate.grab().toImage(), plate.devicePixelRatioF()
         tally = QRectF(6, 114, 46, 18)
         self.assertEqual([has_colour(image, tally, QColor(tokens[colour]), 1, ratio) for colour in ("success", "danger", "text")], [True, False, False])
@@ -1949,7 +2044,7 @@ class FaceTests(PageCase):
         settle()
         said = painted(plate, seat_ui)
         self.assertEqual((said[:-1], said[-1].startswith("大乔受到许褚造成"), said[-1].endswith("…")),
-                         (["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"], True, True))   # cut short where it is longer than the band is wide
+                         (["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"], True, True))   # cut short where it is longer than the band is wide
         window = plate.rows()["portrait"]
         band = QRectF(window.left() + 2, window.center().y(), window.width() - 4, window.height() / 2 - 2)
         self.assertEqual(band.getRect(), (11.0, 53.0, 124.0, 42.0))
@@ -1960,7 +2055,7 @@ class FaceTests(PageCase):
         self.assertTrue(has_colour(image, QRectF(8, 133, 60, 16), QColor(tokens["text"]), 1, ratio))
         plate._bubble_gone()
         settle()
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "5", "赤兔"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"])
         # a card marked 切裂 in the equipment: its name is struck out
         cut = json.loads(json.dumps(made["play"]))
         mine = next(seat for seat in cut["seats"] if seat["me"])
@@ -2238,8 +2333,10 @@ class KeysTests(PageCase):
 
 
 class TrayTests(PageCase):
-    """The tray: a prompt about cards is answered in a box over the table, the cards in full, the keys where they
-    always are (2026-12-11); where the box stands is the user's review of that day's (``SharkPage._place_tray``)."""
+    """The tray: a prompt about cards that are not all the person's own is answered in a box over the table, the cards in
+    full, the keys where they always are (2026-12-11; since 2026-12-12 a prompt whose cards are all the person's own has
+    none and is answered in the hand, ``HandAnswerTests``); where the box stands is the user's review of that day's
+    (``SharkPage._place_tray``)."""
 
     AREA = dict(mode="five_player_identity", difficulty="medium", hero="sunquan", identity="", seed=20261218)
     """A game in which 过河拆桥 asks for an area of a seat that has a weapon, a horse and a card in its judgement area."""
@@ -2264,40 +2361,38 @@ class TrayTests(PageCase):
         settle()
         return tray_shown(self.page)
 
-    def test_the_tray_is_up_for_a_prompt_about_cards_and_away_the_rest_of_the_time(self):
-        """闪响应, 弃牌, 观星排序 and 过河拆桥 are answered in the tray; a pause, the play phase, a spectator's stop and
-        the end have none.  弃牌 and 闪响应 show my hand whole with what answers clickable; 过河拆桥 the slots of the
-        seat -- 手牌 with how many, the weapon, an empty 防具, the horse, an empty −1 马 and the judgement card -- each
-        named over it, the empty ones dim and not to be clicked.  The cards the tray shows are no longer buttons on
-        the hint over the hand."""
+    def test_the_tray_is_up_for_a_prompt_about_cards_that_are_not_all_my_own_and_away_the_rest_of_the_time(self):
+        """观星排序, 过河拆桥 and 五谷丰登 are answered in the tray; a pause, the play phase, a spectator's stop and the end
+        have none -- nor has a prompt whose every card is the person's own, 闪响应 and 弃牌 among them: that is answered in the
+        hand (2026-12-12, the user's sixth list, item 2; until then it opened a tray with the hand in it a second time).
+        过河拆桥 shows the slots of the seat -- 手牌 with how many, the weapon, an empty 防具, the horse, an empty −1 马 and the
+        judgement card -- each named over it, the empty ones dim and not to be clicked.  The cards the tray shows are no
+        longer buttons on the hint over the hand."""
         page, bar, made = self.page, self.page.action_bar, self.made
-        for name in ("opening", "play", "spectate", "result"):
+        for name in ("opening", "play", "spectate", "result", "prompt", "discard"):
             page.present(dict(made[name]))
             APP.processEvents()
             self.assertFalse(page.tray.isVisible(), name)
-        self.assertEqual(self.tray(made["prompt"]), ("pick", "闪响应", "甘宁需要为【杀】打出第1张【闪】。", (
-            ("hand", "手牌", (("闪　♥K", None, True, False, False, False), ("闪　♦2", None, True, False, False, False))),)))
-        discard = self.tray(made["discard"])
-        self.assertEqual((discard[:3], [zone[0] for zone in discard[3]], len(discard[3][0][2]), {item[1:] for item in discard[3][0][2]}),
-                         (("pick", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。"), ["hand"], 6, {(None, True, False, False, False)}))
-        self.assertEqual([item[0] for item in discard[3][0][2]], ["闪电　♠A", "桃园结义　♥A", "闪电　♥Q", "无懈可击　♣K", "闪　♦3", "闪　♦10"])
         self.assertEqual(self.tray(self.order), ("order", "观星排序", "逐张选择要置于牌堆顶的顺序；完成后剩余牌按原顺序置底。", (
             ("top", "牌堆顶", (("杀　♦6", None, True, False, False, False), ("闪　♥K", None, True, False, False, False))),
             ("bottom", "牌堆底", ()))))
         self.assertEqual(self.tray(self.area), ("areas", "过河拆桥", "选择黄盖的一个有牌区域。", (
             ("areas", "", (("×3", "手牌", True, False, False, False), ("青釭剑　♠6", "武器", True, False, False, False),
-                           ("[防具]", None, False, True, False, False), ("的卢　♣5", "+1 马", True, False, False, False),
-                           ("[-1 马]", None, False, True, False, False), ("乐不思蜀　♠6", "判定区", True, False, False, False))),)))
-        # the off card: a card of the hand that cannot answer is dim and not to be clicked, the 闪 beside it is not
-        off = self.tray(self.off)
-        self.assertEqual((off[0], off[1], [(item[0], item[2], item[3]) for item in off[3][0][2]]),
-                         ("pick", "闪响应", [("桃园结义　♥A", False, True), ("闪　♦J", True, False)]))
-        for model in (made["prompt"], made["discard"], self.area):
+                           ("[防具]", "防具", False, True, False, False), ("的卢　♣5", "+1 马", True, False, False, False),
+                           ("[-1 马]", "-1 马", False, True, False, False), ("乐不思蜀　♠6", "判定区", True, False, False, False))),)))
+        self.assertEqual(self.tray(self.harvest), ("pick", "五谷丰登", "请选择一张展示牌；此效果不能主动放弃。", (
+            ("shown", "展示牌", (("顺手牵羊　♠3", None, False, True, False, False), ("闪电　♠A", None, True, False, False, False))),)))
+        for model in (self.area, self.harvest):
             self.shown_tray(model)
             self.assertEqual(bar.options(), [], model["request"]["prompt"])
         self.shown_tray(self.order)
         self.assertEqual([(option_id, bar.button(option_id).text(), bar.button(option_id).icon().isNull()) for option_id in bar.options()],
                          [("done", "将剩余牌按原顺序置于牌堆底", True)])
+        # answered in the hand: no tray, no button on the line, and the hand holds the cards of the model and no more
+        for name in ("prompt", "discard"):
+            self.shown_tray(made[name])
+            self.assertEqual((page.tray.isVisible(), bar.options(), [card["id"] for card in page.hand.cards()]),
+                             (False, [], [card["id"] for card in made[name]["hand"]]), name)
 
     def shown_tray(self, model: dict, size=(1136, 716)) -> None:
         self.page.resize(*size)
@@ -2315,7 +2410,7 @@ class TrayTests(PageCase):
         another): it is compared only where one size cannot fit -- 观星排序, taller than every table here with its cards
         whole, has mini cards and, at the least size, is no taller than the table."""
         page, tray = self.page, self.page.tray
-        for model in (self.made["prompt"], self.made["discard"], self.order, self.area, self.harvest):
+        for model in (self.order, self.area, self.harvest):
             for size in ((1136, 716), (1062, 584), (900, 560)):
                 self.shown_tray(model, size)
                 view = page.table_view
@@ -2345,49 +2440,39 @@ class TrayTests(PageCase):
         table = QRect(page.table_view.mapTo(page.game, QPoint(0, 0)), page.table_view.size())
         self.assertGreater(tray.needed_height(tray.width(), "hand"), table.height())   # whole, it is taller than the table there too
         self.assertEqual(tray.card_size, "mini")
-        self.shown_tray(self.made["prompt"], (1136, 716))
+        self.shown_tray(self.harvest, (1136, 716))
         self.assertEqual(tray.card_size, "hand")
 
     def test_a_click_in_the_tray_puts_an_answer_down_and_the_key_that_confirms_answers_it(self):
-        """A click on a card of the tray is what a click on the card in the hand is: the answer goes down (the card is
-        lit, in the tray and in the hand), the key that confirms is on; clicked again it comes up.  A prompt of one
-        answer: the next takes the first one's place.  A thing that is dim is not to be clicked."""
-        page, bar = self.page, self.page.action_bar
-        self.shown_tray(self.made["prompt"])
-        first, second = page.tray.items()
-        self.assertIsNone(page._tray_clicked("hand", 0))
-        settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), first.chosen(), second.chosen(), page.hand.chosen()),
-                         (["flash:card:hearts_K_standard_2"], True, True, False, ["card:hearts_K_standard_2"]))
-        page._tray_clicked("hand", 1)
-        settle()
-        self.assertEqual((page.choice.chosen, first.chosen(), second.chosen()), (["flash:card:diamonds_2_standard_2"], False, True))
-        page._tray_clicked("hand", 1)
+        """A click on a card of the tray is what a click on a card in the hand is: the answer goes down (the card is lit, in the
+        tray), the key that confirms is on; clicked again it comes up, and the key sends what is down.  A thing that is dim is
+        not to be clicked, nor is a zone the tray does not hold or a place beyond its last thing.  (Until 2026-12-12 the
+        hand was picked in the tray too: a prompt whose cards are all the person's own is answered in the hand,
+        ``HandAnswerTests``.)"""
+        page = self.page
+        self.shown_tray(self.harvest)
+        taken, left = page.tray.items()
+        page._tray_clicked("shown", 0)                     # the card taken already: dim, nothing comes of it
         settle()
         self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False))
-        page._tray_clicked("hand", 0)
+        page._tray_clicked("shown", 1)
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip(), taken.chosen(), left.chosen()),
+                         (["take:card:spades_A_standard_1"], True, "闪电 ♠A", False, True))
+        page._tray_clicked("shown", 1)
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), left.chosen()), ([], False, False))
+        page._tray_clicked("shown", 1)
         settle()
         with mock.patch.object(page, "_answer") as answer:
             page.keys.btn_use.click()
-        answer.assert_called_once_with({"type": "choice", "ids": ["flash:card:hearts_K_standard_2"]}, queued=True)
-        self.shown_tray(self.made["discard"])
-        cards = page.tray.items()
-        page._tray_clicked("hand", 3)
-        page._tray_clicked("hand", 5)
-        settle()
-        self.assertEqual(([member.chosen() for member in cards], page.choice.chosen),
-                         ([False, False, False, False, False, True], ["discard:card:diamonds_10_standard_1"]))
-        page.keys.btn_cancel.click()                    # 弃牌 cannot be declined: 取消 only puts the card back
-        settle()
-        self.assertEqual((page.choice.chosen, [member.chosen() for member in page.tray.items()]), ([], [False] * 6))
-        # where nothing is to be clicked: a dim card, an empty slot, a zone the tray does not hold, a place beyond the last
-        self.shown_tray(self.off)
-        page._tray_clicked("hand", 0)
-        self.shown_tray(self.area)
-        for zone, index in (("areas", 2), ("areas", 4), ("hand", 0), ("areas", 6)):
-            page._tray_clicked(zone, index)
+        answer.assert_called_once_with({"type": "choice", "ids": ["take:card:spades_A_standard_1"]}, queued=True)
+        # where nothing is to be clicked: a zone the tray does not hold, a place beyond the last thing
+        self.shown_tray(self.harvest)
+        for zone, index in (("hand", 0), ("shown", 7), ("shown", -1)):
+            self.assertIsNone(page._tray_clicked(zone, index))
         APP.processEvents()
-        self.assertEqual((page.choice.chosen, page.choice.note, page.keys.btn_use.isEnabled()), ([], None, False))
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False))
 
     def test_the_tray_of_the_harvest_holds_every_card_that_was_revealed_and_the_one_taken_already_is_dim(self):
         """五谷丰登 after the other seat took a card (2026-12-11, the user asked: “五谷丰登的响应栏里，应该一直出现全部初始牌
@@ -2471,8 +2556,8 @@ class TrayTests(PageCase):
         page._tray_clicked("areas", 1)
         settle()
         self.assertTrue(has(edge(weapon), QColor(theme_ui.TOKENS["accent"])) and not has(edge(weapon), QColor(theme_ui.TOKENS["border"])), edge(weapon)[:4])
-        self.shown_tray(self.off)
-        dim, lit = page.tray.items()
+        self.shown_tray(self.harvest)
+        dim, lit = page.tray.items()                       # the card of 五谷丰登 taken already, and the one left
         # the paper of the cards between the first line and the picture: the brightest pixel of it, on both cards
         def brightest(member) -> int:
             image = member.face.grab().toImage()
@@ -2540,6 +2625,269 @@ class TrayTests(PageCase):
                          [{"type": "choice", "ids": ["equipment"]}, {"type": "choice", "ids": ["card:" + weapon]}])
         self.assertIsNone(next(seat for seat in page.model()["seats"] if seat["id"] == target)["slots"][0]["card"])
         self.assertEqual(page._queue, [])
+
+
+    def test_in_the_tray_of_a_seat_s_slots_every_slot_is_named_and_all_stand_at_one_height(self):
+        """The user's sixth list (2026-12-12), item 3: “panel显示其它角色牌时（如过河拆桥），目前已装备的牌和手牌/空装备位置，高度不一致，请改为高度平齐”.
+        In the tray of a seat's slots every item carries the name of its slot over it -- the hand seen from outside, a card
+        that is equipped, a slot that holds nothing and the judgement card alike --, nothing in it is lifted, and what each
+        of them shows is as tall as a card of the tray and begins where the band of its name ends: the back of the hand
+        stands level with the cards beside it.  (Until that day only a slot that held nothing was named, and the three did
+        not all begin at one height.)"""
+        page, tray = self.page, self.page.tray
+        for size, card in (((1136, 772), "hand"), ((1062, 640), "mini"), ((900, 560), "mini")):
+            self.shown_tray(self.area, size)
+            members = tray.items()
+            self.assertEqual((tray.card_size, [member.caption for member in members], [member._lift for member in members],
+                              [member._hidden for member in members]),
+                             (card, ["手牌", "武器", "防具", "+1 马", "-1 马", "判定区"], [False] * 6, [True, False, False, False, False, False]), size)
+            # what each shows begins under the band of its name and is as tall as a card
+            self.assertEqual([(member._top(), member.height() - member._top()) for member in members],
+                             [(tray_ui.TrayItem.CAPTION, card_ui.SIZES[card][1])] * 6, size)
+            self.assertEqual([member.y() for member in members[:5]], [members[0].y()] * 5, size)     # the five slots of the first row, level
+            self.assertTrue(all(tray.rect().contains(QRect(member.mapTo(tray, QPoint(0, 0)), member.size())) for member in members), size)
+        page._tray_clicked("areas", 1)                     # and it answers as before: the weapon is the area chosen
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), (["equipment"], True))
+
+
+# ---- the hand answers --------------------------------------------------------------------------------------------------
+
+
+class HandAnswerTests(PageCase):
+    """A prompt whose every card is the person's own is answered in the hand, with no tray (2026-12-12, the user's sixth list,
+    item 2: “当仅需要使用/打出/弃置自己的牌而选择时，无须显示操作panel，可直接操作自己的手牌即可。如果操作范围包含非手牌，则将它们临时加入显示在手牌区，
+    但是标注每张牌是哪个位置的（装备，判定）”): the cards that answer can be clicked and the others are dimmed; the cards of mine
+    the prompt offers that are not in the hand stand in the row of the hand on loan, each marked with where it lies; the keys are
+    where they always were.  In a prompt whose answers are seats the person's own plate is clicked like any other (item 5).
+    Until that day every prompt about cards opened a tray that showed the hand a second time."""
+
+    CAOCAO = dict(mode="five_player_identity", difficulty="medium", hero="caocao", identity="lord", seed=20261210)
+    """A game in which 曹操 is asked for 闪 with 桃园结义 and one 闪 in his hand: 护驾 is an answer too."""
+    YAOWEN = dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261208, hero_pool="all")
+    """A game in which 妖吻 asks 大乔 to give a card: two 闪 are in her hand, 青釭剑 and 紫骍 are equipped."""
+    HUAWU = dict(mode="duel", difficulty="medium", hero="bellossom", identity="", seed=20261207, hero_pool="all")
+    """A game in which 花舞 asks for a 花 to be discarded: four lie in the pile, nothing in the hand."""
+    QIYUAN = dict(mode="duel", difficulty="medium", hero="ditto", identity="", seed=20261210, hero_pool="all")
+    """A game in which 祈愿 asks for a seat: in a duel the person's own is one of the two."""
+    ROOMS = ((1136, 772), (1062, 640), (900, 560))
+    """The room the lobby's page has in a game, where its head is hidden (2026-12-12), and the least size of the page."""
+    LOANED = ("card:clubs_K_standard_1", "card:diamonds_3_standard_2", "card:hearts_K_standard_1", "card:spades_2_standard_2",
+              "card:spades_A_standard_1", "card:hearts_A_standard_1", "card:hearts_Q_EX_1", "card:clubs_K_standard_2",
+              "card:diamonds_3_standard_1", "card:diamonds_10_standard_1")
+    """Ten cards of the data, to put on loan in a model made up for it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.theme = presenter.Theme.load()
+        cls.made = sample_views.build()
+        cls.off = stopped(cls.CAOCAO, "flash", where=lambda model: any(option["id"] == "hujia" for option in model["request"]["options"]))[1]
+        cls.give = stopped(cls.YAOWEN, "ask:yaowen:give")[1]
+        cls.flower = stopped(cls.HUAWU, "huawu:draw")[1]
+        cls.wish = stopped(cls.QIYUAN, "qiyuan:target")[1]
+
+    def shown(self, model: dict, size=(1136, 772)) -> None:
+        """The page at ``size`` with ``model`` on it."""
+        self.page.resize(*size)
+        APP.processEvents()
+        self.page.present(dict(model))
+        settle()
+
+    def hand(self) -> list[tuple]:
+        """The cards of the row of the hand: each one's name, where it lies (None in the hand), and whether it can be clicked,
+        is dimmed, is offered and is chosen."""
+        page = self.page
+        return [(card["name"], card.get("from"), page.hand.face(card["id"]).clickable(), page.hand.face(card["id"])._dim,
+                 page.hand.face(card["id"])._offered, page.hand.face(card["id"])._chosen) for card in page.hand.cards()]
+
+    def with_loans(self, count: int, hand: int = 0) -> dict:
+        """A copy of the stop of 花舞 in which my pile holds ``count`` cards, each of them offered, and my hand the ``hand`` cards
+        offered after them (a request made up to have more on loan than the games at hand come to)."""
+        model = json.loads(json.dumps(self.flower))
+        mine = next(seat for seat in model["seats"] if seat["me"])
+        cards = [presenter.card_view(card_id, self.theme) for card_id in self.LOANED]
+        mine["piles"] = [{"id": "flower", "name": "花", "hidden": 0, "cards": cards[:count]}]
+        options = [{"id": "discard:" + card_id, "label": "弃置", "words": "弃置", "category": "discard", "card": card, "seat": None}
+                   for card_id, card in zip(self.LOANED, cards)]
+        model["request"] = dict(model["request"], min=1, max=20, options=options[:count + hand])
+        model["hand"] = [dict(cards[index], option=options[index]["id"], usable=False) for index in range(count, count + hand)]
+        return model
+
+    def test_a_prompt_whose_cards_are_all_my_own_is_answered_in_the_hand_and_no_tray_opens(self):
+        """闪响应 and 弃牌: no tray, no button on the line; the cards that answer can be clicked and are lit as offered, and
+        the key that confirms sends the one down -- by the page's own click on the card as by a click of the mouse on it.
+        A prompt of one answer: the next card clicked takes the first one's place; 取消 cannot decline 弃牌, it only puts
+        the card back."""
+        page, bar, made = self.page, self.page.action_bar, self.made
+        for name, keys in (("prompt", ["使用", "取消"]), ("discard", ["弃置", "取消"])):
+            self.shown(made[name])
+            self.assertEqual((page.tray.isVisible(), bar.options(), [button.text() for button in page.keys.shown()]), (False, [], keys), name)
+        self.shown(made["prompt"])
+        self.assertEqual(self.hand(), [("闪", None, True, False, True, False)] * 2)
+        first, second = [card["id"] for card in made["prompt"]["hand"]]
+        self.assertIsNone(page._card_clicked(first))
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip(), page.hand.chosen()),
+                         (["flash:card:hearts_K_standard_2"], True, "打出【闪】（♥K）", ["card:hearts_K_standard_2"]))
+        page._card_clicked(second)
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.toolTip(), page.hand.chosen()),
+                         (["flash:card:diamonds_2_standard_2"], "打出【闪】（♦2）", ["card:diamonds_2_standard_2"]))
+        page._card_clicked(second)                         # clicked again: it comes up
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.hand.chosen()), ([], False, []))
+        face = page.hand.face(first)
+        QTest.mouseClick(face, Qt.LeftButton, pos=QPoint(face.width() // 2, face.height() // 2))
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), (["flash:card:hearts_K_standard_2"], True))
+        with mock.patch.object(page, "_answer") as answer:
+            page.keys.btn_use.click()
+        answer.assert_called_once_with({"type": "choice", "ids": ["flash:card:hearts_K_standard_2"]}, queued=True)
+        self.shown(made["discard"])
+        cards = [card["id"] for card in made["discard"]["hand"]]
+        page._card_clicked(cards[3])
+        page._card_clicked(cards[5])
+        settle()
+        self.assertEqual(([page.hand.face(card_id)._chosen for card_id in cards], page.choice.chosen, page.keys.btn_use.toolTip()),
+                         ([False, False, False, False, False, True], ["discard:card:diamonds_10_standard_1"], "闪 ♦10"))
+        page.keys.btn_cancel.click()
+        settle()
+        self.assertEqual((page.choice.chosen, [page.hand.face(card_id)._chosen for card_id in cards], page.keys.btn_use.isEnabled()),
+                         ([], [False] * 6, False))
+
+    def test_a_card_of_the_hand_that_cannot_answer_is_dimmed_and_a_click_on_it_comes_to_nothing(self):
+        """Asked for 闪 with 桃园结义 in the hand: that card is dimmed -- washed grey all over, as a card nothing can be done
+        with in the play phase is -- and cannot be clicked, the 闪 beside it is lit; a click on the one, or on a card that is
+        nowhere, comes to nothing.  (Until 2026-12-12 the tray showed the hand with its dim card; the hand itself was not
+        dimmed.)"""
+        page = self.page
+        self.shown(self.off)
+        dim, lit = [card["id"] for card in self.off["hand"]]
+        self.assertEqual(self.hand(), [("桃园结义", None, False, True, False, False), ("闪", None, True, False, True, False)])
+        self.assertIsNone(page._card_clicked(dim))
+        self.assertIsNone(page._card_clicked("card:nowhere"))
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False))
+
+        def brightest(card_id) -> int:
+            """The paper of a card between its first line and its picture: the brightest pixel of it."""
+            image = page.hand.face(card_id).grab().toImage()
+            return max(image.pixelColor(x, y).lightness() for y in range(33, 39) for x in range(30, 49))
+
+        self.assertGreater(brightest(lit), 200)                # paper still
+        self.assertLess(brightest(dim), brightest(lit) - 80)   # washed grey all over
+
+    def test_the_cards_of_mine_a_prompt_offers_that_are_not_in_the_hand_stand_in_the_row_of_the_hand_on_loan(self):
+        """The cards of mine the prompt offers that are not in the hand -- equipped, in a pile -- are the last cards of the row:
+        whole, at the size the hand goes down to where they leave it no room, after a wider gap, each marked with where it lies
+        (a chip at its top right corner, inside the card) and clicked like a card of the hand; the answer goes down and the key
+        that confirms sends it.  At real stops: 妖吻 asks for a card to give, 花舞 for a 花 to discard."""
+        page, bar = self.page, self.page.action_bar
+        for model, held, word, size_name in ((self.give, [("闪", None), ("闪", None)], "装备", ("hand", "small")),
+                                             (self.flower, [], "花", ("hand", "small"))):
+            for index, size in enumerate(self.ROOMS):
+                self.shown(model, size)
+                cards, where = page.hand.cards(), (model["request"]["prompt"], size)
+                loans = [card for card in cards if card.get("from")]
+                self.assertEqual((page.tray.isVisible(), bar.options(), page.hand.whole(), [(card["name"], card.get("from")) for card in cards]),
+                                 (False, [], True, held + [(card["name"], word) for card in loans]), where)
+                faces = [page.hand.face(card["id"]) for card in cards]
+                self.assertEqual((page.hand.size_name(), {face.size_name() for face in faces}, {face.geometry().bottom() for face in faces}),
+                                 (size_name[index > 1], {size_name[index > 1]}, {hand_ui.HEIGHT - hand_ui.BOTTOM - 1}), where)
+                # a wider gap after the cards of the hand, a card's own gap between two on loan; all inside the hand
+                plain = [face for face, card in zip(faces, cards) if not card.get("from")]
+                borrowed = [face for face, card in zip(faces, cards) if card.get("from")]
+                if plain:
+                    self.assertEqual(borrowed[0].x() - plain[-1].geometry().right() - 1, hand_ui.LOAN_GAP, where)
+                self.assertEqual([borrowed[n + 1].x() - borrowed[n].geometry().right() - 1 for n in range(len(borrowed) - 1)],
+                                 [hand_ui.GAP] * (len(borrowed) - 1), where)
+                room = QRect(page.hand.mapTo(page, QPoint(0, 0)), page.hand.size())
+                self.assertTrue(all(room.contains(QRect(face.mapTo(page, QPoint(0, 0)), face.size())) for face in faces), where)
+                # each says where it lies: the chip at its top right corner is inside the card, and the word of it is the last
+                # the card paints
+                for face in borrowed:
+                    self.assertEqual((face.from_(), face.from_box() is not None and QRectF(face.rect()).contains(face.from_box()),
+                                      painted(face, card_ui)[-1]), (word, True, word), where)
+                # a click on one puts its answer down -- the card lit, the key that confirms on --, and a click again takes it up
+                loan = loans[0]
+                self.assertIsNone(page._card_clicked(loan["id"]))
+                settle()
+                self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), [face._chosen for face in faces], page.keys.btn_use.toolTip()),
+                                 ([loan["option"]], True, [card is loan for card in cards], "青釭剑 ♠6" if model is self.give else "借刀杀人 ♣K"), where)
+                page._card_clicked(loan["id"])
+                settle()
+                self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False), where)
+        # the face itself answers a click of the mouse; a card of the hand goes down with one on loan (the prompt takes several);
+        # the key that confirms sends both
+        self.shown(self.give)
+        loan = next(card for card in page.hand.cards() if card.get("from"))
+        face = page.hand.face(loan["id"])
+        QTest.mouseClick(face, Qt.LeftButton, pos=QPoint(face.width() // 2, face.height() // 2))
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:spades_6_standard_2"], True, True))
+        self.shown(self.give)
+        page._card_clicked("card:diamonds_2_standard_1")
+        page._card_clicked(loan["id"])
+        settle()
+        self.assertEqual((page.choice.chosen, [button.text() for button in page.keys.shown()], page.keys.btn_use.toolTip()),
+                         (["give:card:diamonds_2_standard_1", "give:card:spades_6_standard_2"], ["确定", "取消"], "闪 ♦2；青釭剑 ♠6"))
+        with mock.patch.object(page, "_answer") as answer:
+            page.keys.btn_use.click()
+        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:diamonds_2_standard_1", "give:card:spades_6_standard_2"]}, queued=True)
+        # nothing is on loan where nothing is asked: the play phase shows the hand of the model
+        self.shown(self.made["play"])
+        self.assertEqual([card["id"] for card in page.hand.cards()], [card["id"] for card in self.made["play"]["hand"]])
+
+    def test_where_more_cards_are_on_loan_than_the_row_holds_they_stand_closer_together_and_none_is_lost(self):
+        """Many cards of mine on loan (a pile the size of a hand: 雪隐 lays the whole hand of 雪妖女 over its card and each of them
+        answers as a 闪): with the hand at the mini card eight fill the row of the least size of the page, whole; more stand as
+        close together as a long hand does, each telling how much of it the next leaves seen, and the hand's own cards before
+        them as strips: every one of them inside the hand, the last one whole and clicked like any other."""
+        page = self.page
+        for count, held, size, lefts, seen in ((8, 0, (1136, 772), [6, 66, 125, 185, 245, 305, 364, 424], [0.0] * 8),          # they fill the row, whole
+                                               (8, 0, (900, 560), [6, 59, 112, 165, 219, 272, 325, 378], [0.0] * 8),
+                                               (10, 0, (900, 560), [6, 47, 89, 130, 171, 213, 254, 295, 337, 378], [41, 42, 41, 41, 42, 41, 41, 42, 41, 0.0]),
+                                               (9, 1, (1136, 772), [6, 74, 118, 162, 205, 249, 293, 336, 380, 424], [0.0, 44, 44, 43, 44, 44, 43, 44, 44, 0.0]),
+                                               (7, 3, (1136, 772), [6, 10, 14, 82, 139, 196, 253, 310, 367, 424], [4, 4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])):
+            self.shown(self.with_loans(count, held), size)
+            faces, where = [page.hand.face(card["id"]) for card in page.hand.cards()], (count, held, size)
+            self.assertEqual((page.hand.size_name(), [face.mapTo(page.hand, QPoint(0, 0)).x() for face in faces], [face._reveal for face in faces]),
+                             ("mini", lefts, seen), where)
+            self.assertTrue(all(face.mapTo(page.hand, QPoint(0, 0)).x() >= hand_ui.SIDE
+                                and face.mapTo(page.hand, QPoint(0, 0)).x() + face.width() <= page.hand.width() - hand_ui.SIDE for face in faces), where)
+            page._card_clicked(page.hand.cards()[-1]["id"])
+            settle()
+            self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), faces[-1]._chosen), (["discard:" + self.LOANED[count - 1]], True, True), where)
+
+    def test_in_a_prompt_whose_answers_are_seats_the_person_s_own_plate_is_clicked_like_any_other(self):
+        """The user's sixth list (2026-12-12), item 5: “选择角色统一用角色卡选，不需要出现按钮”.  In a prompt whose answers are seats
+        every plate can be clicked, the person's own included, and none of them is a button on the line; a click on the
+        person's own plate puts its answer down, a click again takes it up.  (Until that day the person's own seat alone was a
+        button on the line.)"""
+        page = self.page
+        for size in self.ROOMS:
+            self.shown(self.wish, size)
+            mine, other = page.my_plate, page.table_view.plate("AI1")
+            self.assertEqual((page.tray.isVisible(), page.action_bar.options(), [button.text() for button in page.keys.shown()]), (False, [], ["确定", "取消"]), size)
+            self.assertEqual((mine.targetable(), mine.targeted(), other.targetable(), page.keys.btn_use.isEnabled()), (True, False, True, False), size)
+            self.assertIsNone(page._seat_clicked("P1"))
+            settle()
+            self.assertEqual((page.choice.chosen, mine.targetable(), mine.targeted(), page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
+                             (["target:P1"], True, True, True, "百变怪"), size)
+            page._seat_clicked("P1")                        # clicked again: it comes up
+            settle()
+            self.assertEqual((page.choice.chosen, mine.targetable(), mine.targeted(), page.keys.btn_use.isEnabled()), ([], True, False, False), size)
+            page._seat_clicked("AI1")
+            settle()
+            with mock.patch.object(page, "_answer") as answer:
+                page.keys.btn_use.click()
+            answer.assert_called_once_with({"type": "choice", "ids": ["target:AI1"]}, queued=True)
+        # the plate itself answers a click of the mouse
+        self.shown(self.wish)
+        mine = page.my_plate
+        QTest.mouseClick(mine, Qt.LeftButton, pos=QPoint(mine.width() // 2, mine.height() // 2))
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), (["target:P1"], True))
 
 
 # ---- the art of the theme ----------------------------------------------------------------------------------------

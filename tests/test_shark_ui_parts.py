@@ -83,6 +83,49 @@ class HandMeasureTests(unittest.TestCase):
                                      (count, width))
 
 
+    def test_with_cards_of_mine_on_loan_in_the_row_the_hand_goes_down_a_size_as_long_as_it_can_be_read(self):
+        """The last ``kept`` cards of the row are cards of mine on loan (2026-12-12, the user's sixth list): whole each, after a
+        wider gap (``LOAN_GAP``).  They take their room first: the hand is drawn at the largest size at which it fits side by
+        side with them; where none does, at the largest at which it still shows ``READABLE`` of each of its cards; where no
+        size leaves it that much, as a long hand is drawn, down to ``LEAST`` -- at the least size only where nothing else fits.
+        Where more are on loan than the row holds even then, they stand closer together (``_loan_step``), never nearer than
+        ``LEAST``."""
+        measure, apart = hand_ui.HandView._measure, hand_ui.HandView._loan_step
+        self.assertEqual((hand_ui.SHRUNK, hand_ui.LOAN_GAP, hand_ui.READABLE), (("hand", "small", "mid", "mini"), 16, 30))
+        self.assertEqual([(count, width, kept, name, round(step, 2)) for (count, width, kept), (name, step) in (
+            ((count, width, kept), measure(count, width, kept)) for count, width, kept in (
+                (0, 482, 0), (1, 200, 0), (4, 482, 2), (4, 408, 2), (5, 408, 4), (4, 408, 4), (6, 408, 4), (8, 408, 0), (6, 550, 4), (4, 300, 4),
+                (1, 482, 1), (2, 200, 2), (12, 200, 0), (10, 200, 4), (6, 482, 4), (7, 482, 3), (7, 436, 3), (9, 436, 2), (6, 598, 4)))], [
+            (0, 482, 0, "hand", 112.0), (1, 200, 0, "hand", 112.0), (4, 482, 2, "hand", 112.0), (4, 408, 2, "small", 96.0),
+            (5, 408, 4, "mini", 60.0), (4, 408, 4, "mid", 92.0), (6, 408, 4, "mini", 60.0), (8, 408, 0, "hand", 41.71),
+            (6, 550, 4, "small", 38.0), (4, 300, 4, "mini", 60.0), (1, 482, 1, "hand", 112.0), (2, 200, 2, "mid", 92.0),
+            (12, 200, 0, "hand", 7.64), (10, 200, 4, "mini", 4.0), (6, 482, 4, "mini", 60.0), (7, 482, 3, "mid", 34.0),
+            (7, 436, 3, "mini", 60.0), (9, 436, 2, "mini", 40.67), (6, 598, 4, "mid", 92.0)])
+        self.assertEqual([(args, round(apart(*args), 6)) for args in (
+            (0, 482, 0, 104), (2, 482, 224, 104), (4, 482, 224, 104), (2, 436, 204, 52), (8, 436, 0, 52), (8, 482, 0, 52), (9, 482, 68, 52),
+            (9, 436, 68, 52), (7, 482, 0, 52), (1, 300, 0, 84))], [
+            ((0, 482, 0, 104), 112.0), ((2, 482, 224, 104), 112.0), ((4, 482, 224, 104), 47.333333), ((2, 436, 204, 52), 60.0),
+            ((8, 436, 0, 52), 53.142857), ((8, 482, 0, 52), 59.714286), ((9, 482, 68, 52), 43.75), ((9, 436, 68, 52), 38.0),
+            ((7, 482, 0, 52), 60.0), ((1, 300, 0, 84), 92.0)])
+        for count in range(0, 15):
+            for width in (200, 300, 408, 436, 482, 550, 680):
+                for kept in range(0, min(count, 6) + 1):
+                    name, step = measure(count, width, kept)
+                    room, plain = max(width, 200) - 2 * hand_ui.SIDE, count - kept
+                    card = card_ui.SIZES[name][0]
+                    before = (plain - 1) * step + card + hand_ui.LOAN_GAP if plain else 0
+                    distance, where = apart(kept, width, before, card), (count, width, kept)
+                    # the cards on loan stand closer together than a card's gap only at the least size
+                    if distance < card + hand_ui.GAP:
+                        self.assertEqual(name, hand_ui.SHRUNK[-1], where)
+                    # the hand shows READABLE of each of its cards, save where no size leaves it that much; never less than LEAST
+                    if kept and plain > 1:
+                        self.assertGreaterEqual(step, hand_ui.LEAST, where)
+                        if step < hand_ui.READABLE:
+                            self.assertFalse(any((plain - 1) * hand_ui.READABLE + card_ui.SIZES[size][0] <= room - (
+                                kept * card_ui.SIZES[size][0] + (kept - 1) * hand_ui.GAP + hand_ui.LOAN_GAP) for size in hand_ui.SHRUNK), where)
+
+
 class TableChoiceTests(unittest.TestCase):
     """How the table chooses where the seats stand (``ui/table_view.py``), for one to eight seats besides mine."""
 
@@ -273,10 +316,14 @@ class PageAtOnceTests(T.PageCase):
         self.assertEqual(page.minimumHeight(), before)
 
     def test_a_model_is_laid_out_before_the_event_loop_turns(self):
+        """With a tray over the table (五谷丰登), laid out at once with the rest.  (Until 2026-12-12 the sample of 弃牌 stood
+        here: since that day a prompt whose cards are all the person's own opens no tray -- it is answered in the hand.)"""
         page = self.page
         page.resize(1136, 716)
         APP.processEvents()
-        page.present(json.loads(json.dumps(sample_views.stored()["discard"])))
+        harvest = T.stopped(dict(mode="duel", difficulty="medium", hero="caocao", seed=20261209), "harvest_pick",
+                            where=lambda model: len(model["request"]["options"]) < len(model["request"]["pool"]))[1]
+        page.present(json.loads(json.dumps(harvest)))
 
         def laid():
             return (page.console.geometry(), page.table_view.geometry(), page.hand.geometry(), page.keys.x(), page.tray.geometry(), page.log.geometry())

@@ -12,7 +12,11 @@ Three layouts.  ``pick``: zones of cards -- my hand with the cards that answer l
 cards shown.  ``order`` (观星): two rows, 牌堆顶 and 牌堆底; a click marks a card, a click on another swaps the two, a
 click on the clear part of a row sends the marked card to the end of that row.  ``areas`` (过河拆桥, 顺手牵羊, 寒冰剑):
 the slots of a seat -- 手牌, 武器, 防具, the two horses and the judgement area -- with what each holds; an empty one is
-dimmed and is not to be chosen.
+dimmed and is not to be chosen.  Every slot of that tray has its name over it and all are of one height (2026-12-12,
+the user's sixth list: until then a filled slot and the hand had their names over them and stood lower than an empty
+one, which had its name inside).
+
+A prompt every card of which is the person's own has no tray: it is answered in the hand (``presenter.tray_of``).
 
 Where the tray would be taller than the table with whole cards (观星 at the least size of the page), the page has
 it show mini cards (``Tray.card_size``), as the stage does when it is short; what is taller even then scrolls.  A
@@ -63,9 +67,10 @@ class TrayItem(QWidget):
     CAPTION = 16        # the band over a card that names its slot
 
     def __init__(self, zone_id: str, index: int, item: dict, caption: str | None, theme_: presenter.Theme,
-                 parent=None, size: str = "hand") -> None:
+                 parent=None, size: str = "hand", lift: bool = True) -> None:
         super().__init__(parent)
         self.zone_id, self.index, self.item, self.caption = zone_id, index, item, caption
+        self._lift = bool(lift)                          # whether room is left over the card for raising it (not in ``areas``)
         self.card_size = size                                # the size of its card (``card.SIZES``), as the tray's
         self.slot_name: str | None = item.get("label")         # the name of the slot the item stands for, where it has one
         self._theme = theme_
@@ -74,12 +79,13 @@ class TrayItem(QWidget):
         count = item.get("count")
         self._hidden = card is None and bool(count)            # a hand seen from outside
         width, height = SIZES[size]
-        self.setFixedSize(width, height + self.LIFT + (self.CAPTION if caption else 0))
+        self.setFixedSize(width, height + (self.LIFT if lift else 0) + (self.CAPTION if caption else 0))
         self.face: CardFace | None = None
         if card is not None or not self._hidden:
             self.face = CardFace(size, self)
             if card is None:
-                self.face.set_card(None, item.get("label") or "")
+                # an empty slot: its name stands over it where it has a caption, inside it otherwise
+                self.face.set_card(None, "" if caption else item.get("label") or "")
             else:
                 self.face.set_card(card)
                 self.setToolTip(presenter.card_tip(card))
@@ -111,8 +117,9 @@ class TrayItem(QWidget):
         return self.face._chosen if self.face is not None else bool(self.item["on"])
 
     def _top(self) -> int:
-        """Where the card stands from the top of the item: a marked one is raised."""
-        return (self.CAPTION if self.caption else 0) + (0 if self.item["mark"] else self.LIFT)
+        """Where the card stands from the top of the item: a marked one is raised; in the tray of a seat's slots the cards
+        all stand at the same height."""
+        return (self.CAPTION if self.caption else 0) + (self.LIFT if self._lift and not self.item["mark"] else 0)
 
     def _place(self) -> None:
         if self.face is not None:
@@ -231,20 +238,21 @@ class _Body(QWidget):
 ZONE_LABELS = dict(presenter.TRAY_LABELS, areas="", **presenter.PILE_LABELS)
 
 
-def _layout(spec: list[tuple[str, list[bool]]], width: int, size: str, arranging: bool):
+def _layout(spec: list[tuple[str, list[bool], bool]], width: int, size: str, arranging: bool):
     """Where every item of a tray goes in a content ``width`` wide with cards of ``size``: ``spec`` says of each zone
-    its id and which of its items carry a caption.  Returns where each item stands -- its zone, its place there, x
-    and y --, the rectangle of every zone and how tall it all is.  Nothing here looks at a widget, so the height a
-    tray needs is known before its items are made, for either size of card."""
+    its id, which of its items carry a caption, and whether room is left over its cards to raise them.  Returns where
+    each item stands -- its zone, its place there, x and y --, the rectangle of every zone and how tall it all is.
+    Nothing here looks at a widget, so the height a tray needs is known before its items are made, for either size of
+    card."""
     card_width, card_height = SIZES[size]
     pad = PAD if size == "hand" else SMALL_PAD
     x, y, bottom = 0, pad, pad
     placed, rects = [], []
-    for number, (zone_id, captioned) in enumerate(spec):
+    for number, (zone_id, captioned, lift) in enumerate(spec):
         top, bottom = y, y
         x = left = (LABEL + GAP if ZONE_LABELS.get(zone_id) else PAD)       # a zone without a name has no column for one
         for index, has_caption in enumerate(captioned):
-            item_width, item_height = card_width, card_height + TrayItem.LIFT + (TrayItem.CAPTION if has_caption else 0)
+            item_width, item_height = card_width, card_height + (TrayItem.LIFT if lift else 0) + (TrayItem.CAPTION if has_caption else 0)
             if x + item_width > width and x > left:
                 x, y = left, bottom + GAP
             placed.append((number, index, x, y))
@@ -339,14 +347,15 @@ class Tray(QFrame):
         for zone in tray["zones"]:
             members, captioned = [], []
             for index, item in enumerate(zone["items"]):
-                caption = item.get("label") if slots and (item.get("card") or item.get("count")) else None
-                widget = TrayItem(zone["id"], index, item, caption, self._theme, self.body, size=self.card_size)
+                # in the tray of a seat's slots every slot is named over what it holds and over nothing alike
+                caption = item.get("label") if slots else None
+                widget = TrayItem(zone["id"], index, item, caption, self._theme, self.body, size=self.card_size, lift=not slots)
                 widget.clicked.connect(self._item_clicked)
                 widget.show()
                 members.append(widget)
                 captioned.append(caption is not None)
             self._zones.append((zone["id"], members))
-            self._spec.append((zone["id"], captioned))
+            self._spec.append((zone["id"], captioned, not slots))
         self.body.set_zones([], tray["layout"] == "order")
         self._relayout()
         self.show()

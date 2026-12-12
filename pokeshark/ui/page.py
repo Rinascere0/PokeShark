@@ -1,8 +1,9 @@
 """The page: one control that is the whole game -- the set-up before it, the table during it, the end after it.
 
 It runs in two places and is the same control in both: in a window of its own (``run.py`` at the root of the
-repository) and on a page of the lobby of Pokemon Battle Env (``embedded=True``: the head of that page names
-it).  The stylesheet is set on the control and never on the application.
+repository) and on a page of the lobby of Pokemon Battle Env (``embedded=True``: outside a game the head of
+that page names it; while a game is on show the lobby hides that head, hearing ``playing``).  The stylesheet is
+set on the control and never on the application.
 
 Nothing here runs in a thread.  A ``QTimer`` drives the table: a pause is held as long as ``pacing`` says and is
 then acknowledged, a spectator's page goes on by itself, and with 托管 on the computer answers for the player
@@ -127,11 +128,14 @@ class SharkPage(QWidget):
     host's with pictures for the heroes the theme has no portrait of (``ui/art.py``).
 
     ``game_ended`` carries the record of a game that ended; ``leave`` says that the player asked to go back to
-    where the page was opened from.  ``shutdown`` stops everything when the host closes.
+    where the page was opened from.  ``shutdown`` stops everything when the host closes.  ``playing`` says that the
+    table came onto the page (True) or went off it (False), each time that it changes: the lobby of the host hides
+    the head of its page while a game is on show, as it does for a battle (2026-12-12, the user's sixth list).
     """
 
     game_ended = pyqtSignal(dict)
     leave = pyqtSignal()
+    playing = pyqtSignal(bool)
 
     MINIMUM_SIZE = MINIMUM_SIZE
 
@@ -151,6 +155,7 @@ class SharkPage(QWidget):
         self.choice = presenter.Choice()     # what the player clicked for the request waited with now
         self._queue: list = []               # answers still to send of one arrangement of the tray (ui/tray.py)
         self._last_setup: dict | None = None
+        self._playing = False               # whether the table is on the page (``playing`` is said when that changes)
         self._log_choice = self._read_log()
         self._vigour: dict[str, int] = {}          # the vigour of every seat as the model before showed it (ui/fx.py)
         self._stage_cards: list[str] = []          # the cards the stage showed
@@ -379,6 +384,7 @@ class SharkPage(QWidget):
         self._vigour, self._stage_cards = {}, []
         self.setup_panel.set_stats(self._stats())
         self._stack.setCurrentWidget(self.setup_panel)
+        self._say_playing(False)                      # back at the set-up: no game is on show
         self._keep_least()                            # the set-up needs no more than the least size
 
     def _stats(self) -> dict | None:
@@ -412,7 +418,15 @@ class SharkPage(QWidget):
         self.log.clear()
         self.overlay.hide()
         self._stack.setCurrentWidget(self.game)
+        self._say_playing(True)                       # the table is on the page from here to the set-up
         self._take(table.start())
+
+    def _say_playing(self, on: bool) -> None:
+        """Say that the table is on the page, or that it is not; said when it changes, so that the lobby of the host
+        hears each change once."""
+        if bool(on) != self._playing:
+            self._playing = bool(on)
+            self.playing.emit(self._playing)
 
     @guarded
     def _again(self) -> None:
@@ -486,9 +500,11 @@ class SharkPage(QWidget):
             self._lost(model)
         self.table_view.set_choosing(plan["targetable"], plan["targeted"])
         # my own plate too: an action of the play can name my own seat (借刀杀人: whom the 杀 is aimed at can be the user
-        # of the trick, 2026-12-11) -- a prompt's answer that is my own seat stays a button on the line (``presenter._plan_prompt``)
+        # of the trick, 2026-12-11), and so can the answer of a prompt (祈愿: 指定一名角色; 2026-12-12, the user's sixth
+        # list -- until then it was a button on the line)
         self.my_plate.set_choosing(self._model["me"] in plan["targetable"], self._model["me"] in plan["targeted"])
-        self.hand.set_hand(model["hand"], self._hand_mode(model), presenter.cards_down(model, self.choice),
+        # the hand, and last in its row the cards of mine a prompt offers that are not in it, on loan (``plan["loans"]``)
+        self.hand.set_hand(model["hand"] + plan["loans"], self._hand_mode(model), presenter.cards_down(model, self.choice),
                            plan["clickable"], plan["dim"])
         self.skills.show_skills(plan["skills"])
         self.action_bar.show_plan(plan)
@@ -823,6 +839,7 @@ class SharkPage(QWidget):
         self.choice.reset()
         self._queue = []
         self._stack.setCurrentWidget(self.game)
+        self._say_playing(True)
         self._draw(model)
 
     # -- the end ----------------------------------------------------------------------------------------------

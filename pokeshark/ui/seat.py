@@ -3,8 +3,10 @@
 The portrait stands over half the card.  On it, in its corners, are the seat's kingdom and its role as badges; under it
 its hero's name, then its vigour as a row of points -- a dot for every point it has at most, the first ones filled and
 the rest hollow, and ``x/y`` only once there are more than ``POINTS`` -- with how many cards the seat holds at the
-right of that row; then what it has equipped, a chip for each card that is there and nothing where none is (until
-2026-12-11 every empty slot had a line and a word: the user's UI review found that untidy).  A letter for every card
+right of that row; then what it has equipped, a chip for each card that is there and, where none is, the word of the
+slot in grey and no chip (2026-12-12, the user's sixth list: the equipment of a card that held nothing left an
+unnatural blank; from 2026-12-11 nothing was drawn there, and before that a line and a word, which the review found
+untidy).  A letter for every card
 lying in the judgement area and the marks the skills of the wild kingdom left on the seat (``seat["chips"]``,
 ``presenter.seat_marks``) stand in a row over the foot of the portrait, as many as fit; what the mouse resting on one
 says is in ``tip``.  A seat that has fallen has 阵亡 over its portrait and is darkened; when it loses vigour, what the
@@ -90,6 +92,7 @@ GLYPH = 9                # the side of the sign of the suit on a chip of equipme
 EQUIP_FONT = 11          # the pixel size of the name of the card on a chip of the standard card
 EQUIP_RANK_FONT = 9      # the pixel size of the rank there, where the name stands beside it
 BARE_RANK_FONT = 10      # the pixel size of the rank on a chip of the compact card, which names no card
+GHOST_FONT = 10          # the pixel size of the word of a slot of equipment that holds nothing
 LONG_FONTS = (10, 9)
 """The pixel size of the name of a card of four letters on a chip of equipment, and of one of five: in ``EQUIP_FONT``
 the four would not fit whole (2026-12-12: 诸葛连弩 came out as 诸葛…).  The five never fit whole: the chip says what
@@ -520,15 +523,21 @@ class SeatPlate(QWidget):
 
         # what the seat has equipped: a chip for each card that is there, nothing where none is.  The sign of its suit
         # in the colour of the suit as a dark panel shows it, its rank, and on the standard card its name too; a card
-        # marked 切裂 (利刃) has its name struck out.  (The word of the slot is not written: the review of 2026-12-11
-        # found the empty slots untidy; the tool tip of a chip says it.)  On the standard card the sign, the rank and
-        # the gaps are as narrow as they read, for the chip is 62 wide and the name of four letters -- four of the
-        # equipment cards -- has need of all that is left (``equip_font``, ``equip_chip``; until 2026-12-12 it came
-        # out as 诸葛…)
+        # marked 切裂 (利刃) has its name struck out.  (The tool tip of a chip says the word of the slot.)  A slot that
+        # holds nothing has the word of the slot in grey, no chip and no line, on the standard card alone -- the compact
+        # one has not the room (2026-12-12).  On the standard card the sign, the rank and the gaps are as narrow as they
+        # read, for the chip is 62 wide and the name of four letters -- four of the equipment cards -- has need of all
+        # that is left (``equip_font``, ``equip_chip``; until 2026-12-12 it came out as 诸葛…)
         named = spec.equip_named
         for cell, slot in zip(equip_cells(spec), seat["slots"]):
             card_here = slot["card"]
             if card_here is None:
+                if named:
+                    ghost = QFont(font)
+                    ghost.setPixelSize(GHOST_FONT)
+                    painter.setFont(ghost)
+                    painter.setPen(_colour("disabled"))
+                    painter.drawText(cell, Qt.AlignCenter, slot["name"])
                 continue
             chip = equip_chip(cell, spec)
             painter.setPen(QPen(QColor(255, 255, 255, 22), 1))

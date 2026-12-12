@@ -415,7 +415,8 @@
         var request = model.request || null;
         var view = {asked: waitsForPerson(model), context: '', hint: '', detail: '', buttons: [], word: '使用', use: false,
                     useOn: false, useTip: '', cancel: false, cancelOn: false, cancelTip: '', end: false, skip: false, answer: null,
-                    decline: null, targetable: [], targeted: [], skills: [], clickable: [], dim: [], tray: null, queue: []};
+                    decline: null, targetable: [], targeted: [], skills: [], clickable: [], dim: [], loans: [], tray: null,
+                    queue: []};
         view.skills = model.seats ? skillsShown(model, choice) : [];
         if (isOver(model)) {
             view.context = view.hint = OVER;
@@ -545,12 +546,15 @@
         if (choice.default !== null && choice.chosen.indexOf(choice.default) < 0) {
             choice.default = null;                                            // the player took it up, or put another in its place
         }
-        var inHand = {}, others = {}, held = {}, labels = {};
+        var inHand = {}, ofHand = {}, seats = {}, held = {}, labels = {};
         model.hand.forEach(function (card) {
             if (card.option) inHand[card.option] = card.id;
+            ofHand[card.id] = true;
         });
+        // the answer that is a seat is clicked on the plate of that seat, the person's own included (2026-12-12, the user's
+        // sixth list: until then the person's own seat was a button on the line)
         model.seats.forEach(function (seat) {
-            if (!seat.me) others[seat.id] = true;
+            seats[seat.id] = true;
         });
         view.skills.forEach(function (entry) {
             if (entry.option) held[entry.option] = true;
@@ -564,21 +568,35 @@
         view.hint = request.title || request.message;
         view.detail = (request.title ? request.message : '') + (request.max > 1 ? SEVERAL.replace('{}', view.word) : '');
         view.tray = trayOf(model, choice);
+        // a prompt whose cards are all the person's own has no tray: it is answered in the hand, where the cards that are no
+        // answer are dimmed, and the cards of mine that are not in the hand stand in its row on loan (2026-12-12, the user's
+        // sixth list: the tray showed the hand a second time)
+        view.loans = view.tray ? [] : loansOf(model);
+        if (Object.keys(inHand).length || view.loans.length) {     // a prompt about cards of mine: those of the hand that cannot answer are dimmed
+            view.dim = model.hand.filter(function (card) { return !card.option; }).map(function (card) { return card.id; });
+        }
+        var onLoan = {};
+        view.loans.forEach(function (entry) { onLoan[entry.id] = entry.option; });
         if (view.tray) {
             view.tray.zones.forEach(function (zone) {
                 zone.items.forEach(function (item) { if (item.option !== null) inTray[item.option] = true; });
             });
         }
         request.options.forEach(function (option) {
-            var down = choice.chosen.indexOf(option.id) >= 0;
+            var down = choice.chosen.indexOf(option.id) >= 0, cardId = option.card ? option.card.id : null;
             if (decline && option.id === decline.id) return;                  // 取消 is the way to decline
             if (held[option.id]) return;                                       // the skill's button is the way to choose it
             if (option.id in inHand) {
                 view.clickable.push(inHand[option.id]);                       // a card of the hand is clicked in the hand
                 return;
             }
+            if (cardId !== null && ofHand[cardId]) return;                    // another way that card answers: it is clicked in the hand, with the first
+            if (cardId !== null && onLoan[cardId] !== undefined) {
+                if (onLoan[cardId] === option.id) view.clickable.push(cardId);   // a card of mine on loan in the row of the hand is clicked there
+                return;
+            }
             if (view.tray && (option.card || option.id in inTray)) return;    // the tray shows this answer: its cards are chosen there
-            if (option.seat != null && others[option.seat]) {                 // a seat is clicked on its plate
+            if (option.seat != null && seats[option.seat]) {                  // a seat is clicked on its plate
                 view.targetable.push(option.seat);
                 if (down) view.targeted.push(option.seat);
                 return;
@@ -620,9 +638,13 @@
     var AREA_PROMPTS = ['dismantle_area', 'steal_area', 'card_choice_area'];
     /* the prompts that ask for an area of a seat: 过河拆桥, 顺手牵羊 and 寒冰剑 */
     var TRAY_LABELS = {hand: '手牌', equip: '装备', shown: '展示牌', top: '牌堆顶', bottom: '牌堆底', judge: '判定区'};
+    /* what says where a card of mine on loan in the row of the hand lies: what I have equipped, what lies in my judgement
+       area (a card of a pile of mine is marked with the pile's word) */
+    var LOAN_LABELS = {equip: '装备', judge: '判定'};
 
     /** The tray a prompt is answered in (presenter.trayOf); null where a prompt is answered elsewhere (nothing of it is a
-     * card: its answers are buttons, seats or the skill's own).  ``layout`` is pick, order or areas. */
+     * card: its answers are buttons, seats or the skill's own; or every card it offers is the person's own: it is answered in
+     * the hand, ``loansOf``).  ``layout`` is pick, order or areas. */
     function trayOf(model, choice) {
         var request = model.request || null;
         if (!request || request.kind !== PROMPT || !waitsForPerson(model)) return null;
@@ -633,12 +655,51 @@
         } else if (AREA_PROMPTS.indexOf(request.prompt) >= 0) {
             layout = 'areas';
             zones = [areasZone(model, choice)];
-        } else {
+        } else if (elsewhere(model)) {
             layout = 'pick';
             zones = pickZones(model, choice);
-            if (!zones.length) return null;
+        } else {
+            return null;                             // every card of it is the person's own: the hand answers (2026-12-12)
         }
         return {layout: layout, title: request.title, message: request.message, min: request.min, max: request.max, zones: zones};
+    }
+
+    /** Whether the prompt offers, or showed whole, a card that is not the person's own -- one that is neither in their hand,
+     * nor their equipment, nor in their judgement area, nor in a pile of theirs: such a prompt is answered in the tray, which
+     * shows every card of it (presenter._elsewhere). */
+    function elsewhere(model) {
+        var request = model.request, me = mine(model), own = {};
+        model.hand.forEach(function (card) { own[card.id] = true; });
+        me.slots.forEach(function (slot) { if (slot.card) own[slot.card.id] = true; });
+        me.judge.forEach(function (card) { own[card.id] = true; });
+        (me.piles || []).forEach(function (pile) { pile.cards.forEach(function (card) { own[card.id] = true; }); });
+        if ((request.pool || []).some(function (card) { return !own[card.id]; })) return true;
+        return request.options.some(function (option) { return !!(option.card && !own[option.card.id]); });
+    }
+
+    /** The cards of mine a prompt offers that are not in my hand -- what I have equipped, what lies in my judgement area, what
+     * my piles hold --, in that order, each as a card of the hand is with the ``option`` it stands for and ``from``, the word
+     * that says where it lies (presenter.loans_of): they stand in the row of the hand on loan, marked with where they are. */
+    function loansOf(model) {
+        var request = model.request || null, me, first = {}, found = [];
+        if (!request || request.kind !== PROMPT || !waitsForPerson(model) || elsewhere(model)) return [];
+        me = mine(model);
+        request.options.forEach(function (option) {            // a card that answers in two ways stands for the first
+            if (option.card && first[option.card.id] === undefined) first[option.card.id] = option.id;
+        });
+        function loan(card, word) { return Object.assign({}, card, {option: first[card.id], from: word}); }
+        me.slots.forEach(function (slot) {
+            if (slot.card && first[slot.card.id] !== undefined) found.push(loan(slot.card, LOAN_LABELS.equip));
+        });
+        me.judge.forEach(function (card) {
+            if (first[card.id] !== undefined) found.push(loan(card, LOAN_LABELS.judge));
+        });
+        (me.piles || []).forEach(function (pile) {
+            pile.cards.forEach(function (card) {
+                if (first[card.id] !== undefined) found.push(loan(card, pile.name));
+            });
+        });
+        return found;
     }
 
     /** One thing the tray shows: ``option`` is the answer it stands for (null: none, and so not to be chosen -- unless it
@@ -858,7 +919,8 @@
         if (choice.default !== null && choice.chosen.indexOf(choice.default) < 0) choice.default = null;
     }
 
-    /** The cards of the hand that stand as down, from left to right. */
+    /** The cards of the hand that stand as down, from left to right -- and the cards of mine on loan in the row of the hand
+     * whose answer is down. */
     function cardsDown(model, choice) {
         var request = model.request || null;
         if (!request || !waitsForPerson(model)) return [];
@@ -869,7 +931,8 @@
         }
         var chosen = {};
         choice.chosen.forEach(function (optionId) { chosen[optionId] = true; });
-        return model.hand.filter(function (card) { return card.option && chosen[card.option]; }).map(function (card) { return card.id; });
+        return model.hand.concat(loansOf(model)).filter(function (card) { return card.option && chosen[card.option]; })
+            .map(function (card) { return card.id; });
     }
 
     // -- what the page shows ----------------------------------------------------------------------------------------
@@ -928,7 +991,7 @@
                 return {name: slot.card ? slot.card.name : slot.name, filled: !!slot.card, cut: cut,
                         // the card in the slot, as the plate draws it: the sign of its suit, its rank, its name
                         card: slot.card ? {suit: slot.card.suit, red: !!slot.card.red, rank: rankOf(slot.card), name: slot.card.name} : null,
-                        slot: slot.name,                // the word of the slot (武器, 防具, +1 马, -1 马): said by the tool tip where it holds a card, not written on the plate
+                        slot: slot.name,                // the word of the slot (武器, 防具, +1 马, -1 马): the tool tip where it holds a card; written in grey on the whole card where it holds none
                         // what the mouse resting on the slot says: the word of the slot, then the card; nothing where it holds none
                         tip: slot.card ? slot.name + '：' + cardWords(slot.card) : ''};
             }),
@@ -943,9 +1006,9 @@
                 return {letter: letter, tip: '判定区：' + cardWords(card)};
             }),
             fallen: !seat.alive,                                // 阵亡 over its portrait
-            // a seat of a prompt that is my own seat is a button on the line (``plan`` of a prompt), never my plate; an
-            // action of the play that names my own seat (借刀杀人: whom the 杀 is aimed at can be the user of the trick,
-            // 2026-12-11) is: my plate is then clicked like any other
+            // the answer of a prompt that is my own seat is clicked on my plate like any other (2026-12-12, the user's sixth
+            // list; until then it was a button on the line), and so is an action of the play that names my own seat (借刀杀人:
+            // whom the 杀 is aimed at can be the user of the trick, 2026-12-11)
             targetable: view.targetable.indexOf(seat.id) >= 0, targeted: view.targeted.indexOf(seat.id) >= 0,
             tip: tooltipOfSeat(seat).split('\n')
         };
@@ -1047,9 +1110,10 @@
                 return {id: entry.id, text: skillWords(entry), kind: entry.kind === 'button' ? 'Skill' : 'SkillTag',
                         on: entry.kind === 'button' && entry.on, active: entry.active, tip: entry.tip};
             }),
-            hand: model.hand.map(function (card) {
+            // the hand, then the cards of mine on loan in its row (the plan's ``loans``), each saying where it lies (``from``)
+            hand: model.hand.concat(view.loans).map(function (card) {
                 var offered = asking && !!card.option;
-                return {id: card.id, name: card.name, art: artOf(card),
+                return {id: card.id, name: card.name, art: artOf(card), from: card.from || null,
                         clickable: view.clickable.indexOf(card.id) >= 0, dim: view.dim.indexOf(card.id) >= 0,
                         chosen: !!down[card.id], offered: offered, tip: tooltipOfCard(card)};
             }),
@@ -1174,6 +1238,7 @@
         this.embedded = !!options.embedded;
         this.leaveTo = options.leave || null;
         this.changed = options.changed || null;
+        this.playing = options.playing || null;       // what the host is told when a game comes onto the page (``toScreen``)
         this.clock = options.clock || {set: function (fn, ms) { return setTimeout(fn, ms); }, clear: function (id) { clearTimeout(id); }};
         this.store = options.store || storage();
         this.timers = {};
@@ -1201,7 +1266,7 @@
         this.gone = false;                      // the server is no longer there
         this.art = options.art || '/art/';
         this.sprites = spritesAt(options.sprites);
-        /** Where the host keeps sprites for the heroes the theme has no portrait of (``spriteOf``), or null. */
+    /** Where the host keeps sprites for the heroes the theme has no portrait of (``spriteOf``), or null. */
         this.logLevel = Number(this.read('log_level', 1)) === 0 ? 0 : 1;
         this.logOpen = this.read('log_open', null);
         this.logOpen = this.logOpen === null ? null : String(this.logOpen) === 'true';
@@ -1219,6 +1284,16 @@
             page.chosen[key] = kept === null || kept === undefined ? '' : String(kept);
         });
     }
+
+    /** A game came onto the page or went off it: the host is told (``mount``'s ``playing``) -- the lobby of Pokemon Battle Env
+     *  hides the head of its page while a game is on, as it does for a battle (2026-12-12, the user's sixth list, item 4).
+     *  Said when the screen changes, and only then: a game begun again goes from its end to its first model without a
+     *  word in between (``start`` changes the screen silently). */
+    Client.prototype.toScreen = function (screen) {
+        if (screen === this.screen) return;
+        this.screen = screen;
+        if (this.playing) this.playing(screen === 'game');
+    };
 
     /** The level the log is shown at (0 the battle, 1 everything); ``logShown`` is what stands in it then. */
     Client.prototype.logShown = function () {
@@ -1317,7 +1392,7 @@
         this.themeName = message.name || '';
         // a hero kept that is not in the pool kept (or the form's first) gives way to a drawn one, as the desktop's does
         if (this.chosen.hero && !inPool(this.chosen.hero, this.pool())) this.chosen.hero = '';
-        this.screen = 'setup';
+        this.toScreen('setup');
         this.model = null;
         this.choice.reset();
         this.queue = [];
@@ -1335,7 +1410,7 @@
         }
         this.answered = -1;
         this.model = view;
-        this.screen = 'game';
+        this.toScreen('game');
         this.warn = '';
         this.choice.sync(view);                  // what was chosen for another request does not stand
         this.note = '';
@@ -1549,7 +1624,8 @@
         if (!model || !waitsForPerson(model)) return this.cameTo(null);
         var request = model.request, choice = this.choice;
         if (request.kind === PROMPT) {
-            var card = model.hand.find(function (item) { return item.id === cardId; }) || null;
+            // a card of the hand, or one of mine on loan in its row
+            var card = model.hand.concat(loansOf(model)).find(function (item) { return item.id === cardId; }) || null;
             if (card && card.option) pick(request, choice, card.option);
             return this.cameTo(null);
         }
@@ -1781,7 +1857,12 @@
     var LOG_ICONS = {use: '\u2192', response: '\u25c7', damage: '\u25bc', heal: '\u25b2', equip: '\u25c6', skill: '\u2605',
                      judgement: '\u25a1', draw: '\u25b3', discard: '\u25bd', gain: '\u203b', result: '\u25a0'}, LOG_MARK = '\u00b7';
     /* what stands before a line of the log by its kind (presenter.LOG_ICONS, LOG_MARK) */
-    var HAND_WHOLE = ['hand', 'small', 'mid'];
+    var HAND_WHOLE = ['hand', 'small', 'mid'], HAND_SHRUNK = HAND_WHOLE.concat(['mini']), HAND_LEAST = 4, HAND_READABLE = 30;
+    /* ... and with the cards of mine on loan in the row too: down to the mini card where they leave the hand no room even as
+       narrow as HAND_LEAST (the least a card shows on a desk: --sk-hand-least of shark.css) -- save where that leaves the hand
+       less than HAND_READABLE of its cards, where it goes down a size first (ui/hand.py, ``READABLE``) */
+    /* between the cards of the hand and the first of the cards of mine on loan at the right end of the row (ui/hand.py ``LOAN_GAP``) */
+    var LOAN_GAP = 16;
     /* the sizes a card of the hand is drawn in while its cards stand side by side, the largest first (ui/hand.py, ``WHOLE``): the
        largest at which the whole hand fits the room is the one drawn; where none fits the hand is overlapped at the largest */
     var TURNED = ['judgement', 'judgement_replace'];
@@ -2006,7 +2087,7 @@
     function cardNode(card, size, state, base) {
         state = state || {};
         var side = size === 'icon' ? ICON : CARD_SIZES[size];
-        var width = side[0], height = side[1];
+        var width = side[0], height = side[1], unit = height / 110;
         var node = document.createElement(state.clickable ? 'button' : 'div');
         node.className = 'sk-card sk-card--' + size + (state.dim ? ' is-dim' : '') + (state.chosen ? ' is-chosen' : '')
             + (state.offered ? ' is-offered' : '') + (state.clickable ? ' is-clickable' : '');
@@ -2034,6 +2115,16 @@
         frame.style.setProperty('--frame', card.colour || '#9a9a9a');
         face.appendChild(frame);
         placeFace(node, card, size, state.strip ? (state.reveal || 0) : 0, base);
+        if (card.from && !state.strip) {
+            // a card of mine on loan in the row of the hand (presenter.loans_of): over its top right corner, on a chip of the
+            // card's own paper as the tag of its kind, the word that says where it lies (ui/card.py, ``CardFace.set_from``)
+            var from = el('span', 'sk-card-from', card.from), word = Math.max(unit, 8 / CARD_TAG);   // never under 8 px
+            from.style.fontSize = Math.max(6, Math.round(CARD_TAG * word)) + 'px';
+            from.style.lineHeight = Math.round(13 * word) + 'px';
+            from.style.top = Math.round(8 * unit) + 'px';
+            from.style.right = Math.round(8 * unit) + 'px';
+            node.appendChild(from);
+        }
         return node;
     }
 
@@ -2128,19 +2219,24 @@
         hand.appendChild(document.createTextNode(String(plate.hand)));
         card.appendChild(hand);
         // what the seat has equipped: a chip for each card that is there -- the sign of its suit in the colour of the suit as a dark
-        // panel shows it, its rank, its name (the word of the slot is said by the tool tip) -- and nothing where none is (until
-        // 2026-12-11 every empty slot had a line: the user's UI review found that untidy).  No name is ever written past the card:
+        // panel shows it, its rank, its name (the word of the slot is said by the tool tip) -- and where none is, the word of
+        // the slot in grey (below).  No name is ever written past the card:
         // a name of four letters is written in 10 px and one of five in 9 (``equipFont``, as ``equip_font`` of ui/seat.py), for
         // in 11 px the chip -- 64 wide, with the sign and the rank before the name -- cut 诸葛连弩 to 诸葛… (2026-12-12).
         // While what the seat lost stands over the portrait (``bubble``) the foot is not drawn, as the desktop paints none
         var equips = el('span', 'sk-equips');
         plate.slots.forEach(function (slot) {
-            var shown = el('span', 'sk-equip' + (slot.filled ? ' is-filled' : '') + (slot.cut ? ' is-cut' : ''));
+            var shown = el('span', 'sk-equip' + (slot.filled ? ' is-filled' : ' is-empty') + (slot.cut ? ' is-cut' : ''));
             if (slot.card) {
                 shown.title = slot.tip;
                 shown.appendChild(suitNode(slot.card.suit, 9, slot.card.red ? 'var(--sk-red-suit-lit)' : 'currentColor'));
                 shown.appendChild(el('b', 'sk-equip-rank', rankOf(slot.card)));
                 shown.appendChild(el('span', 'sk-equip-name' + equipFont(slot.card.name), slot.card.name));
+            } else {
+                // a slot that holds nothing: the word of the slot in grey, no chip (2026-12-12, the user's sixth list: the empty
+                // equipment of a card left an unnatural blank; until 2026-12-11 every empty slot had a line and a word, which
+                // the review found untidy).  The compact card has no room for it (ui/seat.py, ``paintEvent``)
+                shown.appendChild(el('span', 'sk-equip-slot', slot.slot));
             }
             equips.appendChild(shown);
         });
@@ -2206,8 +2302,9 @@
      * their left and their items after it.  An item is a card whole (``cardNode``), the back of the theme's cards with
      * how many there are (a hand seen from outside), or a slot that holds nothing; one not to be chosen is dimmed, a
      * chosen one lit, a marked one (the tray that arranges) raised.  In the tray of a seat's slots the name of the slot
-     * stands over its card.  A click on an item is ``tray`` with its zone and its place there; on the clear part of a
-     * row of the tray that arranges, ``tray-row`` with the row. */
+     * stands over what it holds and over nothing alike, and no item is lifted: the slots are all of one height
+     * (2026-12-12, the user's sixth list).  A click on an item is ``tray`` with its zone and its place there; on the
+     * clear part of a row of the tray that arranges, ``tray-row`` with the row. */
     function drawTray(holder, tray, client, size) {
         var base = client.art, hasBack = !!(client.model.art && client.model.art.card_back), slots = tray.layout === 'areas';
         size = size || 'hand';                           // the size of its cards: whole, or mini where the table is too short
@@ -2225,13 +2322,13 @@
                 var node;
                 if (item.card || !item.count) {
                     node = el('div', 'sk-tray-item', '');
-                    node.appendChild(cardNode(item.card, size, {slot: !item.card ? item.label : undefined}, base));
+                    node.appendChild(cardNode(item.card, size, {slot: !item.card && !slots ? item.label : undefined}, base));
                 } else {
                     // a hand seen from outside: the back of the theme's cards and how many there are
                     node = el('div', 'sk-tray-item sk-tray-hidden' + (hasBack ? ' has-back' : ''));
                     node.appendChild(el('span', 'sk-tray-count', '×' + item.count));
                 }
-                if (slots && item.label && (item.card || item.count)) {
+                if (slots && item.label) {              // every slot of a seat is named over what it holds, or over nothing
                     node.classList.add('has-caption');
                     node.appendChild(el('span', 'sk-tray-caption', item.label));
                 }
@@ -2774,12 +2871,14 @@
             holder.appendChild(discard);
         });
         var last = reading.hand.length - 1;
+        var row = client.model.hand.concat(loansOf(client.model));     // the hand, and the cards of mine on loan in its row
         this.region('hand', reading.hand, nodes.hand, function (holder, hand) {
             hand.forEach(function (shown, index) {
-                var card = client.model.hand.find(function (item) { return item.id === shown.id; });
-                if (card) holder.appendChild(cardNode(card, 'hand', Object.assign({}, shown, {strip: index < last}), client.art));
+                var card = row.find(function (item) { return item.id === shown.id; });
+                if (card) holder.appendChild(cardNode(card, 'hand', Object.assign({}, shown, {strip: index < last && !card.from}), client.art));
             });
             holder.dataset.count = hand.length;
+            holder.dataset.kept = hand.filter(function (shown) { return shown.from; }).length;    // those that stand whole at the right end
         });
         this.layoutHand();
         this.region('skills', reading.skills, nodes.skills, function (holder, skills) {
@@ -3298,10 +3397,40 @@
     /** The size the cards of the hand are drawn at (``HandView._measure`` of ui/hand.py): side by side, whole, at the largest of
      * ``HAND_WHOLE`` whose cards all fit the room between two cards' side margins; where none does, the largest, overlapped.  On a
      * phone the stylesheet lays the hand out in rows and the cards keep the full size. */
-    Page.prototype.handSize = function (count, width) {
+    Page.prototype.handSize = function (count, width, kept) {
         if (this.flows()) return 'hand';
-        var room = Math.max(width, 200) - 2 * HAND_SIDE;
-        return HAND_WHOLE.filter(function (name) { return count <= 1 || count * CARD_SIZES[name][0] <= room; })[0] || 'hand';
+        kept = kept || 0;
+        var room = Math.max(width, 200) - 2 * HAND_SIDE, plain = count - kept;
+        // the cards kept whole (those of mine on loan, the last of the row) take their room first: a whole card each, the gap
+        // before them included (``HandView._measure`` of ui/hand.py takes ``kept`` as its third number)
+        function side(name) {
+            var card = CARD_SIZES[name][0];
+            return kept * card + Math.max(kept - 1, 0) * HAND_GAP + (kept ? LOAN_GAP : 0);
+        }
+        function whole(name) {                        // the cards of the hand side by side, whole, and the loans after them
+            return plain <= 1 && !kept || plain * CARD_SIZES[name][0] <= room - side(name);
+        }
+        function strips(name) {                      // ... or each showing HAND_LEAST, and the loans after them
+            var span = plain ? (plain - 1) * HAND_LEAST + CARD_SIZES[name][0] : -LOAN_GAP;
+            return span + side(name) <= room;
+        }
+        function readable(name) {                    // ... or each showing HAND_READABLE, and the loans after them
+            var span = plain > 1 ? (plain - 1) * HAND_READABLE + CARD_SIZES[name][0] : (plain ? CARD_SIZES[name][0] : -LOAN_GAP);
+            return span + side(name) <= room;
+        }
+        var size = HAND_WHOLE.filter(whole)[0];
+        // the hand goes down a size for the cards on loan (``HandView._measure`` of ui/hand.py): as long as it can be read
+        if (!size && kept) size = HAND_SHRUNK.filter(readable)[0];
+        if (!size) size = kept ? HAND_SHRUNK.filter(strips)[0] || HAND_SHRUNK[HAND_SHRUNK.length - 1] : HAND_WHOLE[0];
+        return size;
+    };
+
+    /** How far one card on loan stands from the next in a hand ``width`` wide with ``kept`` of them after the cards of the hand and the gap
+     * before them, which take ``before`` (nothing where the hand is empty; ``HandView._loan_step`` of ui/hand.py): a whole card and
+     * ``HAND_GAP`` while they all fit; less -- never under the least -- where more are on loan than the room holds. */
+    Page.prototype.loanStep = function (kept, width, before, cardWidth) {
+        if (kept <= 1) return cardWidth + HAND_GAP;
+        return Math.min(cardWidth + HAND_GAP, Math.max(HAND_LEAST, (Math.max(width, 200) - 2 * HAND_SIDE - before - cardWidth) / (kept - 1)));
     };
 
     /** The cards of the hand in a row under the table (``HandView._relayout`` of ui/hand.py): side by side, whole, with ``HAND_GAP``
@@ -3315,16 +3444,29 @@
         var style = root.getComputedStyle(holder);
         var least = parseFloat(style.getPropertyValue('--sk-hand-least')) || 4;
         var rowHeight = parseFloat(style.getPropertyValue('--sk-hand-row')) || HAND_HEIGHT;
-        var width = Math.max(holder.clientWidth, 200), size = this.handSize(count, width);
+        // the last ``kept`` cards are those of mine on loan (``dataset.kept`` of the holder, said when it was drawn): on a desk
+        // whole, a whole card apart, after a wider gap, at the right of the hand's row -- they take their room first --; where
+        // the hand wraps into rows (a phone: ``flows``) in a row of their own under the hand, as many as fit in a row
+        var width = Math.max(holder.clientWidth, 200), kept = Math.min(count, Number(holder.dataset.kept) || 0), plain = count - kept;
+        var flows = this.flows(), line = flows ? Math.max(1, Math.floor((width - 2 * HAND_SIDE - CARD_SIZES.hand[0]) / (CARD_SIZES.hand[0] + HAND_GAP)) + 1) : 0;
+        var size = this.handSize(count, width, kept);
         var cardWidth = CARD_SIZES[size][0], cardHeight = CARD_SIZES[size][1];
-        var step = count <= 1 ? cardWidth + HAND_GAP
-            : Math.min(cardWidth + HAND_GAP, Math.max(least, (width - 2 * HAND_SIDE - cardWidth) / (count - 1)));
-        var perRow = Math.max(1, Math.floor((width - 2 * HAND_SIDE - cardWidth) / step) + 1);
-        var rows = Math.ceil(count / perRow);
+        var side = kept && !flows ? kept * cardWidth + (kept - 1) * HAND_GAP + LOAN_GAP : 0, room = width - side;
+        var step = plain <= 1 ? cardWidth + HAND_GAP
+            : Math.min(cardWidth + HAND_GAP, Math.max(least, (room - 2 * HAND_SIDE - cardWidth) / (plain - 1)));
+        // how far one card on loan stands from the next (``HandView._loan_step`` of ui/hand.py): where more are on loan than the room
+        // holds, even at the size ``handSize`` had left, they stand closer together, and the whole row is centred with them so
+        var plainSpan = plain ? (plain - 1) * step + cardWidth : 0, loanStep = this.loanStep(kept, width, plain ? plainSpan + LOAN_GAP : 0, cardWidth);
+        if (kept > 1 && !flows) {
+            side = cardWidth + (kept - 1) * loanStep + LOAN_GAP;
+            room = width - side;
+        }
+        var perRow = Math.max(1, Math.floor((room - 2 * HAND_SIDE - cardWidth) / step) + 1);
+        var rows = Math.ceil(Math.max(plain, 1) / perRow);
         holder.style.height = ((rows - 1) * rowHeight + HAND_HEIGHT) + 'px';
-        for (var index = 0; index < count; index += 1) {
-            var row = Math.floor(index / perRow), inRow = index - row * perRow, inThis = Math.min(perRow, count - row * perRow);
-            var left = Math.round((width - (cardWidth + step * (inThis - 1))) / 2);
+        for (var index = 0; index < plain; index += 1) {
+            var row = Math.floor(index / perRow), inRow = index - row * perRow, inThis = Math.min(perRow, plain - row * perRow);
+            var left = Math.round((room - (cardWidth + step * (inThis - 1))) / 2);
             cards[index].style.left = Math.max(HAND_SIDE, left + Math.round(inRow * step)) + 'px';
             cards[index].style.top = (row * rowHeight + HAND_HEIGHT - HAND_BOTTOM - cardHeight
                                       - (cards[index].classList.contains('is-chosen') ? HAND_RAISED : 0)) + 'px';
@@ -3338,6 +3480,32 @@
                 placeFace(cards[index], cards[index].skCard, size, reveal, this.client.art);
             }
         }
+        var end = plain ? parseFloat(cards[plain - 1].style.left) + cardWidth + LOAN_GAP : Math.round((width - (side - LOAN_GAP)) / 2);
+        var loanRow = rows - 1;                           // the row of the last card of the hand
+        if (flows && !plain) loanRow = -1;                 // ... with no card in the hand (where rows wrap): the first row is the loans'
+        for (var loan = 0; loan < kept; loan += 1) {
+            var node = cards[plain + loan], left;
+            if (flows) {
+                var inLine = loan % line, inThis = Math.min(line, kept - (loan - inLine));
+                if (!inLine) loanRow += 1;             // a row of their own, centred as a row of the hand is
+                left = Math.max(HAND_SIDE, Math.round((width - (cardWidth + (cardWidth + HAND_GAP) * (inThis - 1))) / 2))
+                    + inLine * (cardWidth + HAND_GAP);
+            } else {
+                left = end + Math.round(loan * loanStep);
+            }
+            node.style.left = left + 'px';
+            node.style.top = (loanRow * rowHeight + HAND_HEIGHT - HAND_BOTTOM - cardHeight
+                              - (node.classList.contains('is-chosen') ? HAND_RAISED : 0)) + 'px';
+            // a card on loan is laid over by the next only where more are on loan than the room holds whole; it is then drawn for
+            // how much of it is seen, as a card of a long hand is
+            var laidOver = !flows && loanStep < cardWidth && loan < kept - 1, reveal = laidOver ? Math.round(loanStep) : 0;
+            node.dataset.reveal = laidOver ? String(Math.round(loanStep)) : '';
+            if (node.skCard && (node.skReveal !== reveal || node.skSize !== size)) {
+                if (node.skSize !== size) sizeCard(node, size);
+                placeFace(node, node.skCard, size, reveal, this.client.art);
+            }
+        }
+        if (flows && kept) holder.style.height = (loanRow * rowHeight + HAND_HEIGHT) + 'px';   // the rows the loans took
         this.fitWords(holder);
     };
 
@@ -3472,6 +3640,7 @@
 
     /** Build the page into ``element`` and connect it to ``options.ws`` (the path of the WebSocket).  ``embedded``:
      *  the page is on a page of the lobby (no title of its own); ``leave``: what the button 返回大厅 calls;
+     *  ``playing``: what is told (true or false) when a game comes onto the page or goes off it;
      *  ``art``: where the pictures of the theme are given from (``/art/`` of the game's own server by default; the
      *  lobby gives its own); ``sprites``: where the host keeps sprites for the heroes the theme has no portrait of -- the
      *  heroes named after Pokemon, whose pictures stay out of the game's repository --, a path ending in a slash (the lobby
@@ -3483,7 +3652,7 @@
         var client = new Client(function (message) {
             if (socket && socket.readyState === 1) socket.send(JSON.stringify(message));
         }, {embedded: options.embedded, leave: options.leave, store: options.store, clock: options.clock, art: options.art,
-            sprites: options.sprites});
+            sprites: options.sprites, playing: options.playing});
         if (options.embedded) element.classList.add('sk-embedded');
         var page = new Page(element, client);
         client.changed = function () { page.draw(); };

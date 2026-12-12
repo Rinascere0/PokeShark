@@ -11,6 +11,14 @@ than the room there is.
 
 A card that is chosen stands raised out of the row, where it is; a card the mouse rests on, and that can be clicked,
 stands a little out of it and over the cards beside it, and shows its whole face while the mouse is on it.
+
+While a prompt is answered in the hand whose answers are the person's own cards and some of them are not in the hand
+(``presenter.loans_of``: a card the seat has equipped, one lying in its judgement area, one of its piles), those stand
+in the row too, on loan: after the cards of the hand, a wider gap before them and a whole card apart, each whole and
+marked with where it lies (``CardFace.set_from``).  They are the last cards of ``set_hand``'s list (2026-12-12, the user's
+sixth list).  Where more of them are offered than the room holds whole -- seven at the least size of the page, even with
+the hand at the mini card (``_measure`` gives up there) -- they stand as close together as a long hand does, each telling
+how much of it is seen, as the cards of the hand do.
 """
 
 from __future__ import annotations
@@ -28,10 +36,20 @@ BOTTOM = 6
 SIDE = 6
 GAP = 8              # between two whole cards
 LEAST = 4            # the same step between two cards when the hand is too long for the row
+READABLE = 30
+"""With cards of mine on loan in the row too (``loans_of`` of the presenter): the least the cards of the hand show of themselves
+for the hand to be drawn at a size -- each a strip one can read, the first letters of its name, as in a hand of twelve at the
+least size of the page.  Where no size leaves them that much beside the cards on loan, they are drawn as a long hand is, down
+to ``LEAST``."""
 WHOLE = ("hand", "small", "mid")
 """The sizes a card of the hand is drawn in while its cards stand side by side, the largest first (``card.SIZES``): the
 largest at which the whole hand fits the room is the one drawn -- the review of 2026-12-11 asked that the cards be scaled
 by the room and by how many there are --, and where none fits the hand is overlapped at the largest."""
+SHRUNK = WHOLE + ("mini",)
+"""With cards of mine on loan in the row too (``loans_of`` of the presenter): where they leave the hand no room even with its
+cards as narrow as ``LEAST``, the hand is drawn at the largest of these at which it fits -- down to the mini card."""
+LOAN_GAP = 16
+"""Between the cards of the hand and the first of the cards on loan (``GAP`` between two of those)."""
 
 
 class HandView(QWidget):
@@ -49,6 +67,7 @@ class HandView(QWidget):
         self._faces: dict[str, CardFace] = {}
         self._ids: list[str] = []
         self._chosen: list[str] = []
+        self._loans: list[str] = []                   # the cards on loan: the last of the row, each whole
         self._hover: str | None = None
         self.setFixedHeight(HEIGHT)
 
@@ -73,10 +92,13 @@ class HandView(QWidget):
 
     def size_name(self) -> str:
         """The size the cards are drawn at (a name of ``card.SIZES``; ``WHOLE`` says which it can be)."""
-        return self._measure(len(self._ids), self.width())[0]
+        return self._measure(len(self._ids), self.width(), len(self._loans))[0]
 
     def set_hand(self, hand: list[dict], mode: str, chosen=(), clickable=None, dim=None) -> None:
+        """``hand``: the cards of the hand and, last, the cards of mine on loan in the row (those with ``from``, the word
+        that says where each lies)."""
         ids = [card["id"] for card in hand]
+        self._loans = [card["id"] for card in hand if card.get("from")]
         for card_id in self._ids:
             if card_id not in ids:                      # a card that is gone goes now, not when the event loop comes
                 face = self._faces.pop(card_id)
@@ -95,7 +117,8 @@ class HandView(QWidget):
                 self._faces[card["id"]] = face
             offered = bool(card.get("option"))
             face.set_card(card)
-            face.set_last(card["id"] == ids[-1])
+            face.set_from(card.get("from"))
+            face.set_last(card["id"] == ids[-1] or card["id"] in self._loans)     # a card on loan is never a strip
             if clickable is None:
                 may = (mode == "play" and card["usable"]) or (mode == "prompt" and offered)
                 dark = mode == "play" and not card["usable"]
@@ -108,20 +131,54 @@ class HandView(QWidget):
 
     def step(self) -> float:
         """How far one card stands from the next at the width the hand has now."""
-        return self._measure(len(self._ids), max(self.width(), 200))[1]
+        return self._measure(len(self._ids), max(self.width(), 200), len(self._loans))[1]
 
     @classmethod
-    def _measure(cls, count: int, width: int) -> tuple[str, float]:
-        """For ``count`` cards in a hand ``width`` wide: the size they are drawn at (``WHOLE``, the largest whose cards
-        all fit side by side in the room; the largest where none does) and how far one stands from the next -- a whole
-        card and the room between two while they fit, less when they do not (each card shows the first ``step`` pixels
-        of it), never less than ``LEAST``."""
+    def _measure(cls, count: int, width: int, kept: int = 0) -> tuple[str, float]:
+        """For ``count`` cards in a hand ``width`` wide, the last ``kept`` of them standing whole at the right end, a whole
+        card apart (the cards on loan): the size they are drawn at (``WHOLE``, the largest whose cards all fit side by side
+        in the room; the largest where none does) and how far one of the others stands from the next -- a whole card and
+        the room between two while they fit, less when they do not (each card shows the first ``step`` pixels of it),
+        never less than ``LEAST``.  The cards kept whole take their room first; where they leave no room for the hand even so,
+        the hand goes down to the next size (``SHRUNK``) -- as long as it would show less of its cards than ``READABLE``, and
+        where no size leaves it that much, down to the least they can show."""
         room = max(width, 200) - 2 * SIDE
-        name = next((size for size in WHOLE if count <= 1 or count * SIZES[size][0] <= room), WHOLE[0])
+
+        def side(size: str) -> int:                  # what the cards kept whole take, the gap before them included
+            return kept * SIZES[size][0] + max(kept - 1, 0) * GAP + (LOAN_GAP if kept else 0)
+
+        def side_by_side(size: str) -> bool:         # the cards of the hand whole, and the cards on loan after them
+            return plain <= 1 and not kept or plain * SIZES[size][0] <= room - side(size)
+
+        def as_strips(size: str) -> bool:            # ... or each showing ``LEAST``, and the cards on loan after them
+            span = (plain - 1) * LEAST + SIZES[size][0] if plain else -LOAN_GAP
+            return span + side(size) <= room
+
+        def readable(size: str) -> bool:             # ... or each of the hand showing ``READABLE``, and the cards on loan after them
+            span = (plain - 1) * READABLE + SIZES[size][0] if plain > 1 else (-LOAN_GAP if not plain else SIZES[size][0])
+            return span + side(size) <= room
+
+        plain = count - kept
+        name = next((size for size in WHOLE if side_by_side(size)), None)
+        if name is None and kept:                    # the hand goes down a size for the cards on loan: as long as it can be read
+            name = next((size for size in SHRUNK if readable(size)), None)
+        if name is None:                             # overlapped at the largest -- save where cards on loan need the room
+            name = next((size for size in SHRUNK if as_strips(size)), SHRUNK[-1]) if kept else WHOLE[0]
         card_width = SIZES[name][0]
-        if count <= 1:
+        if plain <= 1:
             return name, float(card_width + GAP)
-        return name, min(float(card_width + GAP), max(float(LEAST), (room - card_width) / (count - 1)))
+        return name, min(float(card_width + GAP), max(float(LEAST), (room - side(name) - card_width) / (plain - 1)))
+
+    @staticmethod
+    def _loan_step(kept: int, width: int, before: float, card_width: int) -> float:
+        """How far one card on loan stands from the next (``loanStep`` of the page's script): ``kept`` of them in a hand ``width``
+        wide, after the cards of the hand and the gap before them, which take ``before`` (nothing where the hand is empty), their
+        cards ``card_width`` wide.  A whole card and ``GAP`` while they all fit the room after the others; less -- never under
+        ``LEAST`` -- where more are on loan than the room holds, even at the least size ``_measure`` goes down to, and then each
+        tells how much of it the next leaves seen."""
+        if kept <= 1:
+            return float(card_width + GAP)
+        return min(float(card_width + GAP), max(float(LEAST), (max(width, 200) - 2 * SIDE - before - card_width) / (kept - 1)))
 
     def _lift(self, card_id: str) -> int:
         """How far the card ``card_id`` stands out of the row: a chosen one, or one the mouse rests on that can be
@@ -134,11 +191,20 @@ class HandView(QWidget):
         return 0
 
     def _relayout(self) -> None:
-        count, width = len(self._ids), max(self.width(), 200)
-        name, step = self._measure(count, width)
+        count, width, kept = len(self._ids), max(self.width(), 200), len(self._loans)
+        plain = count - kept
+        name, step = self._measure(count, width, kept)
         card_width, card_height = SIZES[name]
-        left = round((width - (card_width + step * (count - 1))) / 2)
-        lefts = [max(SIDE, left + round(index * step)) for index in range(count)]
+        # the cards of the hand, then -- a wider gap after the last of them -- the cards on loan, a whole card apart.  Where more
+        # are on loan than the room holds whole (``_measure`` had no size left to go down to), they stand closer together, as a
+        # long hand does: never nearer than ``LEAST``
+        plain_span = (plain - 1) * step + card_width if plain else 0
+        before = plain_span + LOAN_GAP if plain else 0      # what stands before the first of them
+        loan_step = self._loan_step(kept, width, before, card_width)         # how far one of them stands from the next, as ``step``
+        span = before + card_width + (kept - 1) * loan_step if kept else plain_span
+        left = round((width - span) / 2)
+        lefts = [max(SIDE, left + round(index * step)) for index in range(plain)]
+        lefts += [left + round(before + loan * loan_step) for loan in range(kept)]
         hovered = None
         for index, card_id in enumerate(self._ids):
             face = self._faces[card_id]
@@ -151,7 +217,7 @@ class HandView(QWidget):
             # shows its whole face, and so does one the mouse rests on --: it is drawn to fit in that (ui/card.py,
             # ``place``)
             seen = lefts[index + 1] - lefts[index] if index + 1 < count else 0.0
-            face.set_reveal(seen if seen < card_width and card_id != self._hover else 0.0)
+            face.set_reveal(seen if seen < card_width and card_id != self._hover else 0.0)     # a loan that fits whole shows all
             face.show()
             face.raise_()                              # each card lies over the one before it
             if card_id == self._hover and face.clickable() and not face.dim():
