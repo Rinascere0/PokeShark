@@ -983,6 +983,63 @@ class Stage2CardTests(unittest.TestCase):
         self.assertEqual(engine.state.cards[delayed].zone_id, "discard_pile")
         self.assertEqual(engine.state.cards[nonheart].zone_id, "discard_pile")
 
+    def test_a_delayed_trick_is_answered_before_its_judgment_and_not_when_it_is_used(self) -> None:
+        """A 乐不思蜀 takes effect in the judgement phase of its target, and 无懈可击 is asked for it there alone, before
+        the judgement (2026-12-12, the user's sixth list).  Until then the window was opened as the card was used as well:
+        the computer's 无懈可击 took the card off the table before it ever lay in a judgement area, and one that lay there
+        was asked for a second time.  A card a skill uses as one (国色) is placed the same way."""
+        asked: list[tuple[str, str]] = []
+        engine = make_engine()
+        engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind)) or "pass")
+        delayed = put_hand(engine, "P1", "indulgence")
+        theirs = put_hand(engine, "AI1", "negate")
+        submit(engine, action(engine, kind_id="indulgence", target_id="AI1", card_id=delayed))
+        self.assertEqual(asked, [])                                 # nobody is asked while the card is used
+        self.assertEqual(engine.state.cards[delayed].zone_id, "AI1.judgment")
+        self.assertEqual(engine.state.cards[theirs].zone_id, "AI1.hand")
+        self.assertEqual([log.text for log in engine.logs], ["正式对局已建立，使用108张标准牌组。", "曹操使用【乐不思蜀】。"])
+
+        # before the judgement the window is asked: the person's 无懈可击 takes the card off without a judgement
+        asked.clear()
+        mark, seen = len(engine.logs), []
+        mine = put_hand(engine, "P1", "negate")
+
+        def answer(request):
+            seen.append(request.kind)
+            return f"negate:{mine}" if request.kind == "nullification" else "pass"
+
+        run_generator(engine, engine._resolve_judgment_zone(engine._player("AI1")), answer)
+        self.assertEqual(seen, ["nullification"])
+        self.assertEqual(asked, [("AI1", "nullification")])             # the chain goes on: the next holder is asked too
+        self.assertEqual((engine.state.cards[delayed].zone_id, engine.state.cards[mine].zone_id), ("discard_pile", "discard_pile"))
+        self.assertEqual(sorted(engine._skip_play), [])
+        self.assertEqual([log.text for log in engine.logs[mark:]],
+                         ["曹操使用【无懈可击】；响应链当前抵消原效果。", "无懈响应链结束，当前目标的锦囊效果被抵消。"])
+
+        # where nobody answers there, the card is judged as it always was
+        engine = make_engine()
+        asked.clear()
+        engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind)) or "pass")
+        delayed = put_hand(engine, "P1", "indulgence")
+        theirs = put_hand(engine, "AI1", "negate")
+        submit(engine, action(engine, kind_id="indulgence", target_id="AI1", card_id=delayed))
+        self.assertEqual(asked, [])
+        run_generator(engine, engine._resolve_judgment_zone(engine._player("AI1")))
+        self.assertEqual(sorted(engine._skip_play), ["AI1"])
+        self.assertEqual((engine.state.cards[delayed].zone_id, engine.state.cards[theirs].zone_id), ("discard_pile", "AI1.hand"))
+
+        # 国色: a diamond card used as a 乐不思蜀 is placed the same way, asked of nobody
+        engine = make_engine(hero_id="daqiao")
+        asked.clear()
+        engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind)) or "pass")
+        diamond = put_hand(engine, "P1", "sha", suit="diamonds")
+        theirs = put_hand(engine, "AI1", "negate")
+        submit(engine, ActionIntent("P1", skill_id="guose", cost_card_ids=(diamond,), target_ids=("AI1",)))
+        self.assertEqual(asked, [])
+        self.assertEqual((engine.state.cards[diamond].zone_id, engine.state.cards[theirs].zone_id), ("AI1.judgment", "AI1.hand"))
+        self.assertEqual([log.text for log in engine.logs], ["正式对局已建立，使用108张标准牌组。", "大乔发动国色，【乐不思蜀】。"])
+        assert_card_zone_invariant(engine.state)
+
     def test_lightning_passes_to_next_player_without_returning_to_its_owner(self) -> None:
         engine = make_engine("five_player_identity", identity=Identity.LORD)
         lightning = place(engine, "lightning", engine._player("P1").judgment_zone_id,

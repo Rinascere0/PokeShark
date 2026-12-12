@@ -353,7 +353,7 @@ class GameViewTests(unittest.TestCase):
     def test_every_line_is_told_once_and_in_order(self):
         lines = [line for model in self.models() for line in model["log"]]
         events = [event for event in self.table.events(HUMAN) if event["kind"] == "log"]
-        self.assertEqual(len(lines), 350)
+        self.assertEqual(len(lines), 346)          # 350 until 2026-12-12: the windows of 无懈可击 at the use of a 乐不思蜀
         self.assertEqual([(line["seq"], line["turn"], line["text"], line["private"]) for line in lines],
                          [(event["seq"], event["turn"], event["text"], event["private"]) for event in events])
         self.assertEqual(presenter.game_view(self.table, self.theme, after=0)["log"], lines)
@@ -539,7 +539,7 @@ class GameViewTests(unittest.TestCase):
             self.assertEqual(line["level"] == 0, line["kind"] in presenter.BATTLE_KINDS)
         # what this game says, by kind and level, and how much of it is the battle
         self.assertEqual(sorted(collections.Counter((line["kind"], line["level"]) for line in lines).items()),
-                         [(("chain", 1), 57), (("damage", 0), 25), (("discard", 1), 20), (("draw", 1), 11), (("equip", 0), 17),
+                         [(("chain", 1), 53), (("damage", 0), 25), (("discard", 1), 20), (("draw", 1), 11), (("equip", 0), 17),
                           (("gain", 1), 3), (("heal", 0), 6), (("judgement", 1), 4), (("other", 1), 11), (("response", 0), 13),
                           (("result", 0), 1), (("skill", 0), 20), (("target", 1), 15), (("turn", 1), 71), (("use", 0), 76)])
         self.assertEqual(sum(line["level"] == 0 for line in lines), 158)

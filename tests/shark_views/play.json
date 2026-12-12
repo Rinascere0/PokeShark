@@ -813,7 +813,7 @@
  },
  "log": [
   {
-   "seq": 638,
+   "seq": 634,
    "turn": 36,
    "text": "黄盖进行乐不思蜀判定，翻开【杀】（clubs:4）。",
    "private": false,
@@ -830,7 +830,7 @@
    "owner": null
   },
   {
-   "seq": 639,
+   "seq": 635,
    "turn": 36,
    "text": "乐不思蜀判定非红桃，黄盖跳过本回合出牌阶段。",
    "private": false,
@@ -842,7 +842,7 @@
    "owner": null
   },
   {
-   "seq": 641,
+   "seq": 637,
    "turn": 36,
    "text": "黄盖因【乐不思蜀】跳过出牌阶段。",
    "private": false,
@@ -854,7 +854,7 @@
    "owner": null
   },
   {
-   "seq": 642,
+   "seq": 638,
    "turn": 36,
    "text": "黄盖的回合结束。",
    "private": false,
@@ -866,7 +866,7 @@
    "owner": null
   },
   {
-   "seq": 643,
+   "seq": 639,
    "turn": 37,
    "text": "张飞的回合开始。",
    "private": false,
@@ -878,7 +878,7 @@
    "owner": "张飞"
   },
   {
-   "seq": 644,
+   "seq": 640,
    "turn": 37,
    "text": "张飞摸了2张牌。",
    "private": true,
@@ -895,5 +895,5 @@
   "card_draw"
  ],
  "result": null,
- "seq": 646
+ "seq": 642
 }

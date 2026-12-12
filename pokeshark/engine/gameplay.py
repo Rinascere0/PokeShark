@@ -1552,10 +1552,11 @@ class GameEngine(SkillRules):
             said = yield from self.fire("card_targeted", source=actor.player_id, target=target_id, kind=display_kind,
                                         cards=tuple(material_ids), by=by)
             target_id = said.target if said.target is not None else target_id     # a skill turned it to another (魔装)
-            if not (yield from self._nullification_window(target_id, card_id, trick_kind_id=display_kind,
-                                                          source_id=actor.player_id, by=by)):
-                self._move(card_id, self._player(target_id).judgment_zone_id,
-                           owner_id=target_id, controller_id=target_id, visibility=Visibility.PUBLIC)
+            # A delayed trick takes effect in the judgement phase of its target, and 无懈可击 is asked for it there alone,
+            # before its judgement (``_resolve_judgment_zone``).  Until 2026-12-12 the window was opened here as well, as
+            # the card was used, and one 乐不思蜀 could be answered twice (the user's sixth list, item 1).
+            self._move(card_id, self._player(target_id).judgment_zone_id,
+                       owner_id=target_id, controller_id=target_id, visibility=Visibility.PUBLIC)
         elif display_kind == "lightning":
             self._move(card_id, actor.judgment_zone_id, owner_id=actor.player_id,
                        controller_id=actor.player_id, visibility=Visibility.PUBLIC)

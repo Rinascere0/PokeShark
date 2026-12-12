@@ -779,7 +779,7 @@
  },
  "log": [
   {
-   "seq": 338,
+   "seq": 336,
    "turn": 16,
    "text": "【杀】已锁定甘宁为实际目标。",
    "private": false,
@@ -800,5 +800,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 338
+ "seq": 336
 }
