@@ -1,49 +1,180 @@
-"""One seat of the table as it is drawn: a plate taller than it is wide.
+"""One seat of the table as it is drawn: a card led by the portrait of its hero.
 
-Its kingdom and its hero's name on the first line, with its role at the right of that line.  Under them four rows on
-each side: its vigour in a column at the left -- a dot for every point it has at most, and ``x/y`` once that is more
-than four -- and its four slots for equipment in a column at the right, each with the card in it or with the word of
-the slot.  Under those, how many cards it holds, one letter for every card lying in its judgement area, and how far
-the seat is.  A seat that has fallen is dimmed and stamped 阵亡; the seat whose turn it is has a golden edge; when it
-loses vigour, the number lost stands where its distance was, for a moment.  While a card or a skill is chosen that can
-be for a seat, the seats it can be for are outlined and may be clicked (``set_choosing``, ``clicked``).
+The portrait stands over half the card.  On it, in its corners, are the seat's kingdom and its role as badges; under it
+its hero's name, then its vigour as a row of points -- a dot for every point it has at most, the first ones filled and
+the rest hollow, and ``x/y`` only once there are more than ``POINTS`` -- with how many cards the seat holds at the
+right of that row; then what it has equipped, a chip for each card that is there and nothing where none is (until
+2026-12-11 every empty slot had a line and a word: the user's UI review found that untidy).  A letter for every card
+lying in the judgement area and the marks the skills of the wild kingdom left on the seat (``seat["chips"]``,
+``presenter.seat_marks``) stand in a row over the foot of the portrait, as many as fit; what the mouse resting on one
+says is in ``tip``.  A seat that has fallen has 阵亡 over its portrait and is darkened; when it loses vigour, what the
+rules said of it stands for a moment on a band over the portrait (``hit``).  A seat whose card is turned over has its
+portrait hatched; a card of its equipment marked 切裂 has its name struck out.
+
+The edge of the card says what the seat is to the action, and nothing else (the review of 2026-12-11: kingdom, role
+and selection were told by one edge): the seat whose turn it is has a golden edge and a mark over the middle of its top;
+while a card or a skill is chosen that can be for a seat, the seats it can be for are outlined in blue outside the
+card -- nothing in it moves -- and may be clicked (``set_choosing``, ``clicked``); those chosen have a blue edge and a
+mark over the portrait.
+
+Two sizes, one drawing (``SPECS``): the standard card, and the compact one for a table that has not the room.
 """
 
 from __future__ import annotations
 
 from html import escape
+from typing import NamedTuple
 
-from PyQt5.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PyQt5.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QToolTip, QWidget
 
 from pokeshark import presenter
 
-from . import theme
+from . import art, theme
+from .card import draw_suit
 
-WIDTH = 116
-HEIGHT = 124
-EDGE = 5                 # the kingdom's colour along the left of the plate
-HEAD = 24                # the first line
-ROW = 19                 # one of the four rows under it
-ROWS = len(presenter.EQUIP_SLOTS)
-FOOT = HEIGHT - HEAD - ROW * ROWS     # the line under them
-LEFT = EDGE + 4          # where the columns begin
-HP_RIGHT = 41            # the vigour stands between LEFT and this; the slots from this to the right edge
-ROOM = WIDTH - 6         # the right edge of what is written
-JUDGE_SIDE = 16
+STANDARD = "standard"
+COMPACT = "compact"
+
+
+class Spec(NamedTuple):
+    """The measures of a card, in pixels."""
+
+    width: int
+    height: int
+    edge: int             # between the card's edge and what is drawn in it
+    portrait: int         # how tall the window of the portrait is
+    name: int             # the pixel size of the hero's name
+    name_row: int
+    vigour_row: int
+    dot: int              # the diameter of a point of vigour
+    dot_step: int         # from one point of vigour to the next
+    equip_rows: int
+    equip_row: int
+    equip_named: bool     # the chips of equipment say the name of the card
+    badge: int            # how tall a badge is
+    badge_px: int
+    chip: int             # how tall a chip of the marks is
+    chip_px: int
+    judge: int            # the side of the tile of a judgement card
+    radius: int
+
+
+SPECS = {
+    STANDARD: Spec(width=140, height=176, edge=6, portrait=88, name=16, name_row=20, vigour_row=18, dot=12,
+                   dot_step=15, equip_rows=2, equip_row=18, equip_named=True, badge=18, badge_px=11, chip=13,
+                   chip_px=9, judge=14, radius=10),
+    COMPACT: Spec(width=108, height=108, edge=4, portrait=52, name=14, name_row=18, vigour_row=16, dot=10,
+                  dot_step=13, equip_rows=1, equip_row=14, equip_named=False, badge=15, badge_px=10, chip=12,
+                  chip_px=9, judge=12, radius=8),
+}
+PAD = 3
+"""The room round the card for what is drawn outside it: the outline of a seat that can be chosen, the mark of the
+seat whose turn it is."""
+WIDTH = SPECS[STANDARD].width + 2 * PAD
+HEIGHT = SPECS[STANDARD].height + 2 * PAD
+"""The size of the card of a seat: the standard one, with its room."""
+POINTS = 5
+"""How many points of vigour are drawn as dots; more than that is written x/y."""
 JUDGE_SHOWN = 2          # how many judgement cards have a letter of their own
 JUDGE_COLOUR = "#9a6bbf"
+MARK_FONT = 9            # the pixel size of a chip's word
+MARK_GAP = 3             # between two chips of a mark
+MARK_PAD = 6             # what a chip adds to the width of its word
+MARK_COLOURS = {"turned": "danger", "cut": "danger", "pile": "accent", "state": "muted"}
+HAND_FONT = 12           # the pixel size of how many cards the seat holds
+HAND_ICON = (10, 11)     # the room the shape before that number takes -- two cards, one behind the other -- and how tall they are
+HAND_GAP = 3             # between the shape and the number
+GLYPH = 9                # the side of the sign of the suit on a chip of equipment
+EQUIP_FONT = 11          # the pixel size of the name of the card on a chip of the standard card
+EQUIP_RANK_FONT = 9      # the pixel size of the rank there, where the name stands beside it
+BARE_RANK_FONT = 10      # the pixel size of the rank on a chip of the compact card, which names no card
+LONG_FONTS = (10, 9)
+"""The pixel size of the name of a card of four letters on a chip of equipment, and of one of five: in ``EQUIP_FONT``
+the four would not fit whole (2026-12-12: 诸葛连弩 came out as 诸葛…).  The five never fit whole: the chip says what
+it can and the tool tip says the rest."""
+CHIP_LEAD = 2            # from the left edge of a chip that names its card to the sign of the suit
+CHIP_FILL = (12, 17, 25, 150)
+BAND_FILL = (12, 17, 25, 226)
+SPRITE_ALIASES = {"porygonz": "porygon-z"}
+"""The heroes of the wild kingdom whose sprite the assets keep under another name."""
 
 
 def _colour(name: str) -> QColor:
     return QColor(theme.TOKENS[name])
 
 
+def _rounded(box: QRectF, radius: float) -> QPainterPath:
+    """``box`` with rounded corners, as a path to clip to."""
+    path = QPainterPath()
+    path.addRoundedRect(box, radius, radius)
+    return path
+
+
+def size_of(kind: str) -> QSize:
+    """The size of the widget of a card of the kind ``kind``, with its room."""
+    spec = SPECS[kind]
+    return QSize(spec.width + 2 * PAD, spec.height + 2 * PAD)
+
+
+def rows_of(spec: Spec) -> dict[str, QRectF]:
+    """Where the rows of a card go, from its own top left corner: the window of the portrait, the name, the vigour and
+    the equipment."""
+    inner = spec.width - 2 * spec.edge
+    portrait = QRectF(spec.edge, spec.edge, inner, spec.portrait)
+    top = portrait.bottom()
+    name = QRectF(spec.edge, top, inner, spec.name_row)
+    top += spec.name_row
+    vigour = QRectF(spec.edge, top, inner, spec.vigour_row)
+    top += spec.vigour_row
+    equip = QRectF(spec.edge, top, inner, spec.equip_row * spec.equip_rows)
+    return {"portrait": portrait, "name": name, "vigour": vigour, "equip": equip}
+
+
+def dot_centres(spec: Spec, points: int) -> list[QPointF]:
+    """The centres of the points of vigour of a card, from the left."""
+    row = rows_of(spec)["vigour"]
+    return [QPointF(row.left() + 1 + spec.dot / 2 + spec.dot_step * index, row.center().y()) for index in range(points)]
+
+
+def equip_cells(spec: Spec) -> list[QRectF]:
+    """Where the four slots of equipment go on a card, in the order of the model (``presenter.EQUIP_SLOTS``): the
+    standard card two by two, the compact one in a row."""
+    zone = rows_of(spec)["equip"]
+    columns = 2 if spec.equip_rows == 2 else len(presenter.EQUIP_SLOTS)
+    gap = 4 if spec.equip_rows == 2 else 2
+    across = (zone.width() - gap * (columns - 1)) / columns
+    return [QRectF(zone.left() + (index % columns) * (across + gap), zone.top() + (index // columns) * spec.equip_row,
+                   across, spec.equip_row) for index in range(len(presenter.EQUIP_SLOTS))]
+
+
+def equip_chip(cell: QRectF, spec: Spec) -> QRectF:
+    """The chip drawn in a ``cell`` of the equipment for a card that is there: a pixel in from the cell's top and
+    bottom; as wide as the cell on a card whose chips name their cards (the name has need of the width), a pixel in
+    from its sides on the compact one."""
+    side = 0 if spec.equip_named else 1
+    return QRectF(cell.left() + side, cell.top() + 1, cell.width() - 2 * side, cell.height() - 2)
+
+
+def equip_font(name: str) -> int:
+    """The pixel size ``name`` is written at on a chip of equipment (``EQUIP_FONT``, or ``LONG_FONTS`` for a name of
+    four letters and one of five)."""
+    return EQUIP_FONT if len(name) <= 3 else LONG_FONTS[min(len(name) - 4, len(LONG_FONTS) - 1)]
+
+
+def sprite_address(hero: dict) -> str | None:
+    """The address of the sprite of ``hero`` among the sprites the host gave the page (``ui/art.py``), for a hero the
+    theme has no portrait of; None when its name is not one a file can have."""
+    name = SPRITE_ALIASES.get(hero["id"], hero["id"])
+    return art.SPRITE + name if art.SPRITE_NAME.fullmatch(name) else None
+
+
 def card_words(card: dict) -> str:
-    """A card in a sentence: its name, its suit and rank in brackets, then what it does."""
-    suit = f"{card.get('suit_name') or ''} {card.get('rank') or ''}".strip()
-    words = f"{card['name']}" + (f"（{suit}）" if suit else "")
+    """A card in a sentence: its name, its suit and rank in brackets (``presenter.card_point``: the sign of the suit),
+    then what it does."""
+    point = presenter.card_point(card)
+    words = f"{card['name']}" + (f"（{point}）" if point else "")
     return words + (f"：{card['text']}" if card.get("text") else "")
 
 
@@ -54,6 +185,39 @@ def judge_letters(seat: dict) -> list[str]:
     if len(letters) > JUDGE_SHOWN:
         letters = letters[:JUDGE_SHOWN - 1] + [f"+{len(letters) - JUDGE_SHOWN + 1}"]
     return letters
+
+
+def marks_of(seat: dict, room: int | None = None) -> list[tuple[str, str]]:
+    """What the card draws in its row of marks for ``seat``: (kind, word) of each chip from the left as far as they
+    fit, and ``("more", "+N")`` counting those that do not (where more than one is left out; the last chip that fits
+    gives way to the count where the row has no room for both, and nothing at all is drawn where it has no room even
+    for the count).  ``room`` is how many pixels the chips have, from where the first stands; where nothing is said it
+    is the whole width inside the edges of the standard card.  How wide a word is depends on the font: a test asserts
+    how the chips stand to each other, never their count."""
+    marks = seat.get("chips", ())
+    font = QFont()
+    font.setPixelSize(MARK_FONT)
+    font.setBold(True)
+    metrics = QFontMetrics(font)
+    room = SPECS[STANDARD].width - 2 * SPECS[STANDARD].edge if room is None else room
+    width = lambda word: metrics.horizontalAdvance(word) + MARK_PAD    # noqa: E731 - one line, used four times below
+    fitted, left, index = [], 0, 0
+    while index < len(marks) and left + width(marks[index]["name"]) <= room:
+        fitted.append((marks[index]["kind"], marks[index]["name"]))
+        left += width(marks[index]["name"]) + MARK_GAP
+        index += 1
+    left_out = len(marks) - index
+    if left_out:
+        # ``left`` is where the count would be drawn: after the last chip kept and the gap that follows it (the row is
+        # painted a chip and a gap at a time), so the count fits where its own width does (2026-12-12: a gap more was
+        # asked of it, and in a row that had room for one chip more the chip was left out)
+        while fitted and left + width(f"+{left_out}") > room:
+            left -= width(fitted.pop()[1]) + MARK_GAP
+            left_out += 1
+        if not fitted and left + width(f"+{left_out}") > room:
+            return []                        # no room even for the count: nothing is drawn
+        fitted.append(("more", f"+{left_out}"))
+    return fitted
 
 
 def tooltip_of(seat: dict) -> str:
@@ -70,18 +234,23 @@ def tooltip_of(seat: dict) -> str:
     for where, cards in (("装备", seat["equips"]), ("判定区", seat["judge"])):
         if cards:
             lines.append("<br/>".join(f"{where}：{escape(card_words(card))}" for card in cards))
+    marks = [mark for mark in seat.get("chips", ()) if mark.get("tip") and mark["tip"] != mark["name"]]
+    if marks:
+        lines.append("<br/>".join(f"{escape(mark['name'])}：{escape(mark['tip'])}" for mark in marks))
     return "<br/><br/>".join(lines)
 
 
 class SeatPlate(QWidget):
-    """One seat, ``WIDTH`` by ``HEIGHT``.  ``set_seat`` shows a seat's dictionary of the model (``presenter.game_view``);
-    ``set_choosing`` says whether the seat can be clicked for what is chosen and whether it is chosen; ``hit`` puts a
-    number on the plate for a moment.  ``clicked`` carries the id of the seat."""
+    """One seat, a card of the kind ``kind`` (``STANDARD`` or ``COMPACT``) with its room.  ``set_seat`` shows a seat's
+    dictionary of the model (``presenter.game_view``); ``set_choosing`` says whether the seat can be clicked for what
+    is chosen and whether it is chosen; ``hit`` puts a sentence on the card for a moment.  ``clicked`` carries the id
+    of the seat."""
 
     clicked = pyqtSignal(str)
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent=None, kind: str = STANDARD) -> None:
         super().__init__(parent)
+        self._kind = kind
         self._seat: dict | None = None
         self._identities = True
         self._targetable = self._targeted = False
@@ -90,9 +259,23 @@ class SeatPlate(QWidget):
         self._bubble_timer = QTimer(self)
         self._bubble_timer.setSingleShot(True)
         self._bubble_timer.timeout.connect(self._bubble_gone)
-        self.setFixedSize(WIDTH, HEIGHT)
+        self.setFixedSize(self.card_size())
+
+    def card_size(self) -> QSize:
+        """The size of the widget: the card and its room (not ``size``: that is the widget's own)."""
+        return size_of(self._kind)
 
     # -- what is shown ----------------------------------------------------------------------------------------
+
+    def kind(self) -> str:
+        return self._kind
+
+    def set_kind(self, kind: str) -> None:
+        """Draw the seat as a card of the kind ``kind`` (``STANDARD`` or ``COMPACT``)."""
+        if kind != self._kind:
+            self._kind = kind
+            self.setFixedSize(self.card_size())
+            self.update()
 
     def seat(self) -> dict | None:
         return self._seat
@@ -121,7 +304,7 @@ class SeatPlate(QWidget):
         return self._targeted
 
     def hit(self, text: str, ms: int = 900) -> None:
-        """Show ``text`` on the plate for ``ms`` milliseconds (how much vigour the seat lost)."""
+        """Show ``text`` on the card for ``ms`` milliseconds (how much vigour the seat lost)."""
         self._bubble = text
         self._bubble_timer.start(ms)
         self.update()
@@ -130,16 +313,14 @@ class SeatPlate(QWidget):
         self._bubble = ""
         self.update()
 
-    def _right(self) -> tuple[str, bool, str]:
-        """What stands at the right of the last line: the words, whether they are a warning, and their colour."""
-        seat = self._seat
-        if self._bubble:
-            return self._bubble, True, "danger"
-        if not seat["alive"]:
-            return "阵亡", True, "danger"
-        if not seat["me"] and seat["distance"] is not None:
-            return f"距离 {seat['distance']}", False, "muted"
-        return "", False, ""
+    def rows(self) -> dict[str, QRectF]:
+        """Where the rows of the card go, in the widget's own pixels."""
+        return {name: box.translated(PAD, PAD) for name, box in rows_of(SPECS[self._kind]).items()}
+
+    def card_rect(self) -> QRectF:
+        """The card itself, in the widget's own pixels (its room round it left out)."""
+        spec = SPECS[self._kind]
+        return QRectF(PAD, PAD, spec.width, spec.height)
 
     # -- painting ---------------------------------------------------------------------------------------------
 
@@ -150,140 +331,318 @@ class SeatPlate(QWidget):
         painter.setRenderHint(QPainter.TextAntialiasing, True)
         if seat is None:
             return
-        width = self.width()
+        spec = SPECS[self._kind]
+        pictures = art.of(self)
+        hero = seat["hero"]
+        rows = self.rows()
+        card = self.card_rect()
+        radius = spec.radius
         if not seat["alive"]:
-            painter.setOpacity(0.5)
+            painter.setOpacity(0.55)
 
-        # the plate: its kingdom's colour along the left, and the edge (golden on the seat whose turn it is, red on a
-        # seat that is chosen)
+        # the card
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(seat["hero"]["colour"]))
-        painter.drawRoundedRect(QRectF(0.5, 0.5, width - 1, HEIGHT - 1), 10, 10)
         painter.setBrush(_colour("surface"))
-        painter.drawRoundedRect(QRectF(EDGE, 0.5, width - EDGE - 0.5, HEIGHT - 1), 8, 8)
+        painter.drawRoundedRect(card, radius, radius)
+
+        # the portrait: the theme's picture of the hero over the whole window, or the sprite the host keeps for it
+        # standing whole in the middle, over a ground in the colour of its kingdom
+        window = rows["portrait"]
+        kingdom = QColor(hero["colour"])
+        ground = QLinearGradient(window.topLeft(), window.bottomLeft())
+        ground.setColorAt(0.0, kingdom.darker(260))
+        ground.setColorAt(1.0, QColor(theme.TOKENS["surface"]))
+        painter.setBrush(QBrush(ground))
+        painter.drawRoundedRect(window, radius - 2, radius - 2)
+        portrait, spread = self._portrait(seat, pictures, window)
+        if portrait is not None:
+            painter.save()
+            painter.setClipPath(_rounded(window, radius - 2))
+            if spread:
+                # one scaled to cover the window: drawn from the top of the window with its middle over the window's (a
+                # portrait is taller than the window and shows its head), at whole pixels (a picture drawn smooth)
+                art.in_window(painter, portrait, window, radius - 2,
+                              QPointF(round(window.center().x() - portrait.width() / (2 * portrait.devicePixelRatio())),
+                                      round(window.top())))
+            else:
+                painter.drawPixmap(QPointF(window.center().x() - portrait.width() / 2,
+                                           window.center().y() - portrait.height() / 2), portrait)
+            painter.restore()
+        veil = QLinearGradient(window.topLeft(), window.bottomLeft())
+        veil.setColorAt(0.0, QColor(37, 50, 64, 0))
+        veil.setColorAt(0.55, QColor(37, 50, 64, 40))
+        veil.setColorAt(1.0, QColor(37, 50, 64, 235))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(veil))
+        painter.save()
+        painter.setClipPath(_rounded(window, radius - 2))
+        painter.drawRect(window)
+        painter.restore()
+        if seat.get("turned"):
+            # its card lies face down: the portrait is hatched with the colour of the accent, and a chip says so
+            painter.save()
+            painter.setClipPath(_rounded(window, radius - 2))
+            pen = QPen(_colour("accent"), 1)
+            pen.setColor(QColor(pen.color().red(), pen.color().green(), pen.color().blue(), 70))
+            painter.setPen(pen)
+            for offset in range(-int(window.height()), int(window.width()) + int(window.height()), 12):
+                painter.drawLine(QPointF(window.left() + offset, window.bottom()), QPointF(window.left() + offset + window.height(), window.top()))
+            painter.restore()
+
+        # the kingdom's colour along the left of the card
+        stripe = QPainterPath()
+        stripe.addRoundedRect(card, radius, radius)
+        painter.save()
+        painter.setClipPath(stripe)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(kingdom)
+        painter.drawRect(QRectF(card.left(), card.top(), 3, card.height()))
+        painter.restore()
         if self._targetable and self._under_mouse:
-            painter.setBrush(QColor(255, 255, 255, 16))
-            painter.drawRoundedRect(QRectF(EDGE, 0.5, width - EDGE - 0.5, HEIGHT - 1), 8, 8)
+            painter.setBrush(QColor(255, 255, 255, 18))
+            painter.drawRoundedRect(card, radius, radius)
+
+        # the edge says what the seat is to the action: golden on the seat whose turn it is, blue on one that is chosen
         edge = 2 if (seat["current"] or self._targeted) else 1
-        painter.setPen(QPen(_colour("danger") if self._targeted else _colour("accent" if seat["current"] else "border"), edge))
+        painter.setPen(QPen(_colour("target") if self._targeted else _colour("accent" if seat["current"] else "border"), edge))
         painter.setBrush(Qt.NoBrush)
-        painter.drawRoundedRect(QRectF(edge / 2, edge / 2, width - edge, HEIGHT - edge), 10, 10)
-        if self._targetable:
-            pen = QPen(_colour("accent_dim"), 1.2)
+        painter.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
+        if self._targetable and not self._targeted:
+            pen = QPen(_colour("target"), 1.4)
             pen.setStyle(Qt.DashLine)
             pen.setDashPattern([3, 2])
             painter.setPen(pen)
-            painter.drawRoundedRect(QRectF(3.5, 3.5, width - 7, HEIGHT - 7), 7, 7)
+            painter.drawRoundedRect(card.adjusted(-2.5, -2.5, 2.5, 2.5), radius + 2, radius + 2)
+        middle = card.center().x()
+        if seat["current"]:
+            # the mark of the seat whose turn it is: a point of gold over the middle of the card's top
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(_colour("accent"))
+            painter.drawPolygon([QPointF(middle, card.top() - 4), QPointF(middle + 5, card.top() + 1),
+                                 QPointF(middle, card.top() + 6), QPointF(middle - 5, card.top() + 1)])
+        if self._targeted:
+            # the mark of a seat that is chosen: a ring over the middle of its portrait
+            centre = QPointF(window.center().x(), window.center().y())
+            painter.setBrush(QColor(96, 179, 208, 40))
+            painter.setPen(QPen(_colour("target"), 2.4))
+            painter.drawEllipse(centre, 17, 17)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(_colour("target"))
+            painter.drawEllipse(centre, 3.5, 3.5)
 
         font = QFont(self.font())
 
-        # the first line: the kingdom, the name, and the role at the right (named when it is known, a question mark
-        # when the mode hides it)
+        # the badges over the corners of the portrait: the kingdom at the left, the role at the right -- named when it
+        # is known, a question mark when the mode hides it
+        badge = spec.badge
+        badge_font = QFont(font)
+        badge_font.setPixelSize(spec.badge_px)
+        badge_font.setBold(True)
+        painter.setFont(badge_font)
+        metrics = QFontMetrics(badge_font)
+        name = hero["kingdom_name"]
+        box = QRectF(window.left() + 2, window.top() + 2, metrics.horizontalAdvance(name) + 10, badge)
+        fill = QColor(hero["colour"])
+        fill.setAlpha(235)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(seat["hero"]["colour"]))
-        painter.drawRoundedRect(QRectF(LEFT, 4, 16, 16), 3, 3)
-        font.setPixelSize(11)
-        font.setBold(False)
-        metrics = QFontMetrics(font)
-        painter.setFont(font)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(box, badge / 2, badge / 2)
         painter.setPen(QColor("#ffffff"))
-        painter.drawText(QRectF(LEFT, 4, 16, 16), Qt.AlignCenter, seat["hero"]["kingdom_name"])
+        painter.drawText(box, Qt.AlignCenter, name)
         role, known = seat["role_name"], True
         if role is None and self._identities and not seat["me"]:
             role, known = "？", False
         elif role is None:
             role = ""
-        role_left = ROOM
         if role:
-            role_width = metrics.horizontalAdvance(role) + (12 if known else 8)
-            box = QRectF(ROOM - role_width, 4.5, role_width, 15)
-            role_left = box.left() - 4
+            breadth = metrics.horizontalAdvance(role) + 10
+            box = QRectF(window.right() - 2 - breadth, window.top() + 2, breadth, badge)
             fill = QColor(seat["role_colour"] or theme.TOKENS["muted"])
-            fill.setAlpha(215)
+            fill.setAlpha(225)
             painter.setPen(Qt.NoPen if known else QPen(_colour("muted"), 1))
             painter.setBrush(fill if known else Qt.NoBrush)
-            painter.drawRoundedRect(box, 7.5, 7.5)
+            painter.drawRoundedRect(box, badge / 2, badge / 2)
             painter.setPen(QColor("#ffffff") if known else _colour("muted"))
             painter.drawText(box, Qt.AlignCenter, role)
-        font.setPixelSize(14)
-        font.setBold(True)
-        metrics = QFontMetrics(font)
-        painter.setFont(font)
-        painter.setPen(_colour("danger") if seat["alive"] and seat["hp"] <= 0 else _colour("text"))
-        name_left, name_room = LEFT + 20, max(0, int(role_left) - LEFT - 20)
-        painter.drawText(QRectF(name_left, 3, name_room, 18), Qt.AlignLeft | Qt.AlignVCenter,
-                         metrics.elidedText(seat["hero"]["name"], Qt.ElideRight, name_room))
 
-        # under it, four rows: the vigour in a column at the left
-        if seat["max_hp"] > ROWS:                       # more than four points: x/y, one over the other when side by
-            now, most = str(seat["hp"]), f"/{seat['max_hp']}"     # side they would be wider than the column
-            font.setPixelSize(16)
-            font.setBold(True)
-            big, tall = QFontMetrics(font), 18
-            painter.setFont(font)
-            small = QFont(font)
-            small.setPixelSize(12)
-            thin = QFontMetrics(small)
-            side_by_side = big.horizontalAdvance(now) + thin.horizontalAdvance(most) <= HP_RIGHT - LEFT
-            middle = HEAD + ROW * ROWS / 2
-            top = middle - (9 if side_by_side else 19)
-            left = LEFT + max(0, (HP_RIGHT - LEFT - big.horizontalAdvance(now) - thin.horizontalAdvance(most)) // 2)
+        # the name of the hero; in the colour of danger while the seat is dying
+        named = self._font(font, pictures, spec.name, bold=True)
+        metrics = QFontMetrics(named)
+        painter.setFont(named)
+        painter.setPen(_colour("danger") if seat["alive"] and seat["hp"] <= 0 else _colour("text"))
+        hand_font = QFont(font)
+        hand_font.setPixelSize(HAND_FONT)
+        hand_font.setBold(True)
+        hand = str(seat["hand"])
+        count = HAND_ICON[0] + HAND_GAP + QFontMetrics(hand_font).horizontalAdvance(hand) + 2
+        row = rows["name"]
+        painter.drawText(row, Qt.AlignLeft | Qt.AlignVCenter,
+                         metrics.elidedText(hero["name"], Qt.ElideRight, max(0, int(row.width() - count - 4))))
+
+        # the vigour: a dot for every point the seat has at most, the first ones filled and the rest hollow, and x/y
+        # only once there are more than ``POINTS`` (no seat has more: the most is five)
+        points = max(0, seat["max_hp"])
+        row = rows["vigour"]
+        if points > POINTS:
+            tally = QFont(font)
+            tally.setPixelSize(13)
+            tally.setBold(True)
+            painter.setFont(tally)
             painter.setPen(_colour("danger") if seat["hp"] <= 0 else _colour("success"))
-            painter.drawText(QRectF(left, top, big.horizontalAdvance(now) + 2, tall), Qt.AlignLeft | Qt.AlignVCenter, now)
-            painter.setFont(small)
-            painter.setPen(_colour("muted"))
-            where = QRectF(left + big.horizontalAdvance(now), top, thin.horizontalAdvance(most) + 2, tall) if side_by_side \
-                else QRectF(LEFT, middle + 1, HP_RIGHT - LEFT, 16)
-            painter.drawText(where, Qt.AlignLeft | Qt.AlignVCenter, most)
-        else:
-            for index in range(seat["max_hp"]):
-                middle = QPoint(LEFT + 16, round(HEAD + ROW * index + ROW / 2))
+            painter.drawText(QRectF(row.left(), row.top(), 46, row.height()), Qt.AlignLeft | Qt.AlignVCenter,
+                             f"{seat['hp']}/{points}")
+        elif seat["alive"]:
+            for index, centre in enumerate(dot_centres(spec, points)):
                 if index < max(seat["hp"], 0):
                     painter.setPen(Qt.NoPen)
                     painter.setBrush(_colour("success"))
-                    painter.drawEllipse(middle, 5, 5)
+                    painter.drawEllipse(centre, spec.dot / 2, spec.dot / 2)
+                    painter.setBrush(QColor(255, 255, 255, 110))
+                    painter.drawEllipse(QPointF(centre.x() - spec.dot * 0.16, centre.y() - spec.dot * 0.2),
+                                        spec.dot * 0.16, spec.dot * 0.13)
                 else:
-                    painter.setPen(QPen(_colour("danger"), 1.2))
-                    painter.setBrush(QColor(35, 43, 56))
-                    painter.drawEllipse(middle, 5, 5)
+                    painter.setPen(QPen(_colour("muted"), 1.2))
+                    painter.setBrush(QColor(26, 34, 44))
+                    painter.drawEllipse(centre, spec.dot / 2 - 0.6, spec.dot / 2 - 0.6)
 
-        # and the four slots for equipment in a column at the right: the card in the slot, or the word of the slot
-        font.setBold(False)
-        for index, slot in enumerate(seat["slots"]):
-            font.setPixelSize(12 if slot["card"] else 11)
-            metrics = QFontMetrics(font)
-            painter.setFont(font)
-            painter.setPen(_colour("text") if slot["card"] else _colour("disabled"))
-            room = ROOM - HP_RIGHT
-            word = metrics.elidedText(slot["card"]["name"] if slot["card"] else slot["name"], Qt.ElideRight, room)
-            painter.drawText(QRectF(HP_RIGHT, HEAD + ROW * index, room, ROW), Qt.AlignLeft | Qt.AlignVCenter, word)
-
-        # the last line: the cards in hand, the judgement area, and how far the seat is
-        top = HEAD + ROW * ROWS
+        # how many cards the seat holds: the shape of a card and the number, at the right of the row of vigour
         painter.setPen(Qt.NoPen)
-        painter.setBrush(_colour("text"))
-        painter.drawRoundedRect(QRectF(LEFT, top + 5.5, 9, 13), 2, 2)
-        font.setPixelSize(12)
-        painter.setFont(font)
+        behind = _colour("muted")                      # the shape of a hand: two cards, one behind the other
+        behind.setAlpha(120)
+        painter.setBrush(behind)
+        painter.drawRoundedRect(QRectF(row.right() - count + 4, row.center().y() - HAND_ICON[1] / 2 - 1, 8, HAND_ICON[1]), 2, 2)
+        painter.setBrush(_colour("muted"))
+        painter.drawRoundedRect(QRectF(row.right() - count + 2, row.center().y() - HAND_ICON[1] / 2, 8, HAND_ICON[1]), 2, 2)
+        painter.setFont(hand_font)
         painter.setPen(_colour("text"))
-        painter.drawText(QRectF(LEFT + 12, top, 24, FOOT), Qt.AlignLeft | Qt.AlignVCenter, str(seat["hand"]))
-        font.setPixelSize(10)
-        painter.setFont(font)
-        x = HP_RIGHT
-        for letter in judge_letters(seat):
-            painter.setPen(QPen(QColor(JUDGE_COLOUR), 1))
-            painter.setBrush(_colour("card"))
-            painter.drawRoundedRect(QRectF(x, top + 4, JUDGE_SIDE, JUDGE_SIDE), 3, 3)
+        painter.drawText(QRectF(row.right() - count + 2 + HAND_ICON[0] + HAND_GAP, row.top(), count, row.height()),
+                         Qt.AlignLeft | Qt.AlignVCenter, hand)
+
+        # what the seat has equipped: a chip for each card that is there, nothing where none is.  The sign of its suit
+        # in the colour of the suit as a dark panel shows it, its rank, and on the standard card its name too; a card
+        # marked 切裂 (利刃) has its name struck out.  (The word of the slot is not written: the review of 2026-12-11
+        # found the empty slots untidy; the tool tip of a chip says it.)  On the standard card the sign, the rank and
+        # the gaps are as narrow as they read, for the chip is 62 wide and the name of four letters -- four of the
+        # equipment cards -- has need of all that is left (``equip_font``, ``equip_chip``; until 2026-12-12 it came
+        # out as 诸葛…)
+        named = spec.equip_named
+        for cell, slot in zip(equip_cells(spec), seat["slots"]):
+            card_here = slot["card"]
+            if card_here is None:
+                continue
+            chip = equip_chip(cell, spec)
+            painter.setPen(QPen(QColor(255, 255, 255, 22), 1))
+            painter.setBrush(QColor(*CHIP_FILL))
+            painter.drawRoundedRect(chip, 4, 4)
+            x = chip.left() + (CHIP_LEAD if named else 3)
+            middle = chip.center().y()
+            draw_suit(painter, card_here.get("suit"), x, middle - GLYPH / 2, GLYPH,
+                      _colour("red_suit_lit" if card_here.get("red") else "text"))
+            x += GLYPH + (0.5 if named else 1.5)
+            small = QFont(font)
+            small.setPixelSize(EQUIP_RANK_FONT if named else BARE_RANK_FONT)
+            small.setBold(True)
+            metrics = QFontMetrics(small)
+            painter.setFont(small)
             painter.setPen(_colour("text"))
-            painter.drawText(QRectF(x, top + 4, JUDGE_SIDE, JUDGE_SIDE), Qt.AlignCenter, letter)
-            x += JUDGE_SIDE + 2
-        right, danger, colour = self._right()
-        if right:
-            font.setPixelSize(13 if self._bubble else (12 if danger else 11))
-            font.setBold(danger)
+            rank = str(card_here.get("rank") or "")
+            if rank:
+                painter.drawText(QRectF(x, chip.top(), metrics.horizontalAdvance(rank) + 2, chip.height()),
+                                 Qt.AlignLeft | Qt.AlignVCenter, rank)
+                x += metrics.horizontalAdvance(rank) + (1 if named else 2.5)
+            if named:
+                words = QFont(font)
+                words.setPixelSize(equip_font(card_here["name"]))
+                metrics = QFontMetrics(words)
+                painter.setFont(words)
+                cut = seat["cut"] is not None and seat["cut"]["id"] == card_here["id"]
+                painter.setPen(_colour("disabled") if cut else _colour("text"))
+                room = chip.right() - x - 0.5
+                painter.drawText(QRectF(x, chip.top(), room, chip.height()), Qt.AlignLeft | Qt.AlignVCenter,
+                                 metrics.elidedText(card_here["name"], Qt.ElideRight, max(0, int(room))))
+                if cut:
+                    painter.setPen(QPen(_colour("danger"), 1))
+                    painter.drawLine(QPointF(x, middle), QPointF(x + min(metrics.horizontalAdvance(card_here["name"]), room), middle))
+
+        # over the foot of the portrait: a tile for every card in the judgement area, then the marks -- chips from the
+        # left as many as fit (``marks_of``)
+        row = QRectF(window.left() + 3, window.bottom() - spec.chip - 3, window.width() - 6, spec.chip)
+        x = row.left()
+        if not self._bubble:
             painter.setFont(font)
-            painter.setPen(_colour(colour))
-            painter.drawText(QRectF(ROOM - 60, top, 60, FOOT), Qt.AlignRight | Qt.AlignVCenter, right)
+            for letter in judge_letters(seat):
+                tile = QRectF(x, row.center().y() - spec.judge / 2, spec.judge, spec.judge)
+                painter.setPen(QPen(QColor(JUDGE_COLOUR), 1))
+                painter.setBrush(QColor(*CHIP_FILL))
+                painter.drawRoundedRect(tile, 3, 3)
+                small = QFont(font)
+                small.setPixelSize(spec.judge - 3)
+                painter.setFont(small)
+                painter.setPen(_colour("text"))
+                painter.drawText(tile, Qt.AlignCenter, letter)
+                x += spec.judge + MARK_GAP
+            if seat.get("chips"):
+                small = QFont(font)
+                small.setPixelSize(spec.chip_px)
+                small.setBold(True)
+                metrics = QFontMetrics(small)
+                painter.setFont(small)
+                for kind, word in marks_of(seat, row.right() - x):
+                    breadth = metrics.horizontalAdvance(word) + MARK_PAD
+                    fill = _colour("muted" if kind == "more" else MARK_COLOURS.get(kind, "muted"))
+                    fill.setAlpha(235 if kind != "more" else 150)
+                    painter.setPen(Qt.NoPen)
+                    painter.setBrush(fill)
+                    painter.drawRoundedRect(QRectF(x, row.top(), breadth, row.height()), row.height() / 2, row.height() / 2)
+                    painter.setPen(QColor("#ffffff"))
+                    painter.drawText(QRectF(x, row.top(), breadth, row.height()), Qt.AlignCenter, word)
+                    x += breadth + MARK_GAP
+
+        # a seat that has fallen: 阵亡 over its portrait
+        if not seat["alive"]:
+            gone = self._font(font, pictures, 20 if spec.equip_named else 15, bold=True)
+            metrics = QFontMetrics(gone)
+            box = QRectF(window.center().x() - metrics.horizontalAdvance("阵亡") / 2 - 8, window.center().y() - 13,
+                         metrics.horizontalAdvance("阵亡") + 16, 26)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(12, 17, 25, 200))
+            painter.drawRoundedRect(box, 6, 6)
+            painter.setFont(gone)
+            painter.setPen(_colour("danger"))
+            painter.drawText(box, Qt.AlignCenter, "阵亡")
+
+        # when the seat loses vigour, what the rules said of it stands for a moment on a dark band over the portrait
+        if self._bubble:
+            said = QFont(font)
+            said.setPixelSize(12)
+            said.setBold(True)
+            metrics = QFontMetrics(said)
+            band = QRectF(window.left() + 2, window.center().y(), window.width() - 4, window.height() / 2 - 2)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(*BAND_FILL))
+            painter.drawRoundedRect(band, 6, 6)
+            painter.setFont(said)
+            painter.setPen(_colour("danger"))
+            painter.drawText(band.adjusted(6, 0, -6, 0), Qt.AlignCenter,
+                             metrics.elidedText(self._bubble, Qt.ElideRight, max(0, int(band.width()) - 12)))
+
+    @staticmethod
+    def _font(base: QFont, pictures: "art.Art | None", pixels: int, bold: bool = False) -> QFont:
+        return art.font(pictures, base, pixels, bold)
+
+    @staticmethod
+    def _portrait(seat: dict, pictures: "art.Art | None", window: QRectF) -> tuple[object, bool]:
+        """The picture to draw in ``window`` for the hero of ``seat`` and whether it is one scaled to cover the window
+        (the theme's portrait) rather than one standing whole in it (a sprite); (None, False) when there is none."""
+        hero = seat["hero"]
+        if pictures is None:
+            return None, False
+        if pictures.has(hero.get("art")):
+            return pictures.scaled(hero["art"], window.size().toSize(), 1.0), True
+        address = sprite_address(hero)
+        if address is not None and pictures.has(address):
+            return pictures.fitted(address, window.size().toSize(), 1.0), False
+        return None, False
 
     # -- the mouse --------------------------------------------------------------------------------------------
 
@@ -309,7 +668,8 @@ class SeatPlate(QWidget):
             self.update()
 
     def event(self, event) -> bool:
-        """What a card on the plate says when the mouse rests on that line: an equipment slot or a judgement card."""
+        """What a card on the plate says when the mouse rests on that part of it: a chip of equipment, a card of the
+        judgement area, a mark, or its vigour."""
         if event.type() == QEvent.ToolTip and self._seat is not None:
             words = self._tip_at(event.pos())
             if words:
@@ -318,17 +678,27 @@ class SeatPlate(QWidget):
         return super().event(event)
 
     def _tip_at(self, position: QPoint) -> str:
+        """What the card says when the mouse rests on ``position``: a slot that holds a card (the word of the slot,
+        then the card), a card of the judgement area, or the seat's vigour.  A slot that holds nothing says
+        nothing (the tool tip of the whole card says the rest)."""
         seat = self._seat
-        top = HEAD + ROW * ROWS
-        if HEAD <= position.y() < top and position.x() >= HP_RIGHT:
-            slot = seat["slots"][min(ROWS - 1, (position.y() - HEAD) // ROW)]
-            return "装备：" + card_words(slot["card"]) if slot["card"] else slot["name"]
-        step = JUDGE_SIDE + 2
-        if position.y() >= top and HP_RIGHT <= position.x() < HP_RIGHT + JUDGE_SHOWN * step:
-            index = min(len(seat["judge"]) - 1, (position.x() - HP_RIGHT) // step)
-            if index >= 0:
-                return "判定区：" + card_words(seat["judge"][index])
+        spec = SPECS[self._kind]
+        rows = self.rows()
+        for cell, slot in zip(equip_cells(spec), seat["slots"]):
+            if cell.translated(PAD, PAD).contains(position) and slot["card"]:
+                return f"{slot['name']}：{card_words(slot['card'])}"
+        window = rows["portrait"]
+        x = window.left() + 3
+        step = spec.judge + MARK_GAP
+        top = window.bottom() - spec.chip - 3
+        if top <= position.y() < top + spec.chip and position.x() >= x:
+            letters = judge_letters(seat)
+            index = (position.x() - x) // step
+            if index < len(letters):
+                return "判定区：" + card_words(seat["judge"][min(index, len(seat["judge"]) - 1)])
+        if rows["vigour"].contains(position):
+            return f"体力 {seat['hp']}/{seat['max_hp']}" if seat["alive"] else "已阵亡"
         return ""
 
     def sizeHint(self) -> QSize:
-        return QSize(WIDTH, HEIGHT)
+        return self.card_size()

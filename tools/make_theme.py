@@ -6,7 +6,8 @@
 The theme holds the words: what a page calls a card, a hero, a skill, a kingdom, a role, a mode, a phase, an
 outcome.  The data holds identifiers and numbers, and -- for the standard game -- the same words in Chinese;
 so the names of the cards, heroes, skills, kingdoms, modes and difficulties are read from the data, and the rest
-(colours, notes, the words of roles, phases and outcomes, which the rules do not have) is written here.
+(colours, notes, the words of roles, phases and outcomes, which the rules do not have) is written here, and so is
+the table that says by its words of what kind a line of the log is (``log_kinds``; 2026-12-11).
 A test fails when the file and the data drift apart (``tests/test_shark_presenter.py``).
 """
 
@@ -21,7 +22,9 @@ sys.path.insert(0, str(ROOT))
 
 from pokeshark.data import cards as card_data  # noqa: E402
 from pokeshark.data import heroes as hero_data  # noqa: E402
+from pokeshark.data import marks as mark_data  # noqa: E402
 from pokeshark.data import modes as mode_data  # noqa: E402
+from pokeshark import presenter  # noqa: E402
 from pokeshark.engine.state import GamePhase  # noqa: E402
 
 OUT = ROOT / "pokeshark" / "themes" / "sanguosha.json"
@@ -31,6 +34,7 @@ KINGDOMS = {
     "shu": {"name": "蜀", "colour": "#dd6b66"},
     "wu": {"name": "吴", "colour": "#4fae84"},
     "qun": {"name": "群", "colour": "#a6a6a6"},
+    "wild": {"name": "野", "colour": "#b07fd6"},
 }
 
 CARD_COLOURS = {
@@ -96,6 +100,20 @@ SLOTS = {
 
 SUIT_NAMES = {"spades": "黑桃", "hearts": "红桃", "clubs": "梅花", "diamonds": "方块"}
 
+GENDERS = {"男性": "male", "女性": "female", "无性别": "none"}
+
+SKILL_KINDS = {"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技", "spent": "已用", "gained": "获得"}
+"""What a page writes beside the name of a skill that is not simply chosen (``common`` says nothing)."""
+
+MARKS = {
+    "turned": "翻面",
+    "turned_tip": "武将牌背面朝上：跳过下一个回合，然后翻回正面。",
+    "cut_tip": "{card}被标记为【切裂】：不能使用，装备着的失效。",
+    "hidden": "{count} 张背面朝上，你看不到",
+}
+"""What stands on a seat's plate for what the skills of the wild kingdom left on it (``presenter.seat_marks``): the
+chip of a card turned over, what is said of a card marked 切裂, and of cards of a pile this seat may not see."""
+
 END_REASONS = {
     "normal": "",
     "resigned": "你认输了。",
@@ -158,7 +176,7 @@ def build() -> dict:
                 "name": hero.name,
                 "kingdom": kingdoms_by_word[hero.faction.value],
                 "hp": hero.base_hp,
-                "gender": {"男性": "male", "女性": "female"}.get(hero.gender.value, hero.gender.value),
+                "gender": GENDERS.get(hero.gender.value, hero.gender.value),
                 "skills": [short(skill_id) for skill_id in hero.skill_ids],
             }
             for hero in hero_data.HEROES
@@ -168,11 +186,20 @@ def build() -> dict:
                 "name": skill.name,
                 "text": skill.description,
                 "lord": skill.is_lord_skill,
+                "kind": skill.kind,
                 "hero": skill.hero_id,
             }
             for name, skill in zip(short_names, hero_data.SKILLS)
         },
+        "skill_kinds": SKILL_KINDS,
+        "pools": {pool.pool_id: {"name": pool.name, "note": pool.note} for pool in mode_data.HERO_POOLS},
+        "piles": dict(mark_data.PILES),
+        "states": dict(mark_data.STATES),
+        "marks": MARKS,
         "phases": {phase.value: PHASES[phase.value] for phase in GamePhase},
+        # what the words of the lines of the log say of their kind (a page colours and levels its log by it;
+        # ``presenter.DEFAULT_LOG_KINDS`` is the same table, for a theme that carries none)
+        "log_kinds": {kind: list(words) for kind, words in presenter.DEFAULT_LOG_KINDS.items()},
         "outcomes": OUTCOMES,
         "headlines": HEADLINES,
         "results": RESULTS,

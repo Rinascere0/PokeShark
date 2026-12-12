@@ -12,11 +12,14 @@ from __future__ import annotations
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
-from .seat import HEIGHT
+from .seat import STANDARD, size_of
 
 WIDTH = 104
+CARD_HEIGHT = size_of(STANDARD).height()
+"""The region is as tall as the card of my seat beside it (``ui/seat.py``)."""
 ENTRY = 28            # of one skill; four fit under each other, with ``GAP`` between them
 GAP = 4
+LEAST_ENTRY = 18      # a skill's least height: more than six skills (gained from other heroes) do not all fit, then
 
 
 class SkillsPanel(QWidget):
@@ -27,17 +30,17 @@ class SkillsPanel(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("Skills")
-        self._shown: list[tuple[QWidget, str, str]] = []
+        self._shown: list[tuple[QWidget, str, str, str]] = []       # widget, id, kind, tag
         self._box = QVBoxLayout(self)
         self._box.setContentsMargins(0, 0, 0, 0)
         self._box.setSpacing(GAP)
         self._box.setAlignment(Qt.AlignTop)
-        self.setFixedSize(WIDTH, HEIGHT)
+        self.setFixedSize(WIDTH, CARD_HEIGHT)
 
     def entries(self) -> list[tuple[str, str, bool, bool]]:
         """(id, kind, on, active) of each skill the region shows, from top to bottom, as its widgets have it."""
         found = []
-        for widget, skill_id, kind in self._shown:
+        for widget, skill_id, kind, _tag in self._shown:
             button = widget if isinstance(widget, QPushButton) else None
             found.append((skill_id, kind, button is not None and button.isEnabled(),
                           button is not None and button.isChecked()))
@@ -45,39 +48,49 @@ class SkillsPanel(QWidget):
 
     def button(self, skill_id: str) -> QPushButton | None:
         """The button of the skill ``skill_id``; None when it is a tag or is not shown."""
-        for widget, shown, kind in self._shown:
+        for widget, shown, kind, _tag in self._shown:
             if shown == skill_id and kind == "button":
                 return widget
         return None
 
     def show_skills(self, skills: list[dict]) -> None:
         """Show ``plan["skills"]``."""
-        if [(entry["id"], entry["kind"]) for entry in skills] != [(shown, kind) for _, shown, kind in self._shown]:
+        if ([(entry["id"], entry["kind"], entry.get("tag", "")) for entry in skills]
+                != [(shown, kind, tag) for _, shown, kind, tag in self._shown]):
             self._clear()
+            # a skill has its height by how many there are: four have ``ENTRY`` each, more share the region (down to
+            # ``LEAST_ENTRY``), a hero having gained the skills of others
+            height = max(LEAST_ENTRY, (self.height() - GAP * (len(skills) - 1)) // len(skills)) if len(skills) > 4 else ENTRY
             for entry in skills:
-                self._add(entry)
-        for widget, skill_id, _ in self._shown:
+                self._add(entry, height)
+        for widget, skill_id, _, _ in self._shown:
             entry = next(item for item in skills if item["id"] == skill_id)
             if isinstance(widget, QPushButton):
                 widget.setEnabled(entry["on"])
                 widget.setChecked(entry["active"])
             widget.setToolTip(entry["tip"])
 
-    def _add(self, entry: dict) -> None:
+    @staticmethod
+    def words(entry: dict) -> str:
+        """What a skill says on the region: its name, and after it the word that says what it is (锁定技, 已用,
+        限定技, 觉醒技, 获得; ``tag`` of the entry) where there is one."""
+        return entry["name"] + (f" {entry['tag']}" if entry.get("tag") else "")
+
+    def _add(self, entry: dict, height: int = ENTRY) -> None:
         """One skill: a tag, or a button that is pressed down while the skill is being used."""
         if entry["kind"] == "tag":
-            widget = QLabel(entry["name"], self)
+            widget = QLabel(self.words(entry), self)
             widget.setObjectName("SkillTag")
             widget.setAlignment(Qt.AlignCenter)
         else:
-            widget = QPushButton(entry["name"], self)
+            widget = QPushButton(self.words(entry), self)
             widget.setObjectName("Skill")
             widget.setCheckable(True)
             widget.setAttribute(Qt.WA_AlwaysShowToolTips)   # what a skill does is read while it cannot be used too
             widget.clicked.connect(lambda _checked=False, skill_id=entry["id"]: self.skill_clicked.emit(skill_id))
-        widget.setFixedHeight(ENTRY)
+        widget.setFixedHeight(height)
         self._box.addWidget(widget)
-        self._shown.append((widget, entry["id"], entry["kind"]))
+        self._shown.append((widget, entry["id"], entry["kind"], entry.get("tag", "")))
 
     def _clear(self) -> None:
         """Take the skills off the region now: a deferred delete alone would leave them drawn until the event loop

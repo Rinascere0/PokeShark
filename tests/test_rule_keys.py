@@ -44,10 +44,16 @@ def keyed_by_a_word(tree: ast.AST) -> list[tuple[int, str, str]]:
 
 class RuleKeysTests(unittest.TestCase):
     def modules(self) -> dict[str, ast.AST]:
-        return {path.name: ast.parse(path.read_text(encoding="utf-8")) for path in sorted(ENGINE.glob("*.py"))}
+        """Every module of the engine, the skills' framework and the heroes' skills included, by its path from
+        the engine's directory."""
+        paths = (*ENGINE.glob("*.py"), *ENGINE.glob("skills/*.py"), *ENGINE.glob("skills/heroes/*.py"))
+        return {path.relative_to(ENGINE).as_posix(): ast.parse(path.read_text(encoding="utf-8")) for path in sorted(paths)}
 
     def test_no_chinese_word_is_a_key_in_the_engine(self) -> None:
-        for name, tree in self.modules().items():
+        trees = self.modules()
+        self.assertIn("skills/rules.py", trees)                 # the skills are scanned, not only the turn engine
+        self.assertGreaterEqual(len([name for name in trees if name.startswith("skills/heroes/")]), 50)
+        for name, tree in trees.items():
             with self.subTest(module=name):
                 self.assertEqual(keyed_by_a_word(tree), [])
 
@@ -67,19 +73,20 @@ class RuleKeysTests(unittest.TestCase):
 
     def test_an_equipment_rule_names_a_card_that_is_equipment(self) -> None:
         checked = 0
-        for node in ast.walk(self.modules()["gameplay.py"]):
-            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr in EQUIPMENT_RULES and len(node.args) > 1
-                    and isinstance(node.args[1], ast.Constant)):
-                checked += 1
-                with self.subTest(line=node.lineno, kind=node.args[1].value):
-                    self.assertIs(CARD_KIND_BY_ID[node.args[1].value].category, CardCategory.EQUIPMENT)
+        for name, tree in self.modules().items():
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr in EQUIPMENT_RULES and len(node.args) > 1
+                        and isinstance(node.args[1], ast.Constant)):
+                    checked += 1
+                    with self.subTest(module=name, line=node.lineno, kind=node.args[1].value):
+                        self.assertIs(CARD_KIND_BY_ID[node.args[1].value].category, CardCategory.EQUIPMENT)
         self.assertGreater(checked, 5)
 
     def test_the_words_are_in_the_data_where_the_scan_leaves_them(self) -> None:
         self.assertEqual(len(CARD_KINDS), 32)
         self.assertEqual(CARD_KIND_BY_ID["sha"].name, "杀")
-        self.assertEqual(len(SKILLS), 40)
+        self.assertEqual(len(SKILLS), 134)          # the 40 of the twenty-five standard heroes, the 94 of the wild kingdom
 
 
 if __name__ == "__main__":

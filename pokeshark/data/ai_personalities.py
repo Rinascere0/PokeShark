@@ -1,4 +1,8 @@
-"""Private, deterministic AI personality tendencies for the 25 standard heroes."""
+"""Private, deterministic AI personality tendencies: the 25 standard heroes and the 50 of the wild kingdom.
+
+The tendency of a hero of the wild kingdom is read off what its skills do (aggression: attacks; control: takes and
+discards; support: heals and gives; stockpiling: draws and keeps; caution: defends and keeps its own).  It is a
+first choice, to be tuned once the heroes have been played."""
 
 from __future__ import annotations
 
@@ -47,4 +51,55 @@ PERSONALITIES_BY_HERO: dict[str, PersonalityDefinition] = {
     "huatuo": PersonalityDefinition(Personality.SUPPORT, Personality.CAUTION),
     "lvbu": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
     "diaochan": PersonalityDefinition(Personality.CONTROL, Personality.CAUTION),
+    # the wild kingdom
+    "excadrill": PersonalityDefinition(Personality.CAUTION, Personality.CONTROL),
+    "xatu": PersonalityDefinition(Personality.SUPPORT, Personality.STOCKPILING),
+    "hoothoot": PersonalityDefinition(Personality.STOCKPILING, Personality.CAUTION),
+    "hawlucha": PersonalityDefinition(Personality.AGGRESSION, Personality.SUPPORT),
+    "kingdra": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "accelgor": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "scizor": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "aipom": PersonalityDefinition(Personality.STOCKPILING, Personality.CAUTION),
+    "mudsdale": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "chandelure": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "clefable": PersonalityDefinition(Personality.CAUTION, Personality.CONTROL),
+    "sableye": PersonalityDefinition(Personality.CONTROL, Personality.CAUTION),
+    "rotom": PersonalityDefinition(Personality.CONTROL, Personality.SUPPORT),
+    "umbreon": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "kangaskhan": PersonalityDefinition(Personality.STOCKPILING, Personality.CAUTION),
+    "froslass": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "conkeldurr": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "porygonz": PersonalityDefinition(Personality.CONTROL, Personality.STOCKPILING),
+    "espeon": PersonalityDefinition(Personality.STOCKPILING, Personality.CAUTION),
+    "serperior": PersonalityDefinition(Personality.CAUTION, Personality.STOCKPILING),
+    "togekiss": PersonalityDefinition(Personality.SUPPORT, Personality.CONTROL),
+    "donphan": PersonalityDefinition(Personality.AGGRESSION, Personality.CAUTION),
+    "weavile": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "staraptor": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "emboar": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "beautifly": PersonalityDefinition(Personality.STOCKPILING, Personality.SUPPORT),
+    "bellossom": PersonalityDefinition(Personality.SUPPORT, Personality.STOCKPILING),
+    "starmie": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "meowth": PersonalityDefinition(Personality.STOCKPILING, Personality.CONTROL),
+    "latias": PersonalityDefinition(Personality.CONTROL, Personality.SUPPORT),
+    "latios": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "metagross": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "talonflame": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "medicham": PersonalityDefinition(Personality.AGGRESSION, Personality.CAUTION),
+    "chansey": PersonalityDefinition(Personality.SUPPORT, Personality.CAUTION),
+    "gardevoir": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "comfey": PersonalityDefinition(Personality.SUPPORT, Personality.AGGRESSION),
+    "kingler": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "gallade": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "aegislash": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "absol": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "mightyena": PersonalityDefinition(Personality.AGGRESSION, Personality.STOCKPILING),
+    "pachirisu": PersonalityDefinition(Personality.SUPPORT, Personality.STOCKPILING),
+    "infernape": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "electivire": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "flygon": PersonalityDefinition(Personality.CAUTION, Personality.CONTROL),
+    "zoroark": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "ditto": PersonalityDefinition(Personality.SUPPORT, Personality.CONTROL),
+    "lucario": PersonalityDefinition(Personality.SUPPORT, Personality.CAUTION),
+    "delphox": PersonalityDefinition(Personality.CONTROL, Personality.STOCKPILING),
 }

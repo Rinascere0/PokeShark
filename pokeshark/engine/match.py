@@ -7,11 +7,17 @@ from dataclasses import dataclass
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.state import CardInstance, ControlType, GamePhase, GameState, PlayerState, Visibility, ZoneKind, ZoneState
 from pokeshark.data.cards import CARD_DEFINITIONS
-from pokeshark.data.heroes import HEROES, HERO_BY_ID
-from pokeshark.data.modes import Difficulty, Identity, MODE_BY_ID
+from pokeshark.data.heroes import HEROES, HERO_BY_ID, STANDARD_HEROES
+from pokeshark.data.modes import ALL_POOLS, STANDARD_POOL, WILD_POOL, Difficulty, Identity, MODE_BY_ID, heroes_of_pool
 
 
 HERO_IDS = tuple(hero.hero_id for hero in HEROES)
+"""Every hero a seat may have."""
+
+POOLS = {pool_id: heroes_of_pool(pool_id) for pool_id in (STANDARD_POOL, WILD_POOL, ALL_POOLS)}
+"""Which heroes a game is laid out from, by the name of the pool: the twenty-five the rules were taken with, the
+fifty of the wild kingdom, or both.  The computer's heroes are drawn from the pool the game names, and the player's
+hero has to be in it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,10 +28,13 @@ class MatchRoster:
     hero_ids: tuple[str, ...]
     identities: tuple[tuple[str, str], ...]
     seed: int
+    hero_pool: str = "standard"
+    disguise_hero_id: str | None = None
+    """The second hero 索罗亚克 is dealt to hide behind (幻影); None where there is none at the table."""
 
 
 def random_hero_candidates(random_stream: FixedSeedRandom) -> tuple[str, str, str]:
-    candidates = list(HERO_IDS)
+    candidates = list(POOLS["standard"])
     random_stream.shuffle(candidates)
     return tuple(candidates[:3])  # type: ignore[return-value]
 
@@ -34,14 +43,19 @@ def resolve_roster(
     *, mode_id: str, player_hero_id: str, seed: int,
     player_identity: Identity | None = None,
     difficulty: Difficulty = Difficulty.SIMPLE,
+    hero_pool: str = "standard",
 ) -> MatchRoster:
     if mode_id not in MODE_BY_ID:
         raise ValueError(f"unknown mode: {mode_id}")
     if player_hero_id not in HERO_IDS:
         raise ValueError("unknown hero")
+    if hero_pool not in POOLS:
+        raise ValueError(f"unknown pool of heroes: {hero_pool}")
+    if player_hero_id not in POOLS[hero_pool]:
+        raise ValueError("the hero is not in this pool of heroes")
     mode = MODE_BY_ID[mode_id]
     random_stream = FixedSeedRandom(seed)
-    remaining = [hero_id for hero_id in HERO_IDS if hero_id != player_hero_id]
+    remaining = [hero_id for hero_id in POOLS[hero_pool] if hero_id != player_hero_id]
     random_stream.shuffle(remaining)
     hero_ids = (player_hero_id, *remaining[:mode.ai_count])
     player_ids = ("P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1)))
@@ -66,7 +80,10 @@ def resolve_roster(
         identity_by_player = {player_id: "opposing_side" for player_id in player_ids}
     identities = tuple((player_id, str(identity.value if isinstance(identity, Identity) else identity))
                        for player_id, identity in identity_by_player.items())
-    return MatchRoster(mode_id, difficulty, player_hero_id, tuple(hero_ids), identities, seed)
+    disguise = None
+    if "zoroark" in hero_ids and len(remaining) > mode.ai_count:
+        disguise = remaining[mode.ai_count]        # the hero after the last one dealt: 索罗亚克's disguise
+    return MatchRoster(mode_id, difficulty, player_hero_id, tuple(hero_ids), identities, seed, hero_pool, disguise)
 
 
 def create_match(
@@ -116,6 +133,11 @@ def create_match(
             zone_id="draw_pile", visibility=Visibility.HIDDEN,
         ) for definition in CARD_DEFINITIONS
     }
+    if roster.disguise_hero_id:
+        # 索罗亚克 hides behind a second hero (幻影): which one is in its state, so that a replay comes to the same
+        for player in players:
+            if player.hero_id == "zoroark":
+                player.flags["disguise"] = roster.disguise_hero_id
     zones["draw_pile"].card_ids.extend(cards)
     random_stream.shuffle(zones["draw_pile"].card_ids)
     if roster.mode_id == "duel":

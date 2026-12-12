@@ -5,14 +5,19 @@ takes, and with a game of its own.
 decides what a click or the clock answers; the rest draws into an element and connects the WebSocket.  The first
 two are run here in node:
 
-- what the page reads is what the desktop page shows for the same models -- the seven samples of
+- what the page reads is what the desktop page shows for the same models -- the eight samples of
   ``tests/shark_views/`` and models of real stops made as ``tests/test_shark_ui.py`` makes them -- after the same
-  clicks: every word, every tool tip, whether each thing can be clicked, and what is chosen;
+  clicks: every word, every tool tip, whether each thing can be clicked, and what is chosen; since the user's UI review
+  of 2026-12-11 that holds too for what the review asked for: the top bar with the phases of a turn, the plates with
+  their badges, the hint over the hand, the log by turns with the sign of each line, the two levels of the log, whether
+  the log stands open, and the sprite of a hero the theme has no portrait of;
 - the page's copy of the rules of a click (``plan``, ``Choice`` and the clicks of ``Client``, which are
   ``pokeshark/presenter.py``'s) is held to the presenter's on random walks of clicks over the stops of real games;
 - what the client answers: a pause is held as long as the model says, the speed and the clock of a test are
   its own, 认输 and 离开 are asked for twice, a refusal is said;
-- the client plays a whole game over a real ``SharkLink``, to the same end as the desktop page does.
+- the client plays a whole game over a real ``SharkLink``, to the same end as the desktop page does;
+- the page's own layout -- how the seats stand by the room there is, at which size the cards of the hand are drawn --
+  is the desktop page's (``LayoutTests``): what the script keeps to itself is read from a copy of it (``_inside``).
 
 What the third part does with the elements is looked at in a headless browser by hand; no test of this repository
 drives it.  node has to be on the PATH, and PyQt5 for the cases that compare with the desktop; what is missing is
@@ -39,7 +44,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pokeshark import pacing, presenter, records                             # noqa: E402
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
-from pokeshark.table import PLAY, PROMPT, HUMAN, Table, TableSetup, fingerprint  # noqa: E402
+from pokeshark.table import PLAY, PROMPT, HUMAN, Refused, Table, TableSetup, fingerprint  # noqa: E402
 from tests import sample_views                                                # noqa: E402
 
 try:
@@ -50,17 +55,29 @@ except ImportError:                                       # pragma: no cover
 from pokeshark.ui import page as page_module                                 # noqa: E402
 from pokeshark.ui import seat as seat_ui                                      # noqa: E402
 from pokeshark.ui import table_view as view_ui                                # noqa: E402
+from pokeshark.ui import tray as tray_ui                                       # noqa: E402
+from pokeshark.ui import art as art_ui                                         # noqa: E402
+from pokeshark.ui import card as card_ui                                       # noqa: E402
+from pokeshark.ui import hand as hand_ui                                       # noqa: E402
+from pokeshark.ui import panels as panels_ui                                   # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "pokeshark" / "web" / "shark.js"
 PAGE = ROOT / "pokeshark" / "web" / "index.html"
 BASE_SEED = 20261207
 GAP = chr(0x3000)                  # the full-width space the page writes between two things
-NBSP = chr(0xA0)
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning", "identity": "rebel", "seed": BASE_SEED}
 THE_END = {"outcome": "loss", "result": "turncoat_side_win", "end_reason": "normal", "turns": 65}
 STATS = {"games": 3, "win": 1, "loss": 1, "draw": 1, "unfinished": 0}
 ZHENG = "skill:zhiheng:choose"
+SPRITES = "/assets/pkm/"
+"""Where a host keeps sprites for the heroes the theme has no portrait of, in the readings: the page's script is told so
+(``sprites`` of a case) and the desktop page is given a directory of the test's with a picture for each of them."""
+GIF = (b"GIF89a\x01\x00\x01\x00\x81\x00\x00\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00!\xff\x0bNETSCAPE2.0"
+       b"\x03\x01\x00\x00\x00!\xf9\x04\x00\x0a\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x08\x04\x00\x01"
+       b"\x04\x04\x00!\xf9\x04\x01\x0a\x00\x01\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x81\x00\x00\xff\x00\x00\x00"
+       b"\x00\x00\x00\x00\x00\x00\x08\x04\x00\x01\x04\x04\x00;")
+"""A picture of one pixel: what stands for a sprite in the directory of the test."""
 DUEL_SEED = 20261210                  # the games of the region of skills are played from this seed
 
 
@@ -109,7 +126,7 @@ function clock() {
 function run(test) {
     var sent = [], waits = clock();
     var client = new PokeShark.Client(function (message) { sent.push(message); }, {
-        clock: waits, embedded: !!test.embedded,
+        clock: waits, embedded: !!test.embedded, sprites: test.sprites,
         store: test.store ? {get: function (key) { return key in test.store ? test.store[key] : null; },
                             set: function (key, value) { test.store[key] = String(value); }} : undefined
     });
@@ -121,9 +138,11 @@ function run(test) {
         step.left = waits.left();
         step.screen = client.screen;
         step.kept = test.store ? JSON.parse(JSON.stringify(test.store)) : null;
+        step.blocks = client.logShown();              // the log as the page shows it, block by block (heads and lines)
         step.state = {note: client.note, warn: client.warn, status: client.status, armed: client.armed, choice: client.choice.data(),
                       lines: client.lines.length, gone: client.gone, auto: client.auto, speed: client.speed, last: client.lastSetup,
-                      bubbles: Object.assign({}, client.bubbles)};
+                      bubbles: Object.assign({}, client.bubbles), queue: client.queue.slice(),
+                      logLevel: client.logLevel, logOpen: client.logOpen};
         return step;
     };
     if (test.form) {
@@ -140,6 +159,9 @@ function run(test) {
         else if (name === 'seat') client.clickSeat(id);
         else if (name === 'skill') client.clickSkill(id);
         else if (name === 'button') client.clickButton(id);
+        // the zone is everything before the last colon: a zone of a pile of mine is pile:<the pile's id>
+        else if (name === 'tray') client.clickTray(id.slice(0, id.lastIndexOf(':')), Number(id.slice(id.lastIndexOf(':') + 1)));
+        else if (name === 'tray-row') client.clickTrayRow(id);
         else if (name === 'use') client.use();
         else if (name === 'cancel') client.cancel();
         else if (name === 'end') client.end();
@@ -148,11 +170,19 @@ function run(test) {
         else if (name === 'leave') client.twoStep('leave');
         else if (name === 'speed') client.setSpeed(Number(id));
         else if (name === 'auto') client.setAuto(!client.auto);
-        else if (name === 'mode' || name === 'difficulty' || name === 'hero' || name === 'identity') client.choose(name, id);
+        // the keys of the log (Page.clicked of shark.js): the one on the line above the table turns the log over from the state
+        // shown (Client.toggleLog; ``wide`` of the case says whether the page is wide enough for the log), the strip's « opens
+        // and its » shuts; the two levels say which is shown
+        else if (name === 'log') client.toggleLog(!!test.wide);
+        else if (name === 'open') client.setLogOpen(true);
+        else if (name === 'shut') client.setLogOpen(false);
+        else if (name === 'level') client.setLogLevel(Number(id));
+        else if (name === 'mode' || name === 'difficulty' || name === 'pool' || name === 'hero' || name === 'identity') client.choose(name, id);
         else if (name === 'again') client.again();
         else if (name === 'back') client.leaveGame();
         else if (name === 'start') client.start({mode: client.mode().id, difficulty: client.difficulty().id, hero: client.chosen.hero,
                                                  identity: client.mode().identities ? client.chosen.identity : '',
+                                                 pool: client.pool() ? client.pool().id : '',
                                                  seed: test.seed === undefined ? null : test.seed});
         else if (name === 'wait') waits.advance(Number(id));
         else if (name === 'take') client.take(JSON.parse(id));
@@ -187,7 +217,9 @@ class PageFilesTests(unittest.TestCase):
         self.assertEqual(re.findall(r'<script src="([^"]+)"', html_text), ["shark.js"])
         self.assertEqual(re.findall(r'<link[^>]+href="([^"]+)"', html_text), ["shark.css"])
         self.assertIn('<main id="shark"></main>', html_text)
-        self.assertRegex(html_text, r'<script src="shark.js" data-ws="/ws"></script>')   # the script mounts the page on its own
+        # the script mounts the page on its own; ``__SPRITES__`` is where the game's own server writes the path it gives the
+        # sprites of the host from (``serve.py``), and nothing where it was told of no directory
+        self.assertRegex(html_text, r'<script src="shark.js" data-ws="/ws" data-art="/art/" data-sprites="__SPRITES__"></script>')
         for name in ("shark.js", "shark.css"):
             self.assertTrue((SCRIPT.parent / name).is_file(), name)
         script = SCRIPT.read_text(encoding="utf-8")
@@ -195,20 +227,70 @@ class PageFilesTests(unittest.TestCase):
         self.assertNotIn("eval(", script)
 
 
+INSIDE = r"""
+'use strict';
+var fs = require('fs'), os = require('os'), path = require('path');
+var text = fs.readFileSync(process.argv[2], 'utf8');
+var mark = '    root.PokeShark.mount = mount;\n';
+if (text.split(mark).length !== 2) throw new Error('shark.js does not have, once, the line after which the tests read what it keeps to itself');
+var room = fs.mkdtempSync(path.join(os.tmpdir(), 'shark-inside-')), copy = path.join(room, 'shark.js');
+fs.writeFileSync(copy, text.replace(mark, mark + INPUT.line));
+require(copy);
+fs.unlinkSync(copy);
+fs.rmdirSync(room);
+var inside = PokeShark.inside, out = {kept: {}, results: []};
+INPUT.kept.forEach(function (name) { out.kept[name] = inside[name]; });
+INPUT.calls.forEach(function (call) {
+    out.results.push(inside[call.name].apply(call.page ? {flows: function () { return call.page.flows; }} : null, call.args));
+});
+process.stdout.write(JSON.stringify(out));
+"""
+KEPT = {
+    "CARD_SIZES": "CARD_SIZES", "HAND_WHOLE": "HAND_WHOLE", "LOG_ICONS": "LOG_ICONS", "LOG_MARK": "LOG_MARK",
+    "HINT_CARD_SEATS": "HINT_CARD_SEATS", "HINT_SKILL_SEATS": "HINT_SKILL_SEATS", "LOG_FROM": "LOG_FROM", "TRAY_LEAST": "TRAY_LEAST",
+    "SEAT": "SEAT", "PLATE": "PLATE", "SHORT": "SHORT", "TOP_ROW": "TOP_ROW", "ROW_PILES": "ROW_PILES", "HAND_SIDE": "HAND_SIDE",
+    "HAND_GAP": "HAND_GAP", "HAND_HEIGHT": "HAND_HEIGHT", "HAND_RAISED": "HAND_RAISED", "HAND_BOTTOM": "HAND_BOTTOM",
+    "choose": "Page.prototype.choose", "rowsOf": "rowsOf", "handSize": "Page.prototype.handSize",
+}
+"""What of the script the tests read by name (``_inside``), and how each is written in the script."""
+
+
+def _inside(names, calls=()):
+    """What the script keeps to itself: ``names`` (``KEPT``), read in node, and what the functions among them say for
+    ``calls`` (``{"name": ..., "args": [...], "page": {"flows": False}}``: ``page`` says, for one that asks its page
+    whether the style sheet lays the table out in rows, that it does not -- a desk).  The script puts on ``PokeShark`` only
+    what a page needs, and none of this: a page finds it out by its element, which node has not.  So the script is read
+    again from a copy with one line more, after its last line, that puts these on ``PokeShark.inside``; the copy goes as soon
+    as it is read."""
+    line = "    root.PokeShark.inside = {" + ", ".join(f"{name}: {KEPT[name]}" for name in names) + "};"
+    return _run({"line": line, "kept": list(names), "calls": list(calls)}, "", INSIDE)     # INPUT is bound before the tail runs
+
+
 # ---- what the desktop page shows ---------------------------------------------------------------------------------
 
 
-def _painted(widget, module):
+def _painted(widget, module, brush=None):
     """The words the painter of ``widget`` writes, in their order.  A seat, the stage and the piles paint their words
     (no label there to read), so the painter is asked: its ``drawText`` is replaced, for one painting, by one that
-    writes them down first."""
+    writes them down first.  Where ``brush`` is given it takes what the painter did that no word says -- the colour each
+    word is written in (``colours``, beside the words) and the colour of every line it draws (``lines``): a name struck
+    out, a plate hatched."""
     said = []
 
     class Recorder(QPainter):
         def drawText(self, *args):
             if isinstance(args[-1], str):
                 said.append(args[-1])
+                if brush is not None:
+                    colour = self.pen().color()
+                    brush["colours"].append((colour.name(), colour.alpha()))
             return super().drawText(*args)
+
+        def drawLine(self, *args):
+            if brush is not None:
+                colour = self.pen().color()
+                brush["lines"].append((colour.name(), colour.alpha()))
+            return super().drawLine(*args)
 
     picture = QPixmap(widget.size())
     picture.fill()
@@ -222,89 +304,199 @@ def _plain(words):
     return [line for line in (html.unescape(re.sub(r"<[^>]+>", "", part)) for part in words.split("<br/>")) if line]
 
 
-def _plate(widget):
-    """One seat as it is drawn.  The painter's words are read in their order -- the kingdom, the role, the name, the
-    points of vigour once there are more than four, the four slots, the cards in hand, the judgement area and the words
-    at the right -- and each is held to what the seat says; a name too long for its room is elided by the painter, so
-    there what it began as is taken."""
+def _sprite(widget, base):
+    """The sprite of the hero of the seat on ``widget`` as the page's script says of it (``spriteOf`` of shark.js) for a host
+    that keeps its sprites at ``base``: None where the theme has a portrait of the hero, where the page was not told of a
+    directory of the host's, or where the hero's id is not a name a file may have; else where that file is served from --
+    the name the assets keep it under, where that is another than its id (``SPRITE_ALIASES``)."""
     seat = widget.seat()
-    words = _painted(widget, seat_ui)
-    rest = words[1:]                                   # after the kingdom
+    address = seat_ui.sprite_address(seat["hero"])
+    pictures = art_ui.of(widget)
+    if seat["hero"].get("art") or base is None or address is None or pictures is None or not pictures.has(address):
+        return None
+    return base + address[len(art_ui.SPRITE):] + ".gif"
+
+
+def _plate(widget, sprites=SPRITES):
+    """One seat as it is drawn (ui/seat.py).  The painter's words are read in their order -- the kingdom and the role as
+    badges over the corners of the portrait (the role only where the seat has one: named, or a question mark where the mode
+    hides it and the seat is not mine); the hero's name; x/y once the seat has more points of vigour than the row holds as
+    dots; how many cards it holds; for each slot that holds a card the rank of the card and -- on the whole card -- its name
+    (a slot that holds nothing paints nothing); the letters of the judgement area and the chips of the foot of the portrait;
+    and last 阵亡 once the seat has fallen, or what the seat lost for a moment -- and each is held to what the seat says; a
+    name too long for its room is elided by the painter, so there what it began as is taken.
+    While what the seat lost stands over the portrait nothing else of the foot is painted (2026-12-11: it stood over the
+    slots, and the cards in hand were written last, in the corner of the foot).
+    The chips are drawn as far as they fit and those that do not are counted: how many fit depends on the font, so what is
+    held is how they stand to each other -- those drawn are the first of the seat's chips, and the count is of the rest.
+    What no word says is held by its colour: the name of a card marked 切裂 in a slot is written as what is disabled and
+    has a line through it, and a seat whose card lies face down has its plate hatched."""
+    seat = widget.seat()
+    spec = seat_ui.SPECS[widget.kind()]
+    brush = {"colours": [], "lines": []}
+    words = _painted(widget, seat_ui, brush)
+    at = 0
 
     def near(drawn, whole):
         return drawn == whole or (drawn.endswith("…") and whole.startswith(drawn[:-1]))
 
-    assert words[0] == seat["hero"]["kingdom_name"], words
-    role = ""
-    if seat["role_name"] or (widget._identities and not seat["me"]):
-        role = rest.pop(0)
-        assert role == (seat["role_name"] or "？"), words
-    assert near(rest.pop(0), seat["hero"]["name"]), words
+    assert words[at] == seat["hero"]["kingdom_name"], words        # the kingdom is a badge now, whatever the name's length
+    at += 1
+    role_kind = "named" if seat["role_name"] else ("unknown" if widget._identities and not seat["me"] else "none")
+    role = seat["role_name"] or "？" if role_kind != "none" else ""
+    if role_kind != "none":
+        assert words[at] == role, words
+        at += 1
+    assert near(words[at], seat["hero"]["name"]), words
+    at += 1
     tally = []
-    if seat["max_hp"] > len(seat["slots"]):            # more than four points: x/y, no dots
-        tally = [rest.pop(0), rest.pop(0)]
-        assert tally == [str(seat["hp"]), f"/{seat['max_hp']}"], words
-    slots = []
+    if seat["max_hp"] > seat_ui.POINTS:                 # more points than the row holds as dots (five): x/y
+        assert words[at] == f"{seat['hp']}/{seat['max_hp']}", words
+        tally = [str(seat["hp"]), f"/{seat['max_hp']}"]
+        at += 1
+    assert words[at] == str(seat["hand"]), words        # how many cards the seat holds, at the right of its vigour
+    at += 1
+    bubble = widget._bubble
+    slots, struck = [], False
     for slot in seat["slots"]:
         whole = slot["card"]["name"] if slot["card"] else slot["name"]
-        assert near(rest.pop(0), whole), (words, slot)
-        slots.append({"name": whole, "filled": slot["card"] is not None,
-                      "tip": "装备：" + seat_ui.card_words(slot["card"]) if slot["card"] else slot["name"]})
-    assert rest.pop(0) == str(seat["hand"]), words
-    judge = []
-    for index, letter in enumerate(seat_ui.judge_letters(seat)):
-        assert rest.pop(0) == letter, words
-        card = seat["judge"][min(index, len(seat["judge"]) - 1)]
-        judge.append({"letter": letter, "tip": "判定区：" + seat_ui.card_words(card)})
-    right = rest[0] if rest else ""
-    assert not rest[1:], words
-    bubble = widget._bubble
-    role_kind = "named" if seat["role_name"] else ("unknown" if role == "？" else "none")
+        cut = slot["card"] is not None and seat["cut"] is not None and seat["cut"]["id"] == slot["card"]["id"]
+        if slot["card"]:
+            # a slot that holds a card paints the card: the rank, then on the whole card the name (the compact card has the
+            # sign and the rank alone).  A slot that holds nothing paints nothing at all (until 2026-12-11 its word, in grey)
+            rank = str(slot["card"]["rank"] or "")
+            assert words[at] == rank, (words, slot)
+            at += 1
+            if spec.equip_named:
+                assert near(words[at], whole), (words, slot)
+                # marked 切裂 (利刃): the card does nothing -- its name in the colour of what is disabled, with a line through it
+                assert (brush["colours"][at] == (seat_ui.theme.TOKENS["disabled"], 255)) == cut, (words, slot)
+                at += 1
+            struck = struck or cut
+        slots.append({"name": whole, "filled": slot["card"] is not None, "cut": cut,
+                      # the card in the slot as the plate draws it: the sign of its suit, its rank, its name
+                      "card": {"suit": slot["card"]["suit"], "red": bool(slot["card"]["red"]), "rank": str(slot["card"]["rank"] or ""),
+                               "name": slot["card"]["name"]} if slot["card"] else None,
+                      "slot": slot["name"],          # the word of the slot: the tool tip's where it holds a card
+                      # what the mouse resting on the slot says: the word of the slot, then the card; nothing where it holds none
+                      "tip": f"{slot['name']}：{seat_ui.card_words(slot['card'])}" if slot["card"] else ""})
+    tokens = seat_ui.theme.TOKENS
+    assert ((tokens["danger"], 255) in brush["lines"]) == struck, words       # the line through the name of a cut card
+    # over the foot of the portrait: the judgement area, then the chips of the line of marks (the first of the seat's chips as
+    # far as they fit, then one counting those that do not: marks_of) -- and last what the seat lost, or 阵亡
+    judge, tail = [], words[at:]
+    if bubble:
+        assert len(tail) == 1 and near(tail[0], bubble), words
+    else:
+        for index, letter in enumerate(seat_ui.judge_letters(seat)):
+            assert tail[index] == letter, words
+            card = seat["judge"][min(index, len(seat["judge"]) - 1)]
+            judge.append({"letter": letter, "tip": "判定区：" + seat_ui.card_words(card)})
+        tail = tail[len(judge):]
+        if not seat["alive"]:                           # a seat that has fallen: 阵亡 over its portrait
+            assert tail[-1:] == ["阵亡"], words
+            tail = tail[:-1]
+        names = [chip["name"] for chip in seat["chips"]]
+        counted = [word for word in tail if word.startswith("+")]
+        assert counted in ([], tail[-1:]), (words, names)
+        fitted = tail[:-1] if counted else tail
+        assert names[:len(fitted)] == fitted, (words, names)
+        if counted:
+            assert int(counted[0][1:]) == len(names) - len(fitted), (words, names)
+    # a card turned over: the plate is hatched -- lines in the colour of the accent, faint
+    assert any(colour == tokens["accent"] and alpha != 255 for colour, alpha in brush["lines"]) == bool(seat["turned"]), words
     return {"id": seat["id"], "order": seat["order"], "dead": not seat["alive"], "current": seat["current"], "bubble": bubble,
             "name": seat["hero"]["name"], "kingdom": seat["hero"]["kingdom_name"], "colour": seat["hero"]["colour"], "you": bool(seat["me"]),
+            "art": seat["hero"].get("art"),          # the address of the portrait the theme has, or None
+            "sprite": _sprite(widget, sprites),      # else the sprite the host keeps for the hero, where it said where
             "dying": seat["alive"] and seat["hp"] <= 0,   # the name is written in the colour of danger then
-            "role": "" if role_kind == "none" else role, "roleKind": role_kind,
+            "turned": bool(seat["turned"]),          # its card lies face down: the plate is hatched
+            "role": role, "roleKind": role_kind,
             "roleColour": seat["role_colour"] or "#9aa7b9", "hp": seat["hp"], "maxHp": seat["max_hp"], "tally": tally, "slots": slots,
-            "hand": seat["hand"], "judge": judge, "right": right, "danger": right == "阵亡" or bool(bubble),
+            # what the skills of the wild kingdom left on the seat, as the model says of each chip
+            "chips": [{"id": chip["id"], "kind": chip["kind"], "name": chip["name"], "tip": chip.get("tip") or ""} for chip in seat["chips"]],
+            "hand": seat["hand"], "judge": judge, "fallen": not seat["alive"],
             "targetable": widget.targetable(), "targeted": widget.targeted(), "tip": _plain(widget.toolTip())}
 
 
-def _reading(page):
+def _reading(page, sprites=SPRITES):
     """What the desktop page shows now (a game being on it)."""
     bar, top, view = page.action_bar, page.top_bar, page.table_view
-    stage, piles = view._stage, view._piles
+    stage, piles, model = view._stage, view._piles, page.model()
+    over = presenter.is_over(model)
     tips = {"auto": top.btn_auto.toolTip(), "resign": top.btn_resign.toolTip(), "leave": top.btn_leave.toolTip()}
+    turn, _, in_words = top.lbl_turn.text().partition(GAP)     # a narrow line writes the phase after the turn
+    phases = model.get("phases") or []
+    at = next((index for index, phase in enumerate(phases) if phase["id"] == model["phase"]), -1)
+    painted = _painted(stage, view_ui)
+    assert painted[0::2] == painted[1::2], painted             # each word is drawn twice: a shadow, then the word
+    log = page.log
     return {
         "top": {"title": top.lbl_title.text() if top.lbl_title.isVisible() else "", "mode": top.lbl_mode.text(),
-                "turn": top.lbl_turn.text(), "me": top.lbl_me.text(),
+                "turn": turn, "turnPhase": in_words or ("" if over else model["phase_name"]), "who": top.lbl_who.text(),
+                # the phases of a turn as chips (ui/panels.py, ``TopBar``): the one the game is in, those before it, those after;
+                # none where the game is over
+                "phases": [{"id": phase["id"], "name": chip.toolTip(), "short": chip.text().lstrip(panels_ui.DONE),
+                            "state": "none" if over or at < 0 else {"PhaseOn": "on", "PhaseDone": "done"}.get(chip.objectName(), "next")}
+                           for phase, chip in zip(phases, top._phases) if not chip.isHidden()],
+                # whether the player last had the log open or shut (nothing kept: None), and at which level it is shown
+                "logOpen": page._log_choice, "logLevel": log.level(), "logTitle": log.lbl_title.text(),
+                "logLevels": [log.btn_battle.text(), log.btn_all.text()],
                 "auto": top.btn_auto.isEnabled(), "autoOn": top.btn_auto.isChecked(), "resign": top.btn_resign.isEnabled(),
                 "armed": top.armed(), "resignText": top.btn_resign.text(), "leaveText": top.btn_leave.text(), "speed": top.speed(),
                 "tips": dict(tips, speed=top._speeds.buttons()[top.speed() - 1].toolTip())},
-        "seats": [_plate(item) for item in view.plates()],
-        "me": _plate(page.my_plate),
-        "stage": {"words": _painted(stage, view_ui),
-                  "cards": [{"id": face.card()["id"], "name": face.card()["name"]} for face in stage._faces if face.isVisible()],
+        "art": page.model().get("art"),               # the table, the card back, the frames of the keys, the font
+        "seats": [_plate(item, sprites) for item in view.plates()],
+        "me": _plate(page.my_plate, sprites),
+        "stage": {"words": painted[0::2],
+                  "cards": [{"id": face.card()["id"], "name": face.card()["name"], "art": face.card().get("art")}
+                            for face in stage._faces if face.isVisible()],
                   "text": stage._text, "targets": stage._targets, "damage": stage._damage},
         "piles": {"words": _painted(piles, view_ui),
-                  "top": {"id": piles._face.card()["id"], "name": piles._face.card()["name"]} if piles._face.card() else None,
+                  "top": {"id": piles._face.card()["id"], "name": piles._face.card()["name"], "art": piles._face.card().get("art")}
+                  if piles._face.card() else None,
                   "tip": piles.toolTip()},
         "skills": [{"id": skill_id, "text": widget.text(), "kind": widget.objectName(),
                     "on": kind == "button" and widget.isEnabled(),      # a tag is never on, however enabled its label is
                     "active": kind == "button" and widget.isChecked(), "tip": widget.toolTip()}
-                   for widget, skill_id, kind in page.skills._shown],
-        "hand": [{"id": card["id"], "name": page.hand.face(card["id"]).card()["name"], "clickable": page.hand.face(card["id"]).clickable(),
+                   for widget, skill_id, kind, _tag in page.skills._shown],      # what it says is the name and its tag (锁定技, ...)
+        "hand": [{"id": card["id"], "name": page.hand.face(card["id"]).card()["name"], "art": page.hand.face(card["id"]).card().get("art"),
+                  "clickable": page.hand.face(card["id"]).clickable(),
                   "dim": page.hand.face(card["id"])._dim, "chosen": page.hand.face(card["id"])._chosen,
                   "offered": page.hand.face(card["id"])._offered, "tip": page.hand.face(card["id"]).toolTip()}
                  for card in page.model()["hand"]],
-        "bar": {"context": bar.context(), "note": bar.lbl_note.text() if bar.lbl_note.isVisible() else "",
+        # the hint over the hand: a short line by the state of the game and under it what is chosen or what the prompt says of
+        # it; the whole sentence that said where the player is (until 2026-12-11) is the tool tip of the hint (``context``)
+        "bar": {"context": bar.context(), "hint": bar.hint(), "detail": bar.detail(), "note": bar.lbl_note.text() if bar.lbl_note.isVisible() else "",
                 "buttons": [{"id": option_id, "text": bar.button(option_id).text(), "card": not bar.button(option_id).icon().isNull(),
                              "look": bar.button(option_id).objectName(), "checked": bar.button(option_id).isChecked(),
                              "tip": bar.button(option_id).toolTip()} for option_id in bar.options()],
-                "word": bar.btn_use.text(), "use": bar.btn_use.isVisible(), "useOn": bar.btn_use.isEnabled(), "useTip": bar.btn_use.toolTip(),
-                "cancel": bar.btn_cancel.isVisible(), "cancelOn": bar.btn_cancel.isEnabled(), "cancelTip": bar.btn_cancel.toolTip(),
-                "end": bar.btn_end.isVisible(), "skip": bar.btn_skip.isVisible()},
-        "log": [line.replace(NBSP, " ") for line in page.log.text().split("\n")] if page.log.text() else [],
+                "word": page.keys.btn_use.text(), "use": page.keys.btn_use.isVisible(), "useOn": page.keys.btn_use.isEnabled(), "useTip": page.keys.btn_use.toolTip(),
+                "cancel": page.keys.btn_cancel.isVisible(), "cancelOn": page.keys.btn_cancel.isEnabled(), "cancelTip": page.keys.btn_cancel.toolTip(),
+                "end": page.keys.btn_end.isVisible(), "skip": page.keys.btn_skip.isVisible()},     # the keys answer beside the hand since 2026-12-11
+        # the log by turns, a head over the lines of each (ui/panels.py, ``LogPanel``)
+        "log": log.text().split("\n") if log.text() else [],
+        "tray": _tray(page),
     }
+
+
+def _tray(page):
+    """What the tray of the desktop page shows now: None while it is away; else what it holds -- each thing by the
+    answer it stands for, the card it shows, how many cards a hand seen from outside holds and the name of its slot --
+    and whether it may be clicked and whether it is dim, chosen or marked."""
+    tray = page.tray
+    if not tray.isVisible():
+        return None
+    zones = []
+    for zone_id, members in tray.zones():
+        items = []
+        for member in members:
+            card = member.face.card() if member.face is not None else None
+            items.append({"option": member.item["option"], "card": {"id": card["id"], "name": card["name"]} if card else None,
+                          "count": member.item["count"], "label": member.caption or member.slot_name,
+                          "clickable": member.may_click, "dim": member.dim(), "chosen": member.chosen(), "mark": member.item["mark"]})
+        zones.append({"id": zone_id, "label": tray_ui.ZONE_LABELS.get(zone_id, ""), "items": items})
+    return {"layout": tray.view()["layout"], "title": tray.title.text(), "message": tray.message.text(), "zones": zones}
 
 
 def _form_reading(page):
@@ -315,9 +507,13 @@ def _form_reading(page):
     subtitle = panel.findChild(QLabel, "Subtitle")
     warn = panel.lbl_warn.text() if panel.lbl_warn.isVisible() else ""
     return {"title": title.text() if title.isVisible() else "", "subtitle": subtitle.text(),
+            "art": presenter.art_view(page._theme),        # what the page draws with before a game too
             "modes": [[button.property("id"), button.text(), button.isChecked()] for button in panel._mode_buttons.buttons()],
             "note": panel.lbl_note.text(),
             "difficulties": [[button.property("id"), button.text(), button.isChecked()] for button in panel._difficulty_buttons.buttons()],
+        # the pools of heroes: a checkable button for each, saying the pool's name; its note is the button's tool tip
+        "pools": [[button.property("id"), button.text(), button.isChecked()] for button in panel._pool_buttons.buttons()],
+        "poolNotes": [button.toolTip() for button in panel._pool_buttons.buttons()],
             "heroes": [[heroes.itemData(index), heroes.itemText(index)] for index in range(heroes.count())], "hero": heroes.currentIndex(),
             "roles": [[roles.itemData(index), roles.itemText(index)] for index in range(roles.count())], "role": roles.currentIndex(),
             "rolesOn": roles.isEnabled(), "heroNote": _plain(panel.lbl_hero.text()), "seedTip": panel.seed.placeholderText(),
@@ -335,6 +531,11 @@ def _click(page, what):
         page._skill_clicked(id_)
     elif name == "button":
         page._button_clicked(id_)
+    elif name == "tray":
+        zone, _, index = id_.rpartition(":")           # the id of a zone of a pile of mine has a colon of its own (pile:flower)
+        page._tray_clicked(zone, int(index))
+    elif name == "tray-row":
+        page._tray_row_clicked(id_)
     elif name == "use":
         page._use_clicked()
     elif name in ("cancel", "end", "skip"):
@@ -345,8 +546,15 @@ def _click(page, what):
         page.top_bar._speeds.buttons()[int(id_) - 1].click()
     elif name == "auto":
         page.top_bar.btn_auto.click()
-    elif name in ("mode", "difficulty"):
-        group = page.setup_panel._mode_buttons if name == "mode" else page.setup_panel._difficulty_buttons
+    elif name == "log":
+        page.top_bar.btn_log.click()
+    elif name in ("open", "shut"):
+        (page.log.btn_open if name == "open" else page.log.btn_shut).click()
+    elif name == "level":
+        (page.log.btn_battle if id_ == "0" else page.log.btn_all).click()
+    elif name in ("mode", "difficulty", "pool"):
+        group = {"mode": page.setup_panel._mode_buttons, "difficulty": page.setup_panel._difficulty_buttons,
+                 "pool": page.setup_panel._pool_buttons}[name]
         [button for button in group.buttons() if button.property("id") == id_][0].setChecked(True)
     elif name == "hero":
         page.setup_panel.heroes.setCurrentIndex(page.setup_panel.heroes.findData(id_))
@@ -368,6 +576,15 @@ class ReadingsTests(unittest.TestCase):
         cls.made = sample_views.build(cls.theme)
         cls.live = cls.models_made_live()
         cls.room = Path(tempfile.mkdtemp(prefix="shark_readings_"))
+        cls.sprites = cls.room / "sprites"
+        cls.sprites.mkdir()
+        for hero_id in cls.theme.data["heroes"]:
+            # a picture for every hero the theme has no portrait of: the host's sprite the page draws then (the heroes named
+            # after Pokemon; their pictures stay out of this repository)
+            hero = presenter.hero_view(hero_id, cls.theme)
+            if not hero.get("art"):
+                name = seat_ui.SPRITE_ALIASES.get(hero_id, hero_id)
+                (cls.sprites / f"{name}.gif").write_bytes(GIF)
 
     @classmethod
     def tearDownClass(cls):
@@ -377,8 +594,11 @@ class ReadingsTests(unittest.TestCase):
     def models_made_live(cls):
         """Models the files do not keep: the first play phase of the other two modes, the prompt of 制衡 that takes
         several answers, a stop whose stage shows nothing of its own, one where a seat loses vigour -- and the stops
-        that show the region of skills and the line under the hand: 奇袭 chosen by its button, 仁德 and 激将 of the lord,
-        观星 asked, 观星排序 (its answers carry pictures), and a prompt answered with a card outside the hand."""
+        that show the region of skills, the hint over the hand and the tray: 奇袭 chosen by its button, 仁德 and 激将 of the lord,
+        观星 asked, 观星排序 (arranged in the tray), a prompt answered with a card outside the hand and 过河拆桥 on the
+        slots of a seat; and, of the wild kingdom, a seat whose card lies face down, the tray with a zone for a pile of
+        mine (花舞, 雪隐), a prompt whose answers are all to use, 五谷丰登 after another seat took a card, and a 借刀杀人
+        in the person's hand, whose two seats are chosen while it is played."""
         def game(mode, seed):
             return Table(TableSetup(mode=mode, difficulty="medium", hero="sunquan", seed=seed), presentation=True,
                          pace=lambda kind: 1)
@@ -426,6 +646,25 @@ class ReadingsTests(unittest.TestCase):
         found["order"] = _stop(dict(mode="duel", difficulty="medium", hero="zhugeliang", seed=BASE_SEED + 3), PROMPT, "guanxing_order",
                                 yes_to=("guanxing",))            # the game tests/test_shark_ui.py takes it from
         found["icons"] = _stop(dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED), PROMPT, where=outside)
+        # 过河拆桥 on a seat with a weapon, a horse and a card in its judgement area (the tray of a seat's slots)
+        found["area"] = _stop(dict(five, seed=20261218, hero="sunquan"), PROMPT, "dismantle_area")
+        # 五谷丰登 after the other seat took a card: the tray shows every card that was revealed, the one taken already dimmed
+        found["harvest"] = _stop(dict(duel, seed=20261209, hero="caocao"), PROMPT, "harvest_pick",
+                                 where=lambda model: len(model["request"]["options"]) < len(model["request"]["pool"]))
+        # 借刀杀人 in the person's hand, which can be used (2026-12-11: both its seats are chosen when it is used) -- in
+        # a game of five, where another seat can be the one the 杀 is aimed at, and in a duel, where the person alone is
+        found["borrowed"] = _borrow_offered(dict(five, seed=BASE_SEED, identity="lord"))
+        found["borrowed_duel"] = _borrow_offered(dict(duel, seed=20261208))
+        # games of the wild kingdom (the heroes drawn from the pool ``wild``): a seat whose card lies face down; the tray
+        # with a zone for a pile of mine (花舞: which 花; 雪隐: the pile as a 闪); a prompt whose answers are all to use
+        def of_pile(model):                             # the tray has a zone for a pile of mine
+            tray = presenter.tray_of(model, presenter.Choice())
+            return tray is not None and any(zone["id"].startswith("pile:") for zone in tray["zones"])
+
+        found["turned"] = _stop_of(_wild_games(hero="medicham"), PLAY, where=lambda model: any(seat["turned"] for seat in model["seats"]))
+        found["flower"] = _stop_of(_wild_games(hero="bellossom"), PROMPT, "huawu:draw", where=of_pile)
+        found["snow"] = _stop_of(_wild_games(hero="froslass"), PROMPT, "flash", where=of_pile)
+        found["use"] = _stop_of(_wild_games(hero="hawlucha"), PROMPT, "zashua:card")
         return found
 
     def cases(self):
@@ -438,6 +677,28 @@ class ReadingsTests(unittest.TestCase):
         other = next(seat["id"] for seat in ganning["seats"] if not seat["me"])
         cards = [card["id"] for card in live["zhiheng"]["hand"] if card.get("option")]
         order, icons = live["order"]["request"]["options"], live["icons"]["request"]["options"]
+
+        def place(model, option_id):                      # where the tray shows an answer: its zone and its place there
+            tray = presenter.tray_of(model, presenter.Choice())
+            return next(f"tray:{zone['id']}:{index}" for zone in tray["zones"] for index, item in enumerate(zone["items"])
+                        if item["option"] == option_id)
+
+        borrow_card = next(action["card"]["id"] for action in live["borrowed"]["request"]["actions"]
+                           if action["id"].startswith("play:borrow_sword:"))     # the 借刀杀人 the person holds
+
+        def of_pile(model):                              # the answer of the first card the tray shows in the zone of a pile of mine
+            tray = presenter.tray_of(model, presenter.Choice())
+            return next(item["option"] for zone in tray["zones"] if zone["id"].startswith("pile:") for item in zone["items"])
+
+        # a model made from the sample of the wild kingdom where every chip a plate can draw is on the table
+        chipped = _every_chip(made["wild"], self.theme)
+        # ... where a seat has more points of vigour than the row of its card holds as dots, and where a seat is a hero
+        # whose sprite the assets keep under another name
+        tall = _vigour_of(play, 6)
+        aliased = _hero_of(made["wild"], dict(presenter.hero_view("porygonz", self.theme)), theme=self.theme)
+        unnamed = _hero_of(aliased, dict(presenter.hero_view("porygonz", self.theme), id="Porygon-Z"))
+        # the skill of mine whose button is the answer of the prompt the sample waits with
+        asked = next(entry["id"] for entry in presenter.plan(made["wild"], presenter.Choice())["skills"] if entry["on"])
         form = {"form": made["setup"], "stats": STATS, "name": self.theme.name}
         return [
             ("opening", {"models": [made["opening"]]}),
@@ -451,27 +712,78 @@ class ReadingsTests(unittest.TestCase):
             ("奇袭 by its button, a card, and a seat", {"models": [ganning], "do": ["skill:qixi", "card:" + club, "seat:" + other, "cancel"]}),
             ("仁德 and 激将 of the lord", {"models": [live["liubei"]]}),
             ("观星 is asked: its button is the yes", {"models": [live["guanxing"]], "do": ["skill:guanxing", "skill:guanxing"]}),
-            ("观星排序: answers with pictures", {"models": [live["order"]], "do": ["button:" + order[1]["id"]]}),
-            ("a prompt answered with a card outside the hand", {"models": [live["icons"]], "do": ["button:" + icons[0]["id"]]}),
+            ("a prompt is answered in the tray", {"models": [made["prompt"]], "do": ["tray:hand:0", "tray:hand:1", "tray:hand:0", "cancel"]}),
+            ("弃牌 in the tray", {"models": [made["discard"]], "do": ["tray:hand:3", "tray:hand:4"]}),
+            ("观星排序: arranged in the tray", {"models": [live["order"]],
+                                           "do": ["tray:top:0", "tray:top:1", "tray:top:0", "tray-row:bottom", "tray:bottom:0", "tray-row:top",
+                                                  "tray:nope:0", "tray:top:9", "tray-row:nope", "cancel"]}),
+            ("a prompt answered with a card outside the hand", {"models": [live["icons"]], "do": [place(live["icons"], icons[0]["id"])]}),
+            ("过河拆桥: the slots of a seat", {"models": [live["area"]],
+                                          "do": ["tray:areas:2", "tray:areas:1", "tray:areas:3", "tray:areas:1", "tray:areas:5", "tray:areas:0"]}),
+            # 借刀杀人: the card is down, who holds the weapon is clicked and the key that confirms stays off, then the one
+            # the 杀 is aimed at (a seat that pairs with the one chosen is not clickable before); the second seat clicked
+            # again is let go, and another one is taken in its place before 使用 (the page answers a request once: the key
+            # is pressed only at the end).  In a duel the person's own plate is the one aimed at: it is clicked like any other
+            ("借刀杀人: who holds the weapon, then whom the 杀 is aimed at",
+             {"models": [live["borrowed"]], "do": ["card:" + borrow_card, "use", "seat:AI2", "use", "seat:AI1", "seat:AI4",
+                                                   "seat:AI4", "seat:P1", "use"]}),
+            ("借刀杀人 in a duel: the person's own seat is the one aimed at",
+             {"models": [live["borrowed_duel"]], "do": ["card:" + borrow_card, "seat:AI1", "use", "seat:P1", "use"]}),
+            # 五谷丰登 with a card taken already: it is in the tray, dim; a click on it comes to nothing, the one beside it answers
+            ("五谷丰登: every card that was revealed, one taken already", {"models": [live["harvest"]],
+                                                                       "do": ["tray:shown:0", "tray:shown:1", "tray:shown:0", "cancel"]}),
             ("the stage keeps the cards of the action before", {"models": [made["opening"], live["bare"]]}),
             ("a seat that lost vigour", {"models": [live["hit"]]}),
             ("认输 and 离开 are asked for twice", {"models": [play], "do": ["resign", "resign", "leave"]}),
             ("the speed and 托管", {"models": [play], "do": ["speed:2", "auto"]}),
             ("on a page of the lobby", {"models": [made["opening"]], "embedded": True}),
             ("the set-up", {"form": form}),
-            ("the set-up on a page of the lobby", {"form": form, "embedded": True,
+            # these name heroes of the Three Kingdoms: they keep that pool, for a page with nothing kept chooses 宝可梦 (2026-12-11)
+            ("the set-up on a page of the lobby", {"form": form, "embedded": True, "settings": {"pool": "standard"},
                                                    "do": ["mode:five_player_identity", "hero:ganning", "identity:rebel"]}),
             ("the set-up with what was played last time",
              {"form": form, "settings": {"speed": 4, "mode": "five_player_identity", "difficulty": "hard", "hero": "caocao",
-                                         "identity": "loyalist"}, "do": ["mode:duel", "difficulty:simple"]}),
+                                         "identity": "loyalist", "pool": "standard"}, "do": ["mode:duel", "difficulty:simple"]}),
+            # the wild kingdom: its sample (my own skill asks me, a pile on my plate, a state on another seat, my skills tagged);
+            # every chip a plate can draw; a seat whose card lies face down
+            ("the wild kingdom: my own skill asks me", {"models": [made["wild"]], "do": ["skill:" + asked, "skill:" + asked, "cancel"]}),
+            ("chips on the plates: a card turned over, one marked 切裂, states and piles", {"models": [chipped]}),
+            ("a seat whose card lies face down", {"models": [live["turned"]]}),
+            # the tray with a zone for a pile of mine: its cards are chosen there, and are in no other zone
+            ("花舞: a 花 of my pile is chosen in the tray", {"models": [live["flower"]],
+                                                     "do": [place(live["flower"], of_pile(live["flower"])), "cancel"]}),
+            ("雪隐: the pile answers a 杀 in the tray", {"models": [live["snow"]],
+                                                  "do": [place(live["snow"], of_pile(live["snow"])), "cancel"]}),
+            # a prompt whose answers are all to use: the key that confirms says 使用
+            ("杂耍: a card to use, and the key says 使用", {"models": [live["use"]], "do": ["card:" + live["use"]["request"]["options"][0]["card"]["id"], "cancel"]}),
+            # the pools of heroes: the list is the pool's, a hero of another pool gives way to a drawn one
+            # the tests keep the standard pool where they name its heroes: a page with nothing kept chooses 宝可梦 (2026-12-11)
+            ("the set-up: another pool of heroes", {"form": form, "settings": {"pool": "standard"},
+                                                "do": ["hero:caocao", "pool:wild", "hero:mudsdale", "pool:standard", "pool:wild"]}),
+            ("the set-up with what was played last time, a hero that is not in the pool kept",
+             {"form": form, "settings": {"pool": "wild", "hero": "caocao"}, "do": ["pool:standard", "hero:caocao", "pool:wild"]}),
+            # what the user's UI review of 2026-12-11 asked for: the page at its least size (compact cards; the phase of the turn
+            # in the words of the turn, the line above the table being too narrow for its chips), a card that writes x/y for the
+            # vigour, the sprite of a hero the theme has no portrait of -- under the name the assets keep it, and none where its
+            # id is no name a file may have --, the log opened and shut by its keys, at its two levels, and as it was kept
+            ("the least size of the page: compact cards, the phase in the words of the turn", {"models": [play], "size": (900, 560)}),
+            ("the least size of the page in the wild kingdom", {"models": [made["wild"]], "size": (900, 560)}),
+            ("a seat with more points of vigour than its card holds as dots", {"models": [tall]}),
+            ("a hero whose sprite the assets keep under another name", {"models": [aliased]}),
+            ("a hero whose id is no name a file may have: no sprite", {"models": [unnamed]}),
+            ("the log is opened and shut by its keys on a narrow page", {"models": [play], "size": (900, 560), "do": ["log", "log", "open"]}),
+            ("the log at the level of the battle, and of everything", {"models": [made["result"]], "do": ["level:0", "level:1"]}),
+            ("the log as the player last had it: open on a narrow page", {"models": [play], "settings": {"log_open": True}, "size": (900, 560)}),
+            ("the log as the player last had it: shut on a wide page", {"models": [made["opening"]], "settings": {"log_open": False}}),
         ]
 
     def desktop_steps(self, case):
         """The readings of a desktop page that is given the models and the steps of ``case``: one after each model,
         one after each step, what it answered for each step, and what it holds as chosen."""
         page = page_module.SharkPage(settings=dict(case.get("settings", {})), data_dir=self.room / "data",
-                                     embedded=bool(case.get("embedded")), pace=pacing.Pacer())   # the speed is read back
-        page.resize(1136, 772)
+                                     embedded=bool(case.get("embedded")), pace=pacing.Pacer(),   # the speed is read back
+                                     sprites=self.sprites)
+        page.resize(*case.get("size", (1136, 772)))      # the room the lobby's page has under its head, unless the case says
         page.show()
         self.app.processEvents()
         answered, out = [], []
@@ -488,15 +800,20 @@ class ReadingsTests(unittest.TestCase):
             if case.get("form"):
                 page.setup_panel.set_stats(case["form"]["stats"])
                 note()
-            with mock.patch.object(page, "_answer", side_effect=lambda answer: answered.append(dict(answer)) or True):
+            # the page passes ``queued=True`` from the key that confirms (the rest of an arrangement of the tray is sent as
+            # the requests come): taken, and not looked at
+            with mock.patch.object(page, "_answer", side_effect=lambda answer, **flags: answered.append(dict(answer)) or True):
                 for model in case.get("models", []):
                     page.present(dict(model))
+                    self.app.processEvents()
+                    page.fx.stop()                           # what the page shows once its motion is over (ui/fx.py)
                     self.app.processEvents()
                     note()
                 for what in case.get("do", []):
                     _click(page, what)
                     self.app.processEvents()
                     page._timer.stop()                       # what the clock would answer is not looked at here
+                    page.fx.stop()
                     note({"do": what})
             return out
         finally:
@@ -510,7 +827,7 @@ class ReadingsTests(unittest.TestCase):
         test = copy.deepcopy(case)
         if "settings" in test:
             test["store"] = {"pokeshark.settings." + key: value for key, value in test.pop("settings").items()}
-        return _run([dict(test, name="case")])["case"]
+        return _run([dict(test, name="case", sprites=SPRITES)])["case"]     # the host keeps its sprites where the desktop's were put
 
     def test_what_the_page_reads_is_what_the_desktop_shows(self):
         problems, overlays = [], {}
@@ -530,12 +847,15 @@ class ReadingsTests(unittest.TestCase):
                     problems += [f"{name}, step {index}: the choice differs: {line}"
                                  for line in differences(want["choice"], have["state"]["choice"])]
         self.assertEqual(problems, [])
-        # the end of the game is laid over the table: the words of the model, and the seed the model carries
+        # the end of the game is laid over the table: the words of the model, and the seed the model carries -- in every
+        # scene whose model is the end of a game (the end itself, and the log of a game that is over at its two levels).
+        # The desktop page is only shown the model there: its overlay is not looked at
         result = self.made["result"]
-        self.assertEqual(overlays, {"result": {
+        overlay = {
             "title": result["result"]["title"], "text": result["result"]["text"],
             "facts": "打了 " + str(result["result"]["turns"]) + " 回合" + GAP + "·" + GAP + "种子 " + str(result["seed"]),
-            "status": "", "tips": {"again": "同样的设置，另起一局", "back": "回到开局的页面，换模式、武将或身份"}}})
+            "status": "", "tips": {"again": "同样的设置，另起一局", "back": "回到开局的页面，换模式、武将或身份"}}
+        self.assertEqual(overlays, {"result": overlay, "the log at the level of the battle, and of everything": overlay})
 
 
 def _stop(setup: dict, kind: str, prompt: str | None = None, where=None, yes_to=()) -> dict:
@@ -554,8 +874,105 @@ def _stop(setup: dict, kind: str, prompt: str | None = None, where=None, yes_to=
     raise AssertionError(f"the game has no stop {prompt or kind}")
 
 
+def _borrow_offered(setup: dict) -> dict:
+    """The model of the first stop of the person's play phase at which they hold a 借刀杀人 that can be used: the game
+    from ``setup`` is played by the computer until then (2026-12-11: the card names both its seats when it is used, so
+    this is where the second is chosen -- until that day the rules asked for it after the card was played)."""
+    return _stop(setup, PLAY, where=lambda model: any(action["id"].startswith("play:borrow_sword:")
+                                                     for action in model["request"]["actions"]))
+
+
+def _stop_of(games: list, kind: str, prompt: str | None = None, where=None, yes_to=()) -> dict:
+    """The model of the first stop of ``kind`` in the first of the ``games`` (setups, a seed each) that has one: a game of
+    the wild kingdom has such a stop at one seed and not at another, and what the computer does in it changes with the
+    rules -- the first seed that has it is taken."""
+    for setup in games:
+        try:
+            return _stop(setup, kind, prompt, where=where, yes_to=yes_to)
+        except (AssertionError, Refused) as error:     # no such stop in this game, or the computer's answer was refused on the way
+            last = error
+    raise AssertionError(f"none of {len(games)} games has a stop {prompt or kind}: {last}")
+
+
+def _wild_games(**setup) -> list:
+    """Setups of games of the wild kingdom from eight seeds on: five players, medium, my role a rebel's, unless ``setup`` says
+    otherwise."""
+    return [dict(mode="five_player_identity", difficulty="medium", hero_pool="wild", identity="rebel", seed=DUEL_SEED + offset, **setup)
+            for offset in range(8)]
+
+
+def _every_chip(model: dict, theme: presenter.Theme) -> dict:
+    """A copy of ``model`` in which every chip a plate can draw is on the table, laid on seats that had no chips of their own
+    where there are: a seat whose card lies face down over a pile of three cards, one of them not to be seen; one with six
+    states, more than a line of marks holds; and the card in the first full slot of a seat marked 切裂.  A stop of a real
+    game with three chips on one seat is rare, so this one is made; what each seat is given is what the skills of the wild
+    kingdom leave on it, and its chips are the presenter's of that (``seat_marks``)."""
+    out = copy.deepcopy(model)
+    spare = [presenter.card_view("card:" + card_id, theme)
+             for card_id in ("spades_7_standard_1", "hearts_2_standard_1", "clubs_10_standard_1")]
+    states = [state for state in ("fanatic", "lightning", "snipe", "burn", "wish", "pouch") if state in theme.data["states"]]
+    plain = [seat for seat in out["seats"] if not seat["me"] and not seat["chips"]]
+    given = {}
+    if plain:
+        given[plain[0]["id"]] = {"turned": True, "piles": [
+            {"id": "qi", "name": theme.data["piles"]["qi"], "cards": spare[:2], "hidden": 1}]}
+    if len(plain) > 1:
+        given[plain[1]["id"]] = {"states": [{"id": state, "name": theme.data["states"][state]} for state in states]}
+    armed = next((seat for seat in out["seats"] if any(slot["card"] for slot in seat["slots"])), None)
+    if armed is not None:
+        given.setdefault(armed["id"], {})["cut"] = next(slot["card"] for slot in armed["slots"] if slot["card"])
+    for seat in out["seats"]:
+        seat.update(given.get(seat["id"], {}))
+        seat["chips"] = presenter.seat_marks(seat, theme)
+    return out
+
+
+def _vigour_of(model: dict, points: int) -> dict:
+    """A copy of ``model`` in which the first of the other seats that is still in the game has ``points`` of vigour at
+    most -- more than the row of its card holds as dots, so that the card writes x/y -- and four of them."""
+    out = copy.deepcopy(model)
+    seat = next(seat for seat in out["seats"] if not seat["me"] and seat["alive"])
+    seat["max_hp"], seat["hp"] = points, 4
+    return out
+
+
+def _hero_of(model: dict, hero: dict, theme=None) -> dict:
+    """A copy of ``model`` in which the first of the other seats is ``hero`` (a hero as ``presenter.hero_view`` says of
+    one, with the skills it has: ``skill_standing`` of the model's own seat for the hero's skills; ``theme`` says
+    which, where ``hero`` names none of the model's seats)."""
+    out = copy.deepcopy(model)
+    seat = next(seat for seat in out["seats"] if not seat["me"])
+    words = theme or presenter.Theme.load()
+    hero = dict(hero)
+    hero["skills"] = [presenter.skill_standing(presenter.skill_view(skill_id, words), words, False, False)
+                      for skill_id in (skill["id"] for skill in hero["skills"])]
+    seat["hero"] = hero
+    return out
+
+
+def _shown(line: dict) -> str:
+    """A line of the log in plain words, as a page shows it: its pieces, with the sign of a suit where the rules wrote its
+    word and the rank after it (``shownLog`` of shark.js, ``_words`` of ui/panels.py)."""
+    if not line.get("parts"):
+        return line["text"]
+    return "".join(part if isinstance(part, str) else presenter.suit_sign(part["suit"]) + str(part.get("rank") or "")
+                   for part in line["parts"])
+
+
+NBSP = chr(0xA0)
+"""A no-break space.  The page writes one before the name of whose turn it is (HTML folds plain spaces); the desktop page
+writes a plain space there, for rich text folds a no-break one into a plain one.  To the eye they are one blank."""
+
+
+def _same(want, have) -> bool:
+    """Whether two readings say the same: a no-break space and a space are one blank (``NBSP``)."""
+    if isinstance(want, str) and isinstance(have, str):
+        return want.replace(NBSP, " ") == have.replace(NBSP, " ")
+    return want == have
+
+
 def differences(want, have, place=""):
-    """Where two readings differ."""
+    """Where two readings differ (a no-break space and a space do not set them apart: ``_same``)."""
     if isinstance(want, dict) and isinstance(have, dict):
         out = []
         for key in sorted(set(want) | set(have)):
@@ -573,7 +990,7 @@ def differences(want, have, place=""):
         for index, (one, two) in enumerate(zip(want, have)):
             out.extend(differences(one, two, f"{place}[{index}]"))
         return out
-    return [] if want == have else [f"{place}: desktop {want!r} | page {have!r}"]
+    return [] if _same(want, have) else [f"{place}: desktop {want!r} | page {have!r}"]
 
 
 # ---- what a click or the clock answers ---------------------------------------------------------------------------
@@ -590,6 +1007,30 @@ def duel_then_zhiheng(theme: presenter.Theme) -> dict:
     after = presenter.game_view(table, theme, after=after)["seq"]
     table.step(transition.request.id, {"type": "action", "id": ZHENG})
     return presenter.game_view(table, theme, after=after)
+
+
+def stopped(setup: dict, prompt: str) -> tuple[Table, dict]:
+    """A table of a game from ``setup`` brought by the computer's answers to its first request of the prompt ``prompt``,
+    and the model of that stop; the request is waited with there."""
+    table = Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1)
+    theme, transition, after = presenter.Theme.load(), table.start(), 0
+    while transition.request.prompt != prompt:
+        after = presenter.game_view(table, theme, after=after)["seq"]
+        transition = table.step(transition.request.id, table.computer_answer(transition.request))
+    return table, presenter.game_view(table, theme, after=after)
+
+
+def following(table: Table, model: dict, plan: dict, theme) -> list[dict]:
+    """The models the server gives for one arrangement of the tray (the ``plan`` of ``model``): the answer of the plan
+    is given to the table and then each of its ``queue`` to the request it is for, as a page sends them; one model
+    after each answer, read as a page reads it."""
+    models, after = [], model["seq"]
+    for answer in [plan["answer"]] + [step["answer"] for step in plan["queue"]]:
+        table.step(table.pending.id, answer)
+        after_model = presenter.game_view(table, theme, after=after)
+        after = after_model["seq"]
+        models.append(after_model)
+    return models
 
 
 @unittest.skipUnless(_node() is not None, "needs node")
@@ -715,7 +1156,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelOn"],
                           first["reading"]["bar"]["cancelTip"]), ([], nothing, False, True, "放弃响应"))
         self.assertEqual((chosen["sent"], chosen["state"]["choice"], chosen["reading"]["bar"]["useOn"], chosen["reading"]["bar"]["useTip"]),
-                         ([], down, True, "打出【闪】（hearts:K）"))
+                         ([], down, True, "打出【闪】（♥K）"))
         self.assertEqual((up["state"]["choice"], up["reading"]["bar"]["useOn"]), (nothing, False))
         self.assertEqual((down_again["state"]["choice"], played["sent"]), (down, self.answer_to(number, {"type": "choice", "ids": [flash["option"]]})))
         self.assertEqual([step["sent"] for step in (end, skip)], [[], []])
@@ -728,8 +1169,8 @@ class ClientTests(unittest.TestCase):
         cards = [item["id"] for item in discard["hand"] if item.get("option")]
         first, one, other, played = self.play(models=[discard], do=["card:" + cards[0], "card:" + cards[1], "use"])
         self.assertEqual((first["sent"], first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"]), ([], "弃置", False))
-        self.assertEqual((one["state"]["choice"]["chosen"], one["reading"]["bar"]["useTip"]), (["discard:card:spades_A_standard_1"], "闪电 spades:A"))
-        self.assertEqual((other["state"]["choice"]["chosen"], other["reading"]["bar"]["useTip"]), (["discard:card:hearts_A_standard_1"], "桃园结义 hearts:A"))
+        self.assertEqual((one["state"]["choice"]["chosen"], one["reading"]["bar"]["useTip"]), (["discard:card:spades_A_standard_1"], "闪电 ♠A"))
+        self.assertEqual((other["state"]["choice"]["chosen"], other["reading"]["bar"]["useTip"]), (["discard:card:hearts_A_standard_1"], "桃园结义 ♥A"))
         self.assertEqual(played["sent"], self.answer_to(discard["request"]["id"], {"type": "choice", "ids": ["discard:card:hearts_A_standard_1"]}))
         # one that takes several keeps what is down, in the order it went down, until its key
         cards = [item["id"] for item in zhiheng["hand"] if item.get("option")]
@@ -738,12 +1179,77 @@ class ClientTests(unittest.TestCase):
                          [["discard:card:spades_A_standard_2"], ["discard:card:spades_A_standard_2", "discard:card:spades_2_standard_2"],
                           ["discard:card:spades_2_standard_2"]])
         self.assertEqual((one["sent"], two["sent"], one_again["sent"]), ([], [], []))
-        self.assertEqual((two["reading"]["bar"]["word"], two["reading"]["bar"]["useTip"]), ("弃置", "决斗 spades:A；雌雄双股剑 spades:2"))
+        self.assertEqual((two["reading"]["bar"]["word"], two["reading"]["bar"]["useTip"]), ("弃置", "决斗 ♠A；雌雄双股剑 ♠2"))
         self.assertEqual((played["sent"], again["sent"]),
                          (self.answer_to(zhiheng["request"]["id"], {"type": "choice", "ids": ["discard:card:spades_2_standard_2"]}), []))
         _, one, cleared, nothing_sent = self.play(models=[zhiheng], do=["card:" + cards[0], "cancel", "use"])
         self.assertEqual((one["reading"]["bar"]["useOn"], cleared["state"]["choice"]["chosen"], cleared["reading"]["bar"]["useOn"],
                           nothing_sent["sent"]), (True, [], False, []))
+    def test_a_prompt_is_answered_in_the_tray_and_an_arrangement_is_sent_answer_by_answer(self):
+        """The tray on the side of the page.  A click in it comes to the presenter's click and answers nothing.  The key
+        that confirms sends the first answer of an arrangement of 观星 and, as each following model comes, the page sends
+        the next of the rest by itself -- no click, each request once -- until nothing is left; the model of the request
+        after gets nothing.  取消 once the first answer went changes nothing: the arrangement was confirmed and its
+        answers follow.  过河拆桥 with the weapon clicked is two answers: the area, then that card."""
+        theme = self.theme
+        table, order = stopped(dict(mode="duel", difficulty="medium", hero="zhugeliang", seed=BASE_SEED + 3), "guanxing_order")
+        first, second = [card["id"] for card in order["request"]["pool"]]
+        names = {card["id"]: card["name"] for card in order["request"]["pool"]}
+        choice = presenter.Choice()
+        choice.sync(order)
+        for zone, index in (("top", 0), ("top", 1), ("top", 0)):        # the two swapped, the first of them sent to the bottom row
+            presenter.click_tray(order, choice, zone, index)
+        presenter.click_tray_row(order, choice, "bottom")
+        plan = presenter.plan(order, choice)
+        rest = [{"prompt": "guanxing_order", "answer": {"type": "choice", "ids": ["done"]}},
+                {"prompt": "guanxing_bottom_order", "answer": {"type": "choice", "ids": ["bottom:" + second]}}]
+        self.assertEqual((plan["answer"], plan["queue"]), ({"type": "choice", "ids": ["top:" + first]}, rest))
+        follow = following(table, order, plan, theme)
+        self.assertEqual([model["request"]["prompt"] for model in follow], ["guanxing_order", "guanxing_bottom_order", follow[-1]["request"]["prompt"]])
+        takes = ["take:" + self.table(model) for model in follow]      # the models as the server gives them
+        arrange = ["tray:top:0", "tray:top:1", "tray:top:0", "tray-row:bottom"]
+        steps = self.play(models=[order], do=arrange + ["use"] + takes)
+        clicks, (played, second_top, bottom, after) = steps[1:5], steps[5:]
+        trays = [step["reading"]["tray"] for step in clicks]
+        self.assertEqual([step["sent"] for step in clicks], [[], [], [], []])         # a click in the tray answers nothing
+        self.assertEqual([[[item["card"]["id"] for item in zone["items"]] for zone in tray["zones"]] for tray in trays],
+                         [[[first, second], []], [[second, first], []], [[second, first], []], [[first], [second]]])
+        self.assertEqual([[(item["mark"], item["chosen"]) for zone in tray["zones"] for item in zone["items"]] for tray in trays],
+                         [[(True, True), (False, False)], [(False, False), (False, False)], [(True, True), (False, False)], [(False, False), (False, False)]])
+        self.assertEqual((trays[0]["layout"], trays[0]["title"], trays[0]["message"], [zone["label"] for zone in trays[0]["zones"]]),
+                         ("order", "观星排序", "逐张选择要置于牌堆顶的顺序；完成后剩余牌按原顺序置底。", ["牌堆顶", "牌堆底"]))
+        self.assertEqual(trays[0]["zones"][0]["items"][0], {"option": None, "card": {"id": first, "name": names[first]}, "count": None, "label": None,
+                                                            "clickable": True, "dim": False, "chosen": True, "mark": True})
+        self.assertEqual(played["state"]["queue"], rest)
+        self.assertEqual([step["sent"] for step in (played, second_top, bottom, after)],
+                         [self.answer_to(order["request"]["id"], plan["answer"]), self.answer_to(follow[0]["request"]["id"], rest[0]["answer"]),
+                          self.answer_to(follow[1]["request"]["id"], rest[1]["answer"]), []])
+        self.assertEqual([step["state"]["queue"] for step in (second_top, bottom, after)], [rest[1:], [], []])
+        self.assertEqual((after["reading"]["tray"], [len(step["sent"]) for step in steps[6:]]), (None, [1, 1, 0]))   # each request answered once
+        # 取消 once the first answer went: nothing was declined, and the rest of the arrangement follows all the same
+        played, cancelled, followed = self.play(models=[order], do=arrange + ["use", "cancel"] + takes[:1])[5:]
+        self.assertEqual((played["sent"], cancelled["sent"], followed["sent"]),
+                         (self.answer_to(order["request"]["id"], plan["answer"]), [], self.answer_to(follow[0]["request"]["id"], rest[0]["answer"])))
+        # 过河拆桥: the weapon clicked -- the area, then that card, then nothing
+        table, area = stopped(dict(mode="five_player_identity", difficulty="medium", hero="sunquan", seed=20261218), "dismantle_area")
+        target = next(seat for seat in area["seats"] if seat["id"] == area["request"]["context"]["target_id"])
+        weapon = target["slots"][0]["card"]["id"]
+        choice = presenter.Choice()
+        choice.sync(area)
+        presenter.click_tray(area, choice, "areas", 1)
+        plan = presenter.plan(area, choice)
+        self.assertEqual((plan["answer"], plan["queue"]), ({"type": "choice", "ids": ["equipment"]},
+                         [{"prompt": "dismantle_visible_card", "answer": {"type": "choice", "ids": ["card:" + weapon]}}]))
+        follow = following(table, area, plan, theme)
+        self.assertEqual(follow[0]["request"]["prompt"], "dismantle_visible_card")
+        steps = self.play(models=[area], do=["tray:areas:1", "use"] + ["take:" + self.table(model) for model in follow])
+        clicked, played, card, after = steps[1:]
+        self.assertEqual((clicked["reading"]["tray"]["layout"], [item["chosen"] for item in clicked["reading"]["tray"]["zones"][0]["items"]],
+                          [item["label"] for item in clicked["reading"]["tray"]["zones"][0]["items"]]),
+                         ("areas", [False, True, False, False, False, False], ["手牌", "武器", "防具", "+1 马", "-1 马", "判定区"]))
+        self.assertEqual([step["sent"] for step in steps[1:]],
+                         [[], self.answer_to(area["request"]["id"], plan["answer"]), self.answer_to(follow[0]["request"]["id"], plan["queue"][0]["answer"]), []])
+        self.assertEqual((after["state"]["queue"], len(follow)), ([], 2))         # nothing is left to send after the card
 
     # what the server says
 
@@ -768,19 +1274,23 @@ class ClientTests(unittest.TestCase):
 
     def test_a_game_that_cannot_be_started_is_said_on_the_set_up(self):
         first, hero, started, refused, again = self.play(
-            form=self.form, seed=20261207,
+            form=self.form, seed=20261207, store={"pokeshark.settings.pool": "standard"},
             do=["hero:caocao", "start", "take:" + self.refused(reason="setup", detail="unknown mode: nope"), "start"])
         self.assertEqual((first["reading"]["warn"], first["reading"]["hero"], hero["reading"]["hero"]), ("", 0, 1))
-        opened = {"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": "caocao", "identity": None, "seed": 20261207}
+        opened = {"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": "caocao", "identity": None,
+                  "seed": 20261207, "pool": "standard"}
         self.assertEqual((started["sent"], refused["reading"]["warn"], again["sent"]),
                          ([opened], "这样开不了一局：unknown mode: nope", [opened]))
         first, started = self.play(form=self.form, seed=0, store={}, do=["start"])
-        self.assertEqual(started["sent"], [dict(opened, hero=None, seed=None)])
-        self.assertEqual(started["kept"], {"pokeshark.settings.mode": "duel", "pokeshark.settings.difficulty": "simple"})   # only what changed is kept
+        self.assertEqual(started["sent"], [dict(opened, hero=None, seed=None, pool="wild")])      # 宝可梦 where nothing is kept
+        # only what changed is kept: the pool of heroes is kept as the mode and the difficulty are
+        self.assertEqual(started["kept"], {"pokeshark.settings.mode": "duel", "pokeshark.settings.difficulty": "simple",
+                                           "pokeshark.settings.pool": "wild"})
 
     def test_what_was_played_last_time_is_chosen_again_and_what_is_not_known_any_more_is_the_first(self):
         kept = {"pokeshark.settings.mode": "five_player_identity", "pokeshark.settings.difficulty": "hard",
-                "pokeshark.settings.hero": "caocao", "pokeshark.settings.identity": "loyalist", "pokeshark.settings.speed": 4}
+                "pokeshark.settings.hero": "caocao", "pokeshark.settings.identity": "loyalist", "pokeshark.settings.speed": 4,
+                "pokeshark.settings.pool": "standard"}                        # 曹操 is of the Three Kingdoms
         reading = self.play(form=self.form, store=kept)[0]["reading"]
         self.assertEqual((reading["hero"], reading["role"], reading["rolesOn"], reading["stats"]),
                          (1, 2, True, "已记录 3 局：胜 1" + GAP + "负 1" + GAP + "平 1" + GAP + "未打完 0"))
@@ -793,13 +1303,148 @@ class ClientTests(unittest.TestCase):
         first, mode, chosen, started = self.play(form=self.form, store={}, do=["mode:two_heroes", "identity:loyalist", "start"])
         self.assertEqual((first["reading"]["rolesOn"], chosen["reading"]["rolesOn"], chosen["reading"]["role"]), (False, False, 0))
         self.assertEqual(started["sent"], [{"v": VERSION, "kind": "open", "mode": "two_heroes", "difficulty": "simple", "hero": None,
-                                            "identity": None, "seed": None}])
+                                            "identity": None, "seed": None, "pool": "wild"}])   # 宝可梦 where nothing is kept
         self.assertEqual(started["kept"]["pokeshark.settings.mode"], "two_heroes")
         self.assertNotIn("pokeshark.settings.identity", started["kept"])
 
+    def test_the_set_up_offers_the_pools_of_heroes_and_the_heroes_of_the_pool_chosen(self):
+        """The pools of heroes: a button for each pool of the form (宝可梦 and 三国, what the user asked for on 2026-12-11),
+        the first on by default; the list of heroes is the pool's, in the order of the form, and the line under it counts
+        the pool; a hero chosen that is not in the pool chosen gives way to a drawn one; what is sent when a game starts
+        says the pool, and the pool is kept with the other settings and read back -- a kept one the form no longer has
+        is the first."""
+        form = self.samples["setup"]
+        wild, standard = form["pools"]
+        first, mudsdale, other, back, started = self.play(form=self.form, store={}, do=[
+            "hero:mudsdale", "pool:standard", "pool:wild", "start"])
+        self.assertEqual((first["reading"]["pools"], first["reading"]["poolNotes"]),
+                         ([["wild", "宝可梦", True], ["standard", "三国", False]], ["以宝可梦命名的五十个武将", "三国杀的二十五个武将"]))
+        self.assertEqual((len(first["reading"]["heroes"]), first["reading"]["hero"], first["reading"]["heroNote"]),
+                         (1 + len(wild["heroes"]), 0, ["每局从 50 个武将里抽一个。"]))
+        self.assertEqual([item[0] for item in first["reading"]["heroes"][1:]], wild["heroes"])
+        drawn = 1 + wild["heroes"].index("mudsdale")
+        self.assertEqual(mudsdale["reading"]["hero"], drawn)
+        # another pool: its heroes, and the hero chosen gives way where it is not among them
+        self.assertEqual(([item[0] for item in other["reading"]["pools"] if item[2]], other["reading"]["hero"],
+                          len(other["reading"]["heroes"]), other["reading"]["heroNote"]),
+                         (["standard"], 0, 1 + len(standard["heroes"]), ["每局从 25 个武将里抽一个。"]))
+        self.assertEqual([item[0] for item in other["reading"]["heroes"][1:]], standard["heroes"])
+        self.assertEqual(back["reading"]["hero"], 0)      # back to the Pokémon: nothing is remembered of the hero that gave way
+        opened = {"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": None, "identity": None,
+                  "seed": None, "pool": "wild"}
+        self.assertEqual((started["sent"], started["state"]["last"]), ([opened], {"mode": "duel", "difficulty": "simple", "hero": None,
+                                                                                "identity": None, "seed": None, "pool": "wild"}))
+        self.assertEqual(started["kept"], {"pokeshark.settings.mode": "duel", "pokeshark.settings.difficulty": "simple",
+                                           "pokeshark.settings.pool": "wild"})
+        # what was played last time: the pool and a hero of it are chosen again; a hero that is not in the pool gives way
+        reading = self.play(form=self.form, store={"pokeshark.settings.pool": "standard", "pokeshark.settings.hero": "caocao"})[0]["reading"]
+        self.assertEqual(([item[0] for item in reading["pools"] if item[2]], reading["hero"]),
+                         (["standard"], 1 + standard["heroes"].index("caocao")))
+        reading = self.play(form=self.form, store={"pokeshark.settings.pool": "standard", "pokeshark.settings.hero": "mudsdale"})[0]["reading"]
+        self.assertEqual(([item[0] for item in reading["pools"] if item[2]], reading["hero"]), (["standard"], 0))
+        reading = self.play(form=self.form, store={"pokeshark.settings.pool": "nope"})[0]["reading"]
+        self.assertEqual([item[0] for item in reading["pools"] if item[2]], ["wild"])
+        # 再来一局 opens the game with the pool it was begun with
+        steps = self.play(form=self.form, do=["hero:mudsdale", "start", "take:" + self.table(self.samples["wild"]), "again"])
+        self.assertEqual((steps[2]["sent"][0]["pool"], steps[2]["sent"][0]["hero"]), ("wild", "mudsdale"))
+        self.assertEqual(steps[-1]["sent"], steps[2]["sent"])
+        # a form that names no pool: no button, every hero offered, no pool sent
+        bare = dict(self.form, form={key: value for key, value in form.items() if key != "pools"})
+        first, hero, started = self.play(form=bare, do=["hero:mudsdale", "start"])
+        self.assertEqual((first["reading"]["pools"], first["reading"]["poolNotes"], len(first["reading"]["heroes"]),
+                          first["reading"]["heroNote"]), ([], [], 1 + len(form["heroes"]), ["每局从 75 个武将里抽一个。"]))
+        self.assertEqual((started["sent"][0]["hero"], "pool" in started["sent"][0]), ("mudsdale", False))
+
+    def test_the_wild_kingdom_is_read_chips_tags_and_all(self):
+        """A game of the wild kingdom: each plate's chips as the model has them, and the plate's tool tip ending with the
+        chips that say more than their word; my skills with the word that says what each is (a limited one 限定技, a locked one
+        锁定技); where the model says so, a plate is hatched and the name of a card struck out."""
+        wild = self.samples["wild"]
+        mine = next(seat for seat in wild["seats"] if seat["me"])
+        self.assertTrue(mine["chips"], "the sample has a pile on my plate")
+        self.assertTrue(any(chip["tip"] and chip["tip"] != chip["name"] for chip in mine["chips"]), "and its cards are told")
+        asked = next(entry["id"] for entry in presenter.plan(wild, presenter.Choice())["skills"] if entry["on"])
+        first, up, down, cleared, declined = self.play(models=[wild], do=["skill:" + asked, "skill:" + asked, "cancel", "cancel"])
+        seats = {seat["id"]: seat for seat in first["reading"]["seats"] + [first["reading"]["me"]]}
+        for seat in wild["seats"]:
+            shown = seats[seat["id"]]
+            self.assertEqual(shown["chips"], [{"id": chip["id"], "kind": chip["kind"], "name": chip["name"], "tip": chip["tip"]}
+                                              for chip in seat["chips"]])
+            # the tool tip of the plate ends with what the chips say that are more than their word
+            told = [chip["name"] + "：" + chip["tip"] for chip in seat["chips"] if chip["tip"] and chip["tip"] != chip["name"]]
+            self.assertEqual(shown["tip"][-len(told):] if told else [], told)
+            self.assertEqual((shown["turned"], [slot["cut"] for slot in shown["slots"]]), (False, [False] * 4))
+        self.assertEqual([skill["text"] for skill in first["reading"]["skills"]],
+                         [skill["name"] + (" " + skill["tag"] if skill["tag"] else "") for skill in mine["hero"]["skills"]])
+        self.assertTrue({"限定技", "锁定技"} <= {skill["tag"] for skill in mine["hero"]["skills"]}, "my skills carry the tags")
+        # its button is the yes of the prompt, which the page put down itself: a click takes it up, another puts it down by
+        # hand -- 取消 then puts that back first, and the next 取消 declines the prompt
+        yes = presenter.yes_of(wild["request"])
+        self.assertIsNotNone(yes, "my own skill asks me a question")
+        self.assertEqual((first["state"]["choice"]["chosen"], up["state"]["choice"]["chosen"], down["state"]["choice"]["chosen"],
+                          down["state"]["choice"]["default"]), ([yes["id"]], [], [yes["id"]], None))
+        self.assertEqual((cleared["sent"], cleared["state"]["choice"]["chosen"]), ([], []))
+        self.assertEqual(declined["sent"], self.answer_to(wild["request"]["id"], {"type": "choice", "ids": ["pass"]}))
+        # what the model says of a seat: a card turned over hatches its plate, a card marked 切裂 is struck out in its slot
+        chipped = _every_chip(wild, self.theme)
+        reading = self.play(models=[chipped])[0]["reading"]
+        model = {seat["id"]: seat for seat in chipped["seats"]}
+        turned = [seat for seat in reading["seats"] + [reading["me"]] if seat["turned"]]
+        self.assertTrue(turned and all(model[seat["id"]]["turned"] for seat in turned))
+        self.assertEqual(reading["me"]["turned"], False)
+        struck = [(seat["id"], index) for seat in reading["seats"] + [reading["me"]] for index, slot in enumerate(seat["slots"]) if slot["cut"]]
+        self.assertEqual(struck, [(seat["id"], index) for seat in chipped["seats"] if seat["cut"] is not None
+                                  for index, slot in enumerate(seat["slots"]) if slot["card"] and slot["card"]["id"] == seat["cut"]["id"]])
+        self.assertTrue(struck, "a card of a slot is marked")
+        said = next(seat for seat in reading["seats"] + [reading["me"]] if seat["id"] == struck[0][0])
+        told = [chip["name"] + "：" + chip["tip"] for chip in model[said["id"]]["chips"] if chip["tip"] and chip["tip"] != chip["name"]]
+        self.assertEqual(("cut" in [chip["kind"] for chip in said["chips"]], said["tip"][-len(told):]), (True, told))
+        self.assertTrue(any(line.startswith("切裂：") for line in told), "the chip of the card marked says what it is")
+
+    def test_a_prompt_about_a_pile_of_mine_is_answered_in_a_zone_of_its_own_in_the_tray(self):
+        """The tray of 花舞 and of 雪隐: the cards of a pile of mine that answer are a zone of their own -- ``pile:<the pile's
+        id>`` -- named by the pile's word, as the desktop's tray names it (the plan says 【花】), and in no other zone; a click
+        on one of them chooses it there.  The word of the key that confirms: 使用 for a prompt whose answers are all to use."""
+
+        def of_pile(model):
+            tray = presenter.tray_of(model, presenter.Choice())
+            return tray is not None and any(zone["id"].startswith("pile:") for zone in tray["zones"])
+
+        flower = _stop_of(_wild_games(hero="bellossom"), PROMPT, "huawu:draw", where=of_pile)
+        zone = next(zone for zone in presenter.tray_of(flower, presenter.Choice())["zones"] if zone["id"].startswith("pile:"))
+        mine = next(seat for seat in flower["seats"] if seat["me"])
+        pile = next(pile for pile in mine["piles"] if "pile:" + pile["id"] == zone["id"])
+        first, chosen, cleared = self.play(models=[flower], do=["tray:" + zone["id"] + ":1", "cancel"])
+        self.assertEqual(first["reading"]["tray"]["zones"], [{"id": zone["id"], "label": pile["name"], "items": [
+            {"option": item["option"], "card": {"id": item["card"]["id"], "name": item["card"]["name"]}, "count": None, "label": None,
+             "clickable": True, "dim": False, "chosen": False, "mark": False} for item in zone["items"]]}])
+        self.assertEqual((first["reading"]["tray"]["layout"], first["reading"]["tray"]["title"], first["reading"]["bar"]["word"]),
+                         ("pick", flower["request"]["title"], presenter.confirm_word(flower["request"])))
+        self.assertGreaterEqual(len(zone["items"]), 2)
+        option = next(option for option in flower["request"]["options"] if option["id"] == zone["items"][1]["option"])
+        self.assertEqual((chosen["state"]["choice"]["chosen"], chosen["reading"]["tray"]["zones"][0]["items"][1]["chosen"],
+                          chosen["reading"]["bar"]["useTip"]), ([option["id"]], True, option["words"]))
+        self.assertEqual((chosen["sent"], cleared["state"]["choice"]["chosen"]), ([], []))
+        # the pile answers a 杀 with a card that is not in the hand: the zone of the pile alone, and the key says 使用
+        snow = _stop_of(_wild_games(hero="froslass"), PROMPT, "flash", where=of_pile)
+        first = self.play(models=[snow])[0]["reading"]
+        self.assertEqual([(zone["id"], zone["label"], [item["card"]["name"] for item in zone["items"]]) for zone in first["tray"]["zones"]],
+                         [("pile:snow", "雪", [card["name"] for card in next(
+                             pile["cards"] for pile in next(seat for seat in snow["seats"] if seat["me"])["piles"] if pile["id"] == "snow")])])
+        self.assertEqual((first["bar"]["word"], presenter.confirm_word(snow["request"])), ("使用", "使用"))
+        # 杂耍: every answer is a card to use -- the key says 使用, as where a card is played in answer
+        use = _stop_of(_wild_games(hero="hawlucha"), PROMPT, "zashua:card")
+        self.assertEqual({option["category"] for option in use["request"]["options"]}, {"use"})
+        card = next(card for card in use["hand"] if card.get("option"))
+        first, chosen, played = self.play(models=[use], do=["card:" + card["id"], "use"])
+        self.assertEqual((first["reading"]["bar"]["word"], chosen["reading"]["bar"]["word"], played["reading"]["bar"]["word"]),
+                         ("使用", "使用", "使用"))
+        self.assertEqual(played["sent"], self.answer_to(use["request"]["id"], {"type": "choice", "ids": [card["option"]]}))
+
     def test_the_end_is_laid_over_the_table_and_再来一局_starts_the_same_setup_with_another_seed(self):
         result = self.samples["result"]
-        steps = self.play(form=self.form, seed=20261207, do=["hero:caocao", "identity:loyalist", "start", "resign", "leave",
+        steps = self.play(form=self.form, seed=20261207, store={"pokeshark.settings.pool": "standard"},
+                        do=["hero:caocao", "identity:loyalist", "start", "resign", "leave",
                                                             "take:" + self.table(result), "resign", "again", "back"])
         first, hero, identity, started, resign, leave, end, resign_end, again, back = steps
         self.assertEqual((resign["sent"], leave["sent"], leave["state"]["armed"]), ([], [], ""))     # no game is on: nothing to ask for
@@ -811,7 +1456,7 @@ class ClientTests(unittest.TestCase):
                          (False, False, "对局结束。"))
         self.assertEqual((resign_end["sent"], resign_end["state"]["armed"]), ([], ""))
         self.assertEqual(again["sent"], [{"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": "caocao",
-                                          "identity": None, "seed": None}])
+                                          "identity": None, "seed": None, "pool": "standard"}])
         self.assertEqual((again["screen"], again["state"]["lines"], back["sent"]), ("setup", 0, [{"v": VERSION, "kind": "leave"}]))
 
     def test_认输_and_离开_are_asked_for_twice(self):
@@ -874,13 +1519,206 @@ class ClientTests(unittest.TestCase):
         self.assertEqual([(step["screen"], step["state"]["status"], step["sent"]) for step in steps],
                          [("setup", other, []), ("setup", other, [])])
 
+    # the log (what the user's UI review of 2026-12-11 asked for: by turns, with the sign of each line, at two levels)
+
+    SAID = {"use": "张辽使用【顺手牵羊】", "response": "夏侯惇打出或视为打出【闪】", "damage": "夏侯惇受到孙权造成的1点杀伤害，体力降至3。",
+            "heal": "夏侯惇回复1点体力，当前4/4。", "equip": "张辽装备【诸葛连弩】", "skill": "孙权发动制衡，弃置1张牌并摸牌。",
+            "judgement": "张辽进行乐不思蜀判定，翻开【桃】（hearts:3）。", "draw": "张飞获得【杀】。", "discard": "夏侯惇弃置1张牌。",
+            "gain": "张飞获得【杀】。", "result": "对局结束：主公与忠臣胜利。", "target": "【杀】已锁定夏侯惇为实际目标。",
+            "chain": "无懈响应链结束，当前目标的锦囊效果生效。", "other": "牌堆不足，弃牌堆洗回牌堆后重新检查。"}
+    """A sentence of every kind a line of the log can be (``presenter.log_kind``), as the rules write it."""
+    SIGNS = {"use": "\u2192", "response": "\u25c7", "damage": "\u25bc", "heal": "\u25b2", "equip": "\u25c6", "skill": "\u2605",
+             "judgement": "\u25a1", "draw": "\u25b3", "discard": "\u25bd", "gain": "\u203b", "result": "\u25a0",
+             "target": "\u00b7", "chain": "\u00b7", "other": "\u00b7"}
+    """What the page puts before a line of each kind (the sign of the kinds that have one, else the mark of a line)."""
+
+    def log_of_one_turn(self) -> list[dict]:
+        """Lines of the log of one turn, made for the test: the line that opens the turn (it says whose it was), a line of
+        every kind -- the one that is private is the drawing of a card, as the rules tell only me --, and the line that
+        closes it."""
+        lines = [{"seq": 1, "turn": 7, "text": "张飞的回合开始。", "private": False, "parts": None, "kind": "turn", "level": 1,
+                  "owner": "张飞"}]
+        for seq, (kind, words) in enumerate(self.SAID.items(), start=2):
+            lines.append({"seq": seq, "turn": 7, "text": words, "private": kind == "draw", "parts": None, "kind": kind,
+                          "level": 0 if kind in presenter.BATTLE_KINDS else 1, "owner": None})
+        lines.append({"seq": 99, "turn": 7, "text": "张飞的回合结束。", "private": False, "parts": None, "kind": "turn", "level": 1,
+                      "owner": None})
+        return lines
+
+    def test_the_log_is_shown_by_turns_under_a_head_with_the_sign_of_each_line_s_kind(self):
+        """The log of a turn under its head -- the number of the turn and whose it was, read off the line that opened it, which
+        is never a line of its own --, and before each line the sign of its kind (the presenter's: ``LOG_ICONS``); a line only
+        I was told is one of the log like the others.  At the level of the battle only what matters most is shown, under the
+        same head; back at the level of everything the whole turn is there again."""
+        first, battle, everything = self.play(models=[dict(self.samples["opening"], log=self.log_of_one_turn())], do=["level:0", "level:1"])
+        self.assertEqual(first["reading"]["log"], [
+            "第 7 回合\u00a0 张飞",
+            "\u2192 张辽使用【顺手牵羊】", "\u25c7 夏侯惇打出或视为打出【闪】", "\u25bc 夏侯惇受到孙权造成的1点杀伤害，体力降至3。",
+            "\u25b2 夏侯惇回复1点体力，当前4/4。", "\u25c6 张辽装备【诸葛连弩】", "\u2605 孙权发动制衡，弃置1张牌并摸牌。",
+            "\u25a1 张辽进行乐不思蜀判定，翻开【桃】（hearts:3）。", "\u25b3 张飞获得【杀】。", "\u25bd 夏侯惇弃置1张牌。",
+            "\u203b 张飞获得【杀】。", "\u25a0 对局结束：主公与忠臣胜利。", "\u00b7 【杀】已锁定夏侯惇为实际目标。",
+            "\u00b7 无懈响应链结束，当前目标的锦囊效果生效。", "\u00b7 牌堆不足，弃牌堆洗回牌堆后重新检查。"])
+        self.assertEqual(battle["reading"]["log"], [
+            "第 7 回合\u00a0 张飞",
+            "\u2192 张辽使用【顺手牵羊】", "\u25c7 夏侯惇打出或视为打出【闪】", "\u25bc 夏侯惇受到孙权造成的1点杀伤害，体力降至3。",
+            "\u25b2 夏侯惇回复1点体力，当前4/4。", "\u25c6 张辽装备【诸葛连弩】", "\u2605 孙权发动制衡，弃置1张牌并摸牌。",
+            "\u25a0 对局结束：主公与忠臣胜利。"])
+        self.assertEqual(everything["reading"]["log"], first["reading"]["log"])
+        # the blocks as the page holds them: what kind each line is and whether only I was told it
+        self.assertEqual(first["blocks"][:3] + first["blocks"][8:9], [
+            {"kind": "head", "turn": 7, "text": "第 7 回合\u00a0 张飞"},
+            {"kind": "line", "turn": 7, "text": "\u2192 张辽使用【顺手牵羊】", "parts": None, "of": "use", "private": False},
+            {"kind": "line", "turn": 7, "text": "\u25c7 夏侯惇打出或视为打出【闪】", "parts": None, "of": "response", "private": False},
+            {"kind": "line", "turn": 7, "text": "\u25b3 张飞获得【杀】。", "parts": None, "of": "draw", "private": True}])
+        self.assertEqual([block["of"] for block in first["blocks"] if block["kind"] == "line"], list(self.SAID))
+        # the signs are the presenter's, every one
+        self.assertEqual(self.SIGNS, dict(presenter.LOG_ICONS, **{kind: presenter.LOG_MARK for kind in ("target", "chain", "other")}))
+
+    def test_the_log_has_two_levels_chosen_by_two_keys_and_the_one_chosen_is_kept(self):
+        """Two levels, 战斗 and 全部, by two keys; the one chosen is kept and read back.  The level of the battle shows the
+        cards played, the damage, the healing, the equipment, the skills and the end of the game -- of the log of the
+        sample that saw the end of a game: 67 lines under 17 heads, where everything is 97 under 19."""
+        result = self.samples["result"]
+        shown = [line for line in result["log"] if line["kind"] != "turn"]
+        battle = [line for line in shown if line["level"] == 0]
+        first, at_battle, again, odd = self.play(models=[result], store={}, do=["level:0", "level:1", "level:7"])
+        self.assertEqual((first["reading"]["top"]["logLevel"], first["reading"]["top"]["logTitle"], first["reading"]["top"]["logLevels"]),
+                         (1, "对战记录", ["战斗", "全部"]))
+        self.assertEqual((len(first["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (116, 97, 19))
+        self.assertEqual((at_battle["reading"]["top"]["logLevel"], len(at_battle["reading"]["log"]), len(battle),
+                          len({line["turn"] for line in battle})), (0, 84, 67, 17))
+        # ... and they are the lines of the log that are of the battle, each with the sign of its kind before it
+        self.assertEqual([text for text in at_battle["reading"]["log"] if not text.startswith("第 ")],
+                         [presenter.LOG_ICONS[line["kind"]] + " " + _shown(line) for line in battle])
+        self.assertEqual((again["reading"]["top"]["logLevel"], len(again["reading"]["log"])), (1, 116))
+        self.assertEqual((odd["reading"]["top"]["logLevel"], len(odd["reading"]["log"])), (1, 116))     # no third level: everything
+        self.assertEqual([step["kept"] for step in (first, at_battle, again, odd)], [{}, {"pokeshark.settings.log_level": "0"},
+                                                                                     {"pokeshark.settings.log_level": "1"},
+                                                                                     {"pokeshark.settings.log_level": "1"}])
+        read = self.play(models=[result], store={"pokeshark.settings.log_level": "0"})[0]
+        self.assertEqual((read["reading"]["top"]["logLevel"], len(read["reading"]["log"])), (0, 84))
+
+    def test_the_log_is_opened_and_shut_by_its_keys_and_how_the_player_left_it_is_kept(self):
+        """The keys of the log: the strip's » shuts it, its « opens it, and the key on the line above the table turns it over.
+        How the player last had it is kept and read back; where nothing was kept the client says nothing (``None``) and
+        the page has it open on a window wide enough for it (that is the page's to say: ``LOG_FROM``) -- and its key turns
+        it over from there (``Client.toggleLog``)."""
+        play = self.samples["play"]
+        first, shut, opened, shut_again, turned, turned_again = self.play(
+            models=[play], store={"pokeshark.settings.log_open": "false"}, do=["shut", "open", "shut", "log", "log"])
+        self.assertEqual([step["reading"]["top"]["logOpen"] for step in (first, shut, opened, shut_again, turned, turned_again)],
+                         [False, False, True, False, True, False])
+        self.assertEqual([step["kept"] for step in (first, shut, opened, shut_again, turned, turned_again)], [
+            {"pokeshark.settings.log_open": "false"}, {"pokeshark.settings.log_open": "false"}, {"pokeshark.settings.log_open": "true"},
+            {"pokeshark.settings.log_open": "false"}, {"pokeshark.settings.log_open": "true"}, {"pokeshark.settings.log_open": "false"}])
+        nothing = self.play(models=[play])[0]
+        self.assertEqual((nothing["reading"]["top"]["logOpen"], nothing["kept"]), (None, None))
+        kept = self.play(models=[play], store={"pokeshark.settings.log_open": "true"})[0]
+        self.assertEqual((kept["reading"]["top"]["logOpen"], kept["kept"]), (True, {"pokeshark.settings.log_open": "true"}))
+        # ... and where nothing was kept the key turns the log over from the state shown: shut at its first press on a page
+        # wide enough for the log, opened at its first press on a narrower one (2026-12-12: until then the first press left
+        # it open on a wide page, for the key began from what was kept and nothing was)
+        wide = self.play(models=[play], store={}, do=["log", "log", "log"], wide=True)
+        narrow = self.play(models=[play], store={}, do=["log", "log"], wide=False)
+        self.assertEqual([step["reading"]["top"]["logOpen"] for step in wide], [None, False, True, False])
+        self.assertEqual([step["reading"]["top"]["logOpen"] for step in narrow], [None, True, False])
+        self.assertEqual([step["kept"] for step in wide], [{}, {"pokeshark.settings.log_open": "false"}, {"pokeshark.settings.log_open": "true"},
+                                                          {"pokeshark.settings.log_open": "false"}])
+
     def test_the_log_grows_with_what_each_model_tells_and_keeps_its_last_1500_lines(self):
+        """The log grows with every model: what each tells is put under what is there, each turn under its head (the line
+        that opens a turn is not a line of its own), and its last 1500 lines are kept -- the head of their turn over them."""
         opening, prompt = self.samples["opening"], self.samples["prompt"]
         first, more = self.play(models=[opening, prompt])
-        self.assertEqual((len(first["reading"]["log"]), len(more["reading"]["log"])), (len(opening["log"]), len(opening["log"]) + len(prompt["log"])))
+        self.assertEqual((len(first["reading"]["log"]), len(more["reading"]["log"])), (5, 7))
+        self.assertEqual(more["reading"]["log"][-2:], ["第 16 回合", "\u00b7 【杀】（♣9）已锁定甘宁为实际目标。"])
         lines = [{"seq": number, "turn": 1, "text": f"line {number}", "private": number % 2 == 0} for number in range(1501)]
         kept = self.play(models=[dict(opening, log=lines)])[0]["reading"]["log"]
-        self.assertEqual((kept[:2], kept[-1], len(kept)), (["[1] line 1", "[1] line 2"], "[1] line 1500", 1500))
+        self.assertEqual((kept[:2], kept[-1], len(kept)), (["第 1 回合", "\u00b7 line 1"], "\u00b7 line 1500", 1501))
+
+    # the top bar and the hint over the hand (the user's UI review of 2026-12-11)
+
+    def test_the_phases_of_a_turn_are_chips_of_which_is_on_and_which_are_done(self):
+        """The top bar names the turn, its phase and whose it is, and shows the phases of a turn as chips: the one the game is
+        in, those the turn has been through and those still to come; a game that is over has none on, and says 对局结束
+        instead of the turn.  A phase whose name has four letters or more is two on its chip.  A model written before there
+        were phases has none."""
+        opening = self.samples["opening"]
+        first = self.play(models=[opening])[0]["reading"]["top"]
+        self.assertEqual((first["turn"], first["turnPhase"], first["who"]), ("第 1 回合", "出牌阶段", "周瑜"))
+        self.assertEqual(first["phases"], [
+            {"id": "preparation", "name": "准备阶段", "short": "准备", "state": "done"},
+            {"id": "judgment", "name": "判定阶段", "short": "判定", "state": "done"},
+            {"id": "draw", "name": "摸牌阶段", "short": "摸牌", "state": "done"},
+            {"id": "play", "name": "出牌阶段", "short": "出牌", "state": "on"},
+            {"id": "discard", "name": "弃牌阶段", "short": "弃牌", "state": "next"},
+            {"id": "end", "name": "结束阶段", "short": "结束", "state": "next"}])
+        states = [self.play(models=[self.samples[name]])[0]["reading"]["top"] for name in ("discard", "spectate", "result")]
+        self.assertEqual([phase["state"] for phase in states[0]["phases"]], ["done", "done", "done", "done", "on", "next"])
+        self.assertEqual([phase["state"] for phase in states[1]["phases"]], ["on", "next", "next", "next", "next", "next"])
+        self.assertEqual((states[2]["turn"], states[2]["turnPhase"], states[2]["who"], [phase["state"] for phase in states[2]["phases"]]),
+                         ("对局结束", "", "", ["none"] * 6))
+        self.assertEqual([(states[0]["turn"], states[0]["turnPhase"], states[0]["who"]), (states[1]["turn"], states[1]["turnPhase"], states[1]["who"])],
+                         [("第 45 回合", "弃牌阶段", "张飞"), ("第 31 回合", "准备阶段", "张辽")])
+        # a model without phases, and one whose phase is none of theirs: no chips, and none on
+        bare = dict(opening)
+        del bare["phases"]
+        self.assertEqual(self.play(models=[bare])[0]["reading"]["top"]["phases"], [])
+        astray = dict(opening, phase="nope")
+        self.assertEqual([phase["state"] for phase in self.play(models=[astray])[0]["reading"]["top"]["phases"]], ["none"] * 6)
+        # on a page of the lobby the head of that page names the game: the line above the table has no title of its own
+        self.assertEqual((first["title"], self.play(models=[opening], embedded=True)[0]["reading"]["top"]["title"]), ("PokeShark", ""))
+
+    def test_the_sprite_of_a_hero_the_theme_has_no_portrait_of_is_the_host_s(self):
+        """A hero the theme has no portrait of (the heroes named after Pokemon: their pictures stay out of the game's
+        repository) is drawn with the sprite the host keeps for it, where the host said where: the hero's id, under the name
+        the assets keep it where that is another, and ``.gif``.  A hero the theme has a portrait of has none; nor has one
+        whose id is no name a file may have; nor any where the host said of no place."""
+        wild, opening = self.samples["wild"], self.samples["opening"]
+
+        def plates(reading):
+            return [(seat["name"], seat["art"], seat["sprite"]) for seat in reading["seats"] + [reading["me"]]]
+
+        def first_seat(model):
+            return self.play(models=[model], sprites="/assets/pkm/")[0]["reading"]["seats"][0]
+
+        self.assertEqual(plates(self.play(models=[wild], sprites="/assets/pkm/")[0]["reading"]), [
+            ("吉利蛋", None, "/assets/pkm/chansey.gif"), ("宝石海星", None, "/assets/pkm/starmie.gif"),
+            ("沙奈朵", None, "/assets/pkm/gardevoir.gif"), ("迅捷虫", None, "/assets/pkm/accelgor.gif"),
+            ("重泥挽马", None, "/assets/pkm/mudsdale.gif")])
+        self.assertEqual([sprite for _, _, sprite in plates(self.play(models=[wild])[0]["reading"])], [None] * 5)
+        with_sprites = self.play(models=[opening], sprites="/assets/pkm/")[0]["reading"]
+        self.assertEqual([sprite for _, _, sprite in plates(with_sprites)], [None] * 5)
+        theme = self.theme
+        aliased = _hero_of(wild, presenter.hero_view("porygonz", theme))
+        self.assertEqual([(seat["name"], seat["art"], seat["sprite"]) for seat in [first_seat(aliased)]],
+                         [("3D龙Z", None, "/assets/pkm/porygon-z.gif")])
+        unnamed = dict(presenter.hero_view("porygonz", theme), id="Porygon-Z")
+        self.assertEqual(first_seat(_hero_of(aliased, unnamed))["sprite"], None)
+        # the host's address is used as the lobby gives it (a slash at its end) and as it comes without one
+        again = self.play(models=[wild], sprites="/assets/pkm")[0]["reading"]
+        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/chansey.gif", "/assets/pkm/mudsdale.gif"))
+
+    def test_the_hint_over_the_hand_says_what_to_do_next_and_under_it_what_is_chosen(self):
+        """Over the hand a short line says what to do next -- a card, then whom it is for --, and under it what is chosen and
+        what to do with it; a card played by its name names itself in the brackets of the sentence (a skill's card keeps its
+        own: ``请选择【决斗】的目标`` of 奇袭, read in tests/test_shark_ui.py).  The whole sentence that said where the
+        player is until 2026-12-11 is the tool tip of the hint."""
+        play = self.samples["play"]
+        aimed = next(item for item in play["request"]["actions"] if item["card"] and item["targets"])
+        free = next(item for item in play["request"]["actions"] if item["card"] and not item["targets"])
+        first, chosen, early, aimed_at, let_go, ready = self.play(
+            models=[play], do=["card:" + aimed["card"]["id"], "use", "seat:" + aimed["targets"][0], "card:" + aimed["card"]["id"],
+                               "card:" + free["card"]["id"]])
+        self.assertEqual([(step["reading"]["bar"]["hint"], step["reading"]["bar"]["detail"]) for step in (first, chosen, early, aimed_at, let_go, ready)], [
+            ("请选择要使用的手牌或技能", ""), (presenter.HINT_CARD_SEATS.format("【乐不思蜀】"), "点要指定的角色"),
+            (presenter.HINT_CARD_SEATS.format("【乐不思蜀】"), "点要指定的角色"),
+            ("已选【乐不思蜀】\u2192 黄盖", "点「使用」，或换一名角色"), ("请选择要使用的手牌或技能", ""), ("已选【闪电】", "点「使用」")])
+        self.assertEqual([step["sent"] for step in (chosen, early, aimed_at, let_go)], [[], [], [], []])    # a key pressed too soon sends nothing
+        self.assertEqual([step["reading"]["bar"]["context"] for step in (first, aimed_at)], [
+            "出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", "已选【乐不思蜀】\u2192 黄盖"])
+        self.assertEqual((first["reading"]["bar"]["context"], presenter.HINT_PLAY, presenter.HINT_CARD_SEATS.format("【乐不思蜀】")),
+                         (presenter.PLAYING, "请选择要使用的手牌或技能", "请选择【乐不思蜀】的目标"))
 
 
 # ---- the page's copy of the rules of a click -------------------------------------------------------------------------
@@ -904,10 +1742,13 @@ function work() {
             else if (name === 'seat') client.clickSeat(id);
             else if (name === 'skill') client.clickSkill(id);
             else if (name === 'button') client.clickButton(id);
+            else if (name === 'tray') client.clickTray(id.slice(0, id.lastIndexOf(':')), Number(id.slice(id.lastIndexOf(':') + 1)));
+            else if (name === 'tray-row') client.clickTrayRow(id);
             else if (name === 'use') client.use();
             else if (name === 'cancel') client.cancel();
             else throw new Error('no such step: ' + what);
             return {choice: client.choice.data(), plan: PokeShark.plan(client.model, client.choice),
+                    kept: {order: client.choice.order, split: client.choice.split, mark: client.choice.mark, note: client.choice.note},
                     answers: sent.slice(before).map(function (message) { return message.answer; })};
         });
     });
@@ -936,6 +1777,18 @@ WALK_GAMES = [
     dict(mode="duel", difficulty="medium", hero="huanggai", seed=WALK_SEED + 4),
     dict(mode="duel", difficulty="medium", hero="xuchu", seed=WALK_SEED + 5),
     dict(mode="duel", difficulty="medium", hero="simayi", seed=WALK_SEED + 6),
+    # games of the wild kingdom (the heroes drawn from the pool ``wild``): skills that leave piles and states on the seats,
+    # a pile of mine answered in a zone of the tray (花舞, 雪隐), a prompt whose answers are all to use, a limited skill
+    # spent and an awaken one that happened, skills gained from other heroes -- five in the region -- and a card turned over
+    dict(mode="five_player_identity", difficulty="medium", hero="mudsdale", identity="rebel", hero_pool="wild", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="bellossom", identity="rebel", hero_pool="wild", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="froslass", identity="rebel", hero_pool="wild", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="hawlucha", identity="rebel", hero_pool="wild", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="aegislash", identity="rebel", hero_pool="wild", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="ditto", identity="rebel", hero_pool="wild", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="flygon", identity="rebel", hero_pool="wild", seed=WALK_SEED),
+    dict(mode="five_player_identity", difficulty="medium", hero="zoroark", identity="rebel", hero_pool="wild", seed=WALK_SEED),
+    dict(mode="duel", difficulty="medium", hero="scizor", hero_pool="wild", seed=WALK_SEED + 1),
 ]
 
 
@@ -955,6 +1808,11 @@ def _stops_of(setup: dict) -> list[dict]:
 
 def _walk_click(model: dict, choice, what: str):
     name, _, id_ = what.partition(":")
+    if name == "tray":
+        zone, _, index = id_.rpartition(":")          # a zone of a pile of mine is pile:<its id>: the place is after the last colon
+        return presenter.click_tray(model, choice, zone, int(index))
+    if name == "tray-row":
+        return presenter.click_tray_row(model, choice, id_)
     return CLICKS[name](model, choice, id_) if name in ("card", "seat", "skill", "button") else CLICKS[name](model, choice)
 
 
@@ -975,6 +1833,14 @@ def _make_walk(rng: random.Random, model: dict, length: int = 10) -> list[str]:
         any_ += ["card:" + card["id"] for card in model["hand"]]
         any_ += ["seat:" + seat["id"] for seat in model["seats"]]
         any_ += ["card:nope", "seat:nope", "skill:nope", "button:nope"]
+        tray = view["tray"]
+        if tray is not None:                              # the tray: what may be clicked there is clicked, and what may not
+            for zone in tray["zones"]:
+                for index, item in enumerate(zone["items"]):
+                    (good if not item["off"] and not item["locked"] else any_).append(f"tray:{zone['id']}:{index}")
+                if tray["layout"] == "order":
+                    any_.append(f"tray-row:{zone['id']}")
+            any_ += [f"tray:{tray['zones'][0]['id']}:99", "tray:nope:0", "tray-row:nope"]
         if model["request"]["kind"] == PROMPT:
             any_ += ["button:" + option["id"] for option in model["request"]["options"]]
             any_ += ["skill:" + skill["id"] for skill in mine["hero"]["skills"]]
@@ -999,6 +1865,7 @@ def _python_walk(model: dict, steps: list[str]) -> list[dict]:
     for what in steps:
         answer = _walk_click(model, choice, what)
         out.append({"choice": choice.data(), "plan": json.loads(json.dumps(presenter.plan(model, choice))),
+                    "kept": {"order": choice.order, "split": choice.split, "mark": choice.mark, "note": choice.note},
                     "answers": [answer] if answer is not None else []})
     return out
 
@@ -1007,9 +1874,10 @@ def _python_walk(model: dict, steps: list[str]) -> list[dict]:
 class MirrorTests(unittest.TestCase):
     """The page's copy of the rules of a click is ``pokeshark/presenter.py``'s.  On every stop of the games of
     ``WALK_GAMES`` at which the person has to answer, a random walk of clicks -- a card, a seat, a skill's button, a
-    button of the line, 使用 or 取消 -- is done on a ``presenter.Choice`` and on the client in node; after every step
-    the choice, the whole plan and what was answered are the same.  The walks are drawn by ``WALK_SEED``, so that the
-    same walks come every time."""
+    button of the line, a thing in the tray or the clear part of one of its rows, 使用 or 取消 -- is done on a
+    ``presenter.Choice`` and on the client in node; after every step the choice (with the arrangement of the tray that
+    arranges it keeps), the whole plan and what was answered are the same.  The walks are drawn by ``WALK_SEED``, so
+    that the same walks come every time."""
 
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]
@@ -1031,6 +1899,78 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual({case["model"]["request"]["kind"] for case in cases}, {"play", "prompt"})
         self.assertGreaterEqual(sum(len(case["steps"]) for case in cases), 3000)
         self.assertGreaterEqual(sum(1 for record in expected if record[-1]["answers"]), 100)
+
+
+# ---- the page's own layout ----------------------------------------------------------------------------------------
+
+
+@unittest.skipUnless(QPainter is not None and _node() is not None, "needs PyQt5 and node")
+class LayoutTests(unittest.TestCase):
+    """The page lays its own table and its own hand out (a browser places nothing for it), by the rules of the desktop page
+    (ui/table_view.py, ui/hand.py): the measures are the desktop page's, and the two say the same of every room there can
+    be -- how ``count`` seats stand on a table ``width`` by ``height`` and of which kind their cards are (``choose``:
+    ``TableView._choose``), how many cards stand on a row along the top (``rowsOf``: ``TableView._rows``), and at which size
+    the cards of a hand are drawn by how many there are and how much room they have (``handSize``: ``HandView._measure``).
+    What the script keeps to itself is read through ``_inside``; how it is drawn into the page is looked at in a browser
+    by hand."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_the_measures_the_page_lays_itself_out_by_are_the_desktop_page_s(self):
+        names = ["CARD_SIZES", "HAND_WHOLE", "SEAT", "PLATE", "SHORT", "TOP_ROW", "ROW_PILES", "LOG_FROM", "TRAY_LEAST",
+                 "HAND_SIDE", "HAND_GAP", "HAND_HEIGHT", "HAND_RAISED", "HAND_BOTTOM", "LOG_ICONS", "LOG_MARK",
+                 "HINT_CARD_SEATS", "HINT_SKILL_SEATS"]
+        kept = _inside(names)["kept"]
+        self.assertEqual(kept["CARD_SIZES"], {name: list(size) for name, size in card_ui.SIZES.items()})
+        self.assertEqual(kept["CARD_SIZES"], {"hand": [104, 146], "small": [92, 129], "mini": [52, 74], "mid": [84, 118],
+                                              "stage": [104, 146], "wide": [128, 180]})
+        self.assertEqual((kept["HAND_WHOLE"], list(hand_ui.WHOLE)), (["hand", "small", "mid"], ["hand", "small", "mid"]))
+        self.assertEqual({kind: [seat_ui.size_of(kind).width(), seat_ui.size_of(kind).height()] for kind in (seat_ui.STANDARD, seat_ui.COMPACT)},
+                         {"standard": [146, 182], "compact": [114, 114]})
+        self.assertEqual((kept["SEAT"], kept["PLATE"]), ({"standard": [146, 182], "compact": [114, 114]}, [146, 182]))
+        self.assertEqual((kept["SHORT"], kept["TOP_ROW"], kept["ROW_PILES"]), (view_ui.SHORT, view_ui.TOP_ROW, view_ui.ROW_PILES))
+        self.assertEqual((kept["SHORT"], kept["TOP_ROW"], kept["ROW_PILES"]), (150, 340, 126))
+        self.assertEqual((kept["LOG_FROM"], kept["TRAY_LEAST"]), (page_module.LOG_FROM, [page_module.TRAY_LEAST.width(), page_module.TRAY_LEAST.height()]))
+        self.assertEqual((kept["LOG_FROM"], kept["TRAY_LEAST"]), (1100, [310, 120]))
+        self.assertEqual((kept["HAND_SIDE"], kept["HAND_GAP"], kept["HAND_HEIGHT"], kept["HAND_RAISED"], kept["HAND_BOTTOM"]),
+                         (hand_ui.SIDE, hand_ui.GAP, hand_ui.HEIGHT, hand_ui.RAISED, hand_ui.BOTTOM))
+        self.assertEqual((kept["HAND_SIDE"], kept["HAND_GAP"], kept["HAND_HEIGHT"], kept["HAND_RAISED"], kept["HAND_BOTTOM"]),
+                         (6, 8, 176, 24, 6))
+        # what stands before a line of the log by its kind, and the sentence that asks for the target of a card: the presenter's
+        self.assertEqual((kept["LOG_ICONS"], kept["LOG_MARK"]), (presenter.LOG_ICONS, presenter.LOG_MARK))
+        self.assertEqual((kept["HINT_CARD_SEATS"], kept["HINT_SKILL_SEATS"]), (presenter.HINT_CARD_SEATS, presenter.HINT_SKILL_SEATS))
+        self.assertEqual((kept["HINT_CARD_SEATS"], kept["HINT_SKILL_SEATS"]), ("请选择{}的目标", "请选择【{}】的目标"))
+
+    def test_the_seats_stand_by_the_room_there_is_as_the_desktop_page_puts_them(self):
+        rooms = [(count, width, height) for count in range(0, 11) for width in range(80, 1800, 37) for height in range(20, 900, 53)]
+        got = _inside(["choose"], [{"name": "choose", "args": list(room)} for room in rooms])["results"]
+        self.assertEqual(got, [list(view_ui.TableView._choose(*room)) for room in rooms])
+        self.assertEqual(len(got), 8789)
+        # every way there is was come to: a row along the top with the piles; such a row with the piles in the stage; two
+        # columns of whole and of compact cards; rows of compact cards; one on each side; one at the left edge
+        self.assertEqual({tuple(one) for one in got}, {("row", "standard"), ("top", "standard"), ("columns", "standard"),
+                                                       ("columns", "compact"), ("top", "compact"), ("sides", "standard"),
+                                                       ("sides", "compact"), ("beside", "standard"), ("beside", "compact")})
+        tops = [(count, side, width) for count in range(0, 13) for side in (114, 146) for width in range(60, 1700, 53)]
+        got = _inside(["rowsOf"], [{"name": "rowsOf", "args": list(top)} for top in tops])["results"]
+        self.assertEqual(got, [{"rows": rows, "perRow": per_row} for rows, per_row in (view_ui.TableView._rows(*top) for top in tops)])
+        self.assertEqual((len(got), got[:1], got[-1]), (806, [{"rows": 0, "perRow": 0}], {"rows": 2, "perRow": 10}))
+
+    def test_the_cards_of_the_hand_are_whole_at_the_largest_size_that_fits_and_overlapped_where_none_does(self):
+        """The cards of a hand stand side by side, whole, at the largest size at which they all fit the room (the user's UI review
+        of 2026-12-11) -- the whole one, or 92 or 84 wide --, and where none fits the hand is overlapped at the whole one."""
+        hands = [(count, width) for count in range(0, 25) for width in range(60, 1500, 23)]
+        got = _inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [count, width]} for count, width in hands])["results"]
+        self.assertEqual(got, [hand_ui.HandView._measure(count, width)[0] for count, width in hands])
+        self.assertEqual((len(got), sorted(set(got))), (1575, ["hand", "mid", "small"]))
+        # five cards in the hand of the sample at the room the lobby's page has: whole at every size of the page
+        self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [5, width]}])["results"][0] for width in (436, 482, 550)],
+                         ["mid", "small", "hand"])
+        # on a phone the style sheet lays the hand out in rows, and the cards keep the whole size
+        self.assertEqual(_inside(["handSize"], [{"name": "handSize", "page": {"flows": True}, "args": [count, 300]} for count in (1, 9, 20)])["results"],
+                         ["hand", "hand", "hand"])
 
 
 # ---- a whole game over the link ----------------------------------------------------------------------------------
@@ -1091,7 +2031,9 @@ class WholeGameTests(unittest.TestCase):
         self.addCleanup(room.cleanup)
         data = Path(room.name) / "data"
         player = Path(room.name) / "player.js"                 # the page in node: its clock holds nothing
-        player.write_text(PLAYER + "\nvar START = " + json.dumps(FIVE) + ";\n", encoding="utf-8")
+        # the page opens the game with the pool its set-up has on where nothing was kept (宝可梦 since 2026-12-11): this
+        # game is 甘宁's, so what it is told to start names the pool of the Three Kingdoms
+        player.write_text(PLAYER + "\nvar START = " + json.dumps(dict(FIVE, pool="standard")) + ";\n", encoding="utf-8")
         process = subprocess.Popen([_node(), str(player), str(SCRIPT)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, encoding="utf-8")
         watchdog = threading.Timer(120, process.kill)
@@ -1130,10 +2072,18 @@ class WholeGameTests(unittest.TestCase):
         self.assertEqual(done["reading"]["overlay"], {
             "title": "你输了", "text": "内奸赢了", "facts": "打了 65 回合" + GAP + "·" + GAP + "种子 20261207",
             "status": "", "tips": {"again": "同样的设置，另起一局", "back": "回到开局的页面，换模式、武将或身份"}})
+        # the log to the end: by turns, each under its head (the line that opens a turn is not a line of its own) -- 398 lines
+        # of the rules that are not such a one under 63 heads --; the last block says the game is over
         told = [event for event in link.table.events(HUMAN) if event["kind"] == "log"]
-        self.assertEqual((len(done["reading"]["log"]), done["reading"]["bar"]["context"], done["reading"]["top"]["turn"],
-                          done["reading"]["top"]["autoOn"]), (len(told), "对局结束。", "对局结束", True))
-        self.assertEqual(done["reading"]["log"][:1], ["[0] 正式对局已建立，使用108张标准牌组。"])
+        lines = presenter.game_view(link.table, presenter.Theme.load())["log"]
+        shown = [line for line in lines if line["kind"] != "turn"]
+        self.assertEqual((len(lines), len(told)), (527, 527))
+        self.assertEqual((len(done["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (461, 398, 63))
+        self.assertEqual((done["reading"]["bar"]["context"], done["reading"]["top"]["turn"], done["reading"]["top"]["autoOn"]),
+                         ("对局结束。", "对局结束", True))
+        self.assertEqual(done["reading"]["log"][:4], ["第 0 回合", "· 正式对局已建立，使用108张标准牌组。", "第 1 回合\u00a0 孙权",
+                                                     "→ 孙权使用【杀】（♥10）。"])
+        self.assertEqual(done["reading"]["log"][-1], "\u25a0 对局结束：内奸胜利。")
 
 
 if __name__ == "__main__":

@@ -11,7 +11,11 @@ from pokeshark.engine.match import create_match, resolve_roster
 from pokeshark.engine.observation import make_observation
 from pokeshark.engine.state import GamePhase, Visibility, assert_card_zone_invariant
 from pokeshark.data.cards import CARD_BY_ID
-from pokeshark.data.heroes import HERO_BY_ID
+from pokeshark.data.heroes import HERO_BY_ID, STANDARD_HEROES
+
+TWENTY_FIVE = tuple(hero.hero_id for hero in STANDARD_HEROES)
+"""The heroes these tests were written for: those of the standard game.  Since 2026-12-11 the data holds fifty more
+(the wild kingdom), which are drawn from their own pools: they are not of the default pool, and not what is counted here."""
 from pokeshark.data.modes import Identity, MODE_BY_ID
 
 
@@ -134,12 +138,15 @@ def choose(request, category: str, index: int = 0) -> str:
 
 
 def action(engine: GameEngine, *, kind_id: str, target_id: str | None = None,
-           card_id: str | None = None):
+           card_id: str | None = None, aimed_id: str | None = None):
+    """The action P1 is offered for a card of the kind ``kind_id`` (the card ``card_id``) that names ``target_id`` -- and
+    ``aimed_id`` too where the action names two seats (借刀杀人: who holds the weapon, then whom its 杀 is aimed at)."""
+    wanted = (target_id,) if aimed_id is None else (target_id, aimed_id)
     return next(item.intent for item in engine.available_actions("P1")
                 if item.intent.card_id
                 and engine._definition(item.intent.card_id).kind_id == kind_id
                 and (card_id is None or item.intent.card_id == card_id)
-                and (target_id is None or item.intent.target_ids == (target_id,)))
+                and (target_id is None or item.intent.target_ids == wanted))
 
 
 class Stage2MatchTests(unittest.TestCase):
@@ -176,7 +183,7 @@ class Stage2MatchTests(unittest.TestCase):
 
     def test_all_twenty_five_heroes_are_available_to_each_mode(self) -> None:
         for mode_id in MODE_BY_ID:
-            for index, hero_id in enumerate(HERO_BY_ID):
+            for index, hero_id in enumerate(TWENTY_FIVE):
                 with self.subTest(mode=mode_id, hero=hero_id):
                     identity = Identity.LORD if mode_id == "five_player_identity" else None
                     roster = resolve_roster(mode_id=mode_id, player_hero_id=hero_id,
@@ -264,7 +271,7 @@ class Stage2MatchTests(unittest.TestCase):
     def test_full_deck_ai_matches_reach_a_terminal_result_in_each_mode(self) -> None:
         checked = 0
         for mode_id in MODE_BY_ID:
-            for index, hero_id in enumerate(HERO_BY_ID):
+            for index, hero_id in enumerate(TWENTY_FIVE):
                 with self.subTest(mode=mode_id, hero=hero_id):
                     identity = Identity.LORD if mode_id == "five_player_identity" else None
                     roster = resolve_roster(mode_id=mode_id, player_hero_id=hero_id,
@@ -278,7 +285,7 @@ class Stage2MatchTests(unittest.TestCase):
                                                  "turncoat_side_win"})
                     assert_card_zone_invariant(state)
                     checked += 1
-        self.assertEqual(checked, len(MODE_BY_ID) * len(HERO_BY_ID))
+        self.assertEqual(checked, len(MODE_BY_ID) * len(TWENTY_FIVE))
 
     def test_identity_mode_lord_rebel_and_turncoat_victories(self) -> None:
         def identity_engine(player_identity: Identity = Identity.LORD) -> GameEngine:
@@ -500,11 +507,91 @@ class Stage2CardTests(unittest.TestCase):
         assert_card_zone_invariant(engine.state)
         assert_card_zone_invariant(second.state)
 
+    def test_a_borrowed_sword_names_both_its_seats_when_it_is_used_and_nobody_is_asked_for_the_second_afterwards(self) -> None:
+        """借刀杀人 names two seats, in this order, when the card is used: who holds the weapon, and whom its 杀 is aimed at
+        -- anyone in its reach but itself, the user of the trick among them (the card says so).  The play offers one action
+        for each pair; an action that names the wielder alone is not legal; and once the card is played nobody is asked
+        for the second seat: the wielder is asked for its 杀 at the one named, and that is all.  (2026-12-11, on the
+        user's word: until then the play named the wielder alone, so the key that confirms came on after one seat was
+        chosen, and the rules asked for the other after the card was played.)"""
+        engine = make_engine()
+        borrow = put_hand(engine, "P1", "borrow_sword")
+        weapon = put_equipment(engine, "AI1", "axe")
+        self.assertEqual([(item.action_id, item.intent.target_ids, item.label) for item in engine.available_actions("P1")
+                          if item.intent.card_id == borrow],
+                         [(f"play:borrow_sword:{borrow}:AI1:P1", ("AI1", "P1"), "使用【借刀杀人】"),
+                          (f"play:borrow_sword:{borrow}:AI1:AI2", ("AI1", "AI2"), "使用【借刀杀人】")])
+        for targets, legal in ((("AI1",), False), (("AI1", "AI1"), False), (("AI1", "P1"), True), (("AI1", "AI2"), True),
+                               (("P1", "AI2"), False), (("AI2", "P1"), False), ((), False)):
+            self.assertEqual(engine.is_legal_intent(ActionIntent("P1", borrow, target_ids=targets)), legal, targets)
+        asked = []
+        engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind)) or (
+            next((option.choice_id for option in request.options if option.category == "kill"), None)
+            if request.kind == "duel_kill" else None))
+        before = {player_id: engine._player(player_id).hp for player_id in ("P1", "AI1", "AI2")}
+        put_hand(engine, "AI1", "sha")
+        submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", aimed_id="AI2", card_id=borrow))
+        self.assertEqual(asked, [("AI1", "duel_kill"), ("AI2", "flash")])     # the 杀 at the seat named with the card, and nothing else
+        self.assertEqual({player_id: engine._player(player_id).hp for player_id in before}, {"P1": 5, "AI1": 4, "AI2": 3})
+        self.assertEqual((engine.state.cards[weapon].zone_id, engine.state.cards[borrow].zone_id), ("AI1.equipment", "discard_pile"))
+        self.assertIn("许褚以借刀杀人的效果对吕布使用【杀】。", [log.text for log in engine.logs])
+        assert_card_zone_invariant(engine.state)
+
+    def test_in_a_duel_a_borrowed_sword_is_aimed_at_the_user_and_that_seat_is_named_with_the_card(self) -> None:
+        """Two seats: the wielder's reach holds the user of the trick alone.  The one action the card offers names the
+        wielder and then the user; that seat is chosen like any other (2026-12-11: the user asked to choose it; until that
+        morning the computer's wielder chose by itself and the person's choice ended with the wielder)."""
+        engine = make_engine("duel")
+        borrow = put_hand(engine, "P1", "borrow_sword")
+        weapon = put_equipment(engine, "AI1", "axe")
+        self.assertEqual([(item.action_id, item.intent.target_ids) for item in engine.available_actions("P1")
+                          if item.intent.card_id == borrow], [(f"play:borrow_sword:{borrow}:AI1:P1", ("AI1", "P1"))])
+        asked = []
+        engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind)) or (
+            next((option.choice_id for option in request.options if option.category == "kill"), None)
+            if request.kind == "duel_kill" else None))
+        put_hand(engine, "AI1", "sha")
+        submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", aimed_id="P1", card_id=borrow),
+               lambda request: "pass")                     # 奸雄 asks whether to take the card of the damage: no
+        self.assertEqual(asked, [("AI1", "duel_kill")])
+        self.assertEqual({player_id: engine._player(player_id).hp for player_id in ("P1", "AI1")}, {"P1": 3, "AI1": 4})
+        self.assertIn("许褚以借刀杀人的效果对曹操使用【杀】。", [log.text for log in engine.logs])
+        assert_card_zone_invariant(engine.state)
+
+    def test_where_the_one_a_borrowed_sword_is_aimed_at_is_out_of_reach_when_it_resolves_nothing_comes_of_it(self) -> None:
+        """The second seat is named when the card is used; by the time the trick resolves -- it waited to be answered -- the
+        one named may be gone from the wielder's reach.  Nothing comes of the trick then: no 杀 is asked for and the weapon
+        stays where it is, as when nobody could be named at all."""
+        engine = make_engine()
+        borrow = put_hand(engine, "P1", "borrow_sword")
+        weapon = put_equipment(engine, "AI1", "crossbow")       # reach 1: both other seats are in it
+        self.assertEqual(engine._borrow_sword_targets("AI1", "P1"), ("P1", "AI2"))
+        put_hand(engine, "AI1", "sha")
+        asked = []
+        engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind)) or (
+            next((option.choice_id for option in request.options if option.category == "kill"), None)
+            if request.kind == "duel_kill" else None))
+        real = engine._nullification_window
+
+        def window(target_id, trick_card_id, **what):
+            put_equipment(engine, "AI2", "jueying")             # while the trick waited: a +1 horse takes it out of reach
+            return (yield from real(target_id, trick_card_id, **what))
+
+        engine._nullification_window = window
+        before = {player_id: engine._player(player_id).hp for player_id in ("P1", "AI1", "AI2")}
+        submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", aimed_id="AI2", card_id=borrow))
+        self.assertEqual(asked, [])
+        self.assertEqual({player_id: engine._player(player_id).hp for player_id in before}, before)
+        self.assertEqual((engine.state.cards[weapon].zone_id, engine.state.cards[borrow].zone_id), ("AI1.equipment", "discard_pile"))
+        self.assertEqual([log.text for log in engine.logs if "借刀" in log.text], ["曹操使用【借刀杀人】。"])
+        assert_card_zone_invariant(engine.state)
+
     def test_borrow_sword_refusal_transfers_weapon_to_requester_hand(self) -> None:
         engine = make_engine()
         card = put_hand(engine, "P1", "borrow_sword")
         weapon = put_equipment(engine, "AI1", "axe")
-        engine.submit_action(action(engine, kind_id="borrow_sword", target_id="AI1", card_id=card))
+        # the trick is aimed at the user itself; the wielder does not use a 杀
+        submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", aimed_id="P1", card_id=card))
         self.assertEqual(engine.state.cards[weapon].zone_id, "P1.hand")
         self.assertEqual(engine.state.cards[card].zone_id, "discard_pile")
 
@@ -518,12 +605,10 @@ class Stage2CardTests(unittest.TestCase):
         for card_id in tuple(engine._zone("AI1.hand").card_ids):
             engine._discard_card(card_id)
         kill = put_hand(engine, "AI1", "sha")
-        offered_targets = []
+        computer = []
 
         def route(_view, request):
-            if request.kind == "borrow_sword_target":
-                offered_targets.extend(option.value for option in request.options)
-                return "target:P1"
+            computer.append(request.kind)
             if request.kind == "duel_kill":
                 return next(option.choice_id for option in request.options
                             if option.category == "kill")
@@ -531,16 +616,20 @@ class Stage2CardTests(unittest.TestCase):
 
         engine.ai = RouteAI(route)
         before = engine._player("P1").hp
-
-        submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", card_id=borrow),
+        # the card can name the user itself as the one the 杀 is aimed at, never the wielder; what the person is asked
+        # on the way is passed
+        offered = [item.intent.target_ids for item in engine.available_actions("P1")
+                   if item.intent.card_id == borrow and item.action_id.startswith("play:borrow_sword:")]
+        submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", aimed_id="P1", card_id=borrow),
                lambda request: "pass")
 
         self.assertEqual(engine._player("P1").hp, before - 1)
         self.assertEqual(engine.state.cards[weapon].zone_id, "AI1.equipment")
         self.assertEqual(engine.state.cards[kill].zone_id, "discard_pile")
         self.assertEqual(engine.state.cards[borrow].zone_id, "discard_pile")
-        self.assertIn("P1", offered_targets)
-        self.assertNotIn("AI1", offered_targets)
+        self.assertIn(("AI1", "P1"), offered)
+        self.assertTrue(all(len(targets) == 2 and targets[0] == "AI1" and targets[1] != "AI1" for targets in offered), offered)
+        self.assertNotIn("borrow_sword_target", computer)       # the wielder does not choose: the seat was named with the card
         self.assertTrue(any(
             log.text.startswith(f"{engine._hero_name(engine._player('P1'))}受到"
                                 f"{engine._hero_name(engine._player('AI1'))}造成的")
@@ -562,15 +651,15 @@ class Stage2CardTests(unittest.TestCase):
 
         def route(_view, request):
             requests.append(request.kind)
-            if request.kind == "borrow_sword_target":
-                return "target:AI3"
             if request.kind == "duel_kill":
                 return f"wusheng:{axe}"
             return None
 
         engine.ai = RouteAI(route)
-        submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1",
-                              card_id=borrow))
+        # the trick is aimed at the distant seat (in the axe's reach while the axe is there, not once it is paid); the
+        # rest of what the person is asked is passed
+        submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", aimed_id="AI3", card_id=borrow),
+               lambda request: "pass")
 
         self.assertNotIn("duel_kill", requests)
         self.assertEqual(engine._player("AI3").hp, distant_hp)
@@ -588,12 +677,10 @@ class Stage2CardTests(unittest.TestCase):
                         suit="diamonds")
         borrow = put_hand(adjacent, "P1", "borrow_sword")
         close_hp = adjacent._player("AI2").hp
-        adjacent.ai = RouteAI(lambda _view, request:
-                              "target:AI2" if request.kind == "borrow_sword_target" else
-                              f"wusheng:{red_axe}" if request.kind == "duel_kill" else None)
+        adjacent.ai = RouteAI(lambda _view, request: f"wusheng:{red_axe}" if request.kind == "duel_kill" else None)
 
-        submit(adjacent, action(adjacent, kind_id="borrow_sword", target_id="AI1",
-                                card_id=borrow))
+        submit(adjacent, action(adjacent, kind_id="borrow_sword", target_id="AI1", aimed_id="AI2", card_id=borrow),
+               lambda request: "pass")
 
         self.assertEqual(adjacent._player("AI2").hp, close_hp - 1)
         self.assertEqual(adjacent.state.cards[red_axe].zone_id, "discard_pile")
@@ -656,6 +743,29 @@ class Stage2CardTests(unittest.TestCase):
         self.assertEqual(len(engine._zone("AI2.hand").card_ids), initial["AI2"] + 1)
         self.assertEqual(sum(engine.state.cards[item].zone_id == "discard_pile" for item in top_cards), 0)
         self.assertEqual(engine.state.cards[harvest].zone_id, "discard_pile")
+        assert_card_zone_invariant(engine.state)
+
+    def test_harvest_tells_every_picker_all_the_cards_that_were_revealed(self) -> None:
+        """A pick of 五谷丰登 carries in its context every card that was revealed (``pool``, in the order of the reveal),
+        whichever seat is asked and however many were taken already: the answers are the cards left (2026-12-11, the
+        user asked that the tray hold every card that was revealed, the ones taken dimmed)."""
+        engine = make_engine()
+        harvest = put_hand(engine, "P1", "harvest")
+        asked = []                                           # every harvest_pick the rules asked, in their order
+        engine.ai = RouteAI(lambda _view, request: asked.append(request))     # the computer's seats: seen, then the pass
+        # the person takes the second card; a 无懈 the rules may ask of them is passed
+        submit(engine, action(engine, kind_id="harvest", card_id=harvest),
+               lambda request: asked.append(request) or request.options[1].choice_id if request.kind == "harvest_pick"
+               else choose(request, "pass"))
+        revealed = ("card:spades_3_standard_1", "card:hearts_K_standard_2", "card:hearts_7_standard_2")   # 过河拆桥, 闪, 无中生有
+        self.assertEqual([request.player_id for request in asked], ["P1", "AI1", "AI2"])
+        # every request says the whole of what was revealed; the answers shrink as cards are taken
+        self.assertEqual([dict(request.context) for request in asked], [{"pool": revealed}] * 3)
+        self.assertEqual([[option.choice_id for option in request.options] for request in asked], [
+            ["take:card:spades_3_standard_1", "take:card:hearts_K_standard_2", "take:card:hearts_7_standard_2"],
+            ["take:card:spades_3_standard_1", "take:card:hearts_7_standard_2"],
+            ["take:card:hearts_7_standard_2"]])
+        self.assertEqual([engine._definition(option.value).name for option in asked[0].options], ["过河拆桥", "闪", "无中生有"])
         assert_card_zone_invariant(engine.state)
 
     def test_duel_uses_target_first_response_and_stops_nullification_after_start(self) -> None:

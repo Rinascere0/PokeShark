@@ -8,7 +8,7 @@ from html import escape
 from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QTextCursor
 from PyQt5.QtWidgets import (QAbstractButton, QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QTextBrowser,
-                             QVBoxLayout)
+                             QVBoxLayout, QWidget)
 
 from pokeshark import pacing, presenter
 
@@ -16,16 +16,35 @@ from . import theme
 
 RESIGN = "认输"
 LEAVE = "离开"
-TOP = 42                 # the height of the line above the table
+TOP = 44                 # the height of the line above the table
+WIDE_BAR = 1080
+"""A line above the table at least this wide shows the six phases of a turn as chips; a narrower one names the phase
+in its words only."""
+LOG_TITLE = "对战记录"
+BATTLE, EVERYTHING = "战斗", "全部"
+"""The two levels of the log (the user's UI review of 2026-12-11): the battle -- cards played, damage, healing,
+equipment, skills --, and everything the rules say.  The rules have no third, more detailed level to show."""
+LINE_COLOURS = {"damage": "danger", "heal": "success", "skill": "skill", "judgement": "judgement", "use": "target",
+                "response": "target", "equip": "accent", "discard": "muted", "turn": "turn", "result": "accent",
+                "target": "muted", "chain": "muted", "system": "muted"}
+"""The colour of a line of the log by its kind (``presenter.log_kind``); a line of another kind is in the colour of
+the page's words."""
+STRONG = ("damage", "heal", "skill")
+DONE = "\u2713"
+"""What stands before a phase the turn has been through on its chip: a mark that says it is done."""
+"""The kinds of lines written bold."""
 
 
 class TopBar(QFrame):
-    """The line above the table: what is played, whose turn it is, who I am, and the controls that hold for the
-    whole game.  Resigning and leaving are asked for twice: the first click arms the button for three seconds."""
+    """The line above the table, in three parts: at the left what is played; in the middle whose turn it is and
+    which phase of it (``第 N 回合``, the phases of a turn as chips -- the one the game is in golden, those before it
+    dim -- and the seat whose turn it is); at the right the controls that hold for the whole game.  Resigning and
+    leaving are asked for twice: the first click arms the button for three seconds."""
 
     HEIGHT = TOP
     ARM_FOR = 3000
 
+    log_toggled = pyqtSignal(bool)
     auto_toggled = pyqtSignal(bool)
     speed_chosen = pyqtSignal(int)
     resign_clicked = pyqtSignal()
@@ -40,21 +59,39 @@ class TopBar(QFrame):
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self.disarm)
+        self._phases: list[QLabel] = []
+        self._model: dict | None = None
         row = QHBoxLayout(self)
         row.setContentsMargins(12, 0, 12, 0)
-        row.setSpacing(10)
+        row.setSpacing(8)
         self.lbl_title = QLabel("PokeShark")
         self.lbl_title.setObjectName("Title")
         self.lbl_mode = QLabel()
         self.lbl_mode.setObjectName("Hint")
         self.lbl_turn = QLabel()
-        self.lbl_turn.setObjectName("Context")
-        self.lbl_me = QLabel()
-        self.lbl_me.setObjectName("Hint")
-        for widget in (self.lbl_title, self.lbl_mode, self.lbl_turn, self.lbl_me):
+        self.lbl_turn.setObjectName("Turn")
+        self.lbl_who = QLabel()
+        self.lbl_who.setObjectName("Context")
+        self.phases = QWidget(self)
+        chips = QHBoxLayout(self.phases)
+        chips.setContentsMargins(0, 0, 0, 0)
+        chips.setSpacing(4)
+        for widget in (self.lbl_title, self.lbl_mode):
             row.addWidget(widget)
-        self.lbl_title.setVisible(not embedded)        # on a page of the lobby the head of the page names it
+        # on a page of the lobby the head of the page names it.  Said only once the label has its parent (the layout
+        # gives it one): shown before that, a widget is a window of its own for a moment and takes the focus
+        self.lbl_title.setVisible(not embedded)
         row.addStretch(1)
+        for widget in (self.lbl_turn, self.phases, self.lbl_who):
+            row.addWidget(widget)
+        row.addStretch(1)
+        self.btn_log = QPushButton("战报")
+        self.btn_log.setObjectName("Log")
+        self.btn_log.setCheckable(True)
+        self.btn_log.setChecked(True)
+        self.btn_log.setToolTip("收起或展开右边的对战记录")
+        self.btn_log.toggled.connect(self._log_key)
+        row.addWidget(self.btn_log)
         self.btn_auto = QPushButton("托管")
         self.btn_auto.setCheckable(True)
         self.btn_auto.setToolTip("让电脑替你出牌，直到你再点一次")
@@ -80,6 +117,7 @@ class TopBar(QFrame):
         self.btn_resign.clicked.connect(lambda: self._two_step(self.btn_resign, self.resign_clicked))
         self.btn_leave.clicked.connect(lambda: self._two_step(self.btn_leave, self.leave_clicked))
         self.set_speed(1)
+        self._fit()
 
     def speed(self) -> int:
         return self._speeds.checkedId()
@@ -89,6 +127,16 @@ class TopBar(QFrame):
         self._setting = True
         self._speeds.button(speed).setChecked(True)
         self._setting = False
+
+    def set_log_open(self, open_: bool) -> None:
+        """Mark the key of the log by whether the log stands open, without telling anyone."""
+        self._setting = True
+        self.btn_log.setChecked(bool(open_))
+        self._setting = False
+
+    def _log_key(self, on: bool) -> None:
+        if not self._setting:
+            self.log_toggled.emit(bool(on))
 
     def _speed_clicked(self, button: QAbstractButton) -> None:
         if not self._setting:
@@ -115,69 +163,235 @@ class TopBar(QFrame):
         if button is not None:
             button.setText(RESIGN if button is self.btn_resign else LEAVE)
 
+    def phase_chips(self) -> list[str]:
+        """The words on the chips of the phases, in the order of a turn (empty before the first model): the name of each
+        phase as its chip writes it, without the mark that says it is done."""
+        return [chip.text().lstrip(DONE) for chip in self._phases]
+
+    def phase_shown(self) -> bool:
+        """Whether the chips of the phases are on the line (a narrow one has only the phase in words)."""
+        return not self.phases.isHidden()
+
     def set_model(self, model: dict) -> None:
         over = presenter.is_over(model)
         watching = presenter.spectating(model)
         mine = next(seat for seat in model["seats"] if seat["me"])
-        self.lbl_mode.setText(f"{model['mode_name']}\u3000{model['difficulty_name']}")
-        self.lbl_turn.setText("对局结束" if over else
-                              f"第 {model['turn']} 回合\u3000{model['phase_name']}\u3000·\u3000{model['current_name']}")
-        role = mine["role_name"] if mine["role_name"] and model["identities"] else ""
-        self.lbl_me.setText(f"你：{mine['hero']['name']}（{mine['hero']['kingdom_name']}）" + (f"\u3000{role}" if role else ""))
+        self._model = model
+        self.lbl_mode.setText(f"{model['mode_name']}　{model['difficulty_name']}")
+        if over:
+            self.lbl_who.setText("")
+        else:
+            self.lbl_who.setText(model["current_name"])
+        self._show_phases(model)
         self.btn_auto.setEnabled(mine["alive"] and not over)
         self.btn_resign.setEnabled(not over and not watching)
         if over or watching:
             self.disarm()
 
+    def _show_phases(self, model: dict) -> None:
+        """The words of the turn and the chips of its phases: one for each phase in the order of a turn (the theme's,
+        ``model["phases"]``), the one the game is in golden and those before it dim."""
+        phases = model.get("phases") or []
+        while len(self._phases) < len(phases):
+            chip = QLabel()
+            chip.setAlignment(Qt.AlignCenter)
+            self.phases.layout().addWidget(chip)
+            self._phases.append(chip)
+        for chip in self._phases[len(phases):]:
+            chip.hide()
+        at = next((index for index, phase in enumerate(phases) if phase["id"] == model["phase"]), -1)
+        over = presenter.is_over(model)
+        for index, (chip, phase) in enumerate(zip(self._phases, phases)):
+            word = phase["name"][:2] if len(phase["name"]) >= 4 else phase["name"]
+            done = 0 <= index < at and not over          # a phase the turn has been through: a mark says it is done
+            chip.setText(DONE + word if done else word)
+            chip.setToolTip(phase["name"])
+            look = "PhaseOn" if index == at and at >= 0 and not over else ("PhaseDone" if done else "Phase")
+            if chip.objectName() != look:
+                chip.setObjectName(look)
+                chip.style().unpolish(chip)
+                chip.style().polish(chip)
+            chip.show()
+        self._fit()
+
+    def _fit(self) -> None:
+        """A narrow line has no room for the chips of the phases: the phase stands in the words of the turn then."""
+        wide = self.width() >= WIDE_BAR
+        self.phases.setVisible(wide and bool(self._phases))
+        self.lbl_mode.setVisible(self.width() >= 1040)
+        if self._model is not None:
+            over = presenter.is_over(self._model)
+            words = "对局结束" if over else f"第 {self._model['turn']} 回合"
+            self.lbl_turn.setText(words if wide or over else words + f"　{self._model['phase_name']}")
+
+    def resizeEvent(self, _event) -> None:
+        self._fit()
+
 
 class LogPanel(QFrame):
-    """The log of the game as my seat may read it.  A line of the rules is written as the rules wrote it; a line
-    only I was told is golden."""
+    """The log of the game as my seat may read it, by turns: a head over the lines of each (``第 N 回合`` and whose
+    it was), the lines coloured by their kind (``presenter.log_kind``) and a line only I was told golden.  Two levels
+    are shown by two keys: the battle, and everything.  The whole of it stands open beside the table or is shut to a
+    narrow strip with one key to open it (``set_open``); the page says which (``ui/page.py``)."""
 
     WIDTH = 224
+    WIDE = 260                 # on a page 1240 wide or more
+    SHUT = 34                  # shut: a strip with the key that opens it
     KEEP = 1500
+    LEVELS = (BATTLE, EVERYTHING)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setObjectName("LogPanel")
+        self._lines: deque[dict] = deque()
+        self._level = 1
+        self._shown_turn: int | None = None      # the turn whose head was written last
+        self._open = True
+        self._wide = False
         self.setFixedWidth(self.WIDTH)
-        self._blocks: deque[str] = deque()
         box = QVBoxLayout(self)
-        box.setContentsMargins(0, 0, 0, 0)
+        box.setContentsMargins(8, 6, 8, 6)
         box.setSpacing(4)
-        title = QLabel("战报")
-        title.setObjectName("Hint")
+        head = QHBoxLayout()
+        head.setSpacing(4)
+        self.lbl_title = QLabel(LOG_TITLE)
+        self.lbl_title.setObjectName("Hint")
+        self.btn_battle = QPushButton(BATTLE)
+        self.btn_all = QPushButton(EVERYTHING)
+        self._levels = QButtonGroup(self)
+        self._levels.setExclusive(True)
+        for index, button in enumerate((self.btn_battle, self.btn_all)):
+            button.setObjectName("Level")
+            button.setCheckable(True)
+            button.setToolTip("只列出出牌、伤害、回复、装备和技能" if index == 0 else "列出规则说的每一句")
+            self._levels.addButton(button, index)
+        self._levels.buttonClicked[QAbstractButton].connect(lambda button: self.set_level(self._levels.id(button)))
+        self.btn_shut = QPushButton("»")
+        self.btn_shut.setObjectName("Shut")
+        self.btn_shut.setToolTip("收起对战记录（顶栏的「战报」再展开）")
+        self.btn_shut.clicked.connect(self._shut)
+        head.addWidget(self.lbl_title)
+        head.addStretch(1)
+        head.addWidget(self.btn_battle)
+        head.addWidget(self.btn_all)
+        head.addWidget(self.btn_shut)
         self.view = QTextBrowser()
         self.view.setObjectName("Log")
         self.view.setReadOnly(True)
         self.view.setOpenLinks(False)
         self.view.setLineWrapMode(QTextBrowser.WidgetWidth)
-        box.addWidget(title)
+        self.btn_open = QPushButton("«")
+        self.btn_open.setObjectName("Shut")
+        self.btn_open.setToolTip("展开对战记录")
+        self.btn_open.clicked.connect(self._unfold)
+        self.btn_open.hide()
+        box.addLayout(head)
         box.addWidget(self.view, 1)
+        box.addWidget(self.btn_open, 0, Qt.AlignTop)
+        self.btn_all.setChecked(True)
+        self._strip(False)
+
+    # -- what is shown ----------------------------------------------------------------------------------------
+
+    def is_open(self) -> bool:
+        """Whether the log stands open (False: it is shut to the strip with the key that opens it)."""
+        return self._open
+
+    def set_open(self, open_: bool) -> None:
+        """Open the log, or shut it to a strip; the key of the top bar is told only by the page."""
+        if bool(open_) != self._open:
+            self._strip(bool(open_))
+
+    def set_wide(self, wide: bool) -> None:
+        """Whether the page is wide enough for the log to be ``WIDE`` rather than ``WIDTH``."""
+        if bool(wide) != self._wide:
+            self._wide = bool(wide)
+            if self._open:
+                self.setFixedWidth(self.WIDE if wide else self.WIDTH)
+
+    def _shut(self) -> None:
+        self._strip(False)
+
+    def _unfold(self) -> None:
+        self._strip(True)
+
+    def _strip(self, open_: bool) -> None:
+        self._open = open_
+        self.lbl_title.setVisible(open_)
+        self.btn_battle.setVisible(open_)
+        self.btn_all.setVisible(open_)
+        self.btn_shut.setVisible(open_)
+        self.view.setVisible(open_)
+        self.btn_open.setVisible(not open_)
+        self.setFixedWidth((self.WIDE if self._wide else self.WIDTH) if open_ else self.SHUT)
+
+    def level(self) -> int:
+        """The level shown: 0 the battle, 1 everything."""
+        return self._level
+
+    def set_level(self, level: int) -> None:
+        """Show the level ``level`` (0 the battle, 1 everything); the key of it is marked without telling anyone."""
+        level = 1 if level else 0
+        self._levels.button(level).setChecked(True)
+        if level != self._level:
+            self._level = level
+            self._write_all()
+
+    def shown(self, line: dict) -> bool:
+        """Whether ``line`` is a line of the log shown at the level shown now (the line that opens a turn is never
+        one: it is in the head of the turn)."""
+        return line.get("kind") != "turn" and (self._level == 1 or not line.get("level", 1))
 
     def add_lines(self, lines: list[dict]) -> None:
         if not lines:
             return
-        blocks = [_block(line) for line in lines]
-        self._blocks.extend(blocks)
-        if len(self._blocks) > self.KEEP:              # the oldest go, and the whole text is written again
-            for _ in range(len(self._blocks) - self.KEEP):
-                self._blocks.popleft()
-            self.view.setHtml("".join(self._blocks))
-        else:
-            for block in blocks:
-                self.view.append(block)
+        self._lines.extend(lines)
+        if len(self._lines) > self.KEEP:               # the oldest go, and the whole text is written again
+            for _ in range(len(self._lines) - self.KEEP):
+                self._lines.popleft()
+            self._write_all()
+            return
+        for block in self._blocks_of(lines):
+            self.view.append(block)
         self.view.moveCursor(QTextCursor.End)
 
+    def _write_all(self) -> None:
+        """Write the whole log again (after the level changed, or the oldest lines were dropped)."""
+        self._shown_turn = None
+        self.view.setHtml("".join(self._blocks_of(list(self._lines))))
+        self.view.moveCursor(QTextCursor.End)
+
+    def _blocks_of(self, lines: list[dict]) -> list[str]:
+        """The blocks of the lines of ``lines`` that are shown at the level shown now, each turn under its head.  The
+        line that opens a turn (``kind`` ``turn``) is never a line of its own: it says whose turn it was."""
+        made = []
+        for line in lines:
+            if line.get("kind") == "turn" or (self._level == 0 and line.get("level", 1)):
+                continue
+            if line["turn"] != self._shown_turn:
+                whose = next((other.get("owner") for other in reversed(self._lines)
+                              if other["turn"] == line["turn"] and other.get("owner")), "")
+                made.append(_head(line["turn"], whose, first=self._shown_turn is None))
+                self._shown_turn = line["turn"]
+            made.append(_block(line))
+        return made
+
+    def resizeEvent(self, _event) -> None:
+        super().resizeEvent(_event)
+        if self._open:
+            bar = self.view.verticalScrollBar()
+            bar.setValue(bar.maximum())          # the log is read from its end: it stays there through a resize
+
     def count(self) -> int:
-        """How many lines are shown."""
-        return len(self._blocks)
+        """How many lines of the log are shown at the level shown now (the heads of the turns are not lines)."""
+        return sum(1 for line in self._lines if self.shown(line))
 
     def text(self) -> str:
         return self.view.toPlainText()
 
     def clear(self) -> None:
-        self._blocks.clear()
+        self._lines.clear()
+        self._shown_turn = None
         self.view.clear()
 
 
@@ -230,8 +444,43 @@ class ResultOverlay(QFrame):
         self.raise_()
 
 
+def _head(turn: int, whose: str, first: bool) -> str:
+    """The head over the lines of a turn: ``第 N 回合`` and whose it was (``whose``; empty where the rules did not
+    say), as rich text, two blanks between them.
+
+    The room between the two is a no-break space and a space, as the web page writes it (``HEAD_GAP`` of shark.js):
+    HTML and Qt's rich text alike fold plain spaces into one, and keep a no-break one (a full-width one is folded
+    into a plain one).  What the view gives back as plain text has two plain spaces there, for it writes a no-break
+    one as a plain one; the readings of the two pages are compared with that in mind."""
+    margin = 0 if first else 7
+    whose = f"&nbsp; {escape(whose)}" if whose else ""
+    return (f'<div style="margin-top:{margin}px"><span style="color:{theme.TOKENS["turn"]};font-size:11px">'
+            f'第 {turn} 回合{whose}</span></div>')
+
+
 def _block(line: dict) -> str:
-    words = theme.TOKENS["private"] if line.get("private") else theme.TOKENS["text"]
-    number = theme.TOKENS["turn"]
-    return (f'<div style="margin:0"><span style="color:{number}">[{line["turn"]}]</span>'
-            f'&nbsp;<span style="color:{words}">{escape(line["text"])}</span></div>')
+    """A line of the log as rich text: the sign of its kind (``presenter.LOG_ICONS``), then its words in the colour of its
+    kind -- bold for the kinds that matter most -- or in gold where only I was told."""
+    kind = line.get("kind", "other")
+    words = theme.TOKENS["private"] if line.get("private") else theme.TOKENS.get(LINE_COLOURS.get(kind, "text"), theme.TOKENS["text"])
+    weight = "font-weight:600;" if kind in STRONG and not line.get("private") else ""
+    mark = presenter.LOG_ICONS.get(kind, presenter.LOG_MARK)
+    return f'<div style="margin:0;{weight}"><span style="color:{words}">{mark} {_words(line)}</span></div>'
+
+
+def _words(line: dict) -> str:
+    """A line of the log as rich text: its words (``presenter.log_parts``), and where the rules wrote the suit of a
+    card in words, the sign of the suit in its colour as the dark panel shows it -- a red suit lit, a black suit in the
+    colour of the line -- and the rank after it."""
+    made = []
+    for part in line.get("parts") or [line["text"]]:
+        if isinstance(part, str):
+            made.append(escape(part))
+        else:
+            red = part["suit"] in ("hearts", "diamonds")
+            colour = theme.TOKENS["red_suit_lit"] if red else "inherit"
+            sign, rank = presenter.suit_sign(part["suit"]), escape(str(part.get("rank") or ""))
+            # the two below are joined, not written as one f-string with strings inside its braces: the Python 3.12.3
+            # of the machine this was written on does not read all of those (CLAUDE.md, Pitfalls)
+            made.append('<span style="color:' + colour + '">' + sign + "</span>" + rank)
+    return "".join(made)

@@ -27,7 +27,7 @@ from pokeshark.data.modes import Difficulty, Identity
 class AIProfileTests(unittest.TestCase):
     def test_personality_table_covers_all_heroes_with_distinct_secondary_tendencies(self) -> None:
         self.assertEqual(set(PERSONALITIES_BY_HERO), set(HERO_BY_ID))
-        self.assertEqual(len(PERSONALITIES_BY_HERO), 25)
+        self.assertEqual(len(PERSONALITIES_BY_HERO), 75)
         self.assertTrue(all(item.primary != item.secondary
                             for item in PERSONALITIES_BY_HERO.values()))
 

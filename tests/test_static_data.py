@@ -7,7 +7,7 @@ from pokeshark.engine.kinds import DamageKind, KillReason
 from pokeshark.data.cards import (
     CARD_DEFINITIONS, CARD_KINDS, CARD_KIND_BY_ID, CARD_KIND_BY_NAME, CardCategory, Edition, Suit,
 )
-from pokeshark.data.heroes import Faction, Gender, HEROES, SKILLS
+from pokeshark.data.heroes import Faction, Gender, HEROES, SKILLS, STANDARD_HEROES
 from pokeshark.data.modes import DIFFICULTIES, MODE_BY_ID, MODES, Difficulty, HeroSelectionMethod, Identity
 from pokeshark.data.words import DAMAGE_KIND_LABELS, KILL_REASON_LABELS, damage_kind_label, kill_reason_label
 
@@ -105,11 +105,11 @@ class CardCatalogTests(unittest.TestCase):
 
 
 class HeroCatalogTests(unittest.TestCase):
-    def test_all_25_heroes_and_skill_references_match_rules_appendix(self) -> None:
-        self.assertEqual(len(HEROES), 25)
-        self.assertEqual(len({hero.hero_id for hero in HEROES}), 25)
-        self.assertEqual({hero.name for hero in HEROES}, set(EXPECTED_HEROES))
-        for hero in HEROES:
+    def test_the_25_standard_heroes_and_skill_references_match_rules_appendix(self) -> None:
+        self.assertEqual(len(STANDARD_HEROES), 25)
+        self.assertEqual(len({hero.hero_id for hero in STANDARD_HEROES}), 25)
+        self.assertEqual({hero.name for hero in STANDARD_HEROES}, set(EXPECTED_HEROES))
+        for hero in STANDARD_HEROES:
             self.assertEqual((hero.faction, hero.gender, hero.base_hp), EXPECTED_HEROES[hero.name])
             self.assertGreaterEqual(hero.base_hp, 1)
 
@@ -121,7 +121,30 @@ class HeroCatalogTests(unittest.TestCase):
             for skill_id in hero.skill_ids:
                 self.assertEqual(next(skill for skill in SKILLS if skill.skill_id == skill_id).hero_id, hero.hero_id)
 
-        self.assertEqual(len(SKILLS), 40)
+    def test_the_50_heroes_of_the_wild_kingdom_are_one_kingdom_and_genderless(self) -> None:
+        """The heroes of the wild kingdom (2026-12-11, stage S): all of one kingdom and of no gender (the 雌雄双股剑 and
+        anything that asks of a gender do nothing to them)."""
+        wild = [hero for hero in HEROES if hero not in STANDARD_HEROES]
+        self.assertEqual(len(HEROES), 75)
+        self.assertEqual(len(wild), 50)
+        self.assertEqual(len({hero.hero_id for hero in wild}), 50)
+        self.assertEqual({hero.name for hero in wild} & {hero.name for hero in STANDARD_HEROES}, set())
+        for hero in wild:
+            with self.subTest(hero=hero.hero_id):
+                self.assertIs(hero.faction, Faction.WILD)
+                self.assertIs(hero.gender, Gender.NONE)
+                self.assertIn(hero.base_hp, (3, 4))
+                self.assertTrue(hero.skill_ids)
+                for skill_id in hero.skill_ids:
+                    self.assertEqual(next(skill for skill in SKILLS if skill.skill_id == skill_id).hero_id, hero.hero_id)
+        # the ten a skill of theirs grants (坚岩, 忍气, 轻羽, 花舞, 冰魄, 灼炎, 剑姿, 盾姿, 影袭, 轻身 ...): written with the hero that grants them
+        on_a_hero = {skill_id for hero in HEROES for skill_id in hero.skill_ids}
+        granted = [skill for skill in SKILLS if skill.skill_id not in on_a_hero]
+        self.assertEqual(len(granted), 10)            # 坚岩, 气魄, 忍气, 冰魄, 轻羽, 花舞, 剑姿, 盾姿, 影袭, 灼炎
+        self.assertTrue(all(skill.hero_id in {hero.hero_id for hero in wild} for skill in granted))
+
+    def test_every_skill_of_the_data_is_named_once_and_the_lord_skills_are_three(self) -> None:
+        self.assertEqual(len(SKILLS), 134)           # the 40 of the twenty-five standard heroes and the 94 of the wild kingdom
         self.assertEqual(len({skill.skill_id for skill in SKILLS}), len(SKILLS))
         self.assertEqual({skill.name for skill in SKILLS if skill.is_lord_skill}, {"护驾", "激将", "救援"})
         self.assertTrue(all(skill.description and skill.text_key for skill in SKILLS))

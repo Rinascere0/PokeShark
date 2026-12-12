@@ -1,10 +1,24 @@
 """The table: the other seats around the middle where the action being shown stands, and the two piles.
 
-Where a seat is put follows the order of play.  Seen from my seat (under the table, in the strip of my hand),
-the seat after mine is at my left, the one after it above it, the one before mine at my right: the seats stand in
-a column on each side of the stage, packed and centred.  One other seat stands over the middle; two stand one on
-each side; and on a table too short for two seats over each other they stand in a row along the top, with the piles
-at the right end of that row.
+The table is open: the stage -- the sentence of an action, its cards and whom it is for -- stands on the picture of the
+table with no panel round it (the user's UI review of 2026-12-11 asked for the frame to go), and the piles stand at the
+right of it, at the top.  Where a seat is put follows the order of play, seen from my seat under the table
+(``TableView._choose`` says which way by the room there is):
+
+* on a table tall enough for a row of whole cards with the stage under it (``TOP_ROW``) the other seats stand in a row
+  along the top, the first seat after mine at the left, and the stage has the rest of the table under them; the piles
+  stand at the right end of the row (``ROW``), or in the stage when the row leaves no room (``TOP``);
+* when that row does not fit the width, three seats or more stand in two columns instead: the seats after mine at the
+  left, the first of them at the bottom; those before mine at the right, from the top down -- of whole cards where the
+  table is tall enough for as many of them over each other as there are, else of compact ones (``COLUMNS``);
+* on a table that has not the room for the row, three seats or more stand in two columns of compact cards, or, where
+  even two of those do not go over each other, in rows of compact cards along the top (``TOP``);
+* one other seat stands at the left edge of a table too short for the row, and the stage has what is right of it
+  (``BESIDE``); two stand one on each side, in the middle of the table's height, and the stage is between them
+  (``SIDES``) -- whole cards where the table is tall enough for one, else compact ones.
+
+The cards of a seat are ``ui/seat.py``'s.  No card is ever put outside the table: where nothing fits (more seats than
+any game of the rules has, on a small table) the columns are fanned, each card as far from the next as the table allows.
 """
 
 from __future__ import annotations
@@ -13,29 +27,43 @@ from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QPainter, QPen
 from PyQt5.QtWidgets import QWidget
 
-from . import theme
+from . import art, theme
 from .card import SIZES, CardFace
-from .seat import HEIGHT, WIDTH, SeatPlate
+from .seat import COMPACT, STANDARD, SeatPlate, size_of
 
 GAP = 8
-TWO_ROWS = 2 * HEIGHT + GAP
-"""A table at least this tall has the seats in two columns, one seat over the other; a shorter one has them in a row."""
 PILES = QSize(118, 94)
-ROOM_FOR_PILES = 134
-WIDE_STAGE = 470
+ROW_PILES = GAP + PILES.width()
+"""The room the piles take at the right end of a row of seats."""
 SHORT = 150
 """A stage shorter than this cannot have the sentence over its cards and the targets under them: the sentence and the
 targets stand at its left and the cards at its right."""
 NO_CUE = "对局开始"
+ROW, COLUMNS, SIDES, BESIDE, TOP = "row", "columns", "sides", "beside", "top"
+"""How the seats stand: in a row of whole cards along the top (the piles at its right end); in two columns; one on each
+side of the stage; one at the left edge of the table; in rows along the top with the piles in the stage."""
+TOP_ROW = size_of(STANDARD).height() + GAP + SHORT
+"""A table at least this tall has the seats in a row of whole cards along the top, with a stage under them."""
+ROOM_FOR_PILES = PILES.width() + GAP
+"""How much of the right of the stage the piles take when they stand in it."""
+PILES_AT = 8
+"""How far the piles stand from the corner of the stage."""
 
 
 def _colour(name: str) -> QColor:
     return QColor(theme.TOKENS[name])
 
 
+def hit_words(model: dict) -> str:
+    """What is written for a moment on the card of a seat that lost vigour: the sentence the rules said of it
+    (``stage["line"]``), or the word of the action where nothing was said (a model written before there were lines)."""
+    return model["stage"].get("line") or model["stage"]["text"]
+
+
 class Stage(QWidget):
     """The middle of the table: the action being shown -- a sentence, the cards of it, whom it is for.  An
-    action without cards of its own (how an answer came out) leaves the cards of the one before standing."""
+    action without cards of its own (how an answer came out) leaves the cards of the one before standing.  It paints
+    its words and its cards on the table, and nothing else."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -43,6 +71,7 @@ class Stage(QWidget):
         self._targets = ""
         self._damage = False
         self._cards: list[dict] = []
+        self._inside = False                 # whether the piles stand in the stage (``set_piles_inside``)
         self._faces = [CardFace("stage", self) for _ in range(3)]
         for face in self._faces:
             face.hide()
@@ -56,7 +85,7 @@ class Stage(QWidget):
         self._damage = bool(stage["damage"])
         targets = [names.get(target, target) for target in stage["targets"]]
         if self._damage:
-            self._targets = "\u3000".join(targets + [self._text]).strip()
+            self._targets = "　".join(targets + [self._text]).strip()
         else:
             self._targets = "→ " + "、".join(targets) if targets else ""
         for face, card in zip(self._faces, self._cards + [None] * len(self._faces)):
@@ -64,23 +93,35 @@ class Stage(QWidget):
         self._place()
         self.update()
 
+    def cards(self) -> list[dict]:
+        """The cards the stage shows now."""
+        return list(self._cards)
+
+    def shown(self, card_id: str) -> CardFace | None:
+        """The face that shows the card ``card_id`` on the stage, or None when none does."""
+        return next((face for face in self._faces if face.card() is not None and face.card()["id"] == card_id), None)
+
+    def set_piles_inside(self, inside: bool) -> None:
+        """Say whether the piles stand in the stage: what it shows keeps clear of their corner then."""
+        if inside != self._inside:
+            self._inside = inside
+            self._place()
+            self.update()
+
     def short(self) -> bool:
         """Whether the stage is too short to have the sentence over its cards and the targets under them: the sentence
         and the targets stand at its left, the cards at its right."""
         return self.height() < SHORT
 
     def content(self) -> QRect:
-        """Where the sentence, the cards and the targets go: the stage, less the corner the piles stand in when it is
-        not wide enough to keep them clear of what it shows."""
-        if self.short():
-            return QRect(0, 0, max(self.width(), 40), self.height())
-        width = self.width() - (ROOM_FOR_PILES if self.width() < WIDE_STAGE else 0)
+        """Where the sentence, the cards and the targets go: the stage, less the corner the piles stand in."""
+        width = self.width() - (ROOM_FOR_PILES if self._inside else 0)
         return QRect(0, 0, max(width, 40), self.height())
 
     def _size(self) -> tuple[int, int]:
         """The size of a card on the stage, by the room there is."""
         zone = self.content()
-        names = ("wide", "stage", "mid", "hand") if zone.height() >= 270 else ("stage", "mid", "hand")
+        names = ("wide", "stage", "mid") if zone.height() >= 270 else ("stage", "mid")
         if self.short():
             names = ("mini",)
         for name in names:
@@ -114,9 +155,6 @@ class Stage(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
-        painter.setPen(QPen(_colour("border"), 1))
-        painter.setBrush(_colour("table"))
-        painter.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 26, 26)
         zone = self.content()
         cards = self._cards_rect()
         if self.short():
@@ -130,12 +168,17 @@ class Stage(QWidget):
         font.setPixelSize(13 if sentence.width() < 150 else 15)
         font.setBold(True)
         painter.setFont(font)
+        # the words stand on the table itself: a soft shadow under each keeps them readable over its picture
+        painter.setPen(QColor(0, 0, 0, 170))
+        painter.drawText(sentence.translated(0, 1), Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap, self._text or NO_CUE)
         painter.setPen(_colour("text"))
         painter.drawText(sentence, Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap, self._text or NO_CUE)
         if self._targets:
             font.setPixelSize(14)
             font.setBold(self._damage)
             painter.setFont(font)
+            painter.setPen(QColor(0, 0, 0, 150))
+            painter.drawText(targets.translated(0, 1), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self._targets)
             painter.setPen(_colour("danger") if self._damage else _colour("muted"))
             painter.drawText(targets, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self._targets)
 
@@ -161,19 +204,26 @@ class Piles(QWidget):
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        back, edge = QColor("#223c60"), QColor("#6f8fc4")
-        for step in (4, 2):
+        pictures = art.of(self)
+        back = pictures.scaled(pictures.address("card_back"), QSize(52, 74), self.devicePixelRatioF()) \
+            if pictures is not None else None
+        if back is not None:
+            # the theme has a picture of a card back: the pile is a stack of three
+            for step in (4, 2, 0):
+                painter.drawPixmap(QPointF(step, 4 - step), back)       # whole pixels: a picture drawn smooth
+        else:
+            edge = QColor("#6f8fc4")
             painter.setPen(QPen(edge, 1))
-            painter.setBrush(back)
-            painter.drawRoundedRect(QRectF(0.5 + step, 4.5 - step, 52, 74), 5, 5)
-        painter.setPen(QPen(edge, 1.2))
-        painter.setBrush(back)
-        painter.drawRoundedRect(QRectF(0.5, 4.5, 52, 74), 5, 5)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(_colour("accent"))
-        middle = QPointF(26.5, 41.5)
-        painter.drawPolygon([middle + QPoint(0, -11), middle + QPoint(9, 0), middle + QPoint(0, 11),
-                             middle + QPoint(-9, 0)])
+            painter.setBrush(QColor("#223c60"))
+            for step in (4, 2):
+                painter.drawRoundedRect(QRectF(0.5 + step, 4.5 - step, 52, 74), 5, 5)
+            painter.setPen(QPen(edge, 1.2))
+            painter.drawRoundedRect(QRectF(0.5, 4.5, 52, 74), 5, 5)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(_colour("accent"))
+            middle = QPointF(26.5, 41.5)
+            painter.drawPolygon([middle + QPoint(0, -11), middle + QPoint(9, 0), middle + QPoint(0, 11),
+                                 middle + QPoint(-9, 0)])
         font = QFont(self.font())
         font.setPixelSize(11)
         painter.setFont(font)
@@ -185,7 +235,7 @@ class Piles(QWidget):
 class TableView(QWidget):
     """The seats besides mine, the stage and the piles.  ``set_model`` shows a model of ``presenter.game_view``;
     ``set_choosing`` says which seats can be clicked for what is chosen.  ``clicked`` carries the id of a seat whose
-    plate was clicked."""
+    card was clicked.  ``layout_name`` says how the seats stand (the module says)."""
 
     clicked = pyqtSignal(str)
 
@@ -194,28 +244,32 @@ class TableView(QWidget):
         self._plates: list[SeatPlate] = []
         self._stage = Stage(self)
         self._piles = Piles(self)
+        self._how = ROW
         self.setMinimumSize(240, 220)
 
     def plates(self) -> list[SeatPlate]:
-        """The plates on the table, in the order of play."""
+        """The cards on the table, in the order of play."""
         return [plate for plate in self._plates if not plate.isHidden()]
 
     def plate(self, seat_id: str) -> SeatPlate | None:
-        """The plate of the seat ``seat_id``, or None when there is none."""
+        """The card of the seat ``seat_id``, or None when there is none."""
         for plate in self.plates():
             if plate.seat() is not None and plate.seat()["id"] == seat_id:
                 return plate
         return None
+
+    def layout_name(self) -> str:
+        """How the seats stand: ``ROW``, ``COLUMNS``, ``SIDES``, ``BESIDE`` or ``TOP``."""
+        return self._how
+
+    def stage(self) -> Stage:
+        return self._stage
 
     def set_choosing(self, targetable: list[str], targeted: list[str] = ()) -> None:
         """``targetable``: the seats that can be clicked for what is chosen now; ``targeted``: those that are chosen."""
         for plate in self._plates:
             plate.set_choosing(plate.seat() is not None and plate.seat()["id"] in targetable,
                                plate.seat() is not None and plate.seat()["id"] in targeted)
-
-    def two_rows(self) -> bool:
-        """Whether three seats or more stand in two columns (the table is tall enough) or in a row along the top."""
-        return self.height() >= TWO_ROWS
 
     def set_model(self, model: dict) -> None:
         others = sorted((seat for seat in model["seats"] if not seat["me"]), key=lambda seat: seat["order"])
@@ -235,8 +289,46 @@ class TableView(QWidget):
             for seat_id in model["stage"]["targets"]:
                 plate = self.plate(seat_id)
                 if plate is not None:
-                    plate.hit(model["stage"]["text"])
+                    plate.hit(hit_words(model))
         self._relayout()
+
+    @staticmethod
+    def _rows(count: int, across: int, width: int) -> tuple[int, int]:
+        """Rows of ``count`` cards ``across`` wide along the top of a table ``width`` wide, as many on a row as fit: how
+        many rows, and how many cards on a full one."""
+        per_row = max(1, (width + GAP) // (across + GAP))
+        return -(-count // per_row), min(per_row, count)
+
+    @classmethod
+    def _choose(cls, count: int, width: int, height: int) -> tuple[str, str]:
+        """How ``count`` seats stand on a table ``width`` by ``height``, and of which kind their cards are (``ROW`` ...
+        ``TOP``; ``ui.seat.STANDARD`` or ``ui.seat.COMPACT``).  Whole cards wherever they fit: in a row along the top
+        (with the piles) on a table tall enough for the stage under them, else in two columns where two or more of them go
+        over each other; a table that has not the room for those has compact cards -- in two columns, or in rows along
+        the top, as few as leave a stage --; and where even those do not fit (many seats on a small table: no game of
+        the rules has more than four seats besides mine) two columns of compact cards, fanned so that each is seen."""
+        big, small = size_of(STANDARD), size_of(COMPACT)
+        row_fits = count * big.width() + (count - 1) * GAP <= width          # a row of whole cards fits the width
+        if height >= TOP_ROW and row_fits:
+            if count * big.width() + (count - 1) * GAP + ROW_PILES <= width:
+                return ROW, STANDARD                         # ... and the piles stand at the right end of it
+            return TOP, STANDARD                             # the piles stand in the stage
+        if count >= 3:
+            rows = (count + 1) // 2                          # two columns: as many cards over each other
+            for kind, card in ((STANDARD, big), (COMPACT, small)):
+                if rows * card.height() + (rows - 1) * GAP <= height:
+                    return COLUMNS, kind
+            if count * small.width() + (count - 1) * GAP <= width:
+                return TOP, COMPACT                          # a table too short for two cards over each other
+            top_rows, _per_row = cls._rows(count, small.width(), width)
+            if top_rows * (small.height() + GAP) + SHORT <= height:
+                return TOP, COMPACT                          # more seats than one row holds: rows along the top
+            return COLUMNS, COMPACT                          # fanned: ``_relayout`` keeps each card seen
+        if count == 2:
+            return SIDES, STANDARD if height >= big.height() else COMPACT
+        if count == 1:
+            return BESIDE, STANDARD if height >= big.height() else COMPACT
+        return TOP, COMPACT                                  # a table too short for two cards over each other
 
     def _relayout(self) -> None:
         width, height = self.width(), self.height()
@@ -244,41 +336,64 @@ class TableView(QWidget):
             return                                     # not laid out yet: resizeEvent will come
         plates = self.plates()
         count = len(plates)
-        across = WIDTH + GAP
-        if count == 1:
-            places = [QPoint((width - WIDTH) // 2, 0)]
-        elif count == 2:
-            middle = (height - HEIGHT) // 2           # one on each side, in the middle of the table's height
-            places = [QPoint(0, middle), QPoint(width - WIDTH, middle)]
-        elif height >= TWO_ROWS:
+        how, kind = self._choose(count, width, height)
+        card = size_of(kind)
+        across, down = card.width(), card.height()
+        places: list[QPoint] = []
+        inside = True                                  # whether the piles stand in the stage
+        if how in (ROW, TOP):
+            # rows along the top -- in one row of whole cards the seats are spread over the width, less what the piles
+            # take at its right end when they stand there --, the first seat after mine at the left; the stage has the
+            # rest of the table under them.  (More seats than a row holds stand in as few rows as fit: no game of the
+            # rules has them, a page with many seats is looked at with models made for it.)
+            per_row, rows = count, 1
+            if how == ROW:
+                inside = count * across + (count - 1) * GAP + ROW_PILES > width
+                room = width - (0 if inside else ROW_PILES)
+                places = [QPoint(round((index + 0.5) * room / count - across / 2), 0) for index in range(count)]
+            else:
+                rows, per_row = self._rows(count, across, width)
+                for index in range(count):
+                    row, first = divmod(index, per_row)
+                    on_row = min(per_row, count - row * per_row)
+                    places.append(QPoint(round((first + 0.5) * width / on_row - across / 2), row * (down + GAP)))
+            stage = QRect(0, rows * down + rows * GAP, width, height - rows * down - rows * GAP)
+            if not inside:
+                self._piles.move(width - PILES.width(), 0)
+        elif how == COLUMNS:
             # two columns, each packed and centred: the seats after mine on the left, the first of them at the bottom;
-            # those before mine on the right, from the top down
+            # those before mine on the right, from the top down.  Where the column is taller than the table the cards
+            # are fanned: as far apart as the table allows, so that each is seen
             after_me = (count + 1) // 2
-            left_top = (height - (after_me * HEIGHT + (after_me - 1) * GAP)) // 2
-            right_top = (height - ((count - after_me) * HEIGHT + (count - after_me - 1) * GAP)) // 2
-            places = []
+            tall = down + GAP
+            if after_me * down + (after_me - 1) * GAP > height:
+                tall = max(1, (height - down) / max(1, after_me - 1)) if after_me > 1 else tall
+            left_top = max(0, (height - (after_me * down + (after_me - 1) * GAP)) // 2)
+            right_top = max(0, (height - ((count - after_me) * down + (count - after_me - 1) * GAP)) // 2)
             for index in range(count):
                 if index < after_me:
-                    places.append(QPoint(0, left_top + (after_me - 1 - index) * (HEIGHT + GAP)))
+                    places.append(QPoint(0, round(left_top + (after_me - 1 - index) * tall)))
                 else:
-                    places.append(QPoint(width - WIDTH, right_top + (index - after_me) * (HEIGHT + GAP)))
+                    places.append(QPoint(width - across, round(right_top + (index - after_me) * tall)))
+            stage = QRect(across + GAP, 0, width - 2 * (across + GAP), height)
+        elif how == SIDES:
+            middle = (height - down) // 2              # one on each side, in the middle of the table's height
+            places = [QPoint(0, middle), QPoint(width - across, middle)]
+            stage = QRect(across + GAP, 0, width - 2 * (across + GAP), height)
         else:
-            # a table too short for two seats over each other: a row along the top from the left, the piles at the
-            # right end of it, and the stage under them
-            places = [QPoint(index * across, 0) for index in range(count)]
+            places = [QPoint(0, 0)]                    # BESIDE: at the left edge; the stage has what is right of it
+            stage = QRect(across + GAP, 0, width - across - GAP, height)
         for plate, place in zip(plates, places):
+            plate.set_kind(kind)
             plate.move(place)
-        # the stage is what is left of the table once the seats stand where they do: between the two sides, or
-        # under the seat over the middle or the row along the top
-        between = count == 2 or (count >= 3 and height >= TWO_ROWS)
-        under = 0 if between else HEIGHT + GAP
-        stage = QRect(across if between else 0, under, width - (2 * across if between else 0), height - under)
+        self._how = how
         self._stage.setGeometry(stage)
-        if under and count * across - GAP + GAP + PILES.width() <= width:
-            self._piles.move(width - PILES.width() - 8, (HEIGHT - PILES.height()) // 2)   # the right end of the row
-        else:
-            self._piles.move(max(stage.left(), stage.right() - PILES.width() - 8),
-                             max(stage.top(), stage.bottom() - PILES.height() - 8))
+        self._stage.set_piles_inside(inside)
+        if inside:
+            # the stage's top right corner -- and never outside the table: a stage too short for them (a long line in red
+            # over the hand makes one at the least size) has them as low as the table allows
+            self._piles.move(max(0, stage.right() - PILES.width() - PILES_AT),
+                             min(max(stage.top(), 0) + PILES_AT, max(0, height - PILES.height())))
 
     def resizeEvent(self, _event) -> None:
         self._relayout()

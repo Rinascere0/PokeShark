@@ -1,0 +1,110 @@
+"""洛托姆 (rotom)."""
+
+from __future__ import annotations
+
+from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.data.words import EQUIPMENT_SLOT_LABELS
+from pokeshark.engine.state import Visibility
+
+
+@register
+class Xifa(Skill):
+    """戏法: 出牌阶段限一次，你可以指定一名其他角色并选择一项：1.交换你与其装备区里相同位置的牌。若你于
+    交换前在此位置没有牌，你需交给一张手牌；2.获得其一张手牌，然后交给其一张手牌。"""
+
+    id = "xifa"
+    limit = "play"
+    ai_value = 40
+
+    def targets(self, g, player_id: str) -> tuple[str, ...]:
+        return tuple(seat for seat in g.seats(others_of=player_id) if g.equipment(seat) or g.hand(seat))
+
+    def ai_want(self, view) -> bool:
+        return True
+
+    def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        seat = target_id
+        if seat is None or not g.alive(seat):
+            return
+        taken = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="choose"), self.name, "选择一项。",
+                                     (("swap", "交换与其装备区里相同位置的牌", "swap"),
+                                      ("trade", "获得其一张手牌，然后交给其一张手牌", "trade")), pick="swap")
+        if taken == "swap" and g.equipment(seat):
+            theirs = g.equipment(seat)
+            slot_of = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="slot"), self.name,
+                                             "交换相同位置的牌：选择其装备区的一张牌。", theirs, category="take", pick="most")
+            if not slot_of:
+                return
+            their_card = slot_of[0]
+            slot = g.card_subtype(their_card)
+            mine = next((card_id for card_id in g.equipment(player_id) if g.card_subtype(card_id) == slot), None)
+            g.say(self, player_id, f"与{g.name(seat)}交换{EQUIPMENT_SLOT_LABELS.get(slot, slot)}位置的牌")
+            yield from self._swap(g, seat, player_id, their_card)
+            if mine is not None:
+                yield from self._swap(g, player_id, seat, mine)
+            elif g.hand(player_id):
+                given = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="give"), self.name,
+                                               f"你在此位置没有牌；交给{g.name(seat)}一张手牌。", g.hand(player_id),
+                                               category="give", pick="least")
+                if given:
+                    g.say(self, player_id, f"交给{g.name(seat)}一张手牌", given, private=True)
+                    yield from g.obtain(seat, given)
+        elif taken == "trade" and g.hand(seat):
+            g.say(self, player_id, f"获得{g.name(seat)}一张手牌，然后交给其一张手牌")
+            yield from g.obtain(player_id, (g.state.random_stream.choice(g.hand(seat)),))
+            if g.hand(player_id):
+                given = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="give"), self.name,
+                                               f"交给{g.name(seat)}一张手牌。", g.hand(player_id), category="give", pick="least")
+                if given:
+                    yield from g.obtain(seat, given)
+
+    @staticmethod
+    def _swap(g, holder_id: str, to_id: str, card_id: str) -> AnyGenerator:
+        """The card of ``holder_id``'s equipment area goes to ``to_id``'s."""
+        zone = g._player(to_id).equipment_zone_id
+        yield from g._move_with_loss_triggers(card_id, zone, owner_id=to_id, controller_id=to_id, visibility=Visibility.PUBLIC)
+
+
+@register
+class Guihuo(Skill):
+    """鬼火: 回合结束阶段，你可以弃一张牌并进行一次判定：若花色相同，你可指定一名角色，令其在你的下个
+    回合开始前对你造成的非火焰伤害-1；否则，你获得判定牌。"""
+
+    id = "guihuo"
+
+    def on_turn_ended(self, g, ev) -> AnyGenerator:
+        if ev.player != ev.who or not g.areas(ev.who):
+            return
+        if not (yield from g.ask_yes(self, ev.who, "回合结束阶段，可以弃一张牌并进行一次判定：若花色相同，可指定一名角色，令其在你的下个回合开始前对你造成的非火焰伤害-1；否则，获得判定牌。")):
+            return
+        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃一张牌。", g.areas(ev.who),
+                                      category="discard", pick="least")
+        yield from g.discard_of(ev.who, lost, self)
+        card_id = yield from g.judge(ev.who, self.name)
+        if card_id is None or g.finished or not lost:
+            return
+        if g.card_suit(card_id) == g.card_suit(lost[0]):
+            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "指定一名角色。",
+                                          g.seats(), pick="enemy")
+            if seat:
+                g.set_flag(seat[0], "guihuo", (ev.who, g.state.turn_number))
+                g.say(self, ev.who, f"令{g.name(seat[0])}在下个回合开始前对你造成的非火焰伤害-1")
+        elif g.in_resolving(card_id):
+            g.say(self, ev.who, f"获得判定牌{g.card_word(card_id)}", (card_id,))
+            yield from g.obtain(ev.who, (card_id,))
+            return
+        if g.in_resolving(card_id):
+            yield from g._settle_judgment(ev.who, card_id)        # the judgement card goes to the discard pile, not lost in play
+
+    def on_turn_started(self, g, ev) -> None:
+        if ev.player == ev.who:
+            for player in g.state.players:
+                if g.flag(player.player_id, "guihuo"):
+                    g.set_flag(player.player_id, "guihuo", None)
+
+    def mod_damage_amount(self, g, ev) -> int:
+        aimed = g.flag(ev.source, "guihuo") if ev.source else None
+        if (aimed and aimed[0] == ev.who and ev.target == ev.who and ev.nature != "fire"
+                and g.applies(self, ev.who, ev.source)):
+            return max(0, int(ev.value) - 1)
+        return ev.value

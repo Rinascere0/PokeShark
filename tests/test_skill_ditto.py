@@ -1,0 +1,93 @@
+"""The skills of 百变怪 (ditto): 变身 and 替代."""
+
+from __future__ import annotations
+
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option
+
+TABLE = ("ditto", "aipom", "mudsdale", "guanyu", "lvbu")
+"""The table of the scenes: 百变怪 with two other heroes of the wild kingdom, whose skills are the rules' to give."""
+
+
+class BianshenTests(SkillCase):
+    def test_a_skill_of_another_wild_hero_is_had_as_its_own_button_included(self) -> None:
+        engine = self.scene(("ditto", "aipom", "weavile", "guanyu", "lvbu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "tao")
+        mark = len(self.texts(engine))
+        route = Router({"bianshen": YES, "bianshen:hero": lambda request: option(request, value="AI2"),
+                        "bianshen:skill": lambda request: option(request, value="yanggong")})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai", "yanggong"))
+        self.assertEqual(engine.flag("P1", "bianshen"), "yanggong")
+        self.assertEqual(self.asked(route), [("P1", "bianshen"), ("P1", "bianshen:hero"), ("P1", "bianshen:skill")])
+        self.told(engine, mark, "百变怪获得【佯攻】。")
+        self.assertEqual(sorted(self.action_ids(engine)), ["skill:yanggong:AI1", "skill:yanggong:AI3"])
+
+    def test_taking_another_skill_the_one_taken_before_goes(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        self.fired(engine, "preparation", "P1",
+                   Router({"bianshen": YES, "bianshen:hero": FIRST, "bianshen:skill": FIRST}))
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai", "zhencang"))
+        mark = len(self.texts(engine))
+        route = Router({"bianshen": YES, "bianshen:hero": FIRST, "bianshen:skill": FIRST})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai", "naili"))    # 耐力 of 重泥挽马, the other hero left
+        self.assertEqual(engine.flag("P1", "bianshen"), "naili")
+        self.assertEqual(self.asked(route), [("P1", "bianshen"), ("P1", "bianshen:hero"), ("P1", "bianshen:skill")])
+        self.told(engine, mark, "百变怪失去【珍藏】。", "百变怪获得【耐力】。")
+
+    def test_saying_no_changes_nothing_and_nobody_is_asked_where_no_skill_is_to_take(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        route = Router({"bianshen": PASS})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.asked(route), [("P1", "bianshen")])
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai"))
+        self.assertEqual(self.said(engine, "获得【"), 0)
+        engine = self.scene(("ditto", "guanyu"))                 # the standard heroes' skills are the engine's own
+        route = Router({"bianshen": YES})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.asked(route), [])
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai"))
+
+
+class TidaiTests(SkillCase):
+    def test_the_skill_is_had_until_the_card_is_done_and_hears_of_what_the_card_does(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        _, sha = self.give(engine, "P1", "tao", "sha")
+        self.give(engine, "AI1", "dismantle")
+        self.it_is_the_turn_of(engine, "AI1")
+        mark = len(self.texts(engine))
+        route = Router({"tidai": YES, "tidai:skill": FIRST, "dismantle_area": "hand", "zhencang": YES,
+                        "zhencang:discard": lambda request: option(request, value=sha)})
+        self.acted(engine, "play:dismantle", route, seat="AI1")
+        self.assertEqual(self.asked(route), [("P1", "tidai"), ("P1", "tidai:skill"), ("AI1", "dismantle_area"),
+                                             ("P1", "zhencang"), ("P1", "zhencang:discard")])
+        self.assertEqual(self.kinds(engine, "P1"), ["tao"])                # 珍藏 brought the 桃 back; the 杀 went for it
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai"))    # and is gone again once the card is done
+        self.told(engine, mark, "长尾怪手使用【过河拆桥】。", "百变怪获得【珍藏】。", "百变怪发动珍藏，获得【桃】（hearts:3）",
+                  "百变怪发动珍藏，弃置【杀】。", "过河拆桥弃置百变怪的一张隐藏手牌。", "百变怪不再拥有【珍藏】。")
+
+    def test_saying_no_keeps_the_card_lost_and_nothing_is_asked_where_the_source_has_no_skill_to_take(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "sha")
+        self.give(engine, "AI1", "dismantle")
+        self.it_is_the_turn_of(engine, "AI1")
+        route = Router({"tidai": PASS, "dismantle_area": "hand"})
+        self.acted(engine, "play:dismantle", route, seat="AI1")
+        self.assertEqual(self.asked(route), [("P1", "tidai"), ("AI1", "dismantle_area")])
+        self.assertEqual(self.kinds(engine, "P1"), ["sha"])
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai"))
+        self.assertEqual(self.said(engine, "获得【"), 0)
+        engine = self.scene(("ditto", "guanyu"))                 # 关羽's skills are the engine's own: none to take
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "sha")
+        self.give(engine, "AI1", "dismantle")
+        self.it_is_the_turn_of(engine, "AI1")
+        route = Router({"dismantle_area": "hand"})
+        self.acted(engine, "play:dismantle", route, seat="AI1")
+        self.assertEqual(self.asked(route), [("AI1", "dismantle_area")])
+        self.assertEqual(self.kinds(engine, "P1"), ["tao"])

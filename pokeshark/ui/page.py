@@ -10,8 +10,15 @@ after a moment.  Every answer is one call on the thread of the window (a decisio
 
 What the player chose is a ``presenter.Choice`` and what comes of it is ``presenter.plan``: after every click the
 page puts the choice right, shows the plan on the hand (the cards that are down, those that can be clicked), on the
-seats (those that can be chosen), in the region of my skills and on the line under the hand, and gives the table the
-answer the key that was clicked came to.
+seats (those that can be chosen), in the region of my skills, on the hint over the hand and on the keys beside it
+(the console under the table), and gives the table the answer the key that was clicked came to.
+
+What the page looks like since the user's UI review of 2026-12-11: a top bar with the game's name, the turn, the
+phases of the turn as chips and the keys of the page (the log, 托管, the speed, 认输, 离开); under it, on the left, the
+open table (``ui/table_view.py``: the other seats and the stage) over the console -- one bar with my card, the
+region of my skills, the hint over my hand and the keys that answer --; on the right the log, which stands open on a
+page at least ``LOG_FROM`` wide and is shut to a strip on a narrower one (the choice is kept, ``LOG_OPEN``), and is
+wider from ``LOG_WIDE``.  A page that is only ``MINIMUM_SIZE`` has the log shut and the seats compact.
 """
 
 from __future__ import annotations
@@ -22,21 +29,24 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from PyQt5.QtCore import QSettings, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QColor, QPainter
-from PyQt5.QtWidgets import QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
+from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtGui import QBrush, QColor, QLinearGradient, QPainter
+from PyQt5.QtWidgets import QFrame, QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
 
 from pokeshark import pacing, presenter, records
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Refused, Table, TableSetup
 
+from . import art
+from . import fx
 from . import theme as look
-from .action_bar import ActionBar
+from .action_bar import ActionBar, AnswerKeys
 from .hand import HandView
 from .panels import LogPanel, ResultOverlay, TopBar
 from .seat import SeatPlate
 from .setup_panel import SetupPanel
 from .skills import SkillsPanel
-from .table_view import TableView
+from .table_view import TableView, hit_words
+from .tray import Tray
 
 LOG = logging.getLogger("pokeshark.ui")
 SETTINGS = ("PokeShark", "settings")
@@ -44,11 +54,24 @@ SETTINGS = ("PokeShark", "settings")
 MINIMUM_SIZE = (900, 560)
 """The least size of the page: under it the host scrolls.  The main area of the lobby, under the head of its page, is
 1062 × 584 in a window of 1366 × 768 -- where the page then fits whole -- and 720 × 456 in the least window.
-While what the page shows needs more than this (the line under the hand with its picture buttons in two rows), its
-least size is taller and the host scrolls under it then too (``SharkPage._keep_least``)."""
+While what the page shows needs more than this (the hint over the hand with its picture buttons in several rows, or
+with the line in red of a refused step), its least size is taller and the host scrolls under it then too
+(``SharkPage._keep_least``)."""
 MARGIN = 12
 """The room between the edge of the page and whatever it shows."""
+BAND = 0
+"""How far down from the top of the page (and up from its bottom) the picture of the table is darkened further: 0
+since 2026-12-11 -- the line above the table and the console under it are panels of their own now (before that the
+words of the one and of the line that answers stood on the picture alone)."""
 SPEED, MODE, DIFFICULTY, HERO, IDENTITY = "speed", "mode", "difficulty", "hero", "identity"
+POOL = "pool"
+LOG_OPEN = "log_open"
+"""Whether the player last had the log standing open or shut; nothing kept: it stands open on a page at least
+``LOG_FROM`` wide and is shut to a strip on a narrower one (the user's UI review of 2026-12-11)."""
+LOG_FROM = 1100
+LOG_WIDE = 1240          # from this width the log is the wider one (``panels.LogPanel.WIDE``)
+TRAY_LEAST = QSize(310, 120)
+"""How much of a stage the tray needs to stand in it (``_place_tray``); a smaller one gives way to the whole table."""
 
 
 def guarded(method: Callable) -> Callable:
@@ -66,13 +89,42 @@ def guarded(method: Callable) -> Callable:
     return slot
 
 
+def _ask_again(widget: QWidget) -> None:
+    """Make ``widget`` and everything in it say how much room they need *now*, instead of what Qt kept from the last
+    time (``_needed`` asks what it says right after).
+
+    Two things are kept.  A layout keeps the least size it worked out the last time it laid its items out, until it is
+    told to ask again (``invalidate``) -- and a widget that changed how tall it has to be marks only the layout it is
+    in directly, not the ones above it.  And the place a widget takes in a layout keeps the least size it asked of the
+    widget, until the widget says that its geometry changed (``updateGeometry``); ``QLayoutItem.invalidate`` does not
+    make it forget.  So every widget in ``widget`` says so, and every layout under it is told to ask again.
+    """
+    for child in widget.children():
+        if isinstance(child, QWidget):
+            child.updateGeometry()
+            _ask_again(child)
+    _ask_again_in(widget.layout())
+
+
+def _ask_again_in(layout) -> None:
+    if layout is None:
+        return
+    layout.invalidate()
+    for index in range(layout.count()):
+        item = layout.itemAt(index)
+        if item is None:
+            continue
+        _ask_again_in(item.layout())
+
+
 class SharkPage(QWidget):
     """The game as one control.
 
     ``settings`` is where the choice of the set-up and the speed is kept, a mapping (``QSettings`` by default);
     ``data_dir`` is where the records of the games go (``saves/`` of the repository by default); ``embedded``
     says that the page is on a page of the lobby (no title of its own); ``pace`` is how long a pause is held
-    (``pacing.Pacer``, whose speed the page sets; tests give a shorter one).
+    (``pacing.Pacer``, whose speed the page sets; tests give a shorter one); ``sprites`` is a directory of the
+    host's with pictures for the heroes the theme has no portrait of (``ui/art.py``).
 
     ``game_ended`` carries the record of a game that ended; ``leave`` says that the player asked to go back to
     where the page was opened from.  ``shutdown`` stops everything when the host closes.
@@ -84,7 +136,7 @@ class SharkPage(QWidget):
     MINIMUM_SIZE = MINIMUM_SIZE
 
     def __init__(self, parent=None, *, settings: Mapping | None = None, data_dir=None, embedded: bool = False,
-                 words: presenter.Theme | None = None, pace: Callable | None = None) -> None:
+                 words: presenter.Theme | None = None, pace: Callable | None = None, sprites=None) -> None:
         super().__init__(parent)
         self.setObjectName("SharkPage")
         self.setMinimumSize(*MINIMUM_SIZE)
@@ -97,9 +149,17 @@ class SharkPage(QWidget):
         self._model: dict | None = None
         self._after = 0                      # the seq of the last model read: what comes after is new
         self.choice = presenter.Choice()     # what the player clicked for the request waited with now
+        self._queue: list = []               # answers still to send of one arrangement of the tray (ui/tray.py)
         self._last_setup: dict | None = None
+        self._log_choice = self._read_log()
+        self._vigour: dict[str, int] = {}          # the vigour of every seat as the model before showed it (ui/fx.py)
+        self._stage_cards: list[str] = []          # the cards the stage showed
+        self.art = art.Art(self._theme, sprites)
+        """The pictures and the font of the theme; every piece of the page asks it (``ui/art.py``)."""
+        self.fx = fx.Fx(self, live=lambda: isinstance(self._pace, pacing.Pacer))
+        """The motion of the page (``ui/fx.py``): nothing moves where the pauses are not real."""
         self._build()
-        self.setStyleSheet(look.stylesheet())
+        self.setStyleSheet(look.stylesheet(self.art.family(), framed=self._framed()))
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._time_is_up)
@@ -131,39 +191,59 @@ class SharkPage(QWidget):
         centre.setSpacing(8)
         self.table_view = TableView()
         centre.addWidget(self.table_view, 1)
-        strip = QHBoxLayout()
+        # the console: one bar under the table with my card, my skills, my hand and the keys that answer (the user's
+        # UI review of 2026-12-11 asked for the bottom of the page to be one piece)
+        self.console = QFrame(self.game)
+        self.console.setObjectName("Console")
+        strip = QHBoxLayout(self.console)
+        strip.setContentsMargins(10, 0, 10, 0)
         strip.setSpacing(10)
         self.my_plate = SeatPlate()
-        strip.addWidget(self.my_plate, 0, Qt.AlignTop)
+        strip.addWidget(self.my_plate, 0, Qt.AlignVCenter)
         self.skills = SkillsPanel()                     # the skills of my hero, always on the page during a game
-        strip.addWidget(self.skills, 0, Qt.AlignTop)
+        strip.addWidget(self.skills, 0, Qt.AlignVCenter)
+        # over the hand, inside the console: the hint of what to do next and the buttons that choose with it (the
+        # review asked for the hint near the keys, not a line of its own under the page)
+        middle = QVBoxLayout()
+        middle.setSpacing(4)
+        self.action_bar = ActionBar()
+        middle.addWidget(self.action_bar)
         self.hand = HandView()
-        strip.addWidget(self.hand, 1)
-        centre.addLayout(strip)
+        middle.addWidget(self.hand, 1)
+        strip.addLayout(middle, 1)
+        self.keys = AnswerKeys()                        # the keys that answer: at the right of the hand
+        strip.addWidget(self.keys, 0, Qt.AlignVCenter)
+        centre.addWidget(self.console)
         body.addLayout(centre, 1)
         self.log = LogPanel()
         body.addWidget(self.log)
         column.addLayout(body, 1)
-        self.action_bar = ActionBar()
-        column.addWidget(self.action_bar)
         self._stack.addWidget(self.game)
+        # the tray: over the table while a prompt about cards is answered (ui/tray.py)
+        self.tray = Tray(self.game)
+        self.tray.clicked.connect(self._tray_clicked)
+        self.tray.row_clicked.connect(self._tray_row_clicked)
         # the end of a game, over all of it
         self.overlay = ResultOverlay(self)
 
         self.setup_panel.start_clicked.connect(self._start)
         self.setup_panel.leave_clicked.connect(self.leave)
+        self.top_bar.log_toggled.connect(self._log_toggled)
+        self.log.btn_open.clicked.connect(lambda: self._log_toggled(True))
+        self.log.btn_shut.clicked.connect(lambda: self._log_toggled(False))     # the log does not keep the choice itself
         self.top_bar.speed_chosen.connect(self._speed_chosen)
         self.top_bar.auto_toggled.connect(self._auto_toggled)
         self.top_bar.resign_clicked.connect(self._resign_clicked)
         self.top_bar.leave_clicked.connect(self._show_setup)
         self.hand.clicked.connect(self._card_clicked)
         self.table_view.clicked.connect(self._seat_clicked)
+        self.my_plate.clicked.connect(self._seat_clicked)     # my own plate is a seat's too, where what is chosen can be for it
         self.action_bar.button_clicked.connect(self._button_clicked)
         self.skills.skill_clicked.connect(self._skill_clicked)
-        self.action_bar.use_clicked.connect(self._use_clicked)
-        self.action_bar.cancel_clicked.connect(self._cancel_clicked)
-        self.action_bar.end_clicked.connect(self._end_clicked)
-        self.action_bar.skip_clicked.connect(self._skip_clicked)
+        self.keys.use_clicked.connect(self._use_clicked)
+        self.keys.cancel_clicked.connect(self._cancel_clicked)
+        self.keys.end_clicked.connect(self._end_clicked)
+        self.keys.skip_clicked.connect(self._skip_clicked)
         self.action_bar.least_changed.connect(self._keep_least)
         self.overlay.again_clicked.connect(self._again)
         self.overlay.back_clicked.connect(self._show_setup)
@@ -194,22 +274,33 @@ class SharkPage(QWidget):
 
     def resizeEvent(self, _event) -> None:
         self.overlay.resize(self.size())
-        self.top_bar.lbl_mode.setVisible(self.width() >= 1040)
+        self._fit_log()
+        self._lay_out()                                  # the log's new width changed the table's: laid out before the tray
+        self._place_tray()
 
     def _needed(self) -> int:
         """How tall the page has to be for what it shows now -- the set-up, or the table with the game on it: what
         the layout of that page asks, and the margin of the page around it.  It is asked of that layout itself and
         not of the page's own: a layout never says less than the least size its widget was given, and what a layout
-        says is kept from the last time it laid things out."""
-        return 2 * MARGIN + self._stack.currentWidget().minimumSizeHint().height()
+        says is kept from the last time it laid things out.
+
+        Every widget and every layout under that page is first made to say what it needs now (``_ask_again``).  The
+        hint over the hand stands two layouts down, inside the console, and what Qt keeps of a need is kept at each
+        level: until 2026-12-11 the page asked without that, said what was kept from the time before, and followed the
+        hint one step late -- a line in red came and the page grew only after it was gone, while for that time the hand
+        stood over the bottom of the console (seen in pictures)."""
+        shown = self._stack.currentWidget()
+        _ask_again(shown)
+        return 2 * MARGIN + shown.minimumSizeHint().height()
 
     def _keep_least(self) -> None:
-        """The page's least size is ``MINIMUM_SIZE``, or taller while what it shows needs more: the line under the
-        hand with its picture buttons in two rows.  The page has to say it itself: a least size set by hand stands in
-        Qt's eyes in place of the height the layout asks for, and given 560 the page laid the row of the hand over
-        the bottom of the table.  A host scrolls under a page taller than its room.
+        """The page's least size is ``MINIMUM_SIZE``, or taller while what it shows needs more: the hint over the
+        hand with its buttons in several rows, or with the line in red of a refused step.  The page has to say it
+        itself: a least size set by hand stands in Qt's eyes in place of the height the layout asks for, and given
+        560 the page laid the row of the hand over the bottom of the table (PENDING_ISSUES 41, once).  A host scrolls
+        under a page taller than its room.
 
-        Said after every model is put on the page and when the line under the hand says its least height changed (the
+        Said after every model is put on the page and when the hint over the hand says its least height changed (the
         line in red of a refused step comes and goes between two models).
 
         Where no layout places the page -- the scroll area of the lobby -- a page that was made taller only by the
@@ -220,10 +311,58 @@ class SharkPage(QWidget):
         if least < was <= self.height() and parent is not None and parent.layout() is None:
             self.resize(self.width(), least)
 
+    # -- the log ------------------------------------------------------------------------------------------------
+
+    def log_open(self) -> bool:
+        """Whether the log stands open beside the table."""
+        return self.log.is_open()
+
+    def _fit_log(self) -> None:
+        """The log stands as the player last had it; where nothing was kept, open on a page wide enough for it and
+        shut to a strip on a narrower one."""
+        open_ = self._log_choice if self._log_choice is not None else self.width() >= LOG_FROM
+        self.log.set_wide(self.width() >= LOG_WIDE)
+        self.log.set_open(open_)
+        self.top_bar.set_log_open(open_)
+
+    @guarded
+    def _log_toggled(self, on: bool) -> None:
+        """The player opened or shut the log: it is kept, and it stays so at every width."""
+        on = bool(on)
+        if on != self._log_choice:
+            self._log_choice = on
+            self._write(LOG_OPEN, on)
+        self._fit_log()
+
+    def _read_log(self) -> bool | None:
+        """What was kept of whether the log stands open, or None where nothing was."""
+        kept = self._read(LOG_OPEN, None)
+        if kept is None or kept == "":
+            return None
+        return str(kept).strip().lower() in ("true", "1", "yes", "on")
+
+    def _framed(self) -> bool:
+        """Whether the theme frames its keys: it has both of the frames, or the stylesheet leaves the keys as they
+        are (one frame without the other would leave the key that confirms with no frame and no background)."""
+        return all(self.art.has(self._theme.art[kind]) for kind in ("key", "key_gold"))
+
     def paintEvent(self, _event) -> None:
         """The page paints its own background: in a window of its own nothing dark lies under it, and a plain
-        widget with a stylesheet paints none."""
-        QPainter(self).fillRect(self.rect(), QColor(look.TOKENS["background"]))
+        widget with a stylesheet paints none.  A theme that has a picture of a table (``art/table.jpg``) has it
+        under everything, darkened so that the words of the page still read."""
+        painter = QPainter(self)
+        picture = self.art.scaled(self._theme.art["table"], self.size(), self.devicePixelRatioF())
+        if picture is None:
+            painter.fillRect(self.rect(), QColor(look.TOKENS["background"]))
+            return
+        painter.drawPixmap(QPoint(0, 0), picture)
+        painter.fillRect(self.rect(), QColor(18, 24, 31, 150))
+        # darker still under the line above the table and under the line that answers, where words stand on it alone
+        for top in (True, False) if BAND else ():
+            band = QLinearGradient(QPointF(0, 0 if top else self.height()), QPointF(0, BAND if top else self.height() - BAND))
+            band.setColorAt(0.0, QColor(18, 24, 31, 96))
+            band.setColorAt(1.0, QColor(18, 24, 31, 0))
+            painter.fillRect(QRectF(0, 0 if top else self.height() - BAND, self.width(), BAND), QBrush(band))
 
     # -- the set-up -------------------------------------------------------------------------------------------
 
@@ -236,6 +375,8 @@ class SharkPage(QWidget):
         self._table = self._model = None
         self.choice.reset()
         self.overlay.hide()
+        self.fx.stop()
+        self._vigour, self._stage_cards = {}, []
         self.setup_panel.set_stats(self._stats())
         self._stack.setCurrentWidget(self.setup_panel)
         self._keep_least()                            # the set-up needs no more than the least size
@@ -253,18 +394,21 @@ class SharkPage(QWidget):
         try:
             setup = TableSetup(mode=str(chosen["mode"]), difficulty=str(chosen["difficulty"]),
                                hero=chosen.get("hero") or None, identity=chosen.get("identity") or None,
-                               seed=int(seed) if seed else None)
+                               seed=int(seed) if seed else None,
+                               hero_pool=str(chosen.get("pool") or "standard"))     # which heroes are drawn from
             table = Table(setup, presentation=True, pace=self._pace)
         except ValueError as error:
             self.setup_panel.warn(f"这样开不了一局：{error}")
             return
         self.setup_panel.warn("")
         self._last_setup = dict(chosen, seed=None)     # 再来一局: the same, another game
-        for key in (MODE, DIFFICULTY, HERO, IDENTITY):
+        for key in (MODE, DIFFICULTY, HERO, IDENTITY, POOL):
             self._write(key, chosen.get(key, ""))
         self._table = table
         self._after = 0
         self.choice.reset()
+        self.fx.stop()
+        self._vigour, self._stage_cards = {}, []
         self.log.clear()
         self.overlay.hide()
         self._stack.setCurrentWidget(self.game)
@@ -284,6 +428,12 @@ class SharkPage(QWidget):
         self._after = model["seq"]
         self._model = model
         self._draw(model)
+        follow = presenter.followed(model, self._queue)
+        if follow is not None:
+            self._queue.pop(0)                   # the next of the answers one arrangement of the tray came to
+            self._answer(follow, queued=True)
+            return
+        self._queue = []
         self._arm(model)
         if model["result"] is not None:
             self._ended(model)
@@ -291,23 +441,180 @@ class SharkPage(QWidget):
     def _draw(self, model: dict, again: bool = False) -> None:
         """Put a model on every piece of the page.  ``again``: the model shown is shown once more because what was
         chosen changed -- its lines are in the log already, and what it hit is not shown again."""
+        # first of all, while the model before is still the page's and nothing is drawn again: where the cards that leave
+        # the stage stood (``_gone`` reads the model the page showed)
+        gone = [] if again else self._gone(model)
         self._model = model
         self.choice.sync(model)
         plan = presenter.plan(model, self.choice)
         if not again:
+            fresh, flights = self._leaving(model)       # and where the cards that come onto the stage stand now
             self.top_bar.set_model(model)
             self.table_view.set_model(model)
+            stage = self.table_view.stage()
+            for card, source in flights:
+                # a card played -- out of my hand, or by the seat whose card it came from -- flies to where the stage
+                # shows it (ui/fx.py)
+                face = stage.shown(card["id"])
+                if face is not None and not face.isHidden():
+                    where = QRect(face.mapTo(self.game, QPoint(0, 0)), face.size())
+                    self.fx.fly(self.fx.face_of(card, face.size()), source, where)
+                    # ... and for a moment the way from it to the card of the seat it is for
+                    for seat_id in model["stage"]["targets"]:
+                        plate = self._seat_card(seat_id)
+                        if plate is not None and not plate.isHidden():
+                            self.fx.trail(where, QRect(plate.mapTo(self.game, QPoint(0, 0)), plate.size()),
+                                          "danger" if model["stage"]["damage"] else "target")
+            for card, where, size in gone:
+                # a card a seat put on goes on from the stage to the card of that seat (ui/fx.py)
+                seat = next((seat for seat in model["seats"]
+                             if any(equip["id"] == card["id"] for equip in seat["equips"])), None)
+                plate = self._seat_card(seat["id"]) if seat is not None else None
+                if plate is not None and not plate.isHidden():
+                    self.fx.fly(self.fx.face_of(card, size), where,
+                                QRect(plate.mapTo(self.game, QPoint(0, 0)), plate.size()))
+            if model["stage"]["kind"] in fx.TURNED:
+                for card_id in fresh:                    # a card that was turned over turns into place
+                    face = stage.shown(card_id)
+                    if face is not None and not face.isHidden():
+                        self.fx.turn(face)
             mine = next(seat for seat in model["seats"] if seat["me"])
             self.my_plate.set_seat(mine, model["identities"])
             if model["stage"]["damage"] and mine["id"] in model["stage"]["targets"]:
-                self.my_plate.hit(model["stage"]["text"])
+                self.my_plate.hit(hit_words(model))
             self.log.add_lines(model["log"])
+            self._lost(model)
         self.table_view.set_choosing(plan["targetable"], plan["targeted"])
+        # my own plate too: an action of the play can name my own seat (借刀杀人: whom the 杀 is aimed at can be the user
+        # of the trick, 2026-12-11) -- a prompt's answer that is my own seat stays a button on the line (``presenter._plan_prompt``)
+        self.my_plate.set_choosing(self._model["me"] in plan["targetable"], self._model["me"] in plan["targeted"])
         self.hand.set_hand(model["hand"], self._hand_mode(model), presenter.cards_down(model, self.choice),
                            plan["clickable"], plan["dim"])
         self.skills.show_skills(plan["skills"])
         self.action_bar.show_plan(plan)
+        self.keys.show_plan(plan)
+        self._lay_out()
+        self.tray.show_tray(plan["tray"], self._theme, size=self.tray.card_size)   # the size of its cards is ``_place_tray``'s to say
+        self._place_tray()
         self._keep_least()
+
+    def _lay_out(self) -> None:
+        """Lay the game's page out now, and not at the next turn of the event loop.  The hint over the hand may have
+        changed how tall it is, and so the console, and so where the table begins and how much of the page it has: the
+        tray is put within the stage right after this, and what flies to the stage starts from where things stand
+        (``ui/fx.py``).  Qt lays a page out when its event loop comes round to it; a layout that is told to take the
+        rectangle of its widget takes its items's needs as they are now (``_ask_again``)."""
+        game = getattr(self, "game", None)             # not built yet: a resize that came while the page was made
+        layout = game.layout() if game is not None else None
+        if layout is not None:
+            _ask_again(game)                           # which forgets the rectangle the layout had: the widget's is taken
+            layout.setGeometry(game.contentsRect())
+
+    def _leaving(self, model: dict) -> tuple[list[str], list[tuple[dict, QRect]]]:
+        """The cards that came onto the stage with ``model`` -- played, or put on, or turned over --: their ids, and each
+        with where it stood before, in the pixels of the game -- a card of my hand where it lay, else the card of the seat
+        that played it (``stage["actor"]``): it flies from there to the stage (``ui/fx.py``).  Where it stood is asked
+        before anything is drawn again: a card that left my hand is still in the hand."""
+        shown = [card["id"] for card in model["stage"]["cards"]]
+        fresh = [card_id for card_id in shown if card_id not in self._stage_cards]
+        self._stage_cards = shown
+        actor_id = model["stage"]["actor"]
+        actor = self.table_view.plate(actor_id) if actor_id else None
+        if actor is None and actor_id == model["me"]:
+            actor = self.my_plate
+        found = []
+        for card_id in fresh:
+            card = next(card for card in model["stage"]["cards"] if card["id"] == card_id)
+            face = self.hand.face(card_id)
+            if face is not None and not face.isHidden():
+                found.append((card, QRect(face.mapTo(self.game, QPoint(0, 0)), face.size())))
+            elif actor is not None and not actor.isHidden():
+                found.append((card, QRect(actor.mapTo(self.game, QPoint(0, 0)), actor.size())))
+        return fresh, found
+
+    def _seat_card(self, seat_id: str) -> QWidget | None:
+        """The card of the seat ``seat_id`` on the page: my own, or one on the table (None where there is none)."""
+        if seat_id == self._model["me"]:
+            return self.my_plate
+        return self.table_view.plate(seat_id)
+
+    def _gone(self, model: dict) -> list[tuple[dict, QRect, QSize]]:
+        """The cards that leave the stage with ``model``, each with where it stood and how large, in the pixels of the
+        game: a card that a seat put on is shown on the stage for one pause and is the equipment of that seat in the
+        model after -- so it goes on from the stage to the seat's card (``_draw``).  Asked before anything is drawn
+        again: the stage still shows the cards as they stood."""
+        if self._model is None:
+            return []
+        stage, shown, found = self.table_view.stage(), {card["id"] for card in model["stage"]["cards"]}, []
+        for card in self._model["stage"]["cards"]:
+            face = stage.shown(card["id"])
+            if card["id"] not in shown and face is not None and not face.isHidden():
+                found.append((card, QRect(face.mapTo(self.game, QPoint(0, 0)), face.size()), face.size()))
+        return found
+
+    def _lost(self, model: dict) -> None:
+        """What the seats lost or gained since the model before: a number rises from the card of each and one that lost shakes
+        (``ui/fx.py``).  The number is read off the two models: the rules say it in a sentence, not as a figure."""
+        before, self._vigour = self._vigour, {seat["id"]: seat["hp"] for seat in model["seats"]}
+        for seat in model["seats"]:
+            was = before.get(seat["id"])
+            if was is None or was == seat["hp"]:
+                continue
+            card = self.my_plate if seat["me"] else self.table_view.plate(seat["id"])
+            if card is None:
+                continue
+            lost = was - seat["hp"]
+            self.fx.number(card, f"-{lost}" if lost > 0 else f"+{-lost}", "danger" if lost > 0 else "success")
+            if lost > 0:
+                self.fx.shake(card)
+
+    def _place_tray(self) -> None:
+        """The tray stands where a prompt about cards belongs -- over the stage, the middle of the table -- and never
+        outside the table; over the card of a seat only where the stage has not the room for it:
+
+        * within the stage, as wide as it is made there and from its top, while what it holds fits in the stage's height
+          with its cards whole;
+        * else, its cards still whole, at the bottom of the table: over the stage and, where the seats stand in a row
+          along the top (``ui/table_view.py``), over the foot of their cards -- their portraits, names and vigour stay
+          seen; a table whose seats stand at its sides has the tray over the stage alone there;
+        * else with mini cards: within the stage where those fit, else at the bottom of the table again, scrolling only
+          where even the table has not the room.
+
+        A stage too small to hold the tray at all (smaller than ``TRAY_LEAST``: many seats, a small table) gives way to
+        the whole table.  (Until 2026-12-11 the tray stood within the stage or over the whole table from its top, over
+        the seats once they stood in a row along the top; and in the room the lobby has at 1440 × 900 its cards were
+        mini in every prompt, the stage there being 210 tall.)"""
+        if self._model is None or not self.tray.view():
+            return
+        table = QRect(self.table_view.mapTo(self.game, QPoint(0, 0)), self.table_view.size())
+        stage = QRect(self.table_view.stage().mapTo(self.game, QPoint(0, 0)), self.table_view.stage().size())
+
+        def fits(size: str) -> bool:
+            """Whether the tray with its cards ``size`` fits in the stage -- which gives way to the table when small."""
+            return (stage.width() >= TRAY_LEAST.width() and stage.height() >= TRAY_LEAST.height()
+                    and self.tray.needed_height(min(Tray.WIDTH, stage.width()), size) <= stage.height())
+
+        size = "hand"
+        if fits(size):
+            room, top, wide = stage, stage.top(), stage.width()
+        else:
+            whole = self.tray.needed_height(min(Tray.WIDTH, table.width()), size)
+            if whole <= table.height():
+                room, top, wide = table, table.bottom() - whole + 1, table.width()
+            else:
+                size = "mini"                        # too tall for the table with its cards whole
+                if fits(size):
+                    room, top, wide = stage, stage.top(), stage.width()
+                else:
+                    small = self.tray.needed_height(min(Tray.WIDTH, table.width()), size)
+                    room, top, wide = table, table.bottom() - min(small, table.height()) + 1, table.width()
+        width = min(Tray.WIDTH, wide)
+        # too tall for the stage with its cards whole (观星 at the least size of the page): its cards are mini, as the
+        # stage's are when it is short -- both rows are seen then; whole again where there is room
+        if size != self.tray.card_size:
+            self.tray.show_tray(self.tray.view(), size=size)
+        height = min(self.tray.needed_height(width), room.bottom() - top + 1)
+        self.tray.setGeometry(room.x() + (wide - width) // 2, top, width, max(height, 0))
 
     def _arm(self, model: dict) -> None:
         """Answer by itself what is answered by itself: a pause once it was held, a spectator's stop, the
@@ -342,8 +649,11 @@ class SharkPage(QWidget):
         else:
             self._arm(self._model)
 
-    def _answer(self, answer: Mapping[str, Any]) -> bool:
-        """Give the table an answer; False (and a note on the page) when the table refuses it."""
+    def _answer(self, answer: Mapping[str, Any], *, queued: bool = False) -> bool:
+        """Give the table an answer; False (and a note on the page) when the table refuses it.  An answer that is not
+        one the tray left to send puts an end to those."""
+        if not queued:
+            self._queue = []
         table = self._table
         if table is None or table.pending is None:
             return False
@@ -351,6 +661,7 @@ class SharkPage(QWidget):
             transition = table.step(table.pending.id, answer, seat=HUMAN)
         except Refused as error:
             LOG.info("an answer was refused: %s", error)
+            self._queue = []                    # what the tray left to send was for an answer the table did not take
             self.action_bar.note(f"这一步不行：{error.detail or error.reason}")
             return False
         self._take(transition)
@@ -395,8 +706,25 @@ class SharkPage(QWidget):
         self._came_to(presenter.click_skill(self._model, self.choice, skill_id) if self._model is not None else None)
 
     @guarded
+    def _tray_clicked(self, zone_id: str, index: int) -> None:
+        self._came_to(presenter.click_tray(self._model, self.choice, zone_id, index) if self._model is not None else None)
+
+    @guarded
+    def _tray_row_clicked(self, zone_id: str) -> None:
+        self._came_to(presenter.click_tray_row(self._model, self.choice, zone_id) if self._model is not None else None)
+
+    @guarded
     def _use_clicked(self) -> None:
-        self._came_to(presenter.use(self._model, self.choice) if self._model is not None else None)
+        if self._model is None:
+            return
+        plan = presenter.plan(self._model, self.choice)
+        if plan["answer"] is None:
+            self._came_to(None)
+            return
+        # one arrangement of the tray is several answers to the rules (观星, an area with several cards): the first is
+        # this one, the rest are sent by the page as the requests come (``_take``)
+        self._queue = list(plan["queue"])
+        self._answer(plan["answer"], queued=True)
 
     @guarded
     def _cancel_clicked(self) -> None:
@@ -479,7 +807,7 @@ class SharkPage(QWidget):
 
     def _read_setup(self) -> dict:
         read = {}
-        for key in (MODE, DIFFICULTY, HERO, IDENTITY):
+        for key in (MODE, DIFFICULTY, HERO, IDENTITY, POOL):
             try:
                 read[key] = str(self._read(key, ""))
             except Exception:                          # noqa: BLE001 - covered by _read, kept for safety
@@ -493,6 +821,7 @@ class SharkPage(QWidget):
         answered from it.  For looking at a page and for the tests."""
         self._timer.stop()
         self.choice.reset()
+        self._queue = []
         self._stack.setCurrentWidget(self.game)
         self._draw(model)
 
@@ -501,6 +830,7 @@ class SharkPage(QWidget):
     def shutdown(self) -> None:
         """The host is closing: stop what would answer by itself.  A game in progress is not kept."""
         self._timer.stop()
+        self.fx.stop()
         self.top_bar.disarm()
 
     def closeEvent(self, event) -> None:

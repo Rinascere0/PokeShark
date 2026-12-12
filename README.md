@@ -11,6 +11,12 @@ the lobby of Pokemon Battle Env puts on its own page too (that row in the lobby 
 of Pokemon Battle Env of the same stage).  The web page in the lobby's own page is the next part of the plan,
 which is `docs/plans/POKESHARK.md` in Pokemon Battle Env.
 
+Since 2026-12-11 there is a second kingdom of fifty heroes, the wild kingdom, with 94 skills written on a
+framework of skills (`pokeshark/engine/skills/`, `docs/SKILLS.md`): a skill names the moments it acts at and
+the engine calls every skill that does.  A game is laid out from a pool of heroes: the fifty of the wild kingdom,
+named after Pokémon (宝可梦), or the twenty-five of the Three Kingdoms (三国).  The set-up offers the two and
+chooses 宝可梦 where nothing was kept.
+
 ## Play in the window
 
 Python 3.12 and PyQt5:
@@ -20,20 +26,42 @@ pip install -r requirements.txt
 python run.py
 ```
 
-The set-up asks for the mode, the difficulty, the hero and the role (or draws them), and a seed if the same
-game is wanted again.  At the table: click a card of the hand, then -- when the card is for a seat --
-that seat's plate, then `使用`; `取消` puts back what was clicked.  A prompt is answered the same way, or by the
-buttons beside the sentence.  `取消` and `使用` are always on the line under the hand while the page waits for
-you; `结束回合` is there in the play phase.  A skill of your hero that is not a locked skill is a button in the
+The set-up asks for the mode, the difficulty, and 角色 -- the pool the heroes come from (宝可梦 or 三国; the list
+next to the two offers the heroes of the pool) and the hero -- then the role (or draws
+them), and a seed if the same game is wanted again.  At the table: click a card of the hand, then -- when the card is for a seat --
+that seat's plate, then `使用`; `取消` puts back what was clicked.  A prompt that is about cards -- discarding, a
+response, a cost, 五谷丰登, 观星, 过河拆桥 -- is answered in a tray over the table, where the cards are shown in
+full: click one, then `确定`, beside the hand.  In 观星 (two rows, the top of the deck and the bottom)
+clicking two cards swaps them, and clicking the clear part of a row sends the marked card there; 过河拆桥 shows
+the slots of the seat (its hand, weapon, armour, the two horses and the judgement area), and an empty one cannot
+be chosen; in 五谷丰登 the tray holds every card that was revealed, the ones taken already dimmed.  Other prompts are
+answered like a card of the hand, or by the buttons beside the sentence.  借刀杀人 names two seats, both chosen
+before the card is played: click the card, then the seat that holds the weapon, then the seat its 杀 is aimed at
+(where that is your own seat, as in a duel, click your own plate); `使用` can be pressed only once both are chosen.
+  `使用`, `取消`
+and -- in the play phase -- `结束回合` stand beside the hand, at its upper right and one under the other -- the key that
+confirms (`使用`, `弃置` or `确定`) on top -- while the page waits for you (the hand is in the console under the table, where
+the hint over it has the sentence and the buttons).  A skill of your hero that is not a locked skill is a button in the
 region between your plate and your hand: click it, then the cards and the seats it asks for, then `使用`.
-Locked skills are tags there.  `托管` lets the computer play for
+Locked skills are tags there, and so is a limited skill that was used in this game or an awaken skill that
+happened (`已用`); a skill the seat gained from another says `获得`.  What the skills leave on a seat -- a
+pile of cards over its plate (泥, 气, 花, ...), a state, a card turned over, a card marked 切裂 that can no
+longer be used -- is drawn as a row of small plates at the foot of its portrait; the mouse on one says what it
+is.  is.  A plate is led by its hero's portrait, with the kingdom and the role as badges over its corners; under
+the portrait its name, its vigour as a row of dots and how many cards it holds, then what it has equipped --
+a chip for each card (its suit, rank and name; the slot's name is what the mouse says), nothing where a slot
+is empty --, and over the foot of the portrait its judgement cards and its marks (how far the seat is is
+said by the mouse, not written on the plate; when a seat loses vigour, what the rules said of it stands for
+a moment on a dark band over the portrait; a seat that has fallen says 阵亡 over its portrait).  The seat
+whose turn it is has a golden edge, a seat that what is chosen can be for a blue outline, a chosen one a
+mark. A prompt whose answers are cards of a pile of your own shows that pile in the tray.  `托管` lets the computer play for
 you until it is clicked again, `1×`–`4×` is how long each action is held before the game goes on, `认输` and
 `离开` are asked for twice.  After the game the end is laid over the table: `再来一局` plays the same set-up
 with another seed, `返回开局` goes back to the set-up.
 
 Three modes: `duel` (one against one), `two_heroes` (one against two) and `five_player_identity` (five
-players with hidden identities).  Three difficulties: `simple`, `medium`, `hard`.  Twenty-five heroes
-and 108 cards.
+players with hidden identities).  Three difficulties: `simple`, `medium`, `hard`.  Twenty-five heroes of the Three Kingdoms and fifty of the wild
+kingdom, and 108 cards.
 
 Each game that ended is kept in `saves/records.jsonl` (one line of JSON: the seed, the set-up and the
 answers, so that it can be played again); the set-up shows how many were won, lost and drawn.  The speed
@@ -72,13 +100,17 @@ that it can be played again.
 ## Tests
 
 ```
-python -m unittest discover -s tests -t .                       # about twenty seconds
+python -m unittest discover -s tests -t .                       # about a minute
 python -m unittest tests.test_shark_ui                          # the page alone: it draws without a display
 python -m unittest tests.test_shark_client_js                   # the web page's script in node; with PyQt5 it is compared with the desktop page
 python -m unittest tests.test_shark_server tests.test_shark_serve   # what the page and the server say to each other, over a real socket
 POKESHARK_CORPUS=all python -m unittest tests.test_corpus       # replays all 1,800 recorded games, half a minute
+python -m unittest tests.test_skills_registry tests.test_skills_core   # the skills: data and rules agree, the framework's own behaviour
+python -m unittest tests.test_skill_weavile tests.test_skill_absol    # one module for each hero of the wild kingdom
 python -m tests.sample_views                                    # says whether the stored samples are what the code gives
 python tools/make_theme.py --check                              # says whether the theme file is what the data gives
+python tools/make_art.py --from <a checkout of pixel-sanguosha> --check   # whether the pictures of the theme are the ones it may use (Pillow)
+python tools/make_font.py --check                                # whether the font of the theme has every letter the page writes in it (fontTools)
 ```
 
 The tests of the page need PyQt5 and are skipped without it; `tests.test_shark_client_js.py` needs `node`
@@ -90,33 +122,40 @@ alone.
 | Where | What |
 |---|---|
 | `pokeshark/engine/` | The rules: the turn engine (a coroutine that stops wherever a person is needed), the state, what each seat may see, and the computer's play for the three difficulties |
+| `pokeshark/engine/skills/` | The skills of the wild kingdom: `base.py` (what a skill is: the moments and the questions it may be asked about), `rules.py` and `kit.py` (what the engine keeps, asks and does for a skill), and `heroes/`, one module for each hero; the twenty-five standard heroes' skills are in the turn engine itself, as they were taken over |
 | `pokeshark/data/` | The cards, the heroes and their skills, the modes: identifiers and numbers, and the words of the standard theme |
 | `pokeshark/table.py` | `Table`: the game as the pages and the server talk to it — numbered requests, answers checked as a whole, a view per seat, and the record that plays a game again |
 | `pokeshark/presenter.py` | The model a page draws, made from what the table shows: names and words from the theme, everything as data a JSON file can carry -- and the rules of a click (`Choice`, `plan`), which both pages follow |
 | `pokeshark/pacing.py` | How long each action is held at which speed; the pauses change nothing in the game |
-| `pokeshark/themes/` | The theme packs: `sanguosha.json`, the standard game, written from the data by `tools/make_theme.py` |
+| `pokeshark/themes/` | The theme packs: `sanguosha.json`, the standard game, written from the data by `tools/make_theme.py`; and `sanguosha/art/`, what the theme has to show -- the portraits of the heroes, the pictures of the cards, the table, the back of a card, the frames of the keys and a font for names, found by their names (`presenter.find_art`) |
 | `pokeshark/records.py` | The games that ended, kept as JSON lines |
-| `pokeshark/ui/` | The desktop page: one control, `SharkPage`, that runs in a window of its own and on a page of the lobby: the set-up, the table with the plates, the stage and the piles, the region of skills, the hand, the log and the line that answers |
+| `pokeshark/ui/` | The desktop page: one control, `SharkPage`, that runs in a window of its own and on a page of the lobby: the set-up, the table with the plates, the stage and the piles, the region of skills, the top bar with the turn and the phases of it, the hand (whole cards side by side while they fit; where they do not, overlapped -- strips of paper with the sign of the suit, the rank in black and the name --, and only the last card showing its whole picture), the console under the table (your card, the region of skills, the hint over the hand and the keys that answer), the log by turns (each card it names with its suit's sign and rank), the motion (`fx.py`: a card flies to the stage and a line shows its target, a number rises from a card that lost vigour), and the tray over the table in which a prompt about cards is answered (`tray.py`); `art.py` holds the pictures and the font of the theme and gives them to whatever part of the page asks |
 | `pokeshark/server.py` | `SharkLink`: what a page and the server say to each other -- it takes the messages of one page, checks them, hands them to a `Table` and sends the page the model to draw.  The small server of this repository and the lobby of Pokemon Battle Env both use this one copy |
 | `pokeshark/web/` | The web page: `shark.js` (what it shows, what a click answers, how it is drawn) and `shark.css`; `index.html` is the page on its own |
-| `serve.py` | The small server for the page on its own: the page's three files and one WebSocket, the standard library alone |
+| `serve.py` | The small server for the page on its own: the page's three files, the pictures of the theme (under `/art/`) and one WebSocket, the standard library alone |
 | `pokeshark/selfplay.py` | The command line |
 | `run.py` | The window |
-| `tests/` | The rule tests carried over from the project the rules come from; the tests of the table, of what a seat may see, of the identifiers the rules read, of the 1,800 recorded games; the tests of the presenter, of the pacing and of the desktop page, of the page's script in node (compared with the desktop page), and of the link and of the small server over a real socket |
-| `tests/shark_views/` | Seven samples of the model (the set-up, the opening, a play phase, a prompt, a discard, a spectator's stop, the end) that the desktop page and the web page are checked against |
+| `tests/` | The rule tests carried over from the project the rules come from; the tests of the table, of what a seat may see, of the identifiers the rules read, of the 1,800 recorded games; the tests of the presenter, of the pacing and of the desktop page, of the page's script in node (compared with the desktop page), and of the link and of the small server over a real socket; of the skills: the registry (data and rules agree), the framework (`test_skills_core.py`) and one module for each hero of the wild kingdom (`test_skill_<hero>.py`, on `skill_case.py`) |
+| `tests/shark_views/` | Eight samples of the model (the set-up, the opening, a play phase, a prompt, a discard, a spectator's stop, the end, and the opening of a game of the wild kingdom) that the desktop page and the web page are checked against |
+| `tests/corpus/` | The recorded games the rules are compared with: `baseline.jsonl` (1,800 games of the standard heroes, which never change) and `skills.jsonl` (games of the wild kingdom, which hold each skill's present ruling) |
 | `tools/corpus.py` | Records and compares the games the computer plays against itself from fixed seeds |
 | `tools/make_theme.py` | Writes the default theme from the data |
+| `tools/make_art.py` | Makes the pictures of the default theme from pictures whose licence was declared, and checks them |
+| `tools/make_font.py` | Cuts the font of the default theme down to the letters the page writes with it, and checks it |
 
 The rules read identifiers (`sha`, `guanyu`, `lord`), never the words of a language.  Every word a page
-shows comes from the theme: a theme can change each of them without a rule noticing.
+shows comes from the theme, and so does every picture: a theme can change each of them without a rule
+noticing.  A card or a hero the theme has no picture for is drawn without one.
 
 ## Licence
 
-MIT (`LICENSE`) for the whole repository.  The rules and the tests that come from
-[pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) keep its MIT notice too; `NOTICE.md` says
-which files those are.
+MIT (`LICENSE`) for the code.  The rules and the tests that come from
+[pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) keep its MIT notice too; the pictures of the
+theme come from the same project under CC-BY-4.0 and need its attribution; the font of the theme is under
+the SIL Open Font License.  `NOTICE.md` says which files those are and what to keep.
 
 ## Where the rules come from
 
 From [pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) (MIT): see `NOTICE.md`, and
-`docs/RULES_CORE.md` for what was changed.  The documentation is in Chinese.
+`docs/RULES_CORE.md` for what was changed, and `docs/SKILLS.md` for the framework of skills and every ruling
+made on the wild kingdom's heroes.  The documentation is in Chinese.

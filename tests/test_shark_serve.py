@@ -23,12 +23,15 @@ import time
 import unittest
 from pathlib import Path
 
+from pokeshark import presenter, server as game_server
+from pokeshark.data import heroes as hero_data
 from pokeshark.server import VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("shark_serve", ROOT / "serve.py")
 serve = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(serve)
+server = game_server
 
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning", "identity": "rebel", "seed": 20261207}
 NO_GAMES = {"games": 0, "win": 0, "loss": 0, "draw": 0, "unfinished": 0}
@@ -123,13 +126,40 @@ class ServeTests(unittest.TestCase):
                                  ("/shark.css", "shark.css", "text/css; charset=utf-8")):
             with self.subTest(path=path):
                 status, head, body = get(self.port, "GET", path)
-                self.assertEqual((status, head["content-type"], body), (200, kind, (serve.WEB / name).read_bytes()))
+                # the page as it is given: its placeholder for the address of the sprites is filled in (nothing: this
+                # server was told of no directory of them)
+                self.assertEqual((status, head["content-type"], body), (200, kind, (serve.WEB / name).read_bytes().replace(b"__SPRITES__", b"")))
                 self.assertEqual({header: head[header] for header in ("x-content-type-options", "x-frame-options", "cache-control")},
                                  {"x-content-type-options": "nosniff", "x-frame-options": "DENY", "cache-control": "no-cache"})
         for path in ("/nope", "/../pokeshark/table.py", "/shark.js%20", "/WS"):
             with self.subTest(path=path):
                 self.assertEqual(get(self.port, "GET", path)[0], 404)
         self.assertEqual(get(self.port, "HEAD", "/")[::2], (200, b""))
+
+    def test_the_pictures_of_the_theme_are_given_and_nothing_else(self):
+        """``/art/``: the pictures of the theme, by the addresses the model gives them in and in their types -- and
+        nothing else: not a picture the theme does not have, not a way out of its directory, not another sort of file."""
+        theme = presenter.Theme.load()
+        self.assertEqual(sorted(theme.art["card"]), ["arrows", "barbarians", "borrow_sword", "dismantle", "draw_two", "duel",
+                                                     "harvest", "indulgence", "lightning", "negate", "peach_garden", "shan",
+                                                     "steal", "tao"])
+        self.assertEqual(len(theme.art["hero"]), len(hero_data.STANDARD_HEROES))     # the wild kingdom has no portraits yet
+        for address in ("art/table.jpg", "art/card/tao.png", "art/hero/guanyu.png", "art/card_back.png", "art/key.png",
+                        "art/key_gold.png", "art/display.ttf"):
+            with self.subTest(address=address):
+                self.assertEqual(theme.art_path(address), ROOT / "pokeshark" / "themes" / "sanguosha" / address)
+                path, kind = server.art_file(address)
+                status, head, body = get(self.port, "GET", serve.ART + address)
+                self.assertEqual((status, head["content-type"], body), (200, kind, path.read_bytes()))
+                self.assertEqual((head["cache-control"], head["x-content-type-options"]), ("no-cache", "nosniff"))
+                self.assertNotIn("x-frame-options", head)              # a picture is not a page
+        self.assertEqual(get(self.port, "HEAD", serve.ART + "art/table.jpg")[::2], (200, b""))
+        for address in ("art/nope.png", "art/../serve.py", "art/card/../../serve.py", "art/%2e%2e/serve.py", "art/presenter.py",
+                        "art", "art/", "ART/table.jpg", "art//table.jpg", "art/card/tao.png;x"):
+            with self.subTest(address=address):
+                self.assertEqual(get(self.port, "GET", serve.ART + address)[0], 404)
+        self.assertEqual((server.art_file("art/table.jpg", presenter.Theme({"id": "x", "name": "x"})),
+                          server.art_file(None), server.art_file(["art/table.jpg"])), (None, None, None))
 
     def test_the_page_may_load_itself_and_talk_to_its_own_host_only(self):
         status, head, body = get(self.port, "GET", "/")
@@ -216,7 +246,7 @@ class ServeTests(unittest.TestCase):
             found = re.search(r"http://([\d.]+):(\d+)/", first)
             self.assertIsNotNone(found, first)
             self.assertEqual(first, f"PokeShark's page: http://{serve.DEFAULT_HOST}:{found.group(2)}/   (Ctrl+C stops it)")
-            self.assertEqual(get(int(found.group(2)), "GET", "/")[::2], (200, (serve.WEB / "index.html").read_bytes()))
+            self.assertEqual(get(int(found.group(2)), "GET", "/")[::2], (200, (serve.WEB / "index.html").read_bytes().replace(b"__SPRITES__", b"")))
             process.send_signal(signal.SIGINT)
             _out, said = process.communicate(timeout=10)
             self.assertEqual((process.returncode, said), (0, ""))
@@ -225,6 +255,65 @@ class ServeTests(unittest.TestCase):
                 process.kill()
                 process.wait(timeout=10)
             shutil.rmtree(room, ignore_errors=True)
+
+
+# ---- the sprites of the host -------------------------------------------------------------------------------------
+GIF = (b"GIF89a\x01\x00\x01\x00\x81\x00\x00\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00!\xff\x0bNETSCAPE2.0"
+       b"\x03\x01\x00\x00\x00!\xf9\x04\x00\x0a\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x08\x04\x00\x01"
+       b"\x04\x04\x00!\xf9\x04\x01\x0a\x00\x01\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x81\x00\x00\xff\x00\x00\x00"
+       b"\x00\x00\x00\x00\x00\x00\x08\x04\x00\x01\x04\x04\x00;")
+"""An animated picture of one pixel: its first frame is red."""
+PNG = (b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x02\x00\x00\x00\x01\x08\x06\x00\x00\x00\xf4\x22"
+       b"\x7f\x8a\x00\x00\x00\x11IDATx\x9ccd\xf8\xcf\xf0\x9f\x81\x81\x81\x01\x00\x0c\x06\x02\x00\x84\xfb\x0b\x80"
+       b"\x00\x00\x00\x00IEND\xaeB`\x82")
+"""A picture two pixels wide and one high, green."""
+
+
+class SpriteTests(unittest.TestCase):
+    """``/sprites/`` (2026-12-11): where ``--sprites`` named a directory of the host's, the sprites it keeps for the heroes the
+    theme has no portrait of are given by the name a page asks for them by -- a file of that directory and no other --, and
+    the page's script is told where they are; where no directory was named nothing is given and the page is told of none."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.room = Path(tempfile.mkdtemp(prefix="shark_serve_sprites_"))
+        cls.sprites = cls.room / "pkm"
+        cls.sprites.mkdir()
+        for name, picture in (("pikachu.gif", GIF), ("porygon-z.png", PNG), ("Pikachu.png", PNG), ("notes.txt", b"not a picture")):
+            (cls.sprites / name).write_bytes(picture)
+        cls.server = serve.Server(("127.0.0.1", 0), data_dir=cls.room / "data", sprites=cls.sprites)
+        cls.plain = serve.Server(("127.0.0.1", 0), data_dir=cls.room / "data-plain")
+        for server in (cls.server, cls.plain):
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+        cls.port, cls.bare = cls.server.server_address[1], cls.plain.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        for server in (cls.server, cls.plain):
+            server.shutdown()
+            server.server_close()
+        shutil.rmtree(cls.room, ignore_errors=True)
+
+    def test_the_sprites_of_the_host_are_given_by_their_names_and_nothing_else(self):
+        self.assertEqual((serve.SPRITES, serve.SPRITE_NAME.pattern), ("/sprites/", r"[a-z0-9_-]{1,40}\.(gif|png|jpg|webp)\Z"))
+        for name, kind, picture in (("pikachu.gif", "image/gif", GIF), ("porygon-z.png", "image/png", PNG)):
+            with self.subTest(name=name):
+                status, head, body = get(self.port, "GET", serve.SPRITES + name)
+                self.assertEqual((status, head["content-type"], body), (200, kind, picture))
+                self.assertEqual((head["cache-control"], head["x-content-type-options"]), ("public, max-age=86400", "nosniff"))
+                self.assertNotIn("x-frame-options", head)                    # a picture is not a page
+        self.assertEqual(get(self.port, "HEAD", serve.SPRITES + "pikachu.gif")[::2], (200, b""))
+        for name in ("Pikachu.png", "pikachu.GIF", "nope.gif", "pikachu", "../serve.py", "%2e%2e/serve.py", "a.b.gif", "pikachu.gif;x",
+                     "a" * 41 + ".gif", "pikachu.gif/", "notes.txt", ""):
+            with self.subTest(name=name):                                    # not a name a file may have, not a picture, not there
+                self.assertEqual(get(self.port, "GET", serve.SPRITES + name)[0], 404)
+
+    def test_the_page_is_told_where_the_sprites_are_only_where_they_are_given(self):
+        with_sprites, without = get(self.port, "GET", "/")[2], get(self.bare, "GET", "/")[2]
+        self.assertIn(b'<script src="shark.js" data-ws="/ws" data-art="/art/" data-sprites="/sprites/"></script>', with_sprites)
+        self.assertIn(b'<script src="shark.js" data-ws="/ws" data-art="/art/" data-sprites=""></script>', without)
+        self.assertNotIn(b"__SPRITES__", with_sprites + without)
+        self.assertEqual(get(self.bare, "GET", serve.SPRITES + "pikachu.gif")[0], 404)
 
 
 if __name__ == "__main__":

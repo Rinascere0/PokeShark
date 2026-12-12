@@ -1,0 +1,865 @@
+"""What the engine has for the skills of the wild kingdom.  ``GameEngine`` inherits this: it is the one place where
+the engine and the skills meet.
+
+- **Calling**: ``fire`` calls, at a timing, every skill on the table that acts at it; ``modify`` and ``so_is`` ask
+  the skills about a fact.  Nothing happens and nothing is asked where no skill on the table acts there, so a game
+  of the twenty-five standard heroes is played exactly as it was.
+- **Keeping**: what a hero has used and when (``times_used``, ``count_use``), the skills it gained and lost
+  (``gain``, ``lose``), what is true of it (``flag``), whether its card is turned over, the piles over its card.
+- **Asking**: prompts by which a skill asks its owner -- and others -- for a card, a seat, a yes or one of several
+  (``ask_yes``, ``ask_cards``, ``ask_seats``, ``ask_one``).  Each says in its context what the choice is for
+  (``ai``), so that the computer can make it without knowing the skill.
+- **Doing**: draw, obtain, discard, lose vigour, heal, deal damage, judge, turn over, an extra turn or play phase
+  (``draw``, ``obtain``, ``discard``, ``lose_hp``, ``heal``, ``damage``, ``judge``, ...).  A skill never moves a card
+  or changes a number by itself: through these the other skills hear of it.
+
+Nothing here reads a word of a language: skills are asked by their id, and the Chinese in this module is what the
+rules say in their log.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from typing import Any
+
+from pokeshark.data.cards import CARD_KIND_BY_ID
+from pokeshark.data.heroes import SKILL_BY_NAME
+from pokeshark.data.marks import STATES
+from pokeshark.data.words import damage_kind_label
+from pokeshark.engine.actions import ActionIntent, ChoiceOption, GameAction
+from pokeshark.engine.kinds import DamageKind
+from pokeshark.engine.skills.base import SKILLS, AnyGenerator, Event, Skill, active, handlers_of
+from pokeshark.engine.skills.kit import SkillKit
+from pokeshark.engine.state import GamePhase, Visibility, ZoneKind, ZoneState, pile_zones, skills_of
+
+RESPONSES = {"shan": "flash", "sha": "kill", "negate": "negate", "tao": "peach"}
+"""A card a player is asked to answer with, and the category of the options that answer it."""
+
+CARD_OF_DAMAGE = {
+    DamageKind.KILL: "sha", DamageKind.AXE: "sha", DamageKind.DUEL: "duel", DamageKind.BARBARIANS: "barbarians",
+    DamageKind.ARROWS: "arrows", DamageKind.LIGHTNING: "lightning",
+}
+"""The card that deals a damage of a kind (None: a skill or no card)."""
+
+NATURES = {"fire": "火属性", "thunder": "雷属性"}
+"""What a damage is besides ordinary, as the log writes it."""
+
+DAMAGE_HOOKS = frozenset({"before_damage", "damaged", "dealt_damage", "dying", "after_death", "recovered",
+                          "damage_amount", "damage_fixed", "damage_floor", "damage_prevented", "damage_nature"})
+DAMAGE_CARDS = frozenset({"sha", "duel", "barbarians", "arrows"})
+"""The cards that deal damage by themselves (狙击, 专爱: a 伤害牌)."""
+
+
+class SkillRules(SkillKit):
+    """Mixed into ``GameEngine``.  Everything here is written ``self``-less of the skills: a skill is given the
+    engine (``g``) and uses what is under *doing* and *asking*; the engine uses what is under *calling* and
+    *keeping*."""
+
+    # -- keeping: what there is ---------------------------------------------------------------------------------
+
+    def _init_skills(self) -> None:
+        self._table: dict[tuple[str, str], list[tuple[Skill, str]]] = {}
+        """For each timing and query, the skills on the table that act at it, with whose they are, in turn order."""
+        self._timings: frozenset[str] = frozenset()
+        self._queries: frozenset[str] = frozenset()
+        self._responders: frozenset[str] = frozenset()
+        """Whose skills can answer for another card (``as_response``)."""
+        self._users: frozenset[str] = frozenset()
+        """Whose skills let a card of theirs be used as another kind in the play phase (``uses_as``)."""
+        self._skills_dirty = True
+        self._running: set[tuple[str, str]] = set()
+        """The (skill, hero) being asked now: a skill does not hear of what it does itself."""
+        self._depth = 0
+        self._pending: list[tuple[str, tuple[Any, ...]]] = []
+        self._lent: dict[str, str] = {}
+        """Whose 杀 is resolved with another's weapon as if it were its own (欺诈)."""
+        """What could not be done where it was decided (a card drawn in a query, where nobody may be asked)."""
+        self._extra_turns: list[str] = []
+        self._extra_plays: dict[str, int] = {}
+        self._turn_ending = False
+        self._play_serial = 0
+        self._phase_serial = 0
+
+    def open_game(self) -> None:
+        """The game is laid out (the engine was made): every skill that does something at the game's start does it
+        here (``game_started``).  Nobody can be asked at it -- what acts there is a plain function, and one that
+        gives work back (a generator that would ask) is a mistake of that skill."""
+        if self._skills_dirty:
+            self._refresh_listeners()
+        for skill, owner_id in self._table.get(("on", "game_started"), ()):
+            work = skill.on_game_started(self, Event(timing="game_started", who=owner_id, skill=skill))
+            if work is not None:
+                raise TypeError(f"{skill.id}: the game's start is not asked of anyone")
+
+    def _refresh_listeners(self) -> None:
+        table: dict[tuple[str, str], list[tuple[Skill, str]]] = {}
+        timings: set[str] = set()
+        queries: set[str] = set()
+        responders: set[str] = set()
+        users: set[str] = set()
+        start = self.state.current_player_id or self.state.players[0].player_id
+        for player in self._clockwise_order(start):
+            had = [SKILLS[skill_id] for skill_id in skills_of(player) if skill_id in SKILLS]
+            for skill in sorted(had, key=lambda item: item.order):
+                if type(skill).as_response is not Skill.as_response:
+                    responders.add(player.player_id)
+                if type(skill).uses_as is not Skill.uses_as:
+                    users.add(player.player_id)
+                for how, what in handlers_of(skill):
+                    table.setdefault((how, what), []).append((skill, player.player_id))
+                    if how == "on":
+                        timings.add(what)
+                    else:
+                        queries.add(what)
+        self._table, self._timings, self._queries = table, frozenset(timings), frozenset(queries)
+        self._responders, self._users = frozenset(responders), frozenset(users)
+        self._skills_dirty = False
+
+    def hooked(self, *names: str) -> bool:
+        """Whether any skill on the table acts at a timing or is asked about a query of ``names``."""
+        if self._skills_dirty:
+            self._refresh_listeners()
+        return any(name in self._timings or name in self._queries for name in names)
+
+    def let_use_as(self, player_id: str) -> bool:
+        """Whether a skill of the player lets a card of its hand be used as another kind."""
+        if self._skills_dirty:
+            self._refresh_listeners()
+        return player_id in self._users
+
+    # -- keeping: skills had, gained and lost ----------------------------------------------------------------------
+
+    def skills_of(self, player_id: str) -> tuple[str, ...]:
+        """The skills the player has now, by the names the rules know them by."""
+        return skills_of(self._player(player_id))
+
+    def has(self, player_id: str, skill_id: str) -> bool:
+        return skill_id in self.skills_of(player_id)
+
+    def others_with(self, player_id: str, skill_id: str) -> tuple[str, ...]:
+        """The other players alive that have the skill."""
+        return tuple(player.player_id for player in self.live_players()
+                     if player.player_id != player_id and skill_id in skills_of(player))
+
+    def gain(self, player_id: str, skill_ids: str | tuple[str, ...], *, until: Any = None, quiet: bool = False) -> None:
+        """The player gains the skills, for good or ``until`` a scope is over: ``("turn", number)``, ``("play", key)``
+        or ``("resolution",)``.  One the player has already is not gained again.  ``quiet``: nothing is said of it in
+        the log (幻影 takes the skills of its disguise unseen)."""
+        ids = (skill_ids,) if isinstance(skill_ids, str) else tuple(skill_ids)
+        player = self._player(player_id)
+        change = player.flags.setdefault("skills", {"gained": {}, "lost": []})
+        kept = list(until) if isinstance(until, tuple) else until
+        for skill_id in ids:
+            skill = SKILLS.get(skill_id)
+            if skill is None:
+                raise ValueError(f"the rules do not know the skill {skill_id}")
+            if skill_id in change.get("lost", []):
+                change["lost"].remove(skill_id)
+            elif skill_id in skills_of(player):
+                continue
+            else:
+                change.setdefault("gained", {})[skill_id] = kept
+            if not quiet:
+                self._append_log(f"{self._hero_name(player)}获得【{skill.name}】。")
+        self._skills_dirty = True
+
+    def lose(self, player_id: str, skill_ids: str | tuple[str, ...]) -> None:
+        """The player loses the skills: a gained one goes, one of its hero's is lost for the rest of the game."""
+        ids = (skill_ids,) if isinstance(skill_ids, str) else tuple(skill_ids)
+        player = self._player(player_id)
+        # nothing is kept of a player that lost nothing (a skill it never had): no empty ``skills`` flags
+        had = [skill_id for skill_id in ids if skill_id in player.flags.get("skills", {}).get("gained", {})
+               or skill_id in skills_of(player)]
+        if not had:
+            return
+        change = player.flags.setdefault("skills", {"gained": {}, "lost": []})
+        lost = False
+        for skill_id in ids:
+            skill = SKILLS.get(skill_id)
+            if skill_id in change.get("gained", {}):
+                del change["gained"][skill_id]
+            elif skill_id in skills_of(player):
+                change.setdefault("lost", []).append(skill_id)
+            else:
+                continue
+            lost = True
+            # a skill of the data that has no handler here (the standard heroes') is named as the data names it
+            name = skill.name if skill is not None else SKILL_BY_NAME[skill_id].name if skill_id in SKILL_BY_NAME else None
+            if name is not None:
+                self._append_log(f"{self._hero_name(player)}失去【{name}】。")
+        if lost:
+            self._skills_dirty = True
+
+    def _expire(self, scope_name: str) -> None:
+        """The skills gained ``until`` this scope was over are gone (a skill of the data has no handler: it still
+        goes, and is not named), and so is what was kept true of a player ``until`` then (``set_flag``)."""
+        for player in self.state.players:
+            change = player.flags.get("skills")
+            if change:
+                gone = [skill_id for skill_id, until in change.get("gained", {}).items() if until and until[0] == scope_name]
+                for skill_id in gone:
+                    del change["gained"][skill_id]
+                    name = SKILLS[skill_id].name if skill_id in SKILLS else SKILL_BY_NAME[skill_id].name
+                    self._append_log(f"{self._hero_name(player)}不再拥有【{name}】。")
+                if gone:
+                    self._skills_dirty = True
+            expiring = player.flags.get("expiring")
+            if expiring:
+                for key in [key for key, scope in expiring.items() if scope == scope_name]:
+                    expiring.pop(key)
+                    player.flags.pop(key, None)
+                if not expiring:
+                    player.flags.pop("expiring", None)
+
+    # -- keeping: how often, what is true of a hero ----------------------------------------------------------------
+
+    def _scope_key(self, scope: str) -> Any:
+        if scope == "turn":
+            return self.state.turn_number
+        if scope == "play":
+            return [self.state.turn_number, self._play_serial]
+        if scope in ("phase", "stage"):
+            return self._phase_serial
+        raise ValueError(f"not a scope a skill is used in: {scope}")
+
+    def times_used(self, player_id: str, skill_id: str, scope: str) -> int:
+        """How often the player used the skill in the scope: the game, the turn, its play phase or the phase."""
+        entry = self._player(player_id).flags.get("uses", {}).get(skill_id)
+        if not entry:
+            return 0
+        if scope == "game":
+            return entry["game"]
+        key, count = entry.get(scope, (None, 0))
+        return count if key == self._scope_key(scope) else 0
+
+    def count_use(self, player_id: str, skill_id: str, *scopes: str) -> None:
+        """The player used the skill: once more in the game and in each of the scopes."""
+        entry = self._player(player_id).flags.setdefault("uses", {}).setdefault(skill_id, {"game": 0})
+        entry["game"] += 1
+        for scope in scopes:
+            if scope == "game":
+                continue
+            key = self._scope_key(scope)
+            kept, count = entry.get(scope, (None, 0))
+            entry[scope] = [key, count + 1 if kept == key else 1]
+
+    def scope_of(self, skill: Skill) -> str:
+        """Where a use of the skill counts: the game for a limited skill, else what the skill says, else nowhere."""
+        return "game" if skill.kind == "limited" else skill.limit
+
+    def may_use(self, player_id: str, skill: Skill) -> bool:
+        """Whether the skill may be started now: not used up in its scope, and there is what it takes."""
+        scope = self.scope_of(skill)
+        if scope and self.times_used(player_id, skill.id, scope):
+            return False
+        return skill.ready(self, player_id)
+
+    def reset_use(self, player_id: str, skill_id: str) -> None:
+        """The skill is as unused again (飞弹: its target died), where it was used at all."""
+        if self._player(player_id).flags.get("uses", {}).pop(skill_id, None) is not None:
+            self._append_log(f"{self._hero_name(self._player(player_id))}重置{SKILLS[skill_id].name}。")
+
+    def spent(self, player_id: str, skill_id: str) -> bool:
+        """Whether a limited skill was used or an awaken skill happened in this game."""
+        return self.times_used(player_id, skill_id, "game") > 0
+
+    def awaken(self, player_id: str, skill: Skill) -> None:
+        """The awaken skill happened: it is counted, as a limited skill's use is."""
+        self.count_use(player_id, skill.id, "game")
+
+    def flag(self, player_id: str, key: str, default: Any = None) -> Any:
+        return self._player(player_id).flags.get(key, default)
+
+    def set_flag(self, player_id: str, key: str, value: Any, until: str | None = None) -> None:
+        """What is true of the player under ``key``; nothing (None, False, empty) and it is no longer kept.
+        ``until``: the scope at whose end it is no longer kept -- ``turn``, ``play`` (the play phase), ``phase`` or
+        ``resolution`` (the card or skill being resolved)."""
+        player = self._player(player_id)
+        flags = player.flags
+        if not value:
+            flags.pop(key, None)
+            if flags.get("expiring"):
+                flags["expiring"].pop(key, None)
+                if not flags["expiring"]:
+                    flags.pop("expiring", None)
+            return
+        flags[key] = value
+        if until:
+            flags.setdefault("expiring", {})[key] = until
+        elif flags.get("expiring"):
+            flags["expiring"].pop(key, None)
+
+    def set_state(self, player_id: str, state_id: str, on: bool = True) -> None:
+        """The player is (or is no longer) in a state a page shows beside its piles (沙隐, 专爱, ...)."""
+        if state_id not in STATES:
+            raise ValueError(f"not a state the data knows: {state_id}")
+        flags = self._player(player_id).flags
+        states = flags.setdefault("states", [])
+        if on and state_id not in states:
+            states.append(state_id)
+        if not on and state_id in states:
+            states.remove(state_id)
+        if not states:
+            flags.pop("states", None)
+
+    def in_state(self, player_id: str, state_id: str) -> bool:
+        return state_id in self._player(player_id).flags.get("states", ())
+
+    def is_turned_over(self, player_id: str) -> bool:
+        return bool(self.flag(player_id, "turned_over"))
+
+    def turn_over(self, player_id: str) -> None:
+        """The player's card is turned over: its next turn is skipped, and then it is face up again."""
+        player = self._player(player_id)
+        if not player.alive:
+            return
+        self.set_flag(player_id, "turned_over", not self.is_turned_over(player_id))
+        self._append_log(f"{self._hero_name(player)}的武将牌{'翻面' if self.is_turned_over(player_id) else '翻回正面'}。")
+
+    # -- keeping: piles ------------------------------------------------------------------------------------------
+
+    def pile_zone(self, player_id: str, pile_id: str) -> ZoneState:
+        zone_id = f"{player_id}.{pile_id}"
+        zone = self.state.zones.get(zone_id)
+        if zone is None:
+            zone = ZoneState(zone_id, ZoneKind.PILE, owner_id=player_id)
+            self.state.zones[zone_id] = zone
+        return zone
+
+    def pile(self, player_id: str, pile_id: str) -> tuple[str, ...]:
+        zone = self.state.zones.get(f"{player_id}.{pile_id}")
+        return tuple(zone.card_ids) if zone is not None else ()
+
+    def piles_of(self, player_id: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """The piles over the player's card: the id of each and its cards."""
+        return tuple((zone.zone_id.split(".", 1)[1], tuple(zone.card_ids)) for zone in pile_zones(self.state, self._player(player_id)))
+
+    def with_pile(self, pile_id: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """Every player alive holding the pile, with its cards, in seat order."""
+        return tuple((player.player_id, self.pile(player.player_id, pile_id)) for player in self.live_players()
+                     if self.pile(player.player_id, pile_id))
+
+    def to_pile(self, player_id: str, pile_id: str, card_ids: str | tuple[str, ...], *, face_down: bool = False,
+                seen_by: str | None = None) -> AnyGenerator:
+        """Cards are laid over the player's card as the pile: face up, or face down where only ``seen_by`` (or
+        nobody) may look at them."""
+        ids = (card_ids,) if isinstance(card_ids, str) else tuple(card_ids)
+        zone = self.pile_zone(player_id, pile_id)
+        for card_id in ids:
+            if card_id not in self.state.cards or card_id in zone.card_ids:
+                continue
+            visibility = Visibility.PUBLIC if not face_down else (Visibility.OWNER_ONLY if seen_by else Visibility.HIDDEN)
+            yield from self._move_with_loss_triggers(card_id, zone.zone_id, owner_id=seen_by if face_down else player_id,
+                                                     controller_id=player_id, visibility=visibility)
+        return len(ids)
+
+    # -- calling -------------------------------------------------------------------------------------------------
+
+    def fire(self, timing: str, *, only: str | None = None, **fields: Any) -> AnyGenerator:
+        """Call every skill on the table that acts at the timing, in turn order from whose turn it is (only the
+        player ``only``'s when it is said), with what happened in an ``Event`` -- which is returned, as the skills
+        left it."""
+        if self._skills_dirty:
+            self._refresh_listeners()
+        event = Event(timing=timing, **fields)
+        if timing not in self._timings:
+            return event
+        heard = set()
+        """The (skill, hero) asked already: each is asked once, and one that was running when its turn came
+        (a skill gained by a skill at this very timing, 轻羽 after 蝶舞) is asked after it."""
+        while True:
+            waiting = [(skill, owner_id) for skill, owner_id in self._table.get(("on", timing), ())
+                       if (skill.id, owner_id) not in heard]
+            if not waiting:
+                break
+            for skill, owner_id in waiting:
+                heard.add((skill.id, owner_id))
+                if only is not None and owner_id != only:
+                    continue
+                if (skill.id, owner_id) in self._running or not self._player(owner_id).alive:
+                    continue
+                event.who, event.skill = owner_id, skill
+                self._running.add((skill.id, owner_id))
+                self._depth += 1
+                try:
+                    yield from run_skill_method(getattr(skill, "on_" + timing)(self, event))
+                finally:
+                    self._depth -= 1
+                    self._running.discard((skill.id, owner_id))
+                if self._pending and not self.finished:
+                    # what a skill decided where nobody could be asked (a card 破格 earns for a skill it ignored) is
+                    # done at once, not at the next place the engine settles
+                    yield from self.settle()
+                if self._skills_dirty:
+                    self._refresh_listeners()      # what was gained at this timing is on the table from now on
+        return event
+
+    def modify(self, query: str, value: Any, **fields: Any) -> Any:
+        """``value`` as every skill asked about the query would have it, one after the other."""
+        if self._skills_dirty:
+            self._refresh_listeners()
+        if query not in self._queries:
+            return value
+        event = Event(query=query, value=value, original=value, **fields)
+        for skill, owner_id in self._table.get(("mod", query), ()):
+            if (skill.id, owner_id) in self._running or not self._player(owner_id).alive:
+                continue
+            event.who, event.skill = owner_id, skill
+            event.value = getattr(skill, "mod_" + query)(self, event)
+        return event.value
+
+    def so_is(self, query: str, **fields: Any) -> tuple[Skill, str] | None:
+        """The first skill on the table that says the query is so, with whose it is; None when none does."""
+        if self._skills_dirty:
+            self._refresh_listeners()
+        if query not in self._queries:
+            return None
+        for skill, owner_id in self._table.get(("is", query), ()):
+            if (skill.id, owner_id) in self._running or not self._player(owner_id).alive:
+                continue
+            if getattr(skill, "is_" + query)(self, Event(who=owner_id, skill=skill, **fields)):
+                return skill, owner_id
+        return None
+
+    def ignored(self, skill: Skill | None, owner_id: str, target_id: str) -> bool:
+        """Whether 破格 (龙头地鼠) leaves what a *locked* skill of ``owner_id`` would do to ``target_id`` out -- asked
+        without anything done about it (``applies`` says the line and queues the card).  A skill asks it where it has
+        to know afterwards whether its effect reached (舍身: the cost follows the damage only where it was raised)."""
+        return skill is not None and skill.kind == "locked" and target_id not in (None, owner_id) and "poge" in self.skills_of(target_id)
+
+    def applies(self, skill: Skill | None, owner_id: str, target_id: str) -> bool:
+        """Whether what a *locked* skill of ``owner_id`` does to ``target_id`` reaches it: 龙头地鼠's 破格 ignores the
+        locked skills of others, and draws a card for it (drawn as soon as the engine runs on: ``settle``)."""
+        if not self.ignored(skill, owner_id, target_id):
+            return True
+        self._pending.append(("draw", (target_id,)))
+        self._append_log(f"{self._hero_name(self._player(target_id))}发动破格，无视{self._hero_name(self._player(owner_id))}的【{skill.name}】，摸一张牌。")
+        return False
+
+    def _hooked_damage(self) -> bool:
+        """Whether any skill on the table has a say where damage is dealt."""
+        return self.hooked(*DAMAGE_HOOKS)
+
+    def damage_gate(self, source_id: str | None, target_id: str, amount: int, card_id: str | None,
+                    damage_kind: DamageKind, nature: str, skill_id: str | None) -> AnyGenerator:
+        """The skills have their say before damage is dealt: what it is (``damage_nature``), how much
+        (``damage_amount``, then ``damage_fixed``), whether it is prevented outright (``damage_prevented``), and
+        then what the ones that act before damage do (``before_damage``: they may change who deals it, to whom, how
+        much and of what nature, or prevent it).  Returns the damage as it is dealt -- whose, to whom, how much, of
+        what nature -- or None where it is not dealt."""
+        cards = (card_id,) if card_id else ()
+        # ``start``: how much the damage was before any skill had a say (what 净体's may not be lowered below)
+        said = dict(source=source_id, target=target_id, amount=amount, start=amount, cards=cards,
+                    kind=CARD_OF_DAMAGE.get(damage_kind), damage_kind=damage_kind, by=skill_id)
+        nature = self.modify("damage_nature", nature, **said)
+        said["nature"] = nature
+        amount = max(0, int(self.modify("damage_amount", amount, **said)))
+        amount = max(0, int(self.modify("damage_fixed", amount, **said)))
+        amount = max(amount, max(0, int(self.modify("damage_floor", 0, **said))))
+        if amount <= 0:
+            self._append_log(f"对{self._hero_name(self._player(target_id))}的伤害被防止。")
+            return None
+        said["amount"] = amount
+        kept = self.so_is("damage_prevented", **said)
+        if kept is not None:
+            self._append_log(f"{self._hero_name(self._player(kept[1]))}的【{kept[0].name}】防止了这次伤害。")
+            return None
+        event = yield from self.fire("before_damage", prevented=False, **said)
+        if self.finished:
+            return None
+        if not event.prevented and int(event.amount) < said["amount"]:
+            # a trigger lowered it after the floor was asked (盾姿's less by one): asked once more, so that 净体's
+            # "the damage it deals is not lowered" holds of what the triggers do too
+            now = dict(said, source=event.source, target=event.target, amount=int(event.amount), nature=event.nature)
+            floor = max(0, int(self.modify("damage_floor", 0, **now)))
+            if floor > int(event.amount):
+                event.amount = floor
+        if int(event.amount) <= 0:                # brought to nothing before it was dealt (盾姿's less by one)
+            self._append_log(f"对{self._hero_name(self._player(target_id))}的伤害被抵消。")
+            return None
+        if event.prevented or self.finished:
+            return None
+        return event.source, event.target, max(0, int(event.amount)), event.nature
+
+    def settle(self) -> AnyGenerator:
+        """Do what was decided where nobody could be asked (``applies``)."""
+        while self._pending:
+            what, args = self._pending.pop(0)
+            if what == "draw":
+                yield from self.draw(args[0], 1, "破格")
+
+    # -- asking --------------------------------------------------------------------------------------------------
+
+    def ask(self, player_id: str, kind: str, title: str, message: str, options: tuple[ChoiceOption, ...], *,
+            least: int = 1, most: int | None = None, context: dict[str, Any] | None = None,
+            ai: dict[str, Any] | None = None) -> AnyGenerator:
+        """Ask as the rules do (``_ask``), saying in the context what the choice is for (``ai``).  As many answers as
+        ``most`` says -- one where nothing is said, as a question has one answer (``ask_cards`` and ``ask_seats``
+        say how many cards or seats may be chosen)."""
+        said = dict(context or {})
+        if ai is not None:
+            said["ai"] = ai
+        return (yield from self._ask(player_id, kind, title, message, tuple(options), min_choices=least,
+                                     max_choices=most if most is not None else least, context=said))
+
+    def ask_yes(self, skill: Skill, player_id: str, message: str, *, want: bool = True,
+                context: dict[str, Any] | None = None, as_other: bool = False) -> AnyGenerator:
+        """Whether the player uses the skill now: the prompt that carries the skill's own name, so that a page
+        answers it by the skill's button.  ``want`` says what the computer thinks of it.  ``as_other``: the player
+        is not the skill's owner (it chooses because of another's skill): the prompt is named so that no page takes
+        it for one of its own skills."""
+        if not self._player(player_id).alive:
+            return False
+        answer = yield from self.ask(player_id, self.prompt_of(skill, player_id, as_other), skill.name, message, (
+            ChoiceOption("yes", f"发动{skill.name}", "yes"), ChoiceOption("pass", "不发动", "pass")),
+            context=context, ai={"want": want})
+        return answer == "yes"
+
+    def prompt_of(self, skill: Skill, player_id: str, as_other: bool = False, step: str = "") -> str:
+        """What a prompt of a skill's is named for a player: the skill's name and the step where the player has the
+        skill (a page answers it by the skill's button); ``ask:`` before it where the player has it not, so that no
+        page takes the prompt for one of its own skills."""
+        own = not as_other and skill.id in self.skills_of(player_id)
+        return f"{'' if own else 'ask:'}{skill.id}{':' + step if step else ''}"
+
+    def ask_cards(self, player_id: str, kind: str, title: str, message: str, cards: tuple[str, ...], *, least: int = 1,
+                  most: int | None = None, category: str = "discard", pick: str = "least", optional: bool = False,
+                  word: str = "不选择", context: dict[str, Any] | None = None) -> AnyGenerator:
+        """Cards the player chooses from ``cards`` (their ids); few when the player is not there to choose.  The
+        options carry the card, so a page shows them in its tray.  ``category`` is what is done with them (弃置,
+        取得, ...), ``pick`` what the computer goes by: the cards of the least or the most worth."""
+        cards = tuple(cards)
+        if not cards:
+            return ()
+        options = tuple(ChoiceOption(f"{category}:{card_id}", self._card_label(card_id), category, card_id) for card_id in cards)
+        if optional:
+            options = (ChoiceOption("pass", word, "pass"),) + options
+        most = min(most if most is not None else len(cards), len(cards))
+        answer = yield from self.ask(player_id, kind, title, message, options, least=0 if optional else min(least, most), most=most,
+                                     context=context, ai={"pick": pick, "categories": [category], "optional": optional})
+        return _chosen(answer, category, [option.value for option in options if option.category == category])
+
+    def ask_seats(self, player_id: str, kind: str, title: str, message: str, seats: tuple[str, ...], *, least: int = 1,
+                  most: int = 1, pick: str = "enemy", optional: bool = False, word: str = "不选择",
+                  context: dict[str, Any] | None = None) -> AnyGenerator:
+        """Seats the player chooses from ``seats`` (their ids); the options are seats, so a page answers by the
+        plates.  ``pick``: enemy (who the player is least likely to be with), ally, self."""
+        seats = tuple(seats)
+        if not seats:
+            return ()
+        options = tuple(ChoiceOption(f"target:{seat}", self._hero_name(self._player(seat)), "target", seat) for seat in seats)
+        if optional:
+            options = (ChoiceOption("pass", word, "pass"),) + options
+        answer = yield from self.ask(player_id, kind, title, message, options, least=0 if optional else min(least, len(seats)),
+                                     most=min(most, len(seats)), context=context, ai={"pick": pick, "optional": optional})
+        return _chosen(answer, "target", seats)
+
+    def ask_one(self, player_id: str, kind: str, title: str, message: str,
+                choices: tuple[tuple[str, str, str], ...], *, pick: str = "first",
+                context: dict[str, Any] | None = None) -> AnyGenerator:
+        """One of several things to do (each an id, what the option says and its category); the first when the
+        player is not there to choose."""
+        if not choices:
+            return None
+        options = tuple(ChoiceOption(choice_id, label, category) for choice_id, label, category in choices)
+        answer = yield from self.ask(player_id, kind, title, message, options, context=context, ai={"pick": pick})
+        return answer if answer in {choice_id for choice_id, _, _ in choices} else choices[0][0]
+
+    # -- doing ---------------------------------------------------------------------------------------------------
+
+    def say(self, skill: Skill, player_id: str, rest: str, cards: tuple[str, ...] = (), *,
+            private: bool = False) -> None:
+        """The line of a skill being used: whose, the skill's name, and what else there is to say.  ``private``: said
+        to the hero alone (what it says is of a card others do not know)."""
+        self._append_log(f"{self._hero_name(self._player(player_id))}发动{skill.name}，{rest}。", cards=cards,
+                         private_to=(player_id,) if private else ())
+
+    def note(self, text: str) -> None:
+        """A line of the rules that is no skill's and no card's (what the players are told)."""
+        self._append_log(text)
+
+    def draw(self, player_id: str, count: int, reason: str) -> AnyGenerator:
+        """The player draws to its hand; the cards are returned (fewer, or none, where the game ended).  The skills
+        hear that cards were obtained."""
+        player = self._player(player_id)
+        drawn = self._draw_cards(count, reason)
+        if not drawn:
+            return []
+        for card_id in drawn:
+            self._move(card_id, player.hand_zone_id, owner_id=player_id, controller_id=player_id, visibility=Visibility.OWNER_ONLY)
+        self._append_log(f"{self._hero_name(player)}摸{len(drawn)}张牌。", private_to=(player_id,))
+        yield from self.fire("cards_obtained", only=player_id, cards=tuple(drawn), how="skill")
+        return drawn
+
+    def obtain(self, player_id: str, card_ids: str | tuple[str, ...], how: str | None = None) -> AnyGenerator:
+        """Cards go to the player's hand from wherever they are; the one who had them loses them (as obtained, where
+        another player takes them), and both hear of it."""
+        ids = (card_ids,) if isinstance(card_ids, str) else tuple(card_ids)
+        player = self._player(player_id)
+        for card_id in ids:
+            if card_id not in self.state.cards or card_id in self._zone(player.hand_zone_id).card_ids:
+                continue
+            yield from self._move_with_loss_triggers(card_id, player.hand_zone_id, owner_id=player_id, controller_id=player_id,
+                                                     visibility=Visibility.OWNER_ONLY, how=how)
+        return len(ids)
+
+    def discard(self, card_ids: str | tuple[str, ...], reason: str = "") -> AnyGenerator:
+        """Cards are discarded from wherever they are; whoever had them loses them."""
+        ids = (card_ids,) if isinstance(card_ids, str) else tuple(card_ids)
+        for card_id in ids:
+            yield from self._discard_with_loss_triggers(card_id)
+        return len(ids)
+
+    def discard_of(self, player_id: str, card_ids: str | tuple[str, ...], skill: Skill | None = None) -> AnyGenerator:
+        """Cards of the player's own areas are discarded (what a skill costs); said so, and the skills hear of it."""
+        ids = (card_ids,) if isinstance(card_ids, str) else tuple(card_ids)
+        ids = tuple(card_id for card_id in ids if card_id in self.state.cards)
+        if not ids:
+            return ()
+        yield from self.discard(ids)
+        if skill is not None:
+            self.say(skill, player_id, "弃置" + "、".join(f"【{self._definition(card_id).name}】" for card_id in ids), cards=ids)
+        return ids
+
+    def lose_hp(self, player_id: str, count: int, reason: str = "") -> AnyGenerator:
+        """The player loses vigour: not damage, so nothing that is asked of a damage is asked.  It may be dying after."""
+        player = self._player(player_id)
+        if not player.alive or count <= 0:
+            return False
+        player.hp -= count
+        self._append_log(f"{self._hero_name(player)}失去{count}点体力（当前{player.hp}）。")
+        yield from self._present_action("damage", player_id, target_ids=(player_id,), label=f"−{count}")
+        if player.hp <= 0:
+            rescued = yield from self._rescue(player_id)
+            if not rescued:
+                yield from self._player_dies(player_id, None)
+            return False
+        return True
+
+    def heal(self, player_id: str, amount: int) -> AnyGenerator:
+        """The player recovers vigour, as a 桃 does; the skills hear of it (by the point recovered)."""
+        before = self._player(player_id).hp
+        self._recover(player_id, amount)
+        gained = self._player(player_id).hp - before
+        for _ in range(gained):
+            yield from self.fire("recovered", player=player_id)
+        return gained
+
+    def damage(self, source_id: str | None, target_id: str, amount: int, *, card_id: str | None = None,
+               kind: DamageKind = DamageKind.SKILL, nature: str | None = None, skill: Skill | None = None) -> AnyGenerator:
+        """Damage is dealt as a skill deals it: the same rules as any damage, and the skills hear of it.  ``source_id``
+        None: nobody's damage."""
+        yield from self._damage(source_id, target_id, amount, card_id, damage_kind=kind, nature=nature,
+                                skill=skill.id if skill is not None else None)
+        return self._player(target_id).alive
+
+    def judge(self, player_id: str, reason: str) -> AnyGenerator:
+        """A judgement for the player; the card that came up (None where the game ended before)."""
+        return (yield from self._judge(player_id, reason))
+
+    def reduce_max_hp(self, player_id: str, count: int = 1) -> None:
+        """The player's most vigour is lower by ``count``, and its vigour with it where it was above."""
+        player = self._player(player_id)
+        player.max_hp = max(1, player.max_hp - count)
+        player.hp = min(player.hp, player.max_hp)
+        self._append_log(f"{self._hero_name(player)}减{count}点体力上限（当前{player.hp}/{player.max_hp}）。")
+
+    def extra_turn(self, player_id: str) -> None:
+        """The player takes a turn after the one going on, before the next player's."""
+        if self._player(player_id).alive:
+            self._extra_turns.append(player_id)
+
+    def extra_play_phase(self, player_id: str) -> None:
+        """The player has a play phase more after this one."""
+        if self._player(player_id).alive and self.state.phase is GamePhase.PLAY:
+            self._extra_plays[player_id] = self._extra_plays.get(player_id, 0) + 1
+
+    def end_turn_now(self) -> None:
+        """The turn going on ends where it is: the phases left are skipped, the end of the turn's skills too."""
+        self._turn_ending = True
+
+    def own(self, player_id: str, card_id: str) -> bool:
+        """Whether the card is in the player's hand or equipment area."""
+        player = self._player(player_id)
+        return card_id in self._zone(player.hand_zone_id).card_ids or card_id in self._zone(player.equipment_zone_id).card_ids
+
+    def areas(self, player_id: str, *, hand: bool = True, equipment: bool = True, judgement: bool = False) -> tuple[str, ...]:
+        """The cards of the player's areas, the hand's first."""
+        player = self._player(player_id)
+        cards = tuple(self._zone(player.hand_zone_id).card_ids) if hand else ()
+        if equipment:
+            cards += tuple(self._zone(player.equipment_zone_id).card_ids)
+        if judgement:
+            cards += tuple(self._zone(player.judgment_zone_id).card_ids)
+        return cards
+
+    def color(self, card_id: str | None) -> str | None:
+        return self._color(card_id)
+
+    def weapon(self, player_id: str) -> str | None:
+        """The kind of the player's weapon, or None (a weapon marked 切裂 is none: it does nothing)."""
+        return next((self._definition(card_id).kind_id for card_id in self._zone(self._player(player_id).equipment_zone_id).card_ids
+                     if CARD_KIND_BY_ID[self._definition(card_id).kind_id].subtype == "weapon"
+                     and not self.is_cut(player_id, card_id)), None)
+
+    # -- active skills in the play phase ---------------------------------------------------------------------------
+
+    def skill_actions(self, player_id: str) -> tuple[GameAction, ...]:
+        """What the skills of the player offer in the play phase: one action for each that may be started now.  An
+        action takes no card and names no seat: the skill asks for them itself once started."""
+        if self._skills_dirty:
+            self._refresh_listeners()
+        actions = []
+        for skill_id in self.skills_of(player_id):
+            skill = SKILLS.get(skill_id)
+            if skill is None or not active(skill) or not self.may_use(player_id, skill):
+                continue
+            seats = skill.targets(self, player_id)
+            if seats is None:
+                actions.append(self._action(f"skill:{skill.id}", skill.label, ActionIntent(player_id, skill_id=skill.id)))
+            else:
+                # the skill names a seat when it is started: an action for each (the computer weighs whom)
+                actions.extend(self._action(f"skill:{skill.id}:{seat}", f"{skill.label}→{self._hero_name(self._player(seat))}",
+                                            ActionIntent(player_id, skill_id=skill.id, target_ids=(seat,))) for seat in seats)
+        return tuple(actions)
+
+    def skill_named(self, skill_id: str | None) -> Skill | None:
+        """The skill the rules know by ``skill_id``, where it is one that has a handler (None for the hero-skill ids
+        the old rules write and for anything else)."""
+        return SKILLS.get(skill_id) if isinstance(skill_id, str) else None
+
+    def skill_action_legal(self, skill: Skill, player_id: str) -> bool:
+        return (active(skill) and player_id == self.state.current_player_id and self.state.phase is GamePhase.PLAY
+                and self._player(player_id).alive and not self.finished and self.may_use(player_id, skill))
+
+    def skill_intent_ok(self, skill: Skill, intent: ActionIntent) -> bool:
+        """Whether what the action names is what the skill takes: no card, and the seat it names where it names one."""
+        if intent.card_id is not None or intent.cost_card_ids:
+            return False
+        seats = skill.targets(self, intent.actor_id)
+        if seats is None:
+            return not intent.target_ids
+        return len(intent.target_ids) == 1 and intent.target_ids[0] in seats
+
+    def run_skill(self, skill: Skill, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        """An active skill is started: it counts where it is limited to, and does what it does."""
+        self.count_use(player_id, skill.id, *({self.scope_of(skill)} - {""}))
+        yield from run_skill_method(skill.use(self, player_id, target_id))
+
+    # -- answering for another card with a skill -------------------------------------------------------------------
+
+    def response_offers(self, player_id: str, kind: str) -> tuple[tuple[Skill, str, str], ...]:
+        """What the skills of the player let it answer with for a ``kind`` of card: the skill, a card of its areas
+        and what the option says."""
+        if self._skills_dirty:
+            self._refresh_listeners()
+        if player_id not in self._responders:
+            return ()
+        found = []
+        for skill_id in self.skills_of(player_id):
+            skill = SKILLS.get(skill_id)
+            if skill is None or type(skill).as_response is Skill.as_response:
+                continue
+            for card_id, words in skill.as_response(self, player_id, kind):
+                if card_id in self.state.cards and self.is_cut(player_id, card_id):
+                    continue            # marked 切裂 (利刃): it is not played
+                found.append((skill, card_id, f"{skill.name}：{words}"))
+        return tuple(found)
+
+    def response_options(self, player_id: str, kind: str) -> tuple[ChoiceOption, ...]:
+        """The options by which a skill answers: of the kind's category, so that a page offers them where it offers
+        the cards; the option carries the card where one stands for the answer (a page shows it in its tray)."""
+        return tuple(ChoiceOption(f"{skill.id}:{card_id}", words, RESPONSES[kind],
+                                  card_id if card_id in self.state.cards else None)
+                     for skill, card_id, words in self.response_offers(player_id, kind))
+
+    def skill_response(self, answer: str) -> tuple[Skill, str] | None:
+        """The skill and the card an answer names, where it is one a skill offered."""
+        if not isinstance(answer, str) or ":" not in answer:
+            return None
+        skill = SKILLS.get(answer.split(":", 1)[0])
+        if skill is None or type(skill).as_response is Skill.as_response:
+            return None
+        return skill, answer.split(":", 1)[1]
+
+    # -- using cards as others -------------------------------------------------------------------------------------
+
+    def use_as(self, player_id: str, kind_id: str, materials: str | tuple[str, ...], targets: tuple[str, ...] = (), *,
+               skill: Skill | None = None, response: bool = False, said: bool = True) -> AnyGenerator:
+        """The player uses -- or, answering, plays -- ``materials`` as a card of the kind ``kind_id``: they go where
+        a card used goes and the card does what it does for whoever used it, as a card of the hand would.
+        ``targets``: whom it names, in turn order where it names several; no materials: a card is only deemed used
+        (视为使用).  ``skill``: whose doing it is (the skills are asked of it as that).  ``said``: the line names the
+        skill -- not where another player is made to use a card by it (发光).  Returns whether it took effect."""
+        ids = (materials,) if isinstance(materials, str) else tuple(materials)
+        if not ids and response:
+            return False
+        player = self._player(player_id)
+        for card_id in ids:
+            if self.own(player_id, card_id):
+                yield from self._move_with_loss_triggers(card_id, "resolving", owner_id=player_id, controller_id=player_id,
+                                                         visibility=Visibility.PUBLIC)
+        if self.finished:
+            for card_id in ids:
+                if card_id in self._zone("resolving").card_ids:
+                    self._discard_card(card_id)
+            return False
+        name = CARD_KIND_BY_ID[kind_id].name
+        by = skill.id if skill is not None else None
+        self._used_any.add(player_id)
+        named = f"发动{skill.name}，" if skill is not None and said else ""
+        if response:
+            self._append_log(f"{self._hero_name(player)}{named}打出【{name}】。", cards=ids[:1])
+            yield from self._present_action("response", player_id, card_ids=ids,
+                                            label=f"{self._hero_name(player)}打出【{name}】", effective_name=name)
+            yield from self.fire("card_committed", player=player_id, kind=kind_id, cards=tuple(ids), targets=(),
+                                 how="respond", by=by)
+        elif not ids:
+            self._append_log(f"{self._hero_name(player)}{named}视为使用【{name}】"
+                             f"{'对' + '、'.join(self._hero_name(self._player(seat)) for seat in targets) if targets else ''}。")
+            yield from self._use_resolving_card(player, None, (), tuple(targets), display_kind=kind_id, by=by)
+        else:
+            self._append_log(f"{self._hero_name(player)}{named}使用【{name}】。", cards=ids[:1])
+            yield from self._present_action("play", player_id, card_ids=ids, target_ids=tuple(targets),
+                                            label=f"{self._hero_name(player)}使用【{name}】", effective_name=name)
+            yield from self._use_resolving_card(player, ids[0], tuple(ids), tuple(targets), display_kind=kind_id, by=by,
+                                                card_color_override=self._combined_card_color(ids) if len(ids) > 1 else None,
+                                                virtual_card=len(ids) > 1)
+        if self.finished:
+            for card_id in ids:
+                if card_id in self._zone("resolving").card_ids:
+                    self._discard_card(card_id)
+            return False
+        for card_id in ids:
+            if card_id in self._zone("resolving").card_ids:
+                self._discard_card(card_id)
+        return True
+
+    def use_card(self, player_id: str, card_id: str, targets: tuple[str, ...] = (), *, skill: Skill | None = None,
+                 as_kind: str | None = None, response: bool = False, said: bool = True) -> AnyGenerator:
+        """The player uses -- or, answering, plays -- the card ``card_id``, from wherever it lies, as what it is or
+        as a card of the kind ``as_kind``.  Returns whether it took effect."""
+        if card_id not in self.state.cards:
+            return False
+        player = self._player(player_id)
+        kind_id = as_kind or self.card_kind(card_id)
+        if self.state.cards[card_id].zone_id != "resolving":
+            yield from self._move_with_loss_triggers(card_id, "resolving", owner_id=player_id, controller_id=player_id,
+                                                     visibility=Visibility.PUBLIC)
+        return (yield from self.use_as(player_id, kind_id, (card_id,), targets, skill=skill, response=response, said=said))
+
+
+def run_skill_method(work: Any) -> AnyGenerator:
+    """What a skill's method gave: run where it is a rule of the engine (a generator), nothing where the skill
+    answered at once (a method that only returns)."""
+    if work is not None and hasattr(work, "__next__"):
+        return (yield from work)
+    return work
+
+
+def _chosen(answer: Any, prefix: str, offered: list[Any] | tuple[Any, ...]) -> tuple[Any, ...]:
+    """The values of the options of ``prefix`` an answer names, in the order offered; none when it names none."""
+    said = (answer,) if isinstance(answer, str) else tuple(answer or ())
+    values = tuple(value for value in offered if f"{prefix}:{value}" in said)
+    return values
+
