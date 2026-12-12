@@ -243,6 +243,17 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn(".sk-plate.is-compact .sk-equip.is-empty { visibility: hidden; }", style)
         self.assertIn(".sk-tray--areas .sk-tray-item.sk-tray-hidden { margin-top: 16px; padding-top: 0; }", style)
         self.assertIn(".sk-tray--areas .sk-tray-item.sk-tray-hidden .sk-tray-caption { top: -16px; }", style)
+        # mobile redesign (2026-12-13): single-screen landscape (primary) + portrait layouts, slide-over log drawer with
+        # backdrop and clear 关闭 close button, compact mini trays on phones, and clearing only left/top (not cssText) so
+        # opponent plates keep --kingdom, --role and --sk-portrait on phones
+        self.assertIn("node.style.left = '';", script)
+        self.assertIn("node.style.top = '';", script)
+        self.assertIn("nodes.logScrim = el('div', 'sk-log-scrim');", script)
+        self.assertIn("el('span', 'sk-shut-word', '关闭')", script)
+        self.assertIn("--sk-phone-mode: tall;", style)
+        self.assertIn("--sk-phone-mode: wide;", style)
+        self.assertIn(".sk-own > .sk.is-playing { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }", style)
+        self.assertIn(".sk.sk-embedded.is-playing { height: 100%; min-height: 0; min-width: 0; overflow: hidden; }", style)
 
 
 INSIDE = r"""
@@ -270,6 +281,7 @@ KEPT = {
     "HAND_GAP": "HAND_GAP", "HAND_HEIGHT": "HAND_HEIGHT", "HAND_RAISED": "HAND_RAISED", "HAND_BOTTOM": "HAND_BOTTOM",
     "choose": "Page.prototype.choose", "rowsOf": "rowsOf", "handSize": "Page.prototype.handSize", "loanStep": "Page.prototype.loanStep",
     "HAND_SHRUNK": "HAND_SHRUNK", "HAND_LEAST": "HAND_LEAST", "HAND_READABLE": "HAND_READABLE", "LOAN_GAP": "LOAN_GAP",
+    "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -2100,9 +2112,31 @@ class LayoutTests(unittest.TestCase):
         # five cards in the hand of the sample at the room the lobby's page has: whole at every size of the page
         self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [5, width]}])["results"][0] for width in (436, 482, 550)],
                          ["mid", "small", "hand"])
-        # on a phone the style sheet lays the hand out in rows, and the cards keep the whole size
+        # on a phone the hand is a single compact row of 74 x 104 ``phone`` cards (2026-12-13 mobile layout redesign)
         self.assertEqual(_inside(["handSize"], [{"name": "handSize", "page": {"flows": True}, "args": [count, 300]} for count in (1, 9, 20)])["results"],
-                         ["hand", "hand", "hand"])
+                         ["phone", "phone", "phone"])
+
+    def test_on_a_phone_the_hand_and_its_loans_stay_on_one_row_with_touch_sized_strips(self):
+        """Phone hand layout (2026-12-13): compact 74 x 104 cards stand with loaned cards on one single row -- whole and
+        centred while all fit, overlapped down to 40 px touch strips when wider, scrolling horizontally inside .sk-hand
+        instead of wrapping to a second row when a large hand exceeds the screen width."""
+        cases = [
+            ([0, 0, 504], {"lefts": [], "reveals": [], "span": 0}),
+            ([5, 0, 504], {"lefts": [59, 137, 215, 293, 371], "reveals": [0, 0, 0, 0, 0], "span": 386}),
+            ([2, 2, 504], {"lefts": [95, 173, 257, 335], "reveals": [0, 0, 0, 0], "span": 314}),
+            ([0, 4, 364], {"lefts": [28, 106, 184, 262], "reveals": [0, 0, 0, 0], "span": 308}),
+            ([8, 0, 504], {"lefts": [4, 64, 125, 185, 245, 305, 366, 426], "reveals": [60, 60, 60, 60, 60, 60, 60, 0], "span": 496}),
+            ([9, 0, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 284, 324], "reveals": [40, 40, 40, 40, 40, 40, 40, 40, 0], "span": 394}),
+            ([7, 3, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 328, 368, 408], "reveals": [40, 40, 40, 40, 40, 40, 0, 40, 40, 0], "span": 478}),
+        ]
+        got = _inside(["PHONE_CARD", "phoneHandLayout"],
+                      [{"name": "phoneHandLayout", "args": args} for args, _ in cases])
+        self.assertEqual(got["kept"]["PHONE_CARD"], [74, 104])
+        for (args, want), actual in zip(cases, got["results"]):
+            self.assertEqual(actual, want, args)
+            for rev in actual["reveals"]:
+                if rev:
+                    self.assertGreaterEqual(rev, 40, args)
 
     def test_with_cards_of_mine_on_loan_the_hand_is_measured_as_the_desktop_page_measures_it(self):
         """The last ``kept`` cards of a row are cards of mine on loan (2026-12-12, the user's sixth list): ``handSize`` says the size of
