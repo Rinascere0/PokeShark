@@ -417,7 +417,9 @@
 .sk-equips { flex: 1; display: grid; margin: 0 6px 6px; grid-template-columns: 1fr 1fr; grid-auto-rows: 18px; column-gap: 3px; }
 /* the four slots of a seat (ui/seat.py, ``EQUIP_SLOTS``): the weapon, the armour, the two horses -- the whole card two by two.
    One that holds a card is a chip 16 px tall with the sign of its suit, its rank and its name (the word of the slot is said by the
-   tool tip); one that holds nothing keeps its cell and shows nothing.  A card marked 切裂 (利刃) does nothing: its name in the
+   tool tip); one that holds nothing keeps its cell and has the word of the slot in grey, no chip and no line (2026-12-12, the
+   user's sixth list: until 2026-12-11 a line and a word, which the review found untidy, then nothing -- an unnatural blank).
+   A card marked 切裂 (利刃) does nothing: its name in the
    colour of what is disabled, struck out by a line in the colour of danger.  The rank stands in 9 px and the gaps are narrow, for
    the chip is 64 wide and the name of four letters has need of the room (``equip_font`` of ui/seat.py): such a name is written in
    10 px, one of five in 9 and cut short */
@@ -431,6 +433,8 @@
 .sk-equip:nth-child(3) { grid-area: 2 / 1; }
 .sk-equip:nth-child(4) { grid-area: 2 / 2; }
 .sk-equip.is-filled { visibility: visible; }
+.sk-equip.is-empty { visibility: visible; justify-content: center; background: none; box-shadow: none; color: var(--sk-disabled); }
+.sk-equip-slot { flex: none; font-size: 10px; white-space: nowrap; }
 .sk-equip-rank { flex: none; margin-left: 0.5px; font-size: 9px; font-weight: 700; }
 .sk-equip-name { flex: 1 1 0; min-width: 0; margin-left: 1px; overflow: hidden; text-overflow: ellipsis; }
 .sk-equip-name.is-long { font-size: 10px; }
@@ -450,7 +454,7 @@
     background: repeating-linear-gradient(45deg, rgba(198, 164, 96, 0.27) 0 1px, rgba(198, 164, 96, 0) 1px 12px);
 }
 /* the compact card (ui/seat.py, ``SPECS``): 108 x 108, its portrait 52, its name 14 px, its chips of equipment the sign and the
-   rank only, four in a row */
+   rank only, four in a row; a slot that holds nothing shows nothing there -- no room for its word */
 .sk-plate.is-compact { width: 114px; height: 114px; }
 .sk-plate.is-compact .sk-portrait { height: 52px; margin: 4px 4px 0; border-radius: 6px; }
 .sk-plate.is-compact .sk-badge { height: 15px; padding: 0 4px; font-size: 10px; }
@@ -460,6 +464,7 @@
 .sk-plate.is-compact .sk-plate-hand { top: 74px; right: 6px; height: 16px; font-size: 11px; }
 .sk-plate.is-compact .sk-equips { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 14px; column-gap: 2px; margin: 0 4px 4px; }
 .sk-plate.is-compact .sk-equip { padding: 0 3px; }
+.sk-plate.is-compact .sk-equip.is-empty { visibility: hidden; }
 .sk-plate.is-compact .sk-equip-rank { margin-left: 1.5px; font-size: 10px; }   /* no name beside it: as on the desktop's compact card */
 .sk-plate.is-compact .sk-equip:nth-child(2) { grid-area: 1 / 2; }
 .sk-plate.is-compact .sk-equip:nth-child(3) { grid-area: 1 / 3; }
@@ -499,6 +504,13 @@
 .sk-card.is-strip .sk-card-name { font-family: inherit; }
 .sk-card.is-slot .sk-card-face { background: rgba(255, 255, 255, 0.04); border: calc(1.2px * var(--u)) dotted var(--sk-border); }
 .sk-card-slot { position: absolute; inset: calc(4px * var(--u)); display: flex; align-items: center; justify-content: center; font-size: calc(9.5px * var(--u)); color: var(--sk-muted); }
+/* a card of mine on loan in the row of the hand -- what I have equipped, what lies in my judgement area, one of my piles (the user's
+   sixth list, 2026-12-12): the word that says where it lies on a chip of the card's own paper over its top right corner, as far from
+   the edges as everything written on the card (shark.js ``cardNode`` says where; ui/card.py ``CardFace.from_box``) */
+.sk-card-from {
+    position: absolute; box-sizing: border-box; min-width: calc(25px * var(--u)); padding: 0 calc(4px * var(--u));
+    text-align: center; color: #6d717c; background: rgba(245, 238, 220, 0.88); border-radius: calc(3px * var(--u));
+}
 /* a card of the hand that the next one lies over: where little of it shows it is paper with words only (ui/card.py), its name two
    letters on a line; where enough shows, its name is on one line at the left of what is seen */
 .sk-card.is-strip .sk-card-name { text-align: left; white-space: normal; word-break: break-all; }
@@ -621,6 +633,15 @@
 .sk-tray-item.is-clickable.sk-tray-hidden:hover { box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.13); }
 .sk-tray-item.is-on.sk-tray-hidden { box-shadow: 0 0 0 2.6px var(--sk-accent), 0 6px 12px rgba(0, 0, 0, 0.45); }   /* a hand taken as a whole */
 .sk-tray-caption { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: var(--sk-muted); font-size: 12px; line-height: 16px; }
+/* the tray of a seat's slots (2026-12-12, the user's sixth list): every slot is named over what it holds and over nothing alike,
+   and no card is lifted into room over it -- the hand seen from outside, a card, an empty slot: all of one height */
+.sk-tray--areas .sk-tray-item { padding-top: 16px; }
+.sk-tray--areas .sk-tray-caption { top: 0; }
+/* ... a hand seen from outside is the item itself, with no card in it: the band of its caption is a margin before it, not padding
+   inside it, so that its back is a card's height with its top edge one line with the others' (until 2026-12-12 the padding stood
+   inside the box: the back was 24 px taller than a card, began 24 px higher and covered its own caption) */
+.sk-tray--areas .sk-tray-item.sk-tray-hidden { margin-top: 16px; padding-top: 0; }
+.sk-tray--areas .sk-tray-item.sk-tray-hidden .sk-tray-caption { top: -16px; }
 .sk-tray-caption.is-on { color: var(--sk-accent); font-weight: 700; }
 /* a hand seen from outside: the back of the cards and how many there are */
 .sk-tray-hidden {

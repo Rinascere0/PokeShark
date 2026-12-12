@@ -57,7 +57,10 @@ ROW = 15
 ART_TOP = 40
 """Where the picture of a card begins, in hundredths of the card's height: under the first line and the name."""
 TAG = 9.5
-"""The pixel size of the tag at the foot of a card (武器, 锦囊)."""
+"""The pixel size of the tag at the foot of a card (武器, 锦囊), and of the word that says where a card on loan lies."""
+CHIP_LEAST = 8.0 / TAG
+"""The least unit (a card's height over 110, what everything on a card is scaled by) the word of that chip is drawn at:
+never under 8 px, on a mini card too."""
 DIM = (18, 24, 31, 110)
 """The wash over a card nothing can be done with: the card stays paper, it is only greyed, and its name reads still
 (the review of 2026-12-11 asked that)."""
@@ -321,6 +324,7 @@ class CardFace(QWidget):
         self._reveal = 0.0                  # how much of it the next card leaves seen (``set_reveal``)
         self._card: dict | None = None
         self._slot = ""                   # the word written in an empty slot
+        self._from = ""                     # where a card of mine on loan in the hand lies (``set_from``)
         self._clickable = self._dim = self._chosen = self._offered = False
         self._under_mouse = self._pressed = False
         width, height = SIZES[size]
@@ -351,6 +355,19 @@ class CardFace(QWidget):
         self._slot = slot
         self.setToolTip(tooltip_of(card))
         self.update()
+
+    def set_from(self, word: str | None) -> None:
+        """Say where the card lies that is not in the hand (a card the seat has equipped, one of its judgement area, one of
+        its piles) while it stands in the row of the hand on loan: the word is written on a chip over the top right corner
+        of the card.  Nothing where the card is in the hand."""
+        word = word or ""
+        if word != self._from:
+            self._from = word
+            self.update()
+
+    def from_(self) -> str:
+        """The word that says where the card lies on loan ("" for a card of the hand)."""
+        return self._from
 
     def set_clickable(self, clickable: bool) -> None:
         self._clickable = clickable
@@ -442,6 +459,7 @@ class CardFace(QWidget):
                 painter.drawRoundedRect(placed["chip"], 3 * unit, 3 * unit)
             painter.setPen(QColor("#6d717c"))
             painter.drawText(placed["tag"].box, Qt.AlignHCenter | Qt.AlignVCenter, placed["tag"].words)
+        self._paint_from(painter, unit)
         if self._dim:
             # nothing can be done with the card: greyed, but paper still (never see-through)
             painter.setPen(Qt.NoPen)
@@ -455,6 +473,36 @@ class CardFace(QWidget):
                 painter.setBrush(Qt.NoBrush)
                 painter.setPen(QPen(QColor(theme.TOKENS["target"]), 1.6 * unit))
                 painter.drawRoundedRect(face.adjusted(0.8 * unit, 0.8 * unit, -0.8 * unit, -0.8 * unit), 6.4 * unit, 6.4 * unit)
+
+    def from_box(self) -> QRectF | None:
+        """The chip over the top right corner of the card that says where it lies on loan, in the card's own pixels; None
+        for a card of the hand or an empty slot.  It stands as far from the edges of the card as everything written on it
+        (``SAFE``) and is no taller than the first line of the card (the sign of its suit and its rank)."""
+        if not self._card or not self._from or (self._strip and not self._last):
+            return None
+        unit, word = self.height() / 110.0, max(self.height() / 110.0, CHIP_LEAST)
+        plain = QFont(self.font())
+        plain.setPixelSize(max(6, round(TAG * word)))
+        side = max(25 * word, spread(plain, self._from, max(6, round(TAG * word))) + 8 * word)
+        right = self.width() - SAFE * unit
+        return QRectF(right - side, SAFE * unit, side, 12 * word)
+
+    def _paint_from(self, painter: QPainter, unit: float) -> None:
+        """The word that says where a card on loan lies, on a chip of the card's own paper over its top right corner."""
+        box = self.from_box()
+        if box is None:
+            return
+        words = QFont(self.font())
+        unit = max(self.height() / 110.0, CHIP_LEAST)     # the word is never under 8 px, whatever the size of the card
+        px = max(6, round(TAG * unit))
+        words.setPixelSize(px)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(QColor(245, 238, 220, 225)))
+        painter.drawRoundedRect(box, 3 * unit, 3 * unit)
+        text = Text(self._from, upright(box.adjusted(4 * unit, 0, -4 * unit, 0), words, self._from, px), px, words, centre=True)
+        painter.setFont(text.qfont())
+        painter.setPen(QColor("#6d717c"))
+        painter.drawText(text.box, Qt.AlignHCenter | Qt.AlignVCenter, text.words)
 
     def _paint_slot(self, painter: QPainter, face: QRectF, unit: float) -> None:
         pen = QPen(QColor(theme.TOKENS["border"]), 1.2 * unit)

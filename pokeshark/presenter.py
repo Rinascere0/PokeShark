@@ -991,7 +991,7 @@ def plan(model: Mapping[str, Any], choice: Choice) -> dict:
     request = model.get("request")
     view = {"asked": waits_for_person(model), "context": "", "buttons": [], "word": "使用", "use": False, "useOn": False,
             "useTip": "", "cancel": False, "cancelOn": False, "cancelTip": "", "end": False, "skip": False, "answer": None,
-            "decline": None, "targetable": [], "targeted": [], "skills": [], "clickable": [], "dim": []}
+            "decline": None, "targetable": [], "targeted": [], "skills": [], "clickable": [], "dim": [], "loans": []}
     view["hint"], view["detail"] = "", ""           # the short lines by the keys (the module's constants say them)
     view["tray"], view["queue"] = None, []
     view["skills"] = skills_shown(model, choice) if model.get("seats") else []
@@ -1099,7 +1099,10 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     if choice.default is not None and choice.default not in choice.chosen:
         choice.default = None                          # the player took it up, or put another in its place
     in_hand = {card["option"]: card["id"] for card in model["hand"] if card.get("option")}
-    others = {seat["id"] for seat in model["seats"] if not seat["me"]}
+    of_hand = {card["id"] for card in model["hand"]}
+    # the answer that is a seat is clicked on the plate of that seat, the person's own included (2026-12-12, the user's sixth
+    # list: until then the person's own seat was a button on the line)
+    seats = {seat["id"] for seat in model["seats"]}
     held = {entry["option"] for entry in view["skills"] if entry["option"]}
     decline = decline_of(request)
     view["word"] = confirm_word(request)
@@ -1109,9 +1112,17 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     view["hint"] = request["title"] or request["message"]
     view["detail"] = (request["message"] if request["title"] else "") + (SEVERAL.format(view["word"]) if request["max"] > 1 else "")
     tray = view["tray"] = tray_of(model, choice)
+    # a prompt whose cards are all the person's own has no tray: it is answered in the hand, where the cards that are no
+    # answer are dimmed, and the cards of mine that are not in the hand stand in its row on loan (2026-12-12, the user's
+    # sixth list: the tray showed the hand a second time)
+    loans = view["loans"] = loans_of(model) if tray is None else []
+    on_loan = {entry["id"]: entry["option"] for entry in loans}
+    if in_hand or loans:                               # a prompt about cards of mine: the cards of the hand that cannot answer are dimmed
+        view["dim"] = [card["id"] for card in model["hand"] if not card.get("option")]
     in_tray = {item["option"] for zone in tray["zones"] for item in zone["items"]} if tray is not None else set()
     for option in request["options"]:
         down = option["id"] in choice.chosen
+        card_id = option["card"]["id"] if option["card"] else None
         if decline is not None and option["id"] == decline["id"]:
             continue                                   # 取消 is the way to decline
         if option["id"] in held:
@@ -1119,9 +1130,15 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
         if option["id"] in in_hand:
             view["clickable"].append(in_hand[option["id"]])   # a card of the hand is clicked in the hand
             continue
+        if card_id in of_hand:
+            continue                                   # another way that card answers: it is clicked in the hand, with the first
+        if card_id in on_loan:
+            if on_loan[card_id] == option["id"]:
+                view["clickable"].append(card_id)      # a card of mine on loan in the row of the hand is clicked there
+            continue
         if tray is not None and (option["card"] or option["id"] in in_tray):
             continue                                   # the tray shows this answer: its cards are chosen there
-        if option.get("seat") in others:
+        if option.get("seat") in seats:
             view["targetable"].append(option["seat"])  # a seat is clicked on its plate
             if down:
                 view["targeted"].append(option["seat"])
@@ -1149,8 +1166,11 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
 # -- the tray --------------------------------------------------------------------------------------------------------
 #
 # A prompt that is about cards is answered in a tray: a box over the table with the cards in full (the user asked for
-# it, 2026-12-11: "任何涉及牌操作的，都弹出一个框来选择操作，配合确定和取消键").  The keys are where they always were, on the
-# line under the hand.  What the tray holds is said here, and what a click in it comes to; the pages draw it and tell.
+# it, 2026-12-11: "任何涉及牌操作的，都弹出一个框来选择操作，配合确定和取消键") -- save where every card it offers is the
+# person's own: such a prompt is answered in the hand itself (2026-12-12, the user's sixth list: the tray showed the hand a
+# second time), and the cards of mine that are not in the hand stand in its row on loan (``loans_of``).  The keys are where
+# they always were, on the line under the hand.  What the tray holds is said here, and what a click in it comes to; the
+# pages draw it and tell.
 
 ORDER_PROMPTS = ("guanxing_order", "guanxing_bottom_order")
 """The prompts of 观星: the order of the top, then of the bottom."""
@@ -1158,13 +1178,17 @@ AREA_PROMPTS = ("dismantle_area", "steal_area", "card_choice_area")
 """The prompts that ask for an area of a seat: 过河拆桥, 顺手牵羊 and 寒冰剑 (which asks by the name of its own,
 ``card_choice``)."""
 TRAY_LABELS = {"hand": "手牌", "equip": "装备", "shown": "展示牌", "top": "牌堆顶", "bottom": "牌堆底", "judge": "判定区"}
+LOAN_LABELS = {"equip": "装备", "judge": "判定"}
+"""What says where a card of mine on loan in the row of the hand lies: what I have equipped, what lies in my judgement
+area (a card of a pile of mine is marked with the pile's word)."""
 PILE_LABELS = {f"pile:{pile_id}": word for pile_id, word in mark_data.PILES.items()}
 """The zones of a pile of mine (``pile:<its id>``) and the word each is drawn with, a character under a character."""
 
 
 def tray_of(model: Mapping[str, Any], choice: Choice) -> dict | None:
     """The tray a prompt is answered in; None where a prompt is answered elsewhere (nothing of it is a card: its
-    answers are buttons, seats or the skill's own).
+    answers are buttons, seats or the skill's own; or every card it offers is the person's own: it is answered in the
+    hand, ``loans_of``).
 
     ``layout`` is ``pick`` for cards to choose among -- my hand with the cards that answer lit and the rest dimmed,
     my equipment, cards shown (all that 五谷丰登 revealed, a card taken already among them, dimmed) --; ``order`` for 观星: two rows, 牌堆顶 and 牌堆底, a click marking a card and a click
@@ -1181,12 +1205,50 @@ def tray_of(model: Mapping[str, Any], choice: Choice) -> dict | None:
         layout, zones = "order", _order_zones(model, choice)
     elif request["prompt"] in AREA_PROMPTS:
         layout, zones = "areas", [_areas_zone(model, choice)]
-    else:
+    elif _elsewhere(model):
         layout, zones = "pick", _pick_zones(model, choice)
-        if not zones:
-            return None
+    else:
+        return None                                 # every card of it is mine: the hand answers (2026-12-12)
     return {"layout": layout, "title": request["title"], "message": request["message"],
             "min": request["min"], "max": request["max"], "zones": zones}
+
+
+def _elsewhere(model: Mapping[str, Any]) -> bool:
+    """Whether the prompt offers, or showed whole, a card that is not the person's own -- one that is neither in their hand,
+    nor their equipment, nor in their judgement area, nor in a pile of theirs: such a prompt is answered in the tray, which
+    shows every card of it."""
+    request = model["request"]
+    mine = next(seat for seat in model["seats"] if seat["me"])
+    own = {card["id"] for card in model["hand"]}
+    own |= {slot["card"]["id"] for slot in mine["slots"] if slot["card"]}
+    own |= {card["id"] for card in mine["judge"]}
+    own |= {card["id"] for pile in mine.get("piles", ()) for card in pile["cards"]}
+    if any(card["id"] not in own for card in request.get("pool", ())):
+        return True
+    return any(option["card"] and option["card"]["id"] not in own for option in request["options"])
+
+
+def loans_of(model: Mapping[str, Any]) -> list[dict]:
+    """The cards of mine a prompt offers that are not in my hand -- what I have equipped, what lies in my judgement area, what
+    my piles hold --, in that order, each as a card of the hand is (``game_view``) with the ``option`` it stands for and
+    ``from``, the word that says where it lies.  A prompt whose cards are all the person's own is answered in the hand, and
+    these stand in the row of it on loan, marked with where they are (the user's sixth list, item 2); nothing where the tray
+    is shown or no prompt waits."""
+    request = model.get("request")
+    if request is None or request["kind"] != PROMPT or not waits_for_person(model) or _elsewhere(model):
+        return []
+    mine = next(seat for seat in model["seats"] if seat["me"])
+    first: dict[str, str] = {}
+    for option in request["options"]:
+        if option["card"] and option["card"]["id"] not in first:
+            first[option["card"]["id"]] = option["id"]     # a card that answers in two ways stands for the first
+
+    def loan(card: Mapping[str, Any], word: str) -> dict:
+        return dict(card, option=first[card["id"]], **{"from": word})
+
+    return [loan(slot["card"], LOAN_LABELS["equip"]) for slot in mine["slots"] if slot["card"] and slot["card"]["id"] in first] \
+        + [loan(card, LOAN_LABELS["judge"]) for card in mine["judge"] if card["id"] in first] \
+        + [loan(card, pile["name"]) for pile in mine.get("piles", ()) for card in pile["cards"] if card["id"] in first]
 
 
 def tray_structure(tray: Mapping[str, Any] | None) -> tuple | None:
@@ -1388,15 +1450,15 @@ def click_tray_row(model: Mapping[str, Any], choice: Choice, zone_id: str) -> di
 
 
 def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | None:
-    """A card of the hand was clicked.  In a prompt its answer goes down or comes up.  In the play phase a card is
-    what it is: what can be done with it without a skill is chosen, or, when only one skill can use it, that skill
-    with it (several leave the choice to the buttons on the line).  While a skill chosen by its button stands, the
-    card is chosen within it.  Nothing is answered at once."""
+    """A card of the hand was clicked -- or one of mine on loan in its row (``loans_of``).  In a prompt its answer goes
+    down or comes up.  In the play phase a card is what it is: what can be done with it without a skill is chosen, or,
+    when only one skill can use it, that skill with it (several leave the choice to the buttons on the line).  While a
+    skill chosen by its button stands, the card is chosen within it.  Nothing is answered at once."""
     request = model.get("request")
     if request is None or not waits_for_person(model):
         return None
     if request["kind"] == PROMPT:
-        card = next((item for item in model["hand"] if item["id"] == card_id), None)
+        card = next((item for item in model["hand"] + loans_of(model) if item["id"] == card_id), None)
         if card is not None and card.get("option"):
             _pick(request, choice, card["option"])
         return None
@@ -1531,13 +1593,13 @@ def followed(model: Mapping[str, Any], queue: list) -> dict | None:
 
 def cards_down(model: Mapping[str, Any], choice: Choice) -> list[str]:
     """The cards of the hand that stand as down, from left to right: in the play phase those that were clicked; in a
-    prompt those whose answer is down."""
+    prompt those whose answer is down -- and the cards of mine on loan in the row of the hand whose answer is down."""
     request = model.get("request")
     if request is None or not waits_for_person(model):
         return []
     if request["kind"] == PLAY:
         return [card["id"] for card in model["hand"] if card["id"] in set(choice.cards)]
-    return [card["id"] for card in model["hand"] if card.get("option") in set(choice.chosen)]
+    return [card["id"] for card in model["hand"] + loans_of(model) if card.get("option") in set(choice.chosen)]
 
 
 def waits_for_person(model: Mapping[str, Any]) -> bool:
