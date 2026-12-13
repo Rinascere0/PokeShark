@@ -74,7 +74,9 @@ class ZaiETests(SkillCase):
         self.assertEqual(self.pile(engine, "AI1", "doom"), (under,))    # the other stays, flipped for all to see
         self.assertEqual(engine.state.cards[under].visibility, Visibility.PUBLIC)
         self.assertEqual(self.lines(engine, mark), [
+            "曹操弃置：【杀】。",                     # a discarded card is public: whose which card it was (2026-12-13)
             "阿勃梭鲁发动灾厄，曹操翻开【杀】（spades:7），弃置【杀】（spades:8）：花色相同。",
+            "曹操弃置：【桃】。",
             "阿勃梭鲁发动灾厄，曹操翻开【桃】（hearts:3），弃置【桃】（diamonds:Q）：花色不同。",
         ])
         route = Router({"ask:zai_e": PASS})

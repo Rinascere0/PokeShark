@@ -59,6 +59,7 @@ class XueyinTests(SkillCase):
         self.assertEqual([self.zone(engine, card) for card in cards], ["discard_pile"] * 3)
         self.assertEqual(self.lines(engine, mark), [
             "雪妖女发动雪隐，弃置此防具牌，摸等同于其中黑色牌数量的牌（2张）。",
+            "雪妖女弃置：【杀】、【杀】、【桃】。",   # 每一张被弃置的牌都在战报里（2026-12-13）
             "雪妖女摸2张牌。",
         ])
 

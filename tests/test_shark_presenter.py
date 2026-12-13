@@ -2767,7 +2767,8 @@ class WildKingdomTests(unittest.TestCase):
         """The kind of a line is told by its words, which the skills of the wild kingdom write as the standard game does
         (``log_kind``): what the sample holds -- a discard, the end of a turn and the opening of the next one, whose it is."""
         self.assertEqual([(line["kind"], line["level"], line["owner"], line["text"]) for line in self.wild["log"]],
-                         [("discard", 1, None, "迅捷虫弃置1张牌。"), ("turn", 1, None, "迅捷虫的回合结束。"),
+                         [("discard", 1, None, "迅捷虫弃置1张牌：【借刀杀人】。"),
+                          ("turn", 1, None, "迅捷虫的回合结束。"),
                           ("turn", 1, "重泥挽马", "重泥挽马的回合开始。")])
         self.assertEqual([(phase["id"], phase["name"]) for phase in self.wild["phases"]][:2], [("preparation", "准备阶段"), ("judgment", "判定阶段")])
         self.assertEqual((self.wild["stage"]["kind"], self.wild["stage"]["text"], self.wild["stage"]["line"]),

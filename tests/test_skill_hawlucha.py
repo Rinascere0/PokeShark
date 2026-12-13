@@ -99,7 +99,7 @@ class QingshenTests(SkillCase):
         self.assertEqual(self.hand_count(engine, "P1"), 2)
         self.assertEqual(self.zone(engine, crossbow), "discard_pile")
         self.assertEqual(self.asked(route), [("AI1", "dismantle_area"), ("P1", "qingshen")])
-        self.told(engine, mark, "摔角鹰人发动轻身，摸两张牌。", "摔角鹰人摸2张牌。", "过河拆桥弃置摔角鹰人的一张明置牌。")
+        self.told(engine, mark, "摔角鹰人发动轻身，摸两张牌。", "摔角鹰人摸2张牌。", "过河拆桥弃置摔角鹰人的【诸葛连弩】。")
 
     def test_not_asked_while_another_equipment_card_stays(self) -> None:
         engine = self.scene(("hawlucha", "guanyu"))

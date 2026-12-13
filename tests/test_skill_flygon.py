@@ -157,7 +157,8 @@ class ShayuTests(SkillCase):
         self.assertEqual(self.hp(engine, "P1"), 3)
         self.assertEqual(self.pile(engine, "P1", "sand"), ())
         self.assertTrue(engine.spent("P1", "shayu"))
-        self.assertEqual(self.lines(engine, mark), ["沙漠蜻蜓发动沙狱，弃置2张【沙】，防止这次伤害。"])
+        self.assertEqual(self.lines(engine, mark), ["沙漠蜻蜓发动沙狱，弃置2张【沙】，防止这次伤害。",
+                                                    "沙漠蜻蜓弃置：【桃】、【桃】。"])      # the discard is public (2026-12-13)
 
     def test_nothing_is_asked_without_sand_a_refusal_costs_nothing_and_it_happens_once_a_game(self) -> None:
         engine = self.scene(("flygon", "guanyu"))

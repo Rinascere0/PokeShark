@@ -604,21 +604,39 @@ class SkillRules(SkillKit):
         return len(ids)
 
     def discard(self, card_ids: str | tuple[str, ...], reason: str = "") -> AnyGenerator:
-        """Cards are discarded from wherever they are; whoever had them loses them."""
+        """Cards are discarded from wherever they are; whoever had them loses them.  Every card that goes is named in
+        the log, by whose it was (2026-12-13, the user's seventh list: a discarded card is public, hidden no more) --
+        one line for each who lost cards; a card a skill took before it was thrown away (拾荒) is not named."""
         ids = (card_ids,) if isinstance(card_ids, str) else tuple(card_ids)
+        lost = []
         for card_id in ids:
+            card = self.state.cards.get(card_id)
+            lost.append((card.owner_id if card is not None else None, card_id))
             yield from self._discard_with_loss_triggers(card_id)
+        by_owner: dict[str | None, list[str]] = {}
+        for owner, card_id in lost:
+            card = self.state.cards.get(card_id)
+            if card is None or card.zone_id != "discard_pile":
+                continue                    # not thrown away in the end: it is not named
+            by_owner.setdefault(owner, []).append(card_id)
+        for owner, thrown in by_owner.items():
+            who = f"{self._hero_name(self._player(owner))}" if owner else "有人"
+            self._append_log(f"{who}弃置：{'、'.join('【' + self._definition(item).name + '】' for item in thrown)}。", cards=tuple(thrown))
         return len(ids)
 
     def discard_of(self, player_id: str, card_ids: str | tuple[str, ...], skill: Skill | None = None) -> AnyGenerator:
-        """Cards of the player's own areas are discarded (what a skill costs); said so, and the skills hear of it."""
+        """Cards of the player's own areas are discarded (what a skill costs); said so, and the skills hear of it.
+        A skill's own line names the cards (as it always has); where no skill is named, the discard's line does."""
         ids = (card_ids,) if isinstance(card_ids, str) else tuple(card_ids)
         ids = tuple(card_id for card_id in ids if card_id in self.state.cards)
         if not ids:
             return ()
-        yield from self.discard(ids)
         if skill is not None:
+            for card_id in ids:
+                yield from self._discard_with_loss_triggers(card_id)
             self.say(skill, player_id, "弃置" + "、".join(f"【{self._definition(card_id).name}】" for card_id in ids), cards=ids)
+        else:
+            yield from self.discard(ids)
         return ids
 
     def lose_hp(self, player_id: str, count: int, reason: str = "") -> AnyGenerator:

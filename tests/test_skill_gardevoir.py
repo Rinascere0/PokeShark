@@ -49,6 +49,7 @@ class TegongTests(SkillCase):
             "沙奈朵使用【杀】。",
             "曹操展示【闪】（hearts:2）。",
             "沙奈朵发动特攻，展示的牌与此【杀】花色不同，弃置之。",
+            "曹操弃置：【闪】。",                    # a discarded card is public: whose which card it was (2026-12-13)
             "【杀】已锁定曹操为实际目标。",          # said once the skills that act where a 杀 names its target have acted
             "曹操受到沙奈朵造成的1点杀伤害，体力降至3。",
         ])

@@ -68,7 +68,7 @@ class TidaiTests(SkillCase):
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])                # 珍藏 brought the 桃 back; the 杀 went for it
         self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai"))    # and is gone again once the card is done
         self.told(engine, mark, "长尾怪手使用【过河拆桥】。", "百变怪获得【珍藏】。", "百变怪发动珍藏，获得【桃】（hearts:3）",
-                  "百变怪发动珍藏，弃置【杀】。", "过河拆桥弃置百变怪的一张隐藏手牌。", "百变怪不再拥有【珍藏】。")
+                  "百变怪发动珍藏，弃置【杀】。", "过河拆桥弃置百变怪的【桃】。", "百变怪不再拥有【珍藏】。")
 
     def test_saying_no_keeps_the_card_lost_and_nothing_is_asked_where_the_source_has_no_skill_to_take(self) -> None:
         engine = self.scene(TABLE)
