@@ -2224,7 +2224,7 @@ class WholeGameTests(unittest.TestCase):
                     pipe.close()
         self.assertIsNotNone(done, "the page did not come to the end of the game")
         kept = records.read(data)
-        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (519, 1, "standalone"))
+        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (490, 1, "standalone"))
         self.assertEqual(fingerprint(link.table), fingerprint(played(TableSetup(**FIVE))))
         self.assertEqual(done["reading"]["overlay"], {
             "title": "你输了", "text": "内奸赢了", "facts": "打了 65 回合" + GAP + "·" + GAP + "种子 20261207",

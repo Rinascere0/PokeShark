@@ -244,7 +244,7 @@ class PacingTests(unittest.TestCase):
         theme = Theme.load()
         shown = [request.kind for _, request, _ in walk(five_player(), theme) if request is not None]
         plain = [request.kind for _, request, _ in walk(five_player(shown=False), theme) if request is not None]
-        self.assertEqual((len(shown), shown.count(PRESENT), shown.count(PLAY), shown.count(PROMPT)), (316, 268, 29, 19))
+        self.assertEqual((len(shown), shown.count(PRESENT), shown.count(PLAY), shown.count(PROMPT)), (299, 251, 29, 19))
         self.assertEqual((len(plain), plain.count(PLAY), plain.count(PROMPT)), (48, 29, 19))
 
 
@@ -343,7 +343,7 @@ class GameViewTests(unittest.TestCase):
 
     def test_every_stop_gives_a_model_that_is_data_a_json_file_can_carry(self):
         models = self.models()
-        self.assertEqual(len(models), 317)
+        self.assertEqual(len(models), 300)
         for model in models:
             self.assertEqual(set(model), MODEL_KEYS)
             self.assertEqual(json.loads(presenter.dump(model)), model)
@@ -679,7 +679,7 @@ class GameViewTests(unittest.TestCase):
                     self.assertEqual(stage["line"], presenter.in_signs(said_before(events, model["seq"])))
                     last = stage
             self.assertEqual(model["stage"], last)
-        self.assertEqual((pauses, shown), (268, 208))
+        self.assertEqual((pauses, shown), (251, 191))
 
     def test_the_stage_says_what_the_rules_said_before_the_action(self):
         """``stage["line"]`` (2026-12-11): what the rules said last before the action shown, since the action before it -- the
@@ -696,17 +696,16 @@ class GameViewTests(unittest.TestCase):
             stage = at[seq]["stage"]
             return stage["kind"], stage["text"], stage["line"]
 
-        self.assertEqual(len(at), 208)
+        self.assertEqual(len(at), 191)
         # 周瑜's 杀 on 孙权: the cue of the damage says ``-1``; the sentence of it is its line
         self.assertEqual(shown_at(10), ("damage", "−1", "孙权受到周瑜造成的1点杀伤害，体力降至3。"))
         # the pause after the damage says that sentence again: nothing was said since the cue of the damage
         self.assertEqual(shown_at(11), ("result", "孙权受到周瑜造成的1点杀伤害，体力降至3。", ""))
-        # a card put on: its use is shown -- the sentence of it was said before --, then that it is equipment, with
-        # nothing said between the two
-        self.assertEqual(shown_at(33), ("play", "周瑜使用【赤兔】", "周瑜使用【赤兔】。"))
-        self.assertEqual(shown_at(34), ("equip", "周瑜装备【赤兔】", ""))
+        # a card put on is one stop (2026-12-13, the user's seventh list): the cue of the slot says the whole of it --
+        # its own word, and the sentence of its use as the line (there is no stop of the using itself for an equipment)
+        self.assertEqual(shown_at(33), ("equip", "周瑜装备【赤兔】", "周瑜使用【赤兔】。"))
         # ... and the pause after it says what the rules said of it: the line and the cue's word are one
-        self.assertEqual(shown_at(36), ("result", "周瑜装备【赤兔】。", "周瑜装备【赤兔】。"))
+        self.assertEqual(shown_at(35), ("result", "周瑜装备【赤兔】。", "周瑜装备【赤兔】。"))
         # every cue of a damage in the game carries the sentence of it -- its own, and of the kind ``damage``
         damages = [model["stage"] for model in at.values() if model["stage"]["kind"] == "damage"]
         self.assertEqual((len(damages), sum(bool(stage["line"]) for stage in damages), len({stage["line"] for stage in damages})),

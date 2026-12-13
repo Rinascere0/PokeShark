@@ -192,7 +192,7 @@ class LinkTests(LinkCase):
         messages = self.play_out()
         reference = played(setup_of(OPEN))
         kinds = Counter(message["view"]["request"]["kind"] for message in self.sent if message["view"]["request"] is not None)
-        self.assertEqual((len(messages), kinds), (518, {"present": 453, "prompt": 4, "spectate": 61}))
+        self.assertEqual((len(messages), kinds), (489, {"present": 424, "prompt": 4, "spectate": 61}))
         self.assertEqual(fingerprint(self.link.table), fingerprint(reference))
         last = messages[-1]["view"]
         self.assertEqual((last["result"], last["request"]), (THE_END, None))

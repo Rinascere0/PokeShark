@@ -247,6 +247,31 @@ class TableTests(unittest.TestCase):
                 for ms, event in held:
                     self.assertEqual(ms, {"play": 900, "damage": 400}.get(event, 250))
 
+    def test_an_equipment_used_is_one_stop_not_two(self) -> None:
+        """Using an equipment card used to be shown twice over: a stop for the using (``play``) and one for the card
+        going into its slot (``equip``) -- 1,650 ms at speed 1 for one action (2026-12-13, the user's seventh list).
+        The cue of the slot says the whole of it, so the stop of the using is not emitted for an equipment: nowhere
+        is a ``play`` stop directly followed by an ``equip`` stop, and the games still show equips."""
+        for mode in MODES:
+            shown = fresh(mode, presentation=True)
+            held, transition, player = [], shown.start(), ScriptedPlayer()
+            while transition.request is not None:
+                request = transition.request
+                if request.kind == PRESENT:
+                    held.append(request.present["event"] if request.present else None)
+                transition = shown.step(request.id, player.decide(request, shown.view(request.seat or "P1")))
+            with self.subTest(mode=mode):
+                pairs = list(zip(held, held[1:]))
+                self.assertNotIn(("play", "equip"), pairs, held)
+        shown = fresh("duel", presentation=True)
+        held, transition, player = [], shown.start(), ScriptedPlayer()
+        while transition.request is not None:
+            request = transition.request
+            if request.kind == PRESENT:
+                held.append(request.present["event"] if request.present else None)
+            transition = shown.step(request.id, player.decide(request, shown.view(request.seat or "P1")))
+        self.assertIn("equip", held, "the duel shows an equip going into a slot")
+
     # -- the record -------------------------------------------------------------------------------------------
 
     def test_the_record_plays_the_same_game_again(self) -> None:

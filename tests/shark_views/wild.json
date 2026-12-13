@@ -708,7 +708,7 @@
   "line": ""
  },
  "request": {
-  "id": 214,
+  "id": 203,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "mali",
@@ -745,7 +745,7 @@
  },
  "log": [
   {
-   "seq": 446,
+   "seq": 435,
    "turn": 29,
    "text": "迅捷虫弃置1张牌。",
    "private": false,
@@ -757,7 +757,7 @@
    "owner": null
   },
   {
-   "seq": 447,
+   "seq": 436,
    "turn": 29,
    "text": "迅捷虫的回合结束。",
    "private": false,
@@ -769,7 +769,7 @@
    "owner": null
   },
   {
-   "seq": 448,
+   "seq": 437,
    "turn": 30,
    "text": "重泥挽马的回合开始。",
    "private": false,
@@ -783,5 +783,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 448
+ "seq": 437
 }
