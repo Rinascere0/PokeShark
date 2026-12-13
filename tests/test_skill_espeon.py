@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import Router, SkillCase, option
+from tests.skill_case import YES, Router, SkillCase, option
 
 
 def offered(engine, card_type: str) -> list[tuple[str, str]]:
@@ -43,6 +43,33 @@ class YuanshiTests(SkillCase):
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.told(engine, mark, "太阳精灵发动远视，失去最后一张手牌，摸两张牌。", "太阳精灵摸2张牌。", "太阳精灵使用【杀】。",
                    "关羽受到太阳精灵造成的1点杀伤害，体力降至3。")
+
+    def test_a_card_shown_out_of_its_hand_by_another_skill_is_lost_where_it_goes(self) -> None:
+        # 特攻 shows the last hand card and discards it: the loss is the discard, not the show, so 远视
+        # draws its two at the discard, before the 杀 goes on to the 八卦阵 (the user's seventh list)
+        engine = self.scene(("gardevoir", "espeon"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "sha", suit="spades")
+        (tao,) = self.give(engine, "AI1", "tao", suit="hearts")
+        self.equip(engine, "AI1", "bagua_formation")
+        self.top(engine, "shan", "sha", "tao", suit="hearts")               # 远视 draws two, the judgement a hearts 桃
+        mark = len(self.texts(engine))
+        route = Router({"tegong": YES, "flash": "bagua"})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual(self.asked(route), [("P1", "tegong"), ("AI1", "flash")])
+        self.assertEqual(self.zone(engine, tao), "discard_pile")
+        self.assertEqual((self.hand_count(engine, "AI1"), self.kinds(engine, "AI1")), (2, ["shan", "sha"]))
+        self.assertEqual(self.hp(engine, "AI1"), 3)                         # the judgement dodged the 杀
+        self.assertEqual(self.lines(engine, mark), [
+            "沙奈朵使用【杀】。",
+            "太阳精灵展示【桃】（hearts:3）。",
+            "沙奈朵发动特攻，展示的牌与此【杀】花色不同，弃置之。",
+            "太阳精灵发动远视，失去最后一张手牌，摸两张牌。",
+            "太阳精灵摸2张牌。",
+            "【杀】已锁定太阳精灵为实际目标。",
+            "太阳精灵进行八卦阵判定，翻开【桃】（hearts:4）。",
+            "八卦阵判定为红色，视为打出一张无色闪。",
+        ])
 
 
 class WangpaiTests(SkillCase):
