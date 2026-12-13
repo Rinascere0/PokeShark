@@ -254,6 +254,16 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn("--sk-phone-mode: wide;", style)
         self.assertIn(".sk-own > .sk.is-playing { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }", style)
         self.assertIn(".sk.sk-embedded.is-playing { height: 100%; min-height: 0; min-width: 0; overflow: hidden; }", style)
+        # the browser's fullscreen (2026-12-13, like web/pbe.js of the host): an icon-only key between the speeds and
+        # the danger keys, born hidden and shown where the browser has the fullscreen at all; the figure is painted
+        # for every button with data-fs in the page's element, and a closed page is not painted any more
+        self.assertIn("nodes.full = button('sk-full', 'fullscreen', '');", script)
+        self.assertIn("nodes.full.hidden = true;", script)
+        self.assertIn("fullscreen.watch(this.element);", script)
+        self.assertIn("else if (act === 'fullscreen') fullscreen.toggle();", script)
+        self.assertIn("fullscreen.forget(this.element);", script)
+        self.assertIn(".sk-top .sk-full { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 4px 9px; }", style)
+        self.assertIn('.sk-top .sk-full[aria-pressed="true"] { color: var(--sk-accent); border-color: var(--sk-accent); }', style)
 
 
 INSIDE = r"""
