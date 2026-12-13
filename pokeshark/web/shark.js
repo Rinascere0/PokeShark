@@ -1430,10 +1430,13 @@
             if (was[seat.id] !== undefined && was[seat.id] !== seat.hp) page_.hits[seat.id] = was[seat.id] - seat.hp;
         });
         if (view.stage.damage) {
-            // what is written on the card of a seat that lost: the sentence the rules said of it (``stage.line``), or the word of
-            // the action where nothing was said (ui/table_view.py, ``hit_words``)
+            // what is written on the card of a seat that lost: what the rules said of it, without its own name -- the
+            // card is its own (``stage.lines``, 2026-12-13) --, or the word of the action where nothing was said
+            // (ui/table_view.py, ``hit_words``)
             var bubbles = this.bubbles;
-            view.stage.targets.forEach(function (seat) { bubbles[seat] = view.stage.line || view.stage.text; });
+            view.stage.targets.forEach(function (seat) {
+                bubbles[seat] = (view.stage.lines && view.stage.lines[seat]) || view.stage.line || view.stage.text;
+            });
         }
         this.stop('bubble');
         if (view.stage.damage) this.after('bubble', BUBBLE_FOR, this.bubblesGone.bind(this));

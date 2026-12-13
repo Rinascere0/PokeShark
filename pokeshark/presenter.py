@@ -440,6 +440,13 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
             "name": cue.get("name"),
             "line": in_signs(said),
         }
+        if stage["damage"]:
+            # what a page writes for a moment on the card of a seat that lost needs no name of its own -- the card is
+            # its own (2026-12-13, the user's seventh list): the sentence of a damage begins with the name of the seat
+            # it is about, so each target's card is told the sentence without it (a page writes the whole sentence
+            # beside the action: ``stage["line"]`` stands)
+            stage["lines"] = {seat_id: in_signs(said[len(name):]) if said.startswith(name) else stage["line"]
+                              for seat_id in stage["targets"] for name in (names.get(seat_id, ""),)}
 
     asked = None
     if request is not None:
