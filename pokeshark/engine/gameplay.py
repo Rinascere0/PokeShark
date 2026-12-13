@@ -1458,10 +1458,16 @@ class GameEngine(SkillRules):
                     self._discard_card(material_id)
             return
         self._used_any.add(actor.player_id)
-        yield from self._present_action("play", actor.player_id, card_ids=tuple(material_ids),
-                                        target_ids=display_targets,
-                                        label=f"{self._hero_name(actor)}使用【{display_name}】",
-                                        effective_name=display_name)
+        if CARD_KIND_BY_ID[display_kind].category is CardCategory.EQUIPMENT:
+            # the card goes to a slot of its wielder the moment after (``_equip_card``): that cue shows the same card
+            # and says the whole of it (装备【X】), so a stop for the using itself would only double the wait (the
+            # user's seventh list, 2026-12-13: an equipment took two stops, 使用 then 装备, ~1.7 s at speed 1)
+            pass
+        else:
+            yield from self._present_action("play", actor.player_id, card_ids=tuple(material_ids),
+                                            target_ids=display_targets,
+                                            label=f"{self._hero_name(actor)}使用【{display_name}】",
+                                            effective_name=display_name)
         effective_kind = CARD_KIND_BY_ID.get(display_kind)
         if self._has_skill(actor.player_id, "jizhi") and effective_kind and effective_kind.subtype == "immediate":
             answer = yield from self._ask(actor.player_id, "jizhi", "集智",

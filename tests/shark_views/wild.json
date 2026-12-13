@@ -708,7 +708,7 @@
   "line": ""
  },
  "request": {
-  "id": 214,
+  "id": 203,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "mali",
@@ -745,26 +745,19 @@
  },
  "log": [
   {
-   "seq": 448,
+   "seq": 435,
    "turn": 29,
-   "text": "迅捷虫弃置1张牌：【借刀杀人】。",
+   "text": "迅捷虫弃置1张牌。",
    "private": false,
    "parts": [
-    "迅捷虫弃置1张牌：【借刀杀人】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "Q"
-    },
-    "）",
-    "。"
+    "迅捷虫弃置1张牌。"
    ],
    "kind": "discard",
    "level": 1,
    "owner": null
   },
   {
-   "seq": 449,
+   "seq": 436,
    "turn": 29,
    "text": "迅捷虫的回合结束。",
    "private": false,
@@ -776,7 +769,7 @@
    "owner": null
   },
   {
-   "seq": 450,
+   "seq": 437,
    "turn": 30,
    "text": "重泥挽马的回合开始。",
    "private": false,
@@ -790,5 +783,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 450
+ "seq": 437
 }

@@ -542,7 +542,7 @@
   "line": "夏侯惇击杀反贼，摸三张牌。"
  },
  "request": {
-  "id": 240,
+  "id": 225,
   "kind": "spectate",
   "seat": "P1",
   "prompt": "",
@@ -558,7 +558,7 @@
  },
  "log": [
   {
-   "seq": 499,
+   "seq": 484,
    "turn": 31,
    "text": "夏侯惇弃置1张牌：【闪电】。",
    "private": false,
@@ -577,7 +577,7 @@
    "owner": null
   },
   {
-   "seq": 500,
+   "seq": 485,
    "turn": 31,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -591,5 +591,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 500
+ "seq": 485
 }
