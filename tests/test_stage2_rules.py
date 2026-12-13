@@ -488,7 +488,12 @@ class Stage2CardTests(unittest.TestCase):
         self.assertEqual(len(engine._zone("AI1.hand").card_ids), len(hidden_before) - 1)
         self.assertEqual(sum(engine.state.cards[item].zone_id == "discard_pile"
                              for item in hidden_before), 1)
-        self.assertTrue(any("一张隐藏手牌" in log.text for log in engine.logs))
+        # the discarded card is public (2026-12-13, the user's seventh list): the line says whose which card it was,
+        # told to all, and carries the card for the pages' suit signs
+        thrown = next(card for card in hidden_before if engine.state.cards[card].zone_id == "discard_pile")
+        line = next(log for log in engine.logs if "过河拆桥弃置" in log.text)
+        self.assertIn("弃置" + HERO_BY_ID[engine._player("AI1").hero_id].name + "的【" + CARD_BY_ID[thrown.removeprefix("card:")].name + "】", line.text)
+        self.assertEqual((line.cards, line.private_to), ((thrown,), ()))
 
         second = make_engine()
         set_hero(second, "AI1", "guanyu")

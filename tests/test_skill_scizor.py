@@ -43,7 +43,7 @@ class JishiTests(SkillCase):
         self.acted(engine, "play:dismantle", route)                            # the second 闪 is not offered
         self.assertEqual(self.asked(route)[1:], [("P1", "dismantle_area")])
         self.assertEqual(self.kinds(engine, "AI1"), ["shan"])
-        self.told(engine, mark, "关羽使用【过河拆桥】。", "过河拆桥弃置巨钳螳螂的一张隐藏手牌。")
+        self.told(engine, mark, "关羽使用【过河拆桥】。", "过河拆桥弃置巨钳螳螂的【桃】。")
 
     def test_a_nullification_answered_as_a_shan_and_a_peach_garden_as_a_peach_when_dying(self) -> None:
         engine = self.scene(("guanyu", "scizor"))

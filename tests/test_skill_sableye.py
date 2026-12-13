@@ -73,7 +73,7 @@ class MozhuangTests(SkillCase):
         self.assertEqual(self.kinds(engine, "P1"), [])                    # its own last card was thrown away
         self.assertEqual(self.kinds(engine, "AI1"), ["duel"])
         self.assertEqual(self.asked(route), [("P1", "dismantle_area")])
-        self.told(engine, mark, "关羽使用【过河拆桥】。", "勾魂眼发动魔装，将目标转移为关羽。", "过河拆桥弃置关羽的一张隐藏手牌。")
+        self.told(engine, mark, "关羽使用【过河拆桥】。", "勾魂眼发动魔装，将目标转移为关羽。", "过河拆桥弃置关羽的【桃】。")
 
     def test_a_theft_aimed_at_the_hero_is_turned_too_and_its_user_gets_nothing(self) -> None:
         engine = self.scene(("guanyu", "sableye"))

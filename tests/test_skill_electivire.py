@@ -97,7 +97,7 @@ class JingdianTests(SkillCase):
         route = Router()
         self.finish_turn(engine, route)
         self.assertEqual(self.asked(route), [("P1", "discard")])                    # one more than the limit
-        self.told(engine, mark, "雷电兽弃置1张牌。", "雷电兽的回合结束。", "雷电兽的回合开始。", "雷电兽摸了2张牌。")
+        self.told(engine, mark, "雷电兽弃置1张牌：【桃】。", "雷电兽的回合结束。", "雷电兽的回合开始。", "雷电兽摸了2张牌。")
         self.assertEqual(self.hand_count(engine, "P1"), 5)                          # three kept, two drawn
         self.assertIsNone(engine.flag("P1", "jingdian_owe"))
 

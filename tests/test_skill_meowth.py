@@ -75,7 +75,7 @@ class ShihuangTests(SkillCase):
         route = Router({"shihuang": YES, "dismantle_area": "equipment"})
         self.acted(engine, "play:dismantle", route)               # another's card, still its own turn
         self.assertEqual(self.asked(route), [("P1", "dismantle_area")])
-        self.told(engine, mark, "过河拆桥弃置曹操的一张明置牌")
+        self.told(engine, mark, "过河拆桥弃置曹操的【诸葛连弩】")
 
     def test_its_own_equipment_lost_to_another_players_card_is_not_asked_of(self) -> None:
         engine = self.scene(("caocao", "meowth"))
@@ -87,7 +87,7 @@ class ShihuangTests(SkillCase):
         self.acted(engine, "play:dismantle", route)
         self.assertEqual(self.asked(route), [("P1", "dismantle_area")])
         self.assertEqual(self.zone(engine, crossbow), "discard_pile")
-        self.told(engine, mark, "过河拆桥弃置喵喵的一张明置牌")
+        self.told(engine, mark, "过河拆桥弃置喵喵的【诸葛连弩】")
 
     def test_an_equipment_a_card_makes_a_third_player_lose_is_heard(self) -> None:
         engine = self.scene(("caocao", "meowth", "guanyu", "zhangfei", "lvbu"))
@@ -100,7 +100,7 @@ class ShihuangTests(SkillCase):
         self.acted(engine, "play:dismantle", route)
         self.assertEqual(self.asked(route), [("P1", "dismantle_area"), ("AI1", "shihuang")])
         self.assertEqual((self.zone(engine, crossbow), self.zone(engine, judge)), ("AI1.hand", "discard_pile"))
-        self.told(engine, mark, "喵喵发动拾荒，判定为黑色，获得此牌", "过河拆桥弃置张飞的一张明置牌")
+        self.told(engine, mark, "喵喵发动拾荒，判定为黑色，获得此牌", "过河拆桥弃置张飞的【诸葛连弩】")
 
 
 class JubaoTests(SkillCase):

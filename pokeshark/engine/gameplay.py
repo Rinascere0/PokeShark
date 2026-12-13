@@ -1176,10 +1176,14 @@ class GameEngine(SkillRules):
                 choices = (choices,)
         if isinstance(choices, str):
             choices = (choices,)
+        discarded = []
         for choice in choices:
             card_id = next(option.value for option in options if option.choice_id == choice)
+            discarded.append(card_id)
             yield from self._discard_with_loss_triggers(card_id)
-        self._append_log(f"{self._hero_name(player)}弃置{excess}张牌。")
+        # 每一张被弃置的牌都在战报里（2026-12-13，用户的第七份清单）：它是什么，不再只是几张
+        self._append_log(f"{self._hero_name(player)}弃置{excess}张牌：{'、'.join('【' + self._definition(item).name + '】' for item in discarded)}。",
+                         cards=tuple(discarded))
 
     def _end_turn(self, player: PlayerState) -> None:
         if self.finished:
@@ -1263,7 +1267,8 @@ class GameEngine(SkillRules):
             yield from self._discard_many_with_loss_triggers(tuple(selected_cards))
             if self.finished:
                 return
-            self._append_log(f"{self._hero_name(actor)}发动制衡，弃置{count}张牌并摸牌。")
+            self._append_log(f"{self._hero_name(actor)}发动制衡，弃置{count}张牌（{'、'.join('【' + self._definition(item).name + '】' for item in selected_cards)}）并摸牌。",
+                             cards=tuple(selected_cards))
             drawn = self._draw_cards(count, "孙权制衡")
             if drawn is None:
                 return
@@ -1654,6 +1659,7 @@ class GameEngine(SkillRules):
                                               options)
                 if answer == "yes":
                     count = 0
+                    thrown = []
                     while count < 2:
                         candidates = (*self._zone(target.hand_zone_id).card_ids,
                                       *self._zone(target.equipment_zone_id).card_ids)
@@ -1664,11 +1670,13 @@ class GameEngine(SkillRules):
                                                                              "card_choice", "寒冰剑")
                         if not selected:
                             break
+                        thrown.append(selected)
                         yield from self._discard_with_loss_triggers(selected)
                         count += 1
                         if self.finished:
                             return
-                    self._append_log("寒冰剑防止本次伤害，已按顺序弃置合法手牌或装备。")
+                    self._append_log(f"寒冰剑防止本次伤害，按顺序弃置：{'、'.join('【' + self._definition(item).name + '】' for item in thrown)}。",
+                                     cards=tuple(thrown))
                     return
             yield from self._damage(source_id, actual_target_id, 1 + int(hit.bonus),
                                     None if virtual_card else card_id, damage_kind=DamageKind.KILL, skill=by)
@@ -1685,11 +1693,12 @@ class GameEngine(SkillRules):
                 if answer and answer != "pass":
                     selected = answer if isinstance(answer, tuple) else (answer,)
                     if len(selected) == 2:
-                        yield from self._discard_many_with_loss_triggers(
-                            tuple(item.removeprefix("discard:") for item in selected))
+                        thrown = tuple(item.removeprefix("discard:") for item in selected)
+                        yield from self._discard_many_with_loss_triggers(thrown)
                         if self.finished:
                             return
-                        self._append_log("贯石斧同时弃置两张牌；原杀不重新检查距离。")
+                        self._append_log(f"贯石斧同时弃置两张牌：{'、'.join('【' + self._definition(item).name + '】' for item in thrown)}；原杀不重新检查距离。",
+                                         cards=thrown)
                         yield from self._damage(source_id, actual_target_id, 1,
                                                 None if virtual_card else card_id,
                                                 damage_kind=DamageKind.AXE)
@@ -2358,8 +2367,10 @@ class GameEngine(SkillRules):
         selected, area = yield from self._choose_target_card(source_id, target_id, area_choice, "dismantle", "过河拆桥")
         if selected:
             yield from self._discard_with_loss_triggers(selected)
-            label = "隐藏手牌" if area == "hand" else "明置牌"
-            self._append_log(f"过河拆桥弃置{self._hero_name(self._player(target_id))}的一张{label}。")
+            # 一张被弃置的牌是谁的哪张，战报里说它（2026-12-13，用户的第七份清单）：从隐藏手牌里随机弃置的那张
+            # 也是——弃置是给所有人看的，牌进了弃牌堆，不再是隐藏的
+            self._append_log(f"过河拆桥弃置{self._hero_name(self._player(target_id))}的【{self._definition(selected).name}】。",
+                             cards=(selected,))
 
     def _resolve_steal(self, source_id: str, target_id: str, area_choice: str | None, card_id: str) -> Generator[Any, Any, None]:
         if (self._has_skill(target_id, "qianxun")
@@ -2578,9 +2589,10 @@ class GameEngine(SkillRules):
                             )
                             answer = yield from self._ask(source_id, "ganglie", "刚烈", "选择同时弃置两张手牌，或受到夏侯惇造成的1点伤害。", options, min_choices=1, max_choices=2, context={"target_id": target_id})
                             if isinstance(answer, tuple) and len(answer) == 2:
-                                yield from self._discard_many_with_loss_triggers(
-                                    tuple(choice.removeprefix("discard:") for choice in answer))
-                                self._append_log(f"{self._hero_name(source)}为刚烈同时弃置两张手牌。")
+                                thrown = tuple(choice.removeprefix("discard:") for choice in answer)
+                                yield from self._discard_many_with_loss_triggers(thrown)
+                                self._append_log(f"{self._hero_name(source)}为刚烈同时弃置两张手牌：{'、'.join('【' + self._definition(item).name + '】' for item in thrown)}。",
+                                                 cards=thrown)
                             elif answer == "damage":
                                 yield from self._damage(target_id, source_id, 1, None, damage_kind=DamageKind.GANG_LIE)
                         else:
@@ -2745,10 +2757,13 @@ class GameEngine(SkillRules):
                                controller_id=killer_id, visibility=Visibility.OWNER_ONLY)
                 self._append_log(f"{self._hero_name(killer)}击杀反贼，摸三张牌。")
             if self.state.mode_id == "five_player_identity" and killer.identity == Identity.LORD.value and player.identity == Identity.LOYALIST.value:
+                thrown = []
                 for zone_id in (killer.hand_zone_id, killer.equipment_zone_id):
                     for card_id in tuple(self._zone(zone_id).card_ids):
+                        thrown.append(card_id)
                         self._discard_card(card_id)
-                self._append_log("主公误杀忠臣，弃置其全部手牌和装备；判定区保留。")
+                self._append_log(f"主公误杀忠臣，弃置其全部手牌和装备：{'、'.join('【' + self._definition(item).name + '】' for item in thrown)}；判定区保留。",
+                                 cards=tuple(thrown))
             terminal = self._check_victory()
             if terminal:
                 self._finish(terminal, "normal", f"对局结束：{self._winner_label(terminal)}。")
@@ -3099,8 +3114,9 @@ class GameEngine(SkillRules):
     def _append_log(self, text: str, private_to: tuple[str, ...] = (), cards: tuple[str, ...] = ()) -> None:
         """Say a line.  ``private_to``: the seats alone that it is told to.  ``cards``: the cards the line names in
         brackets, in that order, where it names the card that is there (not a card spoken of in general) and every seat
-        it is told to may know it -- a card used, played or shown, never one taken from a hidden hand in a line told
-        to all."""
+        it is told to may know it -- a card used, played or shown, and one discarded of a hidden hand too (2026-12-13:
+        a discard is public, the card lies in the discard pile for everyone) --, never one taken from a hidden hand into
+        a hand in a line told to all: that card is hidden still."""
         self.logs.append(EventLog(self.state.turn_number, text, private_to, tuple(cards)))
         if len(self.logs) > 400:
             del self.logs[:len(self.logs) - 400]

@@ -121,7 +121,9 @@ class YapoTests(SkillCase):
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (4, ["tao"]))
         self.assertEqual(self.lines(engine, mark), ["曹操回复2点体力，当前4/4。",
                                                     "玛狃拉发动压迫，曹操弃置【桃】（hearts:3）。",
-                                                    "玛狃拉发动压迫，曹操弃置【桃】（hearts:4）。"])
+                                                    "曹操弃置：【桃】。",           # the discard is public (2026-12-13)
+                                                    "玛狃拉发动压迫，曹操弃置【桃】（hearts:4）。",
+                                                    "曹操弃置：【桃】。"])
 
     def test_a_peach_used_in_its_own_turn_makes_its_user_drop_a_card_and_equipment_counts(self) -> None:
         engine = self.scene(HEROES)
@@ -137,7 +139,8 @@ class YapoTests(SkillCase):
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1"), self.kinds(engine, "AI1", equipment=True)),
                          (3, ["tao"], ["tao"]))
         self.assertEqual(self.lines(engine, mark), ["曹操使用【桃】。", "曹操回复1点体力，当前3/4。",
-                                                    "玛狃拉发动压迫，曹操弃置【贯石斧】（diamonds:5）。"])
+                                                    "玛狃拉发动压迫，曹操弃置【贯石斧】（diamonds:5）。",
+                                                    "曹操弃置：【贯石斧】。"])            # the discard is public (2026-12-13)
 
     def test_the_heros_own_recovery_and_a_player_without_cards_are_left_alone(self) -> None:
         engine = self.scene(HEROES)
