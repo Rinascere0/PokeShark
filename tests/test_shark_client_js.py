@@ -243,6 +243,27 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn(".sk-plate.is-compact .sk-equip.is-empty { visibility: hidden; }", style)
         self.assertIn(".sk-tray--areas .sk-tray-item.sk-tray-hidden { margin-top: 16px; padding-top: 0; }", style)
         self.assertIn(".sk-tray--areas .sk-tray-item.sk-tray-hidden .sk-tray-caption { top: -16px; }", style)
+        # mobile redesign (2026-12-13): single-screen landscape (primary) + portrait layouts, slide-over log drawer with
+        # backdrop and clear 关闭 close button, compact mini trays on phones, and clearing only left/top (not cssText) so
+        # opponent plates keep --kingdom, --role and --sk-portrait on phones
+        self.assertIn("node.style.left = '';", script)
+        self.assertIn("node.style.top = '';", script)
+        self.assertIn("nodes.logScrim = el('div', 'sk-log-scrim');", script)
+        self.assertIn("el('span', 'sk-shut-word', '关闭')", script)
+        self.assertIn("--sk-phone-mode: tall;", style)
+        self.assertIn("--sk-phone-mode: wide;", style)
+        self.assertIn(".sk-own > .sk.is-playing { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }", style)
+        self.assertIn(".sk.sk-embedded.is-playing { height: 100%; min-height: 0; min-width: 0; overflow: hidden; }", style)
+        # the browser's fullscreen (2026-12-13, like web/pbe.js of the host): an icon-only key between the speeds and
+        # the danger keys, born hidden and shown where the browser has the fullscreen at all; the figure is painted
+        # for every button with data-fs in the page's element, and a closed page is not painted any more
+        self.assertIn("nodes.full = button('sk-full', 'fullscreen', '');", script)
+        self.assertIn("nodes.full.hidden = true;", script)
+        self.assertIn("fullscreen.watch(this.element);", script)
+        self.assertIn("else if (act === 'fullscreen') fullscreen.toggle();", script)
+        self.assertIn("fullscreen.forget(this.element);", script)
+        self.assertIn(".sk-top .sk-full { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 4px 9px; }", style)
+        self.assertIn('.sk-top .sk-full[aria-pressed="true"] { color: var(--sk-accent); border-color: var(--sk-accent); }', style)
 
 
 INSIDE = r"""
@@ -270,6 +291,7 @@ KEPT = {
     "HAND_GAP": "HAND_GAP", "HAND_HEIGHT": "HAND_HEIGHT", "HAND_RAISED": "HAND_RAISED", "HAND_BOTTOM": "HAND_BOTTOM",
     "choose": "Page.prototype.choose", "rowsOf": "rowsOf", "handSize": "Page.prototype.handSize", "loanStep": "Page.prototype.loanStep",
     "HAND_SHRUNK": "HAND_SHRUNK", "HAND_LEAST": "HAND_LEAST", "HAND_READABLE": "HAND_READABLE", "LOAN_GAP": "LOAN_GAP",
+    "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -768,7 +790,10 @@ class ReadingsTests(unittest.TestCase):
                                                   "tray:nope:0", "tray:top:9", "tray-row:nope", "cancel"]}),
             ("a prompt answered with a card outside the hand", {"models": [live["icons"]], "do": [place(live["icons"], icons[0]["id"])]}),
             ("过河拆桥: the slots of a seat", {"models": [live["area"]],
-                                          "do": ["tray:areas:2", "tray:areas:1", "tray:areas:3", "tray:areas:1", "tray:areas:5", "tray:areas:0"]}),
+                                          # one completing click answers now (2026-12-13); the slots of the other zones are
+                                          # only swapped for, and a bad zone or place and 取消 come to nothing
+                                          "do": ["tray:areas:2", "tray:areas:1", "tray:areas:3", "tray:areas:1",
+                                                 "tray:nope:0", "tray:areas:9", "cancel"]}),
             # 借刀杀人: the card is down, who holds the weapon is clicked and the key that confirms stays off, then the one
             # the 杀 is aimed at (a seat that pairs with the one chosen is not clickable before); the second seat clicked
             # again is let go, and another one is taken in its place before 使用 (the page answers a request once: the key
@@ -856,8 +881,9 @@ class ReadingsTests(unittest.TestCase):
                 page.setup_panel.set_stats(case["form"]["stats"])
                 note()
             # the page passes ``queued=True`` from the key that confirms (the rest of an arrangement of the tray is sent as
-            # the requests come): taken, and not looked at
-            with mock.patch.object(page, "_answer", side_effect=lambda answer, **flags: answered.append(dict(answer)) or True):
+            # the requests come): taken, and not looked at.  What the stand-in answers (nothing, False) the page draws
+            # again over -- a click in the tray that answers has its choice shown, as the page's reading has it
+            with mock.patch.object(page, "_answer", side_effect=lambda answer, **flags: answered.append(dict(answer))):
                 for model in case.get("models", []):
                     page.present(dict(model))
                     self.app.processEvents()
@@ -1302,9 +1328,12 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((clicked["reading"]["tray"]["layout"], [item["chosen"] for item in clicked["reading"]["tray"]["zones"][0]["items"]],
                           [item["label"] for item in clicked["reading"]["tray"]["zones"][0]["items"]]),
                          ("areas", [False, True, False, False, False, False], ["手牌", "武器", "防具", "+1 马", "-1 马", "判定区"]))
+        # the click is the confirm itself (2026-12-13): the area is answered at once, the card kept for the request that
+        # follows; the key that confirms pressed again sends nothing (the request is answered)
         self.assertEqual([step["sent"] for step in steps[1:]],
-                         [[], self.answer_to(area["request"]["id"], plan["answer"]), self.answer_to(follow[0]["request"]["id"], plan["queue"][0]["answer"]), []])
-        self.assertEqual((after["state"]["queue"], len(follow)), ([], 2))         # nothing is left to send after the card
+                         [self.answer_to(area["request"]["id"], plan["answer"]), [],
+                          self.answer_to(follow[0]["request"]["id"], plan["queue"][0]["answer"]), []])
+        self.assertEqual((clicked["state"]["queue"], after["state"]["queue"], len(follow)), (plan["queue"], [], 2))
 
     # what the server says
 
@@ -2100,9 +2129,31 @@ class LayoutTests(unittest.TestCase):
         # five cards in the hand of the sample at the room the lobby's page has: whole at every size of the page
         self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [5, width]}])["results"][0] for width in (436, 482, 550)],
                          ["mid", "small", "hand"])
-        # on a phone the style sheet lays the hand out in rows, and the cards keep the whole size
+        # on a phone the hand is a single compact row of 74 x 104 ``phone`` cards (2026-12-13 mobile layout redesign)
         self.assertEqual(_inside(["handSize"], [{"name": "handSize", "page": {"flows": True}, "args": [count, 300]} for count in (1, 9, 20)])["results"],
-                         ["hand", "hand", "hand"])
+                         ["phone", "phone", "phone"])
+
+    def test_on_a_phone_the_hand_and_its_loans_stay_on_one_row_with_touch_sized_strips(self):
+        """Phone hand layout (2026-12-13): compact 74 x 104 cards stand with loaned cards on one single row -- whole and
+        centred while all fit, overlapped down to 40 px touch strips when wider, scrolling horizontally inside .sk-hand
+        instead of wrapping to a second row when a large hand exceeds the screen width."""
+        cases = [
+            ([0, 0, 504], {"lefts": [], "reveals": [], "span": 0}),
+            ([5, 0, 504], {"lefts": [59, 137, 215, 293, 371], "reveals": [0, 0, 0, 0, 0], "span": 386}),
+            ([2, 2, 504], {"lefts": [95, 173, 257, 335], "reveals": [0, 0, 0, 0], "span": 314}),
+            ([0, 4, 364], {"lefts": [28, 106, 184, 262], "reveals": [0, 0, 0, 0], "span": 308}),
+            ([8, 0, 504], {"lefts": [4, 64, 125, 185, 245, 305, 366, 426], "reveals": [60, 60, 60, 60, 60, 60, 60, 0], "span": 496}),
+            ([9, 0, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 284, 324], "reveals": [40, 40, 40, 40, 40, 40, 40, 40, 0], "span": 394}),
+            ([7, 3, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 328, 368, 408], "reveals": [40, 40, 40, 40, 40, 40, 0, 40, 40, 0], "span": 478}),
+        ]
+        got = _inside(["PHONE_CARD", "phoneHandLayout"],
+                      [{"name": "phoneHandLayout", "args": args} for args, _ in cases])
+        self.assertEqual(got["kept"]["PHONE_CARD"], [74, 104])
+        for (args, want), actual in zip(cases, got["results"]):
+            self.assertEqual(actual, want, args)
+            for rev in actual["reveals"]:
+                if rev:
+                    self.assertGreaterEqual(rev, 40, args)
 
     def test_with_cards_of_mine_on_loan_the_hand_is_measured_as_the_desktop_page_measures_it(self):
         """The last ``kept`` cards of a row are cards of mine on loan (2026-12-12, the user's sixth list): ``handSize`` says the size of

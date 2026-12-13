@@ -1716,6 +1716,22 @@ def washed(paper: QColor, over: tuple) -> QColor:
                     for part, value in zip(("red", "green", "blue"), over)])
 
 
+class HitWordsTests(unittest.TestCase):
+    """What a page writes for a moment on the card of a seat that lost vigour: what the rules said of it without the
+    seat's own name (``stage["lines"]``, 2026-12-13, the user's seventh list) -- the card is its own; a target the
+    sentence is not of keeps the whole line, and where nothing was said the word of the action stands in."""
+
+    def test_hit_words_says_the_sentence_of_the_seat_without_its_name(self):
+        model = {"stage": {"targets": ["P1", "AI1"], "damage": True,
+                           "line": "甘宁受到孙权造成的1点杀伤害，体力降至3。",
+                           "lines": {"AI1": "受到孙权造成的1点杀伤害，体力降至3。"},
+                           "text": "杀"}}
+        self.assertEqual(view_ui.hit_words(model, "AI1"), "受到孙权造成的1点杀伤害，体力降至3。")
+        self.assertEqual(view_ui.hit_words(model, "P1"), "甘宁受到孙权造成的1点杀伤害，体力降至3。")
+        self.assertEqual(view_ui.hit_words({"stage": {"targets": ["P1"], "damage": True, "line": "", "text": "杀"}},
+                                           "P1"), "杀")
+
+
 class FaceTests(PageCase):
     """How a card looks on a page with the art of the theme (the user's ask and review of 2026-12-11): nothing a card
     writes touches or crosses its border, in any size it is drawn in and however much of it is seen in the hand; the
@@ -2443,30 +2459,29 @@ class TrayTests(PageCase):
         self.shown_tray(self.harvest, (1136, 716))
         self.assertEqual(tray.card_size, "hand")
 
-    def test_a_click_in_the_tray_puts_an_answer_down_and_the_key_that_confirms_answers_it(self):
-        """A click on a card of the tray is what a click on a card in the hand is: the answer goes down (the card is lit, in the
-        tray), the key that confirms is on; clicked again it comes up, and the key sends what is down.  A thing that is dim is
-        not to be clicked, nor is a zone the tray does not hold or a place beyond its last thing.  (Until 2026-12-12 the
-        hand was picked in the tray too: a prompt whose cards are all the person's own is answered in the hand,
-        ``HandAnswerTests``.)"""
+    def test_a_click_in_the_tray_answers_where_one_card_is_all_the_rules_ask_for(self):
+        """A click on the one card the rules ask for is the confirm itself (2026-12-13, the user's seventh list): the
+        answer goes to the table at once and the key that confirms stays dark.  A thing that is dim is not to be
+        clicked, nor is a zone the tray does not hold or a place beyond its last thing.  Clicked again, a pick comes
+        up; a tray that takes several, or one that arranges, keeps the key (the scenes of ``ReadingsTests`` pin the
+        two pages together on that)."""
         page = self.page
         self.shown_tray(self.harvest)
         taken, left = page.tray.items()
         page._tray_clicked("shown", 0)                     # the card taken already: dim, nothing comes of it
         settle()
         self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False))
-        page._tray_clicked("shown", 1)
+        with mock.patch.object(page, "_answer", return_value=False) as answer:
+            page._tray_clicked("shown", 1)                 # the one card the rules ask for: the click is the confirm
+            settle()
+            # nothing took the answer here (on a table the model would have moved on): what is chosen shows, lit,
+            # and the key that confirms stands by
+            self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), taken.chosen(), left.chosen()),
+                             (["take:card:spades_A_standard_1"], True, False, True))
+            answer.assert_called_once_with({"type": "choice", "ids": ["take:card:spades_A_standard_1"]}, queued=True)
+        page._tray_clicked("shown", 1)                     # clicked again the pick comes up: nothing to send
         settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip(), taken.chosen(), left.chosen()),
-                         (["take:card:spades_A_standard_1"], True, "闪电 ♠A", False, True))
-        page._tray_clicked("shown", 1)
-        settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), left.chosen()), ([], False, False))
-        page._tray_clicked("shown", 1)
-        settle()
-        with mock.patch.object(page, "_answer") as answer:
-            page.keys.btn_use.click()
-        answer.assert_called_once_with({"type": "choice", "ids": ["take:card:spades_A_standard_1"]}, queued=True)
+        self.assertEqual((page.choice.chosen, left.chosen()), ([], False))
         # where nothing is to be clicked: a zone the tray does not hold, a place beyond the last thing
         self.shown_tray(self.harvest)
         for zone, index in (("hand", 0), ("shown", 7), ("shown", -1)):
@@ -2494,39 +2509,36 @@ class TrayTests(PageCase):
             self.assertEqual((self.page.action_bar.options(), [button.text() for button in page.keys.shown()]), ([], ["确定", "取消"]), size)
             if drawn is not None:
                 self.assertEqual(tray.card_size, drawn, size)
-        # the card taken already is not to be clicked; the one left answers, and the key that confirms sends it
+        # the card taken already is not to be clicked; the one left answers at once (2026-12-13, the user's seventh list)
         self.shown_tray(self.harvest)
         page._tray_clicked("shown", 0)
         settle()
         self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False))
-        page._tray_clicked("shown", 1)
-        settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
-                         (["take:card:spades_A_standard_1"], True, "闪电 ♠A"))
-        with mock.patch.object(page, "_answer") as answer:
-            page.keys.btn_use.click()
+        with mock.patch.object(page, "_answer", return_value=False) as answer:
+            page._tray_clicked("shown", 1)
+            settle()
         answer.assert_called_once_with({"type": "choice", "ids": ["take:card:spades_A_standard_1"]}, queued=True)
 
     def test_the_tray_of_a_seat_s_slots_remembers_the_card_clicked_and_the_rest_follows_the_first_answer(self):
-        """过河拆桥 on a seat with two cards among its equipment: the weapon clicked, the plan is two answers -- the
-        equipment, then that card; the other card of the area clicked, it is that one.  The key that confirms gives the
-        first to the table and keeps the second for the request that follows (``page._queue``)."""
-        page, bar = self.page, self.page.action_bar
+        """过河拆桥 on a seat with two cards among its equipment: the weapon clicked, the click is the confirm itself
+        (2026-12-13, the user's seventh list) -- the first answer goes to the table at once and the second, the card of
+        the area clicked, is kept for the request that follows (``page._queue``).  The other card of the area clicked,
+        it is that one; the judgement area and the hand are one answer each, with no card to name after."""
+        page = self.page
         self.shown_tray(self.area)
         items = page.tray.items()
-        page._tray_clicked("areas", 1)
-        settle()
-        self.assertEqual((page.choice.chosen, page.choice.note, [member.chosen() for member in items], page.keys.btn_use.isEnabled()),
-                         (["equipment"], "card:spades_6_standard_2", [False, True, False, False, False, False], True))
+        with mock.patch.object(page, "_answer", return_value=False) as answer:
+            page._tray_clicked("areas", 1)
+            settle()
+            answer.assert_called_once_with({"type": "choice", "ids": ["equipment"]}, queued=True)
+        self.assertEqual((page.choice.chosen, page.choice.note, [member.chosen() for member in items], page._queue),
+                         (["equipment"], "card:spades_6_standard_2", [False, True, False, False, False, False],
+                          [{"prompt": "dismantle_visible_card", "answer": {"type": "choice", "ids": ["card:card:spades_6_standard_2"]}}]))
         page._tray_clicked("areas", 3)
         settle()
         self.assertEqual((page.choice.chosen, page.choice.note, [member.chosen() for member in items]), (["equipment"], "card:clubs_5_standard_1", [False, False, False, True, False, False]))
         plan = presenter.plan(page.model(), page.choice)
         self.assertEqual(plan["queue"], [{"prompt": "dismantle_visible_card", "answer": {"type": "choice", "ids": ["card:card:clubs_5_standard_1"]}}])
-        with mock.patch.object(page, "_answer") as answer:
-            page.keys.btn_use.click()
-        answer.assert_called_once_with({"type": "choice", "ids": ["equipment"]}, queued=True)
-        self.assertEqual(page._queue, plan["queue"])
         page._tray_clicked("areas", 3)
         settle()
         self.assertEqual((page.choice.chosen, page.choice.note), ([], "card:clubs_5_standard_1"))
@@ -2604,8 +2616,9 @@ class TrayTests(PageCase):
 
     def test_an_area_of_several_cards_is_asked_for_twice_and_the_page_answers_the_second_time_by_itself(self):
         """Through a game on the page: 过河拆桥 on a seat with two cards among its equipment.  The weapon is clicked in
-        the tray and the key that confirms pressed; the page then answers the request for the card by itself -- the
-        weapon -- and the game goes on; the weapon is no longer on the seat."""
+        the tray and the click is the confirm itself (2026-12-13, the user's seventh list): the area is answered at
+        once, the page answers the request for the card by itself -- the weapon --, and the game goes on; the weapon is
+        no longer on the seat."""
         page = self.page
         self.start(**self.AREA)
         page.top_bar.btn_auto.click()                         # the computer plays the person's seat up to that request
@@ -2615,10 +2628,9 @@ class TrayTests(PageCase):
         self.assertFalse(page.top_bar.btn_auto.isChecked())
         target = self.request()["context"]["target_id"]
         weapon = next(seat for seat in page.model()["seats"] if seat["id"] == target)["slots"][0]["card"]["id"]
+        before = len(page.table().record["steps"])
         page._tray_clicked("areas", 1)
         settle()
-        before = len(page.table().record["steps"])
-        page.keys.btn_use.click()
         turn(lambda: (self.request() or {}).get("prompt") not in ("dismantle_area", "dismantle_visible_card"))
         settle()
         self.assertEqual([step["answer"] for step in page.table().record["steps"][before:]],
@@ -2646,9 +2658,11 @@ class TrayTests(PageCase):
                              [(tray_ui.TrayItem.CAPTION, card_ui.SIZES[card][1])] * 6, size)
             self.assertEqual([member.y() for member in members[:5]], [members[0].y()] * 5, size)     # the five slots of the first row, level
             self.assertTrue(all(tray.rect().contains(QRect(member.mapTo(tray, QPoint(0, 0)), member.size())) for member in members), size)
-        page._tray_clicked("areas", 1)                     # and it answers as before: the weapon is the area chosen
-        settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), (["equipment"], True))
+        with mock.patch.object(page, "_answer", return_value=False) as answer:
+            page._tray_clicked("areas", 1)                     # and it answers at once now (2026-12-13): the weapon
+            settle()                                           # is the area chosen, its card kept for what follows
+        self.assertEqual(page.choice.chosen, ["equipment"])
+        answer.assert_called_once_with({"type": "choice", "ids": ["equipment"]}, queued=True)
 
 
 # ---- the hand answers --------------------------------------------------------------------------------------------------

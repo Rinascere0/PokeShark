@@ -54,10 +54,12 @@ def _colour(name: str) -> QColor:
     return QColor(theme.TOKENS[name])
 
 
-def hit_words(model: dict) -> str:
-    """What is written for a moment on the card of a seat that lost vigour: the sentence the rules said of it
-    (``stage["line"]``), or the word of the action where nothing was said (a model written before there were lines)."""
-    return model["stage"].get("line") or model["stage"]["text"]
+def hit_words(model: dict, seat_id: str) -> str:
+    """What is written for a moment on the card of the seat ``seat_id`` that lost vigour: what the rules said of it,
+    without its own name -- the card is its own (``stage["lines"]``, 2026-12-13) --, or the word of the action where
+    nothing was said (a model written before there were lines)."""
+    stage = model["stage"]
+    return (stage.get("lines") or {}).get(seat_id) or stage.get("line") or stage["text"]
 
 
 class Stage(QWidget):
@@ -289,7 +291,7 @@ class TableView(QWidget):
             for seat_id in model["stage"]["targets"]:
                 plate = self.plate(seat_id)
                 if plate is not None:
-                    plate.hit(hit_words(model))
+                    plate.hit(hit_words(model, seat_id))
         self._relayout()
 
     @staticmethod

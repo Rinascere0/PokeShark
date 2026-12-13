@@ -495,7 +495,7 @@ class SharkPage(QWidget):
             mine = next(seat for seat in model["seats"] if seat["me"])
             self.my_plate.set_seat(mine, model["identities"])
             if model["stage"]["damage"] and mine["id"] in model["stage"]["targets"]:
-                self.my_plate.hit(hit_words(model))
+                self.my_plate.hit(hit_words(model, mine["id"]))
             self.log.add_lines(model["log"])
             self._lost(model)
         self.table_view.set_choosing(plan["targetable"], plan["targeted"])
@@ -723,7 +723,20 @@ class SharkPage(QWidget):
 
     @guarded
     def _tray_clicked(self, zone_id: str, index: int) -> None:
-        self._came_to(presenter.click_tray(self._model, self.choice, zone_id, index) if self._model is not None else None)
+        if self._model is None:
+            self._came_to(None)
+            return
+        answer = presenter.click_tray(self._model, self.choice, zone_id, index)
+        if answer is None:
+            self._came_to(None)
+            return
+        # a pick that is a whole answer answers at once (2026-12-13, the user's seventh list): what the key that
+        # confirms does -- the rest of the arrangement is sent by the page as the requests come (``_take``)
+        plan = presenter.plan(self._model, self.choice)
+        self._queue = list(plan["queue"])
+        if not self._answer(answer, queued=True):
+            self._draw(self._model, again=True)       # nothing took the answer (no game, or it said no and says so):
+                                                      # what is chosen shows all the same
 
     @guarded
     def _tray_row_clicked(self, zone_id: str) -> None:

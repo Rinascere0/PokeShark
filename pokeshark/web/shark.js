@@ -55,6 +55,7 @@
         leave: '离开这一局；没有打完的一局不记录',
         again: '同样的设置，另起一局',
         back: '回到开局的页面，换模式、武将或身份',
+        full: '全屏显示：再点一次回到窗口',
         log: '收起或展开右边的对战记录',
         shut: '收起对战记录',
         open: '展开对战记录',
@@ -871,6 +872,11 @@
             choice.note = note;
         }
         pick(request, choice, item.option);
+        // a pick that is a whole answer is answered at once (2026-12-13, the user's seventh list): where one card is
+        // all the rules ask for, the click is the confirm -- a tray that takes several, or one that arranges, keeps
+        // its key, for what one click means is then the player's to say.  What the arrangement is besides the first
+        // answer is left for the page to send as the requests come (``traySteps``: 观星, an area whose cards are several)
+        if (request.max === 1) return plan(model, choice).answer;
         return null;
     }
 
@@ -1429,10 +1435,13 @@
             if (was[seat.id] !== undefined && was[seat.id] !== seat.hp) page_.hits[seat.id] = was[seat.id] - seat.hp;
         });
         if (view.stage.damage) {
-            // what is written on the card of a seat that lost: the sentence the rules said of it (``stage.line``), or the word of
-            // the action where nothing was said (ui/table_view.py, ``hit_words``)
+            // what is written on the card of a seat that lost: what the rules said of it, without its own name -- the
+            // card is its own (``stage.lines``, 2026-12-13) --, or the word of the action where nothing was said
+            // (ui/table_view.py, ``hit_words``)
             var bubbles = this.bubbles;
-            view.stage.targets.forEach(function (seat) { bubbles[seat] = view.stage.line || view.stage.text; });
+            view.stage.targets.forEach(function (seat) {
+                bubbles[seat] = (view.stage.lines && view.stage.lines[seat]) || view.stage.line || view.stage.text;
+            });
         }
         this.stop('bubble');
         if (view.stage.damage) this.after('bubble', BUBBLE_FOR, this.bubblesGone.bind(this));
@@ -1690,12 +1699,16 @@
     };
 
     /** An item of the tray was clicked (presenter.click_tray): in the tray that picks, its answer goes down or comes up;
-     * in the tray that arranges, a card is marked or two are swapped.  Nothing is answered at once. */
+     * in the tray that arranges, a card is marked or two are swapped.  A pick that is a whole answer answers at once
+     * (2026-12-13): what the key that confirms does, the rest of the arrangement sent as the requests come. */
     Client.prototype.clickTray = function (zoneId, index) {
-        var model = this.model;
+        var model = this.model, view;
         if (!model) return this.cameTo(null);
-        clickTray(model, this.choice, zoneId, index);
-        return this.cameTo(null);
+        var answer = clickTray(model, this.choice, zoneId, index);
+        if (answer === null) return this.cameTo(null);
+        view = plan(model, this.choice);
+        this.queue = view.queue.slice();
+        return this.cameTo(answer, true);
     };
 
     /** The clear part of a row of the tray that arranges was clicked (presenter.click_tray_row). */
@@ -1845,6 +1858,11 @@
 
     var SVG = 'http://www.w3.org/2000/svg';
     var ICON = [39, 55];
+    var PHONE_CARD = [74, 104];
+    /* compact card size used in the single-row phone hand (2026-12-13): keeps the same aspect ratio as ``hand`` (104 x 146)
+     * and stays well above the 40 x 40 touch target while fitting a full non-scrolling table on landscape and portrait phones */
+    var PHONE_HAND_HEIGHT = 118, PHONE_HAND_RAISED = 10, PHONE_HAND_BOTTOM = 4, PHONE_HAND_SIDE = 4, PHONE_HAND_GAP = 4,
+        PHONE_LOAN_GAP = 10, PHONE_HAND_LEAST = 40;
     var SEAT_PAD = 3;
     /* the card of a seat with the room round it (ui/seat.py, ``SPECS`` and ``PAD``): the whole one and the compact one */
     var SEAT = {standard: [140 + 2 * SEAT_PAD, 176 + 2 * SEAT_PAD], compact: [108 + 2 * SEAT_PAD, 108 + 2 * SEAT_PAD]};
@@ -1897,6 +1915,95 @@
         node.dataset.act = act;
         return node;
     }
+
+    /** The browser's own fullscreen (Element.requestFullscreen; web/pbe.js of the host has the same for the battle
+     *  window: a copy of this one, web-only -- the desktop page's window has the system's own, ui/panels.py keeps no
+     *  key of it).  The state is the page's, not a button's: a click asks in or out, and every button in this page's
+     *  element with ``data-fs`` on it is repainted -- Esc and the browser's own menu change the state too, and the
+     *  button has to follow.  A browser without the API (an iPhone's Safari) takes none of it: available() is false
+     *  and the button stays as it was born, hidden.  Nothing here touches the document before watch(): the script is
+     *  read in a browserless page too (tests/test_shark_client_js.py). */
+    var fullscreen = (function () {
+        var watching = false;                       // watch() ran: the listeners of the change are on
+        var scopes = [];                            // the elements whose buttons with data-fs are repainted
+        function element() {
+            var doc = root.document;
+            return doc ? (doc.fullscreenElement || doc.webkitFullscreenElement || null) : null;
+        }
+        function available() {
+            var doc = root.document, top = doc && doc.documentElement;
+            return !!(top && (top.requestFullscreen || top.webkitRequestFullscreen));
+        }
+        function on() { return !!element(); }
+        /** The figure of a button: four brackets on the square of 100 (web/setup.js ``expand`` / ``shrink``), to
+         *  open to the corners going in, the same pointing back in coming out. */
+        function icon(kind) {
+            var doc = root.document;
+            var svg = doc.createElementNS(SVG, 'svg');
+            svg.setAttribute('viewBox', '0 0 100 100');
+            svg.setAttribute('width', '14');
+            svg.setAttribute('height', '14');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('focusable', 'false');
+            var path = doc.createElementNS(SVG, 'path');
+            path.setAttribute('d', kind === 'shrink'
+                ? 'M32 14L32 32L14 32M68 14L68 32L86 32M68 86L68 68L86 68M32 86L32 68L14 68'
+                : 'M14 32L14 14L32 14M68 14L86 14L86 32M86 68L86 86L68 86M32 86L14 86L14 68');
+            path.setAttribute('fill', 'none');
+            path.setAttribute('stroke', 'currentColor');
+            path.setAttribute('stroke-width', '10');
+            path.setAttribute('stroke-linecap', 'round');
+            path.setAttribute('stroke-linejoin', 'round');
+            svg.appendChild(path);
+            return svg;
+        }
+        function paint() {
+            var doc = root.document, full = on();
+            if (!doc) return;
+            scopes.forEach(function (scope) {
+                var buttons = scope.querySelectorAll('[data-fs]');
+                for (var i = 0; i < buttons.length; i++) {
+                    var node = buttons[i], kind = full ? 'shrink' : 'expand';
+                    node.setAttribute('aria-pressed', full ? 'true' : 'false');
+                    node.setAttribute('aria-label', full ? '退出全屏' : '进入全屏');
+                    node.title = full ? '退出全屏' : TIPS.full;
+                    if (node._fsKind === kind) continue;    // painted already: the same figure would be set again
+                    node._fsKind = kind;
+                    node.replaceChildren(icon(kind));
+                }
+            });
+        }
+        function toggle() {
+            var doc = root.document, top = doc && doc.documentElement;
+            if (!top) return;
+            try {
+                if (element()) {
+                    var out = doc.exitFullscreen || doc.webkitExitFullscreen;
+                    if (out) { var left = out.call(doc); if (left && left.catch) left.catch(function () {}); }
+                } else {
+                    var into = top.requestFullscreen || top.webkitRequestFullscreen;
+                    if (into) { var asked = into.call(top); if (asked && asked.catch) asked.catch(function () {}); }
+                }
+            } catch (error) {
+                // a browser that refuses (no user gesture behind the call): nothing happens
+            }
+        }
+        function watch(scope) {                     // the listeners once; every call paints (a button wired after
+            if (!root.document) return;             // the first has painted would stay empty)
+            if (scopes.indexOf(scope) < 0) scopes.push(scope);
+            paint();
+            if (watching) return;
+            watching = true;
+            var changed = function () { paint(); };
+            root.document.addEventListener('fullscreenchange', changed);
+            root.document.addEventListener('webkitfullscreenchange', changed);
+        }
+        function forget(scope) {                    // the page is closed (``Page.close``): its element is not
+            var at = scopes.indexOf(scope);         // repainted on a change any more
+            if (at >= 0) scopes.splice(at, 1);
+        }
+        return {available: available, on: on, toggle: toggle, watch: watch, forget: forget};
+    })();
 
     /** The class of the name of a card on a chip of equipment, by how many letters the name has: four are written in 10 px
      *  (``is-long``), five in 9 (``is-longer``: the chip says what it can and the tool tip the rest) -- ``equip_font`` and
@@ -1961,14 +2068,31 @@
         return reveal ? [safe, reveal - 2.5 * unit] : [safe, width - safe];
     }
 
-    /** A card drawn another size (a name of ``CARD_SIZES``): the size the style and ``placeFace`` go by. */
+    /** Pixel [width, height] for any named card size (desktop ``CARD_SIZES``, plus ``icon`` and ``phone``). */
+    function cardSide(size) {
+        return size === 'icon' ? ICON : size === 'phone' ? PHONE_CARD : CARD_SIZES[size];
+    }
+
+    /** Position and size the ``sk-card-from`` loan chip for a card's ``unit`` (height / 110). */
+    function placeFromChip(node, unit) {
+        var from = node.querySelector('.sk-card-from');
+        if (!from) return;
+        var word = Math.max(unit, 8 / CARD_TAG);   // never under 8 px
+        from.style.fontSize = Math.max(6, Math.round(CARD_TAG * word)) + 'px';
+        from.style.lineHeight = Math.round(13 * word) + 'px';
+        from.style.top = Math.round(8 * unit) + 'px';
+        from.style.right = Math.round(8 * unit) + 'px';
+    }
+
+    /** A card drawn another size (a name of ``CARD_SIZES``, or ``phone``): the size the style and ``placeFace`` go by. */
     function sizeCard(node, size) {
-        var side = CARD_SIZES[size];
+        var side = cardSide(size), unit = side[1] / 110;
         node.className = node.className.replace(/\bsk-card--\S+/, 'sk-card--' + size);
-        node.style.setProperty('--u', side[1] / 110);
+        node.style.setProperty('--u', unit);
         node.style.width = side[0] + 'px';
         node.style.height = side[1] + 'px';
         node.skSize = size;
+        placeFromChip(node, unit);
     }
 
     /** The first line of a card: the sign of the suit in the colour of the suit, the rank after it in black. */
@@ -2038,7 +2162,7 @@
      * words only, its name two letters on a line, whatever picture the theme has (ui/card.py, ``place``; until 2026-12-11 the
      * hand was always strips: the user's UI review asked for whole cards while they fit). */
     function placeFace(node, card, size, reveal, base) {
-        var side = size === 'icon' ? ICON : CARD_SIZES[size];
+        var side = cardSide(size);
         var width = side[0], height = side[1], unit = height / 110, name = card.name || '';
         if (reveal >= width) reveal = 0;                 // as much of the card is seen as there is: a whole face
         var box = writtenBox(width, reveal, unit), room = box[1] - box[0];
@@ -2086,7 +2210,7 @@
      * face until ``Page.layoutHand`` says).  ``base``: where the pictures of the theme come from. */
     function cardNode(card, size, state, base) {
         state = state || {};
-        var side = size === 'icon' ? ICON : CARD_SIZES[size];
+        var side = cardSide(size);
         var width = side[0], height = side[1], unit = height / 110;
         var node = document.createElement(state.clickable ? 'button' : 'div');
         node.className = 'sk-card sk-card--' + size + (state.dim ? ' is-dim' : '') + (state.chosen ? ' is-chosen' : '')
@@ -2118,12 +2242,8 @@
         if (card.from && !state.strip) {
             // a card of mine on loan in the row of the hand (presenter.loans_of): over its top right corner, on a chip of the
             // card's own paper as the tag of its kind, the word that says where it lies (ui/card.py, ``CardFace.set_from``)
-            var from = el('span', 'sk-card-from', card.from), word = Math.max(unit, 8 / CARD_TAG);   // never under 8 px
-            from.style.fontSize = Math.max(6, Math.round(CARD_TAG * word)) + 'px';
-            from.style.lineHeight = Math.round(13 * word) + 'px';
-            from.style.top = Math.round(8 * unit) + 'px';
-            from.style.right = Math.round(8 * unit) + 'px';
-            node.appendChild(from);
+            node.appendChild(el('span', 'sk-card-from', card.from));
+            placeFromChip(node, unit);
         }
         return node;
     }
@@ -2292,6 +2412,7 @@
         if (root.ResizeObserver) {
             var page = this;
             this.watching = new ResizeObserver(function () { page.resized(); });
+            this.watching.observe(this.element);
             this.watching.observe(this.nodes.table);
             this.watching.observe(this.nodes.stage);
             this.watching.observe(this.nodes.hand);
@@ -2388,7 +2509,9 @@
             return;
         }
         this.drawn.trayStructure = structure;
-        drawTray(holder, tray, client);                  // drawn from whole cards: ``fitTray`` says whether they fit
+        // on a phone the tray floats over the compact table: draw mini (52 x 74, still >= 40 x 40 touch target) directly
+        // so 6-slot areas (过河拆桥) and 5-8 card harvests fit in one horizontal row instead of wrapping vertically
+        drawTray(holder, tray, client, this.flows() ? 'mini' : 'hand');
     };
 
     /** The tray is too tall for the table with its cards whole (观星 where the room is low): its cards are mini then, as
@@ -2445,6 +2568,19 @@
             nodes.top.appendChild(node);
             return node;
         });
+        // the browser's fullscreen (shark.js ``fullscreen``, like web/pbe.js of the host): an icon-only key between
+        // the speeds and the danger keys.  Born hidden -- it shows only where the browser has the fullscreen at all
+        // (an iPhone's Safari takes none) --, its figure is painted by the one painter for every button with data-fs
+        // in this page's element
+        nodes.full = button('sk-full', 'fullscreen', '');
+        nodes.full.title = TIPS.full;
+        nodes.full.setAttribute('data-fs', 14);
+        nodes.full.hidden = true;
+        nodes.top.appendChild(nodes.full);
+        if (fullscreen.available()) {
+            nodes.full.hidden = false;
+            fullscreen.watch(this.element);
+        }
         nodes.resign = button('sk-danger', 'resign', '认输');
         nodes.resign.title = TIPS.resign;
         nodes.top.appendChild(nodes.resign);
@@ -2519,6 +2655,11 @@
         nodes.keys.appendChild(nodes.end);
         nodes.skip = button('', 'skip', '直接看结局');
         nodes.keys.appendChild(nodes.skip);
+        // backdrop behind the slide-over log drawer on phones (hidden on desktop by shark.css; tapping it shuts the log)
+        nodes.logScrim = el('div', 'sk-log-scrim');
+        nodes.logScrim.dataset.act = 'shut';
+        nodes.logScrim.hidden = true;
+        nodes.body.appendChild(nodes.logScrim);
         // the log beside the table (ui/panels.py, ``LogPanel``): its head -- the name, the keys of its two levels and the key
         // that shuts it --, what it shows, and shut to a strip the key that opens it
         nodes.log = el('aside', 'sk-log');
@@ -2533,7 +2674,9 @@
             return node;
         });
         nodes.logLevels.forEach(function (node) { nodes.logHead.appendChild(node); });
-        nodes.logShut = button('sk-shut', 'shut', '»');
+        nodes.logShut = button('sk-shut', 'shut', '');
+        nodes.logShut.appendChild(el('span', 'sk-shut-icon', '»'));
+        nodes.logShut.appendChild(el('span', 'sk-shut-word', '关闭'));
         nodes.logHead.appendChild(nodes.logShut);
         nodes.logView = el('div', 'sk-log-view');
         nodes.log.appendChild(nodes.logView);
@@ -2588,6 +2731,7 @@
      * neighbours (the stylesheet lifts it); the face is drawn for what is seen again when the mouse leaves. */
     Page.prototype.handOver = function (node, over) {
         if (!node.skCard) return;
+        if (over && root.matchMedia && !root.matchMedia('(hover: hover)').matches) return;
         var may = node.classList.contains('is-clickable') && !node.classList.contains('is-dim');
         if (over && may) {
             node.classList.add('is-hovered');
@@ -2623,6 +2767,7 @@
         }
         else if (act === 'level') client.setLogLevel(Number(target.dataset.id));
         else if (act === 'speed') client.setSpeed(Number(target.dataset.id));
+        else if (act === 'fullscreen') fullscreen.toggle();
         else if (act === 'mode' || act === 'difficulty' || act === 'pool') client.choose(act, target.dataset.id);
         else if (act === 'start') this.start();
         else if (act === 'lobby') client.toLobby();
@@ -2642,6 +2787,7 @@
 
     Page.prototype.draw = function () {
         var client = this.client;
+        this.element.classList.toggle('is-playing', client.screen === 'game');
         this.nodes.setup.hidden = client.screen !== 'setup';
         this.nodes.game.hidden = client.screen !== 'game';
         // the end of a game stands over the table only: back at the set-up (返回开局 after the end) it goes with
@@ -2709,8 +2855,8 @@
         nodes.setupTitle.hidden = !!this.client.embedded;
         panel.appendChild(nodes.setupTitle);
         if (reading.subtitle) panel.appendChild(el('div', 'sk-subtitle', reading.subtitle));
-        var row = function (label) {
-            var line = el('div', 'sk-row');
+        var row = function (label, kind) {
+            var line = el('div', 'sk-row' + (kind ? ' sk-row--' + kind : ''));
             line.appendChild(el('span', 'sk-label', label));
             var holder = el('div', 'sk-row-body');
             line.appendChild(holder);
@@ -2726,17 +2872,17 @@
             });
         };
         nodes.setupModes = [];
-        choices(row('模式'), reading.modes, 'mode', nodes.setupModes);
+        choices(row('模式', 'mode'), reading.modes, 'mode', nodes.setupModes);
         nodes.setupNote = el('p', 'sk-hint sk-setup-note');
         panel.appendChild(nodes.setupNote);
-        var difficultyRow = row('难度');
+        var difficultyRow = row('难度', 'difficulty');
         nodes.setupDifficulties = [];
         choices(difficultyRow, reading.difficulties, 'difficulty', nodes.setupDifficulties);
         // the row of the heroes says which heroes are drawn from, as on the desktop page: a key for each pool the form
         // names, before the list, for the list is the pool's (2026-12-11, what the user asked for: 宝可梦 or 三国 --
         // until then three keys stood on the row of the difficulties after the word 武将池, where they were not seen).
         // A form that names none has no keys, and offers every hero
-        var heroes = row('角色');
+        var heroes = row('角色', 'hero');
         nodes.setupPools = [];
         if (reading.pools.length) choices(heroes, reading.pools, 'pool', nodes.setupPools);
         nodes.setupHeroes = el('select', 'sk-select');
@@ -2749,7 +2895,7 @@
         heroes.appendChild(nodes.setupHeroes);
         nodes.setupHero = el('div', 'sk-hint sk-setup-hero');
         panel.appendChild(nodes.setupHero);
-        var roles = row('身份');
+        var roles = row('身份', 'identity');
         nodes.setupRoles = el('select', 'sk-select');
         nodes.setupRoles.dataset.field = 'identity';
         reading.roles.forEach(function (item) {
@@ -2758,7 +2904,7 @@
             nodes.setupRoles.appendChild(option);
         });
         roles.appendChild(nodes.setupRoles);
-        var seed = row('种子');
+        var seed = row('种子', 'seed');
         nodes.seed = el('input', 'sk-input');
         nodes.seed.type = 'text';
         nodes.seed.inputMode = 'numeric';
@@ -3135,6 +3281,7 @@
         var client = this.client, nodes = this.nodes;
         var open = client.logOpen === null ? this.element.clientWidth >= LOG_FROM : client.logOpen;
         nodes.log.classList.toggle('is-shut', !open);
+        if (nodes.logScrim) nodes.logScrim.hidden = !open;
         nodes.logKey.classList.toggle('is-on', open);
         nodes.logKey.setAttribute('aria-pressed', open ? 'true' : 'false');
         nodes.logKey.title = open ? TIPS.shut : TIPS.open;
@@ -3206,7 +3353,13 @@
         return true;
     };
 
-    /** Whether the style sheet lays the table out in rows that wrap (a phone); on a desk the page places everything. */
+    /** Whether the style sheet lays the page out for a phone (``wide`` landscape or ``tall`` portrait); on a desk it is empty. */
+    Page.prototype.phoneMode = function () {
+        if (!root.getComputedStyle) return '';
+        return getComputedStyle(this.nodes.centre).getPropertyValue('--sk-phone-mode').trim();
+    };
+
+    /** Whether the style sheet lays the table out in phone mode; on a desk the page places everything. */
     Page.prototype.flows = function () {
         return !!root.getComputedStyle && getComputedStyle(this.nodes.centre).getPropertyValue('--sk-table-flow').trim() === '1';
     };
@@ -3224,6 +3377,10 @@
     /** The size of a card on the stage, by the room there is (``Stage._size`` of the desktop page). */
     Page.prototype.stageSize = function () {
         var stage = this.nodes.stage, width = stage.clientWidth, height = stage.clientHeight, short = this.short();
+        if (this.flows()) {
+            if (short || height < 160) return 'mini';
+            return width - 120 >= CARD_SIZES.mid[0] + 20 && height >= CARD_SIZES.mid[1] + 64 ? 'mid' : 'mini';
+        }
         var room = short ? width : width - (this.pilesInside() ? 126 : 0);       // the corner the piles stand in is kept clear
         var names = !short && height >= 270 ? ['wide', 'stage', 'mid'] : ['stage', 'mid'];
         if (short) return 'mini';
@@ -3236,7 +3393,7 @@
     /** What the table was drawn for: when the sizes it was laid out by change, it is drawn again. */
     Page.prototype.layoutKey = function () {
         var table = this.nodes.table, stage = this.nodes.stage;
-        return [table.clientWidth, table.clientHeight, stage.clientWidth, stage.clientHeight, this.stageSize(), this.flows()].join(' ');
+        return [table.clientWidth, table.clientHeight, stage.clientWidth, stage.clientHeight, this.stageSize(), this.flows(), this.phoneMode()].join(' ');
     };
 
     /** Rows of ``count`` cards ``side`` wide along the top of a table ``width`` wide, as many on a row as fit (``TableView._rows``
@@ -3278,17 +3435,23 @@
         var nodes = this.nodes, table = nodes.table, stage = nodes.stage, piles = nodes.piles;
         var plates = nodes.seats.children, index;
         if (this.flows()) {
+            nodes.seats.dataset.count = String(plates.length);
             Array.prototype.forEach.call(plates, function (node) {
-                node.style.cssText = '';
+                // clear only desktop coordinates: clearing cssText would wipe --kingdom, --role and --sk-portrait
+                node.style.left = '';
+                node.style.top = '';
                 node.classList.add('is-compact');
             });
             stage.style.cssText = '';
             piles.style.cssText = '';
             nodes.tray.style.cssText = '';
-            stage.classList.remove('is-short');
+            // in landscape or compact portrait the stage is short: put text/targets beside the mini cards (is-short)
+            var shortStage = this.phoneMode() === 'wide' || (stage.clientHeight > 0 && stage.clientHeight < 140);
+            stage.classList.toggle('is-short', shortStage);
             piles.classList.remove('is-inside');
             return;
         }
+        delete nodes.seats.dataset.count;
         var width = table.clientWidth, height = table.clientHeight, count = plates.length;
         if (!width || !height) return;
         var chosen = this.choose(count, width, height), how = chosen[0], kind = chosen[1];
@@ -3396,9 +3559,9 @@
 
     /** The size the cards of the hand are drawn at (``HandView._measure`` of ui/hand.py): side by side, whole, at the largest of
      * ``HAND_WHOLE`` whose cards all fit the room between two cards' side margins; where none does, the largest, overlapped.  On a
-     * phone the stylesheet lays the hand out in rows and the cards keep the full size. */
+     * phone the hand is a single compact row of ``phone`` (74 x 104) cards. */
     Page.prototype.handSize = function (count, width, kept) {
-        if (this.flows()) return 'hand';
+        if (this.flows()) return 'phone';
         kept = kept || 0;
         var room = Math.max(width, 200) - 2 * HAND_SIDE, plain = count - kept;
         // the cards kept whole (those of mine on loan, the last of the row) take their room first: a whole card each, the gap
@@ -3433,31 +3596,98 @@
         return Math.min(cardWidth + HAND_GAP, Math.max(HAND_LEAST, (Math.max(width, 200) - 2 * HAND_SIDE - before - cardWidth) / (kept - 1)));
     };
 
+    /** Single-row phone hand layout (2026-12-13): places ``plain`` hand cards followed by ``kept`` loaned cards (separated by
+     * ``PHONE_LOAN_GAP``) in one horizontal row of ``cardWidth`` cards.  Every card stands whole and centred while all fit;
+     * otherwise hand cards overlap down to ``least`` (40 px touch strip), keeping loans whole while they fit and overlapping loans
+     * down to ``least`` only when needed.  Where the row at ``least`` still exceeds ``width`` (very large hands), it starts at
+     * ``PHONE_HAND_SIDE`` and scrolls horizontally inside ``.sk-hand`` -- never wrapping to a second row and never shrinking a
+     * card's exposed strip under ``least``. */
+    function phoneHandLayout(plain, kept, width, cardWidth, least) {
+        cardWidth = cardWidth || PHONE_CARD[0];
+        least = least || PHONE_HAND_LEAST;
+        var count = plain + kept;
+        if (!count) return {lefts: [], reveals: [], span: 0};
+        var room = Math.max(width, 160) - 2 * PHONE_HAND_SIDE;
+        var gap = PHONE_HAND_GAP, bridge = plain && kept ? PHONE_LOAN_GAP : 0;
+        var plainWhole = plain ? (plain - 1) * (cardWidth + gap) + cardWidth : 0;
+        var keptWhole = kept ? (kept - 1) * (cardWidth + gap) + cardWidth : 0;
+        var plainStep = cardWidth + gap, loanStep = cardWidth + gap;
+        if (plainWhole + bridge + keptWhole > room) {
+            if (plain > 1) {
+                plainStep = Math.min(cardWidth + gap, Math.max(least, (room - bridge - keptWhole - cardWidth) / (plain - 1)));
+            }
+            var plainNow = plain ? (plain - 1) * plainStep + cardWidth : 0;
+            if (kept > 1 && plainNow + bridge + keptWhole > room) {
+                loanStep = Math.min(cardWidth + gap, Math.max(least, (room - plainNow - bridge - cardWidth) / (kept - 1)));
+            }
+        }
+        var plainSpan = plain ? (plain - 1) * plainStep + cardWidth : 0;
+        var keptSpan = kept ? (kept - 1) * loanStep + cardWidth : 0;
+        var span = plainSpan + bridge + keptSpan;
+        var start = span <= room ? Math.round((width - span) / 2) : PHONE_HAND_SIDE;
+        var lefts = [], reveals = [], index;
+        for (index = 0; index < plain; index += 1) {
+            lefts.push(start + Math.round(index * plainStep));
+            reveals.push(index < plain - 1 && plainStep < cardWidth ? Math.round(plainStep) : 0);
+        }
+        var loanStart = plain ? start + Math.round(plainSpan) + bridge : start;
+        for (index = 0; index < kept; index += 1) {
+            lefts.push(loanStart + Math.round(index * loanStep));
+            reveals.push(index < kept - 1 && loanStep < cardWidth ? Math.round(loanStep) : 0);
+        }
+        return {lefts: lefts, reveals: reveals, span: Math.round(span)};
+    }
+
     /** The cards of the hand in a row under the table (``HandView._relayout`` of ui/hand.py): side by side, whole, with ``HAND_GAP``
      * between them, as long as they fit -- at a smaller size where they fit so (``handSize``) --; a hand too long for the room at
      * any size is overlapped at the full size, each card under the next, and each is told how much of it is seen (``placeFace``) --
-     * never less than ``--sk-hand-least``, and on a phone, where that is the least a finger reaches, the hand goes on in another
-     * row.  The row is centred; a card that is chosen stands raised out of it. */
+     * never less than ``--sk-hand-least``.  On a phone the hand is always one compact row of ``phone`` (74 x 104) cards with loans
+     * at its right end (``phoneHandLayout``), scrolling horizontally inside ``.sk-hand`` only for very large hands.  The row is
+     * centred; a card that is chosen stands raised out of it. */
     Page.prototype.layoutHand = function () {
         var holder = this.nodes.hand, cards = holder.children, count = cards.length;
-        if (!count) { this.fitWords(); return; }
+        var flows = this.flows();
+        if (!count) {
+            holder.style.height = flows ? PHONE_HAND_HEIGHT + 'px' : '';
+            this.fitWords();
+            return;
+        }
         var style = root.getComputedStyle(holder);
-        var least = parseFloat(style.getPropertyValue('--sk-hand-least')) || 4;
+        var least = parseFloat(style.getPropertyValue('--sk-hand-least')) || (flows ? PHONE_HAND_LEAST : 4);
+        var kept = Math.min(count, Number(holder.dataset.kept) || 0), plain = count - kept;
+        if (flows) {
+            var phoneWidth = holder.clientWidth || 280, phoneSide = PHONE_CARD;
+            var placed = phoneHandLayout(plain, kept, phoneWidth, phoneSide[0], least);
+            holder.style.height = PHONE_HAND_HEIGHT + 'px';
+            for (var pIndex = 0; pIndex < count; pIndex += 1) {
+                var pNode = cards[pIndex], pReveal = placed.reveals[pIndex];
+                pNode.style.left = placed.lefts[pIndex] + 'px';
+                pNode.style.top = (PHONE_HAND_HEIGHT - PHONE_HAND_BOTTOM - phoneSide[1]
+                                   - (pNode.classList.contains('is-chosen') ? PHONE_HAND_RAISED : 0)) + 'px';
+                pNode.style.marginRight = pIndex === count - 1 ? PHONE_HAND_SIDE + 'px' : '';
+                pNode.dataset.reveal = pReveal ? String(pReveal) : '';
+                var showReveal = pReveal && !pNode.classList.contains('is-hovered') ? pReveal : 0;
+                if (pNode.skCard && (pNode.skReveal !== showReveal || pNode.skSize !== 'phone')) {
+                    if (pNode.skSize !== 'phone') sizeCard(pNode, 'phone');
+                    placeFace(pNode, pNode.skCard, 'phone', showReveal, this.client.art);
+                }
+            }
+            this.fitWords(holder);
+            return;
+        }
         var rowHeight = parseFloat(style.getPropertyValue('--sk-hand-row')) || HAND_HEIGHT;
         // the last ``kept`` cards are those of mine on loan (``dataset.kept`` of the holder, said when it was drawn): on a desk
-        // whole, a whole card apart, after a wider gap, at the right of the hand's row -- they take their room first --; where
-        // the hand wraps into rows (a phone: ``flows``) in a row of their own under the hand, as many as fit in a row
-        var width = Math.max(holder.clientWidth, 200), kept = Math.min(count, Number(holder.dataset.kept) || 0), plain = count - kept;
-        var flows = this.flows(), line = flows ? Math.max(1, Math.floor((width - 2 * HAND_SIDE - CARD_SIZES.hand[0]) / (CARD_SIZES.hand[0] + HAND_GAP)) + 1) : 0;
+        // whole, a whole card apart, after a wider gap, at the right of the hand's row -- they take their room first
+        var width = Math.max(holder.clientWidth, 200);
         var size = this.handSize(count, width, kept);
         var cardWidth = CARD_SIZES[size][0], cardHeight = CARD_SIZES[size][1];
-        var side = kept && !flows ? kept * cardWidth + (kept - 1) * HAND_GAP + LOAN_GAP : 0, room = width - side;
+        var side = kept ? kept * cardWidth + (kept - 1) * HAND_GAP + LOAN_GAP : 0, room = width - side;
         var step = plain <= 1 ? cardWidth + HAND_GAP
             : Math.min(cardWidth + HAND_GAP, Math.max(least, (room - 2 * HAND_SIDE - cardWidth) / (plain - 1)));
         // how far one card on loan stands from the next (``HandView._loan_step`` of ui/hand.py): where more are on loan than the room
         // holds, even at the size ``handSize`` had left, they stand closer together, and the whole row is centred with them so
         var plainSpan = plain ? (plain - 1) * step + cardWidth : 0, loanStep = this.loanStep(kept, width, plain ? plainSpan + LOAN_GAP : 0, cardWidth);
-        if (kept > 1 && !flows) {
+        if (kept > 1) {
             side = cardWidth + (kept - 1) * loanStep + LOAN_GAP;
             room = width - side;
         }
@@ -3470,6 +3700,7 @@
             cards[index].style.left = Math.max(HAND_SIDE, left + Math.round(inRow * step)) + 'px';
             cards[index].style.top = (row * rowHeight + HAND_HEIGHT - HAND_BOTTOM - cardHeight
                                       - (cards[index].classList.contains('is-chosen') ? HAND_RAISED : 0)) + 'px';
+            cards[index].style.marginRight = '';
             var over = inRow < inThis - 1 && step < cardWidth;   // the next card lies over this one (a whole one does not)
             var reveal = over && !cards[index].classList.contains('is-hovered') ? step : 0;
             cards[index].dataset.reveal = over ? String(step) : '';
@@ -3482,30 +3713,21 @@
         }
         var end = plain ? parseFloat(cards[plain - 1].style.left) + cardWidth + LOAN_GAP : Math.round((width - (side - LOAN_GAP)) / 2);
         var loanRow = rows - 1;                           // the row of the last card of the hand
-        if (flows && !plain) loanRow = -1;                 // ... with no card in the hand (where rows wrap): the first row is the loans'
         for (var loan = 0; loan < kept; loan += 1) {
-            var node = cards[plain + loan], left;
-            if (flows) {
-                var inLine = loan % line, inThis = Math.min(line, kept - (loan - inLine));
-                if (!inLine) loanRow += 1;             // a row of their own, centred as a row of the hand is
-                left = Math.max(HAND_SIDE, Math.round((width - (cardWidth + (cardWidth + HAND_GAP) * (inThis - 1))) / 2))
-                    + inLine * (cardWidth + HAND_GAP);
-            } else {
-                left = end + Math.round(loan * loanStep);
-            }
-            node.style.left = left + 'px';
+            var node = cards[plain + loan], loanLeft = end + Math.round(loan * loanStep);
+            node.style.left = loanLeft + 'px';
             node.style.top = (loanRow * rowHeight + HAND_HEIGHT - HAND_BOTTOM - cardHeight
                               - (node.classList.contains('is-chosen') ? HAND_RAISED : 0)) + 'px';
+            node.style.marginRight = '';
             // a card on loan is laid over by the next only where more are on loan than the room holds whole; it is then drawn for
             // how much of it is seen, as a card of a long hand is
-            var laidOver = !flows && loanStep < cardWidth && loan < kept - 1, reveal = laidOver ? Math.round(loanStep) : 0;
+            var laidOver = loanStep < cardWidth && loan < kept - 1, loanReveal = laidOver ? Math.round(loanStep) : 0;
             node.dataset.reveal = laidOver ? String(Math.round(loanStep)) : '';
-            if (node.skCard && (node.skReveal !== reveal || node.skSize !== size)) {
+            if (node.skCard && (node.skReveal !== loanReveal || node.skSize !== size)) {
                 if (node.skSize !== size) sizeCard(node, size);
-                placeFace(node, node.skCard, size, reveal, this.client.art);
+                placeFace(node, node.skCard, size, loanReveal, this.client.art);
             }
         }
-        if (flows && kept) holder.style.height = (loanRow * rowHeight + HAND_HEIGHT) + 'px';   // the rows the loans took
         this.fitWords(holder);
     };
 
@@ -3556,6 +3778,7 @@
     Page.prototype.fitNames = function () {
         Array.prototype.forEach.call(this.element.querySelectorAll('.sk-plate-name'), function (name) {
             if (!name.clientWidth) return;
+            name.style.fontSize = '';
             var size = parseFloat(root.getComputedStyle(name).fontSize);
             for (var tries = 0; tries < 8 && name.scrollWidth > name.clientWidth && size > 9; tries += 1) {
                 size -= 1;
@@ -3629,8 +3852,9 @@
 
     Page.prototype.close = function () {
         if (this.watching) this.watching.disconnect();
+        fullscreen.forget(this.element);
         this.element.replaceChildren();
-        this.element.classList.remove('sk', 'has-table', 'has-frames', 'has-font');
+        this.element.classList.remove('sk', 'is-playing', 'has-table', 'has-frames', 'has-font');
         this.element.style.removeProperty('--sk-table-picture');
         this.element.style.removeProperty('--sk-card-back-picture');
         this.element.style.removeProperty('--sk-key-picture');
