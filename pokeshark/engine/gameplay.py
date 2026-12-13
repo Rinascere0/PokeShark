@@ -111,6 +111,10 @@ class GameEngine(SkillRules):
         self._rende_heal_used: set[str] = set()
         self._played_kill_this_turn: set[str] = set()
         self._luoyi_bonus: set[str] = set()
+        self._shown_from_hand: dict[str, str] = {}
+        """Cards a skill showed out of their holder's hand: card id -> who showed it.  Showing a hand card does
+        not lose it (it may be taken back), so its loss triggers wait till it leaves for good, and fire then
+        (远视 hears the discard of the card 特攻 showed, not the show)."""
         self._response_extra_materials: dict[str, tuple[str, ...]] = {}
         self._response_virtual_colors: dict[str, str | None] = {}
         self._played_flash: str | None = None      # the card the last 闪 answered with was (none: 八卦阵 or 护驾 gave it)
@@ -3148,17 +3152,20 @@ class GameEngine(SkillRules):
         card.owner_id = owner_id
         card.controller_id = controller_id
         card.visibility = visibility
+        self._shown_from_hand.pop(card_id, None)     # a plain move ends the show: its loss was heard already or never was
 
     def _move_with_loss_triggers(self, card_id: str, destination_id: str, *, owner_id: str | None,
                                  controller_id: str | None, visibility: Visibility,
                                  how: str | None = None) -> Generator[Any, Any, None]:
         """A card moves; the player it was with is asked whether it loses anything by it (连营, 枭姬 -- and the
         skills of the wild kingdom hear that the card left).  ``how`` it left, where that is not where it goes:
-        used, discarded, obtained (by another), moved."""
+        used, discarded, obtained (by another), moved.  A card a skill showed out of a hand loses it where it
+        goes next, not at the show (the show can be taken back)."""
         source_zone = self._zone(self.state.cards[card_id].zone_id)
         player_id = source_zone.owner_id if source_zone.kind in {ZoneKind.HAND, ZoneKind.EQUIPMENT} else None
         lost_hand = source_zone.kind is ZoneKind.HAND
         lost_equipment = source_zone.kind is ZoneKind.EQUIPMENT
+        shown_by = self._shown_from_hand.pop(card_id, None)
         self._move(card_id, destination_id, owner_id=owner_id,
                    controller_id=controller_id, visibility=visibility)
         if player_id:
@@ -3167,6 +3174,13 @@ class GameEngine(SkillRules):
             if self.hooked("card_left"):
                 yield from self.fire("card_left", only=player_id, cards=(card_id,), equip=lost_equipment,
                                      how=how or self._how_it_left(destination_id, player_id))
+        elif shown_by and not (self._zone(destination_id).kind is ZoneKind.HAND
+                               and self._zone(destination_id).owner_id == shown_by):
+            # the card shown out of a hand leaves it for good now: its holder loses it where it goes
+            yield from self._resolve_loss_triggers(shown_by, lost_hand=True, lost_equipment=False)
+            if self.hooked("card_left"):
+                yield from self.fire("card_left", only=shown_by, cards=(card_id,), equip=False,
+                                     how=how or self._how_it_left(destination_id, shown_by))
         destination = self._zone(destination_id)
         if (destination.kind is ZoneKind.HAND and destination.owner_id and destination.owner_id != player_id
                 and self.hooked("cards_obtained")):
@@ -3226,6 +3240,11 @@ class GameEngine(SkillRules):
                 continue
             source_zone = self._zone(self.state.cards[card_id].zone_id)
             if source_zone.kind not in {ZoneKind.HAND, ZoneKind.EQUIPMENT} or source_zone.owner_id is None:
+                shown_by = self._shown_from_hand.pop(card_id, None)
+                if shown_by:
+                    hand_loss, equipment_count = losses.get(shown_by, (False, 0))
+                    losses[shown_by] = (True, equipment_count)
+                    theirs.setdefault(shown_by, []).append(card_id)
                 self._discard_card(card_id)
                 continue
             player_id = source_zone.owner_id

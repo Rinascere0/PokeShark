@@ -378,17 +378,20 @@ class SkillKit:
         yield from self._present_action(kind, actor_id, **what)
 
     def reveal(self, player_id: str, card_id: str) -> AnyGen:
-        """A card of the player's hand is shown to all (it lies where a card used lies until it is taken back)."""
+        """A card of the player's hand is shown to all (it lies where a card used lies until it is taken back).
+        Showing it does not lose it: it is lost where it goes next, not here."""
         if self.state.cards[card_id].zone_id != self._player(player_id).hand_zone_id:
             return False
         yield from self._move_with_loss_triggers(card_id, "resolving", owner_id=player_id, controller_id=player_id,
                                                  visibility=Visibility.PUBLIC, how="shown")
+        self._shown_from_hand[card_id] = player_id
         self._append_log(f"{self.name(player_id)}展示{self.card_word(card_id)}。", cards=(card_id,))
         yield from self._present_action("show", player_id, card_ids=(card_id,), label=f"{self.name(player_id)}展示手牌")
         return True
 
     def take_back(self, player_id: str, card_id: str) -> None:
         """A card of the player's that was shown goes back to its hand; nothing is asked and nobody hears of it."""
+        self._shown_from_hand.pop(card_id, None)
         if card_id in self.state.cards and self._player(player_id).alive:
             self._move(card_id, self._player(player_id).hand_zone_id, owner_id=player_id, controller_id=player_id,
                        visibility=Visibility.OWNER_ONLY)
