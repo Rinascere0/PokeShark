@@ -495,7 +495,7 @@ class SharkPage(QWidget):
             mine = next(seat for seat in model["seats"] if seat["me"])
             self.my_plate.set_seat(mine, model["identities"])
             if model["stage"]["damage"] and mine["id"] in model["stage"]["targets"]:
-                self.my_plate.hit(hit_words(model))
+                self.my_plate.hit(hit_words(model, mine["id"]))
             self.log.add_lines(model["log"])
             self._lost(model)
         self.table_view.set_choosing(plan["targetable"], plan["targeted"])

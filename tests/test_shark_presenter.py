@@ -32,9 +32,9 @@ LINE_KEYS = {"seq", "turn", "text", "private", "parts", "kind", "level", "owner"
 """Of a line of the log: what the rules said and in what pieces a page draws it, and -- since the user's UI review of
 2026-12-11 asked for a log with levels, grouped by turns and with signs -- of what kind it is, at what level it is shown and
 whose turn it opens."""
-STAGE_KEYS = {"kind", "text", "actor", "cards", "targets", "damage", "name", "line"}
+STAGE_KEYS = {"kind", "text", "actor", "cards", "targets", "damage", "name", "line", "lines"}
 """Of the stage: the last action shown, and ``line``, what the rules said before it (2026-12-11: a page writes it on the card
-of the seat that lost vigour)."""
+of the seat that lost vigour); ``lines`` (2026-12-13), on a damage only: the same without the seat's own name, by the seat."""
 SEAT_KEYS = {"id", "index", "order", "me", "control", "hero", "hp", "max_hp", "alive", "role", "role_name",
              "role_colour", "hand", "equips", "slots", "judge", "marks", "distance", "current",
              "piles", "states", "turned", "cut", "chips"}          # what the skills of the wild kingdom leave (stage S)
@@ -668,7 +668,7 @@ class GameViewTests(unittest.TestCase):
                 if cue is not None:                      # a pause that shows nothing in particular leaves the stage as it is
                     shown += 1
                     stage = model["stage"]
-                    self.assertEqual(set(stage), STAGE_KEYS)
+                    self.assertEqual(set(stage), STAGE_KEYS if stage["damage"] else STAGE_KEYS - {"lines"})
                     # the cue's words as a page writes a suit: its sign (``in_signs``) -- a cue at times says a line of the log
                     self.assertEqual((stage["kind"], stage["text"], stage["actor"], stage["name"]),
                                      (cue["event"], presenter.in_signs(cue["label"] or ""), cue["actor"], cue["name"]))
@@ -755,6 +755,26 @@ class GameViewTests(unittest.TestCase):
         self.assertFalse(presenter.waits_for_person(spectate))
         self.assertFalse(presenter.is_pause(spectate))
         self.assertFalse(presenter.is_over(spectate))
+
+
+class DamageBubbleTests(unittest.TestCase):
+    """What a page writes for a moment on the card of a seat that lost vigour says no name of its own (2026-12-13,
+    the user's seventh list): the sentence each target's card is told (``stage["lines"]``) is the one the rules said
+    (``stage["line"]``) without the seat's own name -- the card is its own."""
+
+    def test_the_bubble_of_a_seat_says_what_happened_to_it_without_its_name(self):
+        table = Table(TableSetup(mode="duel", difficulty="medium", hero="sunquan", seed=BASE_SEED),
+                      presentation=True, pace=lambda kind: 1)
+        theme, transition, after, model = Theme.load(), table.start(), 0, None
+        for _ in range(400):
+            model = game_view(table, theme, after=after)
+            after = model["seq"]
+            if model["stage"]["damage"] and model["stage"]["line"]:
+                break
+            transition = table.step(transition.request.id, table.computer_answer(transition.request))
+        stage = model["stage"]
+        self.assertEqual(stage["line"], "甘宁受到孙权造成的1点万箭齐发伤害，体力降至3。")
+        self.assertEqual(stage["lines"], {"AI1": "受到孙权造成的1点万箭齐发伤害，体力降至3。"})
 
 
 class ResultViewTests(unittest.TestCase):

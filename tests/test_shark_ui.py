@@ -1716,6 +1716,22 @@ def washed(paper: QColor, over: tuple) -> QColor:
                     for part, value in zip(("red", "green", "blue"), over)])
 
 
+class HitWordsTests(unittest.TestCase):
+    """What a page writes for a moment on the card of a seat that lost vigour: what the rules said of it without the
+    seat's own name (``stage["lines"]``, 2026-12-13, the user's seventh list) -- the card is its own; a target the
+    sentence is not of keeps the whole line, and where nothing was said the word of the action stands in."""
+
+    def test_hit_words_says_the_sentence_of_the_seat_without_its_name(self):
+        model = {"stage": {"targets": ["P1", "AI1"], "damage": True,
+                           "line": "甘宁受到孙权造成的1点杀伤害，体力降至3。",
+                           "lines": {"AI1": "受到孙权造成的1点杀伤害，体力降至3。"},
+                           "text": "杀"}}
+        self.assertEqual(view_ui.hit_words(model, "AI1"), "受到孙权造成的1点杀伤害，体力降至3。")
+        self.assertEqual(view_ui.hit_words(model, "P1"), "甘宁受到孙权造成的1点杀伤害，体力降至3。")
+        self.assertEqual(view_ui.hit_words({"stage": {"targets": ["P1"], "damage": True, "line": "", "text": "杀"}},
+                                           "P1"), "杀")
+
+
 class FaceTests(PageCase):
     """How a card looks on a page with the art of the theme (the user's ask and review of 2026-12-11): nothing a card
     writes touches or crosses its border, in any size it is drawn in and however much of it is seen in the hand; the
