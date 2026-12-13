@@ -17,7 +17,7 @@ class GupiTests(SkillCase):
         self.assertEqual(self.hand_count(engine, "P1"), 2)                  # one taken, two drawn
         self.assertEqual(self.said(engine, "孤僻"), 1)                      # said once: the cards drawn do not make it discard
         self.told(engine, mark, "关羽使用【过河拆桥】。", "君主蛇发动孤僻，失去【桃】", "摸两张牌。", "君主蛇摸2张牌。",
-                   "过河拆桥弃置君主蛇的一张隐藏手牌。")
+                   "过河拆桥弃置君主蛇的【桃】。")
 
     def test_a_card_obtained_outside_the_turn_makes_the_hero_discard_two(self) -> None:
         engine = self.scene(("serperior", "guanyu"))

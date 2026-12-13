@@ -145,7 +145,8 @@ class HuawuTests(SkillCase):
         self.acted(engine, "skill:huawu", route)
         self.assertEqual(self.asked(route), [("P1", "huawu:play")])
         self.assertEqual(len(self.pile(engine, "P1", "flower")), 3)
-        self.assertEqual(self.lines(engine, mark), ["美丽花发动花舞，弃置一张【花】，使下一张【杀】造成的伤害+1。"])
+        self.assertEqual(self.lines(engine, mark), ["美丽花发动花舞，弃置一张【花】，使下一张【杀】造成的伤害+1。",
+                                                    "美丽花弃置：【桃】。"])           # the discard is public (2026-12-13)
         mark = len(self.texts(engine))
         self.acted(engine, "play:kill", Router())
         self.assertEqual(self.hp(engine, "AI1"), 2)
@@ -214,6 +215,7 @@ class HuawuTests(SkillCase):
         self.assertEqual((self.hp(engine, "P1"), len(self.pile(engine, "P1", "flower"))), (3, 2))
         self.assertEqual(self.lines(engine, mark), [
             "美丽花发动花舞，弃置一张【花】，少摸一张牌并回复一点体力。",
+            "美丽花弃置：【桃】。",                    # the discard is public (2026-12-13)
             "美丽花回复1点体力，当前3/3。",
         ])
         route = Router({"huawu": PASS})
@@ -232,7 +234,7 @@ class HuawuTests(SkillCase):
         self.assertEqual(self.asked(route)[:3], [("P1", "huawu"), ("P1", "huawu:discard"), ("P1", "harvest_pick")])
         self.assertEqual(sum(1 for _, kind in self.asked(route) if kind == "harvest_pick"), 5)
         self.assertEqual((self.said(engine, "弃牌阶段被取消"), self.said(engine, "五谷丰登展示"),
-                          self.said(engine, "美丽花弃置")), (1, 1, 0))
+                          self.said(engine, "美丽花弃置：")), (1, 1, 1))   # the cancelled discard was named (2026-12-13)
         self.assertEqual(len(self.pile(engine, "P1", "flower")), 2)
         self.assertEqual(self.hand_count(engine, "P1"), 8)                   # five kept, one of the 五谷, two drawn
         self.assertEqual(engine.state.current_player_id, "P1")

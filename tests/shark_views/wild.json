@@ -745,19 +745,26 @@
  },
  "log": [
   {
-   "seq": 435,
+   "seq": 437,
    "turn": 29,
-   "text": "迅捷虫弃置1张牌。",
+   "text": "迅捷虫弃置1张牌：【借刀杀人】。",
    "private": false,
    "parts": [
-    "迅捷虫弃置1张牌。"
+    "迅捷虫弃置1张牌：【借刀杀人】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "Q"
+    },
+    "）",
+    "。"
    ],
    "kind": "discard",
    "level": 1,
    "owner": null
   },
   {
-   "seq": 436,
+   "seq": 438,
    "turn": 29,
    "text": "迅捷虫的回合结束。",
    "private": false,
@@ -769,7 +776,7 @@
    "owner": null
   },
   {
-   "seq": 437,
+   "seq": 439,
    "turn": 30,
    "text": "重泥挽马的回合开始。",
    "private": false,
@@ -783,5 +790,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 437
+ "seq": 439
 }

@@ -32,7 +32,7 @@ class QizhaTests(SkillCase):
             "月精灵发动欺诈，额外发动【贯石斧】的效果。",
             "【杀】已锁定曹操为实际目标。",          # said once the skills that act where a 杀 names its target have acted
             "曹操打出或视为打出【闪】。",
-            "贯石斧同时弃置两张牌；原杀不重新检查距离。",
+            "贯石斧同时弃置两张牌：【桃】、【桃】；原杀不重新检查距离。",   # the discards are named (2026-12-13)
             "曹操受到月精灵造成的1点贯石斧伤害，体力降至3。",
         ])
 

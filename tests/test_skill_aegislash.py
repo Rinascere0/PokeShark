@@ -63,6 +63,7 @@ class DunziTests(SkillCase):
         self.assertEqual(self.hp(engine, "P1"), 2)                                    # paid: the whole damage
         self.assertEqual(self.kinds(engine, "AI1"), ["tao"])
         self.assertEqual(self.lines(engine, mark), ["坚盾剑怪发动盾姿，曹操弃置【桃】（hearts:3）。",
+                                                    "曹操弃置：【桃】。",           # the discard is public (2026-12-13)
                                                     "坚盾剑怪受到曹操造成的1点杀伤害，体力降至2。"])
 
     def test_a_user_with_no_card_is_not_asked_and_a_damage_that_is_no_kills_is_left_alone(self) -> None:
