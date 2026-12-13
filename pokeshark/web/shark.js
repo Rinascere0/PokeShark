@@ -872,6 +872,11 @@
             choice.note = note;
         }
         pick(request, choice, item.option);
+        // a pick that is a whole answer is answered at once (2026-12-13, the user's seventh list): where one card is
+        // all the rules ask for, the click is the confirm -- a tray that takes several, or one that arranges, keeps
+        // its key, for what one click means is then the player's to say.  What the arrangement is besides the first
+        // answer is left for the page to send as the requests come (``traySteps``: 观星, an area whose cards are several)
+        if (request.max === 1) return plan(model, choice).answer;
         return null;
     }
 
@@ -1694,12 +1699,16 @@
     };
 
     /** An item of the tray was clicked (presenter.click_tray): in the tray that picks, its answer goes down or comes up;
-     * in the tray that arranges, a card is marked or two are swapped.  Nothing is answered at once. */
+     * in the tray that arranges, a card is marked or two are swapped.  A pick that is a whole answer answers at once
+     * (2026-12-13): what the key that confirms does, the rest of the arrangement sent as the requests come. */
     Client.prototype.clickTray = function (zoneId, index) {
-        var model = this.model;
+        var model = this.model, view;
         if (!model) return this.cameTo(null);
-        clickTray(model, this.choice, zoneId, index);
-        return this.cameTo(null);
+        var answer = clickTray(model, this.choice, zoneId, index);
+        if (answer === null) return this.cameTo(null);
+        view = plan(model, this.choice);
+        this.queue = view.queue.slice();
+        return this.cameTo(answer, true);
     };
 
     /** The clear part of a row of the tray that arranges was clicked (presenter.click_tray_row). */
