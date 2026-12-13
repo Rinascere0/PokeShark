@@ -90,6 +90,10 @@
 .sk-btn.sk-danger:hover:not(:disabled) { background: #3a2628; border-color: var(--sk-danger); }
 .sk-btn.sk-danger.is-armed { color: #ffffff; background: var(--sk-danger); border-color: var(--sk-danger); }
 .sk-btn.sk-speed { min-width: 30px; padding: 4px 9px; }
+/* the browser's fullscreen (shark.js ``fullscreen``): an icon-only key like the speeds, shown where the browser
+   has the fullscreen at all (an iPhone's Safari takes none); golden while it is on, as the turn is */
+.sk-top .sk-full { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 4px 9px; }
+.sk-top .sk-full[aria-pressed="true"] { color: var(--sk-accent); border-color: var(--sk-accent); }
 .sk-btn.sk-pass { color: var(--sk-muted); }
 .sk-btn.sk-option { min-height: 30px; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
 /* the keys that answer (beside the hand, .sk-keys), when the theme has frames of its own: the frame is the border of the key --
@@ -684,7 +688,7 @@
                  max(4px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
     }
 
-    /* portrait top bar: compact info row over one clean row of seven >= 40x40 controls */
+    /* portrait top bar: compact info row over one clean row of eight >= 40x40 controls */
     .sk-top {
         height: auto; min-height: 0; flex-wrap: wrap; gap: 3px 3px; padding: 3px 5px 4px;
         border-radius: 8px; white-space: nowrap;

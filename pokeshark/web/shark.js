@@ -55,6 +55,7 @@
         leave: '离开这一局；没有打完的一局不记录',
         again: '同样的设置，另起一局',
         back: '回到开局的页面，换模式、武将或身份',
+        full: '全屏显示：再点一次回到窗口',
         log: '收起或展开右边的对战记录',
         shut: '收起对战记录',
         open: '展开对战记录',
@@ -1903,6 +1904,95 @@
         return node;
     }
 
+    /** The browser's own fullscreen (Element.requestFullscreen; web/pbe.js of the host has the same for the battle
+     *  window: a copy of this one, web-only -- the desktop page's window has the system's own, ui/panels.py keeps no
+     *  key of it).  The state is the page's, not a button's: a click asks in or out, and every button in this page's
+     *  element with ``data-fs`` on it is repainted -- Esc and the browser's own menu change the state too, and the
+     *  button has to follow.  A browser without the API (an iPhone's Safari) takes none of it: available() is false
+     *  and the button stays as it was born, hidden.  Nothing here touches the document before watch(): the script is
+     *  read in a browserless page too (tests/test_shark_client_js.py). */
+    var fullscreen = (function () {
+        var watching = false;                       // watch() ran: the listeners of the change are on
+        var scopes = [];                            // the elements whose buttons with data-fs are repainted
+        function element() {
+            var doc = root.document;
+            return doc ? (doc.fullscreenElement || doc.webkitFullscreenElement || null) : null;
+        }
+        function available() {
+            var doc = root.document, top = doc && doc.documentElement;
+            return !!(top && (top.requestFullscreen || top.webkitRequestFullscreen));
+        }
+        function on() { return !!element(); }
+        /** The figure of a button: four brackets on the square of 100 (web/setup.js ``expand`` / ``shrink``), to
+         *  open to the corners going in, the same pointing back in coming out. */
+        function icon(kind) {
+            var doc = root.document;
+            var svg = doc.createElementNS(SVG, 'svg');
+            svg.setAttribute('viewBox', '0 0 100 100');
+            svg.setAttribute('width', '14');
+            svg.setAttribute('height', '14');
+            svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('focusable', 'false');
+            var path = doc.createElementNS(SVG, 'path');
+            path.setAttribute('d', kind === 'shrink'
+                ? 'M32 14L32 32L14 32M68 14L68 32L86 32M68 86L68 68L86 68M32 86L32 68L14 68'
+                : 'M14 32L14 14L32 14M68 14L86 14L86 32M86 68L86 86L68 86M32 86L14 86L14 68');
+            path.setAttribute('fill', 'none');
+            path.setAttribute('stroke', 'currentColor');
+            path.setAttribute('stroke-width', '10');
+            path.setAttribute('stroke-linecap', 'round');
+            path.setAttribute('stroke-linejoin', 'round');
+            svg.appendChild(path);
+            return svg;
+        }
+        function paint() {
+            var doc = root.document, full = on();
+            if (!doc) return;
+            scopes.forEach(function (scope) {
+                var buttons = scope.querySelectorAll('[data-fs]');
+                for (var i = 0; i < buttons.length; i++) {
+                    var node = buttons[i], kind = full ? 'shrink' : 'expand';
+                    node.setAttribute('aria-pressed', full ? 'true' : 'false');
+                    node.setAttribute('aria-label', full ? '退出全屏' : '进入全屏');
+                    node.title = full ? '退出全屏' : TIPS.full;
+                    if (node._fsKind === kind) continue;    // painted already: the same figure would be set again
+                    node._fsKind = kind;
+                    node.replaceChildren(icon(kind));
+                }
+            });
+        }
+        function toggle() {
+            var doc = root.document, top = doc && doc.documentElement;
+            if (!top) return;
+            try {
+                if (element()) {
+                    var out = doc.exitFullscreen || doc.webkitExitFullscreen;
+                    if (out) { var left = out.call(doc); if (left && left.catch) left.catch(function () {}); }
+                } else {
+                    var into = top.requestFullscreen || top.webkitRequestFullscreen;
+                    if (into) { var asked = into.call(top); if (asked && asked.catch) asked.catch(function () {}); }
+                }
+            } catch (error) {
+                // a browser that refuses (no user gesture behind the call): nothing happens
+            }
+        }
+        function watch(scope) {                     // the listeners once; every call paints (a button wired after
+            if (!root.document) return;             // the first has painted would stay empty)
+            if (scopes.indexOf(scope) < 0) scopes.push(scope);
+            paint();
+            if (watching) return;
+            watching = true;
+            var changed = function () { paint(); };
+            root.document.addEventListener('fullscreenchange', changed);
+            root.document.addEventListener('webkitfullscreenchange', changed);
+        }
+        function forget(scope) {                    // the page is closed (``Page.close``): its element is not
+            var at = scopes.indexOf(scope);         // repainted on a change any more
+            if (at >= 0) scopes.splice(at, 1);
+        }
+        return {available: available, on: on, toggle: toggle, watch: watch, forget: forget};
+    })();
+
     /** The class of the name of a card on a chip of equipment, by how many letters the name has: four are written in 10 px
      *  (``is-long``), five in 9 (``is-longer``: the chip says what it can and the tool tip the rest) -- ``equip_font`` and
      *  ``LONG_FONTS`` of ui/seat.py.  In 11 px four did not fit whole (2026-12-12: 诸葛连弩 came out as 诸葛…). */
@@ -2466,6 +2556,19 @@
             nodes.top.appendChild(node);
             return node;
         });
+        // the browser's fullscreen (shark.js ``fullscreen``, like web/pbe.js of the host): an icon-only key between
+        // the speeds and the danger keys.  Born hidden -- it shows only where the browser has the fullscreen at all
+        // (an iPhone's Safari takes none) --, its figure is painted by the one painter for every button with data-fs
+        // in this page's element
+        nodes.full = button('sk-full', 'fullscreen', '');
+        nodes.full.title = TIPS.full;
+        nodes.full.setAttribute('data-fs', 14);
+        nodes.full.hidden = true;
+        nodes.top.appendChild(nodes.full);
+        if (fullscreen.available()) {
+            nodes.full.hidden = false;
+            fullscreen.watch(this.element);
+        }
         nodes.resign = button('sk-danger', 'resign', '认输');
         nodes.resign.title = TIPS.resign;
         nodes.top.appendChild(nodes.resign);
@@ -2652,6 +2755,7 @@
         }
         else if (act === 'level') client.setLogLevel(Number(target.dataset.id));
         else if (act === 'speed') client.setSpeed(Number(target.dataset.id));
+        else if (act === 'fullscreen') fullscreen.toggle();
         else if (act === 'mode' || act === 'difficulty' || act === 'pool') client.choose(act, target.dataset.id);
         else if (act === 'start') this.start();
         else if (act === 'lobby') client.toLobby();
@@ -3736,6 +3840,7 @@
 
     Page.prototype.close = function () {
         if (this.watching) this.watching.disconnect();
+        fullscreen.forget(this.element);
         this.element.replaceChildren();
         this.element.classList.remove('sk', 'is-playing', 'has-table', 'has-frames', 'has-font');
         this.element.style.removeProperty('--sk-table-picture');

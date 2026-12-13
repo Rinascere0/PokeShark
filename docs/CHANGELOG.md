@@ -233,6 +233,17 @@
   - 画面无变化：桌面 21 张图（`look_desk.py`）与改前 `look_final` 逐像素完全一致（21/21 相同，0 差异）。
 - **待修清单**：删去原第 76 条。
 
+## #7
+
+### 顶条上的浏览器全屏键（2026-12-13）
+
+按用户的要求加全屏按钮（原话：“加入全屏按钮，像pbe本体一样”）。和宿主对战窗口的做法一样（`web/pbe.js` 的 `PBE.fullscreen`），只做网页端：桌面窗口有系统自己的全屏，顶条不加键——对桌面这件事宿主自己也是同一裁定。规则、展示模型、8 份样例、两份语料都不变。
+
+- **状态在页面，不在键上**（`pokeshark/web/shark.js` 的 `fullscreen`）：点一下请求进入或退出全屏（`requestFullscreen`/`exitFullscreen`，带 webkit 前缀的写法一并认）；页面上每一个带 `data-fs` 的键都由同一个画笔重画——Esc 和浏览器自己的菜单也改变状态，键要跟上。没有 Fullscreen API 的浏览器（iPhone 的 Safari）一个也不要：`available()` 为假，键保持出生时的隐藏。页面关掉时不再重画它的键（`Page.close` → `fullscreen.forget`）。浏览器页面禁止 `eval`，脚本本来就没有 `innerHTML`：四只括号的图用 `createElementNS` 画（web/setup.js 的 `expand`/`shrink` 同一款几何），进入时开向四角、退出时收回。
+- **顶条上的键**（`nodes.full`）：只有图没有字，在速度键和危险键（认输）之间；开着时描金边（`aria-pressed="true"` 的规则）。手机上横竖屏都是八个 ≥40×40 的键之一（竖屏紧凑行的注释从七个改成八个）。
+- **测试**：`tests/test_shark_client_js.py` 的文件钉子加 7 条（键的结点、隐藏出生、`watch`/`forget`、点击分支、两条样式表规则）。定向三模块 225 OK（`test_shark_ui` 82、`test_shark_client_js` 38、`test_shark_presenter` 105，90.1 s）；全量 + 双语料 865 OK（182.2 s）；8 份样例未变。无头 Chromium 在 1240×820、844×390、390×844 实测：键在顶条里可见且 ≥40×40，点一下 `document.fullscreenElement` 有值、图换成收回的四角、`aria-pressed`/`aria-label` 跟上，再点退出；9 种页面尺寸的几何巡检 0 失败，逐张看图确认。
+- **文档**：`docs/PRESENTER.md` 第 8 节（网页独有的键，桌面窗口有系统自己的）、第 9 节手机端的键数；`docs/CHANGELOG.md`。
+
 ## #6
 
 ### 手机端单屏画面格局重设计（2026-12-13）
