@@ -1400,7 +1400,10 @@ def click_tray(model: Mapping[str, Any], choice: Choice, zone_id: str, index: in
     click on the card in the hand does); in the tray of a seat's slots the card clicked is remembered as the one to
     take in the area chosen -- another card of the area chosen already is taken in its place, the same again lets the
     area come up.  In the tray that arranges a click marks a card, a click on another swaps the two -- over
-    the two rows or within one --, and a click on the marked one lets it go.  Nothing is answered at once."""
+    the two rows or within one --, and a click on the marked one lets it go.  A pick that is a whole answer is
+    answered at once (2026-12-13, the user's seventh list): where one card is all the rules ask for, the click is the
+    confirm -- a tray that takes several, or one that arranges, keeps its key, for what one click means is then the
+    player's to say."""
     request = model.get("request")
     if request is None or not waits_for_person(model):
         return None
@@ -1430,6 +1433,10 @@ def click_tray(model: Mapping[str, Any], choice: Choice, zone_id: str, index: in
             return None
         choice.note = note
     _pick(request, choice, item["option"])
+    # what the arrangement is besides the first answer is left for the pages to send as the requests come
+    # (``tray_steps``: 观星, an area whose cards are several)
+    if request["max"] == 1:
+        return plan(model, choice)["answer"]
     return None
 
 

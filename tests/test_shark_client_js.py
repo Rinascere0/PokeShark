@@ -790,7 +790,10 @@ class ReadingsTests(unittest.TestCase):
                                                   "tray:nope:0", "tray:top:9", "tray-row:nope", "cancel"]}),
             ("a prompt answered with a card outside the hand", {"models": [live["icons"]], "do": [place(live["icons"], icons[0]["id"])]}),
             ("过河拆桥: the slots of a seat", {"models": [live["area"]],
-                                          "do": ["tray:areas:2", "tray:areas:1", "tray:areas:3", "tray:areas:1", "tray:areas:5", "tray:areas:0"]}),
+                                          # one completing click answers now (2026-12-13); the slots of the other zones are
+                                          # only swapped for, and a bad zone or place and 取消 come to nothing
+                                          "do": ["tray:areas:2", "tray:areas:1", "tray:areas:3", "tray:areas:1",
+                                                 "tray:nope:0", "tray:areas:9", "cancel"]}),
             # 借刀杀人: the card is down, who holds the weapon is clicked and the key that confirms stays off, then the one
             # the 杀 is aimed at (a seat that pairs with the one chosen is not clickable before); the second seat clicked
             # again is let go, and another one is taken in its place before 使用 (the page answers a request once: the key
@@ -878,8 +881,9 @@ class ReadingsTests(unittest.TestCase):
                 page.setup_panel.set_stats(case["form"]["stats"])
                 note()
             # the page passes ``queued=True`` from the key that confirms (the rest of an arrangement of the tray is sent as
-            # the requests come): taken, and not looked at
-            with mock.patch.object(page, "_answer", side_effect=lambda answer, **flags: answered.append(dict(answer)) or True):
+            # the requests come): taken, and not looked at.  What the stand-in answers (nothing, False) the page draws
+            # again over -- a click in the tray that answers has its choice shown, as the page's reading has it
+            with mock.patch.object(page, "_answer", side_effect=lambda answer, **flags: answered.append(dict(answer))):
                 for model in case.get("models", []):
                     page.present(dict(model))
                     self.app.processEvents()
@@ -1324,9 +1328,12 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((clicked["reading"]["tray"]["layout"], [item["chosen"] for item in clicked["reading"]["tray"]["zones"][0]["items"]],
                           [item["label"] for item in clicked["reading"]["tray"]["zones"][0]["items"]]),
                          ("areas", [False, True, False, False, False, False], ["手牌", "武器", "防具", "+1 马", "-1 马", "判定区"]))
+        # the click is the confirm itself (2026-12-13): the area is answered at once, the card kept for the request that
+        # follows; the key that confirms pressed again sends nothing (the request is answered)
         self.assertEqual([step["sent"] for step in steps[1:]],
-                         [[], self.answer_to(area["request"]["id"], plan["answer"]), self.answer_to(follow[0]["request"]["id"], plan["queue"][0]["answer"]), []])
-        self.assertEqual((after["state"]["queue"], len(follow)), ([], 2))         # nothing is left to send after the card
+                         [self.answer_to(area["request"]["id"], plan["answer"]), [],
+                          self.answer_to(follow[0]["request"]["id"], plan["queue"][0]["answer"]), []])
+        self.assertEqual((clicked["state"]["queue"], after["state"]["queue"], len(follow)), (plan["queue"], [], 2))
 
     # what the server says
 

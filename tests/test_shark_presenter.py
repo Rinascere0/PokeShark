@@ -1978,12 +1978,13 @@ class ChoiceTests(unittest.TestCase):
                           presenter.plan(self.wuxie, presenter.Choice())["cancelTip"]),
                          ("nullification", "无懈窗口", "无懈窗口　【无中生有】对拉帝亚斯的效果。", "不使用无懈"))
 
-    def test_in_the_tray_that_picks_a_click_puts_an_answer_down_or_takes_it_up_and_leaves_a_dim_card_alone(self):
-        """``click_tray`` in the tray that picks: the answer the thing clicked stands for goes down or comes up, and the key
-        that confirms answers what is down.  A card that cannot answer is dimmed and a click on it comes to nothing, as has a
-        zone the tray does not hold or a place beyond its last thing.  取消 puts back what the tray chose; where nothing is
-        asked of the player a click comes to nothing.  (Until 2026-12-12 the hand was picked in the tray too: a prompt whose
-        cards are all the person's own is answered in the hand, ``test_in_the_hand_that_answers_a_click_…``.)"""
+    def test_in_the_tray_that_picks_a_click_answers_where_one_card_is_asked_and_leaves_a_dim_card_alone(self):
+        """``click_tray`` in the tray that picks: where one card is all the rules ask for, the click is the confirm itself
+        (2026-12-13, the user's seventh list) -- it answers, and what it answers is what the key that confirms would send.
+        A card that cannot answer is dimmed and a click on it comes to nothing, as has a zone the tray does not hold or a
+        place beyond its last thing.  取消 puts back what the tray chose; where nothing is asked of the player a click
+        comes to nothing.  (Until 2026-12-12 the hand was picked in the tray too: a prompt whose cards are all the
+        person's own is answered in the hand, ``test_in_the_hand_that_answers_a_click_…``.)"""
         choice = presenter.Choice()
         choice.sync(self.harvest)
         self.assertIsNone(presenter.click_tray(self.harvest, choice, "shown", 0))     # the card taken already is dim: nothing comes of it
@@ -1992,8 +1993,9 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([presenter.click_tray(self.harvest, choice, zone, index) for zone, index in (("hand", 0), ("shown", 7), ("shown", -1))],
                          [None] * 3)
         self.assertEqual(choice.chosen, [])
-        self.assertIsNone(presenter.click_tray(self.harvest, choice, "shown", 1))     # the one that answers
         take = self.harvest["request"]["options"][0]["id"]
+        self.assertEqual(presenter.click_tray(self.harvest, choice, "shown", 1),      # the one that answers: the click is the confirm
+                         {"type": "choice", "ids": [take]})
         self.assertEqual((choice.chosen, presenter.use(self.harvest, choice), self.tray_shown(self.harvest, choice)[5][0][2]),
                          ([take], {"type": "choice", "ids": [take]}, ((None, "方天画戟♦Q", "f"), (take, "杀♣7", "n"))))
         self.assertIsNone(presenter.cancel(self.harvest, choice))      # 取消 puts back what the tray chose
@@ -2704,7 +2706,8 @@ class WildKingdomTests(unittest.TestCase):
         self.assertEqual(presenter.tray_structure(presenter.plan(model, choice)["tray"])[5], (
             ("pile:flower", "【花】", (("judge:" + shown["id"], shown["id"], None, None, None), ("judge:" + second["id"], second["id"], None, None, None))),
             ("shown", "展示牌", (("take:card:spades_7_standard_1", "card:spades_7_standard_1", None, None, None),))))
-        self.assertIsNone(presenter.click_tray(model, choice, "pile:flower", 1))
+        self.assertEqual(presenter.click_tray(model, choice, "pile:flower", 1),     # one card is all it asks: the click answers
+                         K(["judge:" + second["id"]]))
         self.assertEqual((choice.chosen, presenter.use(model, choice)), (["judge:" + second["id"]], K(["judge:" + second["id"]])))
         self.assertEqual(presenter.PILE_LABELS, {"pile:mud": "泥", "pile:qi": "气", "pile:fog": "雾", "pile:star": "星", "pile:feather": "羽",
                                                  "pile:flower": "花", "pile:sand": "沙", "pile:doom": "厄", "pile:analysis": "析", "pile:snow": "雪"})
