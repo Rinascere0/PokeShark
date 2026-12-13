@@ -650,7 +650,7 @@ class GameTests(PageCase):
         self.start_five()
         turn(lambda: presenter.waits_for_person(page.model()))
         asked = self.request()
-        self.assertEqual((asked["kind"], asked["prompt"], asked["id"]), (PROMPT, "flash", 14))
+        self.assertEqual((asked["kind"], asked["prompt"], asked["id"]), (PROMPT, "flash", 13))
         self.assertEqual((bar.context(), bar.hint(), bar.detail()),
                          ("闪响应　甘宁需要为【杀】打出第1张【闪】。", "闪响应", "甘宁需要为【杀】打出第1张【闪】。"))
         self.assertEqual((bar.options(), keys(page), page.keys.btn_cancel.toolTip(), page.keys.btn_use.toolTip()),
@@ -672,14 +672,14 @@ class GameTests(PageCase):
         face = page.hand.face("card:diamonds_2_standard_2")
         other = page.hand.face(next(card["id"] for card in page.model()["hand"] if card["id"] != "card:diamonds_2_standard_2"))
         face.clicked.emit("card:diamonds_2_standard_2")
-        self.assertEqual(self.request()["id"], 14)           # clicked is not answered: 使用 answers
+        self.assertEqual(self.request()["id"], 13)           # clicked is not answered: 使用 answers
         self.assertEqual((face.y(), face._chosen, other.y(), other._chosen, page.choice.data()),
-                         (0, True, 24, False, dict(nothing_chosen(14), chosen=[FLASH])))     # a chosen card stands 24 over the row
+                         (0, True, 24, False, dict(nothing_chosen(13), chosen=[FLASH])))     # a chosen card stands 24 over the row
 
         self.assertEqual((keys(page), page.keys.btn_use.toolTip()), ([("取消", True), ("使用", True)], presenter.in_signs(label)))
         page.keys.btn_use.click()
         self.assertEqual((self.request()["id"], last_step(page), page.log.count()),
-                         (15, {"kind": "prompt", "answer": {"type": "choice", "ids": [FLASH]}}, 14))
+                         (14, {"kind": "prompt", "answer": {"type": "choice", "ids": [FLASH]}}, 14))
         self.assertEqual((page.choice.cards, page.choice.chosen, page.hand.chosen()), ([], [], []))
 
     def test_取消_puts_the_choice_back_first_and_then_declines_a_prompt(self):
@@ -690,9 +690,9 @@ class GameTests(PageCase):
         APP.processEvents()
         page.hand.face("card:diamonds_2_standard_2").clicked.emit("card:diamonds_2_standard_2")
         page.keys.btn_cancel.click()
-        self.assertEqual((self.request()["id"], page.choice.chosen, page.keys.btn_use.isEnabled()), (14, [], False))
+        self.assertEqual((self.request()["id"], page.choice.chosen, page.keys.btn_use.isEnabled()), (13, [], False))
         page.keys.btn_cancel.click()
-        self.assertEqual((self.request()["id"], last_step(page)), (15, {"kind": "prompt", "answer": {"type": "choice", "ids": ["pass"]}}))
+        self.assertEqual((self.request()["id"], last_step(page)), (14, {"kind": "prompt", "answer": {"type": "choice", "ids": ["pass"]}}))
 
     def test_shutting_the_page_down_stops_what_answered_by_itself(self):
         page = self.page
