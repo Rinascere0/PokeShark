@@ -7,7 +7,8 @@ from pokeshark.engine.skills import DAMAGE_CARDS, Skill, register
 
 @register
 class Quanli(Skill):
-    """全力: 锁定技，你的伤害牌均视为【杀】。你的红色【杀】造成伤害+1，黑色【杀】攻击距离+1。"""
+    """全力: 锁定技，手牌中的非延时伤害锦囊均视为普通【杀】。黑色【杀】无距离限制，每回合首张红色【杀】
+    伤害+1。出牌阶段可额外使用一张【杀】。"""
 
     id = "quanli"
     kind = "locked"
@@ -18,14 +19,22 @@ class Quanli(Skill):
             return "sha"                 # every card of its hand that deals damage is a 杀
         return ev.value
 
+    def on_card_committed(self, g, ev) -> None:
+        """The first red 杀 of the turn is the one that deals one more: it is marked where it is committed."""
+        if (ev.player != ev.who or ev.kind != "sha" or ev.how != "use" or not ev.cards
+                or g.color(ev.cards[0]) != "red" or g.flag(ev.who, "quanli_red")):
+            return
+        g.set_flag(ev.who, "quanli_red", ev.cards[0], until="turn")
+
     def mod_damage_amount(self, g, ev) -> int:
-        if ev.source != ev.who or ev.kind != "sha" or not ev.cards or g.color(ev.cards[0]) != "red":
+        if ev.source != ev.who or ev.kind != "sha" or not ev.cards or g.flag(ev.who, "quanli_red") != ev.cards[0]:
             return ev.value
         if not g.applies(self, ev.who, ev.target):
             return ev.value
         return int(ev.value) + 1
 
-    def mod_kill_reach(self, g, ev) -> int:
-        if ev.player != ev.who or ev.card is None or g.color(ev.card) != "black":
-            return ev.value
-        return int(ev.value) + 1
+    def is_kill_ignores_distance(self, g, ev) -> bool:
+        return ev.player == ev.who and ev.card is not None and g.color(ev.card) == "black"
+
+    def mod_kill_limit(self, g, ev) -> int:
+        return int(ev.value) + 1 if ev.player == ev.who else ev.value

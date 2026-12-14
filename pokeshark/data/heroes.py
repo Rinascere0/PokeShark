@@ -275,7 +275,7 @@ _hero("froslass", "雪妖女", Faction.WILD, Gender.NONE, 4, (
 ))
 _granted("froslass", ("bingpo", "冰魄", "每轮限一次，将受到不小于当前体力值的非火焰伤害时，你可弃置两张牌防止之。", "common"))
 _hero("conkeldurr", "修缮老头", Faction.WILD, Gender.NONE, 4, (
-    ("quanli", "全力", "锁定技，你的伤害牌均视为【杀】。你的红色【杀】造成伤害+1，黑色【杀】攻击距离+1。", False, "locked"),
+    ("quanli", "全力", "锁定技，手牌中的非延时伤害锦囊均视为普通【杀】。黑色【杀】无距离限制，每回合首张红色【杀】伤害+1。出牌阶段可额外使用一张【杀】。", False, "locked"),
 ))
 _hero("porygonz", "3D龙Z", Faction.WILD, Gender.NONE, 3, (
     ("xiazai", "下载", "回合开始阶段，你可指定一名你攻击距离以外的角色。若其手牌数大于装备区牌数，你获得其一张手牌；否则，你获得其装备区一张牌。", False),

@@ -336,7 +336,8 @@ class GameEngine(SkillRules):
                 if self._equipment_slot_by_id(card_id) == "weapon":
                     attack_range = 1
             if distance <= attack_range or (self.hooked("kill_ignores_distance") and self.so_is(
-                    "kill_ignores_distance", player=player_id) is not None):
+                    "kill_ignores_distance", player=player_id,
+                    card=cost_card_ids[0] if len(cost_card_ids) == 1 else None) is not None):
                 targets.append(target.player_id)
         if self.hooked("untargetable"):
             # a skill says who cannot be named by a card (浮游)
