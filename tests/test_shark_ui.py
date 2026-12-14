@@ -2696,7 +2696,8 @@ class HandAnswerTests(PageCase):
         cls.theme = presenter.Theme.load()
         cls.made = sample_views.build()
         cls.off = stopped(cls.CAOCAO, "flash", where=lambda model: any(option["id"] == "hujia" for option in model["request"]["options"]))[1]
-        cls.give = stopped(cls.YAOWEN, "ask:yaowen:give")[1]
+        cls.give = stopped(cls.YAOWEN, "ask:yaowen:give",
+                           where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))[1]
         cls.flower = stopped(cls.HUAWU, "huawu:draw")[1]
         cls.wish = stopped(cls.QIYUAN, "qiyuan:target")[1]
 
@@ -2797,7 +2798,7 @@ class HandAnswerTests(PageCase):
         (a chip at its top right corner, inside the card) and clicked like a card of the hand; the answer goes down and the key
         that confirms sends it.  At real stops: 妖吻 asks for a card to give, 花舞 for a 花 to discard."""
         page, bar = self.page, self.page.action_bar
-        for model, held, word, size_name in ((self.give, [("闪", None), ("闪", None)], "装备", ("hand", "small")),
+        for model, held, word, size_name in ((self.give, [("杀", None)], "装备", ("hand", "hand")),
                                              (self.flower, [], "花", ("hand", "small"))):
             for index, size in enumerate(self.ROOMS):
                 self.shown(model, size)
@@ -2840,14 +2841,14 @@ class HandAnswerTests(PageCase):
         settle()
         self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:spades_6_standard_2"], True, True))
         self.shown(self.give)
-        page._card_clicked("card:diamonds_2_standard_1")
+        page._card_clicked("card:clubs_10_standard_1")
         page._card_clicked(loan["id"])
         settle()
         self.assertEqual((page.choice.chosen, [button.text() for button in page.keys.shown()], page.keys.btn_use.toolTip()),
-                         (["give:card:diamonds_2_standard_1", "give:card:spades_6_standard_2"], ["确定", "取消"], "闪 ♦2；青釭剑 ♠6"))
+                         (["give:card:clubs_10_standard_1", "give:card:spades_6_standard_2"], ["确定", "取消"], "杀 ♣10；青釭剑 ♠6"))
         with mock.patch.object(page, "_answer") as answer:
             page.keys.btn_use.click()
-        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:diamonds_2_standard_1", "give:card:spades_6_standard_2"]}, queued=True)
+        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:clubs_10_standard_1", "give:card:spades_6_standard_2"]}, queued=True)
         # nothing is on loan where nothing is asked: the play phase shows the hand of the model
         self.shown(self.made["play"])
         self.assertEqual([card["id"] for card in page.hand.cards()], [card["id"] for card in self.made["play"]["hand"]])
@@ -3179,9 +3180,8 @@ class WildSampleTests(PageCase):
         page = self.page
         page.present(self.wild)
         settle()
-        self.assertEqual(page.skills.entries(), [("naili", "button", False, False), ("mali", "button", True, True),
-                                                 ("jianyan", "tag", False, False)])
-        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 限定技", "坚岩 锁定技"])
+        self.assertEqual(page.skills.entries(), [("naili", "button", False, False), ("mali", "button", True, True)])
+        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 限定技"])
         self.assertEqual((self.kind(), self.request()["prompt"], self.request()["max"], keys(page)),
                          (PROMPT, "mali", 1, [("取消", True), ("确定", True)]))
         self.assertNotIn("可以多选", page.action_bar.context())

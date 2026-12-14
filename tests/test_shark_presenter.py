@@ -1059,7 +1059,8 @@ class ChoiceTests(unittest.TestCase):
         cls.area_full = first_stop(dict(FIVE, seed=20261218, hero="sunquan"), PROMPT, "dismantle_area")
         # answered in the hand (2026-12-12, the user's sixth list): my equipment and a pile of mine on loan in its row, a window of
         # 无懈可击 in which one card of the hand answers, and a prompt whose answers are seats, the person's own among them
-        cls.yaowen_give = first_stop(dict(FIVE, hero="daqiao", identity="lord", seed=20261208, hero_pool="all"), PROMPT, "ask:yaowen:give")
+        cls.yaowen_give = first_stop(dict(FIVE, hero="daqiao", identity="lord", seed=20261208, hero_pool="all"), PROMPT, "ask:yaowen:give",
+                                     where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
         cls.huawu_draw = first_stop(dict(DUEL, hero="bellossom", seed=20261207, hero_pool="all"), PROMPT, "huawu:draw")
         cls.wuxie = first_stop(dict(DUEL, hero="zoroark", seed=20261207, hero_pool="all"), PROMPT, None, lambda model: (
             model["request"]["prompt"] == "nullification" and len([card for card in model["hand"] if card.get("option")]) == 1
@@ -1503,7 +1504,7 @@ class ChoiceTests(unittest.TestCase):
         nothing is ever chosen; of the wild kingdom (2026-12-11) every skill the data says is of the kind ``locked``."""
         locked = [skill for skill in hero_data.SKILLS if skill.locked]
         self.assertEqual([skill.name for skill in locked][:7], ["咆哮", "空城", "马术", "奇才", "救援", "谦逊", "无双"])
-        self.assertEqual(len(locked), 27)                        # the seven of the standard game and twenty of the wild kingdom
+        self.assertEqual(len(locked), 26)                        # the seven of the standard game and nineteen of the wild kingdom
         standard = [skill for skill in locked if skill.hero_id in {hero.hero_id for hero in hero_data.STANDARD_HEROES}]
         self.assertEqual([skill.skill_id for skill in standard if "锁定效果" not in skill.description],
                          ["zhangfei.paoxiao"])   # nothing in it is ever chosen
@@ -1883,7 +1884,7 @@ class ChoiceTests(unittest.TestCase):
             ("突袭", "先选择一至两名目标，再依次随机取得其手牌。"),
             ("制衡", "选择一张或多张手牌与／或装备弃置。（可以多选：选好以后点「弃置」）"),
             ("五谷丰登", "请选择一张展示牌；此效果不能主动放弃。"),
-            ("马力", "回合开始阶段，可以弃置1张【泥】，对至多1名角色各造成1点伤害。"),
+            ("马力", "准备阶段，可以弃置1张【泥】，对至多1名角色各造成1点伤害。"),
             ("奸雄", "牌造成伤害且曹操存活，可取得仍在结算中的伤害牌。")])
         for model in asked:
             plan = presenter.plan(model, presenter.Choice())
@@ -2046,15 +2047,15 @@ class ChoiceTests(unittest.TestCase):
         they have equipped, what lies in their judgement area and what their piles hold, in that order --, each as the seat's
         card is with the answer it stands for (the first where it answers in two ways) and ``from``, the word that says where
         it lies; the plan carries them (``loans``), they can be clicked like the cards of the hand that answer, and a click on
-        one puts its answer down.  At real stops: 妖吻 asks 大乔 to give a card (青釭剑 and 紫骍 equipped), 花舞 asks for a 花 to
-        discard (a pile of four).  Nothing is on loan where the tray is shown, nor where no prompt is waited with."""
+        one puts its answer down.  At real stops: 妖吻 asks 大乔 to give a card (the 青釭剑 equipped, a 杀 in the hand), 花舞
+        asks for a 花 to discard (a pile of four).  Nothing is on loan where the tray is shown, nor where no prompt is waited with."""
         made, give, flower = self.made, self.yaowen_give, self.huawu_draw
         mine = me(give)
         self.assertEqual((give["request"]["prompt"], give["request"]["min"], give["request"]["max"], [label(item) for item in give["hand"]]),
-                         ("ask:yaowen:give", 1, 4, ["闪♦2", "闪♦3"]))
+                         ("ask:yaowen:give", 1, 2, ["杀♣10"]))
         self.assertEqual([(slot["id"], slot["card"]["id"] if slot["card"] else None) for slot in mine["slots"]],
-                         [("weapon", "card:spades_6_standard_2"), ("armor", None), ("horse_plus_one", None), ("horse_minus_one", "card:diamonds_K_standard_2")])
-        self.assertEqual(lent(give), [("青釭剑♠6@装备", "give:card:spades_6_standard_2"), ("紫骍♦K@装备", "give:card:diamonds_K_standard_2")])
+                         [("weapon", "card:spades_6_standard_2"), ("armor", None), ("horse_plus_one", None), ("horse_minus_one", None)])
+        self.assertEqual(lent(give), [("青釭剑♠6@装备", "give:card:spades_6_standard_2")])
         loan = presenter.loans_of(give)[0]
         # the card as the seat has it, with where it lies and the answer it stands for
         self.assertEqual({key: value for key, value in loan.items() if key not in ("from", "option")}, card_view("card:spades_6_standard_2", self.theme))
@@ -2064,7 +2065,7 @@ class ChoiceTests(unittest.TestCase):
                          ({"equip": "装备", "judge": "判定"}, presenter.loans_of(give), presenter.loans_of(flower)))
         self.assertEqual(said(give, presenter.Choice()),
                          S("妖吻　交给花疗环环一张牌。（可以多选：选好以后点「确定」）",
-                           clickable=["闪♦3", "闪♦2", "青釭剑♠6@装备", "紫骍♦K@装备"]))
+                           clickable=["杀♣10", "青釭剑♠6@装备"]))
         choice = presenter.Choice()
         choice.sync(give)
         self.assertIsNone(presenter.click_card(give, choice, loan["id"]))
@@ -2074,12 +2075,12 @@ class ChoiceTests(unittest.TestCase):
         presenter.click_card(give, choice, loan["id"])                 # clicked again: it comes up
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.use(give, choice)), ([], [], None))
         # a card of the hand goes down with one on loan: the prompt takes several
-        hand = next(item for item in give["hand"] if item["id"] == "card:diamonds_2_standard_1")
+        hand = next(item for item in give["hand"] if item["id"] == "card:clubs_10_standard_1")
         presenter.click_card(give, choice, hand["id"])
         presenter.click_card(give, choice, loan["id"])
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.plan(give, choice)["useTip"]),
-                         (["give:card:diamonds_2_standard_1", "give:card:spades_6_standard_2"], ["card:diamonds_2_standard_1", "card:spades_6_standard_2"],
-                          "闪 ♦2；青釭剑 ♠6"))
+                         (["give:card:clubs_10_standard_1", "give:card:spades_6_standard_2"], ["card:clubs_10_standard_1", "card:spades_6_standard_2"],
+                          "杀 ♣10；青釭剑 ♠6"))
         # a pile of mine: every card of it that answers, named with the pile's word
         pile = next(pile for pile in me(flower)["piles"] if pile["id"] == "flower")
         self.assertEqual((flower["hand"], pile["name"], pile["hidden"], [card["id"] for card in pile["cards"]]),
@@ -2577,7 +2578,7 @@ class WildKingdomTests(unittest.TestCase):
         self.assertEqual({key for hero in form["heroes"] for skill in hero["skills"] for key in skill}, SKILL_KEYS)
         self.assertEqual(skill_view("mali", self.theme),
                          {"id": "mali", "name": "马力", "lord": False, "locked": False, "kind": "limited",
-                          "text": "限定技，回合开始阶段，你可以弃置所有【泥】（至少一张），并对至多为弃置数量的角色造成一点伤害。"})
+                          "text": "限定技，准备阶段，你可弃置全部【泥】（至少一张），对至多等量的其他角色各造成1点伤害。"})
         self.assertEqual({(skill_view(skill.skill_id, self.theme)["kind"], skill_view(skill.skill_id, self.theme)["locked"])
                           for skill in hero_data.SKILLS},
                          {("common", False), ("common", True), ("locked", True), ("limited", False), ("awaken", False)})
@@ -2586,7 +2587,7 @@ class WildKingdomTests(unittest.TestCase):
         self.assertEqual(self.standing("naili", False, False), ("common", False, False, False, ""))
         self.assertEqual(self.standing("mali", False, False), ("limited", False, False, False, "限定技"))
         self.assertEqual(self.standing("mali", False, True), ("limited", False, False, True, "已用"))
-        self.assertEqual(self.standing("jianyan", True, False), ("locked", True, True, False, "锁定技"))
+        self.assertEqual(self.standing("poge", True, False), ("locked", True, True, False, "锁定技"))
         self.assertEqual(self.standing("qingshen", True, False), ("common", False, True, False, "获得"))
         self.assertEqual(self.standing("diewu", False, False), ("awaken", False, False, False, "觉醒技"))
         self.assertEqual(self.standing("diewu", False, True), ("awaken", False, False, True, "已用"))
@@ -2597,8 +2598,7 @@ class WildKingdomTests(unittest.TestCase):
     def test_the_seats_say_the_skills_they_have_now(self):
         mine = me(self.wild)
         self.assertEqual([(skill["id"], skill["kind"], skill["gained"], skill["spent"], skill["tag"]) for skill in mine["hero"]["skills"]],
-                         [("naili", "common", False, False, ""), ("mali", "limited", False, False, "限定技"),
-                          ("jianyan", "locked", True, False, "锁定技")])
+                         [("naili", "common", False, False, ""), ("mali", "limited", False, False, "限定技")])
         self.assertEqual({key for seat in self.wild["seats"] for skill in seat["hero"]["skills"] for key in skill}, SKILL_KEYS_OF_A_SEAT)
         # a seat that gained and lost nothing has its hero's own, as the set-up says of that hero
         for seat in self.wild["seats"]:
@@ -2646,8 +2646,7 @@ class WildKingdomTests(unittest.TestCase):
         plan = presenter.plan(self.wild, presenter.Choice())
         self.assertEqual([(entry["id"], entry["kind"], entry["on"], entry["active"], entry["tag"], entry["spent"], entry["option"])
                           for entry in plan["skills"]],
-                         [("naili", "button", False, False, "", False, None), ("mali", "button", True, True, "限定技", False, "yes"),
-                          ("jianyan", "tag", False, False, "锁定技", False, None)])
+                         [("naili", "button", False, False, "", False, None), ("mali", "button", True, True, "限定技", False, "yes")])
         self.assertEqual(plan["word"], "确定")
         self.assertEqual([presenter.option_words(option["label"], option["card"]) for option in self.wild["request"]["options"]], ["发动马力", "不发动"])
 

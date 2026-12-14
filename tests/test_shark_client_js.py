@@ -718,7 +718,8 @@ class ReadingsTests(unittest.TestCase):
         # answered in the hand (2026-12-12, the user's sixth list): what 大乔 has equipped, offered by 妖吻; 曹操 asked for 闪 with
         # 桃园结义 in his hand; 祈愿 of 百变怪 asking for a seat, the person's own among them
         found["give"] = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261208,
-                                   hero_pool="all"), PROMPT, "ask:yaowen:give")
+                                   hero_pool="all"), PROMPT, "ask:yaowen:give",
+                              where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
         found["off"] = _stop(dict(five, hero="caocao", identity="lord"), PROMPT, "flash",
                              where=lambda model: any(option["id"] == "hujia" for option in model["request"]["options"]))
         found["wish"] = _stop(dict(duel, hero="ditto", seed=20261210, hero_pool="all"), PROMPT, "qiyuan:target")
@@ -1459,7 +1460,7 @@ class ClientTests(unittest.TestCase):
             self.assertEqual((shown["turned"], [slot["cut"] for slot in shown["slots"]]), (False, [False] * 4))
         self.assertEqual([skill["text"] for skill in first["reading"]["skills"]],
                          [skill["name"] + (" " + skill["tag"] if skill["tag"] else "") for skill in mine["hero"]["skills"]])
-        self.assertTrue({"限定技", "锁定技"} <= {skill["tag"] for skill in mine["hero"]["skills"]}, "my skills carry the tags")
+        self.assertTrue({"限定技"} <= {skill["tag"] for skill in mine["hero"]["skills"]}, "my skills carry the tags")
         # its button is the yes of the prompt, which the page put down itself: a click takes it up, another puts it down by
         # hand -- 取消 then puts that back first, and the next 取消 declines the prompt
         yes = presenter.yes_of(wild["request"])
@@ -1544,19 +1545,21 @@ class ClientTests(unittest.TestCase):
         option = next(option for option in off["request"]["options"] if option["card"])
         self.assertEqual((chosen["state"]["choice"]["chosen"], chosen["reading"]["bar"]["useTip"]), ([option["id"]], option["words"]))
         self.assertEqual((cleared["state"]["choice"]["chosen"], cleared["sent"]), ([], []))
-        # what 大乔 has equipped is offered by 妖吻: 青釭剑 and 紫骍 stand in the row of the hand on loan, after her two 闪
-        give = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261208, hero_pool="all"), PROMPT, "ask:yaowen:give")
+        # what 大乔 has equipped is offered by 妖吻: the 青釭剑 stands in the row of the hand on loan, after the 杀 of her hand
+        give = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261208, hero_pool="all"),
+                     PROMPT, "ask:yaowen:give",
+                     where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
         loans = presenter.loans_of(give)
-        self.assertEqual([(card["name"], card["from"]) for card in loans], [("青釭剑", "装备"), ("紫骍", "装备")])
+        self.assertEqual([(card["name"], card["from"]) for card in loans], [("青釭剑", "装备")])
         first, chosen, up, held, both, played = self.play(models=[give], do=["card:" + loans[0]["id"], "card:" + loans[0]["id"], "card:" + give["hand"][0]["id"],
                                                                         "card:" + loans[0]["id"], "use"])
         self.assertEqual((first["reading"]["tray"], [(item["name"], item["from"], item["clickable"]) for item in first["reading"]["hand"]], first["reading"]["bar"]["word"]),
-                         (None, [("闪", None, True), ("闪", None, True), ("青釭剑", "装备", True), ("紫骍", "装备", True)], "确定"))
+                         (None, [("杀", None, True), ("青釭剑", "装备", True)], "确定"))
         self.assertEqual((chosen["state"]["choice"]["chosen"], [item["chosen"] for item in chosen["reading"]["hand"]], chosen["reading"]["bar"]["useTip"]),
-                         ([loans[0]["option"]], [False, False, True, False], "青釭剑 ♠6"))
+                         ([loans[0]["option"]], [False, True], "青釭剑 ♠6"))
         self.assertEqual((up["state"]["choice"]["chosen"], up["reading"]["bar"]["useOn"]), ([], False))
-        self.assertEqual((held["state"]["choice"]["chosen"], [item["chosen"] for item in held["reading"]["hand"]]), ([give["hand"][0]["option"]], [True, False, False, False]))
-        self.assertEqual((both["state"]["choice"]["chosen"], both["reading"]["bar"]["useTip"]), ([give["hand"][0]["option"], loans[0]["option"]], "闪 ♦2；青釭剑 ♠6"))
+        self.assertEqual((held["state"]["choice"]["chosen"], [item["chosen"] for item in held["reading"]["hand"]]), ([give["hand"][0]["option"]], [True, False]))
+        self.assertEqual((both["state"]["choice"]["chosen"], both["reading"]["bar"]["useTip"]), ([give["hand"][0]["option"], loans[0]["option"]], "杀 ♣10；青釭剑 ♠6"))
         self.assertEqual(played["sent"], self.answer_to(give["request"]["id"], {"type": "choice", "ids": [give["hand"][0]["option"], loans[0]["option"]]}))
 
     def test_in_a_prompt_whose_answers_are_seats_the_person_s_own_plate_is_clicked_like_any_other(self):

@@ -100,9 +100,9 @@ def _define(full_id: str, hero_id: str, name: str, description: str, is_lord_ski
 
 
 def _granted(hero_id: str, *skills: tuple[str, str, str, str]) -> None:
-    """A skill no hero starts with: one another skill of ``hero_id`` grants in play (坚岩, which 耐力 gives while its
-    owner holds 泥).  It is a skill like any other -- it may be gained, lost and asked for -- and is defined here so
-    that it has a name and a text.  Each tuple is its id, its name, its text and its kind."""
+    """A skill no hero starts with: one another skill of ``hero_id`` grants in play (冰魄, which 雪隐 gives its
+    owner as it awakens, and the like).  It is a skill like any other -- it may be gained, lost and asked for --
+    and is defined here so that it has a name and a text.  Each tuple is its id, its name, its text and its kind."""
     for skill_id, name, description, kind in skills:
         _define(f"{hero_id}.{skill_id}", hero_id, name, description, False, kind)
 
@@ -242,10 +242,9 @@ _hero("aipom", "长尾怪手", Faction.WILD, Gender.NONE, 4, (
     ("zhencang", "珍藏", "每当一张牌因获得、弃置或移动而离开你的区域时，你可以立刻获得之，然后弃置一张牌。", False),
 ))
 _hero("mudsdale", "重泥挽马", Faction.WILD, Gender.NONE, 4, (
-    ("naili", "耐力", "当你受到伤害时，你可以摸一张牌，并将一张牌置于武将牌上方，称为【泥】。回合开始阶段，你须将所有【泥】交给任意一名角色或弃置。当你拥有【泥】时，你获得【坚岩】（锁定技，当你受到不大于【泥】的数量的伤害时，防止之）", False),
-    ("mali", "马力", "限定技，回合开始阶段，你可以弃置所有【泥】（至少一张），并对至多为弃置数量的角色造成一点伤害。", False, "limited"),
+    ("naili", "耐力", "受到伤害后，你可摸一张牌，再将一张手牌置为【泥】。将受到伤害时，可弃置等同于伤害值的【泥】防止之。准备阶段结束时，将剩余【泥】交给一名角色或弃置。", False),
+    ("mali", "马力", "限定技，准备阶段，你可弃置全部【泥】（至少一张），对至多等量的其他角色各造成1点伤害。", False, "limited"),
 ))
-_granted("mudsdale", ("jianyan", "坚岩", "锁定技，当你受到不大于【泥】的数量的伤害时，防止之。", "locked"))
 _hero("chandelure", "水晶灯火灵", Faction.WILD, Gender.NONE, 3, (
     ("chuantou", "穿透", "当你使用【杀】命中后，可以视为对下一名武将使用一张【杀】。", False),
 ))

@@ -17,17 +17,18 @@ class PogeTests(SkillCase):
         self.told(engine, mark, "龙头地鼠发动破格，无视皮可西的【天然】，摸一张牌。", "龙头地鼠发动破格，无视皮可西的【魔守】，摸一张牌。",
                    "龙头地鼠摸1张牌。", "皮可西受到龙头地鼠造成的2点技能伤害，体力降至1。")
 
-    def test_a_damage_that_jianyan_would_keep_off_is_dealt_and_the_hero_draws(self) -> None:
-        engine = self.scene(("excadrill", "mudsdale"))
+    def test_a_locked_skill_another_gains_is_ignored_too(self) -> None:
+        engine = self.scene(("excadrill", "aegislash"))
         self.clear_hand(engine)
-        self.give(engine, "AI1", "tao")
-        self.harm(engine, "P1", "AI1", 1, Router({"naili": YES, "naili:put": FIRST}))
-        self.assertIn("jianyan", engine.skills_of("AI1"))                  # a locked skill another gains is ignored too
+        self.assertIn("dunzi", engine.skills_of("AI1"))                    # 盾姿, granted at the game's start
+        self.give(engine, "P1", "sha")
         mark = len(self.texts(engine))
-        self.harm(engine, "P1", "AI1", 1, Router({"naili": PASS}))
-        self.assertEqual((self.hp(engine, "AI1"), self.hand_count(engine, "P1")), (2, 1))
-        self.told(engine, mark, "龙头地鼠发动破格，无视重泥挽马的【坚岩】，摸一张牌。", "龙头地鼠摸1张牌。",
-                   "重泥挽马受到龙头地鼠造成的1点技能伤害，体力降至2。")
+        route = Router()
+        self.play(engine, "play:kill", route)
+        self.assertEqual(self.hp(engine, "AI1"), 2)                 # undiminished: no extra discard asked, no -1
+        self.assertEqual(self.hand_count(engine, "P1"), 1)          # the 桃 and one for the ignored skill
+        self.told(engine, mark, "龙头地鼠发动破格，无视坚盾剑怪的【盾姿】，摸一张牌。", "龙头地鼠摸1张牌。",
+                   "坚盾剑怪受到龙头地鼠造成的1点杀伤害，体力降至2。")
         engine = self.scene(("excadrill", "mudsdale"))                      # a skill that is not locked is asked as ever
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")

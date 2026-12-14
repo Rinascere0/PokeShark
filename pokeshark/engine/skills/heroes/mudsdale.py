@@ -7,28 +7,20 @@ from pokeshark.engine.skills import AnyGenerator, Skill, register
 MUD = "mud"
 
 
-def sync_mud(g, player_id: str) -> None:
-    """The hero has 坚岩 while it holds 泥, and not otherwise."""
-    if g.pile(player_id, MUD):
-        g.gain(player_id, "jianyan")
-    else:
-        g.lose(player_id, "jianyan")
-
-
 @register
 class Mali(Skill):
-    """马力: 限定技，回合开始阶段，你可以弃置所有【泥】（至少一张），并对至多为弃置数量的角色造成一点伤害。"""
+    """马力: 限定技，准备阶段，你可弃置全部【泥】（至少一张），对至多等量的其他角色各造成1点伤害。"""
 
     id = "mali"
     kind = "limited"
-    order = -1                 # before 耐力 hands its 泥 over: there is something left to discard
+    order = -1                 # at the preparation, before 耐力 hands the rest over at its end
     offensive = True
 
     def on_preparation(self, g, ev) -> AnyGenerator:
         mud = g.pile(ev.who, MUD)
         if not mud or g.spent(ev.who, self.id):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"回合开始阶段，可以弃置{len(mud)}张【泥】，对至多{len(mud)}名角色各造成1点伤害。")):
+        if not (yield from g.ask_yes(self, ev.who, f"准备阶段，可以弃置{len(mud)}张【泥】，对至多{len(mud)}名角色各造成1点伤害。")):
             return
         g.awaken(ev.who, self)
         g.say(self, ev.who, f"弃置{len(mud)}张【泥】", mud)
@@ -41,30 +33,40 @@ class Mali(Skill):
             if g.finished or not g.alive(seat):
                 continue
             yield from g.damage(ev.who, seat, 1, skill=self)
-        sync_mud(g, ev.who)
 
 
 @register
 class Naili(Skill):
-    """耐力: 当你受到伤害时，你可以摸一张牌，并将一张牌置于武将牌上方，称为【泥】。回合开始阶段，你须将所有
-    【泥】交给任意一名角色或弃置。当你拥有【泥】时，你获得【坚岩】。"""
+    """耐力: 受到伤害后，你可摸一张牌，再将一张手牌置为【泥】。将受到伤害时，可弃置等同于伤害值的【泥】
+    防止之。准备阶段结束时，将剩余【泥】交给一名角色或弃置。"""
 
     id = "naili"
 
+    def on_before_damage(self, g, ev) -> AnyGenerator:
+        if ev.target != ev.who or ev.prevented or int(ev.amount) <= 0:
+            return
+        mud = g.pile(ev.who, MUD)
+        if len(mud) < int(ev.amount):
+            return
+        if not (yield from g.ask_yes(self, ev.who, f"将受到{ev.amount}点伤害，可以弃置{int(ev.amount)}张【泥】防止之。")):
+            return
+        g.say(self, ev.who, f"弃置{int(ev.amount)}张【泥】，防止这次伤害", mud[:int(ev.amount)])
+        yield from g.discard(mud[:int(ev.amount)])
+        ev.prevented = True
+
     def on_damaged(self, g, ev) -> AnyGenerator:
-        if not (yield from g.ask_yes(self, ev.who, "受到伤害后，可以摸一张牌，并将一张牌置于武将牌上方，称为【泥】。")):
+        if not (yield from g.ask_yes(self, ev.who, "受到伤害后，可以摸一张牌，再将一张手牌置为【泥】。")):
             return
         g.say(self, ev.who, "摸一张牌")
         yield from g.draw(ev.who, 1, self.name)
         if g.finished:
             return
-        mine = g.areas(ev.who)
+        mine = g.hand(ev.who)
         if not mine:
             return
-        put = yield from g.ask_cards(ev.who, f"{self.id}:put", self.name, "将一张牌置于武将牌上方，称为【泥】。", mine,
+        put = yield from g.ask_cards(ev.who, f"{self.id}:put", self.name, "将一张手牌置为【泥】。", mine,
                                      category="put", pick="least")
         yield from g.put(self, ev.who, MUD, put)
-        sync_mud(g, ev.who)
 
     def on_preparation(self, g, ev) -> AnyGenerator:
         mud = g.pile(ev.who, MUD)
@@ -73,7 +75,7 @@ class Naili(Skill):
         others = g.seats(others_of=ev.who)
         choices = (("discard", "弃置所有【泥】", "discard"),) + tuple(
             (f"target:{seat}", f"交给{g.name(seat)}", "target") for seat in others)
-        taken = yield from g.ask_one(ev.who, f"{self.id}:give", self.name, "回合开始阶段，须将所有【泥】交给一名其他角色或弃置。",
+        taken = yield from g.ask_one(ev.who, f"{self.id}:give", self.name, "准备阶段结束时，将剩余【泥】交给一名角色或弃置。",
                                      choices, pick="ally")
         if taken.startswith("target:") and g.alive(taken[7:]):
             g.say(self, ev.who, f"将{len(mud)}张【泥】交给{g.name(taken[7:])}", mud)
@@ -81,17 +83,3 @@ class Naili(Skill):
         else:
             g.say(self, ev.who, f"弃置{len(mud)}张【泥】", mud)
             yield from g.discard(mud)
-        sync_mud(g, ev.who)
-
-
-@register
-class Jianyan(Skill):
-    """坚岩 (had while its hero holds 泥): 锁定技，当你受到不大于【泥】的数量的伤害时，防止之。"""
-
-    id = "jianyan"
-    kind = "locked"
-
-    def is_damage_prevented(self, g, ev) -> bool:
-        if ev.target != ev.who or ev.amount > len(g.pile(ev.who, MUD)):
-            return False
-        return g.applies(self, ev.who, ev.source)
