@@ -59,7 +59,7 @@ def literals_called_with(tree: ast.AST, names: set[str], position: int | None) -
 class RegistryTests(unittest.TestCase):
     def test_every_skill_the_data_names_is_written_once_and_no_other_is(self) -> None:
         self.assertEqual(len(WILD_HEROES), 50)
-        self.assertEqual(len(WILD_SKILL_IDS), 94)
+        self.assertEqual(len(WILD_SKILL_IDS), 95)
         self.assertEqual(frozenset(SKILLS), WILD_SKILL_IDS)
         self.assertFalse(frozenset(SKILLS) & STANDARD_SKILL_IDS)       # the standard heroes' are the engine's own
 

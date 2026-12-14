@@ -735,7 +735,8 @@
    "hp": 4,
    "gender": "none",
    "skills": [
-    "qizha"
+    "qizha",
+    "yexi"
    ]
   },
   "kangaskhan": {
@@ -1514,7 +1515,14 @@
   },
   "qizha": {
    "name": "欺诈",
-   "text": "你使用【杀】时，可以额外发动目标角色武器的效果。",
+   "text": "【杀】指定目标后，你可令此杀获得其武器技能。若其攻击范围或手牌数大于你，你可改为令此杀对其伤害+1。",
+   "lord": false,
+   "kind": "common",
+   "hero": "umbreon"
+  },
+  "yexi": {
+   "name": "夜息",
+   "text": "结束阶段，若你本回合未造成伤害，你可弃置一张红色牌，回复1点体力。",
    "lord": false,
    "kind": "common",
    "hero": "umbreon"
