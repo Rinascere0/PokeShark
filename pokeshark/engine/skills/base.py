@@ -78,13 +78,19 @@ class Event:
 
 class Skill:
     """A skill.  ``id`` is the name the rules know it by (the short name of the data), ``kind`` what the data says it
-    is (common, locked, limited or awaken), ``limit`` how often an active skill may be used in its own phase (phase,
-    turn or stage: nothing for as often as its owner likes; a limited skill once in a game).  The name and the text
-    are the data's and are filled in when the skill is registered."""
+    is (common, locked, limited or awaken), ``limit`` in what scope a use of an active skill counts (``phase``,
+    ``stage``, ``turn``, ``round``: nothing for as often as its owner likes; a limited skill once in a game) and
+    ``limit_times`` how often there.  The name and the text are the data's and are filled in when the skill is
+    registered."""
 
     id: str = ""
     kind: str = "common"
     limit: str = ""
+    """What scope a use of the skill counts in (``phase``, ``stage``, ``turn``, ``round``: nothing for as often
+    as its owner likes; a limited skill once in a game)."""
+    limit_times: int = 1
+    """How often the skill may be used in its scope (the draft's 每轮限两次 is ``limit="round"``,
+    ``limit_times=2``)."""
     label: str = ""
     """What the button of an active skill says in the play phase; the skill's name when nothing is said."""
     ai_value: int = 0

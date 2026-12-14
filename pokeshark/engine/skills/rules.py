@@ -79,6 +79,8 @@ class SkillRules(SkillKit):
         self._turn_ending = False
         self._play_serial = 0
         self._phase_serial = 0
+        self._next_turn_extra = False
+        """Whether the turn about to start is an extra one (忍气, 猛火): it does not advance the round."""
 
     def open_game(self) -> None:
         """The game is laid out (the engine was made): every skill that does something at the game's start does it
@@ -216,6 +218,8 @@ class SkillRules(SkillKit):
     def _scope_key(self, scope: str) -> Any:
         if scope == "turn":
             return self.state.turn_number
+        if scope == "round":
+            return self.state.round_number
         if scope == "play":
             return [self.state.turn_number, self._play_serial]
         if scope in ("phase", "stage"):
@@ -223,7 +227,8 @@ class SkillRules(SkillKit):
         raise ValueError(f"not a scope a skill is used in: {scope}")
 
     def times_used(self, player_id: str, skill_id: str, scope: str) -> int:
-        """How often the player used the skill in the scope: the game, the turn, its play phase or the phase."""
+        """How often the player used the skill in the scope: the game, the turn, the round, its play phase or the
+        phase."""
         entry = self._player(player_id).flags.get("uses", {}).get(skill_id)
         if not entry:
             return 0
@@ -248,9 +253,10 @@ class SkillRules(SkillKit):
         return "game" if skill.kind == "limited" else skill.limit
 
     def may_use(self, player_id: str, skill: Skill) -> bool:
-        """Whether the skill may be started now: not used up in its scope, and there is what it takes."""
+        """Whether the skill may be started now: not used up in its scope (``limit_times`` a scope allows), and
+        there is what it takes."""
         scope = self.scope_of(skill)
-        if scope and self.times_used(player_id, skill.id, scope):
+        if scope and self.times_used(player_id, skill.id, scope) >= skill.limit_times:
             return False
         return skill.ready(self, player_id)
 

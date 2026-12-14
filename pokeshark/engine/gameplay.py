@@ -841,6 +841,14 @@ class GameEngine(SkillRules):
             return True
         self.state.current_player_id = player.player_id
         self.state.turn_number += 1
+        # the round (the draft's 1.1: one cycle of the fixed seating; an extra turn does not advance it): it
+        # advances where a normal turn begins for the seat nearest the head of the row among the living -- the
+        # place the cycle comes back to however many seats have died
+        if not self._next_turn_extra:
+            head = min(living := self.live_players(), key=lambda item: item.seat_index, default=player)
+            if player is head:
+                self.state.round_number += 1
+        self._next_turn_extra = False
         self._turn_counts[player.player_id] = self._turn_counts.get(player.player_id, 0) + 1
         self._kill_uses[player.player_id] = 0
         self._played_kill_this_turn.discard(player.player_id)
@@ -1198,12 +1206,15 @@ class GameEngine(SkillRules):
             self._finish("draw", "no_survivors", "没有存活角色，对局平局。")
             return
         while self._extra_turns:
-            # a skill granted a turn to a player (忍气, 猛火): it is taken before the next player's
+            # a skill granted a turn to a player (忍气, 猛火): it is taken before the next player's, and it
+            # does not advance the round (the draft's 1.1: an extra turn is counted on its own)
             extra = self._extra_turns.pop(0)
             if self._player(extra).alive:
                 self.state.current_player_id = extra
                 self.state.phase = GamePhase.PREPARATION
+                self._next_turn_extra = True
                 return
+        self._next_turn_extra = False
         if self.state.current_player_id not in {player.player_id for player in living}:
             self.state.current_player_id = living[0].player_id
             return

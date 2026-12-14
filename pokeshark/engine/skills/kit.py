@@ -80,6 +80,11 @@ class SkillKit:
         return next((card_id for card_id in self.equipment(player_id)
                      if self.card_subtype(card_id) == "armor" and not self.is_cut(player_id, card_id)), None)
 
+    def round_number(self) -> int:
+        """Which round the game is in: one cycle of the fixed seating, normal turns only (an extra turn does not
+        advance it).  A skill counts 每轮限 N 次 by it."""
+        return self.state.round_number
+
     def judgement_cards(self, player_id: str) -> tuple[str, ...]:
         return tuple(self._zone(self._player(player_id).judgment_zone_id).card_ids)
 
