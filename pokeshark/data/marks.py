@@ -28,7 +28,6 @@ the 【雪】 of 雪隐: one card each, spent one at a time."""
 
 
 STATES = {
-    "cut": "切裂",
     "sand_hide": "沙隐",
     "fanatic": "专爱",
     "lightning": "静电",

@@ -174,10 +174,10 @@ class Qipo(Skill):
 
 - **`g.flag(player, key)` / `g.set_flag(player, key, value, until=…)`**：技能自己的记号，键用技能的标识。`until` 是到什么时候为止：`turn`、`play`、`phase`、`resolution`（正在结算的这张牌或这个技能）。`g.times_used(player, "<标识>:<事>", "play")` 和 `g.count_use(…)` 数次数，范围是 `game`、`turn`、`play`、`phase`、`stage`。
 - **`g.gain(player, "x", until=…)` / `g.lose(player, "x")`**：得到、失去技能。名字可以是野之国度的短名，也可以是标准武将技能的标识。`until=("turn", n)` 是到一个回合结束为止。`quiet=True` 不写日志（幻影悄悄拿走化身的技能）。
-- **状态 `g.set_state(player, "<state>", True)` / `g.in_state`**：对某个玩家成立、页面要写出来的一件事。标识在 `data/marks.py` 的 `STATES`：`cut` 切裂、`sand_hide` 沙隐、`snow` 雪衣、`fanatic` 专爱、`lightning` 静电、`juji` 狙、`burn` 点燃、`wish` 祈愿、`pouch` 颊囊、`disguised` 幻影。每一个状态都由某个技能带来（`tests/test_skills_registry.py` 守着）；剑姿、盾姿是得到的技能，技能区里写着，不再另设状态。
+- **状态 `g.set_state(player, "<state>", True)` / `g.in_state`**：对某个玩家成立、页面要写出来的一件事。标识在 `data/marks.py` 的 `STATES`：`sand_hide` 沙隐、`fanatic` 专爱、`lightning` 静电、`juji` 狙、`burn` 点燃、`wish` 祈愿、`pouch` 颊囊、`disguised` 幻影。每一个状态都由某个技能带来（`tests/test_skills_registry.py` 守着）；剑姿、盾姿是得到的技能，技能区里写着，不再另设状态。
 - **牌堆 `g.pile(player, "<pile>")`、`g.to_pile`、`g.put(skill, player, "<pile>", cards)`**：武将牌上方一个有名字的地方，每个玩家每种一个：`mud` 泥、`qi` 气、`fog` 雾、`star` 星、`feather` 羽、`flower` 花、`sand` 沙、`doom` 厄、`analysis` 析、`snow` 雪。可以背面朝上地放，只有 `seen_by` 看得到是哪张（析：3D龙Z 给别人的暗牌）。`g.with_pile("<pile>")` 列出所有有这个牌堆的活着的人。
 - **翻面 `g.turn_over(player)`**：武将牌背面朝上，下一个回合跳过，然后翻回正面。
-- **切裂 `g.cut(player, card)` / `g.uncut` / `g.is_cut(player, card)`**：一张牌被标记为切裂：不能使用，是装备的话失效。被标记的牌换了个地方，标记就不在了。
+- **切裂 `g.cut(player, card)` / `g.uncut` / `g.is_cut(player, card)`**：一张牌被标记为切裂：不能使用，是装备的话失效。被标记的牌换了个地方，标记就不在了。利刃（2026-12-15）走后没有技能用它：旗子机制留着（阶段 4 的猫鼬斩撕裂接管时把状态摆回来），`cut`/`uncut` 只打旗。
 
 别人看得到什么由 `engine/observation.py` 说了算：牌堆看得见有几张、背面朝上的不知道是哪张；技能看得见谁得到了、失去了什么，但幻影的化身只对本人显示真身；切裂的牌只有看得到这张牌的人才看得到标记。页面上这些是名牌上的一行小牌（翻面、切裂、状态、牌堆）和技能区里的名字后面的字样（锁定技、限定技、已用、获得），见 `docs/PRESENTER.md`。
 
@@ -240,7 +240,7 @@ class Qipo(Skill):
 | 吉利蛋 | `chansey` | 4 | 祈愿 |
 | 沙奈朵 | `gardevoir` | 3 | 特攻、高音（锁定） |
 | 花疗环环 | `comfey` | 4 | 妖吻 |
-| 劈斩司令 | `kingler` | 4 | 利刃 |
+| 劈斩司令 | `kingler` | 4 | 突袭（`mixuan`——`tuxi` 是张辽的） |
 | 艾路雷朵 | `gallade` | 4 | 近战（锁定）、英勇 |
 | 坚盾剑怪 | `aegislash` | 3 | 战姿、影球 |
 | 阿勃梭鲁 | `absol` | 4 | 灾厄 |
@@ -327,7 +327,8 @@ class Qipo(Skill):
   稿子里它是一条技能的两个部分。
 - 电脑不开"切换姿态"（`ai_value` 0）：姿态由冥想自动切换就够了。
 - 佯攻：目标先被问要不要出【闪】，然后才亮牌。假牌且被躲掉：当作真牌，有效，不计次数；假牌且没被躲掉：失败，计次数；真牌：按【杀】结算。
-- 利刃：每名玩家最多一张被标记的牌；被标记的牌不能使用，是装备则失效；持有者活着时不会失去它（弃牌阶段不计它）；只有持有者对劈斩司令造成伤害才解除。
+- 突袭（2026-12-15，设计稿 v0.6.3）：出牌阶段限一次（`times_used`/`count_use`，`scope="play"`），在【杀】定目标时问（`card_targeted`）；选对方两张牌、自己密选一至两张、对方密选一至两张，先后问，互看不见。对方弃自己选的；共同 0 → 问"伤害+1 / 不可被响应 / 不用"；共同 1 → 自己选而对方没选的牌过来（`g.obtain`）；共同 2 → 这张杀造成 0 点（"被抵消"），并**立即结束出牌阶段**——引擎的 `_play_ending` 旗（`g.end_play_now()`），弃牌阶段照常，"结束回合"（`_turn_ending`）才会跳过它。旗子里记着这张牌（`mixuan_kill`，until="play"，下一张牌的 commit 清掉——与狙击同一模式），伤害与不可响应的问询按它说话。
+- 目标手里和装备区不足两张牌时，突袭不问。
 - 欺诈：管青釭剑、雌雄双股剑、寒冰剑、麒麟弓、青龙偃月刀、贯石斧，不管方天画戟、诸葛连弩、丈八蛇矛。
 - 雪隐（2026-12-15，设计稿 v0.6.3）：【雪】是武将牌上方一张一张的牌（PILES 的 `snow`），整副手牌置为【雪】后逐张花：非火焰伤害问一次、弃一张、伤害-1（`before_damage` 里把点数改小，减到 0 就"被抵消"）；回合外每张【雪】单独当【杀】或【闪】（`as_response` 逐张给出）；准备阶段黑色【雪】回到手牌、其余弃掉。雪衣状态没有了。失去【雪隐】（雹暴觉醒）后剩下的【雪】留在牌上，没有技能再用它们。
 - 冰魄：不再锁定——"你可弃置两张牌防止之"是问询，破格没有可无视的东西；每轮限一次用 `times_used`/`count_use`（`scope="round"`）；两张牌从手牌和装备区里选。

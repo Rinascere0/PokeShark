@@ -119,6 +119,7 @@ class GameEngine(SkillRules):
         self._response_virtual_colors: dict[str, str | None] = {}
         self._played_flash: str | None = None      # the card the last 闪 answered with was (none: 八卦阵 or 护驾 gave it)
         self._answer_to: str | None = None         # the card a player is answering now (for a skill that plays by its suit)
+        self._play_ending = False                  # a skill (突袭) ends the play phase where it is: the discard still comes
         self._init_skills()
         self._used_any: set[str] = set()            # who used or played a card in the turn going on (蓄气)
         self._append_log(
@@ -785,7 +786,8 @@ class GameEngine(SkillRules):
                 return
             # Only an actual play phase hands control back to the action UI.
             # A skipped human play phase must continue to discard/end here.
-            if self.is_human_current_player() and self.state.phase is GamePhase.PLAY:
+            if (self.is_human_current_player() and self.state.phase is GamePhase.PLAY
+                    and not self._play_ending):
                 return
             if cut:
                 # the turn is over where it was (the card was turned over, or a skill ended it): no discard phase
@@ -1086,7 +1088,8 @@ class GameEngine(SkillRules):
 
     def _run_ai_play(self, player: PlayerState) -> Generator[Any, Any, None]:
         iterations = 0
-        while not self.finished and player.alive and self.state.phase is GamePhase.PLAY and not self._turn_ending:
+        while (not self.finished and player.alive and self.state.phase is GamePhase.PLAY
+               and not self._turn_ending and not self._play_ending):
             yield from self.settle()
             actions = self.available_actions(player.player_id)
             policy = self._ai_for(player.player_id)
@@ -1119,6 +1122,7 @@ class GameEngine(SkillRules):
             return
         if player.alive:
             yield from self.fire("play_ended", only=player.player_id)
+        self._play_ending = False                  # the phase is over: the flag was a skill's one-shot (突袭)
         self._expire("play")
         if not self.finished and player.alive and not self._turn_ending and self._extra_plays.get(player.player_id, 0):
             # a skill granted a play phase more (轻身): the person is in the play phase again

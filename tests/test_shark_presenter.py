@@ -1973,10 +1973,10 @@ class ChoiceTests(unittest.TestCase):
             (("闪电♥Q", "闪电♠A", "桃园结义♥A", "闪♦3", "无懈可击♣K", "闪♦10"), ()),
             (("雌雄双股剑♠2@装备", "爪黄飞电♥K@装备"), ()),                # nothing in the hand at that stop: my equipment, on loan
             (("闪♦J",), ("桃园结义♥A",)),                                # the card that cannot answer is dimmed
-            (("无懈可击♦Q",), ("杀♠9", "万箭齐发♥A"))])                  # a window of 无懈可击: 无懈可击 alone answers
+            (("无懈可击♦Q",), ("杀♠9", "桃♥7"))])                  # a window of 无懈可击: 无懈可击 alone answers
         self.assertEqual((self.wuxie["request"]["prompt"], self.wuxie["request"]["title"], said(self.wuxie, presenter.Choice())[0],
                           presenter.plan(self.wuxie, presenter.Choice())["cancelTip"]),
-                         ("nullification", "无懈窗口", "无懈窗口　【无中生有】对拉帝亚斯的效果。", "不使用无懈"))
+                         ("nullification", "无懈窗口", "无懈窗口　【万箭齐发】对劈斩司令的效果。", "不使用无懈"))
 
     def test_in_the_tray_that_picks_a_click_answers_where_one_card_is_asked_and_leaves_a_dim_card_alone(self):
         """``click_tray`` in the tray that picks: where one card is all the rules ask for, the click is the confirm itself

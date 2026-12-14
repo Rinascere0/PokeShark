@@ -278,7 +278,7 @@ def seat_marks(seat: Mapping[str, Any], theme: Theme) -> list[dict]:
         marks.append({"id": "turned", "kind": "turned", "name": words.get("turned", ""),
                       "tip": words.get("turned_tip", "")})
     if seat["cut"] is not None:
-        marks.append({"id": "cut", "kind": "cut", "name": theme.data.get("states", {}).get("cut", ""),
+        marks.append({"id": "cut", "kind": "cut", "name": words.get("cut", ""),
                       "tip": words.get("cut_tip", "").format(card=card_named(seat["cut"]))})
     for state in seat["states"]:
         marks.append({"id": f"state:{state['id']}", "kind": "state", "name": state["name"], "tip": state["name"]})

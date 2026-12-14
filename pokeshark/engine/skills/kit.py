@@ -349,19 +349,21 @@ class SkillKit:
         yield from self.to_pile(over if over is not None else player_id, pile_id, ids)
         return ids
 
+    def is_cut(self, player_id: str, card_id: str | None) -> bool:
+        return card_id is not None and self.flag(player_id, "cut_card") == card_id
+
     def cut(self, player_id: str, card_id: str) -> None:
-        """A card of the player's areas is marked 切裂 (利刃): it cannot be used, an equipment so marked does
-        nothing, and it is not lost while the player lives -- only by the mark's maker being hurt by the player."""
-        self.set_state(player_id, "cut", True)
+        """A card of the player's areas is marked 切裂 (the flag only: no hero sets the mark since 利刃 went --
+        the machinery stays for the 撕裂 that stage 4 brings, which will show the state again)."""
         self.set_flag(player_id, "cut_card", card_id)
 
     def uncut(self, player_id: str) -> None:
         """The 切裂 mark is gone from the player's card."""
         self.set_flag(player_id, "cut_card", None)
-        self.set_state(player_id, "cut", False)
 
-    def is_cut(self, player_id: str, card_id: str | None) -> bool:
-        return card_id is not None and self.flag(player_id, "cut_card") == card_id
+    def end_play_now(self) -> None:
+        """The play phase ends where it is (突袭): the discard phase still comes."""
+        self._play_ending = True
 
     def lend_weapon(self, player_id: str, kind_id: str) -> None:
         """For the card being resolved the player has the weapon as if it were its own (欺诈)."""

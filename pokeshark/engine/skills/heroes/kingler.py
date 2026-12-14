@@ -3,31 +3,88 @@
 from __future__ import annotations
 
 from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.state import GamePhase
 
 
 @register
-class Liren(Skill):
-    """利刃: 当你使用杀造成伤害时，你可以选择该角色任一张牌，将之标记为【切裂】状态，每名角色只能存在一张
-    被【切裂】的牌。该牌：1.若为手牌，则不可被使用；若在装备区，则失效；2. 不可因任何方式失去，只能通过
-    对你造成伤害以取消【切裂】状态。"""
+class Tuxi(Skill):
+    """突袭: 出牌阶段限一次，当你使用【杀】指定唯一目标时，你可选择其两张牌，双方各秘密选择其中至少一张。
+    其弃置自己选择的牌。若双方共同选择的牌数为0，你可令此杀伤害+1或不可被响应；为1，你获得自己选择且
+    未被其选择的牌（若有）；为2，此杀无效，你立即结束本阶段。"""
 
-    id = "liren"
+    id = "mixuan"
     offensive = True
 
-    def on_dealt_damage(self, g, ev) -> AnyGenerator:
-        if ev.kind != "sha" or not g.alive(ev.target) or g.in_state(ev.target, "cut"):
+    def on_card_targeted(self, g, ev) -> AnyGenerator:
+        if (ev.source != ev.who or ev.kind != "sha" or not g.in_own_turn(ev.who)
+                or g.state.phase is not GamePhase.PLAY or g.times_used(ev.who, self.id, "play")):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"对{g.name(ev.target)}的【杀】造成了伤害；可以选择其一张牌，标记为【切裂】。")):
+        cards = tuple(g.hand(ev.target)) + tuple(g.equipment(ev.target))
+        if len(cards) < 2:
             return
-        card_id = yield from g.name_card_of(ev.who, ev.target, g.prompt_of(self, ev.who, step="card"), self.name,
-                                            f"选择{g.name(ev.target)}的一张牌，标记为【切裂】。", areas=("hand", "equipment"))
-        if card_id is None or not g.alive(ev.target):
+        if not (yield from g.ask_yes(self, ev.who, f"可以使用突袭：选择{g.name(ev.target)}的两张牌，双方各秘密选择其中至少一张。")):
             return
-        where = "手牌" if card_id in g.hand(ev.target) else "装备牌"
-        g.cut(ev.target, card_id)
-        g.say(self, ev.who, f"将{g.name(ev.target)}的一张{where}标记为【切裂】")
+        g.count_use(ev.who, self.id, "play")
+        chosen = yield from g.ask_cards(ev.who, f"{self.id}:cards", self.name,
+                                        f"选择{g.name(ev.target)}的两张牌。", cards, category="name",
+                                        least=2, most=2)
+        if g.finished or len(chosen) < 2:
+            return
+        mine = yield from g.ask_cards(ev.who, f"{self.id}:mine", self.name, "秘密选择其中至少一张。",
+                                      tuple(chosen), category="pick", least=1, most=2)
+        if g.finished:
+            return
+        theirs = yield from g.ask_cards(ev.target, f"{self.id}:theirs", self.name,
+                                        f"{g.name(ev.who)}使用了突袭：秘密选择其中至少一张。",
+                                        tuple(chosen), category="pick", least=1, most=2)
+        if g.finished:
+            return
+        g.say(self, ev.who, f"与{g.name(ev.target)}各秘密选择了牌")
+        common = len(set(mine) & set(theirs))
+        if theirs:
+            g.say(self, ev.who, f"{g.name(ev.target)}弃置其选择的牌", tuple(theirs))
+            yield from g.discard_of(ev.target, tuple(theirs), skill=self)
+        if g.finished:
+            return
+        if common >= 2:
+            g.set_flag(ev.who, "mixuan_kill", ("void", ev.cards[0] if ev.cards else None), until="play")
+            g.say(self, ev.who, "此杀无效，立即结束出牌阶段")
+            g.end_play_now()
+        elif common == 1:
+            won = tuple(card_id for card_id in mine if card_id not in theirs)
+            if won:
+                g.say(self, ev.who, f"获得自己选择且未被其选择的牌", won)
+                yield from g.obtain(ev.who, won, self.name)
+        else:
+            taken = yield from g.ask_one(ev.who, f"{self.id}:free", self.name,
+                                         "双方没有共同选择的牌：可令此杀伤害+1，或不可被响应。", (
+                                             ("raise", "此杀伤害+1", "raise"), ("free", "此杀不可被响应", "free"),
+                                             ("pass", "不用", "pass")), pick="most")
+            if taken == "raise":
+                g.set_flag(ev.who, "mixuan_kill", ("raise", ev.cards[0] if ev.cards else None), until="play")
+                g.say(self, ev.who, "此杀伤害+1")
+            elif taken == "free":
+                g.set_flag(ev.who, "mixuan_kill", ("free", ev.cards[0] if ev.cards else None), until="play")
+                g.say(self, ev.who, "此杀不可被响应")
 
-    def on_damaged(self, g, ev) -> None:
-        if ev.source is not None and g.in_state(ev.source, "cut"):
-            g.say(self, ev.who, f"受到了{g.name(ev.source)}造成的伤害，其牌的【切裂】状态取消")
-            g.uncut(ev.source)
+    def on_card_committed(self, g, ev) -> None:
+        """The mark is the one of the card being resolved: a new card clears the last one's."""
+        if ev.player != ev.who:
+            return
+        if g.flag(ev.who, "mixuan_kill"):
+            g.set_flag(ev.who, "mixuan_kill", None)
+
+    def mod_damage_amount(self, g, ev) -> int:
+        marked = g.flag(ev.who, "mixuan_kill")
+        if ev.source != ev.who or not marked or marked[1] is None or not ev.cards or marked[1] != ev.cards[0]:
+            return ev.value
+        if marked[0] == "raise":
+            return int(ev.value) + 1
+        if marked[0] == "void":
+            return 0
+        return ev.value
+
+    def is_unavoidable(self, g, ev) -> bool:
+        marked = g.flag(ev.who, "mixuan_kill")
+        return (ev.source == ev.who and marked is not None and marked[0] in ("free", "void")
+                and marked[1] is not None and bool(ev.cards) and marked[1] == ev.cards[0])
