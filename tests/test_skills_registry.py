@@ -113,7 +113,7 @@ class RegistryTests(unittest.TestCase):
                     self.assertFalse(written)
                     self.assertEqual(skill.limit, "")
                 else:
-                    self.assertIn(skill.limit, ("", "game", "phase", "turn", "stage", "play"))
+                    self.assertIn(skill.limit, ("", "game", "round", "phase", "turn", "stage", "play"))
                 if skill.kind == "limited":
                     self.assertEqual(skill.limit, "", "a limited skill is once in a game")
 

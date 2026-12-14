@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import PASS, YES, Router, SkillCase
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option
 
 DUEL = ("hoothoot", "caocao")
 
@@ -80,3 +80,22 @@ class BumianTests(SkillCase):
         self.assertEqual(self.kinds(engine, "P1"), [])
         self.told(engine, mark, "猫头夜鹰发动不眠，亮出【借刀杀人】（clubs:Q）。",
                   "猫头夜鹰发动不眠，没有当前可以使用的牌，亮出的牌都置入弃牌堆")
+
+
+class BorrowSwordTests(SkillCase):
+    """A flipped 借刀杀人 is used at once with its two questions: whose weapon to borrow, then whom its 杀 is for."""
+
+    def test_the_immediate_use_of_a_borrow_sword_names_the_wielder_and_then_whom_its_sha_is_for(self) -> None:
+        engine = self.scene(("hoothoot", "caocao", "simayi", "guanyu", "lvbu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        engine._player("P1").hp = engine._player("P1").max_hp       # the 桃 cannot be used: nothing usable in hand
+        self.equip(engine, "AI1", "crossbow")
+        self.clear_hand(engine, "AI2")
+        self.top(engine, "borrow_sword")
+        mark = len(self.texts(engine))
+        route = Router({"bumian": YES, "bumian:use": FIRST, "bumian:use:aim": FIRST})
+        self.acted(engine, "skill:bumian", route)
+        self.assertEqual(self.asked(route), [("P1", "bumian"), ("P1", "bumian:use"), ("P1", "bumian:use:aim")])
+        self.assertEqual(self.kinds(engine, "P1"), ["tao", "crossbow"])   # 曹操's weapon taken, the trick gone
+        self.told(engine, mark, "亮出【借刀杀人】", "获得【借刀杀人】", "使用【借刀杀人】", "因借刀杀人取得曹操的武器")

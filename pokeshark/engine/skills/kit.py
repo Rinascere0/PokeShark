@@ -161,6 +161,21 @@ class SkillKit:
                 return None
             return (yield from self.ask_seats(player_id, kind, title, message, seats, least=1, most=1,
                                                pick="duel" if kind_id == "duel" else "enemy"))
+        if kind_id == "borrow_sword":
+            wielders = self._borrow_sword_wielders(player_id)
+            if not wielders:
+                return None
+            wielder = yield from self.ask_seats(player_id, kind, title, message, wielders, least=1, most=1, pick="enemy")
+            if not wielder:
+                return None
+            aimed = self._borrow_sword_targets(wielder[0], player_id)
+            if not aimed:
+                return None
+            second = yield from self.ask_seats(player_id, kind + ":aim", title, "其【杀】用于…", aimed, least=1, most=1,
+                                               pick="enemy")
+            if not second:
+                return None
+            return (wielder[0], second[0])
         if kind_id == "tao" and self._player(player_id).hp >= self._player(player_id).max_hp:
             return None
         return ()
