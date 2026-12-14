@@ -336,6 +336,28 @@ class AskingTests(SkillCase):
         self.assertEqual(engine.prompt_of(skill, "AI1", as_other=True), "ask:zhencang")
 
 
+class ToggleTests(SkillCase):
+    """A 转换技's side (the design draft's 1.1): ``yang`` first, the other after each switch the skill makes
+    where its resolution ran to the end; the skill carries a toggle that travels with a marker (中毒 with
+    【毒】) across itself.  Values from the probe (/tmp/toggle_probe.py)."""
+
+    def test_it_starts_on_yang_and_switches_to_the_other_side(self) -> None:
+        engine = self.scene(("caocao", "guanyu"))
+        self.assertEqual(engine.toggle_side("P1", "poison"), "yang")
+        self.assertEqual(engine.switch_toggle("P1", "poison"), "yin")
+        self.assertEqual(engine.toggle_side("P1", "poison"), "yin")
+        engine.switch_toggle("P1", "poison")
+        engine.switch_toggle("P1", "poison")
+        self.assertEqual(engine.toggle_side("P1", "poison"), "yin")
+
+    def test_keys_and_players_are_independent(self) -> None:
+        engine = self.scene(("caocao", "guanyu"))
+        engine.switch_toggle("P1", "poison")
+        self.assertEqual(engine.toggle_side("P1", "dance"), "yang")
+        self.assertEqual(engine.toggle_side("AI1", "poison"), "yang")
+        self.assertEqual(engine._player("P1").flags, {"toggle:poison": "yin"})
+
+
 def kinds_of_zone(engine: GameEngine, zone_id: str) -> list[str]:
     return [engine.card_kind(card_id) for card_id in engine.state.zones[zone_id].card_ids]
 

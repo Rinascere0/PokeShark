@@ -422,6 +422,19 @@ class SkillKit:
         player.hp = max(1, min(player.max_hp, int(value)))
         self._append_log(f"{self.name(player_id)}的体力变为{player.hp}。")
 
+    def toggle_side(self, player_id: str, key: str) -> str:
+        """Which side a 转换技 of the player is on under ``key``: ``yang`` first, ``yin`` after it last switched
+        (the draft's 转换技: it switches after each resolution that ran to the end, and not where its condition
+        failed -- the skill switches it itself, here).  A toggle that travels with a marker (中毒 with 【毒】)
+        moves with it: the skill carries the flag across."""
+        return self.flag(player_id, f"toggle:{key}") or "yang"
+
+    def switch_toggle(self, player_id: str, key: str) -> str:
+        """The 转换技 under ``key`` is on its other side."""
+        side = "yin" if self.toggle_side(player_id, key) == "yang" else "yang"
+        self.set_flag(player_id, f"toggle:{key}", side)
+        return side
+
     def armour_points(self, player_id: str) -> int:
         """The player's armour points: the count beside the vigour that damage takes first (at the most five;
         the draft's 护甲 -- not the armour EQUIPMENT, which ``armour`` answers)."""
