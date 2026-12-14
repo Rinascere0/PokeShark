@@ -173,7 +173,7 @@ class Qipo(Skill):
 
 - **`g.flag(player, key)` / `g.set_flag(player, key, value, until=…)`**：技能自己的记号，键用技能的标识。`until` 是到什么时候为止：`turn`、`play`、`phase`、`resolution`（正在结算的这张牌或这个技能）。`g.times_used(player, "<标识>:<事>", "play")` 和 `g.count_use(…)` 数次数，范围是 `game`、`turn`、`play`、`phase`、`stage`。
 - **`g.gain(player, "x", until=…)` / `g.lose(player, "x")`**：得到、失去技能。名字可以是野之国度的短名，也可以是标准武将技能的标识。`until=("turn", n)` 是到一个回合结束为止。`quiet=True` 不写日志（幻影悄悄拿走化身的技能）。
-- **状态 `g.set_state(player, "<state>", True)` / `g.in_state`**：对某个玩家成立、页面要写出来的一件事。标识在 `data/marks.py` 的 `STATES`：`cut` 切裂、`sand_hide` 沙隐、`snow` 雪衣、`fanatic` 专爱、`lightning` 静电、`snipe` 狙击、`burn` 点燃、`wish` 祈愿、`pouch` 颊囊、`disguised` 幻影。每一个状态都由某个技能带来（`tests/test_skills_registry.py` 守着）；剑姿、盾姿是得到的技能，技能区里写着，不再另设状态。
+- **状态 `g.set_state(player, "<state>", True)` / `g.in_state`**：对某个玩家成立、页面要写出来的一件事。标识在 `data/marks.py` 的 `STATES`：`cut` 切裂、`sand_hide` 沙隐、`snow` 雪衣、`fanatic` 专爱、`lightning` 静电、`juji` 狙、`burn` 点燃、`wish` 祈愿、`pouch` 颊囊、`disguised` 幻影。每一个状态都由某个技能带来（`tests/test_skills_registry.py` 守着）；剑姿、盾姿是得到的技能，技能区里写着，不再另设状态。
 - **牌堆 `g.pile(player, "<pile>")`、`g.to_pile`、`g.put(skill, player, "<pile>", cards)`**：武将牌上方一个有名字的地方，每个玩家每种一个：`mud` 泥、`qi` 气、`fog` 雾、`star` 星、`feather` 羽、`flower` 花、`sand` 沙、`doom` 厄、`analysis` 析、`snow` 雪。可以背面朝上地放，只有 `seen_by` 看得到是哪张（析：3D龙Z 给别人的暗牌）。`g.with_pile("<pile>")` 列出所有有这个牌堆的活着的人。
 - **翻面 `g.turn_over(player)`**：武将牌背面朝上，下一个回合跳过，然后翻回正面。
 - **切裂 `g.cut(player, card)` / `g.uncut` / `g.is_cut(player, card)`**：一张牌被标记为切裂：不能使用，是装备的话失效。被标记的牌换了个地方，标记就不在了。
@@ -313,7 +313,7 @@ class Qipo(Skill):
 - 马力：只指名别的玩家；和耐力的交接在同一停点发生时，马力在先。
 - 忍气：发动时先把体力回到 1，再进行额外的回合；气魄"本回合【杀】不可闪避"的效果在气魄随【气】失去以后仍然留到回合结束。
 - 轻身：多出来的出牌阶段只在装备于出牌阶段失去时才有。
-- 狙击：记号花在下一次使用的伤害牌上，不论它的目标是谁。
+- 狙击（2026-12-15，设计稿 v0.6.3）：【狙】是目标身上的状态，牌上写着；谁的狙击贴的归谁（`juji_given` 记着），只有自己贴的自己花得掉。花它的是指名单个目标的伤害牌（`card_targeted` 只为【杀】和决斗问：南蛮入侵、万箭齐发贴得出【狙】，却没有逐个目标的时机，花不掉）。出牌阶段结束时清掉自己贴着的（花掉的、没花的都算清）。
 - 净体：下限按技能说话之前的点数算。
 - 变身：只能复制规则认识的技能（二十五个标准武将的不行），不能复制觉醒技；新复制的一份替掉上一次复制的。
 - 替代：对【杀】、决斗、过河拆桥、顺手牵羊、乐不思蜀起作用。

@@ -33,7 +33,7 @@ STATES = {
     "fanatic": "专爱",
     "snow": "雪衣",
     "lightning": "静电",
-    "snipe": "狙击",
+    "juji": "狙",
     "burn": "点燃",
     "wish": "祈愿",
     "pouch": "颊囊",

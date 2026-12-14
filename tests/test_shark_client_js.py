@@ -991,7 +991,7 @@ def _every_chip(model: dict, theme: presenter.Theme) -> dict:
     out = copy.deepcopy(model)
     spare = [presenter.card_view("card:" + card_id, theme)
              for card_id in ("spades_7_standard_1", "hearts_2_standard_1", "clubs_10_standard_1")]
-    states = [state for state in ("fanatic", "lightning", "snipe", "burn", "wish", "pouch") if state in theme.data["states"]]
+    states = [state for state in ("fanatic", "lightning", "juji", "burn", "wish", "pouch") if state in theme.data["states"]]
     plain = [seat for seat in out["seats"] if not seat["me"] and not seat["chips"]]
     given = {}
     if plain:
