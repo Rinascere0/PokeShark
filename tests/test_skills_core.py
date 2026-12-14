@@ -358,6 +358,40 @@ class ToggleTests(SkillCase):
         self.assertEqual(engine._player("P1").flags, {"toggle:poison": "yin"})
 
 
+class CountersTests(SkillCase):
+    """What a growing skill of the draft counts with: charge points (蓄力技 X/Y), a parameter that grows for the
+    game (机巧's X and Y), and what it saw since the last end phase closed (厚脂's windows).  Values from the
+    probe (/tmp/counters_probe.py)."""
+
+    def test_charges_come_up_to_their_cap_and_are_spent_only_where_they_are_there(self) -> None:
+        engine = self.scene(("caocao", "guanyu"))
+        engine.add_charges("P1", "accel", 3, cap=3)
+        self.assertEqual(engine.charges("P1", "accel"), 3)
+        engine.add_charges("P1", "accel", 2, cap=3)
+        self.assertEqual(engine.charges("P1", "accel"), 3)
+        self.assertTrue(engine.spend_charges("P1", "accel", 2))
+        self.assertEqual(engine.charges("P1", "accel"), 1)
+        self.assertFalse(engine.spend_charges("P1", "accel", 5))
+        self.assertEqual(engine.charges("P1", "accel"), 1)
+
+    def test_a_parameter_grows_for_the_game_and_stops_at_its_cap(self) -> None:
+        engine = self.scene(("caocao", "guanyu"))
+        self.assertEqual(engine.parameter("P1", "jiqiao.x"), 1)
+        self.assertEqual(engine.grow_parameter("P1", "jiqiao.x"), 2)
+        engine.grow_parameter("P1", "jiqiao.x", 5, cap=3)
+        self.assertEqual(engine.parameter("P1", "jiqiao.x"), 3)
+
+    def test_what_was_seen_counts_until_the_next_end_phase_closes(self) -> None:
+        engine = self.scene(("caocao", "guanyu"))
+        engine.mark_since_end("P1", "sha_targeted")
+        self.assertTrue(engine.since_end("P1", "sha_targeted"))     # the first window runs from the game's start
+        self.finish_turn(engine, Router())                          # the cycle closes an end phase
+        self.assertFalse(engine.since_end("P1", "sha_targeted"))
+        engine.mark_since_end("P1", "sha_targeted")
+        self.finish_turn(engine, Router())                          # a fresh mark does not survive its own cycle's close
+        self.assertFalse(engine.since_end("P1", "sha_targeted"))
+
+
 def kinds_of_zone(engine: GameEngine, zone_id: str) -> list[str]:
     return [engine.card_kind(card_id) for card_id in engine.state.zones[zone_id].card_ids]
 

@@ -435,6 +435,48 @@ class SkillKit:
         self.set_flag(player_id, f"toggle:{key}", side)
         return side
 
+    def charges(self, player_id: str, key: str) -> int:
+        """The player's charge points under ``key`` (the draft's 蓄力技: X at the start, never past Y; no
+        refill where nothing says so)."""
+        return int(self.flag(player_id, f"charge:{key}") or 0)
+
+    def add_charges(self, player_id: str, key: str, count: int, *, cap: int) -> None:
+        """The player gains ``count`` charge points, never past ``cap``, never below zero."""
+        self.set_flag(player_id, f"charge:{key}", max(0, min(cap, self.charges(player_id, key) + count)))
+
+    def spend_charges(self, player_id: str, key: str, count: int) -> bool:
+        """``count`` charge points are spent where the player holds that many (and only then)."""
+        if self.charges(player_id, key) < count:
+            return False
+        self.set_flag(player_id, f"charge:{key}", self.charges(player_id, key) - count)
+        return True
+
+    def parameter(self, player_id: str, key: str, default: int = 1) -> int:
+        """A grown parameter of the player's skill under ``key`` (机巧's X and Y, 升拳's X, Y, Z): what it has
+        grown to, else the default.  Growth lasts for the game (the draft: 声明的参数强化默认永久生效)."""
+        return int(self.flag(player_id, f"parameter:{key}", default))
+
+    def grow_parameter(self, player_id: str, key: str, amount: int = 1, *, cap: int | None = None) -> int:
+        """The parameter under ``key`` grows by ``amount`` (never past ``cap`` where one is said) and the new
+        value is returned."""
+        value = self.parameter(player_id, key) + amount
+        if cap is not None:
+            value = min(cap, value)
+        self.set_flag(player_id, f"parameter:{key}", value)
+        return value
+
+    def mark_since_end(self, player_id: str, key: str) -> None:
+        """``key`` was seen now, stamped with the phase it happened in (厚脂's windows: 自上个结束阶段结束以来).
+        The stamp is at least 1: the flags drop empty values, and a scene laid out directly at its play phase has
+        not counted a phase yet."""
+        self.set_flag(player_id, f"since_end:{key}", max(1, self._phase_serial))
+
+    def since_end(self, player_id: str, key: str) -> bool:
+        """Whether ``key`` was seen since the last end phase closed.  Marks from before the game's first end
+        phase count: the first window runs from the game's start."""
+        seen = self.flag(player_id, f"since_end:{key}")
+        return seen is not None and seen > self._last_end_serial
+
     def armour_points(self, player_id: str) -> int:
         """The player's armour points: the count beside the vigour that damage takes first (at the most five;
         the draft's 护甲 -- not the armour EQUIPMENT, which ``armour`` answers)."""
