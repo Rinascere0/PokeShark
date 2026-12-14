@@ -2798,7 +2798,7 @@ class HandAnswerTests(PageCase):
         (a chip at its top right corner, inside the card) and clicked like a card of the hand; the answer goes down and the key
         that confirms sends it.  At real stops: 妖吻 asks for a card to give, 花舞 for a 花 to discard."""
         page, bar = self.page, self.page.action_bar
-        for model, held, word, size_name in ((self.give, [("杀", None)], "装备", ("hand", "hand")),
+        for model, held, word, size_name in ((self.give, [("杀", None), ("顺手牵羊", None), ("杀", None)], "装备", ("hand", "small")),
                                              (self.flower, [], "花", ("hand", "small"))):
             for index, size in enumerate(self.ROOMS):
                 self.shown(model, size)
@@ -2828,7 +2828,7 @@ class HandAnswerTests(PageCase):
                 self.assertIsNone(page._card_clicked(loan["id"]))
                 settle()
                 self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), [face._chosen for face in faces], page.keys.btn_use.toolTip()),
-                                 ([loan["option"]], True, [card is loan for card in cards], "青釭剑 ♠6" if model is self.give else "借刀杀人 ♣K"), where)
+                                 ([loan["option"]], True, [card is loan for card in cards], "麒麟弓 ♥5" if model is self.give else "借刀杀人 ♣K"), where)
                 page._card_clicked(loan["id"])
                 settle()
                 self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False), where)
@@ -2839,16 +2839,16 @@ class HandAnswerTests(PageCase):
         face = page.hand.face(loan["id"])
         QTest.mouseClick(face, Qt.LeftButton, pos=QPoint(face.width() // 2, face.height() // 2))
         settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:spades_6_standard_2"], True, True))
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:hearts_5_standard_1"], True, True))
         self.shown(self.give)
-        page._card_clicked("card:clubs_10_standard_1")
+        page._card_clicked("card:clubs_3_standard_2")
         page._card_clicked(loan["id"])
         settle()
         self.assertEqual((page.choice.chosen, [button.text() for button in page.keys.shown()], page.keys.btn_use.toolTip()),
-                         (["give:card:clubs_10_standard_1", "give:card:spades_6_standard_2"], ["确定", "取消"], "杀 ♣10；青釭剑 ♠6"))
+                         (["give:card:clubs_3_standard_2", "give:card:hearts_5_standard_1"], ["确定", "取消"], "杀 ♣3；麒麟弓 ♥5"))
         with mock.patch.object(page, "_answer") as answer:
             page.keys.btn_use.click()
-        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:clubs_10_standard_1", "give:card:spades_6_standard_2"]}, queued=True)
+        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:clubs_3_standard_2", "give:card:hearts_5_standard_1"]}, queued=True)
         # nothing is on loan where nothing is asked: the play phase shows the hand of the model
         self.shown(self.made["play"])
         self.assertEqual([card["id"] for card in page.hand.cards()], [card["id"] for card in self.made["play"]["hand"]])

@@ -74,7 +74,7 @@ class QipoTests(SkillCase):
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertEqual(self.hand_count(engine, "AI1"), 1)                 # its 闪 is not asked for
         self.assertEqual(self.asked(route), [])
-        self.told(engine, mark, "袋龙发动气魄，弃置【顺手牵羊】。", "袋龙发动气魄，本回合使用的【杀】不可被闪避。",
+        self.told(engine, mark, "袋龙发动气魄，弃置【顺手牵羊】。", "袋龙发动气魄，本回合使用的【杀】不可被【闪】响应。",
                    "袋龙获得【忍气】。", "袋龙失去【气魄】。", "关羽受到袋龙造成的1点杀伤害，体力降至3。")
 
     def test_each_kill_of_the_turn_is_unavoidable_though_qipo_is_gone(self) -> None:
@@ -115,7 +115,7 @@ class RenqiTests(SkillCase):
         self.assertEqual(self.pile(engine, "P1", "qi"), ())
         self.assertEqual(engine._extra_turns, ["P1"])
         self.assertTrue(engine.spent("P1", "renqi"))
-        self.told(engine, mark, "袋龙受到关羽造成的4点技能伤害，体力降至0。", "袋龙发动忍气，弃置1张【气】。", "袋龙的体力变为1。",
+        self.told(engine, mark, "袋龙受到关羽造成的4点技能伤害，体力降至0。", "袋龙发动忍气，弃置1张【气】，回复至1点体力。", "袋龙的体力变为1。",
                    "袋龙脱离濒死。")
         mark = len(self.texts(engine))
         self.play_on(engine, Router())
@@ -133,14 +133,13 @@ class RenqiTests(SkillCase):
         self.clear_hand(engine, "AI1")
         mark = len(self.texts(engine))
         self.play(engine, "play:kill", Router())
-        route = Router({"renqi": YES})
-        self.finish_turn(engine, route)
+        route = Router()
+        self.finish_turn(engine, route)                                     # the reward is the draft's now: no ask
         self.assertEqual(self.hp(engine, "P1"), 4)
         self.assertEqual(engine.skills_of("P1"), ("renqi", "qingshen"))
         self.assertEqual(engine.flag("P1", "renqi"), None)
         self.assertEqual(engine.state.turn_number, 9)
-        self.assertEqual(self.asked(route)[-1], ("P1", "renqi"))
-        self.told(engine, mark, "关羽受到袋龙造成的1点杀伤害，体力降至3。", "袋龙发动忍气，将体力回复至上限，失去【蓄气】，获得【轻身】。",
+        self.told(engine, mark, "关羽受到袋龙造成的1点杀伤害，体力降至3。", "袋龙发动忍气，额外回合内造成了伤害，回复至体力上限，失去【蓄气】，获得【轻身】。",
                    "袋龙回复3点体力，当前4/4。", "袋龙失去【蓄气】。", "袋龙获得【轻身】。")
 
     def test_saying_no_at_dying_leaves_the_hero_dead_and_an_extra_turn_without_damage_changes_nothing(self) -> None:
@@ -158,11 +157,14 @@ class RenqiTests(SkillCase):
         self.harm(engine, "AI1", "P1", 4, Router({"renqi": YES}))
         self.play_on(engine, Router())
         self.clear_hand(engine)
+        engine._player("P1").hp = 2                                          # the penalty is to leave one vigour
+        mark = len(self.texts(engine))
         route = Router()
         self.finish_turn(engine, route)
-        self.assertEqual(self.asked(route), [("P1", "xuqi")])                # only 蓄气: no card was used; passed
+        self.assertEqual(self.asked(route), [("P1", "xuqi")])                # only 蓄气: no damage was dealt; passed
         self.assertEqual((self.hp(engine, "P1"), engine.skills_of("P1")), (1, ("xuqi", "renqi")))
         self.assertEqual(engine.flag("P1", "renqi"), None)
+        self.told(engine, mark, "袋龙发动忍气，额外回合内没有造成伤害，失去1点体力。", "袋龙失去1点体力（当前1）。")
 
 
 class QingshenTests(SkillCase):

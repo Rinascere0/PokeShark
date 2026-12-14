@@ -145,7 +145,7 @@ class HuawuTests(SkillCase):
         self.acted(engine, "skill:huawu", route)
         self.assertEqual(self.asked(route), [("P1", "huawu:play")])
         self.assertEqual(len(self.pile(engine, "P1", "flower")), 3)
-        self.assertEqual(self.lines(engine, mark), ["美丽花发动花舞，弃置一张【花】，使下一张【杀】造成的伤害+1。",
+        self.assertEqual(self.lines(engine, mark), ["美丽花发动花舞，弃置一张【花】，使下一张【杀】伤害+1。",
                                                     "美丽花弃置：【桃】。"])           # the discard is public (2026-12-13)
         mark = len(self.texts(engine))
         self.acted(engine, "play:kill", Router())
@@ -164,12 +164,17 @@ class HuawuTests(SkillCase):
         mark = len(self.texts(engine))
         route = Router({"huawu": YES, "huawu:draw": FIRST})
         self.fired(engine, "turn_ended", "P1", route)
+        engine._phase_serial += 1                                   # the end phase is over: the preparation is another
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [("P1", "huawu"), ("P1", "huawu:draw")] * 2)
         self.assertEqual(len(self.pile(engine, "P1", "flower")), 1)
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "duel"])
         self.assertEqual((self.said(engine, "弃置一张【花】，摸一张牌"), self.said(engine, "摸1张牌")), (2, 2))
         mark = len(self.texts(engine))
+        route = Router()
+        self.fired(engine, "turn_ended", "P1", route)
+        self.assertEqual((self.asked(route), self.lines(engine, mark)), ([], []))   # once a phase: not offered again
+        engine._phase_serial += 1                                          # the end phase is another phase
         route = Router({"huawu": PASS})
         self.fired(engine, "turn_ended", "P1", route)
         self.assertEqual((self.asked(route), self.lines(engine, mark)), ([("P1", "huawu")], []))
@@ -214,13 +219,17 @@ class HuawuTests(SkillCase):
         self.assertEqual((said.count, said.skip), (1, False))               # what the engine then draws by
         self.assertEqual((self.hp(engine, "P1"), len(self.pile(engine, "P1", "flower"))), (3, 2))
         self.assertEqual(self.lines(engine, mark), [
-            "美丽花发动花舞，弃置一张【花】，少摸一张牌并回复一点体力。",
+            "美丽花发动花舞，弃置一张【花】，少摸一张牌并回复1点体力。",
             "美丽花弃置：【桃】。",                    # the discard is public (2026-12-13)
             "美丽花回复1点体力，当前3/3。",
         ])
+        route = Router()
+        said = self.fired(engine, "draw_phase", "P1", route, count=2, skip=False)
+        self.assertEqual((self.asked(route), said.count), ([], 2))          # once a phase: not offered again
+        engine._phase_serial += 1
         route = Router({"huawu": PASS})
         said = self.fired(engine, "draw_phase", "P1", route, count=2, skip=False)
-        self.assertEqual((self.asked(route), said.count), ([("P1", "huawu")], 2))
+        self.assertEqual((self.asked(route), said.count), ([("P1", "huawu")], 2))   # the next phase asks again
 
     def test_in_the_discard_phase_a_flower_cancels_the_discard_and_stands_for_a_harvest(self) -> None:
         engine = with_huawu("tao", "shan", "sha")
@@ -238,4 +247,5 @@ class HuawuTests(SkillCase):
         self.assertEqual(len(self.pile(engine, "P1", "flower")), 2)
         self.assertEqual(self.hand_count(engine, "P1"), 8)                   # five kept, one of the 五谷, two drawn
         self.assertEqual(engine.state.current_player_id, "P1")
-        self.told(engine, mark, "弃置一张【花】，取消弃牌", "视为使用【五谷丰登】", "美丽花的弃牌阶段被取消")
+        self.told(engine, mark, "弃置一张【花】，跳过弃牌并视为使用【五谷丰登】", "视为使用【五谷丰登】",
+                  "美丽花的弃牌阶段被取消")

@@ -2052,35 +2052,35 @@ class ChoiceTests(unittest.TestCase):
         made, give, flower = self.made, self.yaowen_give, self.huawu_draw
         mine = me(give)
         self.assertEqual((give["request"]["prompt"], give["request"]["min"], give["request"]["max"], [label(item) for item in give["hand"]]),
-                         ("ask:yaowen:give", 1, 2, ["杀♣10"]))
+                         ("ask:yaowen:give", 1, 4, ["杀♣3", "顺手牵羊♦4", "杀♦7"]))
         self.assertEqual([(slot["id"], slot["card"]["id"] if slot["card"] else None) for slot in mine["slots"]],
-                         [("weapon", "card:spades_6_standard_2"), ("armor", None), ("horse_plus_one", None), ("horse_minus_one", None)])
-        self.assertEqual(lent(give), [("青釭剑♠6@装备", "give:card:spades_6_standard_2")])
+                         [("weapon", "card:hearts_5_standard_1"), ("armor", None), ("horse_plus_one", None), ("horse_minus_one", None)])
+        self.assertEqual(lent(give), [("麒麟弓♥5@装备", "give:card:hearts_5_standard_1")])
         loan = presenter.loans_of(give)[0]
         # the card as the seat has it, with where it lies and the answer it stands for
-        self.assertEqual({key: value for key, value in loan.items() if key not in ("from", "option")}, card_view("card:spades_6_standard_2", self.theme))
-        self.assertEqual((set(loan) - set(card_view("card:spades_6_standard_2", self.theme)), loan["from"], loan["option"]),
-                         ({"from", "option"}, "装备", "give:card:spades_6_standard_2"))
+        self.assertEqual({key: value for key, value in loan.items() if key not in ("from", "option")}, card_view("card:hearts_5_standard_1", self.theme))
+        self.assertEqual((set(loan) - set(card_view("card:hearts_5_standard_1", self.theme)), loan["from"], loan["option"]),
+                         ({"from", "option"}, "装备", "give:card:hearts_5_standard_1"))
         self.assertEqual((presenter.LOAN_LABELS, presenter.plan(give, presenter.Choice())["loans"], presenter.plan(flower, presenter.Choice())["loans"]),
                          ({"equip": "装备", "judge": "判定"}, presenter.loans_of(give), presenter.loans_of(flower)))
         self.assertEqual(said(give, presenter.Choice()),
                          S("妖吻　交给花疗环环一张牌。（可以多选：选好以后点「确定」）",
-                           clickable=["杀♣10", "青釭剑♠6@装备"]))
+                           clickable=["杀♦7", "杀♣3", "顺手牵羊♦4", "麒麟弓♥5@装备"]))
         choice = presenter.Choice()
         choice.sync(give)
         self.assertIsNone(presenter.click_card(give, choice, loan["id"]))
         plan = presenter.plan(give, choice)
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), plan["useOn"], plan["useTip"], presenter.use(give, choice)),
-                         (["give:card:spades_6_standard_2"], ["card:spades_6_standard_2"], True, "青釭剑 ♠6", K(["give:card:spades_6_standard_2"])))
+                         (["give:card:hearts_5_standard_1"], ["card:hearts_5_standard_1"], True, "麒麟弓 ♥5", K(["give:card:hearts_5_standard_1"])))
         presenter.click_card(give, choice, loan["id"])                 # clicked again: it comes up
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.use(give, choice)), ([], [], None))
         # a card of the hand goes down with one on loan: the prompt takes several
-        hand = next(item for item in give["hand"] if item["id"] == "card:clubs_10_standard_1")
+        hand = next(item for item in give["hand"] if item["id"] == "card:clubs_3_standard_2")
         presenter.click_card(give, choice, hand["id"])
         presenter.click_card(give, choice, loan["id"])
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.plan(give, choice)["useTip"]),
-                         (["give:card:clubs_10_standard_1", "give:card:spades_6_standard_2"], ["card:clubs_10_standard_1", "card:spades_6_standard_2"],
-                          "杀 ♣10；青釭剑 ♠6"))
+                         (["give:card:clubs_3_standard_2", "give:card:hearts_5_standard_1"], ["card:clubs_3_standard_2", "card:hearts_5_standard_1"],
+                          "杀 ♣3；麒麟弓 ♥5"))
         # a pile of mine: every card of it that answers, named with the pile's word
         pile = next(pile for pile in me(flower)["piles"] if pile["id"] == "flower")
         self.assertEqual((flower["hand"], pile["name"], pile["hidden"], [card["id"] for card in pile["cards"]]),

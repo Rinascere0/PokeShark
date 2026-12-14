@@ -59,20 +59,31 @@ class Maosheng(Skill):
 
 @register
 class Huawu(Skill):
-    """花舞 (had after 茂盛): 你可于回合内任一阶段弃置一张【花】并发动相应效果：回合开始、结束~摸一张牌；
-    判定~替换判定牌；摸牌~少摸一张牌并回复一点体力；出牌~使下一张【杀】造成的伤害+1；弃牌~取消弃牌，并
-    视为使用了一张【五谷丰登】。  To replace a judgement card the 花 that is dropped is the card put in its place."""
+    """花舞 (had after 茂盛): 每阶段限一次，消耗一张【花】执行对应效果：准备或结束，摸一张牌；判定，以此
+    【花】替换判定牌；摸牌，少摸一张并回复1点体力；出牌，下一张【杀】伤害+1；弃牌，跳过弃牌并视为使用
+    【五谷丰登】。  To replace a judgement card the 花 that is dropped is the card put in its place."""
 
     id = "huawu"
     offensive = True
     ai_value = 40
 
+    def _left(self, g, player_id: str) -> bool:
+        return g.times_used(player_id, self.id, "phase") == 0
+
+    def _spent(self, g, player_id: str) -> None:
+        g.count_use(player_id, self.id, "phase")
+
     def ready(self, g, player_id: str) -> bool:
-        return bool(g.pile(player_id, FLOWER))
+        return bool(g.pile(player_id, FLOWER)) and self._left(g, player_id)
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
         """The play phase's effect: the next 杀 of the turn deals one more."""
-        yield from drop_flower(g, self, player_id, "play", "使下一张【杀】造成的伤害+1")
+        if not self._left(g, player_id):
+            return
+        dropped = yield from drop_flower(g, self, player_id, "play", "使下一张【杀】伤害+1")
+        if dropped is None:
+            return
+        self._spent(g, player_id)
         g.set_flag(player_id, "huawu_kill", True, until="turn")
 
     def mod_damage_amount(self, g, ev) -> int:
@@ -82,8 +93,13 @@ class Huawu(Skill):
         return ev.value
 
     def _draw_one(self, g, ev) -> AnyGenerator:
-        if g.pile(ev.who, FLOWER) and (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，摸一张牌。")):
-            yield from drop_flower(g, self, ev.who, "draw", "摸一张牌")
+        if not g.pile(ev.who, FLOWER) or not self._left(g, ev.who):
+            return
+        if (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，摸一张牌。")):
+            dropped = yield from drop_flower(g, self, ev.who, "draw", "摸一张牌")
+            if dropped is None:
+                return
+            self._spent(g, ev.who)
             yield from g.draw(ev.who, 1, self.name)
 
     def on_preparation(self, g, ev) -> AnyGenerator:
@@ -95,30 +111,36 @@ class Huawu(Skill):
 
     def on_before_judgement(self, g, ev) -> AnyGenerator:
         flowers = g.pile(ev.who, FLOWER)
-        if not flowers:
+        if not flowers or not self._left(g, ev.who):
             return
         if (yield from g.ask_yes(self, ev.who, "判定前，可以弃置一张【花】，以之替换判定牌。")):
-            chosen = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="judge"), self.name, "以哪张【花】作为判定牌？",
+            chosen = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="judge"), self.name, "以此【花】替换判定牌。",
                                             flowers, category="judge", pick="least")
             if chosen:
                 g.say(self, ev.who, f"以{g.card_word(chosen[0])}替换判定牌", chosen)
-                zone = g.pile_zone(ev.who, FLOWER)
                 yield from g._move_with_loss_triggers(chosen[0], "resolving", owner_id=None, controller_id=None,
                                                      visibility=Visibility.PUBLIC, how="moved")
                 ev.card = chosen[0]
+                self._spent(g, ev.who)
 
     def on_draw_phase(self, g, ev) -> AnyGenerator:
-        if ev.count <= 0 or not g.pile(ev.who, FLOWER):
+        if ev.count <= 0 or not g.pile(ev.who, FLOWER) or not self._left(g, ev.who):
             return
-        if (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，少摸一张牌并回复一点体力。")):
-            yield from drop_flower(g, self, ev.who, "draw_less", "少摸一张牌并回复一点体力")
+        if (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，少摸一张牌并回复1点体力。")):
+            dropped = yield from drop_flower(g, self, ev.who, "draw_less", "少摸一张牌并回复1点体力")
+            if dropped is None:
+                return
+            self._spent(g, ev.who)
             ev.count = int(ev.count) - 1
             yield from g.heal(ev.who, 1)
 
     def on_discard_phase(self, g, ev) -> AnyGenerator:
-        if int(ev.excess) <= 0 or not g.pile(ev.who, FLOWER):
+        if int(ev.excess) <= 0 or not g.pile(ev.who, FLOWER) or not self._left(g, ev.who):
             return
-        if (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，取消弃牌，并视为使用了一张【五谷丰登】。")):
-            yield from drop_flower(g, self, ev.who, "discard", "取消弃牌，并视为使用了一张【五谷丰登】")
+        if (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，跳过弃牌并视为使用【五谷丰登】。")):
+            dropped = yield from drop_flower(g, self, ev.who, "discard", "跳过弃牌并视为使用【五谷丰登】")
+            if dropped is None:
+                return
+            self._spent(g, ev.who)
             ev.cancel = True
             yield from g.use_as(ev.who, "harvest", (), (), skill=self)
