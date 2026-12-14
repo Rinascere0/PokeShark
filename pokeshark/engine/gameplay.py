@@ -2510,9 +2510,17 @@ class GameEngine(SkillRules):
                     if self.finished:
                         return
         dealt = NATURES.get(nature, "") + damage_kind_label(damage_kind) if nature != "normal" else damage_kind_label(damage_kind)
-        target.hp -= amount
-        self._append_log(f"{self._hero_name(target)}受到{self._hero_name(source) if source else '无来源'}造成的{amount}点{dealt}伤害，体力降至{target.hp}。")
-        yield from self._present_action("damage", source_id, target_ids=(target_id,), label=f"−{amount}")
+        absorbed = min(target.armour, amount)      # the armour takes the damage first (the draft's 护甲: even a
+        if absorbed:                               # full absorb is still this damage: the lines and the timings run)
+            target.armour -= absorbed
+        lost = amount - absorbed
+        target.hp -= lost
+        if absorbed:
+            self._append_log(f"{self._hero_name(target)}受到{self._hero_name(source) if source else '无来源'}造成的{amount}点{dealt}伤害，"
+                             f"护甲抵挡{absorbed}点，体力降至{target.hp}。")
+        else:
+            self._append_log(f"{self._hero_name(target)}受到{self._hero_name(source) if source else '无来源'}造成的{amount}点{dealt}伤害，体力降至{target.hp}。")
+        yield from self._present_action("damage", source_id, target_ids=(target_id,), label=f"−{lost}")
         if target.hp <= 0:
             rescued = yield from self._rescue(target_id)
             if not rescued:

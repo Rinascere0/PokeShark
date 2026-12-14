@@ -73,6 +73,10 @@ class PlayerState:
     hp: int
     max_hp: int
     alive: bool = True
+    armour: int = 0
+    """Armour: a count beside the vigour, at most 5.  Damage takes it first, what is left takes the vigour;
+    losing vigour directly does not touch it, healing does not refill it.  No hero of the tables has any yet:
+    zero everywhere, so a recorded game keeps its digest."""
     hand_zone_id: str = ""
     equipment_zone_id: str = ""
     judgment_zone_id: str = ""
@@ -134,6 +138,7 @@ class PlayerSnapshot:
     judgment_zone_id: str
     public_marks: tuple[str, ...]
     flags: dict[str, Any] = field(default_factory=dict, metadata={"digest": "default"})
+    armour: int = field(default=0, metadata={"digest": "default"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +237,7 @@ def snapshot_game_state(state: GameState) -> GameStateSnapshot:
             judgment_zone_id=player.judgment_zone_id,
             public_marks=tuple(sorted(player.public_marks)),
             flags=copy.deepcopy(player.flags),       # apart from the player: a snapshot is compared with a later one
+            armour=player.armour,
         ) for player in state.players),
         cards=tuple(CardInstanceSnapshot(
             card_id=card.card_id,

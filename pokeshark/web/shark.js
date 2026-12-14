@@ -127,7 +127,7 @@
     function tooltipOfSeat(seat) {
         var hero = seat.hero;
         var lines = [hero.name + '\u3000' + hero.kingdom_name + (seat.role_name ? '\u3000' + seat.role_name : ''),
-                     '体力 ' + seat.hp + '/' + seat.max_hp + '\u3000手牌 ' + seat.hand
+                     '体力 ' + seat.hp + '/' + seat.max_hp + (seat.armour ? '\u3000护甲 ' + seat.armour : '') + '\u3000手牌 ' + seat.hand
                      + (!seat.me && seat.distance !== null && seat.distance !== undefined ? '\u3000距离 ' + seat.distance : '')];
         var skills = hero.skills.map(function (skill) {
             return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text;
@@ -991,6 +991,7 @@
             role: roleKind === 'none' ? '' : role, roleKind: roleKind, roleColour: seat.role_colour || '#9aa7b9',
             hp: seat.hp, maxHp: seat.max_hp,
             tally: seat.max_hp > 5 ? [String(seat.hp), '/' + seat.max_hp] : [],   // more points than the column holds as dots (five): x/y
+            armour: seat.armour || 0,                           // the pips of armour beside the dots of vigour (the draft's 护甲)
             slots: seat.slots.map(function (slot) {
                 // the card in the slot is marked 切裂 (利刃): it does nothing -- its name is struck out
                 var cut = !!slot.card && !!seat.cut && seat.cut.id === slot.card.id;
@@ -2332,6 +2333,10 @@
             for (var index = 0; index < plate.maxHp; index += 1) {
                 vigour.appendChild(el('i', 'sk-dot' + (index < Math.max(plate.hp, 0) ? ' is-on' : '')));
             }
+        }
+        // the armour (the draft's 护甲): a square pip for every point, right of the dots of vigour, in steel
+        for (var pip = 0; pip < plate.armour; pip += 1) {
+            vigour.appendChild(el('i', 'sk-armour'));
         }
         card.appendChild(vigour);
         var hand = el('span', 'sk-plate-hand');

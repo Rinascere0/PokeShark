@@ -112,7 +112,7 @@ def create_match(
             control=ControlType.HUMAN if player_id in human_player_ids else ControlType.AI,
             hero_id=hero_id, identity=identity,
             identity_public=(roster.mode_id == "two_heroes" or identity == Identity.LORD.value),
-            hp=max_hp, max_hp=max_hp,
+            hp=max_hp, max_hp=max_hp, armour=HERO_BY_ID[hero_id].armour,
             hand_zone_id=f"{player_id}.hand",
             equipment_zone_id=f"{player_id}.equipment",
             judgment_zone_id=f"{player_id}.judgment",

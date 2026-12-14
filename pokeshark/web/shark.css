@@ -409,6 +409,8 @@
 .sk-plate-vigour { flex: none; height: 18px; margin: 0 6px; padding-right: 36px; display: flex; align-items: center; gap: 3px; }
 .sk-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #1a222c; border: 1.2px solid var(--sk-muted); }
 .sk-dot.is-on { background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.55) 0 18%, rgba(255, 255, 255, 0) 21%), var(--sk-success); border-color: var(--sk-success); }
+/* the armour (the draft's 护甲): a square pip of steel for every point, right of the dots of vigour (ui/seat.py draws squares) */
+.sk-armour { flex: none; width: 7px; height: 7px; margin-left: 2px; background: #7a9ebe; border: 1px solid var(--sk-muted); }
 .sk-hp-count { display: inline-flex; align-items: baseline; white-space: nowrap; }
 .sk-hp-now { font-size: 13px; font-weight: 700; color: var(--sk-success); }
 .sk-hp-most { font-size: 12px; color: var(--sk-muted); }
@@ -467,6 +469,7 @@
 .sk-plate.is-compact .sk-plate-name { height: 18px; margin: 0 4px; font-size: 14px; line-height: 18px; }
 .sk-plate.is-compact .sk-plate-vigour { height: 16px; margin: 0 4px; padding-right: 28px; }
 .sk-plate.is-compact .sk-dot { width: 10px; height: 10px; }
+.sk-plate.is-compact .sk-armour { width: 6px; height: 6px; }
 .sk-plate.is-compact .sk-plate-hand { top: 74px; right: 6px; height: 16px; font-size: 11px; }
 .sk-plate.is-compact .sk-equips { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 14px; column-gap: 2px; margin: 0 4px 4px; }
 .sk-plate.is-compact .sk-equip { padding: 0 3px; }
@@ -736,6 +739,7 @@
     .sk-table .sk-plate .sk-plate-name { height: 15px; line-height: 15px; font-size: 12px; margin: 1px 4px 0; }
     .sk-table .sk-plate .sk-plate-vigour { height: 13px; margin: 0 4px; padding-right: 24px; gap: 2px; }
     .sk-table .sk-plate .sk-dot { width: 8px; height: 8px; }
+    .sk-table .sk-plate .sk-armour { width: 6px; height: 6px; }
     .sk-table .sk-plate .sk-hp-now { font-size: 11px; }
     .sk-table .sk-plate .sk-hp-most { font-size: 10px; }
     .sk-table .sk-plate .sk-plate-hand { top: 55px; right: 5px; height: 13px; font-size: 10px; gap: 2px; }

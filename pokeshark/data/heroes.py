@@ -58,6 +58,9 @@ class HeroDefinition:
     base_hp: int
     skill_ids: tuple[str, ...]
     asset_key: str
+    armour: int = 0
+    """Armour the hero starts a game with (the design draft's 初始护甲): a count beside the vigour that damage
+    takes first.  Every hero of today's tables has none."""
 
 
 _heroes: list[HeroDefinition] = []
@@ -77,11 +80,12 @@ def _hero(
     gender: Gender,
     base_hp: int,
     skills: tuple[tuple[str, str, str, bool] | tuple[str, str, str, bool, str], ...],
+    armour: int = 0,
 ) -> None:
     skill_ids = tuple(f"{hero_id}.{skill_id}" for skill_id, *_ in skills)
     _heroes.append(HeroDefinition(
         hero_id=hero_id, name=name, faction=faction, gender=gender,
-        base_hp=base_hp, skill_ids=skill_ids, asset_key=f"heroes.{hero_id}",
+        base_hp=base_hp, skill_ids=skill_ids, asset_key=f"heroes.{hero_id}", armour=armour,
     ))
     for skill_id, skill_name, description, is_lord_skill, *kind in skills:
         _define(f"{hero_id}.{skill_id}", hero_id, skill_name, description, is_lord_skill, kind[0] if kind else "common")
