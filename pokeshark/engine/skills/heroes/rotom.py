@@ -75,7 +75,7 @@ class Guihuo(Skill):
     def on_turn_ended(self, g, ev) -> AnyGenerator:
         if ev.player != ev.who or not g.areas(ev.who):
             return
-        if not (yield from g.ask_yes(self, ev.who, "回合结束阶段，可以弃一张牌并进行一次判定：若花色相同，可指定一名角色，令其在你的下个回合开始前对你造成的非火焰伤害-1；否则，获得判定牌。")):
+        if not (yield from g.ask_yes(self, ev.who, "结束阶段，可以弃一张牌并进行一次判定：若花色相同，指定一名其他角色，其在你下个回合开始前首次造成的非火焰伤害-1；否则，获得判定牌。")):
             return
         lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃一张牌。", g.areas(ev.who),
                                       category="discard", pick="least")
@@ -84,11 +84,11 @@ class Guihuo(Skill):
         if card_id is None or g.finished or not lost:
             return
         if g.card_suit(card_id) == g.card_suit(lost[0]):
-            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "指定一名角色。",
-                                          g.seats(), pick="enemy")
+            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "指定一名其他角色。",
+                                          g.seats(others_of=ev.who), pick="enemy")
             if seat:
                 g.set_flag(seat[0], "guihuo", (ev.who, g.state.turn_number))
-                g.say(self, ev.who, f"令{g.name(seat[0])}在下个回合开始前对你造成的非火焰伤害-1")
+                g.say(self, ev.who, f"令{g.name(seat[0])}在你下个回合开始前首次造成的非火焰伤害-1")
         elif g.in_resolving(card_id):
             g.say(self, ev.who, f"获得判定牌{g.card_word(card_id)}", (card_id,))
             yield from g.obtain(ev.who, (card_id,))
@@ -104,7 +104,8 @@ class Guihuo(Skill):
 
     def mod_damage_amount(self, g, ev) -> int:
         aimed = g.flag(ev.source, "guihuo") if ev.source else None
-        if (aimed and aimed[0] == ev.who and ev.target == ev.who and ev.nature != "fire"
-                and g.applies(self, ev.who, ev.source)):
-            return max(0, int(ev.value) - 1)
-        return ev.value
+        if (not aimed or aimed[0] != ev.who or ev.target != ev.who or ev.nature == "fire"
+                or not g.applies(self, ev.who, ev.source)):
+            return ev.value
+        g.set_flag(ev.source, "guihuo", None)          # the first such damage is the one: the ghost fire is spent
+        return max(0, int(ev.value) - 1)

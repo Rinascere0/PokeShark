@@ -61,34 +61,55 @@ class EzuoTests(SkillCase):
 
 
 class MozhuangTests(SkillCase):
-    def test_a_dismantlement_aimed_at_the_hero_falls_back_on_its_user(self) -> None:
+    def test_a_dismantlement_is_turned_for_a_same_colour_hand_card(self) -> None:
         engine = self.scene(("guanyu", "sableye"))
         self.clear_hand(engine)
-        self.give(engine, "P1", "dismantle", "tao")
+        self.give(engine, "P1", "dismantle", suit="spades")
+        self.give(engine, "P1", "tao")
         self.clear_hand(engine, "AI1")
-        self.give(engine, "AI1", "duel")
+        self.give(engine, "AI1", "duel", suit="clubs")
         mark = len(self.texts(engine))
-        route = Router({"dismantle_area": "hand"})
+        route = Router({"dismantle_area": "hand", "mozhuang": YES, "mozhuang:cost": FIRST})
         self.acted(engine, "play:dismantle", route)
         self.assertEqual(self.kinds(engine, "P1"), [])                    # its own last card was thrown away
-        self.assertEqual(self.kinds(engine, "AI1"), ["duel"])
-        self.assertEqual(self.asked(route), [("P1", "dismantle_area")])
-        self.told(engine, mark, "关羽使用【过河拆桥】。", "勾魂眼发动魔装，将目标转移为关羽。", "过河拆桥弃置关羽的【桃】。")
+        self.assertEqual(self.kinds(engine, "AI1"), [])                   # the 决斗 went for the cost
+        self.assertEqual([kind for _, kind in self.asked(route)],
+                         ["mozhuang", "mozhuang:cost", "dismantle_area"])
+        self.told(engine, mark, "关羽使用【过河拆桥】。", "勾魂眼发动魔装，弃置【决斗】。",
+                  "勾魂眼发动魔装，将目标转移为关羽。", "过河拆桥弃置关羽的【桃】。")
 
-    def test_a_theft_aimed_at_the_hero_is_turned_too_and_its_user_gets_nothing(self) -> None:
+    def test_saying_no_leaves_the_trick_where_it_was_and_the_second_trick_is_not_turned(self) -> None:
         engine = self.scene(("guanyu", "sableye"))
         self.clear_hand(engine)
-        self.give(engine, "P1", "steal", "tao")
+        self.give(engine, "P1", "dismantle", suit="spades")
+        self.give(engine, "P1", "steal", suit="spades")
         self.clear_hand(engine, "AI1")
-        self.give(engine, "AI1", "duel")
+        self.give(engine, "AI1", "duel", suit="clubs")
         mark = len(self.texts(engine))
-        route = Router()
-        self.acted(engine, "play:steal", route)
-        self.assertEqual(self.kinds(engine, "P1"), ["tao"])               # the 顺手牵羊 was spent for nothing
-        self.assertEqual(self.kinds(engine, "AI1"), ["duel"])
-        self.assertEqual(self.asked(route), [])
-        self.told(engine, mark, "关羽使用【顺手牵羊】。", "勾魂眼发动魔装，将目标转移为关羽。")
-        self.assertEqual(self.said(engine, "顺手牵羊取得"), 0)
+        route = Router({"dismantle_area": "hand", "mozhuang": YES, "mozhuang:cost": FIRST})
+        self.acted(engine, "play:dismantle", route)
+        self.assertEqual([kind for _, kind in self.asked(route)], ["mozhuang", "mozhuang:cost", "dismantle_area"])
+        self.assertEqual(self.kinds(engine, "AI1"), [])                   # the 决斗 paid for the turn's 魔装
+        self.assertEqual(self.kinds(engine, "P1"), [])                    # the turned trick threw the hero's own card
+        self.give(engine, "P1", "steal", suit="spades")
+        self.clear_hand(engine, "AI1")
+        self.give(engine, "AI1", "duel", suit="clubs")
+        route = Router({"steal_area": "hand", "mozhuang": YES})
+        self.acted(engine, "play:steal", route)                           # a black steal with a black card to pay: not asked
+        self.assertEqual([kind for _, kind in self.asked(route) if "mozhuang" in kind], [])   # once a turn
+        self.assertEqual(self.kinds(engine, "AI1"), [])
+        self.assertEqual(self.kinds(engine, "P1"), ["duel"])
+
+    def test_no_same_colour_hand_card_brings_no_prompt(self) -> None:
+        engine = self.scene(("guanyu", "sableye"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "dismantle", suit="spades")
+        self.clear_hand(engine, "AI1")
+        self.give(engine, "AI1", "tao")                                   # a red card only: nothing to pay with
+        route = Router({"dismantle_area": "hand", "mozhuang": YES})
+        self.acted(engine, "play:dismantle", route)
+        self.assertEqual([kind for _, kind in self.asked(route) if "mozhuang" in kind], [])
+        self.assertEqual(self.kinds(engine, "AI1"), [])
 
     def test_a_sha_is_not_turned(self) -> None:
         engine = self.scene(("guanyu", "sableye"))

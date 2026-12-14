@@ -9,11 +9,11 @@ from pokeshark.engine.skills.kit import IMMEDIATE_TRICKS
 
 @register
 class Ezuo(Skill):
-    """恶作: 在合理的时机，你可将一张红色基本牌当任意非延时锦囊使用或打出。若有其他角色被此牌造成伤害，
-    这些角色可依次选择视为对你使用一张【杀】。每阶段限一次。"""
+    """恶作: 每回合限一次，你可将一张红色基本牌当任意非延时锦囊使用或打出。此牌结算后，因此受伤的其他
+    角色可依次视为对你使用【杀】。"""
 
     id = "ezuo"
-    limit = "play"
+    limit = "turn"
     offensive = True
     ai_value = 70
 
@@ -53,29 +53,39 @@ class Ezuo(Skill):
             g.set_flag(ev.who, "ezuo_hurt", [*(g.flag(ev.who, "ezuo_hurt") or ()), ev.target], until="turn")
 
     def as_response(self, g, player_id: str, kind: str) -> tuple[tuple[str, str], ...]:
-        if kind != "negate" or g.times_used(player_id, self.id, "play"):
+        if kind != "negate" or g.times_used(player_id, self.id, "turn"):
             return ()
         return tuple((card_id, "当【无懈可击】打出") for card_id in g.areas(player_id)
                      if g.card_category(card_id) == "basic" and g.color(card_id) == "red")
 
     def respond(self, g, player_id: str, kind: str, card_id: str) -> AnyGenerator:
-        g.count_use(player_id, self.id, "play")
+        g.count_use(player_id, self.id, "turn")
         return card_id
         yield  # noqa: RUF029
 
 
 @register
 class Mozhuang(Skill):
-    """魔装: 锁定技，当你成为任意非延时锦囊的目标时，将目标转移为使用者。"""
+    """魔装: 每回合限一次，成为其他角色单目标非延时锦囊的目标时，你可弃置一张同色手牌，将目标改为使用者；
+    若其不合法，则取消此牌对你的效果。"""
 
     id = "mozhuang"
-    kind = "locked"
 
-    def on_card_targeted(self, g, ev) -> None:
+    def on_card_targeted(self, g, ev) -> AnyGenerator:
         if (ev.target != ev.who or ev.source in (None, ev.who)
-                or ev.kind not in ("duel", "dismantle", "steal", "indulgence")):
+                or ev.kind not in ("duel", "dismantle", "steal", "indulgence")
+                or g.times_used(ev.who, self.id, "turn") or not ev.cards or not g.alive(ev.source)):
             return
-        if not g.applies(self, ev.who, ev.source):
+        same = g.cards_of(ev.who, color=g.color(ev.cards[0]), hand=True, equipment=False)
+        if not same:
             return
+        if not (yield from g.ask_yes(self, ev.who, f"成为{g.name(ev.source)}【{g.kind_name(ev.kind)}】的目标；可以弃置一张同色手牌，将目标改为其。")):
+            return
+        given = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃置一张同色手牌。", same,
+                                       category="discard", pick="least")
+        if not given:
+            return
+        g.count_use(ev.who, self.id, "turn")
+        yield from g.discard_of(ev.who, given, self)
         g.say(self, ev.who, f"将目标转移为{g.name(ev.source)}")
-        ev.target = ev.source
+        ev.target = ev.source          # where the user is no legal target the card fizzles: it no longer names the hero
