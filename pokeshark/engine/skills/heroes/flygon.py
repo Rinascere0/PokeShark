@@ -35,11 +35,12 @@ class Liusha(Skill):
         if ev.player != ev.who:
             return
         sand = g.pile(ev.who, SAND)
-        if len(sand) < 3 and g.areas(ev.who):
-            if (yield from g.ask_yes(self, ev.who, "回合结束阶段，可以将一张牌置于武将牌上方，称为【沙】（至多3张）。")):
-                put = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="put"), self.name,
-                                             "将一张牌置于武将牌上方，称为【沙】。", g.areas(ev.who), category="put", pick="least")
-                yield from g.put(self, ev.who, SAND, put)
+        if len(sand) < 3 and (yield from g.ask_yes(self, ev.who, "结束阶段，可以将牌堆顶一张牌置为【沙】（至多三张）。")):
+            drawn = g._draw_cards(1, self.name, judgment=True)
+            if drawn and not g.finished:
+                top = drawn[0]
+                g.say(self, ev.who, "将牌堆顶一张牌置为【沙】", private=True)
+                yield from g.to_pile(ev.who, SAND, (top,), face_down=True, seen_by=ev.who)
         hidden = not g.times_used(ev.who, "liusha:dealt", "turn")
         if hidden and not g.in_state(ev.who, "sand_hide"):
             g.set_state(ev.who, "sand_hide", True)
@@ -47,6 +48,10 @@ class Liusha(Skill):
         elif not hidden and g.in_state(ev.who, "sand_hide"):
             g.set_state(ev.who, "sand_hide", False)
             g.say(self, ev.who, "本回合造成了伤害，不再是【沙隐】状态")
+
+    def on_turn_started(self, g, ev) -> None:
+        if ev.player == ev.who and g.in_state(ev.who, "sand_hide"):
+            g.set_state(ev.who, "sand_hide", False)     # the hiding lasts to the hero's next turn's start
 
     def on_dealt_damage(self, g, ev) -> None:
         if ev.source == ev.who:

@@ -2778,10 +2778,10 @@ class WildKingdomTests(unittest.TestCase):
                     self.assertEqual(model["stage"]["line"], model["stage"]["text"])
             for words in (model["stage"]["text"], model["stage"]["line"], model["request"]["message"] if model["request"] else ""):
                 self.assertIsNone(presenter.NOTED.search(words), words)
-        self.assertEqual(noted, {"message": 6, "cue": 3})            # what a probe printed for this game
+        self.assertEqual(noted, {"message": 70, "cue": 33})           # what a probe printed for this game
         self.assertEqual(first["message"], ("获得了【杀】（clubs:4）；可以立即使用之。", "获得了【杀】（♣4）；可以立即使用之。"))
-        self.assertEqual(first["cue"], ("预言鸟发动预知，将【雌雄双股剑】（spades:2）置于牌堆顶。", "预言鸟发动预知，将【雌雄双股剑】（♠2）置于牌堆顶。"))
-        self.assertEqual(first["line"], ("预言鸟发动预知，将【雌雄双股剑】（spades:2）置于牌堆顶。", "预言鸟发动预知，将【雌雄双股剑】（♠2）置于牌堆顶。"))
+        self.assertEqual(first["cue"], ("预言鸟发动预知，将【闪】（diamonds:9）置于牌堆顶。", "预言鸟发动预知，将【闪】（♦9）置于牌堆顶。"))
+        self.assertEqual(first["line"], ("预言鸟发动预知，将【闪】（diamonds:9）置于牌堆顶。", "预言鸟发动预知，将【闪】（♦9）置于牌堆顶。"))
         self.assertEqual(presenter.in_signs("亮出牌堆顶1张牌：【桃】（hearts:8）。"), "亮出牌堆顶1张牌：【桃】（♥8）。")
 
     def test_the_lines_of_the_wild_kingdom_are_of_a_kind_and_a_level_too(self):

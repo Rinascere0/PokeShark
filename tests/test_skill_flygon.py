@@ -42,15 +42,13 @@ class FuyouTests(SkillCase):
 
 class LiushaTests(SkillCase):
     def hidden_with_a_spade_sand(self) -> tuple[GameEngine, str]:
-        """沙漠蜻蜓 ends a turn of its own without damage, laying its spade 杀 as a 沙: it is in 沙隐.
+        """沙漠蜻蜓 ends a turn of its own without damage, the draw pile's top card going as a 沙: it is in 沙隐.
         The card, and the game."""
         engine = self.scene(("flygon", "guanyu"))
         self.clear_hand(engine)
-        spade = self.give(engine, "P1", "sha", suit="spades")[0]
-        self.give(engine, "P1", "tao")
+        spade = self.top(engine, "sha", suit="spades")[0]
         self.clear_hand(engine, "AI1")
-        self.fired(engine, "turn_ended", "P1",
-                   Router({"liusha": YES, "liusha:put": lambda request: option(request, value=spade)}))
+        self.fired(engine, "turn_ended", "P1", Router({"liusha": YES}))
         self.assertTrue(engine.in_state("P1", "sand_hide"))
         return engine, spade
 
@@ -58,19 +56,20 @@ class LiushaTests(SkillCase):
         """The option that answers with the sand: what 流沙 offers where a 闪 or a 杀 is asked for."""
         return next(item.choice_id for item in request.options if item.choice_id.startswith("liusha:"))
 
-    def test_at_the_end_of_a_turn_without_damage_a_card_may_be_laid_as_sand_and_the_hero_hides(self) -> None:
+    def test_at_the_end_of_a_turn_without_damage_the_top_card_becomes_sand_and_the_hero_hides(self) -> None:
         engine = self.scene(("flygon", "guanyu"))
         self.clear_hand(engine)
-        tao, _ = self.give(engine, "P1", "tao", "shan")
+        self.give(engine, "P1", "tao")
+        tao = self.top(engine, "tao", suit="hearts")[0]
         self.clear_hand(engine, "AI1")
         mark = len(self.texts(engine))
-        route = Router({"liusha": YES, "liusha:put": lambda request: option(request, value=tao)})
+        route = Router({"liusha": YES})
         self.fired(engine, "turn_ended", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "liusha"), ("P1", "liusha:put")])
-        self.assertEqual(self.kinds(engine, "P1"), ["shan"])
+        self.assertEqual(self.asked(route), [("P1", "liusha")])
+        self.assertEqual(self.kinds(engine, "P1"), ["tao"])                # the hand is not touched
         self.assertEqual(self.pile_kinds(engine, "P1", "sand"), ["tao"])
         self.assertTrue(engine.in_state("P1", "sand_hide"))
-        self.told(engine, mark, "沙漠蜻蜓发动流沙，将【桃】（hearts:3）置于武将牌上方，称为【沙】。",
+        self.told(engine, mark, "沙漠蜻蜓发动流沙，将牌堆顶一张牌置为【沙】",
                   "沙漠蜻蜓发动流沙，本回合没有造成伤害，进入【沙隐】状态。")
         engine = self.scene(("flygon", "guanyu"))
         self.clear_hand(engine)
@@ -82,25 +81,24 @@ class LiushaTests(SkillCase):
         self.assertEqual(self.hand_count(engine, "P1"), 2)                 # no sand laid ...
         self.assertTrue(engine.in_state("P1", "sand_hide"))                # ... and hidden all the same
 
-    def test_damage_dealt_in_the_turn_ends_the_hiding_and_three_sands_are_the_most(self) -> None:
+    def test_the_hiding_ends_at_the_next_turns_start_and_three_sands_are_the_most(self) -> None:
         engine = self.scene(("flygon", "guanyu"))
         self.clear_hand(engine)
-        tao, shan = self.give(engine, "P1", "tao", "shan")
         self.clear_hand(engine, "AI1")
-        self.fired(engine, "turn_ended", "P1",
-                   Router({"liusha": YES, "liusha:put": lambda request: option(request, value=tao)}))
+        self.top(engine, "tao", "shan")
+        self.fired(engine, "turn_ended", "P1", Router({"liusha": YES}))
         self.assertTrue(engine.in_state("P1", "sand_hide"))
+        self.fired(engine, "turn_started", "P1", Router())
+        self.assertFalse(engine.in_state("P1", "sand_hide"))               # the hiding lasts to the turn's start
         self.harm(engine, "P1", "AI1", 1, Router())
         mark = len(self.texts(engine))
-        self.fired(engine, "turn_ended", "P1",
-                   Router({"liusha": YES, "liusha:put": lambda request: option(request, value=shan)}))
-        self.assertEqual(self.pile_kinds(engine, "P1", "sand"), ["tao", "shan"])
+        self.top(engine, "tao")
+        self.fired(engine, "turn_ended", "P1", Router({"liusha": YES}))
+        self.assertEqual(len(self.pile(engine, "P1", "sand")), 2)
         self.assertFalse(engine.in_state("P1", "sand_hide"))
-        self.told(engine, mark, "沙漠蜻蜓发动流沙，将【闪】（hearts:2）置于武将牌上方，称为【沙】。",
-                  "沙漠蜻蜓发动流沙，本回合造成了伤害，不再是【沙隐】状态。")
+        self.told(engine, mark, "沙漠蜻蜓发动流沙，将牌堆顶一张牌置为【沙】")   # the hiding was over at the turn's start
         engine = self.scene(("flygon", "guanyu"))
         self.clear_hand(engine)
-        self.give(engine, "P1", "tao", "shan")
         self.clear_hand(engine, "AI1")
         sands = self.give(engine, "P1", "tao", "tao", "tao")                 # what three turns of 流沙 leave
         self.drive(engine, engine.to_pile("P1", "sand", sands), Router())
@@ -109,7 +107,7 @@ class LiushaTests(SkillCase):
         self.fired(engine, "turn_ended", "P1", route)
         self.assertEqual(self.asked(route), [])                            # three already: no fourth is asked for
         self.assertEqual(len(self.pile(engine, "P1", "sand")), 3)
-        self.assertEqual(self.hand_count(engine, "P1"), 2)
+        self.assertEqual(self.hand_count(engine, "P1"), 0)
         self.assertEqual(self.lines(engine, mark), ["沙漠蜻蜓发动流沙，本回合没有造成伤害，进入【沙隐】状态。"])
 
     def test_hidden_the_hero_answers_with_a_sand_of_its_suit_as_a_shan_or_a_sha(self) -> None:
