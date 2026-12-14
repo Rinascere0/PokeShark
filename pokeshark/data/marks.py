@@ -38,5 +38,7 @@ STATES = {
     "wish": "祈愿",
     "pouch": "颊囊",
     "disguised": "幻影",
+    "gongshi": "攻势",
+    "shoushi": "守势",
 }
 """The states a hero (or, for 切裂, a card) can be shown in: the id, and the word a page writes."""

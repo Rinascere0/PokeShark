@@ -712,7 +712,6 @@ class ReadingsTests(unittest.TestCase):
         def on_loan(model):                             # a card of mine the prompt offers that is not in the hand
             return bool(presenter.loans_of(model))
 
-        found["turned"] = _stop_of(_wild_games(hero="medicham"), PLAY, where=lambda model: any(seat["turned"] for seat in model["seats"]))
         found["flower"] = _stop_of(_wild_games(hero="bellossom"), PROMPT, "huawu:draw", where=on_loan)
         found["snow"] = _stop_of(_wild_games(hero="froslass"), PROMPT, "flash", where=on_loan)
         found["use"] = _stop_of(_wild_games(hero="hawlucha"), PROMPT, "zashua:card")
@@ -820,10 +819,9 @@ class ReadingsTests(unittest.TestCase):
              {"form": form, "settings": {"speed": 4, "mode": "five_player_identity", "difficulty": "hard", "hero": "caocao",
                                          "identity": "loyalist", "pool": "standard"}, "do": ["mode:duel", "difficulty:simple"]}),
             # the wild kingdom: its sample (my own skill asks me, a pile on my plate, a state on another seat, my skills tagged);
-            # every chip a plate can draw; a seat whose card lies face down
+            # every chip a plate can draw (a card turned over among them)
             ("the wild kingdom: my own skill asks me", {"models": [made["wild"]], "do": ["skill:" + asked, "skill:" + asked, "cancel"]}),
             ("chips on the plates: a card turned over, one marked 切裂, states and piles", {"models": [chipped]}),
-            ("a seat whose card lies face down", {"models": [live["turned"]]}),
             # cards of a pile of mine on loan in the row of the hand, chosen there (2026-12-12; until that day a zone of the tray)
             ("花舞: a 花 of my pile stands in the hand on loan and is chosen there", {"models": [live["flower"]], "do": ["card:" + lent(live["flower"]), "cancel"]}),
             ("雪隐: the pile answers a 杀 with a card on loan in the hand", {"models": [live["snow"]], "do": ["card:" + lent(live["snow"]), "cancel"]}),

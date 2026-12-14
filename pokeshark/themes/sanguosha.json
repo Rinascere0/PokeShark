@@ -931,7 +931,8 @@
    "hp": 4,
    "gender": "none",
    "skills": [
-    "mingxiang"
+    "mingxiang",
+    "zhuanshi"
    ]
   },
   "chansey": {
@@ -1807,9 +1808,16 @@
   },
   "mingxiang": {
    "name": "冥想",
-   "text": "锁定技，当你于每回合第一次造成或受到伤害时，你须将武将牌翻面。当你的武将牌为正面时，你使用【杀】造成伤害+1；为反面时，每回合受到的第一次伤害-1。",
+   "text": "锁定技，初始为攻势。攻势：你的【杀】伤害+1；守势：每回合首次将受到的伤害-1。每回合首次造成或受到伤害后，切换姿态。",
    "lord": false,
    "kind": "locked",
+   "hero": "medicham"
+  },
+  "zhuanshi": {
+   "name": "切换姿态",
+   "text": "出牌阶段限一次，你可弃置一张牌切换姿态。",
+   "lord": false,
+   "kind": "common",
    "hero": "medicham"
   },
   "qiyuan": {
@@ -2073,7 +2081,9 @@
   "burn": "点燃",
   "wish": "祈愿",
   "pouch": "颊囊",
-  "disguised": "幻影"
+  "disguised": "幻影",
+  "gongshi": "攻势",
+  "shoushi": "守势"
  },
  "marks": {
   "turned": "翻面",
