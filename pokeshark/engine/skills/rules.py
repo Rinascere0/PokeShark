@@ -846,12 +846,16 @@ class SkillRules(SkillKit):
     # -- using cards as others -------------------------------------------------------------------------------------
 
     def use_as(self, player_id: str, kind_id: str, materials: str | tuple[str, ...], targets: tuple[str, ...] = (), *,
-               skill: Skill | None = None, response: bool = False, said: bool = True) -> AnyGenerator:
+               skill: Skill | None = None, response: bool = False, said: bool = True,
+               nature: str | None = None, counted: bool = True) -> AnyGenerator:
         """The player uses -- or, answering, plays -- ``materials`` as a card of the kind ``kind_id``: they go where
         a card used goes and the card does what it does for whoever used it, as a card of the hand would.
         ``targets``: whom it names, in turn order where it names several; no materials: a card is only deemed used
         (视为使用).  ``skill``: whose doing it is (the skills are asked of it as that).  ``said``: the line names the
-        skill -- not where another player is made to use a card by it (发光).  Returns whether it took effect."""
+        skill -- not where another player is made to use a card by it (发光).  ``nature``: the nature of the damage a
+        deemed 杀 deals (a deemed use has no card to take it from, and the skills of its user are not asked of it --
+        the use being their own doing, they do not hear of it).  ``counted``: whether the use counts toward the
+        once-per-phase limit of its kind; a 杀 whose text says 不计次数 is ``False``.  Returns whether it took effect."""
         ids = (materials,) if isinstance(materials, str) else tuple(materials)
         if not ids and response:
             return False
@@ -878,7 +882,8 @@ class SkillRules(SkillKit):
         elif not ids:
             self._append_log(f"{self._hero_name(player)}{named}视为使用【{name}】"
                              f"{'对' + '、'.join(self._hero_name(self._player(seat)) for seat in targets) if targets else ''}。")
-            yield from self._use_resolving_card(player, None, (), tuple(targets), display_kind=kind_id, by=by)
+            yield from self._use_resolving_card(player, None, (), tuple(targets), display_kind=kind_id, by=by,
+                                                nature=nature, counted=counted)
         else:
             self._append_log(f"{self._hero_name(player)}{named}使用【{name}】。", cards=ids[:1])
             yield from self._present_action("play", player_id, card_ids=ids, target_ids=tuple(targets),

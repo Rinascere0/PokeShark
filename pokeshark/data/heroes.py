@@ -246,7 +246,8 @@ _hero("mudsdale", "重泥挽马", Faction.WILD, Gender.NONE, 4, (
     ("mali", "马力", "限定技，准备阶段，你可弃置全部【泥】（至少一张），对至多等量的其他角色各造成1点伤害。", False, "limited"),
 ))
 _hero("chandelure", "水晶灯火灵", Faction.WILD, Gender.NONE, 3, (
-    ("chuantou", "穿透", "当你使用【杀】命中后，可以视为对下一名武将使用一张【杀】。", False),
+    ("chuantou", "穿透", "【杀】造成伤害后，你可视为对受伤角色相邻的一名其他角色使用同属性【杀】，无视距离且不计次数。同一穿透链不得重复指定角色。", False),
+    ("yinhuo", "引火", "每回合限一次，将受到火焰伤害时，你可防止之，令下一张【杀】改为火【杀】且伤害+1。", False),
 ))
 _hero("clefable", "皮可西", Faction.WILD, Gender.NONE, 3, (
     ("zhangsheng", "掌声", "每回合限一次，当你成为一张牌的目标时，你可令其使用者本回合只能使用与此牌类别相同的牌。", False),

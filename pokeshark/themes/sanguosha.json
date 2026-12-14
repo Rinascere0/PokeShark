@@ -696,7 +696,8 @@
    "hp": 3,
    "gender": "none",
    "skills": [
-    "chuantou"
+    "chuantou",
+    "yinhuo"
    ]
   },
   "clefable": {
@@ -1467,7 +1468,14 @@
   },
   "chuantou": {
    "name": "穿透",
-   "text": "当你使用【杀】命中后，可以视为对下一名武将使用一张【杀】。",
+   "text": "【杀】造成伤害后，你可视为对受伤角色相邻的一名其他角色使用同属性【杀】，无视距离且不计次数。同一穿透链不得重复指定角色。",
+   "lord": false,
+   "kind": "common",
+   "hero": "chandelure"
+  },
+  "yinhuo": {
+   "name": "引火",
+   "text": "每回合限一次，将受到火焰伤害时，你可防止之，令下一张【杀】改为火【杀】且伤害+1。",
    "lord": false,
    "kind": "common",
    "hero": "chandelure"

@@ -1456,11 +1456,14 @@ class GameEngine(SkillRules):
 
     def _use_resolving_card(self, actor: PlayerState, card_id: str, material_ids: tuple[str, ...], targets: tuple[str, ...], *,
                             display_kind: str, by: str | None = None, card_color_override: str | None = None,
-                            virtual_card: bool = False, area_choice: str | None = None) -> Generator[Any, Any, None]:
+                            virtual_card: bool = False, area_choice: str | None = None,
+                            nature: str | None = None, counted: bool = True) -> Generator[Any, Any, None]:
         """What a card does once it has been used.  The card lies where a used card lies, with the other cards that
         stand for the same one (``material_ids``; a 杀 made of two cards); ``display_kind`` is what it is used as,
         ``targets`` whom it names (a 杀 may name several, answered in turn order), ``by`` the skill it was used by,
-        ``area_choice`` the area of the target a 过河拆桥 or a 顺手牵羊 was aimed at where that was said already."""
+        ``area_choice`` the area of the target a 过河拆桥 or a 顺手牵羊 was aimed at where that was said already.
+        ``nature``: the nature of the damage a deemed 杀 deals (no card to take it from); ``counted``: whether the
+        use counts toward the once-per-phase limit of the 杀."""
         display_name = CARD_KIND_BY_ID[display_kind].name
         kill_target_ids = targets
         display_targets = kill_target_ids
@@ -1511,8 +1514,9 @@ class GameEngine(SkillRules):
                 self._append_log("黄月英发动集智，摸一张牌。", private_to=(actor.player_id,))
                 yield from self.fire("cards_obtained", only=actor.player_id, cards=tuple(drawn), how="skill")
         if display_kind == "sha":
-            self._kill_uses[actor.player_id] = self._kill_uses.get(actor.player_id, 0) + 1
-            self._played_kill_this_turn.add(actor.player_id)
+            if counted:
+                self._kill_uses[actor.player_id] = self._kill_uses.get(actor.player_id, 0) + 1
+                self._played_kill_this_turn.add(actor.player_id)
             liuli_resolved = len(kill_target_ids) > 1
             if liuli_resolved:
                 redirected_targets = []
@@ -1529,10 +1533,10 @@ class GameEngine(SkillRules):
                     break
                 yield from self._resolve_kill(actor.player_id, target_id,
                                               None if virtual_card else card_id,
-                                              active_play=True,
+                                              active_play=counted,
                                               liuli_resolved=liuli_resolved,
                                               card_color_override=card_color_override, by=by,
-                                              virtual_card=virtual_card)
+                                              virtual_card=virtual_card, nature=nature)
         elif display_kind == "tao":
             yield from self.heal(actor.player_id, 1)
         elif display_kind == "duel":
@@ -1606,8 +1610,9 @@ class GameEngine(SkillRules):
     def _resolve_kill(self, source_id: str, target_id: str, card_id: str | None, *, active_play: bool,
                       locked_followup: bool = False, card_color_override: str | None = None,
                       virtual_card: bool = False, liuli_resolved: bool = False,
-                      by: str | None = None) -> Generator[Any, Any, None]:
-        """A 杀 is used on a target.  ``by``: the skill the 杀 was used by (None: a card of the hand)."""
+                      by: str | None = None, nature: str | None = None) -> Generator[Any, Any, None]:
+        """A 杀 is used on a target.  ``by``: the skill the 杀 was used by (None: a card of the hand).
+        ``nature``: the nature of its damage where a skill deemed the 杀 and said it (None: as the card says)."""
         if self.finished or not self._player(target_id).alive:
             return
         if active_play and source_id == self.state.current_player_id and self.state.phase is GamePhase.PLAY:
@@ -1701,7 +1706,8 @@ class GameEngine(SkillRules):
                                      cards=tuple(thrown))
                     return
             yield from self._damage(source_id, actual_target_id, 1 + int(hit.bonus),
-                                    None if virtual_card else card_id, damage_kind=DamageKind.KILL, skill=by)
+                                    None if virtual_card else card_id, damage_kind=DamageKind.KILL, skill=by,
+                                    nature=nature)
             return
 
         axe_id = self._equipment_id(source_id, "axe")
