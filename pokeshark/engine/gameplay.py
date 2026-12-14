@@ -1077,6 +1077,9 @@ class GameEngine(SkillRules):
         if player.alive:
             self._phase_serial += 1
             yield from self.fire("turn_ended", player=player.player_id)
+            self._last_end_serial = self._phase_serial      # the end phase is closed: what a skill saw after this
+            # is "自上个结束阶段结束以来" (the draft's windows), what it saw before is not
+
     def _run_ai_play(self, player: PlayerState) -> Generator[Any, Any, None]:
         iterations = 0
         while not self.finished and player.alive and self.state.phase is GamePhase.PLAY and not self._turn_ending:

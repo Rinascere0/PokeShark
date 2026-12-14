@@ -233,6 +233,18 @@
   - 画面无变化：桌面 21 张图（`look_desk.py`）与改前 `look_final` 逐像素完全一致（21/21 相同，0 差异）。
 - **待修清单**：删去原第 76 条。
 
+## #17
+
+### 成长技能的计数：蓄力点、参数成长、结束阶段窗口（2026-12-14）
+
+设计稿 v0.6.3 的 1.6 节，阶段 4 的成长技能要数的三样东西，休眠件（还没有技能在用，两份语料逐局不变）：
+
+- **蓄力技（X/Y）**：`g.charges(who, key)` 问、`g.add_charges(who, key, n, cap=Y)` 加（夹在 0..Y）、`g.spend_charges(who, key, n)` 花（够才花）；不自动恢复是技能自己的事。
+- **参数成长**（机巧的 X/Y、升拳的 X/Y/Z，声明的强化默认永久生效）：`g.parameter(who, key, default)` 问、`g.grow_parameter(who, key, n, cap=)` 长。
+- **"自上个结束阶段结束以来"**（厚脂的窗口；首次检查以游戏开始为起点）：引擎记下结束阶段合上时的相位序号（`_last_end_serial`），技能在事情发生时 `g.mark_since_end(who, key)`、到点上 `g.since_end(who, key)` 问——结束阶段一合上，旧的记号就出了窗口。
+- **测试**：`tests/test_skills_core.py` 新增 `CountersTests` 3 条（值录自探针）；**裁定**：`docs/SKILLS.md` 第 11 节通则一条。
+- **验证**：skills 两件过；全量 + `POKESHARK_CORPUS=all` 过，两份语料逐局相同；样例 8/8 未变。
+
 ## #16
 
 ### 转换技的阳/阴（2026-12-14）
