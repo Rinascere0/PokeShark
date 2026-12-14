@@ -133,6 +133,39 @@ class SkillRules(SkillKit):
             self._refresh_listeners()
         return player_id in self._users
 
+    def rescue_offers(self, rescuer_id: str, dying_id: str) -> tuple[tuple[str, str, Skill], ...]:
+        """What the rescuer's skills offer where ``dying_id`` is dying (治愈): each an option id, what it says and
+        the skill that stands behind it."""
+        offers: list[tuple[str, str, Skill]] = []
+        for skill_id in self.skills_of(rescuer_id):
+            if skill_id not in SKILLS:
+                continue
+            skill = SKILLS[skill_id]
+            if type(skill).rescue_option is Skill.rescue_option:
+                continue
+            offer = skill.rescue_option(self, dying_id, rescuer_id)
+            if offer is not None:
+                offers.append((offer[0], offer[1], skill))
+        return tuple(offers)
+
+    def rescue_by_option(self, rescuer_id: str, dying_id: str, option_id: str) -> AnyGenerator:
+        """The skill does what its ``rescue_option`` of ``option_id`` said (治愈): it brings the dying player
+        back."""
+        for skill_id in self.skills_of(rescuer_id):
+            if skill_id not in SKILLS:
+                continue
+            skill = SKILLS[skill_id]
+            if type(skill).rescue_option is Skill.rescue_option:
+                continue
+            offer = skill.rescue_option(self, dying_id, rescuer_id)
+            if offer is not None and offer[0] == option_id:
+                self._running.add((skill, rescuer_id))
+                try:
+                    yield from run_skill_method(skill.rescue_apply(self, dying_id, rescuer_id))
+                finally:
+                    self._running.discard((skill, rescuer_id))
+                return
+
     # -- keeping: skills had, gained and lost ----------------------------------------------------------------------
 
     def skills_of(self, player_id: str) -> tuple[str, ...]:

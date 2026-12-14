@@ -162,6 +162,19 @@ class Skill:
         return card_id
         yield  # noqa: RUF029
 
+    # -- rescues -------------------------------------------------------------------------------------------------
+
+    def rescue_option(self, g, dying_id: str, player_id: str) -> tuple[str, str] | None:
+        """What the skill offers its holder ``player_id`` where ``dying_id`` is dying and the holder is asked for a
+        rescue (治愈): the option's id and what it says, or None where it offers nothing this time."""
+        return None
+
+    def rescue_apply(self, g, dying_id: str, player_id: str) -> AnyGenerator:
+        """What the skill does where its ``rescue_option`` was taken: it brings the dying player back, as a 桃
+        would.  The engine asks it on the rescuer ``player_id``'s own answer."""
+        return
+        yield  # noqa: RUF029
+
     def __init_subclass__(cls) -> None:
         super().__init_subclass__()
         for name in dir(cls):

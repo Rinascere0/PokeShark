@@ -144,7 +144,7 @@ class HeroCatalogTests(unittest.TestCase):
         self.assertTrue(all(skill.hero_id in {hero.hero_id for hero in wild} for skill in granted))
 
     def test_every_skill_of_the_data_is_named_once_and_the_lord_skills_are_three(self) -> None:
-        self.assertEqual(len(SKILLS), 135)           # the 40 of the twenty-five standard heroes and the 95 of the wild kingdom
+        self.assertEqual(len(SKILLS), 136)           # the 40 of the twenty-five standard heroes and the 96 of the wild kingdom
         self.assertEqual(len({skill.skill_id for skill in SKILLS}), len(SKILLS))
         self.assertEqual({skill.name for skill in SKILLS if skill.is_lord_skill}, {"护驾", "激将", "救援"})
         self.assertTrue(all(skill.description and skill.text_key for skill in SKILLS))

@@ -2684,7 +2684,8 @@ class GameEngine(SkillRules):
                                     if self._color(card_id) == "red"
                                     and self._definition(card_id).kind_id != "tao")
             offered = self.response_options(rescuer.player_id, "tao")
-            if not peaches and not jijiu_cards and not offered:
+            skill_offers = self.rescue_offers(rescuer.player_id, dying_id)
+            if not peaches and not jijiu_cards and not offered and not skill_offers:
                 full_round_passed += 1
                 continue
             dying = self._player(dying_id)
@@ -2696,11 +2697,17 @@ class GameEngine(SkillRules):
                 and HERO_BY_ID[rescuer.hero_id].faction is Faction.WU
             )
             options = (ChoiceOption("pass", "放弃本次救援机会", "pass", {"target_id": dying_id}),) + tuple(
+                ChoiceOption(option_id, label, "skill", {"target_id": dying_id})
+                for option_id, label, _skill in skill_offers
+            ) + tuple(
                 ChoiceOption(f"peach:{card_id}", f"使用【桃】（{self._card_point_label(card_id)}）", "peach", card_id)
                 for card_id in peaches
             ) + tuple(ChoiceOption(f"jijiu:{card_id}", f"急救：以红色牌当【桃】（{self._card_label(card_id)}）", "peach", card_id)
                      for card_id in jijiu_cards) + offered
             answer = yield from self._ask(rescuer.player_id, "rescue", "濒死救援", f"{self._hero_name(self._player(dying_id))}体力为{self._player(dying_id).hp}，需回复至正数。", options, context={"target_id": dying_id})
+            if answer and any(answer == option_id for option_id, _label, _skill in skill_offers):
+                yield from self.rescue_by_option(rescuer.player_id, dying_id, answer)
+                continue
             if answer and answer.startswith("peach:"):
                 card_id = answer.split(":", 1)[1]
                 yield from self._discard_with_loss_triggers(card_id, how="used")

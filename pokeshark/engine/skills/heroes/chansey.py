@@ -7,37 +7,65 @@ from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 @register
 class Qiyuan(Skill):
-    """祈愿: 回合结束时，你可以弃置一张红色基本牌并指定任意一名角色。该角色下一个回合开始时，若其在此期间
-    共减少1点体力或以下，则摸一张牌；否则，回复一点体力。"""
+    """祈愿: 结束阶段，你可弃置一张红色牌，令一名角色获得【愿】（每人一枚）。其下个准备阶段移除【愿】：
+    期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。"""
 
     id = "qiyuan"
 
     def on_turn_ended(self, g, ev) -> AnyGenerator:
         if ev.player != ev.who:
             return
-        red = g.cards_of(ev.who, category="basic", color="red")
-        if not red:
+        red = tuple(card_id for card_id in g.areas(ev.who) if g.color(card_id) == "red")
+        targets = tuple(seat for seat in g.seats() if not g.in_state(seat, "wish"))
+        if not red or not targets:
             return
-        if not (yield from g.ask_yes(self, ev.who, "回合结束时，可以弃置一张红色基本牌并指定一名角色：其下个回合开始时，若在此期间共减少1点体力或以下，摸一张牌；否则，回复一点体力。")):
+        if not (yield from g.ask_yes(self, ev.who, "结束阶段，可以弃置一张红色牌，令一名角色获得【愿】：其下个准备阶段移除之，期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。")):
             return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃置一张红色基本牌。", red,
-                                      category="discard", pick="least")
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "指定一名角色。",
-                                      g.seats(), pick="ally")
-        yield from g.discard_of(ev.who, lost, self)
-        if seat:
-            g.say(self, ev.who, f"祈愿{g.name(seat[0])}")
-            g.set_flag(seat[0], "qiyuan", (ev.who, g.hp_of(seat[0])))
-            g.set_state(seat[0], "wish", True)
+        card = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                      "弃置一张红色牌。", red, category="discard", pick="least")
+        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
+                                      "令一名角色获得【愿】。", targets, pick="ally")
+        if not card or not seat or g.finished:
+            return
+        yield from g.discard_of(ev.who, (card[0],), self)
+        g.say(self, ev.who, f"{g.name(seat[0])}获得【愿】")
+        g.set_flag(seat[0], "qiyuan", (ev.who, g.hp_of(seat[0])))
+        g.set_state(seat[0], "wish", True)
 
     def on_turn_started(self, g, ev) -> AnyGenerator:
+        """The wish settles as the holder's turn begins -- a breath before the preparation (the engine's
+        preparation timing reaches only the holder's own skills, so the hearing one is this)."""
         asked = g.flag(ev.player, "qiyuan")
-        if not asked or asked[0] != ev.who:
+        if not asked:
             return
         g.set_flag(ev.player, "qiyuan", None)
         g.set_state(ev.player, "wish", False)
-        g.say(self, asked[0], f"{g.name(ev.player)}的祈愿结算")
-        if asked[1] - g.hp_of(ev.player) <= 1:
-            yield from g.draw(ev.player, 1, self.name)
-        else:
+        g.say(self, asked[0], f"移除{g.name(ev.player)}的【愿】")
+        if asked[1] - g.hp_of(ev.player) >= 2:
+            g.say(self, asked[0], f"{g.name(ev.player)}累计减少了至少2点体力，回复1点体力并摸一张牌")
             yield from g.heal(ev.player, 1)
+            if not g.finished:
+                yield from g.draw(ev.player, 1, self.name)
+        else:
+            g.say(self, asked[0], f"{g.name(ev.player)}没有累计减少至少2点体力，摸两张牌")
+            yield from g.draw(ev.player, 2, self.name)
+
+
+@register
+class Zhiyu(Skill):
+    """治愈: 每轮限一次，拥有你的【愿】的角色进入濒死时，你可移除其【愿】，令其回复1点体力。"""
+
+    id = "zhiyu"
+
+    def rescue_option(self, g, dying_id: str, player_id: str) -> tuple[str, str] | None:
+        """The rescue the skill offers where the dying player holds the 【愿】 and the round's one is not spent."""
+        if not g.in_state(dying_id, "wish") or g.times_used(player_id, self.id, "round"):
+            return None
+        return ("zhiyu", f"治愈：移除其【愿】，令其回复1点体力")
+
+    def rescue_apply(self, g, dying_id: str, player_id: str) -> AnyGenerator:
+        g.count_use(player_id, self.id, "round")
+        g.set_flag(dying_id, "qiyuan", None)
+        g.set_state(dying_id, "wish", False)
+        g.say(self, player_id, f"移除{g.name(dying_id)}的【愿】，回复1点体力")
+        yield from g.heal(dying_id, 1)

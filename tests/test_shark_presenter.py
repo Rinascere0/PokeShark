@@ -2139,7 +2139,7 @@ class ChoiceTests(unittest.TestCase):
                          [("target:P1", "百变怪", "P1"), ("target:AI1", "吉利蛋", "AI1")])
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["context"], plan["word"], shown(plan), plan["targetable"], plan["useOn"], plan["tray"]),
-                         ("祈愿　指定一名角色。", "确定", [], ["P1", "AI1"], False, None))
+                         ("祈愿　令一名角色获得【愿】。", "确定", [], ["P1", "AI1"], False, None))
         self.assertIsNone(presenter.click_seat(model, choice, "AI1"))
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["targeted"], plan["answer"], plan["useTip"], plan["useOn"], plan["cancelOn"]),

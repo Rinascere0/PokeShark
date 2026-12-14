@@ -979,7 +979,7 @@ def _wild_games(**setup) -> list:
     """Setups of games of the wild kingdom from eight seeds on: five players, medium, my role a rebel's, unless ``setup`` says
     otherwise."""
     return [dict(mode="five_player_identity", difficulty="medium", hero_pool="wild", identity="rebel", seed=DUEL_SEED + offset, **setup)
-            for offset in range(8)]
+            for offset in range(24)]
 
 
 def _every_chip(model: dict, theme: presenter.Theme) -> dict:
