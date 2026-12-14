@@ -3168,13 +3168,13 @@ class WildSampleTests(PageCase):
         page = self.page
         page.present(self.wild)
         settle()
-        wished = page.table_view.plate("AI4")
-        self.assertEqual((wished.seat()["hero"]["name"], seat_ui.marks_of(wished.seat())), ("吉利蛋", [("state", "祈愿")]))
-        self.assertIn("祈愿", painted(wished, seat_ui))
+        hidden = page.table_view.plate("AI2")
+        self.assertEqual((hidden.seat()["hero"]["name"], seat_ui.marks_of(hidden.seat())), ("沙漠蜻蜓", [("state", "沙隐")]))
+        self.assertIn("沙隐", painted(hidden, seat_ui))
         self.assertEqual((page.my_plate.seat()["hero"]["name"], seat_ui.marks_of(page.my_plate.seat())), ("重泥挽马", [("pile", "泥")]))
         self.assertIn("泥", painted(page.my_plate, seat_ui))
-        self.assertTrue(page.my_plate.toolTip().endswith("泥：【五谷丰登】（♥4）"))
-        self.assertEqual((page.my_plate.width(), page.my_plate.height(), wished.width(), wished.height()), (146, 182, 146, 182))
+        self.assertTrue(page.my_plate.toolTip().endswith("泥：【顺手牵羊】（♠4）"))
+        self.assertEqual((page.my_plate.width(), page.my_plate.height(), hidden.width(), hidden.height()), (146, 182, 146, 182))
 
     def test_the_region_of_my_skills_says_what_each_skill_is_and_the_skill_that_asks_is_the_button(self):
         page = self.page

@@ -1841,8 +1841,8 @@ class ClientTests(unittest.TestCase):
             return self.play(models=[model], sprites="/assets/pkm/")[0]["reading"]["seats"][0]
 
         self.assertEqual(plates(self.play(models=[wild], sprites="/assets/pkm/")[0]["reading"]), [
-            ("吉利蛋", None, "/assets/pkm/chansey.gif"), ("宝石海星", None, "/assets/pkm/starmie.gif"),
-            ("沙奈朵", None, "/assets/pkm/gardevoir.gif"), ("迅捷虫", None, "/assets/pkm/accelgor.gif"),
+            ("雷电兽", None, "/assets/pkm/electivire.gif"), ("袋龙", None, "/assets/pkm/kangaskhan.gif"),
+            ("沙漠蜻蜓", None, "/assets/pkm/flygon.gif"), ("玛狃拉", None, "/assets/pkm/weavile.gif"),
             ("重泥挽马", None, "/assets/pkm/mudsdale.gif")])
         self.assertEqual([sprite for _, _, sprite in plates(self.play(models=[wild])[0]["reading"])], [None] * 5)
         with_sprites = self.play(models=[opening], sprites="/assets/pkm/")[0]["reading"]
@@ -1855,7 +1855,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(first_seat(_hero_of(aliased, unnamed))["sprite"], None)
         # the host's address is used as the lobby gives it (a slash at its end) and as it comes without one
         again = self.play(models=[wild], sprites="/assets/pkm")[0]["reading"]
-        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/chansey.gif", "/assets/pkm/mudsdale.gif"))
+        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/electivire.gif", "/assets/pkm/mudsdale.gif"))
 
     def test_the_hint_over_the_hand_says_what_to_do_next_and_under_it_what_is_chosen(self):
         """Over the hand a short line says what to do next -- a card, then whom it is for --, and under it what is chosen and

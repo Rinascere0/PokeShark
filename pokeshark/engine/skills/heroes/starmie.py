@@ -8,7 +8,7 @@ from pokeshark.engine.state import GamePhase
 
 @register
 class Xunxing(Skill):
-    """迅星: 锁定技，出牌阶段，当你使用【杀】时，若为你于该阶段使用的第一张牌则此【杀】不可被闪避。"""
+    """迅星: 锁定技，若出牌阶段首张使用牌为【杀】，此杀不可被【闪】响应。"""
 
     id = "xunxing"
     kind = "locked"
@@ -24,17 +24,20 @@ class Xunxing(Skill):
 
 @register
 class Faguang(Skill):
-    """发光: 回合开始阶段，你可展示所有手牌，然后令攻击范围内所有角色选择一项执行：1.对你使用一张【杀】
-    2.令你摸一张牌 3.获得你一张手牌并视为你对其使用一张【杀】。"""
+    """发光: 准备阶段，你可展示所有手牌，令攻击范围内至多三名其他角色依次选择：①对你使用【杀】；
+    ②令你摸一张牌；③获得你一张手牌，然后你视为对其使用【杀】。"""
 
     id = "faguang"
 
     def on_preparation(self, g, ev) -> AnyGenerator:
-        if not g.hand(ev.who) or not (yield from g.ask_yes(self, ev.who, "回合开始阶段，可以展示所有手牌，令攻击范围内所有角色选择一项执行。")):
+        if not g.hand(ev.who) or not (yield from g.ask_yes(self, ev.who, "准备阶段，可以展示所有手牌，令攻击范围内至多三名其他角色依次选择。")):
             return
         yield from g.show_hand(ev.who)
-        for seat in g.seats(others_of=ev.who):
-            if not g.alive(seat) or not g.alive(ev.who) or not g.in_attack_range(ev.who, seat):
+        reach = tuple(seat for seat in g.seats(others_of=ev.who) if g.in_attack_range(ev.who, seat))
+        named = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="who"), self.name,
+                                       "令哪些角色依次选择？", reach, optional=True, most=3, pick="most")
+        for seat in named:
+            if not g.alive(seat) or not g.alive(ev.who):
                 continue
             choices = []
             kills = tuple(card_id for card_id in g.cards_of(seat, kinds=("sha",), equipment=False)

@@ -845,7 +845,7 @@ class SampleTests(unittest.TestCase):
         # pause after a card was put on says again --, and nothing where the cue before was said of already
         self.assertEqual([(name, made[name]["stage"]["text"], made[name]["stage"]["line"]) for name in ("opening", "prompt", "discard", "wild")],
                          [("opening", "周瑜使用【杀】", "周瑜使用【杀】。"), ("prompt", "张飞使用【杀】", "张飞使用【杀】。"),
-                          ("discard", "张飞装备【诸葛连弩】。", "张飞装备【诸葛连弩】。"), ("wild", "沙奈朵打出或视为打出【闪】。", "")])
+                          ("discard", "张飞装备【诸葛连弩】。", "张飞装备【诸葛连弩】。"), ("wild", "玛狃拉回复1点体力，当前3/3。", "玛狃拉回复1点体力，当前3/3。")])
         # every sample of a game carries the phases of a turn, the same list (the set-up is a form and has none)
         phases = [("preparation", "准备阶段"), ("judgment", "判定阶段"), ("draw", "摸牌阶段"), ("play", "出牌阶段"),
                   ("discard", "弃牌阶段"), ("end", "结束阶段")]
@@ -2604,21 +2604,21 @@ class WildKingdomTests(unittest.TestCase):
         for seat in self.wild["seats"]:
             if not any(skill["gained"] for skill in seat["hero"]["skills"]):
                 self.assertEqual([skill["id"] for skill in seat["hero"]["skills"]], [skill["id"] for skill in hero_view(seat["hero"]["id"], self.theme)["skills"]])
-                # nothing spent, and the word after the name is only what the skill's kind says
-                self.assertTrue(all(not skill["spent"] for skill in seat["hero"]["skills"]))
+                # a limited or awaken skill the game has used is marked spent (沙狱 here); the rest spent nothing
+                self.assertTrue(all(not skill["spent"] or skill["kind"] in ("limited", "awaken") for skill in seat["hero"]["skills"]))
                 self.assertEqual([skill["tag"] for skill in seat["hero"]["skills"]],
-                                 [{"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技"}.get(skill["kind"], "")
+                                 ["已用" if skill["spent"] else {"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技"}.get(skill["kind"], "")
                                   for skill in seat["hero"]["skills"]])
         self.assertEqual(sum(len(seat["piles"]) for seat in self.wild["seats"]), 1)
 
     def test_the_seats_say_what_the_skills_left_on_them(self):
         mine = me(self.wild)
-        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:hearts_4_standard_2", self.theme)], "hidden": 0}])
-        self.assertEqual(mine["chips"], [{"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【五谷丰登】（♥4）"}])
+        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:spades_4_standard_2", self.theme)], "hidden": 0}])
+        self.assertEqual(mine["chips"], [{"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【顺手牵羊】（♠4）"}])
         self.assertEqual((mine["states"], mine["turned"], mine["cut"], mine["marks"]), ([], False, None, []))
-        wished = next(seat for seat in self.wild["seats"] if seat["hero"]["name"] == "吉利蛋")
-        self.assertEqual(wished["states"], [{"id": "wish", "name": "祈愿"}])
-        self.assertEqual(wished["chips"], [{"id": "state:wish", "kind": "state", "name": "祈愿", "tip": "祈愿"}])
+        hidden = next(seat for seat in self.wild["seats"] if seat["hero"]["name"] == "沙漠蜻蜓")
+        self.assertEqual(hidden["states"], [{"id": "sand_hide", "name": "沙隐"}])
+        self.assertEqual(hidden["chips"], [{"id": "state:sand_hide", "kind": "state", "name": "沙隐", "tip": "沙隐"}])
         self.assertEqual(sum(bool(seat["chips"]) for seat in self.wild["seats"]), 2)
         # of every seat: what it says of what was left on it is a chip for the turn-over, the cut card, each state and each pile
         for seat in self.wild["seats"]:
@@ -2686,7 +2686,7 @@ class WildKingdomTests(unittest.TestCase):
         self.assertEqual((presenter.tray_of(model, choice), lent(model), said(model, choice)),
                          (None, [("贯石斧♦5@花", "judge:" + shown["id"])],
                           # the cards of the hand cannot answer: dimmed, though the answer is a card on loan alone
-                          S("花舞　以哪张【花】作为判定牌？", clickable=["贯石斧♦5@花"], dim=["桃♥9", "闪电♥Q"])))
+                          S("花舞　以哪张【花】作为判定牌？", clickable=["贯石斧♦5@花"], dim=["杀♠10"])))
         self.assertIsNone(presenter.click_card(model, choice, shown["id"]))
         self.assertEqual((choice.chosen, presenter.use(model, choice)), (["judge:" + shown["id"]], K(["judge:" + shown["id"]])))
         # ... and with a card that is not mine among the answers: the tray, with a zone of the pile and one of the cards shown
@@ -2786,14 +2786,13 @@ class WildKingdomTests(unittest.TestCase):
 
     def test_the_lines_of_the_wild_kingdom_are_of_a_kind_and_a_level_too(self):
         """The kind of a line is told by its words, which the skills of the wild kingdom write as the standard game does
-        (``log_kind``): what the sample holds -- a discard, the end of a turn and the opening of the next one, whose it is."""
+        (``log_kind``): what the sample holds -- the end of a turn and the opening of the next one, whose it is."""
         self.assertEqual([(line["kind"], line["level"], line["owner"], line["text"]) for line in self.wild["log"]],
-                         [("discard", 1, None, "迅捷虫弃置1张牌：【借刀杀人】。"),
-                          ("turn", 1, None, "迅捷虫的回合结束。"),
+                         [("turn", 1, None, "玛狃拉的回合结束。"),
                           ("turn", 1, "重泥挽马", "重泥挽马的回合开始。")])
         self.assertEqual([(phase["id"], phase["name"]) for phase in self.wild["phases"]][:2], [("preparation", "准备阶段"), ("judgment", "判定阶段")])
         self.assertEqual((self.wild["stage"]["kind"], self.wild["stage"]["text"], self.wild["stage"]["line"]),
-                         ("result", "沙奈朵打出或视为打出【闪】。", ""))
+                         ("result", "玛狃拉回复1点体力，当前3/3。", "玛狃拉回复1点体力，当前3/3。"))
 
 
 if __name__ == "__main__":

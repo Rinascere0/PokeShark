@@ -7,20 +7,18 @@ from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 @register
 class Fanquan(Skill):
-    """返拳: 每当你受到【杀】造成的伤害时，结算后，你可以弃一张牌并视为对伤害来源使用一张【决斗】。"""
+    """返拳: 每回合限一次，受到其他角色的【杀】造成的伤害后，你可视为对来源使用【决斗】。"""
 
     id = "fanquan"
     offensive = True
 
     def on_damaged(self, g, ev) -> AnyGenerator:
         if (ev.kind != "sha" or ev.source in (None, ev.who) or not g.alive(ev.source)
-                or not g.areas(ev.who)):
+                or g.times_used(ev.who, self.id, "turn")):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"受到{g.name(ev.source)}的【杀】造成的伤害；可以弃一张牌，视为对其使用一张【决斗】。")):
+        if not (yield from g.ask_yes(self, ev.who, f"受到{g.name(ev.source)}的【杀】造成的伤害；可以视为对其使用一张【决斗】。")):
             return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃一张牌。", g.areas(ev.who),
-                                      category="discard", pick="least")
-        yield from g.discard_of(ev.who, lost, self)
+        g.count_use(ev.who, self.id, "turn")
         if g.finished or not g.alive(ev.source) or not g.alive(ev.who):
             return
         yield from g.use_as(ev.who, "duel", (), (ev.source,), skill=self)
@@ -46,6 +44,9 @@ class Shuangren(Skill):
         if loser is not None:
             g.say(self, ev.who, f"{g.name(loser)}拼点较小，因此【决斗】受到的伤害+1")
             g.set_flag(ev.who, "shuangren", (ev.cards[0], loser), until="turn")
+        if points[0] > points[1]:
+            g.say(self, ev.who, "拼点赢了，摸一张牌")
+            yield from g.draw(ev.who, 1, self.name)
 
     def mod_damage_amount(self, g, ev) -> int:
         aimed = g.flag(ev.who, "shuangren")

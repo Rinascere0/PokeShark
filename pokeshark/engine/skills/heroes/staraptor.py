@@ -7,7 +7,7 @@ from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 @register
 class Sheshen(Skill):
-    """舍身: 锁定技，你使用【杀】造成的伤害+1。每以此法造成一次伤害时，你失去一点体力。"""
+    """舍身: 锁定技，你的【杀】伤害+1。此杀结算后，若造成过伤害，你失去1点体力并摸两张牌。"""
 
     id = "sheshen"
     kind = "locked"
@@ -21,14 +21,17 @@ class Sheshen(Skill):
 
     def on_dealt_damage(self, g, ev) -> AnyGenerator:
         if ev.source != ev.who or ev.kind != "sha" or g.ignored(self, ev.who, ev.target):
-            return                      # 破格 left the raise out: not dealt "this way", no vigour is lost
-        g.say(self, ev.who, "以此法造成了伤害，失去一点体力")
+            return                      # 破格 left the raise out: not dealt "this way", nothing is paid
+        g.say(self, ev.who, "以此法造成了伤害，失去1点体力并摸两张牌")
         yield from g.lose_hp(ev.who, 1, self.id)
+        if g.alive(ev.who):
+            yield from g.draw(ev.who, 2, self.name)
 
 
 @register
 class Huoming(Skill):
-    """豁命: 限定技，当你进入濒死状态时，你可以对任一名角色造成一点伤害，然后立即死亡。"""
+    """豁命: 限定技，进入濒死时，你可对一名其他角色造成2点伤害；若其因此死亡，你回复至1点体力，
+    否则你立即死亡。"""
 
     id = "huoming"
     kind = "limited"
@@ -36,15 +39,21 @@ class Huoming(Skill):
     def on_dying(self, g, ev) -> AnyGenerator:
         if g.spent(ev.who, self.id):
             return
-        if not (yield from g.ask_yes(self, ev.who, "濒死时，可以对任一名角色造成一点伤害，然后立即死亡。")):
+        if not (yield from g.ask_yes(self, ev.who, "濒死时，可以对一名其他角色造成2点伤害；若其因此死亡，你回复至1点体力，否则你立即死亡。")):
             return
         g.awaken(ev.who, self)
-        chosen = yield from g.ask_seats(ev.who, f"{self.id}:target", self.name, "对一名角色造成1点伤害，然后立即死亡。",
-                                        g.seats(), pick="enemy")
+        chosen = yield from g.ask_seats(ev.who, f"{self.id}:target", self.name, "对一名其他角色造成2点伤害。",
+                                        g.seats(others_of=ev.who), pick="enemy")
+        if not chosen:
+            ev.doomed = True            # nobody to strike: the hero dies
+            return
         g.say(self, ev.who, "濒死时发动")
-        if chosen:
-            yield from g.damage(ev.who, chosen[0], 1, skill=self)
+        yield from g.damage(ev.who, chosen[0], 2, skill=self)
         if g.finished:
+            return
+        if not g.alive(chosen[0]):
+            g.say(self, ev.who, "其因此死亡，回复至1点体力")
+            g.set_hp(ev.who, 1)         # back from the brink: the blow found its mark
             return
         ev.doomed = True
         if g.alive(ev.who):
