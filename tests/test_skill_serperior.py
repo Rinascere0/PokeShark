@@ -33,6 +33,27 @@ class GupiTests(SkillCase):
         self.assertEqual(self.asked(route)[-2:], [("P1", "harvest_pick"), ("P1", "gupi:discard")])
         self.told(engine, mark, "君主蛇从五谷丰登中取得一张牌。", "君主蛇发动孤僻，回合外获得牌，弃置2张牌。")
 
+    def test_each_effect_acts_twice_a_turn_at_most(self) -> None:
+        engine = self.scene(("serperior", "guanyu"))
+        self.clear_hand(engine)
+        cards = self.give(engine, "AI1", "tao", "tao", "tao", "tao", "tao", "tao")
+        self.it_is_the_turn_of(engine, "AI1")
+        route = Router()
+        for card in cards:
+            self.drive(engine, engine.obtain("P1", (card,)), route)         # three gains: two of them cost two cards
+        self.assertEqual(len([item for item in self.asked(route) if item[1] == "gupi:discard"]), 2)
+        self.assertEqual(self.said(engine, "回合外获得牌"), 2)
+        engine = self.scene(("serperior", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "tao", "tao", "tao", "tao", "tao")
+        self.it_is_the_turn_of(engine, "AI1")
+        self.clear_hand(engine, "AI1")
+        self.give(engine, "AI1", "dismantle", "dismantle", "dismantle", "dismantle")
+        for _ in range(4):                                                  # four losses: two of them draw two
+            self.play(engine, "play:dismantle", Router(), seat="AI1")
+        self.assertEqual(self.said(engine, "摸两张牌"), 2)
+        self.assertEqual(self.hand_count(engine, "P1"), 6)                  # six, four lost, four drawn
+
     def test_nothing_happens_in_its_own_turn_or_for_a_card_played_outside_the_turn(self) -> None:
         engine = self.scene(("serperior", "guanyu"))
         self.clear_hand(engine)
