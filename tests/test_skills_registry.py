@@ -27,8 +27,9 @@ STANDARD_SKILL_IDS = frozenset(skill_id.rsplit(".", 1)[-1] for hero in STANDARD_
 WILD_SKILL_IDS = frozenset(SKILL_BY_NAME) - STANDARD_SKILL_IDS
 ASKING = {"ask", "ask_cards", "ask_seats", "ask_one", "ask_yes"}
 PILING = {"to_pile", "pile", "with_pile", "put", "pile_zone"}
-NOT_WIRED = frozenset({"can_use_card", "response_count"})
-"""Queries the framework declares and no rule asks yet (``docs/PENDING_ISSUES.md``)."""
+NOT_WIRED = frozenset({"response_count"})
+"""Queries the framework declares and no rule asks yet (``docs/PENDING_ISSUES.md``): can_use_card
+is asked where the actions of a hand card are listed (掌声 answers it), since 皮可西's rewrite."""
 
 
 def module_text(path: Path) -> str:

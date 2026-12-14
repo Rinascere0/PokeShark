@@ -21,7 +21,8 @@ class HuanyingTests(SkillCase):
         self.assertEqual((engine.name("P1"), engine._player("P1").hero_id), ("沙漠蜻蜓", "zoroark"))
         self.assertEqual(self.texts(engine), ["正式对局已建立，使用108张标准牌组。"])          # nothing said of it
         engine = self.laid("zoroark", mode="five_player_identity", hero_pool="wild", seed=20261211)
-        self.assertEqual((engine.flag("P1", "disguise"), engine.skills_of("P1")), ("clefable", ("huanying", "dahan")))
+        self.assertEqual((engine.flag("P1", "disguise"), engine.skills_of("P1")),
+                         ("clefable", ("huanying", "dahan", "zhangsheng", "yueguang")))
 
     def test_after_its_first_damage_a_right_accusation_at_a_seats_turn_start_ends_the_disguise(self) -> None:
         engine = self.laid("zoroark", hero_pool="wild", seed=20261211)

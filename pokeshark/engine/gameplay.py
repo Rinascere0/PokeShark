@@ -358,6 +358,9 @@ class GameEngine(SkillRules):
                 continue            # marked 切裂 (利刃): it cannot be used
             definition = self._definition(card_id)
             kind_id = self.card_is(actor_id, card_id) if self.hooked("card_is") else definition.kind_id
+            if not self.modify("can_use_card", True, player=actor_id, card_id=card_id,
+                               category=CARD_BY_ID[definition.definition_id].category.value):
+                continue            # a skill (掌声) keeps the player to one category of cards this turn
             actions.extend(self._actions_of_card(actor_id, card_id, kind_id, definition.name))
         if self.let_use_as(actor_id):
             # a skill lets a card be used as another kind (技师: a 杀 as a 决斗): offered as that kind is offered

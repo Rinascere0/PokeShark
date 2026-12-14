@@ -907,20 +907,20 @@
    "gender": "none",
    "skills": [
     {
-     "id": "tianran",
-     "name": "天然",
-     "text": "锁定技，其他角色对你造成的伤害固定为1，你造成的伤害固定为1。",
+     "id": "zhangsheng",
+     "name": "掌声",
+     "text": "每回合限一次，当你成为一张牌的目标时，你可令其使用者本回合只能使用与此牌类别相同的牌。",
      "lord": false,
-     "locked": true,
-     "kind": "locked"
+     "locked": false,
+     "kind": "common"
     },
     {
-     "id": "moshou",
-     "name": "魔守",
-     "text": "锁定技，你只能受到【杀】或【决斗】造成的伤害。",
+     "id": "yueguang",
+     "name": "月光",
+     "text": "出牌阶段限一次，你可弃置一张牌并判定：若为红色，令一名角色回复1点体力并摸一张牌；若为黑色，令一名角色获得判定牌。",
      "lord": false,
-     "locked": true,
-     "kind": "locked"
+     "locked": false,
+     "kind": "common"
     }
    ],
    "art": null

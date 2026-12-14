@@ -249,8 +249,8 @@ _hero("chandelure", "水晶灯火灵", Faction.WILD, Gender.NONE, 3, (
     ("chuantou", "穿透", "当你使用【杀】命中后，可以视为对下一名武将使用一张【杀】。", False),
 ))
 _hero("clefable", "皮可西", Faction.WILD, Gender.NONE, 3, (
-    ("tianran", "天然", "锁定技，其他角色对你造成的伤害固定为1，你造成的伤害固定为1。", False, "locked"),
-    ("moshou", "魔守", "锁定技，你只能受到【杀】或【决斗】造成的伤害。", False, "locked"),
+    ("zhangsheng", "掌声", "每回合限一次，当你成为一张牌的目标时，你可令其使用者本回合只能使用与此牌类别相同的牌。", False),
+    ("yueguang", "月光", "出牌阶段限一次，你可弃置一张牌并判定：若为红色，令一名角色回复1点体力并摸一张牌；若为黑色，令一名角色获得判定牌。", False),
 ))
 _hero("sableye", "勾魂眼", Faction.WILD, Gender.NONE, 3, (
     ("ezuo", "恶作", "在合理的时机，你可将一张红色基本牌当任意非延时锦囊使用或打出。若有其他角色被此牌造成伤害，这些角色可依次选择视为对你使用一张【杀】。每阶段限一次。", False),
