@@ -362,6 +362,9 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
             "hp": player["hp"],
             "max_hp": player["max_hp"],
             "alive": player["alive"],
+            # the armour beside the vigour (the draft's 护甲): said only while the player holds any, so the model
+            # of every game of today's tables stays what it was
+            **({"armour": player["armour"]} if player.get("armour") else {}),
             "role": role,
             "role_name": role_word["name"] if role_word else None,
             "role_colour": role_word.get("colour", "#9a9a9a") if role_word else None,

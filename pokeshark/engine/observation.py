@@ -33,6 +33,8 @@ class ObservedPlayer:
     equipment_card_ids: tuple[str, ...]
     judgment_card_ids: tuple[str, ...]
     public_marks: tuple[str, ...]
+    armour: int = 0
+    """Its armour (the draft's 护甲): the count beside the vigour that damage takes first."""
     skills: tuple[str, ...] = ()
     """The skills the seat has now, by the names the rules know them by (``state.skills_of``): its hero's that it still
     has and the ones it gained.  Of a seat that hides behind another hero (幻影) the others are told the skills of
@@ -166,6 +168,7 @@ def make_observation(
             max_hp=player.max_hp,
             alive=player.alive,
             hand_count=len(hand),
+            armour=player.armour,
             own_hand_card_ids=own_hand,
             equipment_card_ids=tuple(equipment),
             judgment_card_ids=tuple(judgment),

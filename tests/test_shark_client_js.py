@@ -459,7 +459,8 @@ def _plate(widget, sprites=SPRITES):
             "dying": seat["alive"] and seat["hp"] <= 0,   # the name is written in the colour of danger then
             "turned": bool(seat["turned"]),          # its card lies face down: the plate is hatched
             "role": role, "roleKind": role_kind,
-            "roleColour": seat["role_colour"] or "#9aa7b9", "hp": seat["hp"], "maxHp": seat["max_hp"], "tally": tally, "slots": slots,
+            "roleColour": seat["role_colour"] or "#9aa7b9", "hp": seat["hp"], "maxHp": seat["max_hp"], "tally": tally,
+            "armour": seat.get("armour", 0), "slots": slots,
             # what the skills of the wild kingdom left on the seat, as the model says of each chip
             "chips": [{"id": chip["id"], "kind": chip["kind"], "name": chip["name"], "tip": chip.get("tip") or ""} for chip in seat["chips"]],
             "hand": seat["hand"], "judge": judge, "fallen": not seat["alive"],

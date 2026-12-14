@@ -307,7 +307,7 @@ class Table:
             "seats": [{
                 "id": player.player_id, "index": player.seat_index, "control": player.control,
                 "hero": player.hero_id, "identity": player.identity, "hp": player.hp, "max_hp": player.max_hp,
-                "alive": player.alive, "hand": player.hand_count,
+                "alive": player.alive, "hand": player.hand_count, "armour": player.armour,
                 "cards": list(player.own_hand_card_ids) if player.own_hand_card_ids is not None else None,
                 "equips": list(player.equipment_card_ids), "judge": list(player.judgment_card_ids),
                 "marks": list(player.public_marks), "distance": distances.get(player.player_id),

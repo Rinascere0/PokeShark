@@ -19,6 +19,9 @@ from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.skills.base import SKILLS, Skill
 from pokeshark.engine.state import Visibility, pile_zones
 
+ARMOUR_CAP = 5
+"""The most armour a player may hold (the draft's 护甲: damage takes it before the vigour)."""
+
 IMMEDIATE_TRICKS = ("duel", "dismantle", "steal", "draw_two", "borrow_sword", "barbarians", "arrows", "peach_garden",
                     "harvest", "negate")
 """The tricks that are not delayed (恶作: a red basic card as any of them)."""
@@ -413,6 +416,21 @@ class SkillKit:
         player = self._player(player_id)
         player.hp = max(1, min(player.max_hp, int(value)))
         self._append_log(f"{self.name(player_id)}的体力变为{player.hp}。")
+
+    def armour_points(self, player_id: str) -> int:
+        """The player's armour points: the count beside the vigour that damage takes first (at the most five;
+        the draft's 护甲 -- not the armour EQUIPMENT, which ``armour`` answers)."""
+        return self._player(player_id).armour
+
+    def gain_armour(self, player_id: str, count: int) -> None:
+        """The player gains ``count`` armour points, never past five.  Healing vigour does not refill armour."""
+        self.set_armour(player_id, self._player(player_id).armour + count)
+
+    def set_armour(self, player_id: str, value: int) -> None:
+        """The player's armour points are ``value``, clamped to 0..5 (the draft's 护甲)."""
+        player = self._player(player_id)
+        player.armour = max(0, min(ARMOUR_CAP, int(value)))
+        self._append_log(f"{self.name(player_id)}的护甲变为{player.armour}。")
 
     def to_draw_pile(self, card_ids: tuple[str, ...], *, bottom: bool = False) -> None:
         """Cards lie on the draw pile again: on top in the order given (the first drawn first), or under it."""

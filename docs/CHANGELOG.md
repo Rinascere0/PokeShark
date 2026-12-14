@@ -233,6 +233,18 @@
   - 画面无变化：桌面 21 张图（`look_desk.py`）与改前 `look_final` 逐像素完全一致（21/21 相同，0 差异）。
 - **待修清单**：删去原第 76 条。
 
+## #14
+
+### 护甲：体力旁边的独立计数（2026-12-14）
+
+设计稿 v0.6.3 的**护甲**（`docs/HERO_DESIGN.md` 1.3）：至多 5 点，伤害先扣它、剩下的扣体力；直接失去体力不碰它，回复体力不回填它；护甲完全吸收也仍是这次伤害——战报、时机照走（稿子 5.2 节的暂定约定，实现按暂定稿，[SKILLS.md](SKILLS.md) 第 11 节记了裁定）。这一步只落机制，还没有技能用它：两份语料逐局不变。
+
+- **引擎**：`PlayerState.armour`（初始来自武将的初始护甲，`data/heroes.py` 的 `_hero(..., armour=0)`，现阶段全员 0）；伤害结算先 `min(护甲, 伤害)`，战报有护甲时多"护甲抵挡 N 点"，没有时一字不变；快照带 `armour`（digest `"default"`：0 时不在摘要里，录过的局摘要不动）。
+- **技能的词**（`engine/skills/kit.py`）：`g.armour_points(who)` 问（`armour` 是防具装备的旧查询）；`g.gain_armour(who, n)` / `g.set_armour(who, v)`，夹在 0..5，各写一行"谁的护甲变为 N。"。
+- **展示**：座位模型在有护甲时带 `armour`（为 0 不带键，样例不变）；两端在体力点右侧画钢色小方块（桌面 `ui/seat.py`，网页 `shark.js`/`shark.css` 的 `.sk-armour`），提示语多"护甲 N"。
+- **测试**：新增 `tests/test_engine_armour.py`（8 条，值录自探针）；`tests/test_shark_client_js.py` 的两页对照字典带 `armour`。
+- **验证**：定向（本模块 + presenter + client_js + skills 两件）过；全量 + `POKESHARK_CORPUS=all` 过，两份语料逐局相同；样例 8/8 未变。
+
 ## #12
 
 ### 展示的手牌在离开时才算失去（插入结算）（2026-12-13）

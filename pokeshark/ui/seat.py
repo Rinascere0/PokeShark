@@ -141,6 +141,14 @@ def dot_centres(spec: Spec, points: int) -> list[QPointF]:
     return [QPointF(row.left() + 1 + spec.dot / 2 + spec.dot_step * index, row.center().y()) for index in range(points)]
 
 
+def armour_centres(spec: Spec, points: int, armour: int) -> list[QPointF]:
+    """The centres of the pips of armour of a card, from the left: after the row of vigour, a pip of armour a
+    little over half a point of vigour, a step of its own."""
+    row = rows_of(spec)["vigour"]
+    start = row.left() + 1 + spec.dot / 2 + spec.dot_step * points + spec.dot * 0.9
+    return [QPointF(start + spec.dot * 0.72 * index, row.center().y()) for index in range(armour)]
+
+
 def equip_cells(spec: Spec) -> list[QRectF]:
     """Where the four slots of equipment go on a card, in the order of the model (``presenter.EQUIP_SLOTS``): the
     standard card two by two, the compact one in a row."""
@@ -228,7 +236,9 @@ def tooltip_of(seat: dict) -> str:
     hero = seat["hero"]
     lines = [f"<b>{escape(hero['name'])}</b>　{escape(hero['kingdom_name'])}"
              + (f"　{escape(seat['role_name'])}" if seat["role_name"] else ""),
-             f"体力 {seat['hp']}/{seat['max_hp']}　手牌 {seat['hand']}"
+             f"体力 {seat['hp']}/{seat['max_hp']}"
+             + (f"　护甲 {seat['armour']}" if seat.get("armour") else "")
+             + f"　手牌 {seat['hand']}"
              + (f"　距离 {seat['distance']}" if not seat["me"] and seat["distance"] is not None else "")]
     skills = [f"【{escape(skill['name'])}】{'主公技，' if skill['lord'] else ''}{escape(skill['text'])}"
               for skill in hero["skills"]]
@@ -508,6 +518,15 @@ class SeatPlate(QWidget):
                     painter.setBrush(QColor(26, 34, 44))
                     painter.drawEllipse(centre, spec.dot / 2 - 0.6, spec.dot / 2 - 0.6)
 
+        # the armour (the draft's 护甲): a square pip for every point, right of the row of vigour, in steel
+        armour = seat.get("armour", 0)
+        if seat["alive"] and armour:
+            side = spec.dot * 0.58
+            for centre in armour_centres(spec, points, armour):
+                painter.setPen(QPen(_colour("muted"), 1))
+                painter.setBrush(QColor(122, 158, 190))
+                painter.drawRect(QRectF(centre.x() - side / 2, centre.y() - side / 2, side, side))
+
         # how many cards the seat holds: the shape of a card and the number, at the right of the row of vigour
         painter.setPen(Qt.NoPen)
         behind = _colour("muted")                      # the shape of a hand: two cards, one behind the other
@@ -706,7 +725,9 @@ class SeatPlate(QWidget):
             if index < len(letters):
                 return "判定区：" + card_words(seat["judge"][min(index, len(seat["judge"]) - 1)])
         if rows["vigour"].contains(position):
-            return f"体力 {seat['hp']}/{seat['max_hp']}" if seat["alive"] else "已阵亡"
+            if not seat["alive"]:
+                return "已阵亡"
+            return f"体力 {seat['hp']}/{seat['max_hp']}" + (f"　护甲 {seat['armour']}" if seat.get("armour") else "")
         return ""
 
     def sizeHint(self) -> QSize:
