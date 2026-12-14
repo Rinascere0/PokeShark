@@ -1514,6 +1514,12 @@ class GameEngine(SkillRules):
                 self._append_log("黄月英发动集智，摸一张牌。", private_to=(actor.player_id,))
                 yield from self.fire("cards_obtained", only=actor.player_id, cards=tuple(drawn), how="skill")
         if display_kind == "sha":
+            # a skill may add one more seat to the seats the 杀 is answered by (波动), before anybody is asked
+            aimed = yield from self.fire("kill_aimed", player=actor.player_id, cards=tuple(material_ids),
+                                         targets=kill_target_ids)
+            if (getattr(aimed, "extra", None) and aimed.extra not in kill_target_ids
+                    and not self.finished and self._player(aimed.extra).alive):
+                kill_target_ids = tuple(kill_target_ids) + (aimed.extra,)
             if counted:
                 self._kill_uses[actor.player_id] = self._kill_uses.get(actor.player_id, 0) + 1
                 self._played_kill_this_turn.add(actor.player_id)

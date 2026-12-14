@@ -311,10 +311,10 @@ _hero("emboar", "炎武王", Faction.WILD, Gender.NONE, 4, (
     ("shuangren", "双刃", "【决斗】指定目标后，你可与其拼点。点数较小者在此次决斗中受到的伤害+1；若你赢，摸一张牌。", False),
 ))
 _hero("beautifly", "狩猎凤蝶", Faction.WILD, Gender.NONE, 4, (
-    ("tuipi", "蜕皮", "每回合限一次，回合开始或结束阶段，你可弃置区域内一张牌然后摸一张牌。然后，若被弃置的牌位于装备区或判定区，你可以将一张牌置于武将牌上方，称为【羽】。当你有【羽】时，你拥有下列效果之一：1.出牌阶段额外使用一张【杀】；2.你的手牌上限+1；3.你计算与其他角色的距离-1。每当你获得（或失去）一张【羽】，你可重新选择效果。", False),
-    ("diewu", "蝶舞", "觉醒技，回合开始阶段，若你的【羽】的数量大于或等于3，你须减一点体力上限并获得【轻羽】（回合开始阶段，你可弃置一张【羽】并获得【轻身】、【轻快】直至回合结束），且以后你于【蜕皮】获得【羽】时，你可将之交给任一名其他角色。", False, "awaken"),
+    ("tuipi", "蜕皮", "每回合限一次，准备或结束阶段，你可弃置区域内一张牌并摸一张牌。若弃置装备区或判定区的牌，可将摸到的牌置为【羽】。每局首次获得【羽】时，额外摸一张牌。有【羽】的角色选择一项增益：出牌阶段额外使用一张【杀】、手牌上限+1、计算距离-1；【羽】数量变化时可重选。", False),
+    ("diewu", "蝶舞", "觉醒技，准备阶段，若有至少两张【羽】，减1点体力上限并获得【轻羽】。此后获得【羽】时，可将其置于任意角色处。", False, "awaken"),
 ))
-_granted("beautifly", ("qingyu", "轻羽", "回合开始阶段，你可弃置一张【羽】并获得【轻身】、【轻快】直至回合结束。", "common"))
+_granted("beautifly", ("qingyu", "轻羽", "准备阶段，你可弃置一张【羽】，获得【轻身】、【轻快】至回合结束。", "common"))
 _hero("bellossom", "美丽花", Faction.WILD, Gender.NONE, 4, (
     ("shengzhang", "生长", "使用或打出梅花基本牌或锦囊后，你可摸一张牌，再将一张手牌置为【花】。", False),
     ("maosheng", "茂盛", "觉醒技，准备阶段，若有至少三张【花】，减1点体力上限并获得【花舞】。", False, "awaken"),
@@ -400,15 +400,16 @@ _hero("flygon", "沙漠蜻蜓", Faction.WILD, Gender.NONE, 3, (
     ("shayu", "沙狱", "限定技，将受到伤害时，你可弃置全部【沙】（至少一张），防止之。", False, "limited"),
 ))
 _hero("zoroark", "索罗亚克", Faction.WILD, Gender.NONE, 4, (
-    ("huanying", "幻影", "选择此武将时，你可以选择分发到的另外一张武将牌作为伪装，并获得其非锁定技。当你第一次受伤后，其他角色于其下个回合开始时会被告知场上存在索罗亚克，并可质疑一名角色是否为伪装。若正确，则你失去伪装，且此技能失效；若错误，或所有角色均放弃质疑，则伪装无法再次被质疑。", False),
-    ("dahan", "大喊", "限定技，出牌阶段，你可以对攻击范围内所有角色造成一点伤害。然后，其中体力比你少的角色可依次选择视为对你使用一张【杀】。", False, "limited"),
+    ("huanying", "幻影", "选将时，你可选择另一张分发给你的武将牌作为伪装，并复制其一项可复制的非锁定技至解除伪装。首次受到伤害后，公开场上存在幻影；每名其他角色于其下个准备阶段可质疑一名其他存活角色：猜中则解除伪装、质疑者摸一张牌；猜错则质疑者弃置一张手牌。你也可于出牌阶段主动解除伪装。", False),
+    ("dahan", "大喊", "限定技，出牌阶段，你可先解除伪装，对攻击范围内所有其他角色各造成1点伤害。随后其中体力小于你的存活角色可依次视为对你使用无距离限制的【杀】。", False, "limited"),
 ))
 _hero("ditto", "百变怪", Faction.WILD, Gender.NONE, 3, (
-    ("bianshen", "变身", "回合开始阶段，你可以获得场上任一个武将的一个技能。", False),
-    ("tidai", "替代", "当你成为某张牌或某个技能的目标时，你可以获得来源的一个技能直至结算完成。", False),
+    ("bianshen", "变身", "准备阶段，你可复制一名其他角色的一项可复制技能，替换此前以此法获得的技能，至下个回合开始。", False),
+    ("tidai", "替代", "每回合限一次，成为其他角色的牌或技能目标后、效果结算前，你可复制来源的一项可复制技能，至此次对你的效果结算完成。", False),
 ))
 _hero("lucario", "路卡利欧", Faction.WILD, Gender.NONE, 3, (
-    ("bodao", "波导", "当你将造成一次伤害时，你可以防止之；当你将受到一次伤害时，伤害来源可防止之。", False),
+    ("bodong", "波动", "【杀】指定目标后，你可增加一名与你距离为1的目标。", False),
+    ("bodao", "波导", "每回合限一次，当你将造成或受到伤害时，伤害来源可防止之并摸等同于伤害值的牌；若你不是伤害来源，你亦摸一张牌。", False),
 ))
 _hero("delphox", "妖火红狐", Faction.WILD, Gender.NONE, 3, (
     ("moshu", "魔术", "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。", False),
@@ -420,6 +421,21 @@ WILD_HEROES = tuple(_heroes[len(STANDARD_HEROES):])
 HEROES = tuple(_heroes)
 SKILLS = tuple(_skills)
 HERO_BY_ID = {hero.hero_id: hero for hero in HEROES}
+COPYABLE_SKILLS = frozenset("""
+    poge yuzhi bumian zashua qingshen juji qingkuai zhuanai jishi zhencang
+    naili chuantou yinhuo zhangsheng yueguang ezuo mozhuang xifa guihuo
+    qizha yexi xuqi xueyin quanli xiazai fenxi yuanshi wangpai gupi
+    tianen qiangyun yanggong yapo sheshen fanquan shuangren tuipi shengzhang
+    xunxing faguang shihuang jubao miwu liuxing jingti yingzhao jifeng
+    menggong tegong gaoyin yaowen mixuan jinzhan yingyong zai_e zhanhou tanlan
+    jianang dianran bilei jingdian fuyou liusha qiyuan zhiyu bodong bodao
+    moshu bingpo zhuoyan
+""".split())
+"""The skills that may be copied (the draft's 注册白名单): every wild skill stands in it but the ones the
+rules leave out -- the limited and the awaken ones, the skills that copy (幻影, 变身, 替代), the stances
+(冥想, 切换姿态, 战姿, 影球), and those that assume what granted them or feed on what another skill lays
+(轻羽, 花舞, 气魄, 忍气, 剑姿, 盾姿, 影袭).  索罗亚克 copies only the unlocked ones of these."""
+
 SKILL_BY_ID = {skill.skill_id: skill for skill in SKILLS}
 SKILL_BY_NAME = {skill.skill_id.rsplit(".", 1)[-1]: skill for skill in SKILLS}
 """Every skill by the name the rules know it by."""

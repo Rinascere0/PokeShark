@@ -36,8 +36,8 @@ TIMINGS = (
     # the turn
     "turn_started", "preparation", "draw_phase", "play_started", "play_ended", "discard_phase", "turn_ended",
     # cards
-    "card_committed", "card_targeted", "card_dodged", "card_hit", "card_resolved", "cards_obtained", "card_left",
-    "before_discard", "equipped",
+    "card_committed", "card_targeted", "kill_aimed", "card_dodged", "card_hit", "card_resolved", "cards_obtained",
+    "card_left", "before_discard", "equipped",
     # harm
     "before_damage", "damaged", "dealt_damage", "dying", "recovered",
     # judgement

@@ -2741,10 +2741,11 @@ class WildKingdomTests(unittest.TestCase):
                       presentation=True, pace=lambda kind: 1)
         self.assertEqual(table._engine.flag("P1", "disguise"), "flygon")
         mine = next(seat for seat in table.view(HUMAN)["seats"] if seat["id"] == "P1")
-        self.assertEqual((mine["hero"], mine["skills"], mine["gained"]), ("zoroark", ["huanying", "dahan", "liusha", "shayu"], ["liusha", "shayu"]))
+        self.assertEqual((mine["hero"], mine["skills"], mine["gained"]),
+                         ("zoroark", ["huanying", "dahan"], []))       # the copy comes at the first preparation
         theirs = next(seat for seat in table.view("AI1")["seats"] if seat["id"] == "P1")
         self.assertEqual((theirs["hero"], theirs["skills"], theirs["gained"]), ("flygon", ["fuyou", "liusha", "shayu"], []))
-        for seat, name, gained in ((HUMAN, "索罗亚克", [False, False, True, True]), ("AI1", "沙漠蜻蜓", [False, False, False])):
+        for seat, name, gained in ((HUMAN, "索罗亚克", [False, False]), ("AI1", "沙漠蜻蜓", [False, False, False])):
             hero = next(seat_ for seat_ in presenter.game_view(table, self.theme, seat=seat)["seats"] if seat_["id"] == "P1")["hero"]
             self.assertEqual((hero["name"], [skill["gained"] for skill in hero["skills"]]), (name, gained))
 
