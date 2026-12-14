@@ -108,6 +108,10 @@ class GameState:
     phase: GamePhase = GamePhase.PREPARATION
     current_player_id: str | None = None
     turn_number: int = 0
+    round_number: int = 0
+    """The round: one cycle of the fixed seating, normal turns only (an extra turn does not advance it).  A skill
+    counts "每轮限 N 次" by it (``rules._scope_key("round")``).  Not in a snapshot: it follows from the game's
+    course, and the digests of the recorded games stay what they were."""
     event_stack: list[EventFrame] = field(default_factory=list)
     result: str | None = None
     end_reason: str | None = None
