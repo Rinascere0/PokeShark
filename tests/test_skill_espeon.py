@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import YES, Router, SkillCase, option
+from tests.skill_case import YES, Router, SkillCase, drive, option
 
 
 def offered(engine, card_type: str) -> list[tuple[str, str]]:
@@ -44,6 +44,26 @@ class YuanshiTests(SkillCase):
         self.told(engine, mark, "太阳精灵发动远视，失去最后一张手牌，摸两张牌。", "太阳精灵摸2张牌。", "太阳精灵使用【杀】。",
                    "关羽受到太阳精灵造成的1点杀伤害，体力降至3。")
 
+    def test_twice_a_turn_and_the_next_turn_draws_again(self) -> None:
+        engine = self.scene(("espeon", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "sha")
+        self.top(engine, "tao", "duel")
+        mark = len(self.texts(engine))
+        self.play(engine, "play:kill", Router())                            # the 杀 leaves: first draw of the turn
+        for card_id in tuple(engine.hand("P1")):                            # the two drawn cards go, one by one
+            drive(engine, engine._discard_with_loss_triggers(card_id))
+        self.assertEqual(self.said(engine, "失去最后一张手牌"), 2)            # the second empty hand drew again
+        for card_id in tuple(engine.hand("P1")):
+            drive(engine, engine._discard_with_loss_triggers(card_id))
+        self.assertEqual(self.said(engine, "失去最后一张手牌"), 2)            # twice a turn: the third is silent
+        self.assertEqual(self.hand_count(engine, "P1"), 0)
+        self.finish_turn(engine, Router())                                  # to the hero's next turn: empty, so it draws
+        self.top(engine, "tao", "duel")
+        for card_id in tuple(engine.hand("P1")):
+            drive(engine, engine._discard_with_loss_triggers(card_id))
+        self.assertEqual(self.said(engine, "失去最后一张手牌"), 3)            # the next turn counts anew
+
     def test_a_card_shown_out_of_its_hand_by_another_skill_is_lost_where_it_goes(self) -> None:
         # 特攻 shows the last hand card and discards it: the loss is the discard, not the show, so 远视
         # draws its two at the discard, before the 杀 goes on to the 八卦阵 (the user's seventh list)
@@ -63,7 +83,7 @@ class YuanshiTests(SkillCase):
         self.assertEqual(self.lines(engine, mark), [
             "沙奈朵使用【杀】。",
             "太阳精灵展示【桃】（hearts:3）。",
-            "沙奈朵发动特攻，展示的牌与此【杀】花色不同，弃置之。",
+            "沙奈朵发动特攻，展示的牌与此杀花色不同，弃置该牌。",
             "太阳精灵发动远视，失去最后一张手牌，摸两张牌。",
             "太阳精灵摸2张牌。",
             "太阳精灵弃置：【桃】。",

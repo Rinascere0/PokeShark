@@ -28,7 +28,7 @@ class TegongTests(SkillCase):
         self.assertEqual(self.lines(engine, mark), [
             "沙奈朵使用【杀】。",
             "曹操展示【闪】（hearts:2）。",
-            "沙奈朵发动特攻，展示的牌与此【杀】花色相同，此【杀】不可被闪避。",
+            "沙奈朵发动特攻，展示的牌与此杀花色相同，其不可用【闪】响应。",
             "【杀】已锁定曹操为实际目标。",          # said once the skills that act where a 杀 names its target have acted
             "曹操受到沙奈朵造成的1点杀伤害，体力降至3。",
         ])
@@ -48,7 +48,7 @@ class TegongTests(SkillCase):
         self.assertEqual(self.lines(engine, mark), [
             "沙奈朵使用【杀】。",
             "曹操展示【闪】（hearts:2）。",
-            "沙奈朵发动特攻，展示的牌与此【杀】花色不同，弃置之。",
+            "沙奈朵发动特攻，展示的牌与此杀花色不同，弃置该牌。",
             "曹操弃置：【闪】。",                    # a discarded card is public: whose which card it was (2026-12-13)
             "【杀】已锁定曹操为实际目标。",          # said once the skills that act where a 杀 names its target have acted
             "曹操受到沙奈朵造成的1点杀伤害，体力降至3。",
@@ -84,6 +84,40 @@ class TegongTests(SkillCase):
         self.assertEqual(self.asked(route), [("AI1", "jianxiong")])         # a 决斗 is no 杀
 
 
+    def test_once_a_turn_and_the_next_turn_asks_again(self) -> None:
+        engine = self.scene(("gardevoir", "caocao"))
+        self.clear_hand(engine)
+        self.clear_hand(engine, "AI1")
+        self.give(engine, "P1", "crossbow")
+        self.acted(engine, "equip:crossbow", Router({}))
+        self.give(engine, "P1", "sha", "sha", "sha", "sha")
+        self.give(engine, "AI1", "tao", "tao")
+        engine.gain_armour("AI1", 5)                                       # the four kills hit armour, not vigour
+        def asked_of(route):
+            return [(r.player_id, r.kind) for r in route.asked if r.kind == "tegong"]
+
+        route = Router({"tegong": PASS})
+        self.acted(engine, "play:kill", route)                              # declined: nothing is spent
+        self.assertEqual(asked_of(route), [("P1", "tegong")])
+        self.acted(engine, "play:kill", route)
+        self.assertEqual(asked_of(route), [("P1", "tegong"), ("P1", "tegong")])     # a decline spends nothing
+        route = Router({"tegong": YES})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual(asked_of(route), [("P1", "tegong")])
+        route = Router({})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual(asked_of(route), [])                               # once a turn
+        self.finish_turn(engine, Router())                                  # through 曹操's turn to the hero's next
+        self.clear_hand(engine)
+        self.give(engine, "P1", "sha")
+        self.give(engine, "AI1", "tao")
+        route = Router({"tegong": YES})
+        mark = len(self.texts(engine))
+        self.acted(engine, "play:kill", route)
+        self.assertEqual(asked_of(route), [("P1", "tegong")])               # the next turn asks again
+        self.told(engine, mark, "沙奈朵发动特攻，展示的牌与此杀花色不同，弃置该牌。")
+
+
 class GaoyinTests(SkillCase):
     """高音: the hero's 杀 at a player with an armour in its equipment deals one more; a horse is no armour, and a
     marked armour does nothing."""
@@ -113,6 +147,24 @@ class GaoyinTests(SkillCase):
         route = Router({"tegong": PASS})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.assertEqual(self.lines(engine, mark), [
+            "沙奈朵使用【杀】。",
+            "【杀】已锁定曹操为实际目标。",
+            "曹操受到沙奈朵造成的1点杀伤害，体力降至3。",
+        ])
+
+    def test_the_heros_own_qinggang_blade_leaves_the_armour_ineffective(self) -> None:
+        engine = self.scene(HEROES)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "sha")
+        self.give(engine, "AI1", "tao")
+        self.equip(engine, "P1", "qinggang_sword")                          # the armour does nothing against this 杀
+        self.equip(engine, "AI1", "bagua_formation")
+        mark = len(self.texts(engine))
+        route = Router({"tegong": PASS})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual([r.kind for r in route.asked], ["tegong", "jianxiong"])   # no 八卦阵 judgement: the sword ignores it
+        self.assertEqual(self.hp(engine, "AI1"), 3)                         # no armour, no more damage
         self.assertEqual(self.lines(engine, mark), [
             "沙奈朵使用【杀】。",
             "【杀】已锁定曹操为实际目标。",

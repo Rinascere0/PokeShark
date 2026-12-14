@@ -80,6 +80,10 @@ class SkillKit:
         return next((card_id for card_id in self.equipment(player_id)
                      if self.card_subtype(card_id) == "armor" and not self.is_cut(player_id, card_id)), None)
 
+    def ignores_armour(self, player_id: str) -> bool:
+        """Whether the player's 杀 takes no notice of armour: their own 青釭剑, or one lent to them (欺诈)."""
+        return (self.weapon(player_id) == "qinggang_sword" or self._lent.get(player_id) == "qinggang_sword")
+
     def round_number(self) -> int:
         """Which round the game is in: one cycle of the fixed seating, normal turns only (an extra turn does not
         advance it).  A skill counts 每轮限 N 次 by it."""
