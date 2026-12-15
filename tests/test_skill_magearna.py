@@ -64,7 +64,7 @@ class JiqiaoTests(SkillCase):
 
 class HunxinTests(SkillCase):
     def a_killing_sha(self, engine, route: Router) -> None:
-        """The hero kills 曹操 with the sha of the hand, in the game that laid 曹操 a rebel (seed 20261218):
+        """The hero kills 曹操 with the sha of the hand, in the game that laid 曹操 a rebel (seed 20261201):
         a kill the game does not end over, so the skill hears of it."""
         self.clear_hand(engine)
         self.clear_hand(engine, "AI1")
@@ -76,7 +76,7 @@ class HunxinTests(SkillCase):
     def test_a_kill_lets_the_hero_grow_x_or_y_for_good(self) -> None:
         for grow, word, parameter in (("x", "X", "jiqiao_x"), ("y", "Y", "jiqiao_y")):
             with self.subTest(grow=grow):
-                engine = self.scene(THREE, seed=20261218)
+                engine = self.scene(THREE, seed=20261201)
                 mark = len(self.texts(engine))
                 route = Router({"jiqiao": "pass", "hunxin:grow": grow})
                 self.a_killing_sha(engine, route)

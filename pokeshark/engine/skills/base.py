@@ -50,7 +50,7 @@ QUERIES = (
     "distance", "kill_ignores_distance", "kill_limit", "hand_limit", "untargetable", "unavoidable",
     "damage_amount", "damage_fixed", "damage_floor", "damage_prevented", "damage_nature", "skip_draw",
     "response_count", "extra_discard", "kill_reach", "can_use_card", "kill_unanswerable", "card_is",
-    "card_unanswerable",
+    "card_unanswerable", "heal_amount",
 )
 """The facts the engine asks the skills about as it goes (``modify`` and ``so_is``)."""
 

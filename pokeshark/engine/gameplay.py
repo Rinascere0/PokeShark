@@ -1544,7 +1544,7 @@ class GameEngine(SkillRules):
                                               card_color_override=card_color_override, by=by,
                                               virtual_card=virtual_card, nature=nature)
         elif display_kind == "tao":
-            yield from self.heal(actor.player_id, 1)
+            yield from self.heal(actor.player_id, 1, reason="tao", source_id=actor.player_id)
         elif display_kind == "duel":
             target_id = targets[0]
             said = yield from self.fire("card_targeted", source=actor.player_id, target=target_id, kind="duel",
@@ -1891,6 +1891,21 @@ class GameEngine(SkillRules):
         target = self._player(target_id)
         self._played_flash = None
         self._answer_to = source_card_id          # the card answered (a skill may play a card of a suit like its)
+        if self.flag(target_id, "shenjian_mark"):
+            # 凯鲁迪欧的神剑 made this target answer a 杀 rather than a 闪 (2026-12-15, stage 4): the mark answers
+            # this 杀 alone, and where no 杀 comes the card is not dodged
+            self.set_flag(target_id, "shenjian_mark", None)
+            self._append_log(f"神剑令{self._hero_name(target)}改以【杀】响应此【杀】。")
+            response = yield from self._ask_kill_response(target_id, KillReason.SACRED_SWORD, source_id, source_card_id)
+            if response is not None:
+                used_card, used_by = response
+                virtual = used_card in self._response_extra_materials
+                self._discard_response_materials(used_card)
+                self._append_log(f"{self._hero_name(target)}为神剑打出【杀】。",
+                                 cards=() if virtual else (used_card,))
+                self._used_any.add(target_id)
+                return True
+            return False
         for _ in range(required_count):
             bagua_used = False
             hujia_used = False
@@ -2279,34 +2294,44 @@ class GameEngine(SkillRules):
         for target in self._clockwise_order(source_id, include_start=False):
             if self.finished or not target.alive:
                 continue
-            if (yield from self._nullification_window(target.player_id, card_id, trick_kind_id="barbarians", source_id=source_id,
-                                                       by=by)):
-                continue
-            response = yield from self._ask_kill_response(target.player_id, KillReason.BARBARIANS, source_id, card_id)
-            if response:
-                used_card, used_by = response
-                virtual = used_card in self._response_extra_materials
-                self._discard_response_materials(used_card)
-                self._append_log(f"{self._hero_name(target)}为南蛮入侵打出【杀】。", cards=() if virtual else (used_card,))
-                self._used_any.add(target.player_id)
-                yield from self.fire("card_dodged", source=source_id, target=target.player_id, kind="barbarians", cards=(card_id,))
-            else:
-                yield from self._damage(source_id, target.player_id, 1, card_id, damage_kind=DamageKind.BARBARIANS)
+            yield from self._barbarians_on(source_id, target.player_id, card_id, by=by)
+
+    def _barbarians_on(self, source_id: str, target_id: str, card_id: str, *,
+                       by: str | None = None) -> Generator[Any, Any, None]:
+        """One seat's slice of a 南蛮入侵 (the whole resolution loops it; 节拍's extra settlement calls it alone)."""
+        if (yield from self._nullification_window(target_id, card_id, trick_kind_id="barbarians", source_id=source_id,
+                                                   by=by)):
+            return
+        response = yield from self._ask_kill_response(target_id, KillReason.BARBARIANS, source_id, card_id)
+        if response:
+            used_card, used_by = response
+            virtual = used_card in self._response_extra_materials
+            self._discard_response_materials(used_card)
+            self._append_log(f"{self._hero_name(self._player(target_id))}为南蛮入侵打出【杀】。", cards=() if virtual else (used_card,))
+            self._used_any.add(target_id)
+            yield from self.fire("card_dodged", source=source_id, target=target_id, kind="barbarians", cards=(card_id,))
+        else:
+            yield from self._damage(source_id, target_id, 1, card_id, damage_kind=DamageKind.BARBARIANS)
 
     def _resolve_arrows(self, source_id: str, card_id: str, *, by: str | None = None) -> Generator[Any, Any, None]:
         for target in self._clockwise_order(source_id, include_start=False):
             if self.finished or not target.alive:
                 continue
-            if (yield from self._nullification_window(target.player_id, card_id, trick_kind_id="arrows", source_id=source_id,
-                                                       by=by)):
-                continue
-            dodged = yield from self._ask_flash(target.player_id, source_id, card_id)
-            if dodged:
-                self._append_log(f"{self._hero_name(target)}为万箭齐发打出【闪】。",
-                                 cards=(self._played_flash,) if self._played_flash else ())
-                yield from self.fire("card_dodged", source=source_id, target=target.player_id, kind="arrows", cards=(card_id,))
-            else:
-                yield from self._damage(source_id, target.player_id, 1, card_id, damage_kind=DamageKind.ARROWS)
+            yield from self._arrows_on(source_id, target.player_id, card_id, by=by)
+
+    def _arrows_on(self, source_id: str, target_id: str, card_id: str, *,
+                   by: str | None = None) -> Generator[Any, Any, None]:
+        """One seat's slice of a 万箭齐发."""
+        if (yield from self._nullification_window(target_id, card_id, trick_kind_id="arrows", source_id=source_id,
+                                                   by=by)):
+            return
+        dodged = yield from self._ask_flash(target_id, source_id, card_id)
+        if dodged:
+            self._append_log(f"{self._hero_name(self._player(target_id))}为万箭齐发打出【闪】。",
+                             cards=(self._played_flash,) if self._played_flash else ())
+            yield from self.fire("card_dodged", source=source_id, target=target_id, kind="arrows", cards=(card_id,))
+        else:
+            yield from self._damage(source_id, target_id, 1, card_id, damage_kind=DamageKind.ARROWS)
 
     def _resolve_peach_garden(self, source_id: str, card_id: str, *, by: str | None = None) -> Generator[Any, Any, None]:
         for target in self._clockwise_order(source_id):
@@ -2727,7 +2752,7 @@ class GameEngine(SkillRules):
                                                 target_ids=(dying_id,), label=f"{self._hero_name(rescuer)}使用桃救援",
                                                 effective_name="桃")
                 amount = 1 + (1 if extra else 0)
-                yield from self.heal(dying_id, amount)
+                yield from self.heal(dying_id, amount, reason="tao", source_id=rescuer.player_id)
                 self._append_log(f"{self._hero_name(rescuer)}使用桃救援{self._hero_name(self._player(dying_id))}。")
                 full_round_passed = 0
                 cursor = max(0, cursor - 1)
@@ -2740,7 +2765,7 @@ class GameEngine(SkillRules):
                                                 target_ids=(dying_id,), label=f"{self._hero_name(rescuer)}发动急救",
                                                 effective_name="桃")
                 amount = 1 + (1 if extra else 0)
-                yield from self.heal(dying_id, amount)
+                yield from self.heal(dying_id, amount, reason="tao", source_id=rescuer.player_id)
                 self._append_log(f"{self._hero_name(rescuer)}发动急救，红色牌当桃救援{self._hero_name(self._player(dying_id))}。")
                 full_round_passed = 0
                 # C-03: ask this same rescuer again if the dying player is still at 0 or less.

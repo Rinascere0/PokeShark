@@ -98,7 +98,7 @@ class QizhaTests(SkillCase):
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [("P1", "qizha"), ("AI1", "flash")])
         flash = next(request for request in route.asked if request.kind == "flash")
-        self.assertEqual([item.choice_id for item in flash.options], ["pass", f"flash:{shan}", "hujia"])    # no 八卦阵
+        self.assertEqual([item.choice_id for item in flash.options], ["pass", f"flash:{shan}"])    # no 八卦阵, and this game's lord offers no 护驾 here
         self.assertEqual(self.hp(engine, "AI1"), 4)                                     # the 闪 it played stands
         self.told(engine, mark, "发动欺诈，额外发动【青釭剑】的效果", "曹操打出或视为打出【闪】")
 

@@ -21,6 +21,7 @@ KILL_REASON_LABELS = {
     "duel": "决斗",
     "barbarians": "南蛮入侵",
     "borrow_sword": "借刀杀人",
+    "sacred_sword": "神剑",
 }
 
 CARD_CATEGORY_LABELS = {

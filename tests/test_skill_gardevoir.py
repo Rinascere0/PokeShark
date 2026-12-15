@@ -41,8 +41,8 @@ class TegongTests(SkillCase):
         mark = len(self.texts(engine))
         route = Router({"tegong": YES})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("P1", "tegong"), ("AI1", "flash"), ("AI1", "jianxiong")])
-        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (3, []))   # shown, dropped, hit
+        self.assertEqual(self.asked(route), [("P1", "tegong"), ("AI1", "jianxiong")])
+        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (3, []))   # shown, dropped, hit; the 闪 the show discarded is never asked for
         self.assertEqual(self.zone(engine, shan), "discard_pile")
         self.assertIsNone(engine.flag("P1", "tegong"))
         self.assertEqual(self.lines(engine, mark), [
@@ -74,7 +74,7 @@ class TegongTests(SkillCase):
         self.give(engine, "P1", "sha")
         route = Router({"tegong": YES})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])         # no card to show: not asked
+        self.assertEqual(self.asked(route), [("AI1", "jianxiong")])         # no card to show: not asked
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "duel")
@@ -163,7 +163,7 @@ class GaoyinTests(SkillCase):
         mark = len(self.texts(engine))
         route = Router({"tegong": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual([r.kind for r in route.asked], ["tegong", "flash", "jianxiong"])   # no 八卦阵 judgement: the sword ignores it
+        self.assertEqual([r.kind for r in route.asked], ["tegong", "jianxiong"])   # no 八卦阵 judgement: the sword ignores it
         self.assertEqual(self.hp(engine, "AI1"), 3)                         # no armour, no more damage
         self.assertEqual(self.lines(engine, mark), [
             "沙奈朵使用【杀】。",

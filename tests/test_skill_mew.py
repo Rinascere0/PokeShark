@@ -1,0 +1,59 @@
+"""The skill of 梦幻 (mew): 动指, the chain that reads the top of the draw pile by category."""
+
+from __future__ import annotations
+
+from tests.skill_case import Router, SkillCase
+
+DUEL = ("mew", "caocao")
+
+
+class DongzhiTests(SkillCase):
+    def test_the_chain_uses_a_new_kind_and_discards_a_recorded_one(self) -> None:
+        engine = self.scene(DUEL)
+        self.give(engine, "P1", "sha")
+        self.give(engine, "AI1", "tao")
+        self.top(engine, "dismantle", "negate", "tao")
+        mark = len(self.texts(engine))
+        route = Router({"dongzhi": "yes", "dongzhi:target": "first"})
+        self.assertTrue(self.play(engine, "play:kill", route))
+        self.assertEqual(self.asked(route), [("AI1", "jianxiong"), ("P1", "dongzhi"), ("P1", "dongzhi:target"),
+                                             ("P1", "dismantle_area")])
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.assertEqual(self.kinds(engine, "AI1"), ["tao", "draw_two", "dismantle", "tao"])
+        self.assertEqual([line for line in self.lines(engine, mark) if "动指" in line or "亮出" in line], [
+            "亮出牌堆顶1张牌：【过河拆桥】（spades:3）。",
+            "梦幻发动动指，动指：记录过河拆桥的类别并使用之。",
+            "梦幻发动动指，使用【过河拆桥】。",
+            "亮出牌堆顶1张牌：【无懈可击】（spades:J）。",
+            "梦幻发动动指，动指：无懈可击的类别已记录，弃置。",
+        ])
+
+    def test_an_unusable_card_is_given_to_a_seat(self) -> None:
+        engine = self.scene(DUEL)
+        self.give(engine, "P1", "tao")
+        engine._player("P1").hp = engine._player("P1").max_hp - 1     # wounded so the 桃 may be used
+        self.top(engine, "shan")
+        route = Router({"dongzhi": "yes", "dongzhi:give": "first"})
+        self.assertTrue(self.play(engine, "play:tao", route))
+        self.assertEqual(self.asked(route), [("P1", "dongzhi"), ("P1", "dongzhi:give")])
+        self.assertEqual(self.kinds(engine, "P1")[-1], "shan")
+        self.assertIn("梦幻发动动指，动指：闪不可使用。", self.texts(engine))
+
+    def test_the_chain_kill_ignores_the_spent_limit_of_the_phase(self) -> None:
+        engine = self.scene(DUEL)
+        self.give(engine, "P1", "sha", "sha")
+        self.top(engine, "sha")
+        route = Router({"dongzhi": "yes", "dongzhi:target": "first"})
+        self.assertTrue(self.play(engine, "play:kill", route))
+        self.assertEqual(self.hp(engine, "AI1"), 2)          # the 杀 and the chain's 杀, one each
+        self.assertIn("梦幻发动动指，动指：记录杀的类别并使用之。", self.texts(engine))
+
+    def test_it_is_asked_once_a_play_phase_and_may_be_declined(self) -> None:
+        engine = self.scene(DUEL)
+        self.give(engine, "P1", "sha", "sha")
+        route = Router({"dongzhi": "pass"})
+        self.assertTrue(self.play(engine, "play:kill", route))
+        self.assertEqual(sum(1 for request in route.asked if request.kind == "dongzhi"), 1)
+        card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "sha"][0]
+        self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
+        self.assertEqual(sum(1 for request in route.asked if request.kind == "dongzhi"), 1)
