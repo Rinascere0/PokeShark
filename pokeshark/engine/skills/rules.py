@@ -730,6 +730,13 @@ class SkillRules(SkillKit):
         player.hp = min(player.hp, player.max_hp)
         self._append_log(f"{self._hero_name(player)}减{count}点体力上限（当前{player.hp}/{player.max_hp}）。")
 
+    def spare_kill(self, player_id: str) -> None:
+        """The 杀 the player just used in its play phase does not take the phase's one (剑刃's ②).  The count has
+        run by the time the skills hear of the card, so this takes its cost back -- below zero too, where the
+        phase's 杀 was spent already (the draft: 次数用尽亦可)."""
+        self._kill_uses[player_id] = self._kill_uses.get(player_id, 0) - 1
+        self._played_kill_this_turn.discard(player_id)
+
     def grow_max_hp(self, player_id: str, count: int = 1) -> None:
         """The player's most vigour is higher by ``count`` (牵绊's awakening), the vigour itself unchanged."""
         player = self._player(player_id)

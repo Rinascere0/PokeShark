@@ -85,7 +85,7 @@ class PoolDefinition:
 
 HERO_POOLS = (
     PoolDefinition("standard", "三国", "三国杀的二十五个武将"),
-    PoolDefinition("wild", "宝可梦", "以宝可梦命名的六十四个武将"),
+    PoolDefinition("wild", "宝可梦", "以宝可梦命名的六十九个武将"),
     PoolDefinition("all", "全部", "两类武将都有，电脑的武将从里面抽"),
 )
 """Which heroes a game is laid out from.  The rules draw the computer's heroes from the pool the set-up names, and

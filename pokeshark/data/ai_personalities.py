@@ -1,4 +1,4 @@
-"""Private, deterministic AI personality tendencies: the 25 standard heroes and the 64 of the wild kingdom.
+"""Private, deterministic AI personality tendencies: the 25 standard heroes and the 69 of the wild kingdom.
 
 The tendency of a hero of the wild kingdom is read off what its skills do (aggression: attacks; control: takes and
 discards; support: heals and gives; stockpiling: draws and keeps; caution: defends and keeps its own).  It is a
@@ -116,4 +116,9 @@ PERSONALITIES_BY_HERO: dict[str, PersonalityDefinition] = {
     "blaziken": PersonalityDefinition(Personality.AGGRESSION, Personality.STOCKPILING),
     "mew": PersonalityDefinition(Personality.CONTROL, Personality.STOCKPILING),
     "alakazam": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "terrakion": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "kartana": PersonalityDefinition(Personality.AGGRESSION, Personality.STOCKPILING),
+    "victini": PersonalityDefinition(Personality.CONTROL, Personality.STOCKPILING),
+    "dragonite": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "machamp": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
 }
