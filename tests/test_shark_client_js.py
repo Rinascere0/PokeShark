@@ -183,12 +183,12 @@ function run(test) {
         else if (name === 'open') client.setLogOpen(true);
         else if (name === 'shut') client.setLogOpen(false);
         else if (name === 'level') client.setLogLevel(Number(id));
-        else if (name === 'mode' || name === 'difficulty' || name === 'pool' || name === 'hero' || name === 'identity') client.choose(name, id);
+        else if (name === 'mode' || name === 'difficulty' || name === 'pool' || name === 'pack' || name === 'hero' || name === 'identity') client.choose(name, id);
         else if (name === 'again') client.again();
         else if (name === 'back') client.leaveGame();
         else if (name === 'start') client.start({mode: client.mode().id, difficulty: client.difficulty().id, hero: client.chosen.hero,
                                                  identity: client.mode().identities ? client.chosen.identity : '',
-                                                 pool: client.pool() ? client.pool().id : '',
+                                                 pool: client.poolWritten(),      // as the key 开始对局 sends it: with the packs that are on
                                                  seed: test.seed === undefined ? null : test.seed});
         else if (name === 'wait') waits.advance(Number(id));
         else if (name === 'take') client.take(JSON.parse(id));
@@ -564,6 +564,11 @@ def _form_reading(page):
         # the pools of heroes: a checkable button for each, saying the pool's name; its note is the button's tool tip
         "pools": [[button.property("id"), button.text(), button.isChecked()] for button in panel._pool_buttons.buttons()],
         "poolNotes": [button.toolTip() for button in panel._pool_buttons.buttons()],
+        # the packs of the wild kingdom: a checkable button for each, saying the pack's name; its note is the tool tip;
+        # the line is on the page while it is the pool they belong to that is drawn from
+        "packs": [[button.property("id"), button.text(), button.isChecked()] for button in panel._pack_buttons.buttons()],
+        "packNotes": [button.toolTip() for button in panel._pack_buttons.buttons()],
+        "packsShown": panel._packs_line.isVisible(),
             "heroes": [[heroes.itemData(index), heroes.itemText(index)] for index in range(heroes.count())], "hero": heroes.currentIndex(),
             "roles": [[roles.itemData(index), roles.itemText(index)] for index in range(roles.count())], "role": roles.currentIndex(),
             "rolesOn": roles.isEnabled(), "heroNote": _plain(panel.lbl_hero.text()), "seedTip": panel.seed.placeholderText(),
@@ -606,6 +611,8 @@ def _click(page, what):
         group = {"mode": page.setup_panel._mode_buttons, "difficulty": page.setup_panel._difficulty_buttons,
                  "pool": page.setup_panel._pool_buttons}[name]
         [button for button in group.buttons() if button.property("id") == id_][0].setChecked(True)
+    elif name == "pack":                              # a key of a pack switches it on or off (the last one on stays on)
+        [button for button in page.setup_panel._pack_buttons.buttons() if button.property("id") == id_][0].click()
     elif name == "hero":
         page.setup_panel.heroes.setCurrentIndex(page.setup_panel.heroes.findData(id_))
     elif name == "identity":
@@ -841,9 +848,13 @@ class ReadingsTests(unittest.TestCase):
             # a prompt whose answers are all to use: the key that confirms says 使用
             ("杂耍: a card to use, and the key says 使用", {"models": [live["use"]], "do": ["card:" + live["use"]["request"]["options"][0]["card"]["id"], "cancel"]}),
             # the pools of heroes: the list is the pool's, a hero of another pool gives way to a drawn one
-            # the tests keep the standard pool where they name its heroes: a page with nothing kept chooses 宝可梦 (2026-12-11)
+            # the tests keep the standard pool where they name its heroes: a page with nothing kept chooses 宝可梦 (2026-12-11).
+            # For 宝可梦 the list is that of the packs that are on (2026-12-15): the base pack alone where nothing was kept;
+            # a pack is switched on and off by its key, the hero chosen stays where it is among the packs on, and the last
+            # pack on stays on; the packs are remembered while 三国 is drawn from
             ("the set-up: another pool of heroes", {"form": form, "settings": {"pool": "standard"},
-                                                "do": ["hero:caocao", "pool:wild", "hero:mudsdale", "pool:standard", "pool:wild"]}),
+                                                "do": ["hero:caocao", "pool:wild", "pack:E03", "hero:mudsdale", "pack:B00", "pack:E03",
+                                                       "pool:standard", "pool:wild"]}),
             ("the set-up with what was played last time, a hero that is not in the pool kept",
              {"form": form, "settings": {"pool": "wild", "hero": "caocao"}, "do": ["pool:standard", "hero:caocao", "pool:wild"]}),
             # what the user's UI review of 2026-12-11 asked for: the page at its least size (compact cards; the phase of the turn
@@ -1370,10 +1381,12 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((started["sent"], refused["reading"]["warn"], again["sent"]),
                          ([opened], "这样开不了一局：unknown mode: nope", [opened]))
         first, started = self.play(form=self.form, seed=0, store={}, do=["start"])
-        self.assertEqual(started["sent"], [dict(opened, hero=None, seed=None, pool="wild")])      # 宝可梦 where nothing is kept
+        # 宝可梦 where nothing is kept, with the base pack on alone (2026-12-15, the draft: it is on by default): the
+        # pool is sent as it is written
+        self.assertEqual(started["sent"], [dict(opened, hero=None, seed=None, pool="wild+B00")])
         # only what changed is kept: the pool of heroes is kept as the mode and the difficulty are
         self.assertEqual(started["kept"], {"pokeshark.settings.mode": "duel", "pokeshark.settings.difficulty": "simple",
-                                           "pokeshark.settings.pool": "wild"})
+                                           "pokeshark.settings.pool": "wild+B00"})
 
     def test_what_was_played_last_time_is_chosen_again_and_what_is_not_known_any_more_is_the_first(self):
         kept = {"pokeshark.settings.mode": "five_player_identity", "pokeshark.settings.difficulty": "hard",
@@ -1391,7 +1404,7 @@ class ClientTests(unittest.TestCase):
         first, mode, chosen, started = self.play(form=self.form, store={}, do=["mode:two_heroes", "identity:loyalist", "start"])
         self.assertEqual((first["reading"]["rolesOn"], chosen["reading"]["rolesOn"], chosen["reading"]["role"]), (False, False, 0))
         self.assertEqual(started["sent"], [{"v": VERSION, "kind": "open", "mode": "two_heroes", "difficulty": "simple", "hero": None,
-                                            "identity": None, "seed": None, "pool": "wild"}])   # 宝可梦 where nothing is kept
+                                            "identity": None, "seed": None, "pool": "wild+B00"}])   # 宝可梦, the base pack on, where nothing is kept
         self.assertEqual(started["kept"]["pokeshark.settings.mode"], "two_heroes")
         self.assertNotIn("pokeshark.settings.identity", started["kept"])
 
@@ -1400,30 +1413,44 @@ class ClientTests(unittest.TestCase):
         the first on by default; the list of heroes is the pool's, in the order of the form, and the line under it counts
         the pool; a hero chosen that is not in the pool chosen gives way to a drawn one; what is sent when a game starts
         says the pool, and the pool is kept with the other settings and read back -- a kept one the form no longer has
-        is the first."""
+        is the first.  For 宝可梦 the list is that of the packs that are on (2026-12-15): the base pack alone where
+        nothing is kept; the packs are remembered while 三国 is drawn from; a pool kept with its packs, and one kept
+        from before there were packs, are read back."""
         form = self.samples["setup"]
         wild, standard = form["pools"]
-        first, mudsdale, other, back, started = self.play(form=self.form, store={}, do=[
-            "hero:mudsdale", "pool:standard", "pool:wild", "start"])
+        base, third = form["packs"][0]["heroes"], next(pack["heroes"] for pack in form["packs"] if pack["id"] == "E03")
+        both = [hero_id for hero_id in wild["heroes"] if hero_id in set(base) | set(third)]      # the pool's order
+        keys = [["B00", "初始伙伴"], ["E01", "探索之旅"], ["E02", "崭露锋芒"], ["E03", "蜕变之路"], ["E04", "玄机百变"], ["E05", "奇想无界"]]
+        first, third_on, mudsdale, other, back, started = self.play(form=self.form, store={}, do=[
+            "pack:E03", "hero:mudsdale", "pool:standard", "pool:wild", "start"])
         self.assertEqual((first["reading"]["pools"], first["reading"]["poolNotes"]),
                          ([["wild", "宝可梦", True], ["standard", "三国", False]], ["以宝可梦命名的七十二个武将", "三国杀的二十五个武将"]))
-        self.assertEqual((len(first["reading"]["heroes"]), first["reading"]["hero"], first["reading"]["heroNote"]),
-                         (1 + len(wild["heroes"]), 0, ["每局从 72 个武将里抽一个。"]))
-        self.assertEqual([item[0] for item in first["reading"]["heroes"][1:]], wild["heroes"])
-        drawn = 1 + wild["heroes"].index("mudsdale")
-        self.assertEqual(mudsdale["reading"]["hero"], drawn)
-        # another pool: its heroes, and the hero chosen gives way where it is not among them
+        # the base pack alone where nothing is kept: its heroes, in the order of the form, and the line counts them
+        self.assertEqual((first["reading"]["packs"], first["reading"]["packsShown"], len(first["reading"]["heroes"]), first["reading"]["hero"],
+                          first["reading"]["heroNote"]),
+                         ([[*key, on] for key, on in zip(keys, [True, False, False, False, False, False])], True, 1 + len(base), 0,
+                          ["每局从 27 个武将里抽一个。"]))
+        self.assertEqual([item[0] for item in first["reading"]["heroes"][1:]], base)
+        # a pack switched on: its heroes join the list, in the order of the form, and the line counts them
+        self.assertEqual(([item[0] for item in third_on["reading"]["packs"] if item[2]], len(third_on["reading"]["heroes"]),
+                          third_on["reading"]["heroNote"]), (["B00", "E03"], 1 + len(both), ["每局从 36 个武将里抽一个。"]))
+        self.assertEqual([item[0] for item in third_on["reading"]["heroes"][1:]], both)
+        self.assertEqual(mudsdale["reading"]["hero"], 1 + both.index("mudsdale"))
+        # another pool: its heroes, the hero chosen gives way where it is not among them, and the keys of the packs are not shown
         self.assertEqual(([item[0] for item in other["reading"]["pools"] if item[2]], other["reading"]["hero"],
-                          len(other["reading"]["heroes"]), other["reading"]["heroNote"]),
-                         (["standard"], 0, 1 + len(standard["heroes"]), ["每局从 25 个武将里抽一个。"]))
+                          len(other["reading"]["heroes"]), other["reading"]["heroNote"], other["reading"]["packsShown"]),
+                         (["standard"], 0, 1 + len(standard["heroes"]), ["每局从 25 个武将里抽一个。"], False))
         self.assertEqual([item[0] for item in other["reading"]["heroes"][1:]], standard["heroes"])
-        self.assertEqual(back["reading"]["hero"], 0)      # back to the Pokémon: nothing is remembered of the hero that gave way
+        # back to the Pokémon: the packs as they were left, and nothing is remembered of the hero that gave way
+        self.assertEqual((back["reading"]["hero"], len(back["reading"]["heroes"]), back["reading"]["heroNote"],
+                          [item[0] for item in back["reading"]["packs"] if item[2]]),
+                         (0, 1 + len(both), ["每局从 36 个武将里抽一个。"], ["B00", "E03"]))
         opened = {"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": None, "identity": None,
-                  "seed": None, "pool": "wild"}
+                  "seed": None, "pool": "wild+B00+E03"}
         self.assertEqual((started["sent"], started["state"]["last"]), ([opened], {"mode": "duel", "difficulty": "simple", "hero": None,
-                                                                                "identity": None, "seed": None, "pool": "wild"}))
+                                                                                "identity": None, "seed": None, "pool": "wild+B00+E03"}))
         self.assertEqual(started["kept"], {"pokeshark.settings.mode": "duel", "pokeshark.settings.difficulty": "simple",
-                                           "pokeshark.settings.pool": "wild"})
+                                           "pokeshark.settings.pool": "wild+B00+E03"})
         # what was played last time: the pool and a hero of it are chosen again; a hero that is not in the pool gives way
         reading = self.play(form=self.form, store={"pokeshark.settings.pool": "standard", "pokeshark.settings.hero": "caocao"})[0]["reading"]
         self.assertEqual(([item[0] for item in reading["pools"] if item[2]], reading["hero"]),
@@ -1432,10 +1459,23 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(([item[0] for item in reading["pools"] if item[2]], reading["hero"]), (["standard"], 0))
         reading = self.play(form=self.form, store={"pokeshark.settings.pool": "nope"})[0]["reading"]
         self.assertEqual([item[0] for item in reading["pools"] if item[2]], ["wild"])
-        # 再来一局 opens the game with the pool it was begun with
-        steps = self.play(form=self.form, do=["hero:mudsdale", "start", "take:" + self.table(self.samples["wild"]), "again"])
-        self.assertEqual((steps[2]["sent"][0]["pool"], steps[2]["sent"][0]["hero"]), ("wild", "mudsdale"))
-        self.assertEqual(steps[-1]["sent"], steps[2]["sent"])
+        # a pool kept with the packs it names: those on, as it was written; one kept from before there were packs: every
+        # pack on, as that player had them
+        reading = self.play(form=self.form, store={"pokeshark.settings.pool": "wild+E03", "pokeshark.settings.hero": "mudsdale"})[0]["reading"]
+        self.assertEqual(([item[0] for item in reading["packs"] if item[2]], [item[0] for item in reading["heroes"][1:]], reading["hero"],
+                          reading["heroNote"][0]), (["E03"], third, 1 + third.index("mudsdale"), "野　重泥挽马　4 点体力"))
+        reading = self.play(form=self.form, store={"pokeshark.settings.pool": "wild"})[0]["reading"]
+        self.assertEqual(([item[0] for item in reading["packs"] if item[2]], len(reading["heroes"]), reading["heroNote"]),
+                         (["B00", "E01", "E02", "E03", "E04", "E05"], 1 + len(wild["heroes"]), ["每局从 72 个武将里抽一个。"]))
+        # a mark with no pack after it, and a pack the data no longer has: the base pack alone
+        for kept in ("wild+", "wild+B09"):
+            reading = self.play(form=self.form, store={"pokeshark.settings.pool": kept})[0]["reading"]
+            self.assertEqual(([item[0] for item in reading["packs"] if item[2]], [item[0] for item in reading["heroes"][1:]], reading["heroNote"]),
+                             (["B00"], base, ["每局从 27 个武将里抽一个。"]), kept)
+        # 再来一局 opens the game with the pool it was begun with, its packs and its hero
+        steps = self.play(form=self.form, do=["pack:E03", "hero:mudsdale", "start", "take:" + self.table(self.samples["wild"]), "again"])
+        self.assertEqual((steps[3]["sent"][0]["pool"], steps[3]["sent"][0]["hero"]), ("wild+B00+E03", "mudsdale"))
+        self.assertEqual(steps[-1]["sent"], steps[3]["sent"])
         # a form that names no pool: no button, every hero offered, no pool sent
         bare = dict(self.form, form={key: value for key, value in form.items() if key != "pools"})
         first, hero, started = self.play(form=bare, do=["hero:mudsdale", "start"])

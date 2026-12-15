@@ -52,7 +52,8 @@ SETUP_KEYS = ("mode", "difficulty", "hero", "identity", "seed")
 """What a page says of the game it opens."""
 OPTIONAL = {"pool"}
 """The one key a message may carry beside its own: ``open`` may say ``pool`` (which heroes are drawn from: standard,
-wild or all; left out or null: standard).  A page of before there were more heroes than twenty-five sends none."""
+wild or all; since 2026-12-15 the wild kingdom with the packs it names on, ``wild+B00+E01``; left out or null:
+standard).  A page of before there were more heroes than twenty-five sends none."""
 WENT_WRONG = "这一局没有走通；请重新开局。"
 ART_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ttf": "font/ttf", ".otf": "font/otf"}
 """The type each file of a theme's art is given in."""

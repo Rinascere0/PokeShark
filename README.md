@@ -11,11 +11,14 @@ the lobby of Pokemon Battle Env puts on its own page too (that row in the lobby 
 of Pokemon Battle Env of the same stage).  The web page in the lobby's own page is the next part of the plan,
 which is `docs/plans/POKESHARK.md` in Pokemon Battle Env.
 
-Since 2026-12-11 there is a second kingdom of fifty heroes, the wild kingdom, with 94 skills written on a
+Since 2026-12-11 there is a second kingdom, the wild kingdom, with its skills written on a
 framework of skills (`pokeshark/engine/skills/`, `docs/SKILLS.md`): a skill names the moments it acts at and
-the engine calls every skill that does.  A game is laid out from a pool of heroes: the fifty of the wild kingdom,
-named after Pokémon (宝可梦), or the twenty-five of the Three Kingdoms (三国).  The set-up offers the two and
-chooses 宝可梦 where nothing was kept.
+the engine calls every skill that does.  A game is laid out from a pool of heroes: those of the wild kingdom
+(seventy-two since 2026-12-15), named after Pokémon (宝可梦), or the twenty-five of the Three Kingdoms (三国).  The set-up offers the two and
+chooses 宝可梦 where nothing was kept.  Since 2026-12-15 the heroes of the wild kingdom come in packs
+(`data/packs.py`, the design draft's section 6): the base pack 初始伙伴 of 27 and five expansions of 9.  The set-up
+has a key for each under the row of 角色, and a game is laid out from the packs that are on -- the base pack alone
+where nothing was kept.
 
 ## Play in the window
 
@@ -27,7 +30,8 @@ python run.py
 ```
 
 The set-up asks for the mode, the difficulty, and 角色 -- the pool the heroes come from (宝可梦 or 三国; the list
-next to the two offers the heroes of the pool) and the hero -- then the role (or draws
+next to the two offers the heroes of the pool; under them, for 宝可梦, the packs of the wild kingdom, 2026-12-15:
+a key for each, ticked is in the pool) and the hero -- then the role (or draws
 them), and a seed if the same game is wanted again.  At the table: click a card of the hand, then -- when the card is for a seat --
 that seat's plate, then `使用`; `取消` puts back what was clicked.  A prompt that is about cards -- discarding, a
 response, a cost, 五谷丰登, 观星, 过河拆桥 -- is answered in a tray over the table, where the cards are shown in
@@ -123,7 +127,7 @@ alone.
 |---|---|
 | `pokeshark/engine/` | The rules: the turn engine (a coroutine that stops wherever a person is needed), the state, what each seat may see, and the computer's play for the three difficulties |
 | `pokeshark/engine/skills/` | The skills of the wild kingdom: `base.py` (what a skill is: the moments and the questions it may be asked about), `rules.py` and `kit.py` (what the engine keeps, asks and does for a skill), and `heroes/`, one module for each hero; the twenty-five standard heroes' skills are in the turn engine itself, as they were taken over |
-| `pokeshark/data/` | The cards, the heroes and their skills, the modes: identifiers and numbers, and the words of the standard theme |
+| `pokeshark/data/` | The cards, the heroes and their skills, the modes, the packs the heroes of the wild kingdom come in (`packs.py`): identifiers and numbers, and the words of the standard theme |
 | `pokeshark/table.py` | `Table`: the game as the pages and the server talk to it — numbered requests, answers checked as a whole, a view per seat, and the record that plays a game again |
 | `pokeshark/presenter.py` | The model a page draws, made from what the table shows: names and words from the theme, everything as data a JSON file can carry -- and the rules of a click (`Choice`, `plan`), which both pages follow |
 | `pokeshark/pacing.py` | How long each action is held at which speed; the pauses change nothing in the game |

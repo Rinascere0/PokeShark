@@ -20,6 +20,7 @@ from pokeshark.data import cards as card_data
 from pokeshark.data import heroes as hero_data
 from pokeshark.data import marks as mark_data
 from pokeshark.data import modes as mode_data
+from pokeshark.data import packs as pack_data
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table
 
 THEMES = "pokeshark.themes"
@@ -259,10 +260,50 @@ def setup_form(theme: Theme) -> dict:
         "pools": [{"id": pool_id, "name": theme.data.get("pools", {}).get(pool_id, {}).get("name", mode_data.POOL_BY_ID[pool_id].name),
                    "note": theme.data.get("pools", {}).get(pool_id, {}).get("note", mode_data.POOL_BY_ID[pool_id].note),
                    "heroes": list(mode_data.heroes_of_pool(pool_id))} for pool_id in mode_data.PAGE_POOLS],
+        # the packs of the wild kingdom (2026-12-15, the draft's section 6), in the order the data lists them: a key for
+        # each beside the choice of the pool, and the heroes of each
+        "packs": [{"id": pack.pack_id, "base": pack.pack_id == pack_data.BASE_PACK,
+                   "name": theme.data.get("packs", {}).get(pack.pack_id, {}).get("name", pack.name),
+                   "note": theme.data.get("packs", {}).get(pack.pack_id, {}).get("note", pack.note),
+                   "heroes": list(pack_data.pack_heroes(pack.pack_id))} for pack in pack_data.PACKS],
         "roles": [{"id": role.value, "name": theme.word("roles", role.value, role.value),
                    "colour": theme.colour("roles", role.value)}
                   for role in mode_data.Identity],
     }
+
+
+def pool_chosen(kept: str) -> tuple[str, tuple[str, ...]]:
+    """What a page shows as chosen, from the pool it kept -- as a set-up writes a pool (``wild+B00+E01``), or as a page
+    kept it from before there were packs (``wild`` alone): the key of the pool that is on, and the packs of the wild
+    kingdom that are on.  Nothing kept, or a pool the page does not offer: the first pool of the form with the base
+    pack alone (the draft: the base pack is on by default).  The wild kingdom with no pack named: every pack, as that
+    player had them.  The pool of the standard heroes has no packs.  A pack the data no longer has is not on; where
+    that leaves none, the base pack is."""
+    pool, packs = mode_data.split_pool(kept or "")
+    if pool not in mode_data.PAGE_POOLS:
+        return mode_data.PAGE_POOLS[0], (pack_data.BASE_PACK,)
+    if pool != mode_data.WILD_POOL:
+        return pool, ()
+    if not packs:
+        return pool, tuple(pack.pack_id for pack in pack_data.PACKS) if mode_data.PACK_MARK not in (kept or "") else (pack_data.BASE_PACK,)
+    return pool, tuple(pack.pack_id for pack in pack_data.PACKS if pack.pack_id in packs) or (pack_data.BASE_PACK,)
+
+
+def pool_written(pool: str, packs=()) -> str:
+    """How a set-up writes what a page chose: the pool, with the packs that are on where it is the wild kingdom's
+    (``wild+B00+E01``); the packs in the order the data lists them."""
+    return mode_data.pool_of(pool, packs) if pool == mode_data.WILD_POOL else pool
+
+
+def heroes_offered(form: Mapping[str, Any], pool: str, packs=()) -> tuple[str, ...]:
+    """The heroes the set-up offers: those of the pool, as the form lists them -- for the wild kingdom those of the
+    packs that are on, in the pool's own order.  A form that names no pool offers every hero."""
+    named = {item["id"]: item["heroes"] for item in form.get("pools", ())}
+    if pool not in named:
+        return tuple(hero["id"] for hero in form.get("heroes", ()))
+    if pool != mode_data.WILD_POOL or not packs:
+        return tuple(named[pool])
+    return tuple(hero_id for hero_id in named[pool] if pack_data.PACK_OF_HERO.get(hero_id) in set(packs))
 
 
 def seat_marks(seat: Mapping[str, Any], theme: Theme) -> list[dict]:

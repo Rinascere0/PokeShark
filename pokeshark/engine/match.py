@@ -49,13 +49,14 @@ def resolve_roster(
         raise ValueError(f"unknown mode: {mode_id}")
     if player_hero_id not in HERO_IDS:
         raise ValueError("unknown hero")
-    if hero_pool not in POOLS:
-        raise ValueError(f"unknown pool of heroes: {hero_pool}")
-    if player_hero_id not in POOLS[hero_pool]:
+    # the pool as the set-up wrote it: one of the three, or the wild kingdom with the packs it names on (not kept:
+    # there are many such pools, and each is the heroes of its packs)
+    heroes = POOLS.get(hero_pool) or heroes_of_pool(hero_pool)
+    if player_hero_id not in heroes:
         raise ValueError("the hero is not in this pool of heroes")
     mode = MODE_BY_ID[mode_id]
     random_stream = FixedSeedRandom(seed)
-    remaining = [hero_id for hero_id in POOLS[hero_pool] if hero_id != player_hero_id]
+    remaining = [hero_id for hero_id in heroes if hero_id != player_hero_id]
     random_stream.shuffle(remaining)
     hero_ids = (player_hero_id, *remaining[:mode.ai_count])
     player_ids = ("P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1)))
