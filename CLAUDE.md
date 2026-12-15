@@ -132,6 +132,13 @@ data/  <-  engine/  <-  table.py  <-  scripted.py, selfplay.py          (tests/ 
   of 无懈可击 writes a line to the log as it closes whether or not anybody was asked, so a change that takes one out differs
   in the digest of every game that came to it: say so first, and compare whole games (their log, their public actions, the
   state they ended in, what the computer chose), not digests alone.
+- **A card a skill used as a delayed trick is what it was used as while it lies in a judgement zone** (国色: a diamond
+  card as a 乐不思蜀; a skill of the wild kingdom through `use_as`; since #28): the engine keeps it in `_delayed_as`, and
+  `_delayed_kind` is what the judgement phase, `_has_same_delayed` and the window of 无懈可击 read -- never
+  `self._definition(card_id).kind_id`, which is the card's own face (until 2026-12-16 a lent 乐不思蜀 was judged as a
+  杀, never took effect, never left, and piled up on the same seat until the deck ran out: 10 of the 1,800 recorded
+  games once the computer began to use 国色).  The observation and the pages still show that card by its own face
+  (PENDING 91).
 - Asking the rules a question is not free where a locked skill is on the table: `kill_targets` puts its question to
   the skills, and `rules.applies` lets 龙头地鼠's 破格 draw a card each time it is asked (PENDING 73).  `_actions_of_card`
   asks whom a wielder can hit once for each wielder, as it did before that day -- one ask more changed the course of

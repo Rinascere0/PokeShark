@@ -111,6 +111,10 @@ class GameEngine(SkillRules):
         self._rende_heal_used: set[str] = set()
         self._played_kill_this_turn: set[str] = set()
         self._luoyi_bonus: set[str] = set()
+        self._delayed_as: dict[str, str] = {}
+        """The kind a card lying in a judgement zone is there as, where a skill lent it that kind (国色: a diamond
+        card as a 乐不思蜀): card id -> kind id.  It is what the card is answered, judged and counted as there
+        (``_delayed_kind``), and it is forgotten when the card leaves the judgement zones (``_move``)."""
         self._shown_from_hand: dict[str, str] = {}
         """Cards a skill showed out of their holder's hand: card id -> who showed it.  Showing a hand card does
         not lose it (it may be taken back), so its loss triggers wait till it leaves for good, and fire then
@@ -1601,9 +1605,14 @@ class GameEngine(SkillRules):
             # A delayed trick takes effect in the judgement phase of its target, and 无懈可击 is asked for it there alone,
             # before its judgement (``_resolve_judgment_zone``).  Until 2026-12-12 the window was opened here as well, as
             # the card was used, and one 乐不思蜀 could be answered twice (the user's sixth list, item 1).
+            # What it is there as is what it was used as: the card's own kind where it is a delayed trick, the kind a
+            # skill lent it where it is not (国色) -- until 2026-12-16 the judgement phase read the card's own kind
+            # there, and a diamond card used as a 乐不思蜀 was judged as a 杀, never took effect, never left
+            self._delayed_as[card_id] = display_kind
             self._move(card_id, self._player(target_id).judgment_zone_id,
                        owner_id=target_id, controller_id=target_id, visibility=Visibility.PUBLIC)
         elif display_kind == "lightning":
+            self._delayed_as[card_id] = display_kind
             self._move(card_id, actor.judgment_zone_id, owner_id=actor.player_id,
                        controller_id=actor.player_id, visibility=Visibility.PUBLIC)
         elif self.card_category(card_id) == "equipment":
@@ -2864,20 +2873,20 @@ class GameEngine(SkillRules):
         for delayed_id in tuple(reversed(zone.card_ids)):
             if self.finished or not player.alive or delayed_id not in zone.card_ids:
                 continue
-            definition = self._definition(delayed_id)
-            cancelled = yield from self._nullification_window(player.player_id, delayed_id)
+            kind_id = self._delayed_kind(delayed_id)      # what it is there as: its own kind, or the kind a skill lent it
+            cancelled = yield from self._nullification_window(player.player_id, delayed_id, trick_kind_id=kind_id)
             if self.finished:
                 return
             if cancelled:
-                if definition.kind_id == "indulgence":
+                if kind_id == "indulgence":
                     self._discard_card(delayed_id)
                 else:
                     self._pass_lightning(player.player_id, delayed_id)
                 continue
-            result = yield from self._judge(player.player_id, definition.name)
+            result = yield from self._judge(player.player_id, CARD_KIND_BY_ID[kind_id].name)
             if result is None or self.finished:
                 return
-            if definition.kind_id == "indulgence":
+            if kind_id == "indulgence":
                 if self._definition(result).suit is not Suit.HEARTS:
                     self._skip_play.add(player.player_id)
                     self._append_log(f"乐不思蜀判定非红桃，{self._hero_name(player)}跳过本回合出牌阶段。")
@@ -2885,7 +2894,7 @@ class GameEngine(SkillRules):
                     self._append_log("乐不思蜀判定为红桃，不跳过出牌阶段。")
                 self._discard_card(delayed_id)
                 yield from self._settle_judgment(player.player_id, result)
-            elif definition.kind_id == "lightning":
+            elif kind_id == "lightning":
                 judgment = self._definition(result)
                 if judgment.suit is Suit.SPADES and 2 <= judgment.point <= 9:
                     self._append_log("闪电判定为黑桃2至9，造成3点无来源伤害。")
@@ -3222,6 +3231,8 @@ class GameEngine(SkillRules):
         card.controller_id = controller_id
         card.visibility = visibility
         self._shown_from_hand.pop(card_id, None)     # a plain move ends the show: its loss was heard already or never was
+        if destination.kind is not ZoneKind.JUDGMENT:
+            self._delayed_as.pop(card_id, None)      # what the card was in a judgement zone as, it is no longer
 
     def _move_with_loss_triggers(self, card_id: str, destination_id: str, *, owner_id: str | None,
                                  controller_id: str | None, visibility: Visibility,
@@ -3515,8 +3526,15 @@ class GameEngine(SkillRules):
             return self._free_equipment(player_id)
         return tuple(self._zone(self._player(player_id).judgment_zone_id).card_ids)
 
+    def _delayed_kind(self, card_id: str) -> str:
+        """What a card lying in a judgement zone is there as: the kind a skill lent it (``_delayed_as``) where one
+        did, else its own."""
+        return self._delayed_as.get(card_id) or self._definition(card_id).kind_id
+
     def _has_same_delayed(self, player_id: str, kind_id: str) -> bool:
-        return any(self._definition(card_id).kind_id == kind_id
+        """Whether the seat already has a delayed trick of the kind in its judgement area -- a diamond card that 国色
+        used as a 乐不思蜀 is one (until 2026-12-16 it was not counted, and they piled up there)."""
+        return any(self._delayed_kind(card_id) == kind_id
                    for card_id in self._zone(self._player(player_id).judgment_zone_id).card_ids)
 
     def _clockwise_order(self, start_id: str, *, include_start: bool = True) -> tuple[PlayerState, ...]:
