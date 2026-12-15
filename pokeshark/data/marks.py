@@ -38,6 +38,7 @@ STATES = {
     "disguised": "幻影",
     "gongshi": "攻势",
     "shoushi": "守势",
+    "scare": "吓",
     "du": "毒",
     "zhong": "种",
     "lin": "鳞",

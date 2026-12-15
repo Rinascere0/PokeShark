@@ -2520,13 +2520,61 @@
     }
    ],
    "art": null
+  },
+  {
+   "id": "landorus",
+   "name": "土地云",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "weixia",
+     "name": "威吓",
+     "text": "准备阶段，你可令至多两名没有【吓】的角色获得【吓】。拥有【吓】的角色获得【受惊】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "shaymin",
+   "name": "雪米",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "huiguang",
+     "name": "辉光",
+     "text": "出牌阶段限一次，你可选择一项并判定，然后指定一名角色执行对应效果：滋养：其摸一张牌，若为红色，其获得判定牌。绽放：若为黑色，视为你对其使用一张【杀】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "ganen",
+     "name": "感恩",
+     "text": "使命技。成功：准备阶段，若你已通过【辉光】造成至少2点伤害，你须减1点体力上限并获得【天恩】，为「绽放」追加：若为红色，视为你对其使用两张【杀】。失败：准备阶段，若你已通过【辉光】令角色累计获得至少五张牌，为「滋养」追加：若为红桃，其回复1点体力。",
+     "lord": false,
+     "locked": false,
+     "kind": "mission"
+    }
+   ],
+   "art": null
   }
  ],
  "pools": [
   {
    "id": "wild",
    "name": "宝可梦",
-   "note": "以宝可梦命名的七十个武将",
+   "note": "以宝可梦命名的七十二个武将",
    "heroes": [
     "excadrill",
     "xatu",
@@ -2597,7 +2645,9 @@
     "mew",
     "alakazam",
     "delphox",
-    "exeggutor"
+    "exeggutor",
+    "landorus",
+    "shaymin"
    ]
   },
   {

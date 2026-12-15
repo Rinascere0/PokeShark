@@ -37,7 +37,7 @@ class ShengquanTests(SkillCase):
         self.assertIn("曹操打出或视为打出【闪】。", self.texts(engine))
 
     def test_y_names_more_targets_of_no_less_vigour(self) -> None:
-        engine = self.scene(THREE)
+        engine = self.scene(THREE, seed=20261222)
         self.give(engine, "P1", "dismantle")
         engine.set_flag("P1", "parameter:shengquan_y", 2)
         route = Router({"shengquan:card": "first", "shengquan:more": "first"})

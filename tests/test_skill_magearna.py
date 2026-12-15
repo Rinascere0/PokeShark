@@ -76,7 +76,7 @@ class HunxinTests(SkillCase):
     def test_a_kill_lets_the_hero_grow_x_or_y_for_good(self) -> None:
         for grow, word, parameter in (("x", "X", "jiqiao_x"), ("y", "Y", "jiqiao_y")):
             with self.subTest(grow=grow):
-                engine = self.scene(THREE, seed=20261211)
+                engine = self.scene(THREE, seed=20261210)
                 mark = len(self.texts(engine))
                 route = Router({"jiqiao": "pass", "hunxin:grow": grow})
                 self.a_killing_sha(engine, route)

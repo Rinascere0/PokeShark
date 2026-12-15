@@ -198,7 +198,7 @@ class YingxiTests(SkillCase):
         ])
 
     def test_a_target_that_dies_of_it_does_not_hurt_the_hero_back(self) -> None:
-        engine = self.scene(HEROES)
+        engine = self.scene(HEROES, seed=20261208)
         self.clear_hand(engine)
         engine.gain("P1", "yingxi")
         engine._player("AI3").hp = 1

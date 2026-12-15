@@ -224,7 +224,7 @@ def register(skill: type[Skill] | Skill) -> Skill:
         raise TypeError(f"{skill.id}: the rules say it is {skill.kind} and the data {definition.kind}")
     if definition.kind == "limited" and skill.limit not in ("", "game"):
         raise TypeError(f"{skill.id}: a limited skill is once in a game, not {skill.limit!r}")
-    if definition.kind in ("locked", "awaken") and type(skill).use is not Skill.use:
+    if definition.kind in ("locked", "awaken", "mission") and type(skill).use is not Skill.use:
         raise TypeError(f"{skill.id}: a {definition.kind} skill has no button")
     if type(skill).use is not Skill.use and not skill.label:
         skill.label = definition.name

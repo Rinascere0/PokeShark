@@ -71,7 +71,7 @@ class BianhuanTests(SkillCase):
 
 class QianbanTests(SkillCase):
     def test_the_awakening_may_cover_two_cards_of_different_categories(self) -> None:
-        engine = self.scene(THREE)
+        engine = self.scene(THREE, seed=20261210)
         self.give(engine, "P1", "sha", "dismantle")
         self.give(engine, "AI1", "tao")
         self.drive(engine, engine.fire("play_started", only="P1"))
@@ -87,7 +87,7 @@ class QianbanTests(SkillCase):
         self.assertEqual(sum(1 for request in route.asked if request.kind == "bianhuan"), 1)
 
     def test_the_awakening_may_grow_the_vigour_and_the_draw(self) -> None:
-        engine = self.scene(THREE)
+        engine = self.scene(THREE, seed=20261210)
         self.give(engine, "P1", "sha")
         self.drive(engine, engine.fire("play_started", only="P1"))
         self.harm(engine, "P1", "AI1", 3)

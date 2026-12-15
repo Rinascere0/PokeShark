@@ -58,8 +58,8 @@ def literals_called_with(tree: ast.AST, names: set[str], position: int | None) -
 
 class RegistryTests(unittest.TestCase):
     def test_every_skill_the_data_names_is_written_once_and_no_other_is(self) -> None:
-        self.assertEqual(len(WILD_HEROES), 70)
-        self.assertEqual(len(WILD_SKILL_IDS), 136)
+        self.assertEqual(len(WILD_HEROES), 72)
+        self.assertEqual(len(WILD_SKILL_IDS), 140)
         self.assertEqual(frozenset(SKILLS), WILD_SKILL_IDS)
         self.assertFalse(frozenset(SKILLS) & STANDARD_SKILL_IDS)       # the standard heroes' are the engine's own
 
@@ -109,7 +109,7 @@ class RegistryTests(unittest.TestCase):
             with self.subTest(skill=skill_id):
                 written = type(skill).use is not Skill.use
                 self.assertEqual(written, active(skill))
-                if skill.kind in ("locked", "awaken"):
+                if skill.kind in ("locked", "awaken", "mission"):
                     self.assertFalse(written)
                     self.assertEqual(skill.limit, "")
                 else:

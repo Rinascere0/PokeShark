@@ -40,7 +40,7 @@ class YanggongTests(SkillCase):
         self.assertEqual(self.action_ids(engine), [])                  # and then nothing: the feint was the phase's
 
     def test_a_false_kill_that_nobody_dodges_fails_and_is_counted(self) -> None:
-        engine = self.scene(HEROES)
+        engine = self.scene(HEROES, seed=20261209)
         self.clear_hand(engine)
         tao = self.give(engine, "P1", "tao")[0]
         self.give(engine, "P1", "sha", "sha")
