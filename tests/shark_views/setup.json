@@ -2479,16 +2479,44 @@
    "kingdom": "wild",
    "kingdom_name": "野",
    "colour": "#b07fd6",
-   "hp": 3,
+   "hp": 4,
    "gender": "none",
    "skills": [
     {
      "id": "moshu",
      "name": "魔术",
-     "text": "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。",
+     "text": "当你造成伤害时，你可以获得目标装备区一张牌。若其装备区没有牌，改为弃置其一张手牌。",
      "lord": false,
      "locked": false,
      "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "exeggutor",
+   "name": "椰蛋树",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "zhadan",
+     "name": "炸蛋",
+     "text": "蓄力技（3/3），出牌阶段限一次，你可消耗1点蓄力，视为使用一张无距离限制的【杀】或【决斗】。当你的蓄力点降至0时，你回复1点体力；升至3时，你摸一张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "shouhuo",
+     "name": "收获",
+     "text": "锁定技，每回合各限一次，当你造成或受到伤害后，若蓄力未满且有手牌，你须弃置一张手牌，然后获得1点蓄力。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
     }
    ],
    "art": null
@@ -2498,7 +2526,7 @@
   {
    "id": "wild",
    "name": "宝可梦",
-   "note": "以宝可梦命名的六十九个武将",
+   "note": "以宝可梦命名的七十个武将",
    "heroes": [
     "excadrill",
     "xatu",
@@ -2568,7 +2596,8 @@
     "blaziken",
     "mew",
     "alakazam",
-    "delphox"
+    "delphox",
+    "exeggutor"
    ]
   },
   {

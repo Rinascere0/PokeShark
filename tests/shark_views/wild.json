@@ -5,7 +5,7 @@
  "mode_name": "尔虞我诈：五人身份局",
  "difficulty": "medium",
  "difficulty_name": "中等",
- "seed": 20261208,
+ "seed": 20261211,
  "identities": true,
  "art": {
   "table": "art/table.jpg",
@@ -14,7 +14,7 @@
   "key_gold": "art/key_gold.png",
   "font": "art/display.ttf"
  },
- "turn": 1,
+ "turn": 12,
  "phase": "play",
  "phase_name": "出牌阶段",
  "phases": [
@@ -43,18 +43,18 @@
    "name": "结束阶段"
   }
  ],
- "current": "AI3",
- "current_name": "齿轮怪",
+ "current": "AI4",
+ "current_name": "纸御剑",
  "seats": [
   {
-   "id": "AI3",
+   "id": "AI1",
    "index": 0,
    "order": 1,
    "me": false,
    "control": "ai",
    "hero": {
-    "id": "klinklang",
-    "name": "齿轮怪",
+    "id": "ferrothorn",
+    "name": "坚果哑铃",
     "kingdom": "wild",
     "kingdom_name": "野",
     "colour": "#b07fd6",
@@ -62,9 +62,9 @@
     "gender": "none",
     "skills": [
      {
-      "id": "huandang",
-      "name": "换挡",
-      "text": "锁定技，游戏开始时获得两个【齿】。准备阶段，若【齿】不少于2，你可执行一个额外出牌阶段；若不少于1，你摸一张牌。",
+      "id": "tieci",
+      "name": "铁棘",
+      "text": "锁定技，每回合每名来源限一次，受到其他角色造成的非反伤伤害后，若场上无你的【种】，令来源获得【种】；若来源拥有你的【种】，对其造成1点反伤。",
       "lord": false,
       "locked": true,
       "kind": "locked",
@@ -73,372 +73,26 @@
       "tag": "锁定技"
      },
      {
-      "id": "feipan",
-      "name": "飞盘",
-      "text": "出牌阶段，你可移除任意数量的【齿】（至少一个），对一名其他角色造成等量伤害。",
+      "id": "jisheng",
+      "name": "寄生",
+      "text": "锁定技，结束阶段，若无你的【种】，令一名其他角色获得【种】；否则按持有者满足的条件执行：①体力不小于你，其失去1点体力，你回复1点体力；②手牌数不小于你，你获得其一张手牌。乘势：可移除【种】。",
       "lord": false,
-      "locked": false,
-      "kind": "common",
+      "locked": true,
+      "kind": "locked",
       "gained": false,
       "spent": false,
-      "tag": ""
+      "tag": "锁定技"
      }
     ],
     "art": null
    },
-   "hp": 4,
-   "max_hp": 4,
-   "alive": true,
-   "role": "lord",
-   "role_name": "主公",
-   "role_colour": "#e2b23a",
-   "hand": 2,
-   "equips": [
-    {
-     "id": "card:hearts_5_standard_1",
-     "kind": "kirin_bow",
-     "name": "麒麟弓",
-     "category": "equipment",
-     "subtype": "weapon",
-     "suit": "hearts",
-     "rank": "5",
-     "point": 5,
-     "red": true,
-     "suit_name": "红桃",
-     "colour": "#4f6fae",
-     "tag": "武器",
-     "text": "范围5；【杀】造成伤害时，可弃置目标装备区的一匹坐骑。",
-     "art": null
-    },
-    {
-     "id": "card:spades_2_standard_1",
-     "kind": "bagua_formation",
-     "name": "八卦阵",
-     "category": "equipment",
-     "subtype": "armor",
-     "suit": "spades",
-     "rank": "2",
-     "point": 2,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4f6fae",
-     "tag": "防具",
-     "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-     "art": null
-    },
-    {
-     "id": "card:spades_5_standard_2",
-     "kind": "jueying",
-     "name": "绝影",
-     "category": "equipment",
-     "subtype": "horse_plus_one",
-     "suit": "spades",
-     "rank": "5",
-     "point": 5,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4f6fae",
-     "tag": "+1 马",
-     "text": "+1马；其他角色到你的距离+1。",
-     "art": null
-    }
-   ],
-   "slots": [
-    {
-     "id": "weapon",
-     "name": "武器",
-     "card": {
-      "id": "card:hearts_5_standard_1",
-      "kind": "kirin_bow",
-      "name": "麒麟弓",
-      "category": "equipment",
-      "subtype": "weapon",
-      "suit": "hearts",
-      "rank": "5",
-      "point": 5,
-      "red": true,
-      "suit_name": "红桃",
-      "colour": "#4f6fae",
-      "tag": "武器",
-      "text": "范围5；【杀】造成伤害时，可弃置目标装备区的一匹坐骑。",
-      "art": null
-     }
-    },
-    {
-     "id": "armor",
-     "name": "防具",
-     "card": {
-      "id": "card:spades_2_standard_1",
-      "kind": "bagua_formation",
-      "name": "八卦阵",
-      "category": "equipment",
-      "subtype": "armor",
-      "suit": "spades",
-      "rank": "2",
-      "point": 2,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "防具",
-      "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-      "art": null
-     }
-    },
-    {
-     "id": "horse_plus_one",
-     "name": "+1 马",
-     "card": {
-      "id": "card:spades_5_standard_2",
-      "kind": "jueying",
-      "name": "绝影",
-      "category": "equipment",
-      "subtype": "horse_plus_one",
-      "suit": "spades",
-      "rank": "5",
-      "point": 5,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "+1 马",
-      "text": "+1马；其他角色到你的距离+1。",
-      "art": null
-     }
-    },
-    {
-     "id": "horse_minus_one",
-     "name": "-1 马",
-     "card": null
-    }
-   ],
-   "judge": [],
-   "marks": [],
-   "distance": 2,
-   "current": true,
-   "piles": [],
-   "states": [
-    {
-     "id": "chi",
-     "name": "齿"
-    }
-   ],
-   "turned": false,
-   "cut": null,
-   "chips": [
-    {
-     "id": "state:chi",
-     "kind": "state",
-     "name": "齿",
-     "tip": "齿"
-    }
-   ]
-  },
-  {
-   "id": "AI1",
-   "index": 1,
-   "order": 2,
-   "me": false,
-   "control": "ai",
-   "hero": {
-    "id": "chansey",
-    "name": "吉利蛋",
-    "kingdom": "wild",
-    "kingdom_name": "野",
-    "colour": "#b07fd6",
-    "hp": 4,
-    "gender": "none",
-    "skills": [
-     {
-      "id": "qiyuan",
-      "name": "祈愿",
-      "text": "结束阶段，你可弃置一张红色牌，令一名角色获得【愿】（每人一枚）。其下个准备阶段移除【愿】：期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。",
-      "lord": false,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     },
-     {
-      "id": "zhiyu",
-      "name": "治愈",
-      "text": "每轮限一次，拥有你的【愿】的角色进入濒死时，你可移除其【愿】，令其回复1点体力。",
-      "lord": false,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     }
-    ],
-    "art": null
-   },
-   "hp": 4,
-   "max_hp": 4,
-   "alive": true,
-   "role": null,
-   "role_name": null,
-   "role_colour": null,
-   "hand": 4,
-   "equips": [],
-   "slots": [
-    {
-     "id": "weapon",
-     "name": "武器",
-     "card": null
-    },
-    {
-     "id": "armor",
-     "name": "防具",
-     "card": null
-    },
-    {
-     "id": "horse_plus_one",
-     "name": "+1 马",
-     "card": null
-    },
-    {
-     "id": "horse_minus_one",
-     "name": "-1 马",
-     "card": null
-    }
-   ],
-   "judge": [],
-   "marks": [],
-   "distance": 2,
-   "current": false,
-   "piles": [],
-   "states": [],
-   "turned": false,
-   "cut": null,
-   "chips": []
-  },
-  {
-   "id": "AI2",
-   "index": 2,
-   "order": 3,
-   "me": false,
-   "control": "ai",
-   "hero": {
-    "id": "bellossom",
-    "name": "美丽花",
-    "kingdom": "wild",
-    "kingdom_name": "野",
-    "colour": "#b07fd6",
-    "hp": 4,
-    "gender": "none",
-    "skills": [
-     {
-      "id": "shengzhang",
-      "name": "生长",
-      "text": "使用或打出梅花基本牌或锦囊后，你可摸一张牌，再将一张手牌置为【花】。",
-      "lord": false,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     },
-     {
-      "id": "maosheng",
-      "name": "茂盛",
-      "text": "觉醒技，准备阶段，若有至少三张【花】，减1点体力上限并获得【花舞】。",
-      "lord": false,
-      "locked": false,
-      "kind": "awaken",
-      "gained": false,
-      "spent": false,
-      "tag": "觉醒技"
-     }
-    ],
-    "art": null
-   },
-   "hp": 4,
-   "max_hp": 4,
-   "alive": true,
-   "role": null,
-   "role_name": null,
-   "role_colour": null,
-   "hand": 4,
-   "equips": [],
-   "slots": [
-    {
-     "id": "weapon",
-     "name": "武器",
-     "card": null
-    },
-    {
-     "id": "armor",
-     "name": "防具",
-     "card": null
-    },
-    {
-     "id": "horse_plus_one",
-     "name": "+1 马",
-     "card": null
-    },
-    {
-     "id": "horse_minus_one",
-     "name": "-1 马",
-     "card": null
-    }
-   ],
-   "judge": [],
-   "marks": [],
-   "distance": 2,
-   "current": false,
-   "piles": [],
-   "states": [],
-   "turned": false,
-   "cut": null,
-   "chips": []
-  },
-  {
-   "id": "AI4",
-   "index": 3,
-   "order": 4,
-   "me": false,
-   "control": "ai",
-   "hero": {
-    "id": "hawlucha",
-    "name": "摔角鹰人",
-    "kingdom": "wild",
-    "kingdom_name": "野",
-    "colour": "#b07fd6",
-    "hp": 3,
-    "gender": "none",
-    "skills": [
-     {
-      "id": "zashua",
-      "name": "杂耍",
-      "text": "你可将区域内任一张牌当【杀】使用或打出，且使用时可为此【杀】增加至多两个额外的目标。若此牌是你装备区内最后一张牌，此【杀】伤害+1。",
-      "lord": false,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     },
-     {
-      "id": "qingshen",
-      "name": "轻身",
-      "text": "当你失去装备区最后一张牌时，若于你回合内，你于该阶段结束后，可以执行一个额外的出牌阶段；若于你回合外，你可以立即摸两张牌。",
-      "lord": false,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     }
-    ],
-    "art": null
-   },
-   "hp": 3,
+   "hp": 2,
    "max_hp": 3,
    "alive": true,
    "role": null,
    "role_name": null,
    "role_colour": null,
-   "hand": 4,
+   "hand": 1,
    "equips": [],
    "slots": [
     {
@@ -465,6 +119,290 @@
    "judge": [],
    "marks": [],
    "distance": 1,
+   "current": false,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
+  },
+  {
+   "id": "AI2",
+   "index": 1,
+   "order": 2,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "dragonite",
+    "name": "快龙",
+    "kingdom": "wild",
+    "kingdom_name": "野",
+    "colour": "#b07fd6",
+    "hp": 4,
+    "gender": "none",
+    "skills": [
+     {
+      "id": "shensu",
+      "name": "神速",
+      "text": "每轮开始时，你可弃置一张牌，视为使用无距离限制的普通【杀】。若造成伤害，重置【多鳞】。",
+      "lord": false,
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
+     },
+     {
+      "id": "duolin",
+      "name": "多鳞",
+      "text": "限定技，将受到伤害时，你可令伤害-1；若你未受伤，改为防止此次伤害。",
+      "lord": false,
+      "locked": false,
+      "kind": "limited",
+      "gained": false,
+      "spent": false,
+      "tag": "限定技"
+     }
+    ],
+    "art": null
+   },
+   "hp": 4,
+   "max_hp": 4,
+   "alive": true,
+   "role": null,
+   "role_name": null,
+   "role_colour": null,
+   "hand": 2,
+   "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": 1,
+   "current": false,
+   "piles": [],
+   "states": [
+    {
+     "id": "zhong",
+     "name": "种"
+    }
+   ],
+   "turned": false,
+   "cut": null,
+   "chips": [
+    {
+     "id": "state:zhong",
+     "kind": "state",
+     "name": "种",
+     "tip": "种"
+    }
+   ]
+  },
+  {
+   "id": "AI4",
+   "index": 2,
+   "order": 3,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "kartana",
+    "name": "纸御剑",
+    "kingdom": "wild",
+    "kingdom_name": "野",
+    "colour": "#b07fd6",
+    "hp": 3,
+    "gender": "none",
+    "skills": [
+     {
+      "id": "paper",
+      "name": "纸御",
+      "text": "锁定技，受到普通【杀】造成的伤害后，摸一张牌；将受到其他伤害时，伤害+1。",
+      "lord": false,
+      "locked": true,
+      "kind": "locked",
+      "gained": false,
+      "spent": false,
+      "tag": "锁定技"
+     },
+     {
+      "id": "jianren",
+      "name": "剑刃",
+      "text": "出牌阶段每回合限两次，声明使用【杀】时，可弃置一张其他牌并选择：①对其中一名目标伤害+1；②此杀不计次数（次数用尽亦可）。背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的普通【杀】。",
+      "lord": false,
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
+     }
+    ],
+    "art": null
+   },
+   "hp": 2,
+   "max_hp": 3,
+   "alive": true,
+   "role": null,
+   "role_name": null,
+   "role_colour": null,
+   "hand": 3,
+   "equips": [
+    {
+     "id": "card:spades_6_standard_2",
+     "kind": "qinggang_sword",
+     "name": "青釭剑",
+     "category": "equipment",
+     "subtype": "weapon",
+     "suit": "spades",
+     "rank": "6",
+     "point": 6,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4f6fae",
+     "tag": "武器",
+     "text": "范围2；你使用【杀】时，忽略目标的防具。",
+     "art": null
+    }
+   ],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": {
+      "id": "card:spades_6_standard_2",
+      "kind": "qinggang_sword",
+      "name": "青釭剑",
+      "category": "equipment",
+      "subtype": "weapon",
+      "suit": "spades",
+      "rank": "6",
+      "point": 6,
+      "red": false,
+      "suit_name": "黑桃",
+      "colour": "#4f6fae",
+      "tag": "武器",
+      "text": "范围2；你使用【杀】时，忽略目标的防具。",
+      "art": null
+     }
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": 1,
+   "current": true,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
+  },
+  {
+   "id": "AI3",
+   "index": 3,
+   "order": 4,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "metagross",
+    "name": "巨金怪",
+    "kingdom": "wild",
+    "kingdom_name": "野",
+    "colour": "#b07fd6",
+    "hp": 4,
+    "gender": "none",
+    "skills": [
+     {
+      "id": "jingti",
+      "name": "净体",
+      "text": "锁定技，你造成的伤害不可被降低。你受到的伤害均视为普通伤害。",
+      "lord": false,
+      "locked": true,
+      "kind": "locked",
+      "gained": false,
+      "spent": false,
+      "tag": "锁定技"
+     },
+     {
+      "id": "yingzhao",
+      "name": "硬爪",
+      "text": "你对距离为1的目标使用的【杀】命中后，你可以弃一张基本牌并令此【杀】伤害+1。",
+      "lord": false,
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
+     }
+    ],
+    "art": null
+   },
+   "hp": 0,
+   "max_hp": 4,
+   "alive": false,
+   "role": "turncoat",
+   "role_name": "内奸",
+   "role_colour": "#ad91e9",
+   "hand": 0,
+   "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": null,
    "current": false,
    "piles": [],
    "states": [],
@@ -512,19 +450,67 @@
     ],
     "art": null
    },
-   "hp": 3,
-   "max_hp": 4,
+   "hp": 1,
+   "max_hp": 5,
    "alive": true,
-   "role": "loyalist",
-   "role_name": "忠臣",
-   "role_colour": "#5b9bd8",
-   "hand": 4,
-   "equips": [],
+   "role": "lord",
+   "role_name": "主公",
+   "role_colour": "#e2b23a",
+   "hand": 0,
+   "equips": [
+    {
+     "id": "card:spades_5_standard_1",
+     "kind": "qinglong_blade",
+     "name": "青龙偃月刀",
+     "category": "equipment",
+     "subtype": "weapon",
+     "suit": "spades",
+     "rank": "5",
+     "point": 5,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4f6fae",
+     "tag": "武器",
+     "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
+     "art": null
+    },
+    {
+     "id": "card:diamonds_K_standard_2",
+     "kind": "zixing",
+     "name": "紫骍",
+     "category": "equipment",
+     "subtype": "horse_minus_one",
+     "suit": "diamonds",
+     "rank": "K",
+     "point": 13,
+     "red": true,
+     "suit_name": "方块",
+     "colour": "#4f6fae",
+     "tag": "-1 马",
+     "text": "-1马；你到其他角色的距离−1。",
+     "art": null
+    }
+   ],
    "slots": [
     {
      "id": "weapon",
      "name": "武器",
-     "card": null
+     "card": {
+      "id": "card:spades_5_standard_1",
+      "kind": "qinglong_blade",
+      "name": "青龙偃月刀",
+      "category": "equipment",
+      "subtype": "weapon",
+      "suit": "spades",
+      "rank": "5",
+      "point": 5,
+      "red": false,
+      "suit_name": "黑桃",
+      "colour": "#4f6fae",
+      "tag": "武器",
+      "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
+      "art": null
+     }
     },
     {
      "id": "armor",
@@ -539,7 +525,22 @@
     {
      "id": "horse_minus_one",
      "name": "-1 马",
-     "card": null
+     "card": {
+      "id": "card:diamonds_K_standard_2",
+      "kind": "zixing",
+      "name": "紫骍",
+      "category": "equipment",
+      "subtype": "horse_minus_one",
+      "suit": "diamonds",
+      "rank": "K",
+      "point": 13,
+      "red": true,
+      "suit_name": "方块",
+      "colour": "#4f6fae",
+      "tag": "-1 马",
+      "text": "-1马；你到其他角色的距离−1。",
+      "art": null
+     }
     }
    ],
    "judge": [],
@@ -552,130 +553,64 @@
      "name": "泥",
      "cards": [
       {
-       "id": "card:spades_A_standard_2",
-       "kind": "duel",
-       "name": "决斗",
-       "category": "trick",
-       "subtype": "immediate",
+       "id": "card:spades_8_standard_1",
+       "kind": "sha",
+       "name": "杀",
+       "category": "basic",
+       "subtype": null,
        "suit": "spades",
-       "rank": "A",
-       "point": 1,
+       "rank": "8",
+       "point": 8,
        "red": false,
        "suit_name": "黑桃",
-       "colour": "#4c8a5c",
-       "tag": "锦囊",
-       "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-       "art": "art/card/duel.png"
+       "colour": "#b5553f",
+       "tag": "",
+       "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+       "art": null
       }
      ],
      "hidden": 0
     }
    ],
-   "states": [],
+   "states": [
+    {
+     "id": "zhong",
+     "name": "种"
+    }
+   ],
    "turned": false,
    "cut": null,
    "chips": [
     {
+     "id": "state:zhong",
+     "kind": "state",
+     "name": "种",
+     "tip": "种"
+    },
+    {
      "id": "pile:mud",
      "kind": "pile",
      "name": "泥",
-     "tip": "【决斗】（♠A）"
+     "tip": "【杀】（♠8）"
     }
    ]
   }
  ],
- "hand": [
-  {
-   "id": "card:spades_J_standard_1",
-   "kind": "negate",
-   "name": "无懈可击",
-   "category": "trick",
-   "subtype": "immediate",
-   "suit": "spades",
-   "rank": "J",
-   "point": 11,
-   "red": false,
-   "suit_name": "黑桃",
-   "colour": "#4c8a5c",
-   "tag": "锦囊",
-   "text": "锦囊效果生效前使用，抵消它对一名目标的效果。",
-   "art": "art/card/negate.png",
-   "usable": false,
-   "n_actions": 0,
-   "option": null
-  },
-  {
-   "id": "card:hearts_10_standard_1",
-   "kind": "sha",
-   "name": "杀",
-   "category": "basic",
-   "subtype": null,
-   "suit": "hearts",
-   "rank": "10",
-   "point": 10,
-   "red": true,
-   "suit_name": "红桃",
-   "colour": "#b5553f",
-   "tag": "",
-   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-   "art": null,
-   "usable": false,
-   "n_actions": 0,
-   "option": null
-  },
-  {
-   "id": "card:clubs_3_standard_2",
-   "kind": "sha",
-   "name": "杀",
-   "category": "basic",
-   "subtype": null,
-   "suit": "clubs",
-   "rank": "3",
-   "point": 3,
-   "red": false,
-   "suit_name": "梅花",
-   "colour": "#b5553f",
-   "tag": "",
-   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-   "art": null,
-   "usable": false,
-   "n_actions": 0,
-   "option": null
-  },
-  {
-   "id": "card:diamonds_7_standard_2",
-   "kind": "sha",
-   "name": "杀",
-   "category": "basic",
-   "subtype": null,
-   "suit": "diamonds",
-   "rank": "7",
-   "point": 7,
-   "red": true,
-   "suit_name": "方块",
-   "colour": "#b5553f",
-   "tag": "",
-   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-   "art": null,
-   "usable": false,
-   "n_actions": 0,
-   "option": null
-  }
- ],
+ "hand": [],
  "table": {
-  "deck": 84,
-  "discard_count": 2,
+  "deck": 54,
+  "discard_count": 43,
   "discard_top": {
-   "id": "card:hearts_K_standard_1",
-   "kind": "zhuahuangfeidian",
-   "name": "爪黄飞电",
+   "id": "card:spades_5_standard_2",
+   "kind": "jueying",
+   "name": "绝影",
    "category": "equipment",
    "subtype": "horse_plus_one",
-   "suit": "hearts",
-   "rank": "K",
-   "point": 13,
-   "red": true,
-   "suit_name": "红桃",
+   "suit": "spades",
+   "rank": "5",
+   "point": 5,
+   "red": false,
+   "suit_name": "黑桃",
    "colour": "#4f6fae",
    "tag": "+1 马",
    "text": "+1马；其他角色到你的距离+1。",
@@ -683,22 +618,27 @@
   }
  },
  "stage": {
-  "kind": "result",
-  "text": "齿轮怪装备【绝影】。",
-  "actor": "AI3",
+  "kind": "damage",
+  "text": "−2",
+  "actor": "AI4",
   "cards": [],
-  "targets": [],
-  "damage": false,
+  "targets": [
+   "P1"
+  ],
+  "damage": true,
   "name": null,
-  "line": "齿轮怪装备【绝影】。"
+  "line": "重泥挽马受到纸御剑造成的2点杀伤害，体力降至1。",
+  "lines": {
+   "P1": "受到纸御剑造成的2点杀伤害，体力降至1。"
+  }
  },
  "request": {
-  "id": 19,
+  "id": 110,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "naili",
   "title": "耐力",
-  "message": "将受到1点伤害，可以弃置1张【泥】防止之。",
+  "message": "受到伤害后，可以摸一张牌，再将一张手牌置为【泥】。",
   "min": 1,
   "max": 1,
   "ms": 0,
@@ -728,21 +668,8 @@
   "pool": [],
   "actions": []
  },
- "log": [
-  {
-   "seq": 35,
-   "turn": 1,
-   "text": "齿轮怪发动飞盘，移除1枚【齿】，对重泥挽马造成1点伤害。",
-   "private": false,
-   "parts": [
-    "齿轮怪发动飞盘，移除1枚【齿】，对重泥挽马造成1点伤害。"
-   ],
-   "kind": "damage",
-   "level": 0,
-   "owner": null
-  }
- ],
+ "log": [],
  "sounds": [],
  "result": null,
- "seq": 35
+ "seq": 284
 }

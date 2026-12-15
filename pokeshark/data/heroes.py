@@ -485,8 +485,12 @@ _hero("alakazam", "胡地", Faction.WILD, Gender.NONE, 3, (
     ("moshou", "魔守", "锁定技，你只能受到【杀】或【决斗】造成的伤害。", False, "locked"),
     ("qiangnian", "强念", "每回合限一次，当你使用【杀】指定一名目标时，你可各展示你与其一张手牌。若颜色相同，弃置这两张牌且此杀对其伤害+1；否则，你获得其展示的牌。", False),
 ))
-_hero("delphox", "妖火红狐", Faction.WILD, Gender.NONE, 3, (
-    ("moshu", "魔术", "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。", False),
+_hero("delphox", "妖火红狐", Faction.WILD, Gender.NONE, 4, (
+    ("moshu", "魔术", "当你造成伤害时，你可以获得目标装备区一张牌。若其装备区没有牌，改为弃置其一张手牌。", False),
+))
+_hero("exeggutor", "椰蛋树", Faction.WILD, Gender.NONE, 3, (
+    ("zhadan", "炸蛋", "蓄力技（3/3），出牌阶段限一次，你可消耗1点蓄力，视为使用一张无距离限制的【杀】或【决斗】。当你的蓄力点降至0时，你回复1点体力；升至3时，你摸一张牌。", False),
+    ("shouhuo", "收获", "锁定技，每回合各限一次，当你造成或受到伤害后，若蓄力未满且有手牌，你须弃置一张手牌，然后获得1点蓄力。", False, "locked"),
 ))
 
 WILD_HEROES = tuple(_heroes[len(STANDARD_HEROES):])
