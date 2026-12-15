@@ -320,7 +320,7 @@ class TrickTests(CardsCase):
         seats = {"hp": 4, "max_hp": 4, "hand_count": 2}
         view = set_players(self.open.observation_for("AI2"), P1=seats, AI1=seats)
         as_rebel = lambda kind, target: card_score(view, play(kind, None, target, by="AI2"), believes(view))
-        self.assertEqual((as_rebel("sha", "P1"), as_rebel("sha", "AI1")), (90, 65))       # +25 on the lord
+        self.assertEqual((as_rebel("sha", "P1"), as_rebel("sha", "AI1")), (99, 77))       # +25 on the lord, who is 曹操: his 奸雄 takes 3 off;
         self.assertEqual((as_rebel("dismantle", "P1"), as_rebel("dismantle", "AI1")), (63, 51))
         loyalist = self.open.observation_for("AI1")
         self.assertEqual([card_score(loyalist, play(kind, None, "P1", by="AI1")) for kind in ("sha", "dismantle", "indulgence")],
@@ -358,10 +358,11 @@ class BeliefTests(CardsCase):
                          {"loyalist": 0.058, "rebel": 0.723, "turncoat": 0.219})
         self.assertEqual(after["AI1"], role_priors(lord)["AI1"])
         self.assertEqual(card_score(harmed, red("AI3"), after), 65)          # the more surely not on the lord's side
-        # a rebel: a seat that harmed the lord is the more surely a rebel, and is left alone by the middle computer
+        # a rebel: a seat that harmed the lord is the more surely a rebel, and is left alone by the middle computer (the
+        # rebel is 吕布 in this scene: his 无双 asks two 闪 for his 杀, which is worth 12 more to him -- since #29)
         rebel = full(self.table.observation_for("AI2"))
-        self.assertEqual([card_score(rebel, red(name, "AI2")) for name in ("AI1", "AI3", "AI4")], [63] * 3)
-        self.assertEqual([card_score(rebel, red(name, "AI2"), believes(rebel)) for name in ("AI1", "AI3", "AI4")], [63] * 3)
+        self.assertEqual([card_score(rebel, red(name, "AI2")) for name in ("AI1", "AI3", "AI4")], [75] * 3)
+        self.assertEqual([card_score(rebel, red(name, "AI2"), believes(rebel)) for name in ("AI1", "AI3", "AI4")], [75] * 3)
         # the boundary, by a belief made by hand: a seat believed to be on the computer's side no more than against it
         # is not hurt
         edge = set_players(self.duel_view, P1={"identity": "lord"}, AI1={"identity": None, "hp": 1, "max_hp": 4, "hand_count": 0})
@@ -372,7 +373,7 @@ class BeliefTests(CardsCase):
         self.assertEqual({role: round(value, 3) for role, value in infer_public_identities(fought)["AI1"].items()},
                          {"loyalist": 0.091, "rebel": 0.566, "turncoat": 0.343})
         self.assertEqual((card_score(fought, red("AI1", "AI2")), card_score(fought, red("AI1", "AI2"), believes(fought))),
-                         (63, DECLINED))
+                         (75, DECLINED))
         for name, policy in all_policies().items():
             with self.subTest(policy=name):
                 # the simple computer (either way it is made) goes on by the roles left; the others leave the seat alone
@@ -583,7 +584,7 @@ class CallTests(CardsCase):
 
 
 class PipelineTests(CardsCase):
-    def test_a_card_is_played_for_its_value_and_a_skill_keeps_the_old_score(self):
+    def test_a_card_is_played_for_its_value_and_a_skill_by_what_it_does(self):
         view = self.duel_view
         draw = play("draw_two")
         rende = skill("rende", "AI1", choice="choose")
@@ -593,21 +594,24 @@ class PipelineTests(CardsCase):
                 self.assertEqual(chosen(policy, view, (draw, rende)), (
                     draw.action_id,
                     (("play:draw_two:" + card_of("draw_two").removeprefix("card:"), 105 if hard else 85),
-                     ("skill:rende:AI1", -35 if hard else -5)),
-                    "cards+draw_before_commit" if hard else "cards",       # the card by its value, the skill by the old score
-                ))
+                     ("skill:rende:AI1", -40 if hard else -10)),
+                    "cards+draw_before_commit" if hard else "cards",       # the card by its value, the skill by what it does: 仁德 gives
+                ))                                                           # nothing to a seat against it (the hard one's own term on top)
                 self.assertEqual(chosen(policy, view, (rende,))[2], "no_positive_policy_score")
         self.assertEqual(SimpleAI().choose_action(view, (draw, rende)), draw)
 
-    def test_the_skills_keep_their_score_by_the_seats_own_limit(self):
+    def test_what_a_skill_lends_is_worth_less_the_card_it_lends(self):
         # until 2026-12-16 these lines took the difference from the computer's own limit, not the seat's; and three lines
-        # that compared a whole skill id with the short name the engine sends never ran (PENDING 1): they are gone
+        # that compared a whole skill id with the short name the engine sends never ran (PENDING 1): they are gone, and
+        # since #29 what a skill lends is worth what it lends less the card (engine/ai_skills.py)
         big = set_players(self.duel_view, AI1={"hp": 5, "max_hp": 5})
-        self.assertEqual(_simple_action_score(big, skill("wusheng", "AI1", card_id=card_of("tao"))), 79)
-        self.assertEqual(_simple_action_score(big, skill("qixi", "AI1", card_id=card_of("sha", "spades"))), 56)
-        self.assertEqual(_simple_action_score(self.duel_view, skill("wusheng", "AI1", card_id=card_of("tao"))), 79)
-        for whole in ("zhouyu.yingzi", "sunquan.zhiheng", "zhouyu.fanjian"):
-            self.assertEqual(_simple_action_score(self.duel_view, GameAction(f"skill:{whole}", whole, ActionIntent("P1", skill_id=whole))), 0)
+        self.assertEqual(_simple_action_score(big, skill("wusheng", "AI1", card_id=card_of("tao"))), 50)
+        self.assertEqual(_simple_action_score(big, skill("qixi", "AI1", card_id=card_of("sha", "spades"))), 44)
+        self.assertEqual(_simple_action_score(self.duel_view, skill("wusheng", "AI1", card_id=card_of("tao"))), 50)
+        # a skill that is no action of the play phase (it is asked for, or it goes by itself) has no value of a skill
+        for asked_for in ("yingzi", "biyue", "tieji"):
+            self.assertEqual(_simple_action_score(self.duel_view, GameAction(f"skill:{asked_for}", asked_for,
+                                                                            ActionIntent("P1", skill_id=asked_for))), 0)
 
     def test_what_is_taken_out_of_a_seat_and_out_of_a_harvest(self):
         view = self.open_view
