@@ -20,7 +20,7 @@ class BodongTests(SkillCase):
         mark = len(self.texts(engine))
         route = Router({"bodong:add": lambda request: option(request, value="AI3")})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("P1", "bodong:add"), ("P1", "bodao"), ("AI1", "jianxiong"),
+        self.assertEqual(self.asked(route), [("P1", "bodong:add"), ("AI1", "flash"), ("P1", "bodao"), ("AI1", "jianxiong"),
                                              ("P1", "bodao")])
         self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "AI3")), (3, 3))
         self.told(engine, mark, "路卡利欧发动波动，增加关羽为目标。", "【杀】已锁定曹操为实际目标。",

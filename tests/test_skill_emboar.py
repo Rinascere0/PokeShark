@@ -153,4 +153,4 @@ class ShuangrenTests(SkillCase):
         self.give(engine, "AI1", "tao")
         route = Router({"shuangren": YES})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("AI1", "jianxiong")])         # a 杀 is no 决斗
+        self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])         # a 杀 is no 决斗

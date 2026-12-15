@@ -1145,6 +1145,26 @@
     "tianran"
    ]
   },
+  "magearna": {
+   "name": "玛机雅娜",
+   "kingdom": "wild",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    "jiqiao",
+    "hunxin"
+   ]
+  },
+  "mamoswine": {
+   "name": "象牙猪",
+   "kingdom": "wild",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    "bingli",
+    "houzhi"
+   ]
+  },
   "delphox": {
    "name": "妖火红狐",
    "kingdom": "wild",
@@ -2199,6 +2219,34 @@
    "kind": "locked",
    "hero": "quagsire"
   },
+  "jiqiao": {
+   "name": "机巧",
+   "text": "出牌阶段，你可额外使用X张【杀】；你的回合内前Y次使用【杀】时，你可摸一张牌。（X、Y初始均为1）",
+   "lord": false,
+   "kind": "common",
+   "hero": "magearna"
+  },
+  "hunxin": {
+   "name": "魂心",
+   "text": "当你杀死一名其他角色后，你可令【机巧】的X或Y永久+1。",
+   "lord": false,
+   "kind": "common",
+   "hero": "magearna"
+  },
+  "bingli": {
+   "name": "冰砾",
+   "text": "限定技，其他角色准备阶段开始时，你可移除全部护甲（至少1点），对其造成等量普通伤害。若其因此死亡，重置此技能。",
+   "lord": false,
+   "kind": "common",
+   "hero": "mamoswine"
+  },
+  "houzhi": {
+   "name": "厚脂",
+   "text": "转换技，结束阶段，若你自上个结束阶段结束以来：阳，未成为【杀】的目标；阴，未成为其他伤害牌的目标，你获得1点护甲。",
+   "lord": false,
+   "kind": "common",
+   "hero": "mamoswine"
+  },
   "moshu": {
    "name": "魔术",
    "text": "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。",
@@ -2221,7 +2269,7 @@
   },
   "wild": {
    "name": "宝可梦",
-   "note": "以宝可梦命名的五十六个武将"
+   "note": "以宝可梦命名的五十八个武将"
   },
   "all": {
    "name": "全部",
