@@ -3311,7 +3311,9 @@ class GameEngine(SkillRules):
                                                    lost_equipment=bool(equipment_count),
                                                    equipment_trigger_count=equipment_count)
             if self.hooked("card_left"):
-                yield from self.fire("card_left", only=player_id, cards=tuple(theirs[player_id]), how="discarded")
+                # ``equip`` says whether equipment was among what the player lost, as the single-card paths say it
+                yield from self.fire("card_left", only=player_id, cards=tuple(theirs[player_id]),
+                                     equip=bool(equipment_count), how="discarded")
 
     def _resolve_loss_triggers(self, player_id: str, *, lost_hand: bool,
                                lost_equipment: bool, equipment_trigger_count: int = 1) -> Generator[Any, Any, None]:

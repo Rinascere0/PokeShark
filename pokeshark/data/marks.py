@@ -38,5 +38,9 @@ STATES = {
     "disguised": "幻影",
     "gongshi": "攻势",
     "shoushi": "守势",
+    "du": "毒",
+    "zhong": "种",
+    "lin": "鳞",
+    "chi": "齿",
 }
 """The states a hero (or, for 切裂, a card) can be shown in: the id, and the word a page writes."""

@@ -101,6 +101,21 @@ class QingshenTests(SkillCase):
         self.assertEqual(self.asked(route), [("AI1", "dismantle_area"), ("P1", "qingshen")])
         self.told(engine, mark, "摔角鹰人发动轻身，摸两张牌。", "摔角鹰人摸2张牌。", "过河拆桥弃置摔角鹰人的【诸葛连弩】。")
 
+    def test_a_plain_hand_discard_is_no_qingshen_and_a_many_discard_names_its_equipment(self) -> None:
+        # the discard phase's one fire for many cards carried no equip field and 轻身 crashed reading it
+        engine = self.scene(("hawlucha", "guanyu"))
+        self.give(engine, "P1", *(["tao"] * 8))                    # far over the hand limit
+        mark = len(self.texts(engine))
+        route = Router()
+        self.finish_turn(engine, route)
+        self.assertEqual([kind for _, kind in self.asked(route) if kind == "qingshen"], [])
+        self.assertEqual(self.said(engine, "轻身"), 0)              # hand cards only: the skill is silent
+        crossbow = self.equip(engine, "P1", "crossbow")[0]
+        mark = len(self.texts(engine))
+        route = Router({"qingshen": YES})
+        self.drive(engine, engine._discard_many_with_loss_triggers((crossbow,)), route)
+        self.assertEqual(self.asked(route), [("P1", "qingshen")])
+
     def test_not_asked_while_another_equipment_card_stays(self) -> None:
         engine = self.scene(("hawlucha", "guanyu"))
         self.clear_hand(engine)
