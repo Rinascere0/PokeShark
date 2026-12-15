@@ -115,6 +115,8 @@ python -m tests.sample_views                                    # says whether t
 python tools/make_theme.py --check                              # says whether the theme file is what the data gives
 python tools/make_art.py --from <a checkout of pixel-sanguosha> --check   # whether the pictures of the theme are the ones it may use (Pillow)
 python tools/make_font.py --check                                # whether the font of the theme has every letter the page writes in it (fontTools)
+python tools/ai_arena.py league --tree . --games 500             # whether the computer plays better: the difficulties against each other on paired games
+python tools/ai_arena.py report --tree . --games 100             # what the computer was offered, took and asked, and what it never plays
 ```
 
 The tests of the page need PyQt5 and are skipped without it; `tests.test_shark_client_js.py` needs `node`
@@ -143,6 +145,7 @@ alone.
 | `tests/shark_views/` | Eight samples of the model (the set-up, the opening, a play phase, a prompt, a discard, a spectator's stop, the end, and the opening of a game of the wild kingdom) that the desktop page and the web page are checked against |
 | `tests/corpus/` | The recorded games the rules are compared with: `baseline.jsonl` (1,800 games of the standard heroes, which never change) and `skills.jsonl` (games of the wild kingdom, which hold each skill's present ruling) |
 | `tools/corpus.py` | Records and compares the games the computer plays against itself from fixed seeds |
+| `tools/ai_arena.py` | Says whether the computer plays better: leagues between the difficulties on paired games (or against another tree), a report of what the computer was offered, took and asked, and the time its decisions take (`docs/plans/AI_OPTIMIZATION.md`, Chinese) |
 | `tools/make_theme.py` | Writes the default theme from the data |
 | `tools/make_art.py` | Makes the pictures of the default theme from pictures whose licence was declared, and checks them |
 | `tools/make_font.py` | Cuts the font of the default theme down to the letters the page writes with it, and checks it |
