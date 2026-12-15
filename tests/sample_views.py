@@ -11,6 +11,10 @@ line by line.
 A change to the presenter, to the theme or to the rules changes a sample.  That is meant to be seen: write the
 reason down (``docs/CHANGELOG.md``), then run with ``--write``.
 
+A change to the computer's play changes none of them (2026-12-16): the games are played by the computer of the
+starting point of the plan of the AI (``tests/frozen_ai.py``), the one that played them when the samples were
+written, whatever ``engine/ai.py`` plays now.
+
 ``wild`` (2026-12-11, stage S) is a moment of a game of the wild kingdom -- its heroes drawn from the pool ``wild``
 with 重泥挽马 as mine -- where my own skill asks me and the table carries what the skills left on it: a pile on my
 plate, a state on another.  The other samples are games of the standard heroes, as before.
@@ -73,12 +77,19 @@ def _wanted() -> dict:
 
 
 def build(theme=None) -> dict:
-    """Every sample, by name: the set-up form, then moments of five-player games (medium) from ``BASE_SEED`` on.
+    """Every sample, by name: the set-up form, then moments of five-player games (medium) from ``BASE_SEED`` on,
+    played by the computer of ``tests/frozen_ai.py``.
 
     Each moment is the first stop of its kind, in the first game that has one; all of them are looked for in the
     same games, so that no more games are played than the latest of them needs.  ``result`` is how the game of
     ``spectate`` ends once the spectator asks to see the end.
     """
+    from tests import frozen_ai
+    with frozen_ai.fixed_games():
+        return _build(theme)
+
+
+def _build(theme=None) -> dict:
     from pokeshark import presenter
     theme = theme or presenter.Theme.load()
     wanted = _wanted()

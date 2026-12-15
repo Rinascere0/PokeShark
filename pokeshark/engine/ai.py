@@ -1,7 +1,9 @@
 """Observation-only AI policies with explicit difficulty and private personality.
 
 What the policies read of the observation is in ``ai_view.py``, what they believe of hidden identities in
-``ai_beliefs.py``; the names are imported here as they were, where the tests and the tools know them."""
+``ai_beliefs.py``, what playing a card is worth in ``ai_cards.py``; the names are imported here as they were, where
+the tests and the tools know them.  Here are the pipeline itself (what is added to what at each difficulty), the
+skills and the prompts."""
 
 from __future__ import annotations
 
@@ -11,7 +13,8 @@ from pokeshark.engine.actions import DecisionRequest, GameAction
 from pokeshark.engine.observation import ObservationView
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.skills import SKILLS
-from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities
+from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, role_priors
+from pokeshark.engine.ai_cards import NEVER, area_worth_most, card_score, worth_taking
 from pokeshark.engine.ai_view import (
     _action_feature,
     _action_material_ids,
@@ -24,6 +27,7 @@ from pokeshark.engine.ai_view import (
     _public_equipment,
     _threat_value,
     _visible_definition,
+    call_may_be_answered,
 )
 from pokeshark.data.ai_personalities import (
     PERSONALITIES_BY_HERO,
@@ -129,7 +133,7 @@ class SimpleAI:
     def choose_action(self, view: ObservationView, actions: tuple[GameAction, ...]) -> GameAction | None:
         if not actions:
             return None
-        scored = tuple((_simple_action_score(view, action), action) for action in actions)
+        scored = tuple((_simple_action_score(view, action, actions), action) for action in actions)
         ranked = sorted(scored, key=lambda item: (item[0], item[1].action_id), reverse=True)
         best_score, best = ranked[0]
         chosen = best if best_score > 0 else None
@@ -179,14 +183,24 @@ class StrategicAI(SimpleAI):
             ))
             return None
 
-        base_scores = {action.action_id: _simple_action_score(view, action) for action in actions}
+        # a card is worth what ``ai_cards`` says by what is believed of the seats that are hidden -- which for the
+        # simple computer is the identities that are public and how many of each there are, and for the others what
+        # was done in public besides; a skill's action keeps the score of the simple computer, and the tactical terms
+        # are added to those alone
+        beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else role_priors(view)
+        card_scores = {action.action_id: value for action in actions
+                       if (value := card_score(view, action, beliefs, actions)) is not None}
+        base_scores = {
+            action.action_id: (card_scores[action.action_id] if action.action_id in card_scores
+                               else _simple_action_score(view, action))
+            for action in actions
+        }
         best_base = max(base_scores.values())
-        beliefs = infer_public_identities(view)
         ranked_scores: list[tuple[int, GameAction, str]] = []
         for action in actions:
             score = base_scores[action.action_id]
-            reasons = ["baseline"]
-            if self.difficulty in {Difficulty.MEDIUM, Difficulty.HARD}:
+            reasons = ["cards" if action.action_id in card_scores else "baseline"]
+            if self.difficulty in {Difficulty.MEDIUM, Difficulty.HARD} and action.action_id not in card_scores:
                 tactical, explanation = _tactical_adjustment(view, action, beliefs)
                 score += tactical
                 if explanation:
@@ -224,8 +238,8 @@ class StrategicAI(SimpleAI):
         view: ObservationView,
         request: DecisionRequest,
     ) -> str | tuple[str, ...]:
-        selected, reason = _simple_option(view, request)
-        beliefs = infer_public_identities(view)
+        beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else role_priors(view)
+        selected, reason = _simple_option(view, request, beliefs)
         own = next(player for player in view.players if player.player_id == view.viewer_id)
         context = dict(request.context)
 
@@ -291,27 +305,9 @@ class StrategicAI(SimpleAI):
                     if option:
                         selected, reason = option.choice_id, "hard_effect_and_team_nullification"
 
-        if self.difficulty is Difficulty.HARD and request.kind in {"dismantle_area", "steal_area"}:
-            target_ids = self._chosen_action.intent.target_ids if self._chosen_action else ()
-            target = next((p for p in view.players if p.player_id in target_ids), None)
-            if target:
-                ally = _team_probability(view, own, target, beliefs)
-                # Hidden hand choices remain random in the engine; only public
-                # equipment/judgement can be evaluated by name.
-                preferred = "judgment" if ally >= .5 and target.judgment_card_ids else "equipment" if ally < .5 and target.equipment_card_ids else "hand"
-                option = next((o for o in request.options if o.category == preferred), None)
-                if option:
-                    selected, reason = option.choice_id, "choose_public_control_area"
-        if self.difficulty is Difficulty.HARD and request.kind in {"dismantle_visible_card", "steal_visible_card", "harvest_pick"}:
-            def value(option):
-                definition = _visible_definition(option.value)
-                if definition and definition.kind_id in {"renwang_shield", "bagua_formation"}:
-                    return 30 if request.kind != "harvest_pick" else 8
-                return _card_value(option.value)
-            if request.options:
-                selected = max(request.options, key=lambda o: (value(o), o.choice_id)).choice_id
-                reason = "choose_visible_card_value"
-
+        # which area and which card a 过河拆桥 or a 顺手牵羊 names, and which card is taken out of a 五谷丰登, every
+        # difficulty decides by one rule (``_simple_option``): until 2026-12-16 the hard computer alone looked at
+        # what lay open
         choices = (selected,) if isinstance(selected, str) else tuple(selected)
         self.option_decisions.append(AIOptionTrace(
             view.viewer_id, view.turn_number, request.kind, choices, reason,
@@ -344,10 +340,14 @@ def make_ai_policies(
     }
 
 
-def _simple_action_score(view: ObservationView, action: GameAction) -> int:
+def _simple_action_score(view: ObservationView, action: GameAction, actions: tuple[GameAction, ...] = ()) -> int:
+    """What an action is worth to the simple computer: a card by ``ai_cards.card_score``, a skill by the lines
+    below."""
+    cards = card_score(view, action, None, actions)
+    if cards is not None:
+        return cards
     self_player = next(player for player in view.players if player.player_id == view.viewer_id)
     target = next((player for player in view.players if player.player_id in action.intent.target_ids), None)
-    kind = action.action_id
     intent = action.intent
     skill = SKILLS.get(intent.skill_id) if intent.skill_id else None
     if skill is not None:
@@ -364,43 +364,32 @@ def _simple_action_score(view: ObservationView, action: GameAction) -> int:
         and all(_known_allies(self_player.identity, player.identity) for player in targets)
     ):
         return -10
-    if intent.skill_id == "zhouyu.yingzi":
-        return 95
-    if intent.skill_id == "sunquan.zhiheng":
-        return 90
-    if intent.skill_id == "zhouyu.fanjian":
-        return 82
     if intent.skill_id == "rende":
         return 35 if target and _known_allies(self_player.identity, target.identity) else -5
     if intent.skill_id == "wusheng" and target is not None:
-        return 79 + (self_player.max_hp - target.hp)
+        return 79 + (target.max_hp - target.hp)
     if intent.skill_id == "qixi" and target is not None:
         return 52 + target.hand_count
     if intent.skill_id == "jijiang" and target is not None:
-        return 74 + (self_player.max_hp - target.hp)
-    if intent.card_id:
-        if kind.startswith("play:tao") and self_player.hp < self_player.max_hp:
-            return 110
-        if kind.startswith("play:draw_two"):
-            return 85
-        if kind.startswith("play:kill") and target is not None:
-            return 80 + (self_player.max_hp - target.hp)
-        if kind.startswith("play:duel") and target is not None:
-            return 63 + (self_player.max_hp - target.hp)
-        if kind.startswith("play:barbarians"):
-            return 61
-        if kind.startswith("play:harvest"):
-            return 60
-        if kind.startswith("play:dismantle"):
-            return 50 + (target.hand_count if target else 0)
-        if kind.startswith("equip:"):
-            return 45
+        # the lord's call for a 杀: worth a 杀 where a hero of 蜀 could answer it, nothing where none could
+        if not call_may_be_answered(view, "jijiang"):
+            return NEVER
+        return 74 + (target.max_hp - target.hp)
     return 0
 
 
-def _simple_option(view: ObservationView, request: DecisionRequest) -> tuple[str | tuple[str, ...], str]:
+def _simple_option(
+    view: ObservationView,
+    request: DecisionRequest,
+    beliefs: dict[str, dict[str, float]] | None = None,
+) -> tuple[str | tuple[str, ...], str]:
+    """The rules of the prompts that every difficulty keeps (``StrategicAI.choose_option`` adds to them).  ``beliefs``
+    is what the computer holds of the seats it cannot see; ``None`` is the simple computer's, which goes by the
+    identities that are public and by how many of each there are."""
     by_category = {option.category: option for option in request.options}
     own = next(player for player in view.players if player.player_id == view.viewer_id)
+    if beliefs is None:
+        beliefs = role_priors(view)
     context = dict(request.context)
     pass_id = next((option.choice_id for option in request.options if option.category == "pass"), None)
     if isinstance(context.get("ai"), dict):
@@ -436,8 +425,17 @@ def _simple_option(view: ObservationView, request: DecisionRequest) -> tuple[str
             flash = next((option for option in request.options if option.category == "flash"), None)
             if flash:
                 return flash.choice_id, "provide_flash"
+        # the lord's calls come first while a hero of the kingdom could answer them (护驾 when a 杀 asks for a 闪,
+        # 激将 when a 决斗, a 南蛮入侵 or a 借刀杀人 asks for a 杀): the lord's own card is kept for a call nobody
+        # answers.  Where none could, the call is passed over and the lord's own card is played.
+        if request.kind in {"flash", "duel_kill"}:
+            category, skill = ("hujia", "hujia") if request.kind == "flash" else ("jijiang", "jijiang")
+            call = next((option for option in request.options if option.category == category
+                         and call_may_be_answered(view, skill)), None)
+            if call:
+                return call.choice_id, f"call_{skill}_first"
         preferred = {
-            "flash": ("flash", "bagua"),
+            "flash": ("bagua", "flash"),          # the judgement of 八卦阵 costs no card: it is tried first
             "duel_kill": ("kill",),
             "qinglong_followup": ("continue",),
         }.get(request.kind, ())
@@ -455,10 +453,21 @@ def _simple_option(view: ObservationView, request: DecisionRequest) -> tuple[str
             damage = next((option for option in request.options if option.category == "damage"), None)
             if damage:
                 return damage.choice_id, "ganglie_damage_over_card_cost"
-    elif request.kind == "harvest_pick":
-        option = next((option for option in request.options if option.category == "take"), None)
-        if option:
-            return option.choice_id, "take_harvest_card"
+    elif request.kind in {"dismantle_area", "steal_area"}:
+        # what the computer valued the card for (``ai_cards``: the armour on a seat against it, a 乐不思蜀 on one on
+        # its side) is what it takes: until 2026-12-16 the simple and the middle computer took the first area offered,
+        # a card of the hand at random, and only the hard one looked at what lay open
+        target = next((player for player in view.players if player.player_id == context.get("target_id")), None)
+        if target is not None:
+            area = area_worth_most(target, {option.category: option.choice_id for option in request.options},
+                                   _team_probability(view, own, target, beliefs))
+            if area:
+                return area, "the_area_worth_most"
+    elif request.kind in {"dismantle_visible_card", "steal_visible_card", "harvest_pick"}:
+        best = max((option for option in request.options if option.category in {"card", "take"}),
+                   key=lambda option: (worth_taking(option.value), option.choice_id), default=None)
+        if best:
+            return best.choice_id, "the_card_worth_most"
     elif request.kind in {"rende_cards", "zhiheng_cards"}:
         option = next((option for option in request.options if option.category in {"give", "discard"}), None)
         if option:

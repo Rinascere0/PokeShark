@@ -14,6 +14,7 @@ from pokeshark.engine.ai import (
     make_ai_policies,
     make_personality_profile,
 )
+from pokeshark.engine.ai_cards import card_score
 from pokeshark.engine.gameplay import GameEngine
 from pokeshark.engine.match import create_match, resolve_roster
 from pokeshark.engine.observation import PublicActionRecord, make_observation
@@ -256,12 +257,15 @@ class PublicInformationTests(unittest.TestCase):
             if player.player_id == "AI1" else player
             for player in view.players
         )
-        enemy = next(player for player in players if player.player_id == "AI1")
         armor = next(definition for definition in CARD_BY_ID.values()
                      if definition.kind_id == "bagua_formation")
         action = GameAction(
             "play:dismantle:sample:AI1", "拆除装备",
             ActionIntent("P1", card_id="card:sample", target_ids=("AI1",)),
+        )
+        horse = GameAction(
+            "equip:chitu:sample", "装备坐骑",
+            ActionIntent("P1", card_id="card:sample"),
         )
         near = replace(
             view,
@@ -275,13 +279,19 @@ class PublicInformationTests(unittest.TestCase):
             players=tuple(replace(player, equipment_card_ids=())
                           if player.player_id == "AI1" else player for player in near.players),
         )
-        near_score, _ = _tactical_adjustment(near, action, infer_public_identities(near))
-        far_score, _ = _tactical_adjustment(far, action, infer_public_identities(far))
-        no_equipment_score, _ = _tactical_adjustment(
+        # since 2026-12-16 the middle tier takes a card's value from ``ai_cards`` (it added a tactical term to the
+        # simple computer's score before): the armour on the seat makes a 过河拆桥 worth more
+        near_score = card_score(near, action, infer_public_identities(near))
+        far_score = card_score(far, action, infer_public_identities(far))
+        no_equipment_score = card_score(
             without_armor, action, infer_public_identities(without_armor),
         )
-        self.assertGreater(near_score, far_score)
         self.assertGreater(near_score, no_equipment_score)
+        # the seat's distance is not in the trick's value -- whom it may name is the engine's to say -- but it is
+        # in what a −1 horse does for the one wearing it: a seat far off is brought within reach
+        self.assertEqual(near_score, far_score)
+        self.assertEqual(card_score(far, horse, infer_public_identities(far))
+                         - card_score(near, horse, infer_public_identities(near)), 8)
 
     def test_personality_changes_only_close_choices(self) -> None:
         roster = resolve_roster(
@@ -290,9 +300,11 @@ class PublicInformationTests(unittest.TestCase):
         )
         view = make_observation(create_match(roster), "P1")
         target = next(player for player in view.players if player.player_id == "AI1")
+        # three vigour gone and two cards in its hand: a 杀 at it is worth 83, against 85 for drawing two cards --
+        # close enough for the personality to say (2026-12-16, the cards' values of the AI line)
         view = replace(
             view,
-            players=tuple(replace(player, hp=2, max_hp=4)
+            players=tuple(replace(player, hp=2, max_hp=5, hand_count=2)
                           if player.player_id == target.player_id else player
                           for player in view.players),
         )
@@ -315,16 +327,10 @@ class PublicInformationTests(unittest.TestCase):
         aggressive.personality = replace(aggressive.personality, active=Personality.AGGRESSION)
         controlled.personality = replace(controlled.personality, active=Personality.CONTROL)
         self.assertEqual(aggressive.choose_action(view, (attack, draw)), attack)
+        self.assertEqual(aggressive.decisions[-1].ranked_actions, (("play:kill:red:AI1", 86), ("play:draw_two:blue", 85)))
         self.assertIn("personality_aggression", aggressive.decisions[-1].reason)
         self.assertEqual(controlled.choose_action(view, (attack, draw)), draw)
-
-        high_value = GameAction(
-            "skill:zhouyu.yingzi", "摸牌技能",
-            ActionIntent("P1", skill_id="zhouyu.yingzi"),
-        )
-        chosen = aggressive.choose_action(view, (attack, draw, high_value))
-        self.assertEqual(chosen, high_value)
-        self.assertEqual(aggressive.decisions[-1].reason, "baseline")
+        self.assertEqual(controlled.decisions[-1].ranked_actions, (("play:draw_two:blue", 85), ("play:kill:red:AI1", 83)))
 
         critical_view = replace(
             view,
@@ -337,6 +343,18 @@ class PublicInformationTests(unittest.TestCase):
             ActionIntent("P1", card_id="card:peach"),
         )
         self.assertEqual(aggressive.choose_action(critical_view, (attack, peach)), peach)
+        # far above the rest, the personality has no say: whatever it is, the reason is the card's value alone
+        # (until 2026-12-16 this stood on a fabricated ``skill:zhouyu.yingzi``, an id the engine never sends)
+        for personality in Personality:
+            policy = StrategicAI(
+                difficulty=Difficulty.SIMPLE,
+                personality=replace(make_personality_profile("xiahoudun", 0), active=personality),
+            )
+            self.assertEqual(policy.choose_action(critical_view, (attack, draw, peach)), peach, personality.value)
+            self.assertEqual(policy.decisions[-1].ranked_actions, (
+                ("play:tao:self", 120), ("play:draw_two:blue", 85), ("play:kill:red:AI1", 83),
+            ), personality.value)
+            self.assertEqual(policy.decisions[-1].reason, "cards", personality.value)
 
 
 class EngineGuardTests(unittest.TestCase):

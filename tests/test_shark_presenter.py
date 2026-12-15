@@ -19,12 +19,20 @@ from pokeshark.engine.state import GamePhase
 from pokeshark.presenter import Theme, card_view, game_view, hero_view, option_words, setup_form, skill_view
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table, TableSetup, fingerprint
 
-from tests import sample_views
+from tests import frozen_ai, sample_views
 from tests.skill_case import clear_hand, give
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
 GAME = dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED)
+
+
+def setUpModule():
+    """The games these tests read are played by the computer of the starting point of the plan of the AI
+    (``tests/frozen_ai.py``): what is pinned here is the model, not the computer's play."""
+    games = frozen_ai.fixed_games()
+    games.start()
+    unittest.addModuleCleanup(games.stop)
 MODEL_KEYS = {"view", "me", "mode", "mode_name", "difficulty", "difficulty_name", "seed", "identities", "turn", "phase",
               "phase_name", "current", "current_name", "seats", "hand", "table", "stage", "request", "log",
               "sounds", "result", "seq", "art",          # art (stage L1): what the theme has for the page itself;

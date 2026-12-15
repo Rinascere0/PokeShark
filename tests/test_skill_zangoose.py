@@ -528,7 +528,7 @@ class CutCardTests(SkillCase):
         self.assertTrue(engine.finished)
         self.assertEqual(engine.ai_issues, [])
         self.assertEqual(engine.state.result, "lord_side_win")
-        self.assertEqual(state.turn_number, 45)
+        self.assertLess(state.turn_number, 300)             # by the rules, not by the limit of turns (the 45th until #27, the 33rd since)
 
     def test_dismantle_and_steal_do_not_name_the_cut_card_of_another_player(self) -> None:
         """What another player may discard or take (过河拆桥, 顺手牵羊) leaves the marked card out: a holder whose only

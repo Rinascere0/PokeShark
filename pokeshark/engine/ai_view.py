@@ -10,7 +10,7 @@ from pokeshark.engine.actions import GameAction
 from pokeshark.engine.observation import ObservedPlayer, ObservationView
 from pokeshark.engine.skills import SKILLS
 from pokeshark.data.cards import CARD_BY_ID
-from pokeshark.data.heroes import HERO_BY_ID
+from pokeshark.data.heroes import Faction, HERO_BY_ID
 
 
 def _visible_definition(card_id):
@@ -124,3 +124,13 @@ def _threat_value(player: ObservedPlayer) -> int:
     return min(12, 2 + skill_count + (2 if player.hp <= 2 else 0)
                + (1 if player.hand_count >= 4 else 0)
                + min(4, _equipment_pressure(player)))
+
+
+def call_may_be_answered(view: ObservationView, skill: str) -> bool:
+    """Whether the lord's call -- 护驾 asks a hero of 魏 for a 闪, 激将 a hero of 蜀 for a 杀 -- has a seat that could
+    answer it: another living hero of that kingdom with a card in its hand.  What those cards are the lord cannot
+    see; this is all it can know."""
+    faction = Faction.WEI if skill == "hujia" else Faction.SHU
+    return any(player.alive and player.player_id != view.viewer_id and player.hand_count > 0
+               and (hero := HERO_BY_ID.get(player.hero_id)) is not None and hero.faction is faction
+               for player in view.players)

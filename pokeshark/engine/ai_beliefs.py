@@ -7,9 +7,10 @@ from pokeshark.engine.observation import ObservedPlayer, ObservationView
 from pokeshark.engine.skills import SKILLS
 
 
-def infer_public_identities(view: ObservationView) -> dict[str, dict[str, float]]:
-    """Estimate hidden roles from role counts and public direct-action history only."""
-    identity_names = ("lord", "loyalist", "rebel", "turncoat")
+def role_priors(view: ObservationView) -> dict[str, dict[str, float]]:
+    """What may be said of every seat's identity before anything was done in the game: what is public, and for a
+    hidden seat its share of the roles that are left (the five-player game lays one lord, one loyalist, two rebels
+    and one turncoat, and a seat that fell shows what it was).  The simple computer plays its cards by this alone."""
     if view.mode_id != "five_player_identity":
         result: dict[str, dict[str, float]] = {}
         for player in view.players:
@@ -36,6 +37,15 @@ def infer_public_identities(view: ObservationView) -> dict[str, dict[str, float]
             }
         else:
             priors[player.player_id] = {}
+    return priors
+
+
+def infer_public_identities(view: ObservationView) -> dict[str, dict[str, float]]:
+    """The priors of ``role_priors``, then what was done in public: a seat that harmed the lord is the more likely a
+    rebel (and the less likely a loyalist).  Nothing else is evidence yet."""
+    priors = role_priors(view)
+    if view.mode_id != "five_player_identity":
+        return priors
 
     offensive = {
         "kill", "sha", "duel", "dismantle", "steal", "indulgence", "lightning",

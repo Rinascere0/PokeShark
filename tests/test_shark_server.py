@@ -2,6 +2,9 @@
 
 ``LinkTests`` use no socket: the page is a list the messages land in.  The server of ``serve.py``, with a real
 socket, is ``tests/test_shark_serve.py``'s.
+
+The fixed games of ``LinkTests`` are played by the computer of the starting point of the plan of the AI
+(``tests/frozen_ai.py``); ``LiveComputerTests`` put the computer of today at the table.
 """
 
 from __future__ import annotations
@@ -15,9 +18,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pokeshark import presenter, records
+from pokeshark import table as table_module
 from pokeshark.data import packs as pack_data
 from pokeshark.server import AUTO, KEYS, SEED_TOP, VERSION, WENT_WRONG, Gone, SharkLink
 from pokeshark.table import PLAY, PRESENT, PROMPT, SPECTATE, Table, TableSetup, fingerprint
+
+from tests import frozen_ai
 
 ROOT = Path(__file__).resolve().parents[1]
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning", "identity": "rebel", "seed": 20261207}
@@ -49,6 +55,14 @@ def played(setup: TableSetup) -> Table:
 
 def setup_of(message: dict) -> TableSetup:
     return TableSetup(**{key: message[key] for key in ("mode", "difficulty", "hero", "identity", "seed")})
+
+
+def setUpModule():
+    """The fixed games of these tests are played by the computer of the starting point of the plan of the AI
+    (``tests/frozen_ai.py``): what is pinned here is the link, not the computer's play."""
+    games = frozen_ai.fixed_games()
+    games.start()
+    unittest.addModuleCleanup(games.stop)
 
 
 class LinkCase(unittest.TestCase):
@@ -276,6 +290,44 @@ class LinkTests(LinkCase):
         with self.assertRaises(Gone):
             link.hello()
         self.assertIsNone(link.table)
+
+
+class LiveComputerTests(LinkCase):
+    """A game under the computer of ``engine/ai.py`` as the tree has it now.  The fixed games of ``LinkTests`` are the
+    computer of the starting point's (``tests/frozen_ai.py``) and pin their course; these pin that the link follows the
+    computer of today to the end of a game -- at each difficulty, in both modes -- and that the record it keeps tells the
+    same game again."""
+
+    GAMES = (("duel", "simple"), ("duel", "medium"), ("duel", "hard"),
+             ("five_player_identity", "simple"), ("five_player_identity", "medium"), ("five_player_identity", "hard"))
+
+    def test_the_fixed_games_of_this_module_are_the_computer_of_the_starting_point_s(self):
+        """What the other tests stand on: at every table made here the computer is that of commit 22c8a59, and
+        ``live_games()`` puts another in its place only while it runs."""
+        self.assertIs(table_module.make_ai_policies, frozen_ai.make_ai_policies)
+        self.open()
+        self.assertEqual({type(policy) for policy in self.link.table._engine.ai_by_player.values()}, {frozen_ai.StrategicAI})
+        with frozen_ai.live_games()[0]:
+            self.assertIsNot(table_module.make_ai_policies, frozen_ai.make_ai_policies)
+        self.assertIs(table_module.make_ai_policies, frozen_ai.make_ai_policies)
+
+    def test_a_whole_game_is_played_out_at_each_difficulty_in_both_modes_and_the_record_tells_it_again(self):
+        games, untaken = frozen_ai.live_games()
+        with games:
+            for mode, difficulty in self.GAMES:
+                with self.subTest(mode=mode, difficulty=difficulty):
+                    self.setUp()                      # a link and a directory of its own for every game
+                    opened = dict(OPEN, mode=mode, difficulty=difficulty, identity=None if mode == "duel" else "rebel")
+                    self.link.handle(opened)
+                    self.play_out()
+                    table = self.link.table
+                    self.assertEqual((table.result.end_reason, table.result.turns > 0, table._engine.ai_issues, self.refused()),
+                                     ("normal", True, [], []))
+                    self.assertEqual(fingerprint(table), fingerprint(played(setup_of(opened))))
+                    kept = records.read(self.data)
+                    self.assertEqual((len(kept), kept[0]["where"], kept[0]["outcome"]), (1, "standalone", table.result.data()))
+                    self.assertEqual(fingerprint(Table.replay(kept[0])), fingerprint(table))
+        self.assertEqual(untaken, [])
 
 
 if __name__ == "__main__":

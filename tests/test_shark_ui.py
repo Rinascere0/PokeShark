@@ -45,7 +45,7 @@ from pokeshark.ui import table_view as view_ui
 from pokeshark.ui import tray as tray_ui
 from pokeshark.ui.page import MARGIN, MINIMUM_SIZE, SharkPage
 
-from tests import sample_views
+from tests import frozen_ai, sample_views
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
@@ -58,12 +58,19 @@ PLAYING = "出牌阶段：点一张手牌或一个技能；要指定角色的话
 ZHENG = "skill:zhiheng:choose"
 """The action 制衡 is: the button of the skill is clicked, and this is played at once."""
 FLASH = "flash:card:diamonds_2_standard_2"
+WENT_WRONG = "这一步没有走通；详情在日志里。"
+"""What a slot of the page says in red when it did not go through (``page.guarded``)."""
 APP = None
 
 
 def setUpModule():
+    """The games these tests play are played by the computer of the starting point of the plan of the AI
+    (``tests/frozen_ai.py``): what is pinned here is the page, not the computer's play."""
     global APP
     APP = QApplication.instance() or QApplication([])
+    games = frozen_ai.fixed_games()
+    games.start()
+    unittest.addModuleCleanup(games.stop)
 
 
 def turn(until, limit: float = 60.0) -> None:
@@ -1013,6 +1020,43 @@ class EndTests(PageCase):
         self.assertEqual(page.setup_panel.lbl_stats.text(), "已记录 1 局：胜 0\u3000负 1\u3000平 0\u3000未打完 0")
         self.assertEqual(page.setup_panel.chosen(), {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning",
                                                      "identity": "rebel", "pool": "standard"})
+
+    def test_a_whole_game_plays_out_under_托管_with_the_computer_as_the_tree_has_it_now(self):
+        """The test above is the game of the computer of the starting point, pinned stop by stop (``tests/frozen_ai.py``).
+        This one is whatever the computer of ``engine/ai.py`` plays from the same set-up today, and pins that the page
+        follows it: a model at every stop and the page drawn from it, the end shown as the model says it, the game kept
+        and played again by the computer that played it."""
+        page = self.page
+        games, untaken = frozen_ai.live_games()
+        with games, mock.patch.object(pacing, "AUTO_MS", 1), mock.patch.object(pacing, "SPECTATE_MS", 1):
+            self.start()
+            page.top_bar.btn_auto.click()
+            self.assertEqual((page.top_bar.btn_auto.isChecked(), page.waiting() > 0), (True, True))
+            # a slot that does not go through says so in red and stops the clock: the game would never come to its end
+            turn(lambda: page.model()["result"] is not None or page.action_bar.lbl_note.text() == WENT_WRONG, limit=120)
+            result = page.model()["result"]
+            self.assertEqual((result["end_reason"], result["turns"] > 0), ("normal", True))
+            self.assertEqual((page.action_bar.lbl_note.text(), untaken, page.table()._engine.ai_issues), ("", [], []))
+            lines = records.record_file(self.data).read_text(encoding="utf-8").splitlines()
+            line = json.loads(lines[0])
+            again = Table.replay(line)                     # the record is played again by the computer that played it
+        self.assertEqual((page.overlay.isVisible(), page.overlay.lbl_title.text(), page.overlay.lbl_text.text(),
+                          page.overlay.lbl_facts.text()),
+                         (True, result["title"], result["text"], f"打了 {result['turns']} 回合　·　种子 {BASE_SEED}"))
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "对局结束", ""])
+        self.assertEqual(phases(page), [("准备", "Phase"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"),
+                                        ("弃牌", "Phase"), ("结束", "Phase")])     # no phase is the one the game is in
+        self.assertEqual((page.top_bar.btn_resign.isEnabled(), page.top_bar.btn_auto.isEnabled()), (False, False))
+        self.assertEqual((page.action_bar.context(), page.action_bar.hint(), page.action_bar.detail()), ("对局结束。", "对局结束。", ""))
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(sorted(line), ["data", "engine", "outcome", "rules", "seed", "setup", "steps", "version", "where", "written"])
+        self.assertEqual((line["where"], line["seed"], line["setup"]), ("standalone", BASE_SEED, {"mode": "five_player_identity",
+                         "difficulty": "medium", "hero": "ganning", "identity": "rebel", "pool": "standard"}))
+        self.assertEqual(line["outcome"], {key: result[key] for key in ("outcome", "result", "end_reason", "turns")})
+        self.assertEqual(self.ended, [line])
+        self.assertEqual((again.result.data(), fingerprint(again) == fingerprint(page.table())), (line["outcome"], True))
+        self.assertEqual(records.summary(self.data),
+                         {"games": 1, **dict.fromkeys(("win", "loss", "draw", "unfinished"), 0), result["outcome"]: 1})
 
     def test_resigning_is_asked_for_twice_and_ends_the_game_as_a_loss_that_is_kept(self):
         page = self.page
