@@ -210,3 +210,46 @@ class YingxiTests(SkillCase):
             "关羽受到坚盾剑怪造成的1点技能伤害，体力降至0。",
             "关羽阵亡，身份公开。",
         ])
+
+
+class TheDraftCapsTests(SkillCase):
+    """The draft's caps the rewrite added: 影球 once a turn and its 杀 counted by nothing, 影袭 once a play phase."""
+
+    def test_yingqiu_is_once_a_turn_and_its_sha_is_counted_by_nothing(self) -> None:
+        engine = self.scene(("aegislash", "caocao"))
+        self.clear_hand(engine)
+        self.equip(engine, "P1", "crossbow")
+        self.give(engine, "P1", "sha", suit="diamonds")
+        self.give(engine, "P1", "sha", suit="diamonds")
+        self.give(engine, "P1", "dismantle", suit="clubs")            # the only black card: the cost of 影球
+        self.clear_hand(engine, "AI1")
+        route = Router({"yingqiu": YES, "yingqiu:cost": FIRST, "yingqiu:target": FIRST})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual([kind for _, kind in self.asked(route) if kind == "yingqiu"], ["yingqiu"])
+        # the deemed 杀 was counted by nothing: the hero's own 杀 of the phase is still there
+        self.assertTrue(any(action.startswith("play:kill") for action in self.action_ids(engine)))
+        route = Router({"yingqiu": YES})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual([kind for _, kind in self.asked(route) if kind == "yingqiu"],
+                         [])                                           # once a turn: not asked of the second 杀
+        route = Router({"yingqiu": YES, "yingqiu:cost": FIRST, "yingqiu:target": FIRST})
+        engine.state.turn_number += 1
+        engine._player("AI1").hp = 4                                  # the table is not to end here
+        self.give(engine, "P1", "sha", suit="diamonds")
+        self.give(engine, "P1", "dismantle", suit="clubs")
+        self.acted(engine, "play:kill", route)                        # the next turn asks again
+        self.assertEqual([kind for _, kind in self.asked(route) if kind == "yingqiu"], ["yingqiu"])
+
+    def test_yingxi_is_once_a_play_phase(self) -> None:
+        engine = self.scene(("aegislash", "caocao"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        self.clear_hand(engine, "AI1")
+        engine.gain("P1", "yingxi")
+        mark = len(self.texts(engine))
+        self.acted(engine, "skill:yingxi", Router({"skill:yingxi": FIRST}))
+        self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "P1")), (3, 2))
+        self.assertEqual([action for action in self.action_ids(engine) if action.startswith("skill:yingxi")], [])
+        engine.state.turn_number += 1                                 # a new play phase: it is offered again
+        self.acted(engine, "skill:yingxi", Router({"skill:yingxi": FIRST}))
+        self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "P1")), (2, 1))

@@ -31,6 +31,16 @@ class DianranTests(SkillCase):
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.told(engine, mark, "烈焰猴使用【杀】。", "关羽受到烈焰猴造成的1点火属性杀伤害，体力降至3。")
 
+    def test_it_is_once_a_play_phase(self) -> None:
+        engine = self.scene(("infernape", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "sha")
+        self.clear_hand(engine, "AI1")
+        self.acted(engine, "skill:dianran", Router({"dianran:cost": FIRST}))
+        self.assertEqual(self.kinds(engine, "P1"), ["sha"])
+        self.assertNotIn("skill:dianran", self.action_ids(engine))      # once a play phase
+        self.assertEqual(engine.times_used("P1", "dianran", "play"), 1)
+
     def test_it_is_the_next_sha_only_and_the_strip_may_be_refused(self) -> None:
         engine = self.scene(("infernape", "guanyu"))
         self.clear_hand(engine)

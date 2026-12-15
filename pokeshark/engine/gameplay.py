@@ -119,6 +119,7 @@ class GameEngine(SkillRules):
         self._response_virtual_colors: dict[str, str | None] = {}
         self._played_flash: str | None = None      # the card the last 闪 answered with was (none: 八卦阵 or 护驾 gave it)
         self._answer_to: str | None = None         # the card a player is answering now (for a skill that plays by its suit)
+        self._play_ending = False                  # a skill (突袭) ends the play phase where it is: the discard still comes
         self._init_skills()
         self._used_any: set[str] = set()            # who used or played a card in the turn going on (蓄气)
         self._append_log(
@@ -336,7 +337,8 @@ class GameEngine(SkillRules):
                 if self._equipment_slot_by_id(card_id) == "weapon":
                     attack_range = 1
             if distance <= attack_range or (self.hooked("kill_ignores_distance") and self.so_is(
-                    "kill_ignores_distance", player=player_id) is not None):
+                    "kill_ignores_distance", player=player_id,
+                    card=cost_card_ids[0] if len(cost_card_ids) == 1 else None) is not None):
                 targets.append(target.player_id)
         if self.hooked("untargetable"):
             # a skill says who cannot be named by a card (浮游)
@@ -358,6 +360,9 @@ class GameEngine(SkillRules):
                 continue            # marked 切裂 (利刃): it cannot be used
             definition = self._definition(card_id)
             kind_id = self.card_is(actor_id, card_id) if self.hooked("card_is") else definition.kind_id
+            if not self.modify("can_use_card", True, player=actor_id, card_id=card_id,
+                               category=CARD_BY_ID[definition.definition_id].category.value):
+                continue            # a skill (掌声) keeps the player to one category of cards this turn
             actions.extend(self._actions_of_card(actor_id, card_id, kind_id, definition.name))
         if self.let_use_as(actor_id):
             # a skill lets a card be used as another kind (技师: a 杀 as a 决斗): offered as that kind is offered
@@ -781,7 +786,8 @@ class GameEngine(SkillRules):
                 return
             # Only an actual play phase hands control back to the action UI.
             # A skipped human play phase must continue to discard/end here.
-            if self.is_human_current_player() and self.state.phase is GamePhase.PLAY:
+            if (self.is_human_current_player() and self.state.phase is GamePhase.PLAY
+                    and not self._play_ending):
                 return
             if cut:
                 # the turn is over where it was (the card was turned over, or a skill ended it): no discard phase
@@ -1082,7 +1088,8 @@ class GameEngine(SkillRules):
 
     def _run_ai_play(self, player: PlayerState) -> Generator[Any, Any, None]:
         iterations = 0
-        while not self.finished and player.alive and self.state.phase is GamePhase.PLAY and not self._turn_ending:
+        while (not self.finished and player.alive and self.state.phase is GamePhase.PLAY
+               and not self._turn_ending and not self._play_ending):
             yield from self.settle()
             actions = self.available_actions(player.player_id)
             policy = self._ai_for(player.player_id)
@@ -1115,6 +1122,7 @@ class GameEngine(SkillRules):
             return
         if player.alive:
             yield from self.fire("play_ended", only=player.player_id)
+        self._play_ending = False                  # the phase is over: the flag was a skill's one-shot (突袭)
         self._expire("play")
         if not self.finished and player.alive and not self._turn_ending and self._extra_plays.get(player.player_id, 0):
             # a skill granted a play phase more (轻身): the person is in the play phase again
@@ -1448,11 +1456,14 @@ class GameEngine(SkillRules):
 
     def _use_resolving_card(self, actor: PlayerState, card_id: str, material_ids: tuple[str, ...], targets: tuple[str, ...], *,
                             display_kind: str, by: str | None = None, card_color_override: str | None = None,
-                            virtual_card: bool = False, area_choice: str | None = None) -> Generator[Any, Any, None]:
+                            virtual_card: bool = False, area_choice: str | None = None,
+                            nature: str | None = None, counted: bool = True) -> Generator[Any, Any, None]:
         """What a card does once it has been used.  The card lies where a used card lies, with the other cards that
         stand for the same one (``material_ids``; a 杀 made of two cards); ``display_kind`` is what it is used as,
         ``targets`` whom it names (a 杀 may name several, answered in turn order), ``by`` the skill it was used by,
-        ``area_choice`` the area of the target a 过河拆桥 or a 顺手牵羊 was aimed at where that was said already."""
+        ``area_choice`` the area of the target a 过河拆桥 or a 顺手牵羊 was aimed at where that was said already.
+        ``nature``: the nature of the damage a deemed 杀 deals (no card to take it from); ``counted``: whether the
+        use counts toward the once-per-phase limit of the 杀."""
         display_name = CARD_KIND_BY_ID[display_kind].name
         kill_target_ids = targets
         display_targets = kill_target_ids
@@ -1503,8 +1514,15 @@ class GameEngine(SkillRules):
                 self._append_log("黄月英发动集智，摸一张牌。", private_to=(actor.player_id,))
                 yield from self.fire("cards_obtained", only=actor.player_id, cards=tuple(drawn), how="skill")
         if display_kind == "sha":
-            self._kill_uses[actor.player_id] = self._kill_uses.get(actor.player_id, 0) + 1
-            self._played_kill_this_turn.add(actor.player_id)
+            # a skill may add one more seat to the seats the 杀 is answered by (波动), before anybody is asked
+            aimed = yield from self.fire("kill_aimed", player=actor.player_id, cards=tuple(material_ids),
+                                         targets=kill_target_ids)
+            if (getattr(aimed, "extra", None) and aimed.extra not in kill_target_ids
+                    and not self.finished and self._player(aimed.extra).alive):
+                kill_target_ids = tuple(kill_target_ids) + (aimed.extra,)
+            if counted:
+                self._kill_uses[actor.player_id] = self._kill_uses.get(actor.player_id, 0) + 1
+                self._played_kill_this_turn.add(actor.player_id)
             liuli_resolved = len(kill_target_ids) > 1
             if liuli_resolved:
                 redirected_targets = []
@@ -1521,10 +1539,10 @@ class GameEngine(SkillRules):
                     break
                 yield from self._resolve_kill(actor.player_id, target_id,
                                               None if virtual_card else card_id,
-                                              active_play=True,
+                                              active_play=counted,
                                               liuli_resolved=liuli_resolved,
                                               card_color_override=card_color_override, by=by,
-                                              virtual_card=virtual_card)
+                                              virtual_card=virtual_card, nature=nature)
         elif display_kind == "tao":
             yield from self.heal(actor.player_id, 1)
         elif display_kind == "duel":
@@ -1598,8 +1616,9 @@ class GameEngine(SkillRules):
     def _resolve_kill(self, source_id: str, target_id: str, card_id: str | None, *, active_play: bool,
                       locked_followup: bool = False, card_color_override: str | None = None,
                       virtual_card: bool = False, liuli_resolved: bool = False,
-                      by: str | None = None) -> Generator[Any, Any, None]:
-        """A 杀 is used on a target.  ``by``: the skill the 杀 was used by (None: a card of the hand)."""
+                      by: str | None = None, nature: str | None = None) -> Generator[Any, Any, None]:
+        """A 杀 is used on a target.  ``by``: the skill the 杀 was used by (None: a card of the hand).
+        ``nature``: the nature of its damage where a skill deemed the 杀 and said it (None: as the card says)."""
         if self.finished or not self._player(target_id).alive:
             return
         if active_play and source_id == self.state.current_player_id and self.state.phase is GamePhase.PLAY:
@@ -1693,7 +1712,8 @@ class GameEngine(SkillRules):
                                      cards=tuple(thrown))
                     return
             yield from self._damage(source_id, actual_target_id, 1 + int(hit.bonus),
-                                    None if virtual_card else card_id, damage_kind=DamageKind.KILL, skill=by)
+                                    None if virtual_card else card_id, damage_kind=DamageKind.KILL, skill=by,
+                                    nature=nature)
             return
 
         axe_id = self._equipment_id(source_id, "axe")
@@ -2676,7 +2696,8 @@ class GameEngine(SkillRules):
                                     if self._color(card_id) == "red"
                                     and self._definition(card_id).kind_id != "tao")
             offered = self.response_options(rescuer.player_id, "tao")
-            if not peaches and not jijiu_cards and not offered:
+            skill_offers = self.rescue_offers(rescuer.player_id, dying_id)
+            if not peaches and not jijiu_cards and not offered and not skill_offers:
                 full_round_passed += 1
                 continue
             dying = self._player(dying_id)
@@ -2688,11 +2709,17 @@ class GameEngine(SkillRules):
                 and HERO_BY_ID[rescuer.hero_id].faction is Faction.WU
             )
             options = (ChoiceOption("pass", "放弃本次救援机会", "pass", {"target_id": dying_id}),) + tuple(
+                ChoiceOption(option_id, label, "skill", {"target_id": dying_id})
+                for option_id, label, _skill in skill_offers
+            ) + tuple(
                 ChoiceOption(f"peach:{card_id}", f"使用【桃】（{self._card_point_label(card_id)}）", "peach", card_id)
                 for card_id in peaches
             ) + tuple(ChoiceOption(f"jijiu:{card_id}", f"急救：以红色牌当【桃】（{self._card_label(card_id)}）", "peach", card_id)
                      for card_id in jijiu_cards) + offered
             answer = yield from self._ask(rescuer.player_id, "rescue", "濒死救援", f"{self._hero_name(self._player(dying_id))}体力为{self._player(dying_id).hp}，需回复至正数。", options, context={"target_id": dying_id})
+            if answer and any(answer == option_id for option_id, _label, _skill in skill_offers):
+                yield from self.rescue_by_option(rescuer.player_id, dying_id, answer)
+                continue
             if answer and answer.startswith("peach:"):
                 card_id = answer.split(":", 1)[1]
                 yield from self._discard_with_loss_triggers(card_id, how="used")

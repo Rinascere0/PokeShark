@@ -137,14 +137,14 @@ class HeroCatalogTests(unittest.TestCase):
                 self.assertTrue(hero.skill_ids)
                 for skill_id in hero.skill_ids:
                     self.assertEqual(next(skill for skill in SKILLS if skill.skill_id == skill_id).hero_id, hero.hero_id)
-        # the ten a skill of theirs grants (坚岩, 忍气, 轻羽, 花舞, 冰魄, 灼炎, 剑姿, 盾姿, 影袭, 轻身 ...): written with the hero that grants them
+        # the nine a skill of theirs grants (气魄, 忍气, 冰魄, 轻羽, 花舞, 剑姿, 盾姿, 影袭, 灼炎): written with the hero that grants them
         on_a_hero = {skill_id for hero in HEROES for skill_id in hero.skill_ids}
         granted = [skill for skill in SKILLS if skill.skill_id not in on_a_hero]
-        self.assertEqual(len(granted), 10)            # 坚岩, 气魄, 忍气, 冰魄, 轻羽, 花舞, 剑姿, 盾姿, 影袭, 灼炎
+        self.assertEqual(len(granted), 9)             # 气魄, 忍气, 冰魄, 轻羽, 花舞, 剑姿, 盾姿, 影袭, 灼炎
         self.assertTrue(all(skill.hero_id in {hero.hero_id for hero in wild} for skill in granted))
 
     def test_every_skill_of_the_data_is_named_once_and_the_lord_skills_are_three(self) -> None:
-        self.assertEqual(len(SKILLS), 134)           # the 40 of the twenty-five standard heroes and the 94 of the wild kingdom
+        self.assertEqual(len(SKILLS), 138)           # the 40 of the twenty-five standard heroes and the 98 of the wild kingdom
         self.assertEqual(len({skill.skill_id for skill in SKILLS}), len(SKILLS))
         self.assertEqual({skill.name for skill in SKILLS if skill.is_lord_skill}, {"护驾", "激将", "救援"})
         self.assertTrue(all(skill.description and skill.text_key for skill in SKILLS))

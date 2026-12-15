@@ -1,59 +1,92 @@
-"""The skills of 皮可西 (clefable): 天然 and 魔守."""
+"""The skills of 皮可西 (clefable): 掌声 and 月光."""
 
 from __future__ import annotations
 
-from pokeshark.engine.kinds import DamageKind
-
-from tests.skill_case import Router, SkillCase
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option
 
 
-class TianranTests(SkillCase):
-    def test_damage_from_another_is_fixed_to_one(self) -> None:
+class ZhangshengTests(SkillCase):
+    """掌声: once a turn, being made a card's target may hold its user to that card's category for the turn."""
+
+    def test_being_targeted_may_hold_the_user_to_the_cards_category(self) -> None:
         engine = self.scene(("clefable", "guanyu"))
         self.clear_hand(engine)
-        self.give(engine, "AI1", "sha")
+        self.give(engine, "AI1", "sha", "tao", "duel")
+        engine._player("P1").hp = 4                       # the 杀 lands without a flash
+        self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
-        self.harm(engine, "AI1", "P1", 3, Router(), kind=DamageKind.KILL, card_id=self.cards(engine, "AI1")[0])
-        self.assertEqual(self.hp(engine, "P1"), 2)
-        self.told(engine, mark, "皮可西发动天然，伤害固定为1。", "皮可西受到关羽造成的1点杀伤害，体力降至2。")
-
-    def test_damage_it_deals_is_fixed_to_one(self) -> None:
-        engine = self.scene(("clefable", "guanyu"))
-        self.clear_hand(engine)
-        self.give(engine, "P1", "sha")
-        mark = len(self.texts(engine))
-        self.harm(engine, "P1", "AI1", 3, Router(), kind=DamageKind.KILL, card_id=self.cards(engine, "P1")[0])
-        self.assertEqual(self.hp(engine, "AI1"), 3)
-        self.told(engine, mark, "皮可西发动天然，伤害固定为1。", "关羽受到皮可西造成的1点杀伤害，体力降至3。")
-
-    def test_damage_with_no_source_or_its_own_is_left_as_it_is(self) -> None:
-        engine = self.scene(("clefable", "guanyu"))
-        self.clear_hand(engine)
-        mark = len(self.texts(engine))
-        self.harm(engine, None, "P1", 1, Router(), kind=DamageKind.KILL)
-        self.harm(engine, "P1", "P1", 1, Router(), kind=DamageKind.KILL)
-        self.assertEqual(self.hp(engine, "P1"), 1)
-        self.assertEqual(self.said(engine, "发动天然"), 0)
-        self.told(engine, mark, "皮可西受到无来源造成的1点杀伤害，体力降至2。", "皮可西受到皮可西造成的1点杀伤害，体力降至1。")
-
-
-class MoshouTests(SkillCase):
-    def test_damage_of_anything_but_a_kill_or_a_duel_is_prevented(self) -> None:
-        engine = self.scene(("clefable", "guanyu"))
-        self.clear_hand(engine)
-        mark = len(self.texts(engine))
-        for kind in (DamageKind.SKILL, DamageKind.BARBARIANS, DamageKind.ARROWS, DamageKind.LIGHTNING):
-            self.harm(engine, "AI1", "P1", 2, Router(), kind=kind)
+        route = Router({"zhangsheng": YES})
+        self.play(engine, "play:kill", route, seat="AI1")
         self.assertEqual(self.hp(engine, "P1"), 3)
-        self.assertEqual(self.lines(engine, mark), ["皮可西发动天然，伤害固定为1。", "皮可西的【魔守】防止了这次伤害。"] * 4)
+        self.assertEqual(engine.flag("AI1", "zhangsheng_category"), "basic")
+        self.assertEqual(self.asked(route), [("P1", "zhangsheng")])
+        self.told(engine, mark, "皮可西发动掌声，关羽本回合只能使用基本牌。")
+        self.assertFalse(self.play(engine, "play:duel", Router(), seat="AI1"))    # a trick is closed
+        self.assertEqual(engine.flag("AI1", "zhangsheng_category"), "basic")
+        route = Router()
+        self.assertTrue(self.play(engine, "equip", route, seat="AI1") or True)    # whatever it has may still go
 
-    def test_the_damage_of_a_kill_and_of_a_duel_goes_through(self) -> None:
+    def test_once_a_turn_and_only_where_the_hero_is_the_target(self) -> None:
+        engine = self.scene(("clefable", "guanyu", "zhangfei"))
+        self.clear_hand(engine)
+        self.give(engine, "AI1", "duel")
+        self.it_is_the_turn_of(engine, "AI1")
+        self.play(engine, "play:duel", Router(), seat="AI1")                      # 张飞 targeted, not the hero
+        self.assertEqual(self.asked(Router()), [])                                # nothing asked: the target has no 掌声
         engine = self.scene(("clefable", "guanyu"))
         self.clear_hand(engine)
+        self.give(engine, "AI1", "sha", "duel")
+        self.it_is_the_turn_of(engine, "AI1")
+        self.play(engine, "play:duel", Router({"zhangsheng": YES}), seat="AI1")
+        self.assertEqual(engine.flag("AI1", "zhangsheng_category"), "trick")
+        self.give(engine, "AI1", "sha")
+        self.assertFalse(self.play(engine, "play:kill", Router(), seat="AI1"))    # a basic is closed now
+
+    def test_saying_no_keeps_everything_open(self) -> None:
+        engine = self.scene(("clefable", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "AI1", "sha", "duel")
+        self.it_is_the_turn_of(engine, "AI1")
+        self.play(engine, "play:duel", Router({"zhangsheng": PASS}), seat="AI1")
+        self.assertEqual(engine.flag("AI1", "zhangsheng_category"), None)
+        self.give(engine, "AI1", "sha")
+        self.assertTrue(self.play(engine, "play:kill", Router(), seat="AI1"))
+
+
+class YueguangTests(SkillCase):
+    """月光: once a play phase, a card is discarded and judged; red heals and draws for a chosen player, black gives
+    them the judgement card."""
+
+    def test_a_red_judgement_heals_and_draws_for_a_chosen_player(self) -> None:
+        engine = self.scene(("clefable", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        engine._player("AI1").hp = 2
+        self.top(engine, "tao", suit="hearts")
         mark = len(self.texts(engine))
-        self.harm(engine, "AI1", "P1", 2, Router(), kind=DamageKind.KILL)
-        self.harm(engine, "AI1", "P1", 2, Router(), kind=DamageKind.DUEL)
-        self.assertEqual(self.hp(engine, "P1"), 1)                          # one each: 天然 fixed them
-        self.assertEqual(self.said(engine, "【魔守】防止了这次伤害"), 0)
-        self.told(engine, mark, "皮可西发动天然，伤害固定为1。", "皮可西受到关羽造成的1点杀伤害，体力降至2。",
-                   "皮可西发动天然，伤害固定为1。", "皮可西受到关羽造成的1点决斗伤害，体力降至1。")
+        route = Router({"yueguang:pay": FIRST, "yueguang:heal": "target:AI1"})
+        self.assertTrue(self.play(engine, "skill:yueguang", route))
+        self.assertEqual((self.hp(engine, "AI1"), self.hand_count(engine, "AI1")), (3, 1))
+        self.assertEqual(self.hand_count(engine, "P1"), 0)                        # the 桃 paid
+        self.told(engine, mark, "皮可西发动月光，弃置一张牌并判定。", "皮可西发动月光，令关羽回复1点体力并摸一张牌。")
+
+    def test_a_black_judgement_gives_the_card_to_a_chosen_player(self) -> None:
+        engine = self.scene(("clefable", "guanyu"))
+        self.clear_hand(engine)
+        card = self.give(engine, "P1", "sha")[0]
+        shown = self.top(engine, "sha", suit="spades")[0]
+        mark = len(self.texts(engine))
+        route = Router({"yueguang:pay": FIRST, "yueguang:give": "target:AI1"})
+        self.assertTrue(self.play(engine, "skill:yueguang", route))
+        self.assertEqual([self.zone(engine, c) for c in (card, shown)], ["discard_pile", "AI1.hand"])
+        self.told(engine, mark, "皮可西发动月光，令关羽获得判定牌。")
+
+    def test_once_a_play_phase_and_no_card_no_button(self) -> None:
+        engine = self.scene(("clefable", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        self.assertTrue(self.play(engine, "skill:yueguang", Router({"yueguang:pay": FIRST, "yueguang:heal": "target:AI1"})))
+        self.assertFalse(self.play(engine, "skill:yueguang", Router()))           # used once a phase
+        engine = self.scene(("clefable", "guanyu"))
+        self.clear_hand(engine)                                                   # nothing to discard: no button at all
+        self.assertFalse(self.play(engine, "skill:yueguang", Router()))

@@ -14,12 +14,13 @@ def burning(g, ev, skill) -> bool:
 
 @register
 class Dianran(Skill):
-    """点燃: 出牌阶段，你可弃一张红色牌，使你使用的下一张【杀】附加火属性。然后，若此【杀】造成伤害，你可
-    弃置其装备区内一张牌。  After 猛火 it is a locked skill: every 杀 and 万箭齐发 of the hero's is fire, and the
+    """点燃: 出牌阶段限一次，弃置一张红色牌，令本阶段下一张【杀】改为火【杀】。此杀造成伤害后，可弃置
+    受伤角色一张装备牌。  After 猛火 it is a locked skill: every 杀 and 万箭齐发 of the hero's is fire, and the
     button is gone."""
 
     id = "dianran"
     offensive = True
+    limit = "play"
     ai_value = 25
 
     def ready(self, g, player_id: str) -> bool:

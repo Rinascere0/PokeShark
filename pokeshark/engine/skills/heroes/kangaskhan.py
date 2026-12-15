@@ -5,6 +5,7 @@ from __future__ import annotations
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 QI = "qi"
+MOST_QI = 3
 
 
 def sync_qi(g, player_id: str) -> None:
@@ -19,15 +20,19 @@ def sync_qi(g, player_id: str) -> None:
 
 @register
 class Xuqi(Skill):
-    """蓄气: 回合结束阶段，若你于此回合未使用或打出过任何牌，你可摸一张牌，并将一张牌至于武将牌上方，称为
-    【气】。当你的【气】的数量不少于2，你获得【气魄】；否则，你获得【忍气】。"""
+    """蓄气: 结束阶段，若本回合未造成伤害，你可摸一张牌，再将一张手牌置为【气】（至多三张）。
+    至少两张时拥有【气魄】，仅一张时拥有【忍气】。"""
 
     id = "xuqi"
 
+    def on_dealt_damage(self, g, ev) -> None:
+        if ev.source == ev.who:
+            g.set_flag(ev.who, "xuqi_dealt", True, until="turn")
+
     def on_turn_ended(self, g, ev) -> AnyGenerator:
-        if ev.player != ev.who or g.used_any_card(ev.who):
+        if ev.player != ev.who or g.flag(ev.who, "xuqi_dealt") or len(g.pile(ev.who, QI)) >= MOST_QI:
             return
-        if not (yield from g.ask_yes(self, ev.who, "本回合没有使用或打出过牌；可以摸一张牌，并将一张牌置于武将牌上方，称为【气】。")):
+        if not (yield from g.ask_yes(self, ev.who, "本回合没有造成过伤害；可以摸一张牌，并将一张手牌置为【气】。")):
             return
         g.say(self, ev.who, "摸一张牌")
         yield from g.draw(ev.who, 1, self.name)
@@ -36,7 +41,7 @@ class Xuqi(Skill):
         mine = g.areas(ev.who)
         if not mine:
             return
-        put = yield from g.ask_cards(ev.who, f"{self.id}:put", self.name, "将一张牌置于武将牌上方，称为【气】。", mine,
+        put = yield from g.ask_cards(ev.who, f"{self.id}:put", self.name, "将一张手牌置于武将牌上方，称为【气】。", mine,
                                      category="put", pick="least")
         yield from g.put(self, ev.who, QI, put)
         sync_qi(g, ev.who)
@@ -49,10 +54,11 @@ def kills_unavoidable(skill, g, ev) -> bool:
 
 @register
 class Qipo(Skill):
-    """气魄 (had while its hero holds two 气 or more): 出牌阶段，你可弃一张【气】，使你在本回合使用的【杀】
-    不可被闪避。"""
+    """气魄 (had while its hero holds two 气 or more): 出牌阶段限一次，弃置一张【气】，本回合你的【杀】
+    不可被【闪】响应。"""
 
     id = "qipo"
+    limit = "phase"
 
     def ready(self, g, player_id: str) -> bool:
         return bool(g.pile(player_id, QI))
@@ -65,7 +71,7 @@ class Qipo(Skill):
             return
         yield from g.discard_of(player_id, chosen, self)
         g.set_flag(player_id, "qipo", g.state.turn_number, until="turn")
-        g.say(self, player_id, "本回合使用的【杀】不可被闪避")
+        g.say(self, player_id, "本回合使用的【杀】不可被【闪】响应")
         sync_qi(g, player_id)
 
     def is_unavoidable(self, g, ev) -> bool:
@@ -74,8 +80,9 @@ class Qipo(Skill):
 
 @register
 class Renqi(Skill):
-    """忍气 (had while its hero holds fewer than two 气): 限定技，当你进入濒死状态时，你可弃置所有【气】并立即
-    执行一个额外的回合。若你于该回合内造成了伤害，你可将体力回复至上限，并失去【蓄气】，获得【轻身】。"""
+    """忍气 (had while its hero holds fewer than two 气): 限定技，进入濒死时，你可弃置全部【气】，回复至
+    1点体力。当前回合结束后执行一个额外回合：若造成过伤害，回复至体力上限，失去【蓄气】并获得【轻身】；
+    否则失去1点体力。"""
 
     id = "renqi"
     kind = "limited"
@@ -84,10 +91,10 @@ class Renqi(Skill):
         qi = g.pile(ev.who, QI)
         if not qi or g.spent(ev.who, self.id):
             return
-        if not (yield from g.ask_yes(self, ev.who, "濒死时，可以弃置所有【气】并立即执行一个额外的回合。")):
+        if not (yield from g.ask_yes(self, ev.who, "濒死时，可以弃置全部【气】，回复至1点体力；当前回合结束后执行一个额外回合。")):
             return
         g.awaken(ev.who, self)
-        g.say(self, ev.who, f"弃置{len(qi)}张【气】", qi)
+        g.say(self, ev.who, f"弃置{len(qi)}张【气】，回复至1点体力", qi)
         yield from g.discard(qi)
         g.set_hp(ev.who, 1)              # back from the brink: a dead hero would take no extra turn
         g.set_flag(ev.who, "renqi", "waiting")
@@ -108,13 +115,13 @@ class Renqi(Skill):
         if ev.player != ev.who or g.flag(ev.who, "renqi") != g.state.turn_number:
             return
         g.set_flag(ev.who, "renqi", None)
-        dealt = bool(g.flag(ev.who, "renqi_dealt"))
-        g.set_flag(ev.who, "renqi_dealt", None)
-        if not dealt:
-            return
-        if (yield from g.ask_yes(self, ev.who, "额外回合内造成了伤害；可以将体力回复至上限，失去【蓄气】，获得【轻身】。",
-                                 want=g.hp_of(ev.who) < g.max_hp_of(ev.who))):
-            g.say(self, ev.who, "将体力回复至上限，失去【蓄气】，获得【轻身】")
+        if g.flag(ev.who, "renqi_dealt"):
+            g.set_flag(ev.who, "renqi_dealt", None)
+            g.say(self, ev.who, "额外回合内造成了伤害，回复至体力上限，失去【蓄气】，获得【轻身】")
             yield from g.heal(ev.who, 99)
             g.lose(ev.who, "xuqi")
             g.gain(ev.who, "qingshen")
+            return
+        g.set_flag(ev.who, "renqi_dealt", None)
+        g.say(self, ev.who, "额外回合内没有造成伤害，失去1点体力")
+        yield from g.lose_hp(ev.who, 1, self.id)

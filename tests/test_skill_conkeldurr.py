@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import SEATS, SkillCase
+from tests.skill_case import SEATS, Router, SkillCase
 
 DUEL = ("conkeldurr", "caocao")
 FIVE = ("conkeldurr", "caocao", "simayi", "guanyu", "lvbu")
@@ -30,8 +30,8 @@ class QuanliTests(SkillCase):
         self.acted(engine, f"play:kill:{duel}:AI1")
         self.assertEqual(self.zone(engine, duel), "discard_pile")
         self.assertEqual(self.kinds(engine, "P1"), ["sha", "tao"])
-        # the one 杀 of the turn is spent
-        self.assertFalse([item for item in self.action_ids(engine) if item.startswith("play:kill")])
+        # the trick went as the one 杀; the hand's own 杀 is the extra one the skill grants
+        self.assertTrue([item for item in self.action_ids(engine) if item.startswith("play:kill")])
         self.told(engine, mark, "使用【杀】", "已锁定曹操为实际目标", "2点杀伤害")
 
     def test_a_red_kill_of_the_hero_deals_two_and_other_kills_deal_one(self) -> None:
@@ -77,3 +77,26 @@ class QuanliTests(SkillCase):
         self.assertEqual(engine.kill_targets("P1", cost_card_ids=(sha,)), ("AI1", "AI2", "AI4", "AI3"))
         self.acted(engine, f"play:kill:{sha}:AI2")
         self.assertEqual(self.hp(engine, "AI2"), 2)
+
+    def test_two_kills_go_in_a_turn_and_only_the_first_red_one_is_raised(self) -> None:
+        engine = self.scene(DUEL)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "sha", suit="hearts")
+        self.give(engine, "P1", "sha", suit="diamonds")
+        self.give(engine, "P1", "sha", suit="clubs")
+        self.clear_hand(engine, "AI1")
+        self.acted(engine, "play:kill")                              # the red one: the first of the turn, +1
+        self.assertEqual(self.hp(engine, "AI1"), 2)
+        self.acted(engine, "play:kill")                              # the second red one: ordinary, the extra use
+        self.assertEqual(self.hp(engine, "AI1"), 1)
+        engine._player("AI1").hp = 4                                 # one more of the hand would show a third if it could
+        self.give(engine, "P1", "sha", suit="clubs")
+        self.assertFalse([item for item in self.action_ids(engine) if item.startswith("play:kill")])
+
+    def test_a_black_kill_reaches_every_seat(self) -> None:
+        engine = self.scene(FIVE)
+        self.clear_hand(engine)
+        sha, = self.give(engine, "P1", "sha", suit="spades")
+        self.assertEqual(engine.kill_targets("P1", cost_card_ids=(sha,)), ("AI1", "AI2", "AI4", "AI3"))
+        red, = self.give(engine, "P1", "sha", suit="hearts")
+        self.assertEqual(engine.kill_targets("P1", cost_card_ids=(red,)), ("AI1", "AI3"))

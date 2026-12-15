@@ -28,14 +28,16 @@ class JingtiTests(SkillCase):
         self.assertEqual(self.hp(plain, "AI1"), 4)
         self.assertEqual(self.lines(plain, 1), ["对拉帝亚斯的伤害被防止。"])
 
-    def test_what_the_hero_deals_is_not_fixed_to_one_by_tianran(self) -> None:
-        engine = self.scene(("metagross", "clefable"))
+    def test_what_the_hero_deals_is_not_lowered_by_dunzi(self) -> None:
+        engine = self.scene(("metagross", "aegislash"))
         self.clear_hand(engine)
-        self.give(engine, "P1", "sha")
+        sha = self.give(engine, "P1", "sha")[0]
         mark = len(self.texts(engine))
-        self.harm(engine, "P1", "AI1", 2, Router(), kind=DamageKind.KILL, card_id=self.cards(engine, "P1")[0])
-        self.assertEqual(self.hp(engine, "AI1"), 1)
-        self.assertEqual(self.lines(engine, mark), ["皮可西受到巨金怪造成的2点杀伤害，体力降至1。"])
+        route = Router({"dunzi:pay": PASS})
+        self.harm(engine, "P1", "AI1", 2, route, kind=DamageKind.KILL, card_id=sha)
+        self.assertEqual(self.hp(engine, "AI1"), 1)                 # 3 - 2: the floor holds what it was before any skill spoke
+        self.assertEqual(self.hand_count(engine, "P1"), 1)          # the pay was declined, the 杀 stays
+        self.assertEqual(self.lines(engine, mark), ["坚盾剑怪受到巨金怪造成的2点杀伤害，体力降至1。"])
 
     def test_what_the_hero_takes_is_ordinary_damage(self) -> None:
         engine = self.scene(("metagross", "guanyu"))

@@ -77,12 +77,12 @@ class GuihuoTests(SkillCase):
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
         self.assertEqual(engine.flag("AI1", "guihuo"), ("P1", 3))
         self.told(engine, 0, "洛托姆发动鬼火，弃置【杀】。", "洛托姆进行鬼火判定，翻开【决斗】（spades:A）。",
-                  "洛托姆发动鬼火，令关羽在下个回合开始前对你造成的非火焰伤害-1。")
+                  "洛托姆发动鬼火，令关羽在你下个回合开始前首次造成的非火焰伤害-1。")
         mark = len(self.texts(engine))
-        self.harm(engine, "AI1", "P1", 2, Router())                       # every damage, not the first only
-        self.harm(engine, "AI1", "P1", 1, Router())
-        self.assertEqual(self.hp(engine, "P1"), 2)
-        self.told(engine, mark, "洛托姆受到关羽造成的1点技能伤害，体力降至2。", "对洛托姆的伤害被防止。")
+        self.harm(engine, "AI1", "P1", 2, Router())                       # the first damage is less by one
+        self.harm(engine, "AI1", "P1", 1, Router())                       # the ghost fire is spent: this one comes whole
+        self.assertEqual(self.hp(engine, "P1"), 1)
+        self.told(engine, mark, "洛托姆受到关羽造成的1点技能伤害，体力降至2。", "洛托姆受到关羽造成的1点技能伤害，体力降至1。")
 
     def test_fire_damage_is_not_less_and_it_ends_when_the_next_turn_starts(self) -> None:
         engine, _ = self.ghost_fire("spades")

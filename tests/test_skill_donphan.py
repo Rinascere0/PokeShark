@@ -13,15 +13,16 @@ class DizhenTests(SkillCase):
         engine = self.scene(FIVE)
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
+        engine._player("AI1").hp = 3                                    # weaker at the moment of activation
         mark = len(self.texts(engine))
         self.acted(engine, "skill:dizhen")
-        self.assertEqual([self.hp(engine, seat) for seat in SEATS], [3, 3, 3, 3, 4])   # the two across are out of reach
+        self.assertEqual([self.hp(engine, seat) for seat in SEATS], [3, 2, 3, 3, 4])   # the two across are out of reach
         self.told(engine, mark, "顿甲发动地震，令攻击范围内的角色受到无来源的伤害", "曹操受到无来源造成的1点技能伤害",
                   "关羽受到无来源造成的1点技能伤害", "顿甲失去1点体力（当前3）")
         self.assertTrue(engine.spent("P1", "dizhen"))                                   # once a game
         self.assertNotIn("skill:dizhen", self.action_ids(engine))
 
-    def test_the_hero_loses_nothing_where_nobody_is_poorer_than_it_afterwards(self) -> None:
+    def test_the_hero_loses_nothing_where_nobody_is_poorer_at_the_activation(self) -> None:
         engine = self.scene(FIVE)
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")

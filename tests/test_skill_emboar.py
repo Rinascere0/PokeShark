@@ -11,51 +11,55 @@ HEROES = ("emboar", "caocao", "simayi", "guanyu", "lvbu")
 
 
 class FanquanTests(SkillCase):
-    """返拳: after the damage of a 杀 the hero may drop a card of its areas to use a 决斗 at the source."""
+    """返拳: once a turn, after the damage of another's 杀 the hero may deem a 决斗 used at its source."""
 
-    def test_after_a_kills_damage_the_hero_may_drop_a_card_and_duel_the_source(self) -> None:
+    def test_after_a_kills_damage_the_hero_may_duel_the_source(self) -> None:
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "tao", "tao")
         kill = self.give(engine, "AI1", "sha")[0]
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
-        route = Router({"fanquan": YES, "fanquan:cost": FIRST})
+        route = Router({"fanquan": YES})
         self.acted(engine, f"play:kill:{kill}:P1", route, seat="AI1")
-        self.assertEqual(self.asked(route), [("P1", "fanquan"), ("P1", "fanquan:cost")])
+        self.assertEqual(self.asked(route), [("P1", "fanquan")])
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (3, 3))        # the 杀, then the duel
-        self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["tao"], []))
+        self.assertEqual(self.kinds(engine, "P1"), ["tao", "tao"])
         self.assertEqual(self.lines(engine, mark), [
             "曹操使用【杀】。",
             "【杀】已锁定炎武王为实际目标。",
             "炎武王受到曹操造成的1点杀伤害，体力降至3。",
-            "炎武王发动返拳，弃置【桃】。",
             "炎武王发动返拳，视为使用【决斗】对曹操。",
             "无懈响应链结束，当前目标的锦囊效果生效。",
             "曹操未能打出【杀】，受到炎武王造成的1点伤害。",
             "曹操受到炎武王造成的1点决斗伤害，体力降至3。",
         ])
 
-    def test_the_duel_is_played_as_any_duel_and_the_hero_may_lose_it(self) -> None:
+    def test_once_a_turn_and_the_duel_may_be_lost(self) -> None:
         engine = self.scene(HEROES)
         self.clear_hand(engine)
-        self.give(engine, "P1", "tao", "tao")
         kill = self.give(engine, "AI1", "sha")[0]
-        answer = self.give(engine, "AI1", "sha")[0]
+        second = self.give(engine, "AI1", "sha")[0]
+        answer = self.give(engine, "AI1", "sha")[0]                        # this one goes into the duel
+        self.equip(engine, "AI1", "crossbow")                              # two 杀 of the turn
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
-        route = Router({"fanquan": YES, "fanquan:cost": FIRST,
-                        "duel_kill": lambda request: option(request, value=answer)})
+        route = Router({"fanquan": YES, "duel_kill": lambda request: option(request, value=answer)})
         self.acted(engine, f"play:kill:{kill}:P1", route, seat="AI1")
-        self.assertEqual(self.asked(route), [("P1", "fanquan"), ("P1", "fanquan:cost"), ("AI1", "duel_kill")])
+        self.assertEqual(self.asked(route), [("P1", "fanquan"), ("AI1", "duel_kill")])
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (2, 4))       # no 杀 to answer with
         self.assertEqual(self.lines(engine, mark)[-3:], [
             "曹操为决斗打出第1张【杀】。",
             "炎武王未能打出【杀】，受到曹操造成的1点伤害。",
             "炎武王受到曹操造成的1点决斗伤害，体力降至2。",
         ])
+        mark = len(self.texts(engine))
+        route = Router({})
+        self.acted(engine, f"play:kill:{second}:P1", route, seat="AI1")                 # the turn's strike is spent
+        self.assertEqual(self.asked(route), [])                             # once a turn
+        self.assertEqual(self.hp(engine, "P1"), 1)
 
-    def test_declining_or_a_damage_that_is_no_kills_or_with_nothing_to_drop_brings_no_duel(self) -> None:
+    def test_declining_or_a_damage_that_is_no_kills_brings_no_duel(self) -> None:
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "tao", "tao")
@@ -75,13 +79,6 @@ class FanquanTests(SkillCase):
             "炎武王受到曹操造成的1点技能伤害，体力降至2。",
             "炎武王受到无来源造成的1点杀伤害，体力降至1。",
         ]))
-        engine = self.scene(HEROES)
-        self.clear_hand(engine)                                             # nothing to drop
-        kill = self.give(engine, "AI1", "sha")[0]
-        self.it_is_the_turn_of(engine, "AI1")
-        route = Router({"fanquan": YES})
-        self.acted(engine, f"play:kill:{kill}:P1", route, seat="AI1")
-        self.assertEqual(self.asked(route), [])
 
 
 class ShuangrenTests(SkillCase):
@@ -101,7 +98,7 @@ class ShuangrenTests(SkillCase):
         self.assertEqual(self.asked(route), [
             ("P1", "shuangren"), ("P1", "shuangren:pindian"), ("AI1", "ask:shuangren:pindian"), ("AI1", "jianxiong")])
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (4, 2))
-        self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), ([], []))
+        self.assertEqual((self.hand_count(engine, "P1"), self.kinds(engine, "AI1")), (1, []))   # the win paid a card
         self.assertEqual((self.zone(engine, mine), self.zone(engine, theirs)), ("discard_pile", "discard_pile"))
         self.assertEqual(engine.flag("P1", "shuangren"), (duel, "AI1"))     # this duel's damage, to the loser
         self.assertEqual(self.lines(engine, mark), [
@@ -109,6 +106,8 @@ class ShuangrenTests(SkillCase):
             "炎武王发动双刃，与曹操拼点。",
             "炎武王拼点【杀】（spades:7），曹操拼点【桃】（hearts:3）：炎武王胜。",
             "炎武王发动双刃，曹操拼点较小，因此【决斗】受到的伤害+1。",
+            "炎武王发动双刃，拼点赢了，摸一张牌。",
+            "炎武王摸1张牌。",
             "无懈响应链结束，当前目标的锦囊效果生效。",
             "曹操未能打出【杀】，受到炎武王造成的1点伤害。",
             "曹操受到炎武王造成的2点决斗伤害，体力降至2。",

@@ -23,20 +23,20 @@ PILES = {
     "snow": "雪",
 }
 """The piles, by the id the rules know them by.  ``analysis`` is the card 3D龙Z lays face down over another hero's
-card (分析), which the user's text calls only 武将牌上方的牌.  ``snow`` is the whole hand of 雪妖女 laid over its
-card as the armour 雪衣 (雪隐)."""
+card (分析), which the user's text calls only 武将牌上方的牌.  ``snow`` is the hand 雪妖女 lays over its card as
+the 【雪】 of 雪隐: one card each, spent one at a time."""
 
 
 STATES = {
-    "cut": "切裂",
     "sand_hide": "沙隐",
     "fanatic": "专爱",
-    "snow": "雪衣",
     "lightning": "静电",
-    "snipe": "狙击",
+    "juji": "狙",
     "burn": "点燃",
     "wish": "祈愿",
     "pouch": "颊囊",
     "disguised": "幻影",
+    "gongshi": "攻势",
+    "shoushi": "守势",
 }
 """The states a hero (or, for 切裂, a card) can be shown in: the id, and the word a page writes."""

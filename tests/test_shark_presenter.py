@@ -845,7 +845,7 @@ class SampleTests(unittest.TestCase):
         # pause after a card was put on says again --, and nothing where the cue before was said of already
         self.assertEqual([(name, made[name]["stage"]["text"], made[name]["stage"]["line"]) for name in ("opening", "prompt", "discard", "wild")],
                          [("opening", "周瑜使用【杀】", "周瑜使用【杀】。"), ("prompt", "张飞使用【杀】", "张飞使用【杀】。"),
-                          ("discard", "张飞装备【诸葛连弩】。", "张飞装备【诸葛连弩】。"), ("wild", "沙奈朵打出或视为打出【闪】。", "")])
+                          ("discard", "张飞装备【诸葛连弩】。", "张飞装备【诸葛连弩】。"), ("wild", "玛狃拉回复1点体力，当前3/3。", "玛狃拉回复1点体力，当前3/3。")])
         # every sample of a game carries the phases of a turn, the same list (the set-up is a form and has none)
         phases = [("preparation", "准备阶段"), ("judgment", "判定阶段"), ("draw", "摸牌阶段"), ("play", "出牌阶段"),
                   ("discard", "弃牌阶段"), ("end", "结束阶段")]
@@ -1059,7 +1059,8 @@ class ChoiceTests(unittest.TestCase):
         cls.area_full = first_stop(dict(FIVE, seed=20261218, hero="sunquan"), PROMPT, "dismantle_area")
         # answered in the hand (2026-12-12, the user's sixth list): my equipment and a pile of mine on loan in its row, a window of
         # 无懈可击 in which one card of the hand answers, and a prompt whose answers are seats, the person's own among them
-        cls.yaowen_give = first_stop(dict(FIVE, hero="daqiao", identity="lord", seed=20261208, hero_pool="all"), PROMPT, "ask:yaowen:give")
+        cls.yaowen_give = first_stop(dict(FIVE, hero="daqiao", identity="lord", seed=20261208, hero_pool="all"), PROMPT, "ask:yaowen:give",
+                                     where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
         cls.huawu_draw = first_stop(dict(DUEL, hero="bellossom", seed=20261207, hero_pool="all"), PROMPT, "huawu:draw")
         cls.wuxie = first_stop(dict(DUEL, hero="zoroark", seed=20261207, hero_pool="all"), PROMPT, None, lambda model: (
             model["request"]["prompt"] == "nullification" and len([card for card in model["hand"] if card.get("option")]) == 1
@@ -1503,7 +1504,7 @@ class ChoiceTests(unittest.TestCase):
         nothing is ever chosen; of the wild kingdom (2026-12-11) every skill the data says is of the kind ``locked``."""
         locked = [skill for skill in hero_data.SKILLS if skill.locked]
         self.assertEqual([skill.name for skill in locked][:7], ["咆哮", "空城", "马术", "奇才", "救援", "谦逊", "无双"])
-        self.assertEqual(len(locked), 27)                        # the seven of the standard game and twenty of the wild kingdom
+        self.assertEqual(len(locked), 22)                        # the seven of the standard game and fifteen of the wild kingdom
         standard = [skill for skill in locked if skill.hero_id in {hero.hero_id for hero in hero_data.STANDARD_HEROES}]
         self.assertEqual([skill.skill_id for skill in standard if "锁定效果" not in skill.description],
                          ["zhangfei.paoxiao"])   # nothing in it is ever chosen
@@ -1883,7 +1884,7 @@ class ChoiceTests(unittest.TestCase):
             ("突袭", "先选择一至两名目标，再依次随机取得其手牌。"),
             ("制衡", "选择一张或多张手牌与／或装备弃置。（可以多选：选好以后点「弃置」）"),
             ("五谷丰登", "请选择一张展示牌；此效果不能主动放弃。"),
-            ("马力", "回合开始阶段，可以弃置1张【泥】，对至多1名角色各造成1点伤害。"),
+            ("马力", "准备阶段，可以弃置1张【泥】，对至多1名角色各造成1点伤害。"),
             ("奸雄", "牌造成伤害且曹操存活，可取得仍在结算中的伤害牌。")])
         for model in asked:
             plan = presenter.plan(model, presenter.Choice())
@@ -1972,10 +1973,10 @@ class ChoiceTests(unittest.TestCase):
             (("闪电♥Q", "闪电♠A", "桃园结义♥A", "闪♦3", "无懈可击♣K", "闪♦10"), ()),
             (("雌雄双股剑♠2@装备", "爪黄飞电♥K@装备"), ()),                # nothing in the hand at that stop: my equipment, on loan
             (("闪♦J",), ("桃园结义♥A",)),                                # the card that cannot answer is dimmed
-            (("无懈可击♦Q",), ("杀♠9", "万箭齐发♥A"))])                  # a window of 无懈可击: 无懈可击 alone answers
+            (("无懈可击♦Q",), ("杀♠9", "桃♥7"))])                  # a window of 无懈可击: 无懈可击 alone answers
         self.assertEqual((self.wuxie["request"]["prompt"], self.wuxie["request"]["title"], said(self.wuxie, presenter.Choice())[0],
                           presenter.plan(self.wuxie, presenter.Choice())["cancelTip"]),
-                         ("nullification", "无懈窗口", "无懈窗口　【无中生有】对拉帝亚斯的效果。", "不使用无懈"))
+                         ("nullification", "无懈窗口", "无懈窗口　【万箭齐发】对劈斩司令的效果。", "不使用无懈"))
 
     def test_in_the_tray_that_picks_a_click_answers_where_one_card_is_asked_and_leaves_a_dim_card_alone(self):
         """``click_tray`` in the tray that picks: where one card is all the rules ask for, the click is the confirm itself
@@ -2046,40 +2047,40 @@ class ChoiceTests(unittest.TestCase):
         they have equipped, what lies in their judgement area and what their piles hold, in that order --, each as the seat's
         card is with the answer it stands for (the first where it answers in two ways) and ``from``, the word that says where
         it lies; the plan carries them (``loans``), they can be clicked like the cards of the hand that answer, and a click on
-        one puts its answer down.  At real stops: 妖吻 asks 大乔 to give a card (青釭剑 and 紫骍 equipped), 花舞 asks for a 花 to
-        discard (a pile of four).  Nothing is on loan where the tray is shown, nor where no prompt is waited with."""
+        one puts its answer down.  At real stops: 妖吻 asks 大乔 to give a card (the 青釭剑 equipped, a 杀 in the hand), 花舞
+        asks for a 花 to discard (a pile of four).  Nothing is on loan where the tray is shown, nor where no prompt is waited with."""
         made, give, flower = self.made, self.yaowen_give, self.huawu_draw
         mine = me(give)
         self.assertEqual((give["request"]["prompt"], give["request"]["min"], give["request"]["max"], [label(item) for item in give["hand"]]),
-                         ("ask:yaowen:give", 1, 4, ["闪♦2", "闪♦3"]))
+                         ("ask:yaowen:give", 1, 4, ["杀♣3", "顺手牵羊♦4", "杀♦7"]))
         self.assertEqual([(slot["id"], slot["card"]["id"] if slot["card"] else None) for slot in mine["slots"]],
-                         [("weapon", "card:spades_6_standard_2"), ("armor", None), ("horse_plus_one", None), ("horse_minus_one", "card:diamonds_K_standard_2")])
-        self.assertEqual(lent(give), [("青釭剑♠6@装备", "give:card:spades_6_standard_2"), ("紫骍♦K@装备", "give:card:diamonds_K_standard_2")])
+                         [("weapon", "card:hearts_5_standard_1"), ("armor", None), ("horse_plus_one", None), ("horse_minus_one", None)])
+        self.assertEqual(lent(give), [("麒麟弓♥5@装备", "give:card:hearts_5_standard_1")])
         loan = presenter.loans_of(give)[0]
         # the card as the seat has it, with where it lies and the answer it stands for
-        self.assertEqual({key: value for key, value in loan.items() if key not in ("from", "option")}, card_view("card:spades_6_standard_2", self.theme))
-        self.assertEqual((set(loan) - set(card_view("card:spades_6_standard_2", self.theme)), loan["from"], loan["option"]),
-                         ({"from", "option"}, "装备", "give:card:spades_6_standard_2"))
+        self.assertEqual({key: value for key, value in loan.items() if key not in ("from", "option")}, card_view("card:hearts_5_standard_1", self.theme))
+        self.assertEqual((set(loan) - set(card_view("card:hearts_5_standard_1", self.theme)), loan["from"], loan["option"]),
+                         ({"from", "option"}, "装备", "give:card:hearts_5_standard_1"))
         self.assertEqual((presenter.LOAN_LABELS, presenter.plan(give, presenter.Choice())["loans"], presenter.plan(flower, presenter.Choice())["loans"]),
                          ({"equip": "装备", "judge": "判定"}, presenter.loans_of(give), presenter.loans_of(flower)))
         self.assertEqual(said(give, presenter.Choice()),
                          S("妖吻　交给花疗环环一张牌。（可以多选：选好以后点「确定」）",
-                           clickable=["闪♦3", "闪♦2", "青釭剑♠6@装备", "紫骍♦K@装备"]))
+                           clickable=["杀♦7", "杀♣3", "顺手牵羊♦4", "麒麟弓♥5@装备"]))
         choice = presenter.Choice()
         choice.sync(give)
         self.assertIsNone(presenter.click_card(give, choice, loan["id"]))
         plan = presenter.plan(give, choice)
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), plan["useOn"], plan["useTip"], presenter.use(give, choice)),
-                         (["give:card:spades_6_standard_2"], ["card:spades_6_standard_2"], True, "青釭剑 ♠6", K(["give:card:spades_6_standard_2"])))
+                         (["give:card:hearts_5_standard_1"], ["card:hearts_5_standard_1"], True, "麒麟弓 ♥5", K(["give:card:hearts_5_standard_1"])))
         presenter.click_card(give, choice, loan["id"])                 # clicked again: it comes up
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.use(give, choice)), ([], [], None))
         # a card of the hand goes down with one on loan: the prompt takes several
-        hand = next(item for item in give["hand"] if item["id"] == "card:diamonds_2_standard_1")
+        hand = next(item for item in give["hand"] if item["id"] == "card:clubs_3_standard_2")
         presenter.click_card(give, choice, hand["id"])
         presenter.click_card(give, choice, loan["id"])
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.plan(give, choice)["useTip"]),
-                         (["give:card:diamonds_2_standard_1", "give:card:spades_6_standard_2"], ["card:diamonds_2_standard_1", "card:spades_6_standard_2"],
-                          "闪 ♦2；青釭剑 ♠6"))
+                         (["give:card:clubs_3_standard_2", "give:card:hearts_5_standard_1"], ["card:clubs_3_standard_2", "card:hearts_5_standard_1"],
+                          "杀 ♣3；麒麟弓 ♥5"))
         # a pile of mine: every card of it that answers, named with the pile's word
         pile = next(pile for pile in me(flower)["piles"] if pile["id"] == "flower")
         self.assertEqual((flower["hand"], pile["name"], pile["hidden"], [card["id"] for card in pile["cards"]]),
@@ -2138,7 +2139,7 @@ class ChoiceTests(unittest.TestCase):
                          [("target:P1", "百变怪", "P1"), ("target:AI1", "吉利蛋", "AI1")])
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["context"], plan["word"], shown(plan), plan["targetable"], plan["useOn"], plan["tray"]),
-                         ("祈愿　指定一名角色。", "确定", [], ["P1", "AI1"], False, None))
+                         ("祈愿　令一名角色获得【愿】。", "确定", [], ["P1", "AI1"], False, None))
         self.assertIsNone(presenter.click_seat(model, choice, "AI1"))
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["targeted"], plan["answer"], plan["useTip"], plan["useOn"], plan["cancelOn"]),
@@ -2577,7 +2578,7 @@ class WildKingdomTests(unittest.TestCase):
         self.assertEqual({key for hero in form["heroes"] for skill in hero["skills"] for key in skill}, SKILL_KEYS)
         self.assertEqual(skill_view("mali", self.theme),
                          {"id": "mali", "name": "马力", "lord": False, "locked": False, "kind": "limited",
-                          "text": "限定技，回合开始阶段，你可以弃置所有【泥】（至少一张），并对至多为弃置数量的角色造成一点伤害。"})
+                          "text": "限定技，准备阶段，你可弃置全部【泥】（至少一张），对至多等量的其他角色各造成1点伤害。"})
         self.assertEqual({(skill_view(skill.skill_id, self.theme)["kind"], skill_view(skill.skill_id, self.theme)["locked"])
                           for skill in hero_data.SKILLS},
                          {("common", False), ("common", True), ("locked", True), ("limited", False), ("awaken", False)})
@@ -2586,7 +2587,7 @@ class WildKingdomTests(unittest.TestCase):
         self.assertEqual(self.standing("naili", False, False), ("common", False, False, False, ""))
         self.assertEqual(self.standing("mali", False, False), ("limited", False, False, False, "限定技"))
         self.assertEqual(self.standing("mali", False, True), ("limited", False, False, True, "已用"))
-        self.assertEqual(self.standing("jianyan", True, False), ("locked", True, True, False, "锁定技"))
+        self.assertEqual(self.standing("poge", True, False), ("locked", True, True, False, "锁定技"))
         self.assertEqual(self.standing("qingshen", True, False), ("common", False, True, False, "获得"))
         self.assertEqual(self.standing("diewu", False, False), ("awaken", False, False, False, "觉醒技"))
         self.assertEqual(self.standing("diewu", False, True), ("awaken", False, False, True, "已用"))
@@ -2597,28 +2598,27 @@ class WildKingdomTests(unittest.TestCase):
     def test_the_seats_say_the_skills_they_have_now(self):
         mine = me(self.wild)
         self.assertEqual([(skill["id"], skill["kind"], skill["gained"], skill["spent"], skill["tag"]) for skill in mine["hero"]["skills"]],
-                         [("naili", "common", False, False, ""), ("mali", "limited", False, False, "限定技"),
-                          ("jianyan", "locked", True, False, "锁定技")])
+                         [("naili", "common", False, False, ""), ("mali", "limited", False, False, "限定技")])
         self.assertEqual({key for seat in self.wild["seats"] for skill in seat["hero"]["skills"] for key in skill}, SKILL_KEYS_OF_A_SEAT)
         # a seat that gained and lost nothing has its hero's own, as the set-up says of that hero
         for seat in self.wild["seats"]:
             if not any(skill["gained"] for skill in seat["hero"]["skills"]):
                 self.assertEqual([skill["id"] for skill in seat["hero"]["skills"]], [skill["id"] for skill in hero_view(seat["hero"]["id"], self.theme)["skills"]])
-                # nothing spent, and the word after the name is only what the skill's kind says
-                self.assertTrue(all(not skill["spent"] for skill in seat["hero"]["skills"]))
+                # a limited or awaken skill the game has used is marked spent (沙狱 here); the rest spent nothing
+                self.assertTrue(all(not skill["spent"] or skill["kind"] in ("limited", "awaken") for skill in seat["hero"]["skills"]))
                 self.assertEqual([skill["tag"] for skill in seat["hero"]["skills"]],
-                                 [{"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技"}.get(skill["kind"], "")
+                                 ["已用" if skill["spent"] else {"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技"}.get(skill["kind"], "")
                                   for skill in seat["hero"]["skills"]])
         self.assertEqual(sum(len(seat["piles"]) for seat in self.wild["seats"]), 1)
 
     def test_the_seats_say_what_the_skills_left_on_them(self):
         mine = me(self.wild)
-        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:hearts_4_standard_2", self.theme)], "hidden": 0}])
-        self.assertEqual(mine["chips"], [{"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【五谷丰登】（♥4）"}])
+        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:spades_4_standard_2", self.theme)], "hidden": 0}])
+        self.assertEqual(mine["chips"], [{"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【顺手牵羊】（♠4）"}])
         self.assertEqual((mine["states"], mine["turned"], mine["cut"], mine["marks"]), ([], False, None, []))
-        wished = next(seat for seat in self.wild["seats"] if seat["hero"]["name"] == "吉利蛋")
-        self.assertEqual(wished["states"], [{"id": "wish", "name": "祈愿"}])
-        self.assertEqual(wished["chips"], [{"id": "state:wish", "kind": "state", "name": "祈愿", "tip": "祈愿"}])
+        hidden = next(seat for seat in self.wild["seats"] if seat["hero"]["name"] == "沙漠蜻蜓")
+        self.assertEqual(hidden["states"], [{"id": "sand_hide", "name": "沙隐"}])
+        self.assertEqual(hidden["chips"], [{"id": "state:sand_hide", "kind": "state", "name": "沙隐", "tip": "沙隐"}])
         self.assertEqual(sum(bool(seat["chips"]) for seat in self.wild["seats"]), 2)
         # of every seat: what it says of what was left on it is a chip for the turn-over, the cut card, each state and each pile
         for seat in self.wild["seats"]:
@@ -2646,8 +2646,7 @@ class WildKingdomTests(unittest.TestCase):
         plan = presenter.plan(self.wild, presenter.Choice())
         self.assertEqual([(entry["id"], entry["kind"], entry["on"], entry["active"], entry["tag"], entry["spent"], entry["option"])
                           for entry in plan["skills"]],
-                         [("naili", "button", False, False, "", False, None), ("mali", "button", True, True, "限定技", False, "yes"),
-                          ("jianyan", "tag", False, False, "锁定技", False, None)])
+                         [("naili", "button", False, False, "", False, None), ("mali", "button", True, True, "限定技", False, "yes")])
         self.assertEqual(plan["word"], "确定")
         self.assertEqual([presenter.option_words(option["label"], option["card"]) for option in self.wild["request"]["options"]], ["发动马力", "不发动"])
 
@@ -2687,7 +2686,7 @@ class WildKingdomTests(unittest.TestCase):
         self.assertEqual((presenter.tray_of(model, choice), lent(model), said(model, choice)),
                          (None, [("贯石斧♦5@花", "judge:" + shown["id"])],
                           # the cards of the hand cannot answer: dimmed, though the answer is a card on loan alone
-                          S("花舞　以哪张【花】作为判定牌？", clickable=["贯石斧♦5@花"], dim=["桃♥9", "闪电♥Q"])))
+                          S("花舞　以哪张【花】作为判定牌？", clickable=["贯石斧♦5@花"], dim=["杀♠10"])))
         self.assertIsNone(presenter.click_card(model, choice, shown["id"]))
         self.assertEqual((choice.chosen, presenter.use(model, choice)), (["judge:" + shown["id"]], K(["judge:" + shown["id"]])))
         # ... and with a card that is not mine among the answers: the tray, with a zone of the pile and one of the cards shown
@@ -2742,10 +2741,11 @@ class WildKingdomTests(unittest.TestCase):
                       presentation=True, pace=lambda kind: 1)
         self.assertEqual(table._engine.flag("P1", "disguise"), "flygon")
         mine = next(seat for seat in table.view(HUMAN)["seats"] if seat["id"] == "P1")
-        self.assertEqual((mine["hero"], mine["skills"], mine["gained"]), ("zoroark", ["huanying", "dahan", "liusha", "shayu"], ["liusha", "shayu"]))
+        self.assertEqual((mine["hero"], mine["skills"], mine["gained"]),
+                         ("zoroark", ["huanying", "dahan"], []))       # the copy comes at the first preparation
         theirs = next(seat for seat in table.view("AI1")["seats"] if seat["id"] == "P1")
         self.assertEqual((theirs["hero"], theirs["skills"], theirs["gained"]), ("flygon", ["fuyou", "liusha", "shayu"], []))
-        for seat, name, gained in ((HUMAN, "索罗亚克", [False, False, True, True]), ("AI1", "沙漠蜻蜓", [False, False, False])):
+        for seat, name, gained in ((HUMAN, "索罗亚克", [False, False]), ("AI1", "沙漠蜻蜓", [False, False, False])):
             hero = next(seat_ for seat_ in presenter.game_view(table, self.theme, seat=seat)["seats"] if seat_["id"] == "P1")["hero"]
             self.assertEqual((hero["name"], [skill["gained"] for skill in hero["skills"]]), (name, gained))
 
@@ -2779,22 +2779,21 @@ class WildKingdomTests(unittest.TestCase):
                     self.assertEqual(model["stage"]["line"], model["stage"]["text"])
             for words in (model["stage"]["text"], model["stage"]["line"], model["request"]["message"] if model["request"] else ""):
                 self.assertIsNone(presenter.NOTED.search(words), words)
-        self.assertEqual(noted, {"message": 6, "cue": 3})            # what a probe printed for this game
+        self.assertEqual(noted, {"message": 70, "cue": 33})           # what a probe printed for this game
         self.assertEqual(first["message"], ("获得了【杀】（clubs:4）；可以立即使用之。", "获得了【杀】（♣4）；可以立即使用之。"))
-        self.assertEqual(first["cue"], ("预言鸟发动预知，将【雌雄双股剑】（spades:2）置于牌堆顶。", "预言鸟发动预知，将【雌雄双股剑】（♠2）置于牌堆顶。"))
-        self.assertEqual(first["line"], ("预言鸟发动预知，将【雌雄双股剑】（spades:2）置于牌堆顶。", "预言鸟发动预知，将【雌雄双股剑】（♠2）置于牌堆顶。"))
+        self.assertEqual(first["cue"], ("预言鸟发动预知，将【闪】（diamonds:9）置于牌堆顶。", "预言鸟发动预知，将【闪】（♦9）置于牌堆顶。"))
+        self.assertEqual(first["line"], ("预言鸟发动预知，将【闪】（diamonds:9）置于牌堆顶。", "预言鸟发动预知，将【闪】（♦9）置于牌堆顶。"))
         self.assertEqual(presenter.in_signs("亮出牌堆顶1张牌：【桃】（hearts:8）。"), "亮出牌堆顶1张牌：【桃】（♥8）。")
 
     def test_the_lines_of_the_wild_kingdom_are_of_a_kind_and_a_level_too(self):
         """The kind of a line is told by its words, which the skills of the wild kingdom write as the standard game does
-        (``log_kind``): what the sample holds -- a discard, the end of a turn and the opening of the next one, whose it is."""
+        (``log_kind``): what the sample holds -- the end of a turn and the opening of the next one, whose it is."""
         self.assertEqual([(line["kind"], line["level"], line["owner"], line["text"]) for line in self.wild["log"]],
-                         [("discard", 1, None, "迅捷虫弃置1张牌：【借刀杀人】。"),
-                          ("turn", 1, None, "迅捷虫的回合结束。"),
+                         [("turn", 1, None, "玛狃拉的回合结束。"),
                           ("turn", 1, "重泥挽马", "重泥挽马的回合开始。")])
         self.assertEqual([(phase["id"], phase["name"]) for phase in self.wild["phases"]][:2], [("preparation", "准备阶段"), ("judgment", "判定阶段")])
         self.assertEqual((self.wild["stage"]["kind"], self.wild["stage"]["text"], self.wild["stage"]["line"]),
-                         ("result", "沙奈朵打出或视为打出【闪】。", ""))
+                         ("result", "玛狃拉回复1点体力，当前3/3。", "玛狃拉回复1点体力，当前3/3。"))
 
 
 if __name__ == "__main__":

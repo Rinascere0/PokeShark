@@ -108,6 +108,7 @@ SKILL_KINDS = {"locked": "锁定技", "limited": "限定技", "awaken": "觉醒�
 MARKS = {
     "turned": "翻面",
     "turned_tip": "武将牌背面朝上：跳过下一个回合，然后翻回正面。",
+    "cut": "切裂",
     "cut_tip": "{card}被标记为【切裂】：不能使用，装备着的失效。",
     "hidden": "{count} 张背面朝上，你看不到",
 }

@@ -8,32 +8,43 @@ from pokeshark.engine.state import GamePhase
 
 @register
 class Juji(Skill):
-    """狙击: 出牌阶段，若你的伤害牌的某个目标被抵消效果，则你可令本阶段使用的下一张伤害牌不可被该角色响应。"""
+    """狙击: 出牌阶段，伤害牌对一名角色的效果被其响应抵消后，你可令其获得【狙】。下次以伤害牌指定其为目标时，
+    移除其【狙】，其不可响应此牌。阶段结束时清除你施加的【狙】。"""
 
     id = "juji"
 
     def on_card_dodged(self, g, ev) -> AnyGenerator:
         if (ev.source != ev.who or not g.in_own_turn(ev.who) or g.state.phase is not GamePhase.PLAY
-                or ev.kind not in DAMAGE_CARDS or g.flag(ev.who, "juji")):
+                or ev.kind not in DAMAGE_CARDS or g.in_state(ev.target, "juji")):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"{g.name(ev.target)}抵消了你的牌；可以令本阶段使用的下一张伤害牌不可被其响应。")):
+        if not (yield from g.ask_yes(self, ev.who, f"{g.name(ev.target)}抵消了你的牌；可以令其获得【狙】。")):
             return
-        g.set_flag(ev.who, "juji", ev.target, until="play")
-        g.set_state(ev.who, "snipe", True)
-        g.say(self, ev.who, f"本阶段使用的下一张伤害牌不可被{g.name(ev.target)}响应")
+        g.set_state(ev.target, "juji", True)
+        g.set_flag(ev.who, "juji_given", tuple(set(g.flag(ev.who, "juji_given") or ()) | {ev.target}), until="play")
+        g.say(self, ev.who, f"{g.name(ev.target)}获得【狙】")
+
+    def on_card_targeted(self, g, ev) -> AnyGenerator:
+        """The mark is spent by the card that names its holder: it cannot be answered from there on."""
+        if ev.source != ev.who or ev.kind not in DAMAGE_CARDS or not g.in_state(ev.target, "juji"):
+            return
+        if ev.target not in (g.flag(ev.who, "juji_given") or ()):
+            return                                   # not this hero's mark
+        g.set_state(ev.target, "juji", False)
+        g.set_flag(ev.who, "juji_given", tuple(t for t in g.flag(ev.who, "juji_given") if t != ev.target), until="play")
+        g.set_flag(ev.who, "juji_live", ev.target, until="play")
+        g.say(self, ev.who, f"此牌不可被{g.name(ev.target)}响应")
 
     def on_card_committed(self, g, ev) -> None:
-        """The next damage card the hero uses is the one: it is marked for as long as it is the card being resolved."""
+        """The unanswerable mark is the one of the card being resolved: a new card clears the last one's."""
         if ev.player != ev.who:
             return
-        aimed, live = g.flag(ev.who, "juji"), g.flag(ev.who, "juji_live")
-        if aimed and not live and ev.how == "use" and ev.kind in DAMAGE_CARDS:
-            g.set_flag(ev.who, "juji", None)
-            g.set_flag(ev.who, "juji_live", aimed, until="play")
-            g.set_state(ev.who, "snipe", False)
-            g.say(self, ev.who, f"此牌不可被{g.name(aimed)}响应")
-        elif live:
+        if g.flag(ev.who, "juji_live"):
             g.set_flag(ev.who, "juji_live", None)
+
+    def on_play_ended(self, g, ev) -> None:
+        for seat in g.flag(ev.who, "juji_given") or ():
+            g.set_state(seat, "juji", False)
+        g.set_flag(ev.who, "juji_given", None)
 
     def is_unavoidable(self, g, ev) -> bool:
         return ev.source == ev.who and g.flag(ev.who, "juji_live") == ev.target

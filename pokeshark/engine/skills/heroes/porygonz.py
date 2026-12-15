@@ -40,19 +40,24 @@ class Xiazai(Skill):
 
 @register
 class Fenxi(Skill):
-    """分析: 每当你于摸牌阶段以外获得一张牌，你可将一张手牌背面朝上置于一名其他武将牌上方（每名角色限一张）。
-    若其他角色使用或打出的牌与其武将牌上方花色相同，你可令此牌失效，然后弃置其上方的牌。"""
+    """分析: 每回合限一次，摸牌阶段外获得牌后，你可将一张手牌背面置于其他角色处，称为【码】（每人一张，
+    合计两张）。其使用或打出同花色牌时，你可弃置【码】令此牌无效。其结束回合时弃置其【码】。"""
 
     id = "fenxi"
 
+    def _laid(self, g, player_id: str) -> int:
+        return sum(len(cards) for _, cards in g.with_pile(ANALYSIS))
+
     def on_cards_obtained(self, g, ev) -> AnyGenerator:
-        if ev.how == "draw_phase" or not g.hand(ev.who):
+        if (ev.how == "draw_phase" or not g.hand(ev.who) or g.times_used(ev.who, self.id, "turn")
+                or self._laid(g, ev.who) >= 2):
             return
         seats = tuple(seat for seat in g.seats(others_of=ev.who) if not g.pile(seat, ANALYSIS))
         if not seats:
             return
-        if not (yield from g.ask_yes(self, ev.who, "可以将一张手牌背面朝上置于一名其他武将牌上方（每名角色限一张）。")):
+        if not (yield from g.ask_yes(self, ev.who, "可将一张手牌背面置于一名其他角色处，称为【码】（每人一张，合计两张）。")):
             return
+        g.count_use(ev.who, self.id, "turn")
         card_id = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="card"), self.name, "将一张手牌置于其他武将牌上方。",
                                          g.hand(ev.who), category="put", pick="least")
         seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "置于一名其他武将牌上方。",
@@ -60,6 +65,16 @@ class Fenxi(Skill):
         if card_id and seat:
             g.say(self, ev.who, f"将一张手牌背面朝上置于{g.name(seat[0])}的武将牌上方")
             yield from g.to_pile(seat[0], ANALYSIS, card_id, face_down=True, seen_by=ev.who)
+
+    def on_turn_ended(self, g, ev) -> AnyGenerator:
+        """The holder's turn ends: its 码 goes to the discard pile."""
+        seat = ev.player
+        if seat == ev.who or g.finished or not g.alive(seat):
+            return
+        marks = g.pile(seat, ANALYSIS)
+        if marks:
+            g.say(self, ev.who, f"弃置{g.name(seat)}武将牌上方的牌", marks)
+            yield from g.discard(marks)
 
     def on_card_committed(self, g, ev) -> AnyGenerator:
         if ev.player == ev.who or not ev.cards:

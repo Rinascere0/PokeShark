@@ -224,8 +224,7 @@ class CutTests(SkillCase):
         card = self.give(engine, "AI1", "sha")[0]
         engine.cut("AI1", card)
         self.assertTrue(engine.is_cut("AI1", card))
-        self.assertTrue(engine.in_state("AI1", "cut"))
-        self.assertEqual(engine.flag("AI1", "cut_card"), card)
+        self.assertEqual(engine.flag("AI1", "cut_card"), card)   # the mark is the flag: the state comes back with 撕裂
         mark = len(self.texts(engine))
         engine._move(card, "discard_pile", owner_id=None, controller_id=None, visibility=Visibility.PUBLIC)
         self.assertEqual(self.zone(engine, card), "AI1.hand")

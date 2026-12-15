@@ -32,13 +32,15 @@ class Dizhen(Skill):
                                             word="不取消")
             targets = tuple(seat for seat in targets if seat not in spared)
         g.say(self, player_id, "令攻击范围内的角色受到无来源的伤害")
+        weaker = any(g.hp_of(seat) < g.hp_of(player_id) for seat in targets)   # 发动时: who is weaker now
         strongest = max((g.hp_of(seat) for seat in targets), default=0)
+        two = next((seat for seat in targets if g.hp_of(seat) == strongest), None)        # one of the strongest
         for seat in g.seats(others_of=player_id):
             if seat in targets and g.alive(seat):
-                yield from g.damage(None, seat, 2 if boosted and g.hp_of(seat) == strongest else 1, skill=self)
+                yield from g.damage(None, seat, 2 if boosted and seat == two else 1, skill=self)
             if g.finished:
                 return
-        if any(g.alive(seat) and g.hp_of(seat) < g.hp_of(player_id) for seat in targets):
+        if weaker and g.alive(player_id):
             yield from g.lose_hp(player_id, 1, self.id)
 
 

@@ -13,7 +13,7 @@ CATEGORY_OF = {"shan": CardCategory.BASIC, "sha": CardCategory.BASIC, "tao": Car
 
 @register
 class Yuanshi(Skill):
-    """远视: 锁定技，当你有手牌时，你跳过摸牌阶段；当你失去最后一张手牌时，你立即摸两张牌。"""
+    """远视: 锁定技，摸牌阶段开始时若有手牌，跳过该阶段；每回合限两次，失去最后一张手牌后摸两张牌。"""
 
     id = "yuanshi"
     kind = "locked"
@@ -22,15 +22,16 @@ class Yuanshi(Skill):
         return ev.player == ev.who and bool(g.hand(ev.who))
 
     def on_card_left(self, g, ev) -> AnyGenerator:
-        if ev.how == "shown" or g.hand(ev.who):
+        if ev.how == "shown" or g.hand(ev.who) or g.times_used(ev.who, self.id, "turn") >= 2:
             return
+        g.count_use(ev.who, self.id, "turn")
         g.say(self, ev.who, "失去最后一张手牌，摸两张牌")
         yield from g.draw(ev.who, 2, self.name)
 
 
 @register
 class Wangpai(Skill):
-    """王牌: 当你因响应而需要打出一张牌时，若你只有一张手牌且与之类型相同，你可以将该牌打出代替之。"""
+    """王牌: 需要响应时，若仅有一张手牌且与所需牌类别相同，可将其当所需牌使用或打出。"""
 
     id = "wangpai"
 

@@ -9,7 +9,7 @@ STANCES = ("jianzi", "dunzi")
 
 @register
 class Zhanzi(Skill):
-    """战姿: 回合开始时，你可以选择获得技能【剑姿】或【盾姿】。游戏开始时，默认为【盾姿】。"""
+    """战姿: 初始为盾姿。准备阶段，你可选择剑姿或盾姿。"""
 
     id = "zhanzi"
 
@@ -17,7 +17,7 @@ class Zhanzi(Skill):
         g.gain(ev.who, "dunzi")                  # the game begins with 盾姿
 
     def on_preparation(self, g, ev) -> AnyGenerator:
-        if not (yield from g.ask_yes(self, ev.who, "回合开始时，可以选择获得【剑姿】或【盾姿】。")):
+        if not (yield from g.ask_yes(self, ev.who, "准备阶段，可选择剑姿或盾姿。")):
             return
         taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="stance"), self.name, "选择一个姿态。",
                                      (("jianzi", "获得【剑姿】", "jianzi"), ("dunzi", "获得【盾姿】", "dunzi")), pick="dunzi")
@@ -69,21 +69,23 @@ class Dunzi(Skill):
 
 @register
 class Yingqiu(Skill):
-    """影球: 出牌阶段，当你使用的任一张伤害牌结算后，可丢弃一张黑色牌，视为对其目标之一使用一张【杀】。
-    若该【杀】造成伤害，你获得【影袭】直至回合结束。"""
+    """影球: 每回合限一次，出牌阶段主动使用的伤害牌结算后，你可弃置一张黑色牌，视为对其一名目标使用
+    【杀】（不计次数）。若造成伤害，获得【影袭】至回合结束。"""
 
     id = "yingqiu"
     offensive = True
 
     def on_card_resolved(self, g, ev) -> AnyGenerator:
-        if ev.player != ev.who or ev.how != "use" or ev.kind not in DAMAGE_CARDS or ev.by == self.id:
+        if (ev.player != ev.who or ev.how != "use" or ev.kind not in DAMAGE_CARDS or ev.by == self.id
+                or not g.in_own_turn(ev.who) or g.times_used(ev.who, self.id, "turn")):
             return
         black = g.cards_of(ev.who, color="black")
         seats = tuple(seat for seat in ev.targets if seat != ev.who and g.alive(seat))
         if not black or not seats:
             return
-        if not (yield from g.ask_yes(self, ev.who, "伤害牌结算后，可以丢弃一张黑色牌，视为对其目标之一使用一张【杀】。")):
+        if not (yield from g.ask_yes(self, ev.who, "伤害牌结算后，可弃置一张黑色牌，视为对其一名目标使用一张【杀】（不计次数）。")):
             return
+        g.count_use(ev.who, self.id, "turn")
         lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "丢弃一张黑色牌。", black,
                                       category="discard", pick="least")
         seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "视为对其目标之一使用一张【杀】。",
@@ -91,7 +93,7 @@ class Yingqiu(Skill):
         yield from g.discard_of(ev.who, lost, self)
         if seat and g.alive(seat[0]) and g.alive(ev.who):
             hurt = g.hp_of(seat[0])
-            yield from g.use_as(ev.who, "sha", (), (seat[0],), skill=self)
+            yield from g.use_as(ev.who, "sha", (), (seat[0],), skill=self, counted=False)
             # the 杀 hurt (or killed) its target: 影袭 is the hero's until the turn ends.  A skill does not hear of
             # what it does itself while it does it, so it is not waited for from ``dealt_damage``.
             if g.alive(ev.who) and not g.has(ev.who, "yingxi") and (not g.alive(seat[0]) or g.hp_of(seat[0]) < hurt):
@@ -100,10 +102,11 @@ class Yingqiu(Skill):
 
 @register
 class Yingxi(Skill):
-    """影袭 (had until the turn ends): 你可以选择一名攻击范围内的其他角色并对其造成一点伤害，若其未死亡，
-    该角色亦对你造成一点伤害。"""
+    """影袭 (had until the turn ends): 出牌阶段限一次，对攻击范围内一名其他角色造成1点伤害。若其仍存活，
+    其对你造成1点伤害。"""
 
     id = "yingxi"
+    limit = "play"
     offensive = True
     ai_value = 60
     ai_feature = "kill"

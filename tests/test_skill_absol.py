@@ -11,9 +11,10 @@ HEROES = ("absol", "caocao", "simayi", "guanyu", "lvbu")
 
 
 class ZaiETests(SkillCase):
-    """灾厄: a damage the hero deals lets it lay a hand card face down over the target's card as a 【厄】.  At the
-    start of the carrier's turn it may discard a hand card to flip the top one and keeps it where the suits agree;
-    with three or more it loses three vigour and takes them all."""
+    """灾厄: a damage the hero deals lets it lay a hand card face down over the target's card as a 【厄】 (three at
+    most), drawing one where the target had none.  At the carrier's preparation it may discard a hand card to flip
+    the top one and keeps it where the suits agree; after that three or more cost three vigour and, the carrier
+    living, are all taken."""
 
     def test_a_damage_the_hero_deals_lets_it_lay_a_hand_card_face_down_over_the_target(self) -> None:
         engine = self.scene(HEROES)
@@ -29,8 +30,38 @@ class ZaiETests(SkillCase):
         self.assertEqual(self.pile(engine, "AI1", "doom"), (doom,))
         self.assertEqual(engine.state.cards[doom].visibility, Visibility.OWNER_ONLY)     # the hero's eyes only
         self.assertEqual(engine.state.cards[doom].owner_id, "P1")
-        self.assertEqual(self.kinds(engine, "P1"), [])
-        self.told(engine, mark, "造成的1点杀伤害", "发动灾厄，将一张牌背面朝上置于曹操的武将牌上，称为【厄】")
+        self.assertEqual(self.hand_count(engine, "P1"), 1)                               # the first 厄 draws one
+        self.told(engine, mark, "造成的1点杀伤害", "发动灾厄，将一张手牌背面置于曹操处，称为【厄】",
+                  "阿勃梭鲁发动灾厄，其此前没有【厄】，摸一张牌。", "阿勃梭鲁摸1张牌。")
+
+    def test_no_lay_for_a_refusal_or_an_empty_hand_or_a_full_three(self) -> None:
+        engine = self.scene(HEROES)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "sha", "tao")
+        self.give(engine, "AI1", "tao")
+        route = Router({"zai_e": PASS})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual(self.asked(route), [("P1", "zai_e"), ("AI1", "jianxiong")])
+        self.assertEqual(engine.piles_of("AI1"), ())
+        self.assertEqual(self.kinds(engine, "P1"), ["tao"])
+        engine = self.scene(HEROES)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "sha")                     # the 杀 was the hero's last card
+        self.give(engine, "AI1", "tao")
+        route = Router({"zai_e": YES})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual(self.asked(route), [("AI1", "jianxiong")])      # nothing to lay: not asked
+        self.assertEqual(engine.piles_of("AI1"), ())
+        engine = self.scene(HEROES)
+        self.clear_hand(engine)
+        dooms = self.give(engine, "P1", "tao", "shan", "sha")
+        self.drive(engine, engine.to_pile("AI1", "doom", dooms, face_down=True), Router())
+        self.give(engine, "P1", "sha")
+        self.give(engine, "AI1", "tao")
+        route = Router({"zai_e": YES})
+        self.acted(engine, "play:kill", route)
+        self.assertEqual([kind for _, kind in self.asked(route) if "zai_e" in kind], [])   # three already: not asked
+        self.assertEqual(len(self.pile(engine, "AI1", "doom")), 3)
 
     def test_declining_or_having_no_card_left_lays_nothing(self) -> None:
         engine = self.scene(HEROES)
@@ -60,7 +91,6 @@ class ZaiETests(SkillCase):
         other = self.give(engine, "AI1", "tao", suit="diamonds")[0]
         for card in (under, top):
             self.drive(engine, engine.to_pile("AI1", "doom", card, face_down=True), Router())
-        self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
 
         def cost(request):                                  # the card of the suit of the top 【厄】 where there is one
@@ -84,20 +114,20 @@ class ZaiETests(SkillCase):
         self.assertEqual(self.asked(route), [("AI1", "ask:zai_e")])
         self.assertEqual(self.pile(engine, "AI1", "doom"), (under,))
 
-    def test_with_three_cards_over_its_card_the_carrier_loses_three_vigour_and_takes_them_all(self) -> None:
+    def test_with_three_cards_left_the_carrier_loses_three_vigour_and_takes_them_all(self) -> None:
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         dooms = self.give(engine, "P1", "tao", "shan", "sha")
         for card in dooms:
             self.drive(engine, engine.to_pile("AI1", "doom", card, face_down=True), Router())
         self.give(engine, "AI1", "tao")
-        self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
-        route = Router()
-        self.fired(engine, "turn_started", "AI1", route)
-        self.assertEqual(self.asked(route), [])                         # nobody is asked
+        route = Router({"ask:zai_e": PASS})
+        self.fired(engine, "turn_started", "AI1", route)                 # left alone, the reckoning follows
+        self.assertEqual(self.asked(route), [("AI1", "ask:zai_e")])
         self.assertEqual(self.hp(engine, "AI1"), 1)
         self.assertEqual(self.kinds(engine, "AI1"), ["tao", "tao", "shan", "sha"])
         self.assertEqual([engine.state.cards[card].visibility for card in dooms], [Visibility.OWNER_ONLY] * 3)
         self.assertEqual(self.pile(engine, "AI1", "doom"), ())
-        self.told(engine, mark, "曹操拥有至少三张【厄】：减3点体力，获得所有【厄】", "曹操失去3点体力（当前1）")
+        self.told(engine, mark, "阿勃梭鲁发动灾厄，曹操仍有三张【厄】：失去3点体力。", "曹操失去3点体力（当前1）",
+                  "阿勃梭鲁发动灾厄，曹操存活，获得全部【厄】")

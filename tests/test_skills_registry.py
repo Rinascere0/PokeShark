@@ -27,8 +27,9 @@ STANDARD_SKILL_IDS = frozenset(skill_id.rsplit(".", 1)[-1] for hero in STANDARD_
 WILD_SKILL_IDS = frozenset(SKILL_BY_NAME) - STANDARD_SKILL_IDS
 ASKING = {"ask", "ask_cards", "ask_seats", "ask_one", "ask_yes"}
 PILING = {"to_pile", "pile", "with_pile", "put", "pile_zone"}
-NOT_WIRED = frozenset({"can_use_card", "response_count"})
-"""Queries the framework declares and no rule asks yet (``docs/PENDING_ISSUES.md``)."""
+NOT_WIRED = frozenset({"response_count"})
+"""Queries the framework declares and no rule asks yet (``docs/PENDING_ISSUES.md``): can_use_card
+is asked where the actions of a hand card are listed (掌声 answers it), since 皮可西's rewrite."""
 
 
 def module_text(path: Path) -> str:
@@ -58,7 +59,7 @@ def literals_called_with(tree: ast.AST, names: set[str], position: int | None) -
 class RegistryTests(unittest.TestCase):
     def test_every_skill_the_data_names_is_written_once_and_no_other_is(self) -> None:
         self.assertEqual(len(WILD_HEROES), 50)
-        self.assertEqual(len(WILD_SKILL_IDS), 94)
+        self.assertEqual(len(WILD_SKILL_IDS), 98)
         self.assertEqual(frozenset(SKILLS), WILD_SKILL_IDS)
         self.assertFalse(frozenset(SKILLS) & STANDARD_SKILL_IDS)       # the standard heroes' are the engine's own
 
@@ -112,7 +113,7 @@ class RegistryTests(unittest.TestCase):
                     self.assertFalse(written)
                     self.assertEqual(skill.limit, "")
                 else:
-                    self.assertIn(skill.limit, ("", "game", "phase", "turn", "stage", "play"))
+                    self.assertIn(skill.limit, ("", "game", "round", "phase", "turn", "stage", "play"))
                 if skill.kind == "limited":
                     self.assertEqual(skill.limit, "", "a limited skill is once in a game")
 

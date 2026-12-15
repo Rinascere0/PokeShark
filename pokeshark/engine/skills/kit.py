@@ -80,6 +80,10 @@ class SkillKit:
         return next((card_id for card_id in self.equipment(player_id)
                      if self.card_subtype(card_id) == "armor" and not self.is_cut(player_id, card_id)), None)
 
+    def ignores_armour(self, player_id: str) -> bool:
+        """Whether the player's 杀 takes no notice of armour: their own 青釭剑, or one lent to them (欺诈)."""
+        return (self.weapon(player_id) == "qinggang_sword" or self._lent.get(player_id) == "qinggang_sword")
+
     def round_number(self) -> int:
         """Which round the game is in: one cycle of the fixed seating, normal turns only (an extra turn does not
         advance it).  A skill counts 每轮限 N 次 by it."""
@@ -157,6 +161,21 @@ class SkillKit:
                 return None
             return (yield from self.ask_seats(player_id, kind, title, message, seats, least=1, most=1,
                                                pick="duel" if kind_id == "duel" else "enemy"))
+        if kind_id == "borrow_sword":
+            wielders = self._borrow_sword_wielders(player_id)
+            if not wielders:
+                return None
+            wielder = yield from self.ask_seats(player_id, kind, title, message, wielders, least=1, most=1, pick="enemy")
+            if not wielder:
+                return None
+            aimed = self._borrow_sword_targets(wielder[0], player_id)
+            if not aimed:
+                return None
+            second = yield from self.ask_seats(player_id, kind + ":aim", title, "其【杀】用于…", aimed, least=1, most=1,
+                                               pick="enemy")
+            if not second:
+                return None
+            return (wielder[0], second[0])
         if kind_id == "tao" and self._player(player_id).hp >= self._player(player_id).max_hp:
             return None
         return ()
@@ -349,19 +368,21 @@ class SkillKit:
         yield from self.to_pile(over if over is not None else player_id, pile_id, ids)
         return ids
 
+    def is_cut(self, player_id: str, card_id: str | None) -> bool:
+        return card_id is not None and self.flag(player_id, "cut_card") == card_id
+
     def cut(self, player_id: str, card_id: str) -> None:
-        """A card of the player's areas is marked 切裂 (利刃): it cannot be used, an equipment so marked does
-        nothing, and it is not lost while the player lives -- only by the mark's maker being hurt by the player."""
-        self.set_state(player_id, "cut", True)
+        """A card of the player's areas is marked 切裂 (the flag only: no hero sets the mark since 利刃 went --
+        the machinery stays for the 撕裂 that stage 4 brings, which will show the state again)."""
         self.set_flag(player_id, "cut_card", card_id)
 
     def uncut(self, player_id: str) -> None:
         """The 切裂 mark is gone from the player's card."""
         self.set_flag(player_id, "cut_card", None)
-        self.set_state(player_id, "cut", False)
 
-    def is_cut(self, player_id: str, card_id: str | None) -> bool:
-        return card_id is not None and self.flag(player_id, "cut_card") == card_id
+    def end_play_now(self) -> None:
+        """The play phase ends where it is (突袭): the discard phase still comes."""
+        self._play_ending = True
 
     def lend_weapon(self, player_id: str, kind_id: str) -> None:
         """For the card being resolved the player has the weapon as if it were its own (欺诈)."""

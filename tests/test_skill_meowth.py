@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pokeshark.engine.state import GamePhase
 
-from tests.skill_case import PASS, SEATS, YES, Router, SkillCase
+from tests.skill_case import FIRST, PASS, SEATS, YES, Router, SkillCase, option
 
 DUEL = ("meowth", "caocao")
 
@@ -113,9 +113,9 @@ class JubaoTests(SkillCase):
         engine._player("AI1").hp = 3                              # as much vigour as the hero: not richer
         engine._player("AI2").hp = 3
         mark = len(self.texts(engine))
-        route = Router({"jubao": YES})
+        route = Router({"jubao": YES, "jubao:who": lambda request: tuple(o.choice_id for o in request.options if o.choice_id != "pass")})
         self.acted(engine, "equip:", route)
-        self.assertEqual(self.asked(route), [("P1", "jubao")])
+        self.assertEqual([kind for _, kind in self.asked(route)], ["jubao", "jubao:who"])
         self.assertEqual([self.hand_count(engine, seat) for seat in SEATS], [2, 1, 1, 0, 0])
         self.assertEqual(self.kinds(engine, "P1", equipment=True), ["shan", "shan", "crossbow"])
         self.assertFalse([line for line in self.lines(engine, mark) if "聚宝" in line])
@@ -126,7 +126,7 @@ class JubaoTests(SkillCase):
         self.give(engine, "P1", "crossbow", "tao", "tao", "tao")
         self.give(engine, "AI1", "shan")
         mark = len(self.texts(engine))
-        self.acted(engine, "equip:", Router({"jubao": YES}))
+        self.acted(engine, "equip:", Router({"jubao": YES, "jubao:who": FIRST}))
         self.told(engine, mark, "喵喵发动聚宝，手牌数（4）超过体力上限，将武将牌翻面并立即结束回合", "喵喵的武将牌翻面",
                   "喵喵的回合立即结束", "喵喵的武将牌翻回正面，跳过这个回合")
         self.assertEqual(engine.state.turn_number, 6)             # its next turn was skipped; it is its turn again

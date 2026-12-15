@@ -36,8 +36,8 @@ TIMINGS = (
     # the turn
     "turn_started", "preparation", "draw_phase", "play_started", "play_ended", "discard_phase", "turn_ended",
     # cards
-    "card_committed", "card_targeted", "card_dodged", "card_hit", "card_resolved", "cards_obtained", "card_left",
-    "before_discard", "equipped",
+    "card_committed", "card_targeted", "kill_aimed", "card_dodged", "card_hit", "card_resolved", "cards_obtained",
+    "card_left", "before_discard", "equipped",
     # harm
     "before_damage", "damaged", "dealt_damage", "dying", "recovered",
     # judgement
@@ -160,6 +160,19 @@ class Skill:
         ``card_id`` is the skill's own id where ``as_response`` offered no card of its own (猛攻): what the skill
         then returns is the card that stands for the answer -- None where there is none, and nothing was played."""
         return card_id
+        yield  # noqa: RUF029
+
+    # -- rescues -------------------------------------------------------------------------------------------------
+
+    def rescue_option(self, g, dying_id: str, player_id: str) -> tuple[str, str] | None:
+        """What the skill offers its holder ``player_id`` where ``dying_id`` is dying and the holder is asked for a
+        rescue (治愈): the option's id and what it says, or None where it offers nothing this time."""
+        return None
+
+    def rescue_apply(self, g, dying_id: str, player_id: str) -> AnyGenerator:
+        """What the skill does where its ``rescue_option`` was taken: it brings the dying player back, as a 桃
+        would.  The engine asks it on the rescuer ``player_id``'s own answer."""
+        return
         yield  # noqa: RUF029
 
     def __init_subclass__(cls) -> None:

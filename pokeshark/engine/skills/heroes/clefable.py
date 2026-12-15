@@ -2,40 +2,79 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, register
+
+CATEGORY_WORDS = {"basic": "基本牌", "trick": "锦囊牌", "equipment": "装备牌"}
+"""Only ever said to the players, never compared."""
 
 
 @register
-class Tianran(Skill):
-    """天然: 锁定技，其他角色对你造成的伤害固定为1，你造成的伤害固定为1。"""
+class Zhangsheng(Skill):
+    """掌声: 每回合限一次，当你成为一张牌的目标时，你可令其使用者本回合只能使用与此牌类别相同的牌。"""
 
-    id = "tianran"
-    kind = "locked"
+    id = "zhangsheng"
 
-    def mod_damage_fixed(self, g, ev) -> int:
-        if ev.target == ev.source:
-            return ev.value
-        mine = ev.source == ev.who and ev.target != ev.who
-        theirs = ev.target == ev.who and ev.source is not None
-        if not (mine or theirs) or ev.value == 1:
-            return ev.value
-        other = ev.target if mine else ev.source
-        if not g.applies(self, ev.who, other):
-            return ev.value
-        if theirs and "jingti" in g.skills_of(ev.source):
-            return ev.value          # what 巨金怪 deals cannot be lowered (净体)
-        g.say(self, ev.who, "伤害固定为1")
-        return 1
+    def on_card_targeted(self, g, ev) -> AnyGenerator:
+        if (ev.target != ev.who or ev.source in (None, ev.who) or not ev.cards
+                or g.times_used(ev.who, self.id, "turn")):
+            return
+        category = g.card_category(ev.cards[0])
+        if not (yield from g.ask_yes(self, ev.who,
+                                     f"{g.name(ev.source)}指定了你为目标；可以令其本回合只能使用{CATEGORY_WORDS[category]}。")):
+            return
+        g.count_use(ev.who, self.id, "turn")
+        g.set_flag(ev.source, "zhangsheng_category", category, until="turn")
+        g.say(self, ev.who, f"{g.name(ev.source)}本回合只能使用{CATEGORY_WORDS[category]}")
 
-
-@register
-class Moshou(Skill):
-    """魔守: 锁定技，你只能受到【杀】或【决斗】造成的伤害。"""
-
-    id = "moshou"
-    kind = "locked"
-
-    def is_damage_prevented(self, g, ev) -> bool:
-        if ev.target != ev.who or ev.kind in ("sha", "duel"):
+    def mod_can_use_card(self, g, ev) -> Any:
+        """The engine asks of every hand card the player may use: one that is not of the clapping category stays
+        closed (the flag 掌声 laid on the user says which category it is)."""
+        locked = g.flag(ev.player, "zhangsheng_category")
+        if locked and ev.category != locked:
             return False
-        return g.applies(self, ev.who, ev.source)
+        return ev.value
+
+
+@register
+class Yueguang(Skill):
+    """月光: 出牌阶段限一次，你可弃置一张牌并判定：若为红色，令一名角色回复1点体力并摸一张牌；若为黑色，
+    令一名角色获得判定牌。"""
+
+    id = "yueguang"
+    limit = "phase"
+
+    def ready(self, g, player_id: str) -> bool:
+        return bool(g.areas(player_id))
+
+    def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        areas = g.areas(player_id)
+        if not areas:
+            return
+        card = yield from g.ask_cards(player_id, f"{self.id}:pay", self.name, "弃置一张牌并判定。", areas,
+                                      category="discard", pick="least")
+        if not card:
+            return
+        g.say(self, player_id, "弃置一张牌并判定", (card[0],))
+        yield from g.discard_of(player_id, (card[0],), skill=self)
+        if g.finished:
+            return
+        shown = yield from g.judge(player_id, self.name)
+        if shown is None or g.finished:
+            return
+        seats = g.seats(others_of=player_id)
+        if g.color(shown) == "red":
+            chosen = yield from g.ask_seats(player_id, f"{self.id}:heal", self.name,
+                                            "判定牌为红色：令一名角色回复1点体力并摸一张牌。", seats, least=1, pick="ally")
+            seat = chosen[0]
+            if g.alive(seat):
+                g.say(self, player_id, f"令{g.name(seat)}回复1点体力并摸一张牌")
+                yield from g.heal(seat, 1)
+                if not g.finished:
+                    yield from g.draw(seat, 1, self.name)
+        else:
+            chosen = yield from g.ask_seats(player_id, f"{self.id}:give", self.name,
+                                            "判定牌为黑色：令一名角色获得判定牌。", seats, least=1, pick="ally")
+            seat = chosen[0]
+            if g.alive(seat):
+                g.say(self, player_id, f"令{g.name(seat)}获得判定牌", (shown,))
+                yield from g.obtain(seat, shown, self.name)

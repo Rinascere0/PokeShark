@@ -120,3 +120,40 @@ class FenxiTests(SkillCase):
         self.assertEqual(self.asked(route), [])
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "sha", "sha"])  # two drawn there, none laid
         self.told(engine, mark, "3D龙Z的回合结束。", "3D龙Z的回合开始。", "3D龙Z摸了2张牌。")
+
+    def test_two_marks_in_all_laid_one_a_turn_and_the_holders_turn_end_clears_it(self) -> None:
+        engine = self.scene(("porygonz", "guanyu", "simayi", "lvbu", "machao"))
+        self.clear_hand(engine)
+        first = self.give(engine, "P1", "sha", suit="spades")[0]
+        second = self.give(engine, "P1", "shan", suit="hearts")[0]
+        self.give(engine, "P1", "draw_two", "draw_two")
+        self.clear_hand(engine, "AI1")
+        route = Router({"fenxi": YES, "fenxi:card": lambda request: option(request, value=first),
+                        "fenxi:target": lambda request: option(request, value="AI1")})
+        self.acted(engine, "play:draw_two", route)
+        self.assertEqual(len(self.pile(engine, "AI1", "analysis")), 1)
+        # once a turn: the same turn's next gain lays no mark
+        route = Router({"fenxi": YES, "fenxi:card": lambda request: option(request, value=second),
+                        "fenxi:target": lambda request: option(request, value="AI2")})
+        self.drive(engine, engine.obtain("P1", self.give(engine, "AI3", "tao")), route)
+        self.assertEqual(self.asked(route), [])
+        self.assertEqual(len(self.pile(engine, "AI2", "analysis")), 0)
+        # the next turn lays the second and last mark
+        engine.state.turn_number += 1
+        route = Router({"fenxi": YES, "fenxi:card": lambda request: option(request, value=second),
+                        "fenxi:target": lambda request: option(request, value="AI2")})
+        self.drive(engine, engine.obtain("P1", self.give(engine, "AI3", "tao")), route)
+        self.assertEqual(len(self.pile(engine, "AI2", "analysis")), 1)
+        # 合计两张: no third mark however many cards are gained
+        engine.state.turn_number += 1
+        route = Router({"fenxi": YES})
+        self.drive(engine, engine.obtain("P1", self.give(engine, "AI3", "tao")), route)
+        self.assertEqual(self.asked(route), [])
+        self.assertEqual(len(self.pile(engine, "AI3", "analysis")), 0)
+        # the holder's turn end clears its 码
+        mark = len(self.texts(engine))
+        route = Router()
+        self.fired(engine, "turn_ended", "AI1", route)                     # the holder's turn ends
+        self.assertEqual(self.pile(engine, "AI1", "analysis"), ())
+        self.assertEqual(len(self.pile(engine, "AI2", "analysis")), 1)     # the other holder keeps its own
+        self.told(engine, mark, "3D龙Z发动分析，弃置关羽武将牌上方的牌。")

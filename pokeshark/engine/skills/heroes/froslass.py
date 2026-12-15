@@ -5,7 +5,7 @@ from __future__ import annotations
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 SNOW = "snow"
-"""The pile over the hero's card in which its whole hand lies while it is worn as the armour (雪衣)."""
+"""The pile over the hero's card: the hand laid there as 【雪】, one card each, spent one at a time."""
 
 
 def worn(g, player_id: str) -> tuple[str, ...]:
@@ -14,9 +14,8 @@ def worn(g, player_id: str) -> tuple[str, ...]:
 
 @register
 class Xueyin(Skill):
-    """雪隐: 回合结束阶段，你可将所有手牌当一张特殊的防具牌（锁定技，你不受任何除【南蛮入侵】和【万箭
-    齐发】以外的非火焰伤害；你可以于回合外将其当【杀】或【闪】使用或打出，且此牌不可因其他方式被移出
-    装备区）使用。若你如此做，在下个回合开始阶段，你弃置之，并摸等同于其中黑色牌数量的牌。"""
+    """雪隐: 结束阶段，若有手牌，你可将全部手牌置为【雪】。将受到非火焰伤害时，可弃置一张【雪】令伤害-1；
+    回合外可将一张【雪】当【杀】或【闪】使用或打出。准备阶段，获得黑色【雪】并弃置其余【雪】。"""
 
     id = "xueyin"
     offensive = True
@@ -24,47 +23,52 @@ class Xueyin(Skill):
     def on_turn_ended(self, g, ev) -> AnyGenerator:
         if ev.player != ev.who or worn(g, ev.who) or not g.hand(ev.who):
             return
-        if not (yield from g.ask_yes(self, ev.who, "回合结束阶段，可以将所有手牌当一张特殊的防具牌使用；下个回合开始阶段弃置之，并摸等同于其中黑色牌数量的牌。")):
+        if not (yield from g.ask_yes(self, ev.who, "结束阶段，可以将全部手牌置为【雪】。")):
             return
-        g.say(self, ev.who, f"将所有手牌（{len(g.hand(ev.who))}张）当一张特殊的防具牌使用", g.hand(ev.who))
+        g.say(self, ev.who, f"将全部手牌（{len(g.hand(ev.who))}张）置为【雪】", g.hand(ev.who))
         yield from g.to_pile(ev.who, SNOW, g.hand(ev.who))
-        g.set_state(ev.who, "snow", True)
 
     def on_preparation(self, g, ev) -> AnyGenerator:
         cards = worn(g, ev.who)
         if not cards:
             return
-        blacks = sum(1 for card_id in cards if g.color(card_id) == "black")
-        g.say(self, ev.who, f"弃置此防具牌，摸等同于其中黑色牌数量的牌（{blacks}张）", cards)
-        yield from g.discard(cards)
-        g.set_state(ev.who, "snow", False)
-        yield from g.draw(ev.who, blacks, self.name)
+        black = tuple(card_id for card_id in cards if g.color(card_id) == "black")
+        red = tuple(card_id for card_id in cards if g.color(card_id) == "red")
+        if black:
+            g.say(self, ev.who, f"获得{len(black)}张黑色【雪】", black)
+            yield from g.obtain(ev.who, black, self.name)
+        if red:
+            g.say(self, ev.who, f"弃置其余【雪】（{len(red)}张）", red)
+            yield from g.discard(red)
 
-    def is_damage_prevented(self, g, ev) -> bool:
-        if (ev.target != ev.who or not worn(g, ev.who) or ev.nature == "fire"
-                or ev.kind in ("barbarians", "arrows")):
-            return False
-        return g.applies(self, ev.who, ev.source)
+    def on_before_damage(self, g, ev) -> AnyGenerator:
+        if ev.target != ev.who or ev.prevented or ev.nature == "fire" or int(ev.amount) <= 0:
+            return
+        cards = worn(g, ev.who)
+        if not cards:
+            return
+        if not (yield from g.ask_yes(self, ev.who, f"将受到{ev.amount}点非火焰伤害，可以弃置一张【雪】令伤害-1。")):
+            return
+        g.say(self, ev.who, "弃置一张【雪】，伤害-1", (cards[0],))
+        yield from g.discard(cards[0])
+        ev.amount = int(ev.amount) - 1
 
     def as_response(self, g, player_id: str, kind: str) -> tuple[tuple[str, str], ...]:
         cards = worn(g, player_id)
         if g.in_own_turn(player_id) or kind not in ("sha", "shan") or not cards:
             return ()
-        return ((cards[0], f"将防具牌（{len(cards)}张）当【{g.kind_name(kind)}】使用或打出"),)
+        return tuple((card_id, f"将一张【雪】当【{g.kind_name(kind)}】使用或打出") for card_id in cards)
 
     def respond(self, g, player_id: str, kind: str, card_id: str) -> AnyGenerator:
-        cards = worn(g, player_id)
-        g.say(self, player_id, f"于回合外将此防具牌当【{g.kind_name(kind)}】使用或打出", cards)
-        for card_id in cards:
-            g._discard_card(card_id)
-        g.set_state(player_id, "snow", False)
-        return cards[0] if cards else None
+        g.say(self, player_id, f"于回合外将一张【雪】当【{g.kind_name(kind)}】使用或打出", (card_id,))
+        g._discard_card(card_id)
+        return card_id
         yield  # noqa: RUF029
 
 
 @register
 class Baobao(Skill):
-    """雹暴: 觉醒技，当你受到一次火焰伤害后，你可对伤害来源造成等量伤害，然后你失去【雪隐】，获得【冰魄】。"""
+    """雹暴: 觉醒技，首次受到火焰伤害后，你可对来源造成等量伤害，然后失去【雪隐】并获得【冰魄】。"""
 
     id = "baobao"
     kind = "awaken"
@@ -73,7 +77,7 @@ class Baobao(Skill):
     def on_damaged(self, g, ev) -> AnyGenerator:
         if ev.nature != "fire" or g.spent(ev.who, self.id):
             return
-        if not (yield from g.ask_yes(self, ev.who, "受到了一次火焰伤害；可以对伤害来源造成等量伤害，然后失去【雪隐】，获得【冰魄】。")):
+        if not (yield from g.ask_yes(self, ev.who, "受到了一次火焰伤害；可以对来源造成等量伤害，然后失去【雪隐】，获得【冰魄】。")):
             return
         g.awaken(ev.who, self)
         g.lose(ev.who, "xueyin")
@@ -85,12 +89,23 @@ class Baobao(Skill):
 
 @register
 class Bingpo(Skill):
-    """冰魄 (had after 雹暴): 锁定技，当你将受到一次不小于你的体力值的非火焰伤害时，防止之。"""
+    """冰魄 (had after 雹暴): 每轮限一次，将受到不小于当前体力值的非火焰伤害时，你可弃置两张牌防止之。"""
 
     id = "bingpo"
-    kind = "locked"
+    kind = "common"
 
-    def is_damage_prevented(self, g, ev) -> bool:
-        if ev.target != ev.who or ev.nature == "fire" or int(ev.amount) < g.hp_of(ev.who):
-            return False
-        return g.applies(self, ev.who, ev.source)
+    def on_before_damage(self, g, ev) -> AnyGenerator:
+        if (ev.target != ev.who or ev.prevented or ev.nature == "fire"
+                or int(ev.amount) < g.hp_of(ev.who) or g.times_used(ev.who, self.id, "round")):
+            return
+        areas = g.areas(ev.who)
+        if len(areas) < 2:
+            return
+        if not (yield from g.ask_yes(self, ev.who, f"将受到{ev.amount}点不小于你体力值的非火焰伤害，可以弃置两张牌防止之。")):
+            return
+        cards = yield from g.ask_cards(ev.who, f"{self.id}:pay", self.name, "弃置两张牌，防止这次伤害。", areas,
+                                       category="discard", pick="least", most=2, least=2)
+        g.count_use(ev.who, self.id, "round")
+        g.say(self, ev.who, "弃置两张牌，防止这次伤害", cards)
+        yield from g.discard(cards)
+        ev.prevented = True

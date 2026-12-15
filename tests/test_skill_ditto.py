@@ -91,3 +91,55 @@ class TidaiTests(SkillCase):
         self.acted(engine, "play:dismantle", route, seat="AI1")
         self.assertEqual(self.asked(route), [("AI1", "dismantle_area")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
+
+
+class TheWhitelistTests(SkillCase):
+    """The copyable whitelist (the draft's 注册白名单): what may be taken and what may not."""
+
+    def test_a_hero_whose_skills_are_all_out_of_the_whitelist_is_not_asked_of(self) -> None:
+        engine = self.scene(("ditto", "donphan", "guanyu", "lvbu", "machao"))
+        self.clear_hand(engine)
+        route = Router({"bianshen": YES})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.asked(route), [])                     # 地震 and 坚硬 are limited: nothing to copy
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai"))
+        engine = self.scene(("ditto", "zoroark", "guanyu", "lvbu", "machao"))
+        route = Router({"bianshen": YES})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.asked(route), [])                     # 幻影 copies, 大喊 is limited
+
+    def test_a_locked_skill_of_the_whitelist_is_copyable_all_the_same(self) -> None:
+        engine = self.scene(("ditto", "espeon", "guanyu", "lvbu", "machao"))
+        self.clear_hand(engine)
+        route = Router({"bianshen": YES, "bianshen:hero": FIRST,
+                        "bianshen:skill": lambda request: option(request, value="yuanshi")})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai", "yuanshi"))   # 远视: locked, copyable
+
+    def test_the_copy_lasts_until_this_turn_is_over(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        route = Router({"bianshen": YES, "bianshen:hero": FIRST, "bianshen:skill": FIRST})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai", "zhencang"))
+        mark = len(self.texts(engine))
+        route = Router()
+        self.finish_turn(engine, route)
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai"))    # 至下个回合开始
+        self.told(engine, mark, "百变怪不再拥有【珍藏】。")
+
+
+class TidaiCapTests(SkillCase):
+    def test_it_is_once_a_turn(self) -> None:
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "tao")
+        self.give(engine, "AI1", "dismantle", "dismantle")
+        self.it_is_the_turn_of(engine, "AI1")
+        route = Router({"tidai": YES, "tidai:skill": FIRST, "dismantle_area": "hand"})
+        self.acted(engine, "play:dismantle", route, seat="AI1")
+        self.assertEqual(len([kind for _, kind in self.asked(route) if kind == "tidai"]), 1)
+        route = Router({"tidai": YES, "dismantle_area": "hand"})
+        self.acted(engine, "play:dismantle", route, seat="AI1")
+        self.assertEqual([kind for _, kind in self.asked(route) if kind == "tidai"], [])   # twice a turn is once too many
+        self.assertEqual(engine.skills_of("P1"), ("bianshen", "tidai"))    # the first copy went with the card

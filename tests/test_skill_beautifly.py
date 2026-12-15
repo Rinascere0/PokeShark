@@ -17,7 +17,8 @@ def feathers_over(engine, *kinds: str) -> list[str]:
 
 class TuipiTests(SkillCase):
     """蜕皮: once a turn, at the start or the end of its turn, the hero drops a card of its areas and draws one.
-    An equipment or judgement card so dropped lets it lay a card as a 【羽】, which gives one of three effects."""
+    An equipment or judgement card so dropped lets it lay the card drawn as a 【羽】 -- the first of the game
+    draws one more --, and the holder of 【羽】 picks one of three gains."""
 
     def test_the_hero_may_drop_a_card_and_draw_one_at_the_start_or_the_end_of_its_turn(self) -> None:
         engine = self.scene(HEROES)
@@ -47,7 +48,7 @@ class TuipiTests(SkillCase):
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [])                               # nothing to drop: not asked
 
-    def test_an_equipped_card_dropped_lets_the_hero_lay_a_feather_that_gives_one_of_three_effects(self) -> None:
+    def test_an_equipped_card_dropped_lets_the_hero_lay_the_card_drawn_as_a_feather_and_draw_one_more_once_a_game(self) -> None:
         effects = (("kill", 2, 3, [1, 2, 1, 2], ("AI1", "AI3")),
                    ("hand", 1, 4, [1, 2, 1, 2], ("AI1", "AI3")),
                    ("distance", 1, 3, [1, 1, 1, 1], ("AI1", "AI2", "AI4", "AI3")))
@@ -57,27 +58,51 @@ class TuipiTests(SkillCase):
                 self.clear_hand(engine)
                 crossbow = self.equip(engine, "P1", "crossbow")[0]
                 self.give(engine, "P1", "tao")
+                self.top(engine, "shan")
                 mark = len(self.texts(engine))
                 route = Router({"tuipi": YES, "tuipi:card": lambda request: option(request, value=crossbow),
-                                "tuipi:put": FIRST, "tuipi:effect": effect})
+                                "tuipi:effect": effect})
                 self.fired(engine, "preparation", "P1", route)
                 self.assertEqual(self.asked(route), [
-                    ("P1", "tuipi"), ("P1", "tuipi:card"), ("P1", "tuipi"),
-                    ("P1", "tuipi:put"), ("P1", "tuipi:effect")])
+                    ("P1", "tuipi"), ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi:effect")])
                 self.assertEqual(len(self.pile(engine, "P1", "feather")), 1)
+                self.assertEqual(self.pile_kinds(engine, "P1", "feather"), ["shan"])       # the card drawn, laid
+                self.assertEqual(self.kinds(engine, "P1"), ["tao", "draw_two"])            # the first 【羽】 drew one more
                 self.assertEqual(engine.modify("kill_limit", 1, player="P1"), kills)       # 杀 in a play phase
                 self.assertEqual(engine.modify("hand_limit", 3, player="P1"), hand)           # cards kept at 3 vigour
                 self.assertEqual([engine.distance("P1", seat) for seat in ("AI1", "AI2", "AI3", "AI4")], distances)
                 self.assertEqual(engine.kill_targets("P1"), targets)
-                self.told(engine, mark, "发动蜕皮，弃置【诸葛连弩】", "摸1张牌", "置于武将牌上方，称为【羽】")
-
-    def test_a_second_feather_lets_the_hero_choose_again_and_it_happens_once_a_turn(self) -> None:
+                self.told(engine, mark, "发动蜕皮，弃置【诸葛连弩】", "本局首次获得【羽】，额外摸一张牌",
+                          "将【闪】（hearts:2）置于武将牌上方，称为【羽】")
+        # the second feather of the game draws no more
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         crossbow = self.equip(engine, "P1", "crossbow")[0]
         self.give(engine, "P1", "tao")
+        self.top(engine, "shan")
         route = Router({"tuipi": YES, "tuipi:card": lambda request: option(request, value=crossbow),
-                        "tuipi:put": FIRST, "tuipi:effect": "kill"})
+                        "tuipi:effect": "kill"})
+        self.fired(engine, "preparation", "P1", route)
+        engine.state.turn_number += 1
+        axe = self.equip(engine, "P1", "axe")[0]
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        self.top(engine, "sha")
+        mark = len(self.texts(engine))
+        route = Router({"tuipi": YES, "tuipi:card": lambda request: option(request, value=axe),
+                        "tuipi:effect": "hand"})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.kinds(engine, "P1"), ["tao"])                    # one drawn and laid, no more drawn
+        self.assertEqual(len(self.pile(engine, "P1", "feather")), 2)
+
+    def test_a_second_feather_lets_the_holder_choose_again_and_it_happens_once_a_turn(self) -> None:
+        engine = self.scene(HEROES)
+        self.clear_hand(engine)
+        crossbow = self.equip(engine, "P1", "crossbow")[0]
+        self.give(engine, "P1", "tao")
+        self.top(engine, "shan")
+        route = Router({"tuipi": YES, "tuipi:card": lambda request: option(request, value=crossbow),
+                        "tuipi:effect": "kill"})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual((engine.flag("P1", "tuipi_effect"), engine.flag("P1", "tuipi_count")), ("kill", 1))
         route = Router({"tuipi": YES})
@@ -85,13 +110,15 @@ class TuipiTests(SkillCase):
         self.assertEqual(self.asked(route), [])
         engine.state.turn_number += 1                                          # the next turn
         axe = self.equip(engine, "P1", "axe")[0]
-        self.top(engine, "shan")
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        self.top(engine, "sha")
         mark = len(self.texts(engine))
         route = Router({"tuipi": YES, "tuipi:card": lambda request: option(request, value=axe),
-                        "tuipi:put": FIRST, "tuipi:effect": "hand"})
+                        "tuipi:effect": "hand"})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual([request.message for request in route.asked if request.kind == "tuipi:effect"],
-                         ["你有2张【羽】；选择一项效果。"])
+                         ["你有2张【羽】；选择一项增益。"])
         self.assertEqual(len(self.pile(engine, "P1", "feather")), 2)
         self.assertEqual((engine.flag("P1", "tuipi_effect"), engine.flag("P1", "tuipi_count")), ("hand", 2))
         self.assertEqual(engine.modify("kill_limit", 1, player="P1"), 1)       # the first effect is gone
@@ -100,13 +127,13 @@ class TuipiTests(SkillCase):
 
 
 class DiewuTests(SkillCase):
-    """蝶舞: at the start of its turn with three 【羽】 or more the hero loses one of its most vigour and gains 轻羽;
-    from then on a 【羽】 蜕皮 lays may be laid over another player's card.  It happens once a game."""
+    """蝶舞: at the start of its turn with two 【羽】 or more the hero loses one of its most vigour and gains 轻羽;
+    from then on a 【羽】 蜕皮 lays may be laid over any character's card.  It happens once a game."""
 
-    def test_with_three_feathers_at_the_turns_start_the_hero_awakens_and_gets_qingyu(self) -> None:
+    def test_with_two_feathers_at_the_turns_start_the_hero_awakens_and_gets_qingyu(self) -> None:
         engine = self.scene(HEROES)
         self.clear_hand(engine)
-        feathers_over(engine, "tao", "shan", "sha")
+        feathers_over(engine, "tao", "shan")
         mark = len(self.texts(engine))
         route = Router({"qingyu": PASS})
         self.fired(engine, "preparation", "P1", route)
@@ -115,15 +142,15 @@ class DiewuTests(SkillCase):
         self.assertEqual((self.hp(engine, "P1"), engine._player("P1").max_hp), (3, 3))
         self.assertTrue(engine.spent("P1", "diewu"))
         self.assertEqual(self.lines(engine, mark), [
-            "狩猎凤蝶发动蝶舞，减1点体力上限，获得【轻羽】；此后获得【羽】时可交给任一名其他角色。",
+            "狩猎凤蝶发动蝶舞，减1点体力上限，获得【轻羽】；此后获得【羽】时可置于任意角色处。",
             "狩猎凤蝶减1点体力上限（当前3/3）。",
             "狩猎凤蝶获得【轻羽】。",
         ])
 
-    def test_it_does_not_awaken_with_two_feathers_nor_a_second_time(self) -> None:
+    def test_it_does_not_awaken_with_one_feather_nor_a_second_time(self) -> None:
         engine = self.scene(HEROES)
         self.clear_hand(engine)
-        feathers_over(engine, "tao", "shan")
+        feathers_over(engine, "tao")
         mark = len(self.texts(engine))
         route = Router()
         self.fired(engine, "preparation", "P1", route)
@@ -132,7 +159,7 @@ class DiewuTests(SkillCase):
         self.assertEqual((self.hp(engine, "P1"), engine._player("P1").max_hp), (4, 4))
         self.assertFalse(engine.spent("P1", "diewu"))
         self.assertEqual(self.lines(engine, mark), [])
-        feathers_over(engine, "sha")
+        feathers_over(engine, "shan")
         self.fired(engine, "preparation", "P1", Router({"qingyu": PASS}))
         self.assertTrue(engine.spent("P1", "diewu"))
         engine.state.turn_number += 1
@@ -143,24 +170,31 @@ class DiewuTests(SkillCase):
         self.assertEqual(self.lines(engine, mark), [])                         # no second 蝶舞
         self.assertEqual(engine._player("P1").max_hp, 3)
 
-    def test_after_the_awakening_a_feather_laid_by_tuipi_may_be_laid_over_another_players_card(self) -> None:
+    def test_after_the_awakening_a_feather_laid_by_tuipi_may_be_laid_over_any_characters_card_and_the_holder_picks(self) -> None:
         engine = self.scene(HEROES)
         self.clear_hand(engine)
-        feathers_over(engine, "tao", "shan", "sha")
+        feathers_over(engine, "tao", "shan")
         self.fired(engine, "preparation", "P1", Router({"qingyu": PASS}))
         crossbow = self.equip(engine, "P1", "crossbow")[0]
+        self.clear_hand(engine)
         self.top(engine, "tao")
+        self.top(engine, "shan")
         mark = len(self.texts(engine))
-        route = Router({"tuipi": YES, "tuipi:card": lambda request: option(request, value=crossbow), "tuipi:put": FIRST,
-                        "tuipi:give": lambda request: option(request, value="AI3"), "qingyu": PASS})
+        route = Router({"tuipi": YES, "tuipi:card": lambda request: option(request, value=crossbow),
+                        "tuipi:give": lambda request: option(request, value="AI3"), "qingyu": PASS,
+                        "ask:tuipi:effect": "hand"})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual([(seat, kind) for seat, kind in self.asked(route) if seat == "P1"], [
-            ("P1", "tuipi"), ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi:put"),
-            ("P1", "tuipi"), ("P1", "tuipi:give"), ("P1", "qingyu")])
-        self.assertEqual(len(self.pile(engine, "P1", "feather")), 3)           # the hero's own are as they were
-        self.assertEqual(self.pile_kinds(engine, "AI3", "feather"), ["tao"])
-        self.assertEqual(self.kinds(engine, "P1"), [])
-        self.told(engine, mark, "弃置【诸葛连弩】", "摸1张牌", "置于关羽的武将牌上方，称为【羽】")
+            ("P1", "tuipi"), ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi"),
+            ("P1", "tuipi:give"), ("P1", "qingyu")])
+        self.assertEqual(self.asked(route)[-2], ("AI3", "ask:tuipi:effect"))   # the holder picks the gain
+        self.assertEqual(len(self.pile(engine, "P1", "feather")), 2)           # the hero's own are as they were
+        self.assertEqual(self.pile_kinds(engine, "AI3", "feather"), ["shan"])
+        self.assertEqual((engine.flag("AI3", "tuipi_effect"), engine.flag("AI3", "tuipi_count")), ("hand", 1))
+        self.assertEqual(engine.modify("hand_limit", 3, player="AI3"), 4)      # the gain is the holder's
+        self.assertEqual(engine.modify("hand_limit", 3, player="P1"), 3)       # and not the hero's
+        self.assertEqual(self.kinds(engine, "P1"), ["tao"])
+        self.told(engine, mark, "弃置【诸葛连弩】", "本局首次获得【羽】，额外摸一张牌", "置于关羽的武将牌上方，称为【羽】")
 
 
 class QingyuTests(SkillCase):
