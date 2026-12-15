@@ -1,25 +1,35 @@
-"""Observation-only AI policies with explicit difficulty and private personality."""
+"""Observation-only AI policies with explicit difficulty and private personality.
+
+What the policies read of the observation is in ``ai_view.py``, what they believe of hidden identities in
+``ai_beliefs.py``; the names are imported here as they were, where the tests and the tools know them."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
-from pokeshark.engine.actions import ChoiceOption, DecisionRequest, GameAction
-from pokeshark.engine.observation import ObservationView, ObservedPlayer
+from pokeshark.engine.actions import DecisionRequest, GameAction
+from pokeshark.engine.observation import ObservationView
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.skills import SKILLS
+from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities
+from pokeshark.engine.ai_view import (
+    _action_feature,
+    _action_material_ids,
+    _attack_color,
+    _card_value,
+    _distance_to,
+    _equipment_pressure,
+    _hero_has,
+    _known_allies,
+    _public_equipment,
+    _threat_value,
+    _visible_definition,
+)
 from pokeshark.data.ai_personalities import (
     PERSONALITIES_BY_HERO,
     Personality,
 )
-from pokeshark.data.cards import CARD_BY_ID
-from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.data.modes import Difficulty
-
-
-_OFFENSIVE_SKILLS = frozenset(skill.id for skill in SKILLS.values() if skill.offensive)
-"""The skills of the wild kingdom that harm: what a player did with one is evidence of whose side it is on."""
 
 
 def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tuple[str, ...] | None:
@@ -334,62 +344,6 @@ def make_ai_policies(
     }
 
 
-def infer_public_identities(view: ObservationView) -> dict[str, dict[str, float]]:
-    """Estimate hidden roles from role counts and public direct-action history only."""
-    identity_names = ("lord", "loyalist", "rebel", "turncoat")
-    if view.mode_id != "five_player_identity":
-        result: dict[str, dict[str, float]] = {}
-        for player in view.players:
-            if player.identity is not None:
-                result[player.player_id] = {player.identity: 1.0}
-            else:
-                result[player.player_id] = {}
-        return result
-
-    role_counts = {"lord": 1, "loyalist": 1, "rebel": 2, "turncoat": 1}
-    known = {player.player_id: player.identity for player in view.players if player.identity is not None}
-    for identity in known.values():
-        if identity in role_counts:
-            role_counts[identity] = max(0, role_counts[identity] - 1)
-    hidden = [player for player in view.players if player.identity is None]
-    priors: dict[str, dict[str, float]] = {}
-    for player in view.players:
-        if player.identity is not None:
-            priors[player.player_id] = {player.identity: 1.0}
-        elif hidden:
-            denominator = sum(role_counts.values()) or len(hidden)
-            priors[player.player_id] = {
-                role: count / denominator for role, count in role_counts.items() if count
-            }
-        else:
-            priors[player.player_id] = {}
-
-    offensive = {
-        "kill", "sha", "duel", "dismantle", "steal", "indulgence", "lightning",
-        "wusheng", "longdan", "tieji", "serpent_spear", "fanjian",
-    } | _OFFENSIVE_SKILLS
-    for action in view.public_actions:
-        if not any(
-            target.player_id in action.target_ids and target.identity == "lord"
-            for target in view.players
-        ):
-            continue
-        # Requests that ask other characters to provide a response are not role evidence.
-        if action.kind_id in {"hujia", "jijiang", "hujia_response", "jijiang_response"}:
-            continue
-        if action.kind_id not in offensive:
-            continue
-        distribution = priors.get(action.actor_id, {})
-        likelihood = {"lord": 0.25, "loyalist": 0.45, "rebel": 2.8, "turncoat": 1.7}
-        weighted = {role: probability * likelihood.get(role, 1.0)
-                    for role, probability in distribution.items()}
-        total = sum(weighted.values())
-        if total:
-            priors[action.actor_id] = {role: probability / total
-                                       for role, probability in weighted.items()}
-    return priors
-
-
 def _simple_action_score(view: ObservationView, action: GameAction) -> int:
     self_player = next(player for player in view.players if player.player_id == view.viewer_id)
     target = next((player for player in view.players if player.player_id in action.intent.target_ids), None)
@@ -661,34 +615,6 @@ def _short_sequence_adjustment(action: GameAction, actions: tuple[GameAction, ..
     return 7
 
 
-def _action_material_ids(action: GameAction) -> set[str]:
-    intent = action.intent
-    return set(intent.cost_card_ids) | ({intent.card_id} if intent.card_id else set())
-
-
-def _visible_definition(card_id):
-    return CARD_BY_ID.get(card_id.removeprefix("card:")) if isinstance(card_id, str) else None
-
-
-def _public_equipment(player: ObservedPlayer) -> set[str]:
-    return {d.kind_id for cid in player.equipment_card_ids if (d := _visible_definition(cid))}
-
-
-def _hero_has(player: ObservedPlayer, skill: str) -> bool:
-    hero = HERO_BY_ID.get(player.hero_id)
-    return bool(hero and any(s.rsplit(".", 1)[-1] == skill for s in hero.skill_ids))
-
-
-def _attack_color(action: GameAction) -> str | None:
-    materials = [_visible_definition(cid) for cid in _action_material_ids(action)]
-    colors = {"black" if d.suit.value in {"spades", "clubs"} else "red" for d in materials if d}
-    # Mixed-colour spear material produces a colourless virtual kill. Jijiang
-    # providers are unknown at decision time: never assume their card colour.
-    if action.intent.skill_id == "jijiang":
-        return None
-    return next(iter(colors)) if len(colors) == 1 else None
-
-
 def _hard_action_utility(view, action, actions, beliefs) -> tuple[int, str | None]:
     """Bounded public-board evaluation; never accesses engine/private opponents."""
     own = next(p for p in view.players if p.player_id == view.viewer_id)
@@ -817,113 +743,8 @@ def _personality_adjustment(
     return 0
 
 
-def _team_probability(
-    view: ObservationView,
-    own: ObservedPlayer,
-    target: ObservedPlayer,
-    beliefs: dict[str, dict[str, float]],
-) -> float:
-    if target.player_id == own.player_id:
-        return 1.0
-    if own.identity in {"player_side", "ai_side", "opposing_side"}:
-        return 1.0 if own.identity == target.identity else 0.0
-    if own.identity in {"lord", "loyalist"}:
-        friendly_roles = {"lord", "loyalist"}
-    elif own.identity == "rebel":
-        friendly_roles = {"rebel"}
-    else:
-        return 0.0
-    distribution = beliefs.get(target.player_id, {})
-    return sum(probability for role, probability in distribution.items() if role in friendly_roles)
-
-
-def _threat_value(player: ObservedPlayer) -> int:
-    hero = HERO_BY_ID.get(player.hero_id)
-    skill_count = len(hero.skill_ids) if hero else 0
-    return min(12, 2 + skill_count + (2 if player.hp <= 2 else 0)
-               + (1 if player.hand_count >= 4 else 0)
-               + min(4, _equipment_pressure(player)))
-
-
-def _distance_to(view: ObservationView, player_id: str) -> int | None:
-    return dict(view.distances_from_viewer).get(player_id)
-
-
-def _equipment_pressure(player: ObservedPlayer) -> int:
-    value = 0
-    for card_id in player.equipment_card_ids:
-        definition = CARD_BY_ID.get(card_id.removeprefix("card:"))
-        if not definition:
-            continue
-        if definition.kind_id in {"bagua_formation", "renwang_shield"}:
-            value += 5
-        elif definition.kind_id in {"jueying", "dilu", "zhuahuangfeidian", "chitu", "dayuan", "zixing"}:
-            value += 1
-        else:
-            value += 3
-    return value
-
-
-def _action_feature(action: GameAction) -> str:
-    intent = action.intent
-    action_id = action.action_id
-    if intent.skill_id in SKILLS:
-        # a skill of the wild kingdom: what it is like, where it says (杂耍 is a 杀)
-        return SKILLS[intent.skill_id].ai_feature or intent.skill_id
-    if intent.skill_id:
-        key = intent.skill_id.rsplit(".", 1)[-1]
-        return {
-            "yingzi": "yingzi", "zhiheng": "zhiheng", "fanjian": "fanjian",
-            "wusheng": "wusheng", "qixi": "qixi", "rende": "rende",
-            "qingnang": "qingnang", "biyue": "biyue", "tieji": "tieji",
-            "jijiang": "jijiang", "guicai": "guicai",
-        }.get(key, key)
-    if action_id.startswith("equip:"):
-        kind_id = action_id.split(":", 2)[1]
-        if kind_id in {"bagua_formation", "renwang_shield"}:
-            return "equip_armor"
-        if kind_id in {"jueying", "dilu", "zhuahuangfeidian", "chitu", "dayuan", "zixing"}:
-            return "equip_mount"
-        return "equip_weapon"
-    for prefix, feature in (
-        ("play:tao", "peach"), ("play:draw_two", "draw_two"),
-        ("play:kill", "kill"), ("play:duel", "duel"),
-        ("play:barbarians", "barbarians"), ("play:arrows", "arrows"),
-        ("play:harvest", "harvest"), ("play:dismantle", "dismantle"),
-        ("play:steal", "steal"), ("play:indulgence", "indulgence"),
-        ("play:peach_garden", "peach_garden"),
-    ):
-        if action_id.startswith(prefix):
-            return feature
-    return "other"
-
-
-_CARD_VALUES = {"tao": 10, "shan": 9, "sha": 8, "negate": 7, "draw_two": 7, "duel": 6, "indulgence": 6}
-
-
-def _card_value(card_id: Any) -> int:
-    """What keeping a card is worth when a choice costs cards: by its kind, 3 for any other."""
-    if isinstance(card_id, str):
-        definition = CARD_BY_ID.get(card_id.removeprefix("card:"))
-        if definition:
-            return _CARD_VALUES.get(definition.kind_id, 3)
-    return 3
-
-
 def _stable_profile_seed(hero_id: str, seed: int) -> int:
     value = seed & ((1 << 64) - 1)
     for byte in hero_id.encode("utf-8"):
         value = ((value ^ byte) * 0x100000001B3) & ((1 << 64) - 1)
     return value
-
-
-def _known_allies(identity: str | None, other_identity: str | None) -> bool:
-    if identity is None or other_identity is None:
-        return False
-    if identity in {"lord", "loyalist"}:
-        return other_identity in {"lord", "loyalist"}
-    if identity == "rebel":
-        return other_identity == "rebel"
-    if identity in {"player_side", "ai_side", "opposing_side"}:
-        return identity == other_identity
-    return identity == other_identity
