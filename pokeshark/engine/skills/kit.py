@@ -70,10 +70,19 @@ class SkillKit:
         return self.state.current_player_id == player_id
 
     def hand(self, player_id: str) -> tuple[str, ...]:
+        """The cards of the player's hand but the one marked 切裂.  A marked card stays with its holder while it
+        lives and is offered nowhere, to its holder or to another: so every skill that has a player name, pay,
+        throw away, give, show or lose a card of its hand, or count the cards it has to act with, reads it here
+        and does not see that one.  ``held`` is the whole hand, where a card is only shown or counted."""
+        return self._free_hand(player_id)
+
+    def held(self, player_id: str) -> tuple[str, ...]:
+        """Every card of the player's hand, the one marked 切裂 among them."""
         return tuple(self._zone(self._player(player_id).hand_zone_id).card_ids)
 
     def equipment(self, player_id: str) -> tuple[str, ...]:
-        return tuple(self._zone(self._player(player_id).equipment_zone_id).card_ids)
+        """The cards of the player's equipment area but the one marked 切裂 (as ``hand``)."""
+        return self._free_equipment(player_id)
 
     def armour(self, player_id: str) -> str | None:
         """The card of the player's armour, or None (one marked 切裂 is none: it does nothing)."""
@@ -134,6 +143,8 @@ class SkillKit:
         only answers (闪, 无懈可击)."""
         kind_id = as_kind or self.card_is(player_id, card_id)
         player = self._player(player_id)
+        if self.is_cut(player_id, card_id):
+            return False             # marked 切裂: its holder cannot use it while it lives (the play phase leaves it out too)
         if kind_id == "sha":
             return self._can_use_kill(player_id) and bool(self.card_targets(player_id, "sha", card_id))
         if kind_id == "tao":
@@ -188,7 +199,7 @@ class SkillKit:
             seats = self.kill_targets(player_id, cost_card_ids=(card_id,) if card_id else ())
         elif kind_id == "duel":
             seats = tuple(seat for seat in self.seats(others_of=player_id)
-                          if not ("kongcheng" in self.skills_of(seat) and not self.hand(seat)))
+                          if not ("kongcheng" in self.skills_of(seat) and not self.held(seat)))
         elif kind_id in ("dismantle", "steal"):
             seats = tuple(seat for seat in self.seats(others_of=player_id)
                           if self._has_interactable_card(seat)
@@ -297,14 +308,14 @@ class SkillKit:
         holder = self._player(holder_id)
         shown: list[str] = []
         if "equipment" in areas:
-            shown += list(self._zone(holder.equipment_zone_id).card_ids)
+            shown += list(self.equipment(holder_id))          # a card marked 切裂 is not there to be taken
         if "judgement" in areas:
             shown += list(self._zone(holder.judgment_zone_id).card_ids)
         if "pile" in areas:
             for zone in pile_zones(self.state, holder):
                 shown += [card_id for card_id in zone.card_ids
                           if self.state.cards[card_id].visibility is Visibility.PUBLIC]
-        hidden = len(self._zone(holder.hand_zone_id).card_ids) if "hand" in areas else 0
+        hidden = len(self.hand(holder_id)) if "hand" in areas else 0
         options: list[ChoiceOption] = []
         if optional:
             options.append(ChoiceOption("pass", word, "pass"))
@@ -315,8 +326,8 @@ class SkillKit:
             return None
         answer = yield from self.ask(chooser_id, kind, title, message, tuple(options), least=0 if optional else 1, most=1,
                                      context={"target_id": holder_id}, ai={"want": want})
-        if answer == "hidden" and self._zone(holder.hand_zone_id).card_ids:
-            return self.state.random_stream.choice(tuple(self._zone(holder.hand_zone_id).card_ids))
+        if answer == "hidden" and self.hand(holder_id):
+            return self.state.random_stream.choice(self.hand(holder_id))
         return answer.split(":", 1)[1] if isinstance(answer, str) and answer.startswith("take:") else None
 
     def pindian(self, player_id: str, other_id: str, skill: Skill, title: str, message: str) -> AnyGen:
@@ -426,8 +437,9 @@ class SkillKit:
                        visibility=Visibility.OWNER_ONLY)
 
     def show_hand(self, player_id: str) -> AnyGen:
-        """All the player's hand is shown to all, where it stays."""
-        hand = self.hand(player_id)
+        """All the player's hand is shown to all, where it stays (a card marked 切裂 among it: it is a card of
+        the hand, only one nothing lets go)."""
+        hand = self.held(player_id)
         for card_id in hand:
             self.state.cards[card_id].visibility = Visibility.PUBLIC
         self._append_log(f"{self.name(player_id)}展示所有手牌：{self.named(hand)}。", cards=hand)

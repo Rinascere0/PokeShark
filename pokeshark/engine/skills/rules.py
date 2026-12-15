@@ -570,14 +570,20 @@ class SkillRules(SkillKit):
                   word: str = "不选择", context: dict[str, Any] | None = None) -> AnyGenerator:
         """Cards the player chooses from ``cards`` (their ids); few when the player is not there to choose.  The
         options carry the card, so a page shows them in its tray.  ``category`` is what is done with them (弃置,
-        取得, ...), ``pick`` what the computer goes by: the cards of the least or the most worth."""
-        cards = tuple(cards)
-        if not cards:
+        取得, ...), ``pick`` what the computer goes by: the cards of the least or the most worth.
+
+        A card of the player's own marked 切裂 is not among them: it is kept while the holder lives and is not
+        paid, thrown away or given.  Where taking it out leaves fewer than were needed, nothing is chosen (as
+        where the player says no): the skill does not get its cards for fewer."""
+        offered = tuple(cards)
+        cards = tuple(card_id for card_id in offered if not self._is_cut(player_id, card_id))
+        wanted = min(least, most if most is not None else len(offered))
+        if not cards or (len(cards) != len(offered) and len(cards) < wanted):
             return ()
+        most = min(most if most is not None else len(cards), len(cards))
         options = tuple(ChoiceOption(f"{category}:{card_id}", self._card_label(card_id), category, card_id) for card_id in cards)
         if optional:
             options = (ChoiceOption("pass", word, "pass"),) + options
-        most = min(most if most is not None else len(cards), len(cards))
         answer = yield from self.ask(player_id, kind, title, message, options, least=0 if optional else min(least, most), most=most,
                                      context=context, ai={"pick": pick, "categories": [category], "optional": optional})
         return _chosen(answer, category, [option.value for option in options if option.category == category])
@@ -763,11 +769,12 @@ class SkillRules(SkillKit):
         return card_id in self._zone(player.hand_zone_id).card_ids or card_id in self._zone(player.equipment_zone_id).card_ids
 
     def areas(self, player_id: str, *, hand: bool = True, equipment: bool = True, judgement: bool = False) -> tuple[str, ...]:
-        """The cards of the player's areas, the hand's first."""
+        """The cards of the player's areas, the hand's first -- but a card marked 切裂 (it stays with its holder
+        and is offered nowhere: as ``hand`` and ``equipment`` say)."""
         player = self._player(player_id)
-        cards = tuple(self._zone(player.hand_zone_id).card_ids) if hand else ()
+        cards = self._free_hand(player_id) if hand else ()
         if equipment:
-            cards += tuple(self._zone(player.equipment_zone_id).card_ids)
+            cards += self._free_equipment(player_id)
         if judgement:
             cards += tuple(self._zone(player.judgment_zone_id).card_ids)
         return cards

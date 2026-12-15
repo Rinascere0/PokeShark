@@ -354,10 +354,8 @@ class GameEngine(SkillRules):
         if not player.alive:
             return ()
         actions: list[GameAction] = []
-        hand = tuple(self._zone(player.hand_zone_id).card_ids)
+        hand = self._free_hand(actor_id)       # without the card marked 切裂: it is not played, nor paid for a skill
         for card_id in hand:
-            if self._is_cut(actor_id, card_id):
-                continue            # marked 切裂 (利刃): it cannot be used
             definition = self._definition(card_id)
             kind_id = self.card_is(actor_id, card_id) if self.hooked("card_is") else definition.kind_id
             if not self.modify("can_use_card", True, player=actor_id, card_id=card_id,
@@ -367,8 +365,6 @@ class GameEngine(SkillRules):
         if self.let_use_as(actor_id):
             # a skill lets a card be used as another kind (技师: a 杀 as a 决斗): offered as that kind is offered
             for card_id in hand:
-                if self._is_cut(actor_id, card_id):
-                    continue
                 for as_kind, skill in self.card_uses_as(actor_id, card_id):
                     actions.extend(self._actions_of_card(actor_id, card_id, as_kind, CARD_KIND_BY_ID[as_kind].name, by=skill))
 
@@ -407,7 +403,7 @@ class GameEngine(SkillRules):
                 if target.player_id != actor_id and hand:
                     actions.append(self._action(f"skill:rende:{target.player_id}", "仁德：选择手牌交给角色", ActionIntent(actor_id, skill_id="rende", choice="choose", target_ids=(target.player_id,))))
         if self._has_skill(actor_id, "zhiheng") and (actor_id, "zhiheng") not in self._used_skill_this_play:
-            candidates = (*hand, *self._zone(player.equipment_zone_id).card_ids)
+            candidates = (*hand, *self._free_equipment(actor_id))
             if candidates:
                 actions.append(self._action("skill:zhiheng:choose", "制衡：选择要弃置的牌", ActionIntent(actor_id, skill_id="zhiheng", choice="choose")))
         if self._has_skill(actor_id, "fanjian") and (actor_id, "fanjian") not in self._used_skill_this_play and hand:
@@ -426,7 +422,7 @@ class GameEngine(SkillRules):
                         and HERO_BY_ID[target.hero_id].gender is Gender.MALE):
                     actions.append(self._action(f"skill:jieyin:{target.player_id}", "结姻：弃两张手牌治疗", ActionIntent(actor_id, skill_id="jieyin", choice="choose", target_ids=(target.player_id,))))
         if self._has_skill(actor_id, "lijian") and (actor_id, "lijian") not in self._used_skill_this_play:
-            costs = (*hand, *self._zone(player.equipment_zone_id).card_ids)
+            costs = (*hand, *self._free_equipment(actor_id))
             male_ids = tuple(item.player_id for item in self.live_players()
                              if item.player_id != actor_id and HERO_BY_ID[item.hero_id].gender is Gender.MALE)
             for card_id in costs:
@@ -578,6 +574,8 @@ class GameEngine(SkillRules):
         if not actor.alive or self.state.current_player_id != intent.actor_id or self.state.phase is not GamePhase.PLAY:
             return False
         if intent.skill_id:
+            if any(self._is_cut(intent.actor_id, card_id) for card_id in intent.cost_card_ids):
+                return False         # a card marked 切裂 is not paid for a skill
             skill = intent.skill_id
             named = self.skill_named(skill)
             if named is not None:
@@ -899,7 +897,7 @@ class GameEngine(SkillRules):
                 self._append_log(f"{self._hero_name(player)}发动{skipping[0].name}，跳过摸牌阶段。")
         if not replaced_draw and self._has_skill(player.player_id, "tuxi"):
             targets = tuple(item for item in self.live_players()
-                            if item.player_id != player.player_id and self._zone(item.hand_zone_id).card_ids)
+                            if item.player_id != player.player_id and self._free_hand(item.player_id))
             if targets:
                 answer = yield from self._ask(player.player_id, "tuxi", "突袭",
                                               "可放弃本阶段正常摸牌，改为从一至两名有手牌的角色处各随机获得一张。",
@@ -914,7 +912,7 @@ class GameEngine(SkillRules):
                     selected_ids = (chosen,) if isinstance(chosen, str) else chosen
                     selected_targets = tuple(option.value for option in target_options if option.choice_id in selected_ids)
                     for target_id in selected_targets:
-                        hand_cards = tuple(self._zone(self._player(target_id).hand_zone_id).card_ids)
+                        hand_cards = self._free_hand(target_id)          # not a card marked 切裂
                         if not hand_cards:
                             continue
                         card_id = self.state.random_stream.choice(hand_cards)
@@ -1258,7 +1256,7 @@ class GameEngine(SkillRules):
             selected_cards = intent.cost_card_ids
             if intent.choice == "choose":
                 options = tuple(ChoiceOption(f"rende:{card_id}", self._card_label(card_id), "give", card_id)
-                                for card_id in self._zone(actor.hand_zone_id).card_ids)
+                                for card_id in self._free_hand(actor.player_id))
                 answer = yield from self._ask(actor.player_id, "rende_cards", "仁德", "选择任意张手牌交给目标角色。", options,
                                                min_choices=1, max_choices=len(options), context={"target_id": intent.target_ids[0]})
                 selected_ids = (answer,) if isinstance(answer, str) else answer
@@ -1279,7 +1277,7 @@ class GameEngine(SkillRules):
             self._used_skill_this_play.add((actor.player_id, skill))
             selected_cards = intent.cost_card_ids
             if intent.choice == "choose":
-                candidates = (*self._zone(actor.hand_zone_id).card_ids, *self._zone(actor.equipment_zone_id).card_ids)
+                candidates = (*self._free_hand(actor.player_id), *self._free_equipment(actor.player_id))
                 options = tuple(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id)
                                 for card_id in candidates)
                 answer = yield from self._ask(actor.player_id, "zhiheng_cards", "制衡", "选择一张或多张手牌与／或装备弃置。", options,
@@ -1307,7 +1305,7 @@ class GameEngine(SkillRules):
         if skill == "qingnang":
             self._used_skill_this_play.add((actor.player_id, skill))
             options = tuple(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id)
-                            for card_id in self._zone(actor.hand_zone_id).card_ids)
+                            for card_id in self._free_hand(actor.player_id))
             choice = yield from self._ask(actor.player_id, "qingnang_cost", "青囊",
                                           "弃置一张手牌并令一名受伤角色回复1点体力。", options)
             cost_id = choice.removeprefix("discard:")
@@ -1339,7 +1337,7 @@ class GameEngine(SkillRules):
             selected_cards = intent.cost_card_ids
             if intent.choice == "choose":
                 options = tuple(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id)
-                                for card_id in self._zone(actor.hand_zone_id).card_ids)
+                                for card_id in self._free_hand(actor.player_id))
                 answer = yield from self._ask(actor.player_id, "jieyin_cost", "结姻",
                                               "选择两张手牌弃置。", options, min_choices=2, max_choices=2)
                 selected = (answer,) if isinstance(answer, str) else answer
@@ -1685,7 +1683,7 @@ class GameEngine(SkillRules):
                 return
         if not dodged:
             if (self._has_equipment(source_id, "frost_sword")
-                    and (self._zone(target.hand_zone_id).card_ids or self._zone(target.equipment_zone_id).card_ids)):
+                    and (self._pickable(actual_target_id, "hand") or self._pickable(actual_target_id, "equipment"))):
                 options = (ChoiceOption("yes", "发动寒冰剑，防止伤害并弃牌", "yes"),
                            ChoiceOption("pass", "不发动寒冰剑", "pass"))
                 answer = yield from self._ask(source_id, "frost_sword", "寒冰剑",
@@ -1695,12 +1693,11 @@ class GameEngine(SkillRules):
                     count = 0
                     thrown = []
                     while count < 2:
-                        candidates = (*self._zone(target.hand_zone_id).card_ids,
-                                      *self._zone(target.equipment_zone_id).card_ids)
+                        candidates = (*self._pickable(actual_target_id, "hand"), *self._pickable(actual_target_id, "equipment"))
                         if not candidates:
                             break
                         selected, _area = yield from self._choose_target_card(source_id, actual_target_id,
-                                                                             "hand" if not self._zone(target.equipment_zone_id).card_ids else None,
+                                                                             "hand" if not self._pickable(actual_target_id, "equipment") else None,
                                                                              "card_choice", "寒冰剑")
                         if not selected:
                             break
@@ -1743,7 +1740,7 @@ class GameEngine(SkillRules):
                 and actual_target_id in self.kill_targets(source_id, locked_followup=True)):
             available = self._kill_response_sources(source_id)
             has_spear_payment = (self._has_equipment(source_id, "serpent_spear")
-                                 and len(self._zone(self._player(source_id).hand_zone_id).card_ids) >= 2)
+                                 and len(self._free_hand(source_id)) >= 2)
             if available or has_spear_payment:
                 options = (ChoiceOption("stop", "停止追杀", "pass"),) + tuple(
                     ChoiceOption(f"continue:{item}", f"再使用【杀】（{self._card_label(item)}）", "continue", item)
@@ -1753,7 +1750,7 @@ class GameEngine(SkillRules):
                     options += (ChoiceOption("continue:serpent_spear", "丈八蛇矛：两张手牌当【杀】", "continue"),)
                 answer = yield from self._ask(source_id, "qinglong_followup", "青龙偃月刀", "刚才的杀被闪抵消，可对同一实际目标继续追杀。", options)
                 if answer == "continue:serpent_spear":
-                    hand = tuple(self._zone(self._player(source_id).hand_zone_id).card_ids)
+                    hand = self._free_hand(source_id)
                     costs = tuple(ChoiceOption(f"cost:{item}", self._card_label(item), "discard", item) for item in hand)
                     selected = yield from self._ask(source_id, "serpent_spear_cost", "丈八蛇矛",
                                                     "同时选择两张手牌作为一张【杀】。",
@@ -1798,8 +1795,7 @@ class GameEngine(SkillRules):
         target = self._player(target_id)
         if not target.alive or not self._has_skill(target_id, "liuli"):
             return target_id
-        candidates = (*self._zone(target.hand_zone_id).card_ids,
-                      *self._zone(target.equipment_zone_id).card_ids)
+        candidates = (*self._free_hand(target_id), *self._free_equipment(target_id))
         eligible: dict[str, tuple[str, ...]] = {}
         for card_id in candidates:
             legal = tuple(item for item in self.kill_targets(target_id, cost_card_ids=(card_id,))
@@ -1846,7 +1842,7 @@ class GameEngine(SkillRules):
                                       "以杀指定异性后，可令目标弃一张手牌或令自己摸一张牌。", options)
         if answer != "yes":
             return
-        hand = tuple(self._zone(target.hand_zone_id).card_ids)
+        hand = self._free_hand(target_id)
         if not hand:
             selected = "draw"
         else:
@@ -1912,7 +1908,7 @@ class GameEngine(SkillRules):
             hujia_used = False
             while True:
                 choices: list[ChoiceOption] = [ChoiceOption("pass", "放弃响应", "pass")]
-                hand = tuple(self._zone(target.hand_zone_id).card_ids)
+                hand = self._free_hand(target_id)
                 choices.extend(self.response_options(target_id, "shan"))
                 for card_id in hand:
                     kind_id = self._definition(card_id).kind_id
@@ -1985,7 +1981,7 @@ class GameEngine(SkillRules):
 
     def _resolve_hujia(self, lord_id: str) -> Generator[Any, Any, bool]:
         for provider in self._hujia_providers(lord_id):
-            flashes = [card_id for card_id in self._zone(provider.hand_zone_id).card_ids if self._definition(card_id).kind_id == "shan"]
+            flashes = [card_id for card_id in self._free_hand(provider.player_id) if self._definition(card_id).kind_id == "shan"]
             if not flashes:
                 continue
             options = (ChoiceOption("pass", "不提供【闪】", "pass"),) + tuple(
@@ -2060,7 +2056,7 @@ class GameEngine(SkillRules):
         self._answer_to = card_id                    # the card answered (南蛮入侵), for a skill that plays by its suit
         choices: list[ChoiceOption] = [ChoiceOption("pass", "放弃响应", "pass")]
         choices.extend(self.response_options(player_id, "sha"))     # before the cards of the hand: the computer keeps those
-        for card_id in self._zone(player.hand_zone_id).card_ids:
+        for card_id in self._free_hand(player_id):
             kind_id = self._definition(card_id).kind_id
             if kind_id == "sha":
                 choices.append(ChoiceOption(f"kill:{card_id}", f"打出【杀】（{self._card_point_label(card_id)}）", "kill", card_id))
@@ -2076,7 +2072,7 @@ class GameEngine(SkillRules):
                 choices.append(ChoiceOption(f"wusheng:{card_id}", f"武圣当【杀】（{self._card_point_label(card_id)}）", "kill", card_id))
         if self._is_lord(player_id) and self._has_skill(player_id, "jijiang"):
             choices.append(ChoiceOption("jijiang", "发动激将", "jijiang"))    # offered without looking at hidden hands
-        if self._has_equipment(player_id, "serpent_spear") and len(self._zone(player.hand_zone_id).card_ids) >= 2:
+        if self._has_equipment(player_id, "serpent_spear") and len(self._free_hand(player_id)) >= 2:
             choices.append(ChoiceOption("serpent_spear", "丈八蛇矛：两张手牌当【杀】", "kill"))
         if len(choices) == 1:
             return None
@@ -2089,7 +2085,7 @@ class GameEngine(SkillRules):
                 self._played_kill_this_turn.add(player_id)
             return provided
         if answer == "serpent_spear":
-            cards = tuple(self._zone(player.hand_zone_id).card_ids)
+            cards = self._free_hand(player_id)
             options = tuple(ChoiceOption(f"cost:{card_id}", self._card_label(card_id), "discard", card_id)
                             for card_id in cards)
             selected = yield from self._ask(player_id, "serpent_spear_cost", "丈八蛇矛",
@@ -2189,7 +2185,7 @@ class GameEngine(SkillRules):
         if HERO_BY_ID[provider.hero_id].faction is not Faction.SHU:
             return ()
         result = []
-        for card_id in self._zone(provider.hand_zone_id).card_ids:
+        for card_id in self._free_hand(provider_id):
             if self._definition(card_id).kind_id == "sha":
                 result.append(("card", card_id, f"提供手牌【杀】（{self._card_point_label(card_id)}）"))
             elif self._has_skill(provider_id, "longdan") and self._definition(card_id).kind_id == "shan":
@@ -2199,7 +2195,7 @@ class GameEngine(SkillRules):
                 if self._definition(card_id).kind_id == "sha":
                     continue
                 result.append(("wusheng", card_id, f"武圣提供【杀】（{self._card_point_label(card_id)}）"))
-        hand = tuple(self._zone(provider.hand_zone_id).card_ids)
+        hand = self._free_hand(provider_id)
         if self._has_equipment(provider_id, "serpent_spear"):
             for pair in combinations(hand, 2):
                 result.append(("serpent_spear", "|".join(pair),
@@ -2232,7 +2228,7 @@ class GameEngine(SkillRules):
         while consecutive_passes < len(responders) and not self.finished:
             player = responders[cursor % len(responders)]
             cursor += 1
-            negates = [card_id for card_id in self._zone(player.hand_zone_id).card_ids if self._definition(card_id).kind_id == "negate"]
+            negates = [card_id for card_id in self._free_hand(player.player_id) if self._definition(card_id).kind_id == "negate"]
             offered = self.response_options(player.player_id, "negate")
             if not negates and not offered:
                 consecutive_passes += 1
@@ -2458,15 +2454,15 @@ class GameEngine(SkillRules):
             area_choice = yield from self._ask(source_id, f"{prompt_key}_area", title,
                                                f"选择{self._hero_name(self._player(target_id))}的一个有牌区域。", options,
                                                context={"target_id": target_id})
-        zone = self._zone(self._area_zone(target_id, area_choice))
-        if not zone.card_ids:
+        cards = self._pickable(target_id, area_choice)
+        if not cards:
             return None, area_choice
         if area_choice == "hand":
-            return self.state.random_stream.choice(tuple(zone.card_ids)), area_choice
-        if len(zone.card_ids) == 1:
-            return zone.card_ids[0], area_choice
+            return self.state.random_stream.choice(cards), area_choice
+        if len(cards) == 1:
+            return cards[0], area_choice
         options = tuple(ChoiceOption(f"card:{item}", self._card_label(item), "card", item)
-                        for item in zone.card_ids)
+                        for item in cards)
         selected = yield from self._ask(source_id, f"{prompt_key}_visible_card", title,
                                         "选择一张明置牌。", options, context={"target_id": target_id})
         return selected.removeprefix("card:"), area_choice
@@ -2474,7 +2470,7 @@ class GameEngine(SkillRules):
     def _resolve_fanjian(self, source_id: str, target_id: str) -> Generator[Any, Any, None]:
         source = self._player(source_id)
         target = self._player(target_id)
-        hand = self._zone(source.hand_zone_id).card_ids
+        hand = self._free_hand(source_id)
         if not hand or not target.alive:
             return
         choices = tuple(ChoiceOption(suit.value, label, suit.value) for suit, label in (
@@ -2553,7 +2549,7 @@ class GameEngine(SkillRules):
             yield from self.settle()                  # what 破格 earned by a locked skill it ignored
         if (source and damage_kind in {DamageKind.KILL, DamageKind.AXE}
                 and self._has_equipment(source_id, "kirin_bow")):
-            mounts = tuple(card_id for card_id in self._zone(target.equipment_zone_id).card_ids
+            mounts = tuple(card_id for card_id in self._free_equipment(target_id)
                            if CARD_KIND_BY_ID[self._definition(card_id).kind_id].subtype
                            in {"horse_plus_one", "horse_minus_one"})
             if mounts:
@@ -2608,16 +2604,15 @@ class GameEngine(SkillRules):
                 self._append_log("曹操发动奸雄，取得造成伤害的牌。")
                 yield from self.fire("cards_obtained", only=target_id, cards=(card_id,), how="skill")
         if self._has_skill(target_id, "fankui") and source and source.alive:
-            source_cards = (*self._zone(source.equipment_zone_id).card_ids, *self._zone(source.hand_zone_id).card_ids)
-            if source_cards:
+            worn, in_hand = self._free_equipment(source_id), self._free_hand(source_id)    # a card marked 切裂 is not taken
+            if worn or in_hand:
                 options = [ChoiceOption("pass", "不发动反馈", "pass")]
-                for item in self._zone(source.equipment_zone_id).card_ids:
-                    options.append(ChoiceOption(f"take:{item}", f"取得装备【{self._definition(item).name}】", "take_public", item))
-                if self._zone(source.hand_zone_id).card_ids:
+                options += [ChoiceOption(f"take:{item}", f"取得装备【{self._definition(item).name}】", "take_public", item) for item in worn]
+                if in_hand:
                     options.append(ChoiceOption("take_random_hand", "随机取得一张隐藏手牌", "take_hidden"))
                 answer = yield from self._ask(target_id, "fankui", "反馈", "受到一次伤害并存活后，可获得伤害来源的一张手牌或装备。", tuple(options))
-                if answer == "take_random_hand" and self._zone(source.hand_zone_id).card_ids:
-                    item = self.state.random_stream.choice(tuple(self._zone(source.hand_zone_id).card_ids))
+                if answer == "take_random_hand":
+                    item = self.state.random_stream.choice(in_hand)
                     yield from self._move_with_loss_triggers(
                         item, target.hand_zone_id, owner_id=target_id,
                         controller_id=target_id, visibility=Visibility.OWNER_ONLY)
@@ -2649,7 +2644,7 @@ class GameEngine(SkillRules):
                         return
                 if result and self._definition(result).suit is not Suit.HEARTS:
                     if source and source.alive:
-                        hand = self._zone(source.hand_zone_id).card_ids
+                        hand = self._free_hand(source_id)
                         if len(hand) >= 2:
                             options = (ChoiceOption("damage", "受到夏侯惇造成的1点伤害", "damage"),) + tuple(
                                 ChoiceOption(f"discard:{item}", self._card_label(item), "discard", item)
@@ -2713,11 +2708,10 @@ class GameEngine(SkillRules):
         while not self.finished and self._player(dying_id).hp <= 0 and full_round_passed < len(order):
             rescuer = order[cursor % len(order)]
             cursor += 1
-            peaches = [card_id for card_id in self._zone(rescuer.hand_zone_id).card_ids if self._definition(card_id).kind_id == "tao"]
+            peaches = [card_id for card_id in self._free_hand(rescuer.player_id) if self._definition(card_id).kind_id == "tao"]
             jijiu_cards: tuple[str, ...] = ()
             if rescuer.player_id != self.state.current_player_id and self._has_skill(rescuer.player_id, "jijiu"):
-                sources = (*self._zone(rescuer.hand_zone_id).card_ids,
-                           *self._zone(rescuer.equipment_zone_id).card_ids)
+                sources = (*self._free_hand(rescuer.player_id), *self._free_equipment(rescuer.player_id))
                 jijiu_cards = tuple(card_id for card_id in sources
                                     if self._color(card_id) == "red"
                                     and self._definition(card_id).kind_id != "tao")
@@ -2945,11 +2939,11 @@ class GameEngine(SkillRules):
         current = shown.card if shown.card is not None and self._zone("resolving").card_ids.count(shown.card) else original
         simayi = next((player for player in self._clockwise_order(self.state.current_player_id or target_id)
                        if player.alive and self._has_skill(player.player_id, "guicai")
-                       and self._zone(player.hand_zone_id).card_ids), None)
+                       and self._free_hand(player.player_id)), None)
         if simayi:
             choices = (ChoiceOption("pass", "不发动鬼才", "pass"),) + tuple(
                 ChoiceOption(f"replace:{item}", f"替换为手牌（{self._card_point_label(item)}）", "replace", item)
-                for item in self._zone(simayi.hand_zone_id).card_ids
+                for item in self._free_hand(simayi.player_id)
             )
             answer = yield from self._ask(simayi.player_id, "guicai", "鬼才改判", "判定牌最终生效前，司马懿可用一张手牌替换。", choices)
             if answer and answer.startswith("replace:"):
@@ -3420,18 +3414,15 @@ class GameEngine(SkillRules):
         return unlimited or self._kill_uses.get(player_id, 0) < self.modify("kill_limit", 1, player=player_id)
 
     def _red_sources(self, player_id: str) -> tuple[str, ...]:
-        player = self._player(player_id)
-        cards = (*self._zone(player.hand_zone_id).card_ids, *self._zone(player.equipment_zone_id).card_ids)
+        cards = (*self._free_hand(player_id), *self._free_equipment(player_id))
         return tuple(card_id for card_id in cards if self._color(card_id) == "red")
 
     def _black_sources(self, player_id: str) -> tuple[str, ...]:
-        player = self._player(player_id)
-        cards = (*self._zone(player.hand_zone_id).card_ids, *self._zone(player.equipment_zone_id).card_ids)
+        cards = (*self._free_hand(player_id), *self._free_equipment(player_id))
         return tuple(card_id for card_id in cards if self._color(card_id) == "black")
 
     def _kill_response_sources(self, player_id: str) -> tuple[str, ...]:
-        player = self._player(player_id)
-        hand = tuple(self._zone(player.hand_zone_id).card_ids)
+        hand = self._free_hand(player_id)
         result = [card_id for card_id in hand if self._definition(card_id).kind_id == "sha"]
         if self._has_skill(player_id, "wusheng"):
             result.extend(card_id for card_id in self._red_sources(player_id)
@@ -3444,8 +3435,23 @@ class GameEngine(SkillRules):
         return self._equipment_id(player_id, kind_id) is not None or self._lent.get(player_id) == kind_id
 
     def _is_cut(self, player_id: str, card_id: str | None) -> bool:
-        """Whether the card is the one marked 切裂 of the player's (利刃)."""
+        """Whether the card is the one marked 切裂 of the player's (利刃, 撕裂)."""
         return card_id is not None and self.flag(player_id, "cut_card") == card_id
+
+    def _free_hand(self, player_id: str) -> tuple[str, ...]:
+        """The cards of the player's hand but the one marked 切裂, where the player would play, answer with, pay,
+        throw away or give a card of its own: that one is kept (``_move`` leaves it where it is while the holder
+        lives), and a card that is not lost is not offered -- it was, and a 闪 or a 桃 so marked answered for ever
+        and a 无懈可击 answered the window for ever (2026-12-16)."""
+        player = self._player(player_id)
+        return tuple(card_id for card_id in self._zone(player.hand_zone_id).card_ids
+                     if not self._is_cut(player_id, card_id))
+
+    def _free_equipment(self, player_id: str) -> tuple[str, ...]:
+        """The cards of the player's equipment but the one marked 切裂 (``_free_hand``)."""
+        player = self._player(player_id)
+        return tuple(card_id for card_id in self._zone(player.equipment_zone_id).card_ids
+                     if not self._is_cut(player_id, card_id))
 
     def _combined_card_color(self, card_ids: tuple[str, ...]) -> str | None:
         colors = {self._color(card_id) for card_id in card_ids}
@@ -3466,9 +3472,8 @@ class GameEngine(SkillRules):
                      and self._borrow_sword_targets(player.player_id, requester_id))
 
     def _axe_cost_options(self, player_id: str, axe_id: str) -> tuple[str, ...]:
-        player = self._player(player_id)
-        hand = tuple(self._zone(player.hand_zone_id).card_ids)
-        equipment = tuple(card_id for card_id in self._zone(player.equipment_zone_id).card_ids if card_id != axe_id)
+        hand = self._free_hand(player_id)
+        equipment = tuple(card_id for card_id in self._free_equipment(player_id) if card_id != axe_id)
         return hand + equipment
 
     def _equipment_id(self, player_id: str, kind_id: str) -> str | None:
@@ -3488,26 +3493,27 @@ class GameEngine(SkillRules):
         return None
 
     def _has_interactable_card(self, player_id: str) -> bool:
-        player = self._player(player_id)
-        return any(self._zone(zone_id).card_ids for zone_id in (
-            player.hand_zone_id, player.equipment_zone_id, player.judgment_zone_id,
-        ))
+        return any(self._pickable(player_id, area) for area in ("hand", "equipment", "judgment"))
 
     def _interactable_areas(self, player_id: str) -> tuple[tuple[str, str], ...]:
-        player = self._player(player_id)
         result = []
-        if self._zone(player.hand_zone_id).card_ids:
+        if self._pickable(player_id, "hand"):
             result.append(("hand", "随机弃置一张隐藏手牌"))
-        if self._zone(player.equipment_zone_id).card_ids:
+        if self._pickable(player_id, "equipment"):
             result.append(("equipment", "弃置一张明置装备"))
-        if self._zone(player.judgment_zone_id).card_ids:
+        if self._pickable(player_id, "judgment"):
             result.append(("judgment", "弃置一张明置判定牌"))
         return tuple(result)
 
-    def _area_zone(self, player_id: str, area: str) -> str:
-        player = self._player(player_id)
-        return {"hand": player.hand_zone_id, "equipment": player.equipment_zone_id,
-                "judgment": player.judgment_zone_id}[area]
+    def _pickable(self, player_id: str, area: str) -> tuple[str, ...]:
+        """The cards of the player's area that another player may name to discard or take (过河拆桥, 顺手牵羊,
+        寒冰剑).  A card marked 切裂 is not among them: it stays with its holder while it lives, and a card that
+        is not lost is not named (until 2026-12-16 it was offered, and the engine refused to move it)."""
+        if area == "hand":
+            return self._free_hand(player_id)
+        if area == "equipment":
+            return self._free_equipment(player_id)
+        return tuple(self._zone(self._player(player_id).judgment_zone_id).card_ids)
 
     def _has_same_delayed(self, player_id: str, kind_id: str) -> bool:
         return any(self._definition(card_id).kind_id == kind_id
@@ -3540,7 +3546,7 @@ class GameEngine(SkillRules):
     def _hujia_providers(self, lord_id: str) -> tuple[PlayerState, ...]:
         return tuple(player for player in self._clockwise_order(lord_id, include_start=False)
                      if HERO_BY_ID[player.hero_id].faction is Faction.WEI
-                     and any(self._definition(card_id).kind_id == "shan" for card_id in self._zone(player.hand_zone_id).card_ids))
+                     and any(self._definition(card_id).kind_id == "shan" for card_id in self._free_hand(player.player_id)))
 
     def _is_spectating(self) -> bool:
         player = next((item for item in self.state.players if item.player_id == "P1"), None)

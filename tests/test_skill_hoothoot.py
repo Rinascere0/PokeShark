@@ -66,6 +66,38 @@ class BumianTests(SkillCase):
         self.assertEqual((self.kinds(engine, "P1"), self.hp(engine, "AI1")), (["duel"], 4))
         self.told(engine, mark, "猫头夜鹰发动不眠，亮出【闪】（hearts:2）。", "猫头夜鹰发动不眠，亮出【决斗】（spades:A）。",
                   "猫头夜鹰发动不眠，获得【决斗】（spades:A），其余1张置入弃牌堆。")
+    def test_a_cut_card_in_the_hand_is_not_a_usable_one(self) -> None:
+        """The hand is one card marked 切裂 (猫鼬斩's 撕裂): its holder cannot use it, so the hand has nothing usable
+        and the card taken may be used at once.  Beside a card that can be used, it may not."""
+        engine = self.scene(DUEL)
+        self.clear_hand(engine)
+        cut = self.give(engine, "P1", "sha")[0]
+        engine.set_flag("P1", "cut_card", cut)
+        engine._player("P1").hp -= 1
+        self.top(engine, "tao")                                        # the hero is wounded: the 桃 is usable
+        mark = len(self.texts(engine))
+        route = Router({"bumian": YES})
+        self.acted(engine, "skill:bumian", route)
+        self.assertEqual(self.asked(route), [("P1", "bumian")])
+        self.assertEqual((self.hp(engine, "P1"), self.kinds(engine, "P1")), (4, ["sha"]))
+        self.assertFalse(engine.usable_now("P1", cut))
+        self.assertEqual(self.lines(engine, mark), [                    # the marked card is no card to show: the hand is empty
+            "猫头夜鹰发动不眠，亮出【桃】（hearts:3）。",
+            "猫头夜鹰发动不眠，获得【桃】（hearts:3），其余0张置入弃牌堆。",
+            "猫头夜鹰发动不眠，使用【桃】。",
+            "猫头夜鹰回复1点体力，当前4/4。",
+        ])
+        engine = self.scene(DUEL)
+        self.clear_hand(engine)
+        cut = self.give(engine, "P1", "sha")[0]
+        engine.set_flag("P1", "cut_card", cut)
+        self.give(engine, "P1", "duel")
+        engine._player("P1").hp -= 1
+        self.top(engine, "tao")
+        route = Router({"bumian": YES})
+        self.acted(engine, "skill:bumian", route)
+        self.assertEqual(self.asked(route), [])                        # the 决斗 can be used: the take is kept
+        self.assertEqual((self.hp(engine, "P1"), self.kinds(engine, "P1")), (3, ["sha", "duel", "tao"]))
 
     def test_at_most_five_cards_are_turned_over(self) -> None:
         engine = self.scene(DUEL)
@@ -99,3 +131,4 @@ class BorrowSwordTests(SkillCase):
         self.assertEqual(self.asked(route), [("P1", "bumian"), ("P1", "bumian:use"), ("P1", "bumian:use:aim")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "crossbow"])   # 曹操's weapon taken, the trick gone
         self.told(engine, mark, "亮出【借刀杀人】", "获得【借刀杀人】", "使用【借刀杀人】", "因借刀杀人取得曹操的武器")
+

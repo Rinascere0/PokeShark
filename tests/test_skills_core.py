@@ -235,6 +235,101 @@ class CutTests(SkillCase):
         engine._move(card, "discard_pile", owner_id=None, controller_id=None, visibility=Visibility.PUBLIC)
         self.assertEqual(self.zone(engine, card), "discard_pile")
 
+    def test_what_a_skill_reads_of_a_players_cards_leaves_the_marked_card_out(self) -> None:
+        """A marked card stays with its holder and is offered nowhere, to its holder or to another: the lists a skill
+        reads -- ``hand``, ``equipment``, ``areas``, ``cards_of``, ``basic_cards`` -- do not have it, so no skill has
+        a player name, pay, throw away, give or lose it, and ``usable_now`` says it cannot be used.  ``held`` is the
+        whole hand, where a card is only shown or counted (空城)."""
+        engine = self.scene(("kingler", "guanyu"))
+        self.clear_hand(engine, "P1", "AI1")
+        cut, whole = self.give(engine, "P1", "sha", "tao")
+        cut_worn, worn = self.equip(engine, "P1", "jueying", "crossbow")
+        self.assertEqual((engine.hand("P1"), engine.held("P1"), engine.equipment("P1")), ((cut, whole), (cut, whole), (cut_worn, worn)))
+        engine.cut("P1", cut)
+        self.assertEqual((engine.hand("P1"), engine.held("P1"), engine.equipment("P1")), ((whole,), (cut, whole), (cut_worn, worn)))
+        engine.uncut("P1")
+        engine.cut("P1", cut_worn)
+        self.assertEqual((engine.hand("P1"), engine.held("P1"), engine.equipment("P1")), ((cut, whole), (cut, whole), (worn,)))
+        self.assertEqual((engine.areas("P1"), engine.areas("P1", judgement=True)), ((cut, whole, worn), (cut, whole, worn)))
+        self.assertEqual((engine.cards_of("P1", kinds=("sha",)), engine.basic_cards("P1")), ((cut,), (cut, whole)))
+        self.assertFalse(engine.usable_now("P1", cut_worn))
+        engine.cut("P1", cut)                                  # one card of a player is marked at the most: the mark moves
+        self.assertEqual((engine.hand("P1"), engine.equipment("P1")), ((whole,), (cut_worn, worn)))
+        self.assertEqual(engine.areas("P1", equipment=False), (whole,))
+        self.assertEqual((engine.cards_of("P1", kinds=("sha",)), engine.basic_cards("P1")), ((), (whole,)))
+        self.assertEqual(engine.areas("P1"), (whole, cut_worn, worn))
+        self.assertEqual([engine.usable_now("P1", card_id) for card_id in (cut, whole, cut_worn, worn)], [False, False, True, True])   # the 桃 heals nobody at full vigour
+
+    def test_showing_a_hand_shows_the_marked_card_too(self) -> None:
+        """The marked card is a card of the hand: all of it is shown, and the card stays."""
+        engine = self.scene(("kingler", "guanyu"))
+        self.clear_hand(engine, "P1", "AI1")
+        cut, whole = self.give(engine, "P1", "sha", "tao")
+        engine.cut("P1", cut)
+        mark = len(self.texts(engine))
+        drive(engine, engine.show_hand("P1"), Router())
+        self.assertEqual(self.lines(engine, mark), ["劈斩司令展示所有手牌：【杀】（spades:7）、【桃】（hearts:3）。"])
+        self.assertEqual((engine.held("P1"), engine.state.cards[cut].visibility), ((cut, whole), Visibility.OWNER_ONLY))
+
+    def test_a_card_taken_from_a_holder_is_never_the_marked_one(self) -> None:
+        """``take`` / ``name_card_of``: the marked card is neither among the shown ones nor among the hidden hand; a
+        holder whose only card it is has nothing to take, and is no target of 过河拆桥 and 顺手牵羊."""
+        engine = self.scene(("kingler", "guanyu"))
+        self.clear_hand(engine, "P1", "AI1")
+        cut_worn, worn = self.equip(engine, "AI1", "jueying", "crossbow")
+        engine.cut("AI1", cut_worn)
+        route = Router()
+        taken = drive(engine, engine.take("P1", "AI1", "probe:take", "拿一张", "拿一张。", areas=("equipment", "judgement"), optional=False), route)
+        self.assertEqual((taken, self.kinds(engine, "P1")), (worn, ["crossbow"]))
+        self.assertEqual([(request.kind, [item.choice_id for item in request.options]) for request in route.asked],
+                         [("probe:take", ["take:" + worn])])
+        self.assertEqual(engine.held("P1"), (worn,))
+        for cut_first in (True, False):                 # the hidden card is taken at random: never the marked one
+            with self.subTest(cut_first=cut_first):
+                engine = self.scene(("kingler", "guanyu"))
+                self.clear_hand(engine, "P1", "AI1")
+                cut, whole = self.give(engine, "AI1", *(("tao", "sha") if cut_first else ("sha", "tao")))
+                if not cut_first:
+                    cut, whole = whole, cut
+                engine.cut("AI1", cut)
+                route = Router()
+                taken = drive(engine, engine.take("P1", "AI1", "probe:take", "拿一张", "拿一张。", areas=("hand",), optional=False), route)
+                self.assertEqual((taken, engine.held("AI1"), self.kinds(engine, "P1")), (whole, (cut,), ["sha"]))
+                self.assertEqual([(request.kind, [item.choice_id for item in request.options]) for request in route.asked],
+                                 [("probe:take", ["hidden"])])
+        for where in ("hand", "equipment"):
+            with self.subTest(where=where):
+                engine = self.scene(("kingler", "guanyu"))
+                self.clear_hand(engine, "P1", "AI1")
+                only = (self.give if where == "hand" else self.equip)(engine, "AI1", "tao" if where == "hand" else "jueying")[0]
+                engine.cut("AI1", only)
+                route = Router()
+                taken = drive(engine, engine.take("P1", "AI1", "probe:take", "拿一张", "拿一张。", optional=False), route)
+                self.assertEqual((taken, route.asked), (None, []))
+                self.assertEqual((engine.held("AI1"), self.zone(engine, only)), ((only,), "AI1.hand") if where == "hand" else ((), "AI1.equipment"))
+                self.assertEqual((engine._has_interactable_card("AI1"), engine._interactable_areas("AI1")), (False, ()))
+                self.assertEqual(engine.card_targets("P1", "dismantle"), ())
+                self.assertEqual(engine.card_targets("P1", "steal"), ())
+
+    def test_a_contest_is_not_announced_where_a_side_has_nothing_but_a_marked_card(self) -> None:
+        engine = self.scene(("kingler", "guanyu"))
+        self.clear_hand(engine, "P1", "AI1")
+        cut = self.give(engine, "P1", "sha")[0]
+        theirs = self.give(engine, "AI1", "tao")[0]
+        engine.cut("P1", cut)
+        mark = len(self.texts(engine))
+        route = Router()
+        self.assertEqual(drive(engine, engine.pindian("P1", "AI1", SKILLS["shuangren"], "拼点", "各命名一张手牌。"), route), (None, None))
+        self.assertEqual((self.asked(route), self.lines(engine, mark)), ([], []))
+        mine = self.give(engine, "P1", "tao")[0]                           # a card that can be named, beside the marked one
+        mark = len(self.texts(engine))
+        route = Router({"ask:shuangren:pindian": lambda request: option(request, value=theirs)})
+        self.assertEqual(drive(engine, engine.pindian("P1", "AI1", SKILLS["shuangren"], "拼点", "各命名一张手牌。"), route), (mine, theirs))
+        self.assertEqual([(request.player_id, request.kind, [item.choice_id for item in request.options]) for request in route.asked],
+                         [("P1", "ask:shuangren:pindian", ["pindian:" + mine]), ("AI1", "ask:shuangren:pindian", ["pindian:" + theirs])])
+        self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["sha"], []))
+        self.assertTrue(engine.is_cut("P1", cut))
+
 
 class HearingTests(SkillCase):
     def test_a_skill_does_not_hear_of_what_it_does_itself(self) -> None:
