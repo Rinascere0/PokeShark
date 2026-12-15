@@ -13,8 +13,10 @@ twice: once with the first seat of the one and the other seats of the other, and
 of the first is how many of the two games its side won, as a fraction: one half where neither plays better.  The seats
 are not the same in the two games (one against the rest, then the rest against one), so a difference says which plays
 better, not by how much one seat is worth; and a tree played against itself is one half exactly, which is the check of
-the pairing.  Against another tree (``--against``) each difficulty of this tree is at the first seat and one
-difficulty of that tree (``--versus``, hard) at the others.
+the pairing.  Against another tree (``--against``) each difficulty of this tree plays against one difficulty of that
+tree (``--versus``, hard): this tree's at the first seat and that tree's at the others, then that tree's at the first
+seat and this tree's at the others.  (Until 2026-12-16 the second game of such a pair had this tree at the first seat
+again, so a difficulty against that same difficulty of the other tree came out 0.500 whatever either played.)
 
 A report says what the computer did in games where every seat is of one difficulty: in its play phases, how often each
 kind of action was offered to it and how often it took one (an action is counted at every decision it was still offered
@@ -140,11 +142,13 @@ class Tree:
                 return definition.kind_id
         return feature
 
-    def play(self, scenario: dict, seats: tuple[str, str], watch: bool = False, other=None) -> dict:
+    def play(self, scenario: dict, seats: tuple[str, str], watch: bool = False, other=None, swapped: bool = False) -> dict:
         """One game every seat of which the computer plays: ``seats`` is the difficulty of the first seat and that of
         the others.  What the game came to and how long it was -- and, where ``watch`` is so, what the policies were
         offered, took and asked.  A game that is not over ``LIMIT`` seconds after it began is ``stuck``.  Where
-        ``other`` is given (the play of another tree, ``load_other``), every seat but the first plays by it."""
+        ``other`` is given (the play of another tree, ``load_other``), the first seat plays by this tree at the first
+        difficulty and every other seat by that tree at the second -- the other way round where ``swapped`` is so (the
+        second game of a pair against another tree)."""
         identity = self.Identity(scenario['identity']) if scenario.get('identity') else None
         roster = self.resolve_roster(mode_id=scenario['mode'], player_hero_id=scenario['hero'], seed=scenario['seed'],
                                      player_identity=identity, difficulty=self.Difficulty(seats[0]),
@@ -153,9 +157,10 @@ class Tree:
         policies, notebooks = {}, []
         for player in state.players:
             first = player.player_id == 'P1'
-            by = self if first or other is None else other
+            by = self if other is None or first != swapped else other
+            level = (seats[0] if first else seats[1]) if other is None else (seats[0] if by is self else seats[1])
             policy = by.ai.StrategicAI(
-                difficulty=by.Difficulty(seats[0] if first else seats[1]),
+                difficulty=by.Difficulty(level),
                 personality=by.ai.make_personality_profile(player.hero_id, scenario['seed']))
             policy = Watch(policy, self, watch)
             notebooks.append(policy)
@@ -258,10 +263,12 @@ _TREE: Tree | None = None
 _OTHER: SimpleNamespace | None = None
 
 
-def _one(job: tuple[dict, tuple[str, str], bool]) -> dict:
-    """One game, in this process or in a worker the tree was loaded in before it was forked."""
-    scenario, seats, watch = job
-    return _TREE.play(scenario, seats, watch, _OTHER)
+def _one(job) -> dict:
+    """One game, in this process or in a worker the tree was loaded in before it was forked.  The job is the scenario,
+    the two difficulties, whether the policies are watched -- and, against another tree, whether that tree is at the
+    first seat."""
+    scenario, seats, watch = job[:3]
+    return _TREE.play(scenario, seats, watch, _OTHER, swapped=len(job) > 3 and job[3])
 
 
 def _run(tree: Tree, other, jobs: list, count: int) -> list[dict]:
@@ -334,9 +341,13 @@ def _summarise(games: list[dict]) -> dict:
     return record
 
 
-def _paired(scenarios: list, first: str, second: str) -> list:
+def _paired(scenarios: list, first: str, second: str, against: bool = False) -> list:
     """The games of a row: each scenario once with ``first`` at the first seat and ``second`` at the others, then each
-    once the other way round."""
+    once the other way round.  Against another tree the two difficulties are this tree's and that tree's, wherever
+    they sit: the second game keeps them and puts that tree at the first seat."""
+    if against:
+        return ([(scenario, (first, second), False, False) for scenario in scenarios]
+                + [(scenario, (first, second), False, True) for scenario in scenarios])
     return ([(scenario, (first, second), False) for scenario in scenarios]
             + [(scenario, (second, first), False) for scenario in scenarios])
 
@@ -364,7 +375,7 @@ def cmd_league(args) -> int:
               f'{"turns":>6}   by the side of the first seat: share (scenarios)')
         result['modes'][mode] = {}
         for first, second in _pairs(args):
-            games = _run(tree, other, _paired(scenarios, first, second), args.jobs)
+            games = _run(tree, other, _paired(scenarios, first, second, other is not None), args.jobs)
             mine, theirs = games[:args.games], games[args.games:]
             scores = [share(a['outcome'], b['outcome']) for a, b in zip(mine, theirs)]
             mean, wide = _mean(scores)

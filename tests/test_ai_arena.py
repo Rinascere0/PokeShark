@@ -159,11 +159,13 @@ class GameTests(unittest.TestCase):
                 self.assertGreaterEqual(notebook["offered"][kind], taken)
         for kind in notebook["offered"]:
             self.assertRegex(kind, r"^(skill:\w+|\w+)$")
-        self.assertEqual(set(notebook["asked"]), {name.split(":")[0] for name in notebook["answered"]})
+        # a kind of request may carry a colon of its own (``bumian:use``): the reason is what follows the last one
+        self.assertEqual(set(notebook["asked"]), {name.rsplit(":", 1)[0] for name in notebook["answered"]})
 
 
 class AnotherTreeTests(unittest.TestCase):
-    """The computer of another tree plays at every seat but the first, on the engine of this tree."""
+    """The computer of another tree plays at every seat but the first, on the engine of this tree -- and in the second
+    game of a pair it is at the first seat and this tree's computer at the others."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -197,16 +199,28 @@ class AnotherTreeTests(unittest.TestCase):
 
         self.tree.ai.StrategicAI, self.other.ai.StrategicAI = Here, There
         try:
-            self.tree.play(self.tree.scenario("five_player_identity", 2, 1, "all"), ("hard", "hard"), other=self.other)
+            scenario = self.tree.scenario("five_player_identity", 2, 1, "all")
+            self.tree.play(scenario, ("hard", "medium"), other=self.other)
+            seats = (len(here), len(there))
+            here.clear(), there.clear()
+            self.tree.play(scenario, ("hard", "medium"), other=self.other, swapped=True)
         finally:
             self.tree.ai.StrategicAI, self.other.ai.StrategicAI = play_here, play_there
-        self.assertEqual((len(here), len(there)), (1, 4))
+        self.assertEqual(seats, (1, 4))
+        self.assertEqual((len(here), len(there)), (4, 1))
 
     def test_a_row_plays_each_scenario_twice_with_the_seats_exchanged(self):
         scenarios = [{"seed": 1}, {"seed": 2}, {"seed": 3}]
         self.assertEqual([(job[0]["seed"], job[1], job[2]) for job in arena()._paired(scenarios, "hard", "medium")], [
             (1, ("hard", "medium"), False), (2, ("hard", "medium"), False), (3, ("hard", "medium"), False),
             (1, ("medium", "hard"), False), (2, ("medium", "hard"), False), (3, ("medium", "hard"), False)])
+        # against another tree the difficulties stay where they are -- this tree's is the first -- and the second game
+        # says that that tree is at the first seat
+        self.assertEqual(arena()._paired(scenarios, "hard", "medium", against=True), [
+            ({"seed": 1}, ("hard", "medium"), False, False), ({"seed": 2}, ("hard", "medium"), False, False),
+            ({"seed": 3}, ("hard", "medium"), False, False),
+            ({"seed": 1}, ("hard", "medium"), False, True), ({"seed": 2}, ("hard", "medium"), False, True),
+            ({"seed": 3}, ("hard", "medium"), False, True)])
 
     def test_a_tree_played_against_itself_is_one_half_exactly(self):
         out = io.StringIO()
@@ -217,6 +231,34 @@ class AnotherTreeTests(unittest.TestCase):
         rows = [line.split() for line in out.getvalue().splitlines() if line.startswith("   hard ")]
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0][:8], ["hard", "hard", "0.500", "0.000", "3", "3", "0", "0"])
+
+    def test_a_row_against_another_tree_is_worth_what_the_two_computers_are_worth(self):
+        """The same tree under another name gives one half whatever is done; so the other tree here is one whose computer
+        plays no card at all, and this tree's has to win every game of the pair -- at the first seat and at the others.
+        (Until 2026-12-16 the second game had this tree at the first seat as well: the row came out 0.500.)"""
+        class PlaysNothing:
+            def __init__(self, *, difficulty, personality):
+                self.difficulty = difficulty
+
+            def choose_action(self, view, actions):
+                return None
+
+            def choose_option(self, view, request):
+                return next((option.choice_id for option in request.options if option.category == "pass"),
+                            request.options[0].choice_id if request.options else ())
+
+        play_there = self.other.ai.StrategicAI
+        self.other.ai.StrategicAI = PlaysNothing
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = self.tool.main(["league", "--tree", str(ROOT), "--against", str(ROOT), "--versus", "hard",
+                                       "--mode", "duel", "--games", "3", "--jobs", "1"])
+        finally:
+            self.other.ai.StrategicAI = play_there
+        self.assertEqual(code, 0)
+        rows = [line.split() for line in out.getvalue().splitlines() if line.startswith("   hard ")]
+        self.assertEqual(rows[0][:7], ["hard", "hard", "1.000", "0.000", "6", "0", "0"])
 
 
 class KindTests(unittest.TestCase):
