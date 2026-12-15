@@ -210,6 +210,7 @@ class YingxiTests(SkillCase):
             "坚盾剑怪发动影袭，对关羽造成1点伤害。",
             "关羽受到坚盾剑怪造成的1点技能伤害，体力降至0。",
             "关羽阵亡，身份公开。",
+            "坚盾剑怪击杀反贼，摸三张牌。",           # the deal of this seed makes 关羽 a rebel
         ])
 
 

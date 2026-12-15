@@ -1650,8 +1650,8 @@
    "art": null
   },
   {
-   "id": "gallade",
-   "name": "艾路雷朵",
+   "id": "terrakion",
+   "name": "代拉基翁",
    "kingdom": "wild",
    "kingdom_name": "野",
    "colour": "#b07fd6",
@@ -1661,7 +1661,7 @@
     {
      "id": "jinzhan",
      "name": "近战",
-     "text": "锁定技，你计算与其他角色距离时-1。",
+     "text": "锁定技，你计算与其他角色的距离时-1。",
      "lord": false,
      "locked": true,
      "kind": "locked"
@@ -1669,7 +1669,147 @@
     {
      "id": "yingyong",
      "name": "英勇",
-     "text": "你对距离不大于1的角色可以将【杀】当作【决斗】使用，每回合每名角色限一次。",
+     "text": "出牌阶段，你可将手牌中的【杀】当【决斗】使用，目标须与你距离为1。每回合每名角色限一次，合计至多两次。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "kartana",
+   "name": "纸御剑",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "paper",
+     "name": "纸御",
+     "text": "锁定技，受到普通【杀】造成的伤害后，摸一张牌；将受到其他伤害时，伤害+1。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    },
+    {
+     "id": "jianren",
+     "name": "剑刃",
+     "text": "出牌阶段每回合限两次，声明使用【杀】时，可弃置一张其他牌并选择：①对其中一名目标伤害+1；②此杀不计次数（次数用尽亦可）。背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的普通【杀】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "victini",
+   "name": "比克提尼",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "reyan",
+     "name": "热焰",
+     "text": "出牌阶段限一次，你可选择本局未选择过的一项：①弃置一张牌；②失去1点体力；③翻面。然后对一名其他角色造成1点火焰伤害。若其因此死亡，你摸两张牌。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "shengxing",
+     "name": "胜星",
+     "text": "出牌阶段限一次，你可失去1点体力或减1点体力上限，令至多X名角色各摸一张牌（X为【热焰】已选择的选项数）。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "dragonite",
+   "name": "快龙",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "shensu",
+     "name": "神速",
+     "text": "每轮开始时，你可弃置一张牌，视为使用无距离限制的普通【杀】。若造成伤害，重置【多鳞】。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "duolin",
+     "name": "多鳞",
+     "text": "限定技，将受到伤害时，你可令伤害-1；若你未受伤，改为防止此次伤害。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "machamp",
+   "name": "怪力",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "baolie",
+     "name": "爆裂",
+     "text": "每回合限一次，【杀】对其他角色造成伤害后，你可弃置其一个区域内至多两张牌（手牌随机）。",
+     "lord": false,
+     "locked": false,
+     "kind": "common"
+    },
+    {
+     "id": "wufang",
+     "name": "无防",
+     "text": "锁定技，出牌阶段首张使用的伤害牌不可被目标响应；你不能响应其他角色使用的伤害牌。",
+     "lord": false,
+     "locked": true,
+     "kind": "locked"
+    }
+   ],
+   "art": null
+  },
+  {
+   "id": "gallade",
+   "name": "艾路雷朵",
+   "kingdom": "wild",
+   "kingdom_name": "野",
+   "colour": "#b07fd6",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    {
+     "id": "buqu",
+     "name": "不屈",
+     "text": "限定技，结束阶段，若本回合满足任一条件，可执行对应效果：①未摸牌，摸两张牌；②未使用牌，可对一名其他角色造成1点伤害。乘势：当前回合结束后，可执行一个额外回合。",
+     "lord": false,
+     "locked": false,
+     "kind": "limited"
+    },
+    {
+     "id": "zhengyi",
+     "name": "正义",
+     "text": "每轮限两次，同一回合限一次。其他角色成为延时或伤害锦囊的唯一目标时，若你可成为其目标，可摸一张牌并代替之。此牌使用结算后，可视为对使用者使用无距离限制且不计次数的【杀】。",
      "lord": false,
      "locked": false,
      "kind": "common"
@@ -2358,7 +2498,7 @@
   {
    "id": "wild",
    "name": "宝可梦",
-   "note": "以宝可梦命名的六十四个武将",
+   "note": "以宝可梦命名的六十九个武将",
    "heroes": [
     "excadrill",
     "xatu",
@@ -2398,6 +2538,11 @@
     "gardevoir",
     "comfey",
     "kingler",
+    "terrakion",
+    "kartana",
+    "victini",
+    "dragonite",
+    "machamp",
     "gallade",
     "aegislash",
     "absol",

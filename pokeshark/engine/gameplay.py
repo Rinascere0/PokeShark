@@ -854,6 +854,7 @@ class GameEngine(SkillRules):
             head = min(living := self.live_players(), key=lambda item: item.seat_index, default=player)
             if player is head:
                 self.state.round_number += 1
+                yield from self.fire("round_started")          # 神速: the round opens before its first turn does
         self._next_turn_extra = False
         self._turn_counts[player.player_id] = self._turn_counts.get(player.player_id, 0) + 1
         self._kill_uses[player.player_id] = 0

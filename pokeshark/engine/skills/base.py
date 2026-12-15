@@ -33,8 +33,9 @@ AnyGenerator = Generator[Any, Any, Any]
 TIMINGS = (
     # the game (called once the engine is made; nothing is asked of anyone there: what acts at it is a plain function)
     "game_started",
-    # the turn
+    # the turn and the round
     "turn_started", "preparation", "draw_phase", "play_started", "play_ended", "discard_phase", "turn_ended",
+    "round_started",
     # cards
     "card_committed", "card_targeted", "kill_aimed", "card_dodged", "card_hit", "card_resolved", "cards_obtained",
     "card_left", "before_discard", "equipped",
