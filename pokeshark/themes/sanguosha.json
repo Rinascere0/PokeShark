@@ -1085,6 +1085,66 @@
     "bodao"
    ]
   },
+  "gliscor": {
+   "name": "天蝎王",
+   "kingdom": "wild",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    "duci",
+    "zhongdu",
+    "duliao"
+   ]
+  },
+  "ferrothorn": {
+   "name": "坚果哑铃",
+   "kingdom": "wild",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    "tieci",
+    "jisheng"
+   ]
+  },
+  "garchomp": {
+   "name": "烈咬陆鲨",
+   "kingdom": "wild",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    "shepi",
+    "nilin"
+   ]
+  },
+  "klinklang": {
+   "name": "齿轮怪",
+   "kingdom": "wild",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    "huandang",
+    "feipan"
+   ]
+  },
+  "zangoose": {
+   "name": "猫鼬斩",
+   "kingdom": "wild",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    "silie"
+   ]
+  },
+  "quagsire": {
+   "name": "沼王",
+   "kingdom": "wild",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    "chidun",
+    "tianran"
+   ]
+  },
   "delphox": {
    "name": "妖火红狐",
    "kingdom": "wild",
@@ -2055,6 +2115,90 @@
    "kind": "common",
    "hero": "lucario"
   },
+  "duci": {
+   "name": "毒刺",
+   "text": "游戏开始时，你获得唯一的【毒】，初始为阳。每回合限一次，对其他角色造成或受到其造成的伤害后，可将【毒】转移给该角色；若其已有【毒】，可收回至自己。持有者拥有【中毒】。",
+   "lord": false,
+   "kind": "common",
+   "hero": "gliscor"
+  },
+  "zhongdu": {
+   "name": "中毒",
+   "text": "锁定技，转换技，准备阶段，阳：弃置一张手牌，否则失去1点体力；阴：弃置一张装备区的牌，否则失去1点体力。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "gliscor"
+  },
+  "duliao": {
+   "name": "毒疗",
+   "text": "锁定技，你的【中毒】改为：阳，摸一张牌；阴，获得其他角色的一张装备牌。无合法装备牌时仍失去1点体力。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "gliscor"
+  },
+  "tieci": {
+   "name": "铁棘",
+   "text": "锁定技，每回合每名来源限一次，受到其他角色造成的非反伤伤害后，若场上无你的【种】，令来源获得【种】；若来源拥有你的【种】，对其造成1点反伤。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "ferrothorn"
+  },
+  "jisheng": {
+   "name": "寄生",
+   "text": "锁定技，结束阶段，若无你的【种】，令一名其他角色获得【种】；否则按持有者满足的条件执行：①体力不小于你，其失去1点体力，你回复1点体力；②手牌数不小于你，你获得其一张手牌。乘势：可移除【种】。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "ferrothorn"
+  },
+  "shepi": {
+   "name": "蛇皮",
+   "text": "锁定技，每回合限一次，受到其他角色造成的伤害后，其选择失去1点体力或获得一枚【鳞】（每人至多两枚）。有【鳞】的角色手牌上限-1。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "garchomp"
+  },
+  "nilin": {
+   "name": "逆鳞",
+   "text": "出牌阶段限一次，选择一名有【鳞】的其他角色，移除其全部【鳞】并弃置其等量的牌。然后选择一项：①对其造成1点伤害，然后翻面；②额外选择至多两名有【鳞】的角色，仅执行移鳞与弃牌。背水：失去此技能。",
+   "lord": false,
+   "kind": "common",
+   "hero": "garchomp"
+  },
+  "huandang": {
+   "name": "换挡",
+   "text": "锁定技，游戏开始时获得两个【齿】。准备阶段，若【齿】不少于2，你可执行一个额外出牌阶段；若不少于1，你摸一张牌。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "klinklang"
+  },
+  "feipan": {
+   "name": "飞盘",
+   "text": "出牌阶段，你可移除任意数量的【齿】（至少一个），对一名其他角色造成等量伤害。",
+   "lord": false,
+   "kind": "common",
+   "hero": "klinklang"
+  },
+  "silie": {
+   "name": "撕裂",
+   "text": "当你使用【杀】造成伤害后，你可令目标一张手牌或装备牌获得【切裂】（每名角色限一张）。",
+   "lord": false,
+   "kind": "common",
+   "hero": "zangoose"
+  },
+  "chidun": {
+   "name": "迟钝",
+   "text": "结束阶段，若你本回合未造成伤害，你可摸两张牌，然后选择一项：①弃置一张牌；②翻面。",
+   "lord": false,
+   "kind": "common",
+   "hero": "quagsire"
+  },
+  "tianran": {
+   "name": "天然",
+   "text": "锁定技，你造成及受到的伤害至多为1。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "quagsire"
+  },
   "moshu": {
    "name": "魔术",
    "text": "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。",
@@ -2077,7 +2221,7 @@
   },
   "wild": {
    "name": "宝可梦",
-   "note": "以宝可梦命名的五十个武将"
+   "note": "以宝可梦命名的五十六个武将"
   },
   "all": {
    "name": "全部",
@@ -2106,7 +2250,11 @@
   "pouch": "颊囊",
   "disguised": "幻影",
   "gongshi": "攻势",
-  "shoushi": "守势"
+  "shoushi": "守势",
+  "du": "毒",
+  "zhong": "种",
+  "lin": "鳞",
+  "chi": "齿"
  },
  "marks": {
   "turned": "翻面",
