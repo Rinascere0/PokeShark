@@ -126,6 +126,17 @@ def _threat_value(player: ObservedPlayer) -> int:
                + min(4, _equipment_pressure(player)))
 
 
+def judgment_kinds(player: ObservedPlayer) -> set[str]:
+    """The kinds the cards of a seat's judgement area are there as: what a skill lent a card (``judgment_used_as``),
+    else its own face -- what they are judged as and what 无懈可击 answers (since 2026-12-16, PENDING 91's half of the
+    computer)."""
+    cards = player.judgment_card_ids
+    # a view made by hand (a test's seat with judgement cards put in) says nothing of what they were used as
+    used_as = player.judgment_used_as if len(player.judgment_used_as) == len(cards) else (None,) * len(cards)
+    return {(used_as[index] or definition.kind_id) for index, card_id in enumerate(cards)
+            if (definition := _visible_definition(card_id))}
+
+
 def call_may_be_answered(view: ObservationView, skill: str) -> bool:
     """Whether the lord's call -- 护驾 asks a hero of 魏 for a 闪, 激将 a hero of 蜀 for a 杀 -- has a seat that could
     answer it: another living hero of that kingdom with a card in its hand.  What those cards are the lord cannot

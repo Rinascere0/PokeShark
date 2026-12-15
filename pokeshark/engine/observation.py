@@ -53,6 +53,11 @@ class ObservedPlayer:
     """Its card lies face down: its next turn is skipped."""
     cut_card_id: str | None = None
     """The card marked 切裂 of its areas (利刃) where the viewer may see it: in its equipment, or in the viewer's own hand."""
+    judgment_used_as: tuple[str | None, ...] = ()
+    """Of ``judgment_card_ids``, one for each: the kind a skill lent the card as where one did (国色: a diamond card
+    laid in as a 乐不思蜀), else None -- the card is judged, answered with 无懈可击 and counted as what it was used as
+    (the engine's ``_delayed_as``), whatever its own face.  Told since 2026-12-16 (#30); a view made without it says
+    nothing, and every card is taken for what it is."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +146,10 @@ def make_observation(
     *,
     public_actions: tuple[PublicActionRecord, ...] = (),
     distances_from_viewer: tuple[tuple[str, int], ...] = (),
+    delayed_as: dict[str, str] | None = None,
 ) -> ObservationView:
+    """The view of ``viewer_id``.  ``delayed_as`` is the engine's record of what a card lying in a judgement zone was
+    used as (a skill may lend a card another kind); without it the view tells each card by its own face."""
     viewer = next((player for player in state.players if player.player_id == viewer_id), None)
     if viewer is None:
         raise ValueError(f"unknown viewer: {viewer_id}")
@@ -181,6 +189,7 @@ def make_observation(
             states=_states_shown(state, player, viewer_id),
             turned_over=bool(player.flags.get("turned_over")),
             cut_card_id=player.flags.get("cut_card") if _cut_is_seen(state, player, viewer_id) else None,
+            judgment_used_as=tuple((delayed_as or {}).get(card_id) for card_id in judgment),
         ))
 
     draw_zone = next((zone for zone in state.zones.values() if zone.kind is ZoneKind.DRAW_PILE), None)

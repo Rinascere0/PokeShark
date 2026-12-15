@@ -57,6 +57,24 @@ class TakesTheNegate:
         return self.computer.choose_option(view, request)
 
 
+class AnswersTheLord:
+    """A hero of the kingdom the lord asks: it answers the call (护驾 with its 闪, 激将 with its 杀), whatever it is taken
+    to be.  These two tests are for the engine's rule -- who is asked, whose card it counts as -- and stood on the
+    computer's answering; since #30 a seat answers only a lord it is on the side of, and what a seat is dealt here is
+    the deal's."""
+
+    def __init__(self) -> None:
+        self.computer = SimpleAI()
+
+    def choose_action(self, view, actions):
+        return self.computer.choose_action(view, actions)
+
+    def choose_option(self, view, request):
+        if request.kind in {"hujia", "jijiang"}:
+            return next(option.choice_id for option in request.options if option.category in {"flash", "kill"})
+        return self.computer.choose_option(view, request)
+
+
 def _place(engine: GameEngine, kind_id: str, zone_id: str, *, owner_id: str | None = None,
            controller_id: str | None = None, visibility: Visibility = Visibility.OWNER_ONLY) -> str:
     card_id = next(
@@ -203,6 +221,7 @@ class Stage1ScenarioTests(unittest.TestCase):
         engine = make_engine(mode_id="five_player_identity", player_identity=Identity.LORD)
         _hero(engine, "P1", "caocao")
         _hero(engine, "AI1", "simayi")
+        engine.ai_by_player["AI1"] = AnswersTheLord()
         for card_id in tuple(engine._zone("AI1.hand").card_ids):
             engine._discard_card(card_id)
         flash = _hand(engine, "AI1", "shan")
@@ -219,6 +238,7 @@ class Stage1ScenarioTests(unittest.TestCase):
         engine = make_engine(mode_id="five_player_identity", player_hero="liubei", player_identity=Identity.LORD)
         _hero(engine, "AI1", "guanyu")
         _hero(engine, "AI2", "ganning")
+        engine.ai_by_player["AI1"] = AnswersTheLord()
         _equipment(engine, "P1", "axe")
         for card_id in tuple(engine._zone("AI1.hand").card_ids):
             engine._discard_card(card_id)

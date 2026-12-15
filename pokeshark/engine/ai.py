@@ -1,10 +1,10 @@
 """Observation-only AI policies with explicit difficulty and private personality.
 
 What the policies read of the observation is in ``ai_view.py``, what they believe of hidden identities in
-``ai_beliefs.py``, what playing a card is worth in ``ai_cards.py`` and what the skills of the standard heroes are
-worth and how they are answered in ``ai_skills.py``; the names are imported here as they were, where the tests and
-the tools know them.  Here are the pipeline itself (what is added to what at each difficulty), the skills of the
-wild kingdom and the rules of the other prompts."""
+``ai_beliefs.py``, what playing a card is worth in ``ai_cards.py``, what the skills of the standard heroes are worth
+and how they are answered in ``ai_skills.py`` and how the other prompts are answered in ``ai_answers.py``; the names
+are imported here as they were, where the tests and the tools know them.  Here are the pipeline itself (what is
+added to what at each difficulty), the skills of the wild kingdom and what is left of the rules of the prompts."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from pokeshark.engine.actions import DecisionRequest, GameAction
 from pokeshark.engine.observation import ObservationView
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.skills import SKILLS
+from pokeshark.engine.ai_answers import answer
 from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, role_priors
 from pokeshark.engine.ai_cards import area_worth_most, card_score, worth_taking
 from pokeshark.engine.ai_skills import kept_here, lent_answer, skill_option, skill_score
@@ -25,7 +26,6 @@ from pokeshark.engine.ai_view import (
     _distance_to,
     _equipment_pressure,
     _hero_has,
-    _known_allies,
     _public_equipment,
     _threat_value,
     _visible_definition,
@@ -230,63 +230,10 @@ class StrategicAI(SimpleAI):
         view: ObservationView,
         request: DecisionRequest,
     ) -> str | tuple[str, ...]:
+        # every difficulty answers a prompt by the same rules (``ai_skills`` for the questions of the standard heroes'
+        # skills, ``ai_answers`` for the other prompts); they differ in what they believe of the seats they cannot see
         beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else role_priors(view)
         selected, reason = _simple_option(view, request, beliefs)
-        own = next(player for player in view.players if player.player_id == view.viewer_id)
-        context = dict(request.context)
-
-        if request.kind == "rescue" and self.difficulty is not Difficulty.SIMPLE:
-            target = next((player for player in view.players
-                           if player.player_id == context.get("target_id")), None)
-            if target and target.hp <= 0 and (
-                target.player_id == own.player_id
-                or _team_probability(view, own, target, beliefs) >= 0.5
-            ):
-                peach = next((option.choice_id for option in request.options
-                              if option.category == "peach"), None)
-                if peach:
-                    selected, reason = peach, "save_self_or_likely_ally"
-
-        if request.kind == "nullification" and self.difficulty is not Difficulty.SIMPLE:
-            target = next((player for player in view.players
-                           if player.player_id == context.get("target_id")), None)
-            if target:
-                ally_probability = _team_probability(view, own, target, beliefs)
-                cancelled = bool(context.get("cancelled"))
-                trick_kind = str(context.get("trick_kind_id", ""))
-                harmful = trick_kind in {"duel", "dismantle", "indulgence", "barbarians"}
-                beneficial = trick_kind in {"draw_two", "harvest"}
-                should_cancel = (ally_probability >= 0.5) if harmful else (
-                    ally_probability < 0.5 if beneficial else cancelled
-                )
-                if should_cancel != cancelled:
-                    negate = next((option.choice_id for option in request.options
-                                   if option.category == "negate"), None)
-                    if negate:
-                        selected, reason = negate, "public_team_probability"
-
-        # what the discard phase throws away, what a skill gives away or pays and what answers a 闪 or a 杀 are every
-        # difficulty's rule since 2026-12-16 (``ai_skills``); until then the middle and the hard computer kept the cards
-        # that were worth the most by their kind alone
-        if request.kind == "nullification" and self.difficulty is Difficulty.HARD:
-            target = next((p for p in view.players if p.player_id == context.get("target_id")), None)
-            if target:
-                ally = _team_probability(view, own, target, beliefs)
-                kind = str(context.get("trick_kind_id", ""))
-                harmful = kind in {"duel", "dismantle", "steal", "indulgence", "barbarians", "arrows", "lightning"}
-                beneficial = kind in {"draw_two", "harvest", "peach_garden"}
-                # Decide both to counter and to pass: do not inherit a baseline
-                # counter when the current effect already favours our side.
-                should_cancel = ally >= .5 if harmful else ally < .5 if beneficial else None
-                if should_cancel is not None:
-                    category = "negate" if should_cancel != bool(context.get("cancelled")) else "pass"
-                    option = next((o for o in request.options if o.category == category), None)
-                    if option:
-                        selected, reason = option.choice_id, "hard_effect_and_team_nullification"
-
-        # which area and which card a 过河拆桥 or a 顺手牵羊 names, and which card is taken out of a 五谷丰登, every
-        # difficulty decides by one rule (``_simple_option``): until 2026-12-16 the hard computer alone looked at
-        # what lay open
         choices = (selected,) if isinstance(selected, str) else tuple(selected)
         self.option_decisions.append(AIOptionTrace(
             view.viewer_id, view.turn_number, request.kind, choices, reason,
@@ -370,32 +317,15 @@ def _simple_option(
     by_skill = skill_option(view, request, beliefs)
     if by_skill is not None:
         return by_skill
+    # 无懈可击, 救援, the calls of the lord, the questions of the equipment cards and of 反馈, 裸衣: one rule for
+    # every difficulty (``ai_answers``) -- until 2026-12-16 the simple computer had a rule of identities that are
+    # public for the first two, the middle one another for 无懈可击 that fell back on it, and the hard one a third
+    by_answer = answer(view, request, beliefs)
+    if by_answer is not None:
+        return by_answer
 
-    if request.kind == "rescue":
-        target = next((player for player in view.players if player.player_id == context.get("target_id")), None)
-        if target and target.hp <= 0 and (
-            target.player_id == own.player_id or _known_allies(own.identity, target.identity)
-        ):
-            peach = next((option for option in request.options if option.category == "peach"), None)
-            if peach:
-                return peach.choice_id, "rescue_self_or_known_ally"
-    elif request.kind in {"flash", "duel_kill", "hujia", "hujia_provider", "nullification", "axe_payment", "qinglong_followup"}:
-        if request.kind == "nullification":
-            target = next((player for player in view.players if player.player_id == context.get("target_id")), None)
-            cancelled = bool(context.get("cancelled"))
-            trick_kind = context.get("trick_kind_id")
-            ally = bool(target and target.identity is not None and _known_allies(own.identity, target.identity))
-            if trick_kind in {"duel", "dismantle", "indulgence", "barbarians"}:
-                should_cancel = bool(target and target.identity is not None and ally)
-            elif trick_kind in {"draw_two", "harvest"}:
-                should_cancel = bool(target and target.identity is not None and not ally)
-            else:
-                should_cancel = False
-            if target and should_cancel != cancelled:
-                negate = next((option for option in request.options if option.category == "negate"), None)
-                if negate:
-                    return negate.choice_id, "known_identity_nullification"
-        if request.kind in {"hujia", "hujia_provider"}:
+    if request.kind in {"flash", "duel_kill", "hujia_provider"}:
+        if request.kind == "hujia_provider":
             flash = next((option for option in request.options if option.category == "flash"), None)
             if flash:
                 return flash.choice_id, "provide_flash"
@@ -408,22 +338,14 @@ def _simple_option(
                          and call_may_be_answered(view, skill)), None)
             if call:
                 return call.choice_id, f"call_{skill}_first"
-        preferred = {
-            "flash": ("bagua",),                  # the judgement of 八卦阵 costs no card: it is tried first
-            "qinglong_followup": ("continue",),
-        }.get(request.kind, ())
-        for category in preferred:
-            if category in by_category:
-                return by_category[category].choice_id, f"prefer_{category}"
+        # the judgement of 八卦阵 costs no card: it is tried before a 闪 of the hand
+        if "bagua" in by_category:
+            return by_category["bagua"].choice_id, "prefer_bagua"
         if request.kind in {"flash", "duel_kill"}:
             # a 闪 or a 杀 of the hand, else the cheapest of what a skill lends (龙胆, 武圣, 丈八蛇矛)
             lent = lent_answer(view, request, beliefs)
             if lent is not None:
                 return lent
-        if request.kind == "axe_payment":
-            payments = tuple(option.choice_id for option in request.options if option.category == "discard")
-            if len(payments) >= 2:
-                return payments[:2], "axe_payment_for_extra_hit"
     elif request.kind in {"dismantle_area", "steal_area"}:
         # what the computer valued the card for (``ai_cards``: the armour on a seat against it, a 乐不思蜀 on one on
         # its side) is what it takes: until 2026-12-16 the simple and the middle computer took the first area offered,
@@ -443,25 +365,15 @@ def _simple_option(
         option = next((option for option in request.options if option.category == "take"), None)
         if option:
             return option.choice_id, "take_damage_card"
-    elif request.kind == "jijiang":
-        option = next((option for option in request.options if option.category == "kill"), None)
-        if option:
-            return option.choice_id, "accept_public_response_request"
-    elif request.kind == "fankui":
-        option = next((option for option in request.options if option.category in {"take_public", "take_hidden"}), None)
-        if option:
-            return option.choice_id, "take_available_card"
     elif request.kind in {
-        "yingzi", "lianying", "xiaoji", "luoyi", "tuxi", "guanxing", "luoshen",
+        "yingzi", "lianying", "xiaoji", "guanxing", "luoshen",
         "tieji", "double_swords", "frost_sword", "biyue", "qingnang",
     }:
+        # what costs nothing is taken (寒冰剑 and 裸衣 are asked of ``ai_answers`` first: both can cost more than they
+        # give)
         option = next((option for option in request.options if option.category == "yes"), None)
         if option:
             return option.choice_id, "use_optional_skill"
-    elif request.kind == "kirin_bow":
-        option = next((option for option in request.options if option.category == "mount"), None)
-        if option:
-            return option.choice_id, "remove_mount"
     elif request.kind == "yiji_give":
         option = next((option for option in request.options if option.category == "keep"), None)
         if option:

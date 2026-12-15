@@ -76,14 +76,19 @@ def skill_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
 
 
 def kept_here(view: ObservationView, own: ObservedPlayer, card_id: str, beliefs) -> float:
-    """What keeping ``card_id`` is worth to the computer here: by its kind (``ai_cards.KEPT_WORTH``) -- more where it
-    is the last of what keeps the computer alive (a 闪 with no 八卦阵 to judge for it, a 桃), less where the computer
-    holds another that does the same (a second 杀 with neither a 诸葛连弩 nor 咆哮, an equipment the computer already
-    wears one at least as good of)."""
+    """What keeping ``card_id`` is worth to the computer here.  A card it wears is worth what that piece does on the
+    table (``ai_cards._equipment_worth``): 制衡 may give it up, and so may 武圣, 急救 and the 贯石斧 -- until
+    2026-12-16 it was worth what the same equipment is worth spare in the hand (2), and the computer paid the 贯石斧
+    with its 八卦阵 before a second 杀 (#30).  A card of the hand is worth by its kind (``ai_cards.KEPT_WORTH``) --
+    more where it is the last of what keeps the computer alive (a 闪 with no 八卦阵 to judge for it, a 桃), less where
+    the computer holds another that does the same (a second 杀 with neither a 诸葛连弩 nor 咆哮, an equipment the
+    computer already wears one at least as good of)."""
     definition = _visible_definition(card_id)
     if definition is None:
         return 0.0
     kind_id = definition.kind_id
+    if card_id in own.equipment_card_ids:
+        return _equipment_worth(view, own, kind_id, beliefs)
     worth = worth_taking(card_id)
     hand = tuple(card for card in own.own_hand_card_ids or () if (other := _visible_definition(card)) and other.kind_id == kind_id)
     worn = _kinds(own.equipment_card_ids)
@@ -203,10 +208,7 @@ def _rende(view, own, action, targets, beliefs, actions) -> int:
 
 
 def _exchange_worth(view, own, card_id, beliefs) -> float:
-    """What a card 制衡 may exchange is worth where it lies: in the hand what keeping it is worth, on the table what it
-    does there."""
-    if card_id in own.equipment_card_ids and (kind_id := _kind(card_id)):
-        return _equipment_worth(view, own, kind_id, beliefs)
+    """What a card 制衡 may exchange is worth where it lies (``kept_here`` says of both places)."""
     return kept_here(view, own, card_id, beliefs)
 
 

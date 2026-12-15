@@ -176,6 +176,7 @@ class GameEngine(SkillRules):
             player_id,
             public_actions=tuple(self.public_action_history),
             distances_from_viewer=distances,
+            delayed_as=self._delayed_as,
         )
 
     def _ai_for(self, player_id: str) -> Any:
