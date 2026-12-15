@@ -26,3 +26,4 @@ class KillReason(StrEnum):
     DUEL = "duel"
     BARBARIANS = "barbarians"
     BORROW_SWORD = "borrow_sword"
+    SACRED_SWORD = "sacred_sword"

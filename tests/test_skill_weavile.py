@@ -48,7 +48,7 @@ class YanggongTests(SkillCase):
         mark = len(self.texts(engine))
         route = Router({"yanggong:card": lambda request: option(request, value=tao)})
         self.acted(engine, "skill:yanggong:AI1", route)
-        self.assertEqual(self.asked(route), [("P1", "yanggong:card"), ("AI1", "flash")])
+        self.assertEqual(self.asked(route), [("P1", "yanggong:card")])
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1")), (4, ["sha", "sha"]))
         self.assertEqual(self.zone(engine, tao), "discard_pile")
         self.assertEqual(self.action_ids(engine), [])                  # the 杀 of the phase is spent on it

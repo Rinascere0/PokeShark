@@ -150,7 +150,7 @@ class ShuangrenTests(SkillCase):
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")
-        self.give(engine, "AI1", "tao")
-        route = Router({"shuangren": YES})
+        self.give(engine, "AI1", "tao", "shan")
+        route = Router({"shuangren": YES, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])         # a 杀 is no 决斗

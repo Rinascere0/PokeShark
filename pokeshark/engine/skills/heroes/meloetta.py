@@ -1,0 +1,85 @@
+"""美洛耶塔 (meloetta): 舞步 converts a card by its toggle side; 节拍 settles a card once more."""
+
+from __future__ import annotations
+
+from pokeshark.engine.skills import AnyGenerator, Skill, register
+
+RE_RESOLVABLE = ("sha", "duel", "dismantle", "steal", "barbarians", "arrows")
+"""The kinds whose settlement names one target and so can be settled once more (节拍).  借刀杀人 names two seats
+and the delayed tricks settle at their judgement: neither is among them."""
+
+BASIC_KINDS = ("sha", "shan", "tao")
+TRICK_KINDS = ("duel", "dismantle", "steal", "indulgence", "borrow_sword", "lightning",
+               "draw_two", "barbarians", "arrows", "peach_garden", "harvest", "negate")
+"""The kind of a use with no card of its own (视为使用): these are the game's basic kinds and its tricks."""
+
+
+def _category(g, ev) -> str | None:
+    """What category the use was of: the card's where one was used, the kind's where it was deemed."""
+    if ev.cards:
+        return g.card_category(ev.cards[0])
+    if ev.kind in BASIC_KINDS:
+        return "basic"
+    if ev.kind in TRICK_KINDS:
+        return "trick"
+    return None
+
+
+@register
+class Wubu(Skill):
+    """舞步: 转换技，阳：出牌阶段限一次，你可将一张非基本牌当【杀】使用；阴：出牌阶段限一次，
+    你可将一张基本牌当【决斗】使用。
+
+    The draft's 阳 offers 【酒】或【杀】; the game has no 【酒】, so the side offers the 杀 alone (a ruling
+    of 2026-12-15, stage 4).  The side switches where a conversion was used."""
+
+    id = "wubu"
+    offensive = True
+
+    def uses_as(self, g, player_id: str, card_id: str) -> tuple[str, ...]:
+        side = g.toggle_side(player_id, self.id)
+        category = g.card_category(card_id)
+        if side == "yang" and category != "basic" and not g.times_used(player_id, "wubu:yang", "play"):
+            return ("sha",)
+        if side == "yin" and category == "basic" and not g.times_used(player_id, "wubu:yin", "play"):
+            return ("duel",)
+        return ()
+
+    def on_card_committed(self, g, ev) -> None:
+        if ev.player != ev.who or ev.by != self.id or not ev.cards:
+            return
+        if ev.kind == "sha":
+            g.count_use(ev.who, "wubu:yang", "play")
+        else:
+            g.count_use(ev.who, "wubu:yin", "play")
+        side = g.switch_toggle(ev.who, self.id)
+        g.say(self, ev.who, f"舞步转为{'阳' if side == 'yang' else '阴'}")
+
+
+@register
+class Jiepai(Skill):
+    """节拍: 每回合限一次，当你第二次使用某一类别的基本牌或锦囊牌时，你可令此牌对其中一名目标额外结算一次。"""
+
+    id = "jiepai"
+    offensive = True
+
+    def on_card_resolved(self, g, ev) -> AnyGenerator:
+        # the extra settlement follows the card's own (the draft: 结算后); a card voided as it was committed
+        # never resolves, so it neither counts nor triggers
+        if ev.player != ev.who or ev.how != "use" or not ev.targets or g.finished or not g.alive(ev.who):
+            return
+        category = _category(g, ev)
+        if category not in ("basic", "trick"):
+            return
+        g.count_use(ev.who, f"jiepai:{category}", "turn")
+        if (g.times_used(ev.who, f"jiepai:{category}", "turn") != 2 or ev.kind not in RE_RESOLVABLE
+                or g.times_used(ev.who, "jiepai:go", "turn")):
+            return
+        if not (yield from g.ask_yes(self, ev.who, "第二次使用这一类别的牌；可令此牌对其中一名目标额外结算一次。")):
+            return
+        g.count_use(ev.who, "jiepai:go", "turn")
+        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
+                                      "额外结算的目标。", ev.targets, least=1, most=1, pick="enemy")
+        if seat:
+            g.say(self, ev.who, f"节拍：对{g.name(seat[0])}额外结算一次")
+            yield from g.re_resolve(ev.kind, ev.who, seat[0], cards=ev.cards, skill=self)

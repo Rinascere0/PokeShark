@@ -1165,6 +1165,64 @@
     "houzhi"
    ]
   },
+  "keldeo": {
+   "name": "凯鲁迪欧",
+   "kingdom": "wild",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    "shenjian"
+   ]
+  },
+  "greninja": {
+   "name": "忍蛙",
+   "kingdom": "wild",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    "bianhuan",
+    "qianban"
+   ]
+  },
+  "meloetta": {
+   "name": "美洛耶塔",
+   "kingdom": "wild",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    "wubu",
+    "jiepai"
+   ]
+  },
+  "blaziken": {
+   "name": "火焰鸡",
+   "kingdom": "wild",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    "shengquan",
+    "jiasu"
+   ]
+  },
+  "mew": {
+   "name": "梦幻",
+   "kingdom": "wild",
+   "hp": 4,
+   "gender": "none",
+   "skills": [
+    "dongzhi"
+   ]
+  },
+  "alakazam": {
+   "name": "胡地",
+   "kingdom": "wild",
+   "hp": 3,
+   "gender": "none",
+   "skills": [
+    "moshou",
+    "qiangnian"
+   ]
+  },
   "delphox": {
    "name": "妖火红狐",
    "kingdom": "wild",
@@ -2247,6 +2305,76 @@
    "kind": "common",
    "hero": "mamoswine"
   },
+  "shenjian": {
+   "name": "神剑",
+   "text": "使用【杀】指定目标后，你可令其中任意名目标改为打出【杀】而非【闪】响应此杀。每回合限一次，此法使用的【杀】造成过伤害后，你可摸一张牌。",
+   "lord": false,
+   "kind": "common",
+   "hero": "keldeo"
+  },
+  "bianhuan": {
+   "name": "变幻",
+   "text": "每回合首个出牌阶段，使用第一张牌时，按类别执行：基本，本回合下一次【杀】伤害或【桃】回复量+1；锦囊，结算后可视为使用无距离限制的【顺手牵羊】；装备，结算后可视为使用无距离限制且不计次数的【杀】。本技能生成的牌不计入首牌。",
+   "lord": false,
+   "kind": "common",
+   "hero": "greninja"
+  },
+  "qianban": {
+   "name": "牵绊",
+   "text": "觉醒技，首次杀死一名其他角色后，选择一项：①【变幻】改为前两张，同类别每回合限一次；②加1点体力上限并回复1点体力，此后摸牌阶段多摸一张牌。",
+   "lord": false,
+   "kind": "common",
+   "hero": "greninja"
+  },
+  "wubu": {
+   "name": "舞步",
+   "text": "转换技，阳：出牌阶段限一次，你可将一张非基本牌当【杀】使用；阴：出牌阶段限一次，你可将一张基本牌当【决斗】使用。",
+   "lord": false,
+   "kind": "common",
+   "hero": "meloetta"
+  },
+  "jiepai": {
+   "name": "节拍",
+   "text": "每回合限一次，当你第二次使用某一类别的基本牌或锦囊牌时，你可令此牌对其中一名目标额外结算一次。",
+   "lord": false,
+   "kind": "common",
+   "hero": "meloetta"
+  },
+  "shengquan": {
+   "name": "升拳",
+   "text": "出牌阶段限X次，你可将一张牌当不计入次数的【杀】使用，指定至多Y名体力不小于你的角色。若此杀造成过伤害，你摸Z张牌。（X、Y、Z初始均为1）",
+   "lord": false,
+   "kind": "common",
+   "hero": "blaziken"
+  },
+  "jiasu": {
+   "name": "加速",
+   "text": "蓄力技（3/3），结束阶段，你可失去1点体力或减1点体力上限，并消耗1点蓄力点，令【升拳】的一项数值+1（每项至多强化两次）。",
+   "lord": false,
+   "kind": "common",
+   "hero": "blaziken"
+  },
+  "dongzhi": {
+   "name": "动指",
+   "text": "出牌阶段限一次，当你使用的牌结算后，你可亮出牌堆顶一张牌：若其类别已记录，弃置之；若未记录且可使用（无视次数限制），记录其类别并使用之，重复此流程；若未记录但不可使用，令一名角色获得之。未继续使用牌时结束流程，阶段结束时清除记录。",
+   "lord": false,
+   "kind": "common",
+   "hero": "mew"
+  },
+  "moshou": {
+   "name": "魔守",
+   "text": "锁定技，你只能受到【杀】或【决斗】造成的伤害。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "alakazam"
+  },
+  "qiangnian": {
+   "name": "强念",
+   "text": "每回合限一次，当你使用【杀】指定一名目标时，你可各展示你与其一张手牌。若颜色相同，弃置这两张牌且此杀对其伤害+1；否则，你获得其展示的牌。",
+   "lord": false,
+   "kind": "common",
+   "hero": "alakazam"
+  },
   "moshu": {
    "name": "魔术",
    "text": "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。",
@@ -2269,7 +2397,7 @@
   },
   "wild": {
    "name": "宝可梦",
-   "note": "以宝可梦命名的五十八个武将"
+   "note": "以宝可梦命名的六十四个武将"
   },
   "all": {
    "name": "全部",

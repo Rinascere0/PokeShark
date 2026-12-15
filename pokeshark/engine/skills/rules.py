@@ -697,9 +697,14 @@ class SkillRules(SkillKit):
             return False
         return True
 
-    def heal(self, player_id: str, amount: int) -> AnyGenerator:
-        """The player recovers vigour, as a 桃 does; the skills hear of it (by the point recovered)."""
+    def heal(self, player_id: str, amount: int, *, reason: str | None = None,
+             source_id: str | None = None) -> AnyGenerator:
+        """The player recovers vigour, as a 桃 does; the skills hear of it (by the point recovered).
+        ``reason``: what heals (``tao``: a 桃 of the hand or a rescue with one -- the skills gate on it).
+        ``source_id``: who brought the heal (a 桃's user; the skills gate on that too)."""
         before = self._player(player_id).hp
+        said = dict(player=player_id, amount=amount, reason=reason, source=source_id)
+        amount = max(0, int(self.modify("heal_amount", amount, **said)))
         self._recover(player_id, amount)
         gained = self._player(player_id).hp - before
         for _ in range(gained):
@@ -724,6 +729,12 @@ class SkillRules(SkillKit):
         player.max_hp = max(1, player.max_hp - count)
         player.hp = min(player.hp, player.max_hp)
         self._append_log(f"{self._hero_name(player)}减{count}点体力上限（当前{player.hp}/{player.max_hp}）。")
+
+    def grow_max_hp(self, player_id: str, count: int = 1) -> None:
+        """The player's most vigour is higher by ``count`` (牵绊's awakening), the vigour itself unchanged."""
+        player = self._player(player_id)
+        player.max_hp += count
+        self._append_log(f"{self._hero_name(player)}加{count}点体力上限（当前{player.hp}/{player.max_hp}）。")
 
     def extra_turn(self, player_id: str) -> None:
         """The player takes a turn after the one going on, before the next player's."""
@@ -913,6 +924,31 @@ class SkillRules(SkillKit):
             yield from self._move_with_loss_triggers(card_id, "resolving", owner_id=player_id, controller_id=player_id,
                                                      visibility=Visibility.PUBLIC)
         return (yield from self.use_as(player_id, kind_id, (card_id,), targets, skill=skill, response=response, said=said))
+
+    def re_resolve(self, kind_id: str, source_id: str, target_id: str, *, cards: tuple[str, ...] = (),
+                   skill: Skill | None = None) -> AnyGenerator:
+        """The card of the kind ``kind_id`` is settled once more against the one ``target_id`` (节拍's extra
+        settlement, 2026-12-15, stage 4): the slice a settlement gives one target goes again -- a 杀's dodge and
+        damage, a 决斗's answer, a 过河拆桥 or a 顺手牵羊 against the one, one seat's slice of a 南蛮入侵 or a
+        万箭齐发.  ``cards``: the cards the first settlement used (the 杀 that is settled again says so).  The
+        card itself lies wherever its first settlement left it; nothing is committed again -- the skills hear of
+        the settlement's moments (card_targeted, card_dodged, the damage) as they would of the card's own."""
+        card_id = cards[0] if cards else None
+        by = skill.id if skill is not None else None
+        self._append_log(f"【{CARD_KIND_BY_ID[kind_id].name}】对{self._hero_name(self._player(target_id))}额外结算一次。",
+                         cards=(card_id,) if card_id else ())
+        if kind_id == "sha":
+            yield from self._resolve_kill(source_id, target_id, card_id, active_play=False, by=by)
+        elif kind_id == "duel":
+            yield from self._resolve_duel(source_id, target_id, card_id)
+        elif kind_id == "dismantle":
+            yield from self._resolve_dismantle(source_id, target_id, None, card_id)
+        elif kind_id == "steal":
+            yield from self._resolve_steal(source_id, target_id, None, card_id)
+        elif kind_id == "barbarians":
+            yield from self._barbarians_on(source_id, target_id, card_id, by=by)
+        elif kind_id == "arrows":
+            yield from self._arrows_on(source_id, target_id, card_id, by=by)
 
 
 def run_skill_method(work: Any) -> AnyGenerator:

@@ -1,0 +1,74 @@
+"""The skills of 火焰鸡 (blaziken): 升拳, the card played as an uncounted 杀 with its grown numbers, and 加速."""
+
+from __future__ import annotations
+
+from tests.skill_case import Router, SkillCase
+
+DUEL = ("blaziken", "caocao")
+THREE = ("blaziken", "caocao", "guanyu")
+
+
+class ShengquanTests(SkillCase):
+    def test_the_kill_that_hurts_draws_z(self) -> None:
+        engine = self.scene(DUEL)
+        self.give(engine, "P1", "dismantle")
+        mark = len(self.texts(engine))
+        route = Router({"shengquan:card": "first"})
+        self.assertTrue(self.play(engine, "skill:shengquan:AI1", route))
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.assertEqual(self.kinds(engine, "P1"), ["sha", "sha", "barbarians", "dismantle", "steal"])
+        self.assertEqual(self.lines(engine, mark), [
+            "火焰鸡发动升拳，升拳：将一张牌当不计入次数的【杀】对曹操使用。",
+            "火焰鸡发动升拳，使用【杀】。",
+            "【杀】已锁定曹操为实际目标。",
+            "曹操受到火焰鸡造成的1点杀伤害，体力降至3。",
+            "火焰鸡摸1张牌。",
+        ])
+        # X is 1: the play phase has no second use
+        self.assertFalse(self.play(engine, "skill:shengquan:AI1", route))
+
+    def test_a_dodged_kill_draws_nothing(self) -> None:
+        engine = self.scene(DUEL)
+        self.give(engine, "P1", "dismantle")
+        self.give(engine, "AI1", "shan")
+        route = Router({"shengquan:card": "first", "AI1:flash": "first"})
+        self.assertTrue(self.play(engine, "skill:shengquan:AI1", route))
+        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1")), (4, ["sha", "sha", "barbarians", "dismantle"]))
+        self.assertIn("曹操打出或视为打出【闪】。", self.texts(engine))
+
+    def test_y_names_more_targets_of_no_less_vigour(self) -> None:
+        engine = self.scene(THREE)
+        self.give(engine, "P1", "dismantle")
+        engine.set_flag("P1", "parameter:shengquan_y", 2)
+        route = Router({"shengquan:card": "first", "shengquan:more": "first"})
+        self.assertTrue(self.play(engine, "skill:shengquan:AI1", route))
+        self.assertEqual(self.asked(route), [("P1", "shengquan:card"), ("P1", "shengquan:more"), ("AI1", "jianxiong")])
+        self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "AI2")), (3, 3))
+
+
+class JiasuTests(SkillCase):
+    def test_the_end_phase_grows_one_number_for_a_payment_and_a_charge(self) -> None:
+        engine = self.scene(DUEL)
+        mark = len(self.texts(engine))
+        route = Router({"jiasu": "yes", "jiasu:pay": "max", "jiasu:which": "x"})
+        self.finish_turn(engine, route)
+        self.assertEqual((engine.charges("P1", "jiasu"), engine.parameter("P1", "shengquan_x")), (2, 2))
+        self.assertEqual((engine._player("P1").max_hp, self.hp(engine, "P1")), (3, 3))
+        self.assertEqual([line for line in self.lines(engine, mark) if "加速" in line or "体力上限" in line], [
+            "火焰鸡减1点体力上限（当前3/3）。",
+            "火焰鸡发动加速，加速：升拳的X成长为2。",
+        ])
+
+    def test_the_payment_may_be_vigour(self) -> None:
+        engine = self.scene(DUEL)
+        route = Router({"jiasu": "yes", "jiasu:pay": "hp", "jiasu:which": "z"})
+        self.finish_turn(engine, route)
+        self.assertEqual((engine.charges("P1", "jiasu"), engine.parameter("P1", "shengquan_z")), (2, 2))
+        self.assertEqual((engine._player("P1").max_hp, self.hp(engine, "P1")), (4, 3))
+
+    def test_where_the_skill_is_declined_nothing_is_spent(self) -> None:
+        engine = self.scene(DUEL)
+        route = Router({"jiasu": "pass"})
+        self.finish_turn(engine, route)
+        self.assertEqual((engine.charges("P1", "jiasu"), engine.parameter("P1", "shengquan_x"),
+                          engine._player("P1").max_hp), (3, 1, 4))
