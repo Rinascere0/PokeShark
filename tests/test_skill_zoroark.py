@@ -15,24 +15,24 @@ class HuanyingTests(SkillCase):
     turn -- a right accusation ends the disguise and draws the accuser one, a wrong one costs it a hand card."""
 
     def test_the_hero_hides_behind_the_disguise_and_takes_nothing_until_its_first_preparation(self) -> None:
-        engine = self.laid("zoroark", hero_pool="wild", seed=20261211)
-        self.assertEqual((engine.flag("P1", "disguise"), engine._player("AI1").hero_id), ("rotom", "togekiss"))
+        engine = self.laid("zoroark", hero_pool="wild", seed=20261212)
+        self.assertEqual((engine.flag("P1", "disguise"), engine._player("AI1").hero_id), ("kangaskhan", "togekiss"))
         self.assertEqual(engine.skills_of("P1"), ("huanying", "dahan"))           # nothing copied yet
-        self.assertEqual((engine.name("P1"), engine._player("P1").hero_id), ("洛托姆", "zoroark"))
+        self.assertEqual((engine.name("P1"), engine._player("P1").hero_id), ("袋龙", "zoroark"))
         self.assertEqual((self.texts(engine), engine.in_state("P1", "disguised")),
                          (["正式对局已建立，使用108张标准牌组。"], True))          # nothing said of it
         route = Router({"huanying": YES, "huanying:skill": FIRST})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [("P1", "huanying"), ("P1", "huanying:skill")])
         offered = [request for request in route.asked if request.kind == "huanying:skill"][0]
-        self.assertEqual([item.choice_id for item in offered.options], ["xifa", "guihuo"])  # the disguise's two unlocked skills
-        self.assertEqual(engine.skills_of("P1"), ("huanying", "dahan", "xifa"))     # taken quietly
-        self.assertEqual([line for line in self.texts(engine) if "戏法" in line and "发动" in line], [])
+        self.assertEqual([item.choice_id for item in offered.options], ["xuqi"])  # the disguise's one copyable skill
+        self.assertEqual(engine.skills_of("P1"), ("huanying", "dahan", "xuqi"))   # taken quietly
+        self.assertEqual([line for line in self.texts(engine) if "蓄气" in line and "发动" in line], [])
         self.fired(engine, "preparation", "P1", Router({"huanying": YES}))          # once: not offered again
         self.assertEqual(self.asked(route), [("P1", "huanying"), ("P1", "huanying:skill")])
 
     def test_saying_no_copies_nothing_and_a_disguise_without_a_copyable_skill_is_not_asked_of(self) -> None:
-        engine = self.laid("zoroark", hero_pool="wild", seed=20261211)
+        engine = self.laid("zoroark", hero_pool="wild", seed=20261212)
         route = Router({"huanying": PASS})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [("P1", "huanying")])
@@ -47,14 +47,14 @@ class HuanyingTests(SkillCase):
                          [])                                       # nothing copyable: not even asked
 
     def test_after_its_first_damage_the_table_is_told_and_a_right_accusation_ends_the_disguise(self) -> None:
-        engine = self.laid("zoroark", hero_pool="wild", seed=20261211)
+        engine = self.laid("zoroark", hero_pool="wild", seed=20261212)
         self.clear_hand(engine)
         self.fired(engine, "preparation", "P1", Router({"huanying": YES, "huanying:skill": FIRST}))
         mark = len(self.texts(engine))
         self.harm(engine, "AI1", "P1", 1, Router())
-        self.assertEqual(self.lines(engine, mark), ["洛托姆受到波克基斯造成的1点技能伤害，体力降至3。",
+        self.assertEqual(self.lines(engine, mark), ["袋龙受到波克基斯造成的1点技能伤害，体力降至3。",
                                                     "有人察觉：场上存在伪装的索罗亚克。"])
-        self.assertEqual(engine.name("P1"), "洛托姆")                    # still hidden: the others are told at their turns
+        self.assertEqual(engine.name("P1"), "袋龙")                      # still hidden: the others are told at their turns
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
         route = Router({"ask:huanying:question": lambda request: option(request, value="P1")})
@@ -62,8 +62,8 @@ class HuanyingTests(SkillCase):
         self.assertEqual(self.asked(route), [("AI1", "ask:huanying:question")])
         self.assertEqual(self.lines(engine, mark), [
             "波克基斯被告知：场上存在伪装的索罗亚克。",
-            "波克基斯质疑洛托姆：其伪装被识破，是索罗亚克。",
-            "索罗亚克失去【戏法】。",
+            "波克基斯质疑袋龙：其伪装被识破，是索罗亚克。",
+            "索罗亚克失去【蓄气】。",
             "索罗亚克解除伪装，露出索罗亚克的真身。",
             "波克基斯摸1张牌。",
         ])
@@ -82,18 +82,18 @@ class HuanyingTests(SkillCase):
         self.fired(engine, "turn_started", "AI2", route)
         self.assertEqual(self.asked(route), [("AI2", "ask:huanying:question"), ("AI2", "ask:huanying:penalty")])
         self.assertEqual(self.lines(engine, mark), [
-            "花疗环环被告知：场上存在伪装的索罗亚克。",
-            "花疗环环质疑皮可西：并非伪装，质疑者弃置一张手牌。",
-            "花疗环环弃置：【桃】。",
+            "袋龙被告知：场上存在伪装的索罗亚克。",
+            "袋龙质疑烈咬陆鲨：并非伪装，质疑者弃置一张手牌。",
+            "袋龙弃置：【桃】。",
         ])
         self.assertEqual(self.hand_count(engine, "AI2"), 1)                # the wrong accusation's cost
-        self.assertEqual(engine.name("P1"), "沙奈朵")                      # the disguise stands: others may still ask
+        self.assertEqual(engine.name("P1"), "恰雷姆")                      # the disguise stands: others may still ask
         route = Router()
         self.fired(engine, "turn_started", "AI2", route)
         self.assertEqual(self.asked(route), [])                            # its window is used up
 
     def test_nothing_is_asked_before_the_first_damage_or_at_the_heros_own_turn_start(self) -> None:
-        engine = self.laid("zoroark", hero_pool="wild", seed=20261211)
+        engine = self.laid("zoroark", hero_pool="wild", seed=20261212)
         self.clear_hand(engine)
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
@@ -104,15 +104,15 @@ class HuanyingTests(SkillCase):
         self.it_is_the_turn_of(engine, "P1")
         route = Router({"ask:huanying:question": lambda request: option(request, value="P1")})
         self.fired(engine, "turn_started", "P1", route)
-        self.assertEqual((self.asked(route), engine.name("P1")), ([], "洛托姆"))
+        self.assertEqual((self.asked(route), engine.name("P1")), ([], "袋龙"))
 
     def test_the_hero_may_unmask_of_itself_in_its_play_phase(self) -> None:
-        engine = self.laid("zoroark", hero_pool="wild", seed=20261211)
+        engine = self.laid("zoroark", hero_pool="wild", seed=20261212)
         self.clear_hand(engine)
         self.assertIn("skill:huanying", self.action_ids(engine))
         mark = len(self.texts(engine))
         self.acted(engine, "skill:huanying", Router())
-        self.assertEqual(self.lines(engine, mark), ["洛托姆发动幻影，主动解除伪装。",
+        self.assertEqual(self.lines(engine, mark), ["袋龙发动幻影，主动解除伪装。",
                                                     "索罗亚克解除伪装，露出索罗亚克的真身。"])
         self.assertEqual((engine.name("P1"), engine.in_state("P1", "disguised")), ("索罗亚克", False))
         self.assertEqual([item for item in self.action_ids(engine) if item.startswith("skill:huanying")], [])
@@ -135,7 +135,7 @@ class DahanTests(SkillCase):
         self.assertEqual([self.hp(engine, seat) for seat in SEATS], [4, 3, 3, 3, 4])   # the seats in reach only
         self.assertEqual(self.kinds(engine, "P1"), [])
         self.assertEqual(self.lines(engine, mark), [
-            "许褚发动大喊，先解除伪装。",
+            "孙权发动大喊，先解除伪装。",
             "索罗亚克解除伪装，露出索罗亚克的真身。",
             "索罗亚克发动大喊，对攻击范围内的角色各造成1点伤害。",
             "曹操受到索罗亚克造成的1点技能伤害，体力降至3。",

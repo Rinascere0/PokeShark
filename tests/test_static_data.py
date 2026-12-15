@@ -121,13 +121,13 @@ class HeroCatalogTests(unittest.TestCase):
             for skill_id in hero.skill_ids:
                 self.assertEqual(next(skill for skill in SKILLS if skill.skill_id == skill_id).hero_id, hero.hero_id)
 
-    def test_the_56_heroes_of_the_wild_kingdom_are_one_kingdom_and_genderless(self) -> None:
+    def test_the_58_heroes_of_the_wild_kingdom_are_one_kingdom_and_genderless(self) -> None:
         """The heroes of the wild kingdom (2026-12-11, stage S): all of one kingdom and of no gender (the 雌雄双股剑 and
         anything that asks of a gender do nothing to them)."""
         wild = [hero for hero in HEROES if hero not in STANDARD_HEROES]
-        self.assertEqual(len(HEROES), 81)
-        self.assertEqual(len(wild), 56)
-        self.assertEqual(len({hero.hero_id for hero in wild}), 56)
+        self.assertEqual(len(HEROES), 83)
+        self.assertEqual(len(wild), 58)
+        self.assertEqual(len({hero.hero_id for hero in wild}), 58)
         self.assertEqual({hero.name for hero in wild} & {hero.name for hero in STANDARD_HEROES}, set())
         for hero in wild:
             with self.subTest(hero=hero.hero_id):
@@ -144,7 +144,7 @@ class HeroCatalogTests(unittest.TestCase):
         self.assertTrue(all(skill.hero_id in {hero.hero_id for hero in wild} for skill in granted))
 
     def test_every_skill_of_the_data_is_named_once_and_the_lord_skills_are_three(self) -> None:
-        self.assertEqual(len(SKILLS), 150)           # the 40 of the twenty-five standard heroes and the 110 of the wild kingdom
+        self.assertEqual(len(SKILLS), 154)           # the 40 of the twenty-five standard heroes and the 110 of the wild kingdom
         self.assertEqual(len({skill.skill_id for skill in SKILLS}), len(SKILLS))
         self.assertEqual({skill.name for skill in SKILLS if skill.is_lord_skill}, {"护驾", "激将", "救援"})
         self.assertTrue(all(skill.description and skill.text_key for skill in SKILLS))

@@ -83,7 +83,7 @@ class ShengzhangTests(SkillCase):
         self.give(engine, "AI1", "tao")
         route = Router({"shengzhang": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("P1", "shengzhang"), ("AI1", "jianxiong")])
+        self.assertEqual(self.asked(route), [("P1", "shengzhang"), ("AI1", "flash"), ("AI1", "jianxiong")])
         self.assertEqual((engine.piles_of("P1"), self.kinds(engine, "P1")), ((), []))
         self.assertEqual(self.said(engine, "摸1张牌"), 0)
 

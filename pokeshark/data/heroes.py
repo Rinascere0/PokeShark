@@ -435,6 +435,14 @@ _hero("quagsire", "沼王", Faction.WILD, Gender.NONE, 4, (
     ("chidun", "迟钝", "结束阶段，若你本回合未造成伤害，你可摸两张牌，然后选择一项：①弃置一张牌；②翻面。", False),
     ("tianran", "天然", "锁定技，你造成及受到的伤害至多为1。", False, "locked"),
 ))
+_hero("magearna", "玛机雅娜", Faction.WILD, Gender.NONE, 3, (
+    ("jiqiao", "机巧", "出牌阶段，你可额外使用X张【杀】；你的回合内前Y次使用【杀】时，你可摸一张牌。（X、Y初始均为1）", False),
+    ("hunxin", "魂心", "当你杀死一名其他角色后，你可令【机巧】的X或Y永久+1。", False),
+), armour=1)
+_hero("mamoswine", "象牙猪", Faction.WILD, Gender.NONE, 4, (
+    ("bingli", "冰砾", "限定技，其他角色准备阶段开始时，你可移除全部护甲（至少1点），对其造成等量普通伤害。若其因此死亡，重置此技能。", False),
+    ("houzhi", "厚脂", "转换技，结束阶段，若你自上个结束阶段结束以来：阳，未成为【杀】的目标；阴，未成为其他伤害牌的目标，你获得1点护甲。", False),
+))
 _hero("delphox", "妖火红狐", Faction.WILD, Gender.NONE, 3, (
     ("moshu", "魔术", "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。", False),
 ))

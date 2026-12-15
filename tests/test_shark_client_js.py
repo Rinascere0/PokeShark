@@ -718,13 +718,15 @@ class ReadingsTests(unittest.TestCase):
         found["use"] = _stop_of(_wild_games(hero="hawlucha"), PROMPT, "zashua:card")
         # answered in the hand (2026-12-12, the user's sixth list): what 大乔 has equipped, offered by 妖吻; 曹操 asked for 闪 with
         # 桃园结义 in his hand; 祈愿 of 百变怪 asking for a seat, the person's own among them
-        found["give"] = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261331,
+        found["give"] = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261257,
                                    hero_pool="all"), PROMPT, "ask:yaowen:give",
                               where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"])
                               and not next(seat for seat in model["seats"] if seat["me"])["judge"])
         found["off"] = _stop(dict(five, hero="caocao", identity="lord"), PROMPT, "flash",
                              where=lambda model: any(option["id"] == "hujia" for option in model["request"]["options"]))
-        found["wish"] = _stop(dict(duel, hero="ditto", seed=20261340, hero_pool="all"), PROMPT, "qiyuan:target")
+        found["wish"] = _stop(dict(duel, hero="ditto", seed=20261455, hero_pool="all"), PROMPT, "qiyuan:target",
+                      where=lambda model: len([o for o in model["request"]["options"] if o.get("seat")]) >= 2
+                      and any(o.get("seat") == "P1" for o in model["request"]["options"]))
         return found
 
     def cases(self):
@@ -1404,9 +1406,9 @@ class ClientTests(unittest.TestCase):
         first, mudsdale, other, back, started = self.play(form=self.form, store={}, do=[
             "hero:mudsdale", "pool:standard", "pool:wild", "start"])
         self.assertEqual((first["reading"]["pools"], first["reading"]["poolNotes"]),
-                         ([["wild", "宝可梦", True], ["standard", "三国", False]], ["以宝可梦命名的五十六个武将", "三国杀的二十五个武将"]))
+                         ([["wild", "宝可梦", True], ["standard", "三国", False]], ["以宝可梦命名的五十八个武将", "三国杀的二十五个武将"]))
         self.assertEqual((len(first["reading"]["heroes"]), first["reading"]["hero"], first["reading"]["heroNote"]),
-                         (1 + len(wild["heroes"]), 0, ["每局从 56 个武将里抽一个。"]))
+                         (1 + len(wild["heroes"]), 0, ["每局从 58 个武将里抽一个。"]))
         self.assertEqual([item[0] for item in first["reading"]["heroes"][1:]], wild["heroes"])
         drawn = 1 + wild["heroes"].index("mudsdale")
         self.assertEqual(mudsdale["reading"]["hero"], drawn)
@@ -1438,7 +1440,7 @@ class ClientTests(unittest.TestCase):
         bare = dict(self.form, form={key: value for key, value in form.items() if key != "pools"})
         first, hero, started = self.play(form=bare, do=["hero:mudsdale", "start"])
         self.assertEqual((first["reading"]["pools"], first["reading"]["poolNotes"], len(first["reading"]["heroes"]),
-                          first["reading"]["heroNote"]), ([], [], 1 + len(form["heroes"]), ["每局从 81 个武将里抽一个。"]))
+                          first["reading"]["heroNote"]), ([], [], 1 + len(form["heroes"]), ["每局从 83 个武将里抽一个。"]))
         self.assertEqual((started["sent"][0]["hero"], "pool" in started["sent"][0]), ("mudsdale", False))
 
     def test_the_wild_kingdom_is_read_chips_tags_and_all(self):
@@ -1462,7 +1464,7 @@ class ClientTests(unittest.TestCase):
             self.assertEqual((shown["turned"], [slot["cut"] for slot in shown["slots"]]), (False, [False] * 4))
         self.assertEqual([skill["text"] for skill in first["reading"]["skills"]],
                          [skill["name"] + (" " + skill["tag"] if skill["tag"] else "") for skill in mine["hero"]["skills"]])
-        self.assertTrue({"限定技"} <= {skill["tag"] for skill in mine["hero"]["skills"]}, "my skills carry the tags")
+        self.assertTrue({"已用"} <= {skill["tag"] for skill in mine["hero"]["skills"]}, "my skills carry the tags")
         # its button is the yes of the prompt, which the page put down itself: a click takes it up, another puts it down by
         # hand -- 取消 then puts that back first, and the next 取消 declines the prompt
         yes = presenter.yes_of(wild["request"])
@@ -1548,28 +1550,30 @@ class ClientTests(unittest.TestCase):
         option = next(option for option in off["request"]["options"] if option["card"])
         self.assertEqual((chosen["state"]["choice"]["chosen"], chosen["reading"]["bar"]["useTip"]), ([option["id"]], option["words"]))
         self.assertEqual((cleared["state"]["choice"]["chosen"], cleared["sent"]), ([], []))
-        # what 大乔 has equipped is offered by 妖吻: the 麒麟弓 stands in the row of the hand on loan, after the cards of her hand
-        give = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261249, hero_pool="all"),
+        # what 大乔 has equipped is offered by 妖吻: the 绝影 stands in the row of the hand on loan, after the cards of her hand
+        give = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261257, hero_pool="all"),
                      PROMPT, "ask:yaowen:give",
                      where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
         loans = presenter.loans_of(give)
-        self.assertEqual([(card["name"], card["from"]) for card in loans], [("方天画戟", "装备")])
+        self.assertEqual([(card["name"], card["from"]) for card in loans], [("绝影", "装备")])
         first, chosen, up, held, both, played = self.play(models=[give], do=["card:" + loans[0]["id"], "card:" + loans[0]["id"], "card:" + give["hand"][0]["id"],
                                                                         "card:" + loans[0]["id"], "use"])
         self.assertEqual((first["reading"]["tray"], [(item["name"], item["from"], item["clickable"]) for item in first["reading"]["hand"]], first["reading"]["bar"]["word"]),
-                         (None, [("桃", None, True), ("闪", None, True), ("方天画戟", "装备", True)], "确定"))
+                         (None, [("闪", None, True), ("闪", None, True), ("绝影", "装备", True)], "确定"))
         self.assertEqual((chosen["state"]["choice"]["chosen"], [item["chosen"] for item in chosen["reading"]["hand"]], chosen["reading"]["bar"]["useTip"]),
-                         ([loans[0]["option"]], [False, False, True], "方天画戟 ♦Q"))
+                         ([loans[0]["option"]], [False, False, True], "绝影 ♠5"))
         self.assertEqual((up["state"]["choice"]["chosen"], up["reading"]["bar"]["useOn"]), ([], False))
         self.assertEqual((held["state"]["choice"]["chosen"], [item["chosen"] for item in held["reading"]["hand"]]), ([give["hand"][0]["option"]], [True, False, False]))
-        self.assertEqual((both["state"]["choice"]["chosen"], both["reading"]["bar"]["useTip"]), ([give["hand"][0]["option"], loans[0]["option"]], "桃 ♥9；方天画戟 ♦Q"))
+        self.assertEqual((both["state"]["choice"]["chosen"], both["reading"]["bar"]["useTip"]), ([give["hand"][0]["option"], loans[0]["option"]], "闪 ♥2；绝影 ♠5"))
         self.assertEqual(played["sent"], self.answer_to(give["request"]["id"], {"type": "choice", "ids": [give["hand"][0]["option"], loans[0]["option"]]}))
 
     def test_in_a_prompt_whose_answers_are_seats_the_person_s_own_plate_is_clicked_like_any_other(self):
         """The user's sixth list (2026-12-12), item 5: in a prompt whose answers are seats every plate can be clicked, the person's own
         included, and no seat is a button on the line (until that day the person's own seat alone was one).  祈愿 of 百变怪 asks for a
         seat, and in a duel the person's own is one of the two."""
-        wish = _stop(dict(mode="duel", difficulty="medium", hero="ditto", seed=20261340, hero_pool="all"), PROMPT, "qiyuan:target")
+        wish = _stop(dict(mode="duel", difficulty="medium", hero="ditto", seed=20261455, hero_pool="all"), PROMPT, "qiyuan:target",
+                     where=lambda model: len([o for o in model["request"]["options"] if o.get("seat")]) >= 2
+                     and any(o.get("seat") == "P1" for o in model["request"]["options"]))
         first, mine, up, other = self.play(models=[wish], do=["seat:P1", "seat:P1", "seat:AI1"])
         self.assertEqual(((first["reading"]["me"]["you"], first["reading"]["me"]["targetable"], first["reading"]["me"]["targeted"]),
                           [(seat["id"], seat["targetable"]) for seat in first["reading"]["seats"]], first["reading"]["bar"]["buttons"]),
@@ -1844,8 +1848,8 @@ class ClientTests(unittest.TestCase):
             return self.play(models=[model], sprites="/assets/pkm/")[0]["reading"]["seats"][0]
 
         self.assertEqual(plates(self.play(models=[wild], sprites="/assets/pkm/")[0]["reading"]), [
-            ("烈焰猴", None, "/assets/pkm/infernape.gif"), ("3D龙Z", None, "/assets/pkm/porygon-z.gif"),
-            ("修缮老头", None, "/assets/pkm/conkeldurr.gif"), ("路卡利欧", None, "/assets/pkm/lucario.gif"),
+            ("波克基斯", None, "/assets/pkm/togekiss.gif"), ("烈焰猴", None, "/assets/pkm/infernape.gif"),
+            ("刺龙王", None, "/assets/pkm/kingdra.gif"), ("路卡利欧", None, "/assets/pkm/lucario.gif"),
             ("重泥挽马", None, "/assets/pkm/mudsdale.gif")])
         self.assertEqual([sprite for _, _, sprite in plates(self.play(models=[wild])[0]["reading"])], [None] * 5)
         with_sprites = self.play(models=[opening], sprites="/assets/pkm/")[0]["reading"]
@@ -1858,16 +1862,14 @@ class ClientTests(unittest.TestCase):
             return [(seat["id"], seat["name"], seat["sprite"]) for seat in reading["seats"] + [reading["me"]]
                     if seat["name"] == name]
 
-        # the seat replaced by the alias and the table's own 3D龙Z: both draw the host's sprite
-        self.assertEqual([item[2] for item in named(aliased, "3D龙Z")],
-                         ["/assets/pkm/porygon-z.gif", "/assets/pkm/porygon-z.gif"])
+        # the seat replaced by the alias draws the host's sprite (the sample has no 3D龙Z of its own now)
+        self.assertEqual([item[2] for item in named(aliased, "3D龙Z")], ["/assets/pkm/porygon-z.gif"])
         unnamed = dict(presenter.hero_view("porygonz", theme), id="Porygon-Z")
-        # the seat replaced with an id that is no sprite's name draws none; the table's own keeps the host's
-        self.assertEqual(sorted(item[2] or "" for item in named(_hero_of(aliased, unnamed), "3D龙Z")),
-                         ["", "/assets/pkm/porygon-z.gif"])
+        # the seat replaced with an id that is no sprite's name draws none
+        self.assertEqual([item[2] for item in named(_hero_of(aliased, unnamed), "3D龙Z")], [None])
         # the host's address is used as the lobby gives it (a slash at its end) and as it comes without one
         again = self.play(models=[wild], sprites="/assets/pkm")[0]["reading"]
-        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/infernape.gif", "/assets/pkm/mudsdale.gif"))
+        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/togekiss.gif", "/assets/pkm/mudsdale.gif"))
 
     def test_the_hint_over_the_hand_says_what_to_do_next_and_under_it_what_is_chosen(self):
         """Over the hand a short line says what to do next -- a card, then whom it is for --, and under it what is chosen and

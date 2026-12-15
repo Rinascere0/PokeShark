@@ -127,7 +127,8 @@ class YingqiuTests(SkillCase):
         route = Router({"yingqiu": YES, "yingqiu:cost": FIRST, "yingqiu:target": FIRST})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [
-            ("AI1", "jianxiong"), ("P1", "yingqiu"), ("P1", "yingqiu:cost"), ("P1", "yingqiu:target")])
+            ("AI1", "flash"), ("AI1", "jianxiong"), ("P1", "yingqiu"), ("P1", "yingqiu:cost"),
+            ("P1", "yingqiu:target"), ("AI1", "flash")])              # the deemed 杀 is answered too
         self.assertEqual(self.hp(engine, "AI1"), 2)                                   # the 杀, then the 杀 of 影球
         self.assertEqual(self.kinds(engine, "P1"), [])
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "dunzi", "yingxi"))
@@ -143,7 +144,7 @@ class YingqiuTests(SkillCase):
         self.give(engine, "AI1", "tao")
         route = Router({"yingqiu": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("AI1", "jianxiong"), ("P1", "yingqiu")])
+        self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong"), ("P1", "yingqiu")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertEqual(self.kinds(engine, "P1"), ["sha"])
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "dunzi"))
@@ -154,7 +155,7 @@ class YingqiuTests(SkillCase):
         self.give(engine, "AI1", "tao")
         route = Router({"yingqiu": YES})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("AI1", "jianxiong")])
+        self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
 
@@ -209,7 +210,6 @@ class YingxiTests(SkillCase):
             "坚盾剑怪发动影袭，对关羽造成1点伤害。",
             "关羽受到坚盾剑怪造成的1点技能伤害，体力降至0。",
             "关羽阵亡，身份公开。",
-            "坚盾剑怪击杀反贼，摸三张牌。",                      # the layout makes 关羽 a rebel now
         ])
 
 

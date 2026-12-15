@@ -86,7 +86,7 @@ class RuleKeysTests(unittest.TestCase):
     def test_the_words_are_in_the_data_where_the_scan_leaves_them(self) -> None:
         self.assertEqual(len(CARD_KINDS), 32)
         self.assertEqual(CARD_KIND_BY_ID["sha"].name, "杀")
-        self.assertEqual(len(SKILLS), 150)          # the 40 of the twenty-five standard heroes, the 110 of the wild kingdom
+        self.assertEqual(len(SKILLS), 154)          # the 40 of the twenty-five standard heroes, the 110 of the wild kingdom
 
 
 if __name__ == "__main__":

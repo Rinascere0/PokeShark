@@ -108,4 +108,6 @@ PERSONALITIES_BY_HERO: dict[str, PersonalityDefinition] = {
     "klinklang": PersonalityDefinition(Personality.STOCKPILING, Personality.AGGRESSION),
     "zangoose": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
     "quagsire": PersonalityDefinition(Personality.CAUTION, Personality.STOCKPILING),
+    "magearna": PersonalityDefinition(Personality.AGGRESSION, Personality.STOCKPILING),
+    "mamoswine": PersonalityDefinition(Personality.CAUTION, Personality.AGGRESSION),
 }
