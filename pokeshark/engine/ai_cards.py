@@ -47,7 +47,31 @@ def card_score(view: ObservationView, action: GameAction, beliefs: dict[str, dic
                actions: tuple[GameAction, ...] = ()) -> int | None:
     """What playing ``action`` is worth now, if it is a card played or equipped as what it is; None for anything else
     (a skill's doing, a card a skill lends another kind to).  ``actions`` are all the actions the computer could take
-    instead: what it holds for the seat named makes a card worth more (the armour goes before the 杀 at it)."""
+    instead: what it holds for the seat named makes a card worth more (the armour goes before the 杀 at it).  Two
+    skills of the standard heroes change what a card is worth to the one who holds them (``_by_own_skills``)."""
+    value = _card_score(view, action, beliefs, actions)
+    return value if value is None or value <= DECLINED else value + _by_own_skills(view, _own(view), action)
+
+
+_IMMEDIATE = frozenset({"duel", "dismantle", "steal", "draw_two", "harvest", "barbarians", "arrows", "peach_garden", "borrow_sword"})
+"""The tricks that take effect at once (集智 draws a card for each of them)."""
+
+
+def _by_own_skills(view: ObservationView, own: ObservedPlayer, action: GameAction) -> int:
+    """集智 (黄月英) draws a card for every trick she uses: each is worth a card more to her.  无双 (吕布) makes her 杀
+    ask for two 闪 and her side of a 决斗 for two 杀 at a time: both are worth more."""
+    head, kind_id = action.action_id.split(":", 2)[:2]
+    if head != "play":
+        return 0
+    if kind_id in _IMMEDIATE and _has(own, "jizhi"):
+        return 6
+    if kind_id in {"kill", "duel"} and _has(own, "wushuang"):
+        return 12
+    return 0
+
+
+def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, dict[str, float]] | None,
+                actions: tuple[GameAction, ...]) -> int | None:
     intent = action.intent
     if intent.skill_id or not intent.card_id or not action.action_id.startswith(("play:", "equip:")):
         return None
@@ -175,25 +199,49 @@ def _no_dodge(player: ObservedPlayer) -> float:
     return (1 - _DODGE_IN_HAND) ** player.hand_count
 
 
-def _harm_score(view, own, target, beliefs, base: int, *, extra: int = 0, lord: int = 25) -> int | None:
+def _harm_score(view, own, target, beliefs, base: int, *, extra: int = 0, lord: int = 25, damage: bool = False) -> int | None:
     """A card that hurts one seat: None where the seat is on the computer's side (the card is not named at it);
     else the more the easier to hurt (and the more likely not to be on the computer's side, where that is only
-    believed)."""
+    believed).  ``damage`` for one that wounds: what the seat's skills take from the computer in return is taken off
+    (``_price_of_wounding``)."""
     with_me = _side(view, own, target, beliefs)
     if with_me >= 0.5:
         return None
     score = base + round((_seat_value(target) + extra) * (1 - with_me))
+    if damage:
+        score -= _price_of_wounding(own, target)
     if own.identity == "rebel" and target.identity == "lord":
         score += lord                                # the rebels win when the lord falls
     return score
 
 
+_WOUNDING = {"ganglie": 12, "yiji": 6, "jianxiong": 3}
+"""What it costs the computer to wound a seat that has the skill: 刚烈 brings a judgement, and three times in four the
+source gives a vigour or two cards; 遗计 draws the seat two cards; 奸雄 hands it the card that wounded it."""
+
+
+def _price_of_wounding(own: ObservedPlayer, target: ObservedPlayer) -> int:
+    """What wounding ``target`` costs the computer in return by the skills it has (反馈 takes a card of the computer's
+    equipment where there is one)."""
+    price = sum(cost for skill, cost in _WOUNDING.items() if _has(target, skill))
+    if _has(target, "fankui") and own.equipment_card_ids:
+        price += 6
+    return price
+
+
 def _kill_score(view, own, target, beliefs, action) -> int:
+    return kill_value(view, own, target, beliefs, _colour(action))
+
+
+def kill_value(view, own: ObservedPlayer, target: ObservedPlayer, beliefs, colour: str | None) -> int:
+    """What a 杀 of ``colour`` (None: one that has none -- 丈八蛇矛 of a red and a black card) is worth at the seat.
+    NEVER where it would be spent for nothing (black at a 仁王盾), DECLINED where the seat is on the computer's side.
+    A skill that lends a card the kind of a 杀 asks this (``ai_skills``)."""
     mine = _public_equipment(own)
     worn = _public_equipment(target)
-    if "renwang_shield" in worn and "qinggang_sword" not in mine and _colour(action) == "black":
+    if "renwang_shield" in worn and "qinggang_sword" not in mine and colour == "black":
         return NEVER                                 # the card would be spent for nothing
-    score = _harm_score(view, own, target, beliefs, 60)
+    score = _harm_score(view, own, target, beliefs, 60, damage=True)
     if score is None:
         return DECLINED
     if "bagua_formation" in worn and "qinggang_sword" not in mine:
@@ -214,7 +262,7 @@ def _duel_score(view, own, target, beliefs, action, *, depth: bool) -> int:
     four times in five and give up its cards for it), as much as a 杀 at seven in ten, as much as a 桃 when it cannot
     be lost."""
     depth_score = 0 if depth else 46
-    score = _harm_score(view, own, target, beliefs, depth_score)
+    score = _harm_score(view, own, target, beliefs, depth_score, damage=True)
     if score is None:
         return DECLINED
     won = _duel_win_chance(_kills_left(own, action.intent.card_id), target.hand_count)
@@ -319,6 +367,8 @@ def _equip_score(view, own, kind_id: str, beliefs) -> int:
     replaced = next((worn for worn in _kinds(own.equipment_card_ids) if _slot(worn) == _slot(kind_id)), None)
     if replaced is not None:
         worth -= _equipment_worth(view, own, replaced, beliefs) - 3
+        if _has(own, "xiaoji"):                      # 枭姬 (孙尚香) draws two cards as she loses an equipment
+            worth += 12
     return worth
 
 

@@ -1,9 +1,10 @@
 """Observation-only AI policies with explicit difficulty and private personality.
 
 What the policies read of the observation is in ``ai_view.py``, what they believe of hidden identities in
-``ai_beliefs.py``, what playing a card is worth in ``ai_cards.py``; the names are imported here as they were, where
-the tests and the tools know them.  Here are the pipeline itself (what is added to what at each difficulty), the
-skills and the prompts."""
+``ai_beliefs.py``, what playing a card is worth in ``ai_cards.py`` and what the skills of the standard heroes are
+worth and how they are answered in ``ai_skills.py``; the names are imported here as they were, where the tests and
+the tools know them.  Here are the pipeline itself (what is added to what at each difficulty), the skills of the
+wild kingdom and the rules of the other prompts."""
 
 from __future__ import annotations
 
@@ -14,7 +15,8 @@ from pokeshark.engine.observation import ObservationView
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, role_priors
-from pokeshark.engine.ai_cards import NEVER, area_worth_most, card_score, worth_taking
+from pokeshark.engine.ai_cards import area_worth_most, card_score, worth_taking
+from pokeshark.engine.ai_skills import kept_here, lent_answer, skill_option, skill_score
 from pokeshark.engine.ai_view import (
     _action_feature,
     _action_material_ids,
@@ -87,12 +89,6 @@ def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tup
         taken = tuple(option.choice_id for option in ranked[:min(count, len(ranked))])
         return taken[0] if len(taken) == 1 and request.max_choices == 1 else taken
     return None
-
-
-_NO_BENEFIT_FRIENDLY_TARGET_FEATURES = frozenset({
-    "kill", "duel", "dismantle", "steal", "indulgence",
-    "wusheng", "qixi", "tieji", "jijiang",
-})
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,24 +179,20 @@ class StrategicAI(SimpleAI):
             ))
             return None
 
-        # a card is worth what ``ai_cards`` says by what is believed of the seats that are hidden -- which for the
-        # simple computer is the identities that are public and how many of each there are, and for the others what
-        # was done in public besides; a skill's action keeps the score of the simple computer, and the tactical terms
-        # are added to those alone
+        # a card is worth what ``ai_cards`` says and a skill of a standard hero what ``ai_skills`` says, by what is
+        # believed of the seats that are hidden -- which for the simple computer is the identities that are public and
+        # how many of each there are, and for the others what was done in public besides; a skill of the wild kingdom
+        # is worth what it says of itself, and the tactical terms are added to those alone
         beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else role_priors(view)
-        card_scores = {action.action_id: value for action in actions
-                       if (value := card_score(view, action, beliefs, actions)) is not None}
-        base_scores = {
-            action.action_id: (card_scores[action.action_id] if action.action_id in card_scores
-                               else _simple_action_score(view, action))
-            for action in actions
-        }
+        scored = {action.action_id: _scored(view, action, beliefs, actions) for action in actions}
+        origins = {action_id: origin for action_id, (origin, _value) in scored.items()}
+        base_scores = {action_id: value for action_id, (_origin, value) in scored.items()}
         best_base = max(base_scores.values())
         ranked_scores: list[tuple[int, GameAction, str]] = []
         for action in actions:
             score = base_scores[action.action_id]
-            reasons = ["cards" if action.action_id in card_scores else "baseline"]
-            if self.difficulty in {Difficulty.MEDIUM, Difficulty.HARD} and action.action_id not in card_scores:
+            reasons = [origins[action.action_id]]
+            if self.difficulty in {Difficulty.MEDIUM, Difficulty.HARD} and origins[action.action_id] == "baseline":
                 tactical, explanation = _tactical_adjustment(view, action, beliefs)
                 score += tactical
                 if explanation:
@@ -273,22 +265,9 @@ class StrategicAI(SimpleAI):
                     if negate:
                         selected, reason = negate, "public_team_probability"
 
-        cost_requests = {"discard", "cost_two", "zhiheng_cards", "jieyin_cost"}
-        if self.difficulty is Difficulty.HARD:
-            cost_requests.update({"rende_cards", "serpent_spear_cost"})
-        if request.kind in cost_requests:
-            candidates = [option for option in request.options
-                          if option.category in {"discard", "give"}]
-            count = request.min_choices
-            if candidates and count > 0 and self.difficulty is not Difficulty.SIMPLE:
-                ranked = sorted(candidates, key=lambda option: (
-                    _card_value(option.value), option.choice_id,
-                ))
-                selected = tuple(option.choice_id for option in ranked[:count])
-                reason = "preserve_high_value_cards"
-                if count == 1:
-                    selected = selected[0]
-
+        # what the discard phase throws away, what a skill gives away or pays and what answers a 闪 or a 杀 are every
+        # difficulty's rule since 2026-12-16 (``ai_skills``); until then the middle and the hard computer kept the cards
+        # that were worth the most by their kind alone
         if request.kind == "nullification" and self.difficulty is Difficulty.HARD:
             target = next((p for p in view.players if p.player_id == context.get("target_id")), None)
             if target:
@@ -340,42 +319,34 @@ def make_ai_policies(
     }
 
 
+def _wild_skill_score(view: ObservationView, action: GameAction) -> int | None:
+    """A skill of the wild kingdom: worth what the skill says, by what it sees.  None for anything else."""
+    skill = SKILLS.get(action.intent.skill_id) if action.intent.skill_id else None
+    if skill is None:
+        return None
+    return skill.ai_value if skill.ai_want(view) else 0
+
+
+def _scored(view: ObservationView, action: GameAction, beliefs, actions: tuple[GameAction, ...] = ()) -> tuple[str, int]:
+    """``(where the value comes from, the value)`` of an action before anything is added for the difficulty: a card by
+    ``ai_cards``, a skill of a standard hero by ``ai_skills`` (each by what is believed of the seats that are hidden),
+    a skill of the wild kingdom by what it says of itself."""
+    for origin, rule in (("cards", card_score), ("skill", skill_score)):
+        value = rule(view, action, beliefs, actions)
+        if value is not None:
+            return origin, value
+    return "baseline", _wild_skill_score(view, action) or 0
+
+
+def _base_score(view: ObservationView, action: GameAction, beliefs, actions: tuple[GameAction, ...] = ()) -> int:
+    """The value alone."""
+    return _scored(view, action, beliefs, actions)[1]
+
+
 def _simple_action_score(view: ObservationView, action: GameAction, actions: tuple[GameAction, ...] = ()) -> int:
-    """What an action is worth to the simple computer: a card by ``ai_cards.card_score``, a skill by the lines
-    below."""
-    cards = card_score(view, action, None, actions)
-    if cards is not None:
-        return cards
-    self_player = next(player for player in view.players if player.player_id == view.viewer_id)
-    target = next((player for player in view.players if player.player_id in action.intent.target_ids), None)
-    intent = action.intent
-    skill = SKILLS.get(intent.skill_id) if intent.skill_id else None
-    if skill is not None:
-        # a skill of the wild kingdom: worth what the skill says, by what it sees
-        return skill.ai_value if skill.ai_want(view) else 0
-    feature = _action_feature(action)
-    targets = tuple(
-        player for player in view.players
-        if player.player_id in action.intent.target_ids
-    )
-    if (
-        feature in _NO_BENEFIT_FRIENDLY_TARGET_FEATURES
-        and targets
-        and all(_known_allies(self_player.identity, player.identity) for player in targets)
-    ):
-        return -10
-    if intent.skill_id == "rende":
-        return 35 if target and _known_allies(self_player.identity, target.identity) else -5
-    if intent.skill_id == "wusheng" and target is not None:
-        return 79 + (target.max_hp - target.hp)
-    if intent.skill_id == "qixi" and target is not None:
-        return 52 + target.hand_count
-    if intent.skill_id == "jijiang" and target is not None:
-        # the lord's call for a 杀: worth a 杀 where a hero of 蜀 could answer it, nothing where none could
-        if not call_may_be_answered(view, "jijiang"):
-            return NEVER
-        return 74 + (target.max_hp - target.hp)
-    return 0
+    """What an action is worth to the simple computer: a card by ``ai_cards.card_score``, a skill of a standard hero
+    by ``ai_skills.skill_score``, a skill of the wild kingdom by what it says of itself."""
+    return _base_score(view, action, None, actions)
 
 
 def _simple_option(
@@ -396,6 +367,9 @@ def _simple_option(
         by_hint = _by_hint(view, request, context["ai"])
         if by_hint is not None:
             return by_hint, "skill_hint"
+    by_skill = skill_option(view, request, beliefs)
+    if by_skill is not None:
+        return by_skill
 
     if request.kind == "rescue":
         target = next((player for player in view.players if player.player_id == context.get("target_id")), None)
@@ -405,7 +379,7 @@ def _simple_option(
             peach = next((option for option in request.options if option.category == "peach"), None)
             if peach:
                 return peach.choice_id, "rescue_self_or_known_ally"
-    elif request.kind in {"flash", "duel_kill", "hujia", "hujia_provider", "nullification", "axe_payment", "ganglie", "qinglong_followup"}:
+    elif request.kind in {"flash", "duel_kill", "hujia", "hujia_provider", "nullification", "axe_payment", "qinglong_followup"}:
         if request.kind == "nullification":
             target = next((player for player in view.players if player.player_id == context.get("target_id")), None)
             cancelled = bool(context.get("cancelled"))
@@ -435,24 +409,21 @@ def _simple_option(
             if call:
                 return call.choice_id, f"call_{skill}_first"
         preferred = {
-            "flash": ("bagua", "flash"),          # the judgement of 八卦阵 costs no card: it is tried first
-            "duel_kill": ("kill",),
+            "flash": ("bagua",),                  # the judgement of 八卦阵 costs no card: it is tried first
             "qinglong_followup": ("continue",),
         }.get(request.kind, ())
         for category in preferred:
             if category in by_category:
                 return by_category[category].choice_id, f"prefer_{category}"
+        if request.kind in {"flash", "duel_kill"}:
+            # a 闪 or a 杀 of the hand, else the cheapest of what a skill lends (龙胆, 武圣, 丈八蛇矛)
+            lent = lent_answer(view, request, beliefs)
+            if lent is not None:
+                return lent
         if request.kind == "axe_payment":
             payments = tuple(option.choice_id for option in request.options if option.category == "discard")
             if len(payments) >= 2:
                 return payments[:2], "axe_payment_for_extra_hit"
-        if request.kind == "ganglie":
-            payments = tuple(option.choice_id for option in request.options if option.category == "discard")
-            if len(payments) >= 2 and own.hp <= 1:
-                return payments[:2], "avoid_self_damage_at_low_hp"
-            damage = next((option for option in request.options if option.category == "damage"), None)
-            if damage:
-                return damage.choice_id, "ganglie_damage_over_card_cost"
     elif request.kind in {"dismantle_area", "steal_area"}:
         # what the computer valued the card for (``ai_cards``: the armour on a seat against it, a 乐不思蜀 on one on
         # its side) is what it takes: until 2026-12-16 the simple and the middle computer took the first area offered,
@@ -468,16 +439,6 @@ def _simple_option(
                    key=lambda option: (worth_taking(option.value), option.choice_id), default=None)
         if best:
             return best.choice_id, "the_card_worth_most"
-    elif request.kind in {"rende_cards", "zhiheng_cards"}:
-        option = next((option for option in request.options if option.category in {"give", "discard"}), None)
-        if option:
-            return option.choice_id, "first_available_card"
-    elif request.kind == "jieyin_cost":
-        return tuple(option.choice_id for option in request.options if option.category == "discard")[:request.min_choices], "pay_jieyin_cost"
-    elif request.kind == "serpent_spear_cost":
-        costs = tuple(option.choice_id for option in request.options if option.category == "discard")
-        if len(costs) >= request.min_choices:
-            return costs[:request.min_choices], "pay_serpent_spear_cost"
     elif request.kind == "jianxiong":
         option = next((option for option in request.options if option.category == "take"), None)
         if option:
@@ -490,10 +451,6 @@ def _simple_option(
         option = next((option for option in request.options if option.category in {"take_public", "take_hidden"}), None)
         if option:
             return option.choice_id, "take_available_card"
-    elif request.kind == "guicai":
-        option = next((option for option in request.options if option.category == "replace"), None)
-        if option:
-            return option.choice_id, "replace_judgment"
     elif request.kind in {
         "yingzi", "lianying", "xiaoji", "luoyi", "tuxi", "guanxing", "luoshen",
         "tieji", "double_swords", "frost_sword", "biyue", "qingnang",
@@ -501,14 +458,6 @@ def _simple_option(
         option = next((option for option in request.options if option.category == "yes"), None)
         if option:
             return option.choice_id, "use_optional_skill"
-    elif request.kind == "tuxi_targets":
-        targets = tuple(option.choice_id for option in request.options if option.category == "target")
-        if targets:
-            return targets[:request.min_choices], "take_available_target_cards"
-    elif request.kind == "liuli":
-        option = next((option for option in request.options if option.category == "pass"), None)
-        if option:
-            return option.choice_id, "keep_attack_target"
     elif request.kind == "kirin_bow":
         option = next((option for option in request.options if option.category == "mount"), None)
         if option:
@@ -517,22 +466,19 @@ def _simple_option(
         option = next((option for option in request.options if option.category == "keep"), None)
         if option:
             return option.choice_id, "keep_card"
-    elif request.kind == "lijian_initiator":
-        option = next((option for option in request.options if option.category == "target"), None)
-        if option:
-            return option.choice_id, "choose_legal_target"
     elif request.kind == "fan_jian_suit" and own.hand_count <= 2:
         option = next((option for option in request.options if option.category == "spades"), None)
         if option:
             return option.choice_id, "choose_low_hand_suit"
-    elif request.kind == "rende_target":
-        option = next((option for option in request.options if option.category == "target"), None)
-        if option:
-            return option.choice_id, "choose_legal_target"
     elif request.kind in {"discard", "cost_two"}:
-        discard = tuple(option.choice_id for option in request.options if option.category == "discard")
-        if len(discard) >= request.min_choices:
-            return discard[:request.min_choices], "discard_first_legal_cards"
+        # what is thrown away is what is worth the least kept here (``ai_skills.kept_here``): a second 杀, a 借刀杀人,
+        # an equipment the computer wears a better one of -- until 2026-12-16 the simple computer threw the first cards
+        # the hand offered and the others went by the kind alone
+        offered = sorted((option for option in request.options if option.category == "discard"),
+                         key=lambda option: (kept_here(view, own, option.value, beliefs), option.choice_id))
+        if len(offered) >= request.min_choices:
+            taken = tuple(option.choice_id for option in offered[:request.min_choices])
+            return (taken[0] if request.min_choices == 1 else taken), "the_cards_worth_least_kept"
 
     if pass_id is not None:
         return pass_id, "pass_optional_choice"
