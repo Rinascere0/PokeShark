@@ -44,8 +44,9 @@ class Faguang(Skill):
                           if g.is_kill_target(seat, ev.who, card_id))
             if kills:
                 choices.append(("sha", f"对{g.name(ev.who)}使用一张【杀】", "sha"))
-            choices += [("draw", f"令{g.name(ev.who)}摸一张牌", "draw"),
-                        ("take", f"获得{g.name(ev.who)}一张手牌，并视为对其使用一张【杀】", "take")]
+            choices += [("draw", f"令{g.name(ev.who)}摸一张牌", "draw")]
+            if g.hand(ev.who):                # nothing to gain where the ones before took the hero's last card
+                choices.append(("take", f"获得{g.name(ev.who)}一张手牌，然后其视为对你使用一张【杀】", "take"))
             taken = yield from g.ask_one(seat, g.prompt_of(self, seat, step="choose"), self.name, "选择一项执行。",
                                          tuple(choices), pick="first")
             if taken == "sha" and kills:
@@ -56,9 +57,12 @@ class Faguang(Skill):
             elif taken == "draw":
                 yield from g.draw(ev.who, 1, self.name)
             elif taken == "take" and g.hand(ev.who) and g.alive(ev.who):
+                # the draft's ③: the chooser gains a card of the hero's hand, and then the HERO is deemed to use a 杀 at
+                # the chooser.  Until 2026-12-16 the 杀 went the other way round (the chooser was deemed to use one at
+                # the hero), and the line of the choice said so too.
                 given = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="take"), self.name,
                                                f"获得{g.name(ev.who)}的一张手牌。", g.hand(ev.who), category="take", pick="most")
                 if given:
                     yield from g.obtain(seat, given)
                     if g.alive(ev.who) and g.alive(seat):
-                        yield from g.use_as(seat, "sha", (), (ev.who,), skill=self, said=False)
+                        yield from g.use_as(ev.who, "sha", (), (seat,), skill=self)

@@ -877,7 +877,7 @@ class SkillRules(SkillKit):
         a card used goes and the card does what it does for whoever used it, as a card of the hand would.
         ``targets``: whom it names, in turn order where it names several; no materials: a card is only deemed used
         (视为使用).  ``skill``: whose doing it is (the skills are asked of it as that).  ``said``: the line names the
-        skill -- not where another player is made to use a card by it (发光).  ``nature``: the nature of the damage a
+        skill -- not where another player is made to use a card by it (大喊's revenge, 恶作's).  ``nature``: the nature of the damage a
         deemed 杀 deals (a deemed use has no card to take it from, and the skills of its user are not asked of it --
         the use being their own doing, they do not hear of it).  ``counted``: whether the use counts toward the
         once-per-phase limit of its kind; a 杀 whose text says 不计次数 is ``False``.  Returns whether it took effect."""
