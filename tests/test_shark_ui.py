@@ -414,7 +414,7 @@ class SetUpTests(PageCase):
         panel = self.page.setup_panel
         toggles = [(button.text(), button.property("id"), button.isChecked())
                    for button in panel.findChildren(QPushButton) if button.isCheckable()]
-        self.assertEqual(toggles, [("斗将：1v1", "duel", True), ("力敌双雄：1v2", "two_heroes", False),
+        self.assertEqual(toggles, [("斗将：1v1", "duel", True), ("斗地主：1地主2农民", "two_heroes", False),
                                    ("尔虞我诈：五人身份局", "five_player_identity", False),
                                    ("八人身份局", "eight_player_identity", False), ("简单", "simple", True),
                                    ("中等", "medium", False), ("困难", "hard", False),
@@ -431,7 +431,7 @@ class SetUpTests(PageCase):
         self.assertEqual((panel.heroes.itemText(1), panel.heroes.itemData(1)), ("魏\u3000曹操（4）", "caocao"))
         self.assertEqual(panel.lbl_hero.text(), "每局从 25 个武将里抽一个。")
         for mode, note, roles in (("斗将：1v1", "和一位电脑武将单挑，先打死对方的一方获胜。", False),
-                                  ("力敌双雄：1v2", "你一个人对两位电脑武将，体力多一点；先打死两位获胜。", False),
+                                  ("斗地主：1地主2农民", "斗地主：一地主两农民，身份随机发、全都公开；地主有飞扬和跋扈，先出牌。一名农民阵亡时，另一名可以回复1点体力或摸两张牌。", False),
                                   ("尔虞我诈：五人身份局", "五个人，身份只有主公是明的：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。", True),
                                   ("八人身份局", "八个人，一主二忠四反一内，身份只有主公是明的，主公体力上限多一：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。", True)):
             [button for button in panel.findChildren(QPushButton) if button.text() == mode][0].setChecked(True)
@@ -1623,9 +1623,9 @@ class SampleTests(PageCase):
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
                          [("AI1", 1, 618, 0), ("AI2", 2, 242, 0)])                    # 880 - WIDTH - round((index + 0.5) * 754 / 2 - 73)
         self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (seat_ui.HEIGHT + 8, view.width()))
-        self.assertEqual(len(page.model()["hand"]), 7)
+        self.assertEqual(len(page.model()["hand"]), 5)
         self.assertEqual([card["name"] for card in page.model()["hand"]],
-                         ["决斗", "雌雄双股剑", "闪", "无中生有", "爪黄飞电", "决斗", "闪"])
+                         ["决斗", "桃", "桃", "杀", "紫骍"])
 
     def test_a_table_too_short_for_two_seats_over_each_other_has_them_in_a_row_along_the_top(self):
         """The icons sample (五谷丰登 answered with a card that is not in my hand: the card is in the tray) at the least size

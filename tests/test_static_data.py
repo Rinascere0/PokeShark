@@ -140,11 +140,14 @@ class HeroCatalogTests(unittest.TestCase):
         # the ten a skill of theirs grants (气魄, 忍气, 冰魄, 轻羽, 花舞, 剑姿, 盾姿, 影袭, 灼炎, 受惊): written with the hero that grants them
         on_a_hero = {skill_id for hero in HEROES for skill_id in hero.skill_ids}
         granted = [skill for skill in SKILLS if skill.skill_id not in on_a_hero]
-        self.assertEqual(len(granted), 10)            # 气魄, 忍气, 冰魄, 轻羽, 花舞, 剑姿, 盾姿, 影袭, 灼炎, 受惊
-        self.assertTrue(all(skill.hero_id in {hero.hero_id for hero in wild} for skill in granted))
+        self.assertEqual(len(granted), 12)            # 气魄, 忍气, 冰魄, 轻羽, 花舞, 剑姿, 盾姿, 影袭, 灼炎, 受惊,
+        # 飞扬, 跋扈 -- and the last two are the modes': they live under the landlord namespace, no hero's own
+        self.assertTrue(all(skill.hero_id in {hero.hero_id for hero in wild} | {"landlord"} for skill in granted))
+        self.assertEqual({skill.hero_id for skill in granted} - {hero.hero_id for hero in wild}, {"landlord"})
 
     def test_every_skill_of_the_data_is_named_once_and_the_lord_skills_are_three(self) -> None:
-        self.assertEqual(len(SKILLS), 180)           # the 40 of the twenty-five standard heroes and the 140 of the wild kingdom
+        self.assertEqual(len(SKILLS), 182)           # the 40 of the twenty-five standard heroes, the 140 of the wild
+        # kingdom, and the 2 the modes grant (飞扬 and 跋扈, the 斗地主 landlord's)
         self.assertEqual(len({skill.skill_id for skill in SKILLS}), len(SKILLS))
         self.assertEqual({skill.name for skill in SKILLS if skill.is_lord_skill}, {"护驾", "激将", "救援"})
         self.assertTrue(all(skill.description and skill.text_key for skill in SKILLS))
@@ -161,10 +164,11 @@ class SetupDataTests(unittest.TestCase):
         self.assertFalse(duel.lord_skills_enabled)
 
         two_heroes = MODE_BY_ID["two_heroes"]
+        self.assertEqual(two_heroes.name, "斗地主：1地主2农民")
         self.assertEqual((two_heroes.player_count, two_heroes.ai_count), (3, 2))
-        self.assertEqual(two_heroes.starting_hand_sizes, (5, 4, 4))
-        self.assertEqual((two_heroes.player_current_hp_delta, two_heroes.player_max_hp_delta), (1, 1))
-        self.assertEqual(two_heroes.opening_actor, "player")
+        self.assertEqual(two_heroes.starting_hand_sizes, (4, 4, 4))
+        self.assertEqual((two_heroes.player_current_hp_delta, two_heroes.player_max_hp_delta), (0, 0))
+        self.assertEqual(two_heroes.opening_actor, "landlord")
         self.assertEqual(two_heroes.initial_seat_distance, 1)
         self.assertTrue(two_heroes.public_identity)
 

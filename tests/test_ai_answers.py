@@ -574,3 +574,20 @@ class UsedAsTests(unittest.TestCase):
         view = engine.observation_for("P1")
         self.assertEqual(card_score(view, play("dismantle", dismantle, "AI1"), believes(view)), 40)
         self.assertEqual(card_score(plain_view, play("dismantle", dismantle, "AI1")), -10)         # by its face: nothing to take off an ally
+
+class ThePeasantAidTests(unittest.TestCase):
+    """斗地主: the peasant who is left after its partner died picks between one vigour and two cards -- whole
+    vigour is drawn for, a wound is healed (2026-12-16, the mode's rules)."""
+
+    def test_whole_vigour_is_drawn_for_and_a_wound_is_healed(self) -> None:
+        engine = make_engine()
+        view = engine.observation_for("P1")
+        request = asked("peasant_aid", option("heal", "回复1点体力"), option("draw", "摸两张牌"))
+        whole = replace(view, players=tuple(
+            replace(player, hp=player.max_hp) if player.player_id == "P1" else player
+            for player in view.players))
+        self.assertEqual(by_rule(whole, request, None), ("draw", "the_vigour_is_whole"))
+        wounded = replace(view, players=tuple(
+            replace(player, hp=1) if player.player_id == "P1" else player
+            for player in view.players))
+        self.assertEqual(by_rule(wounded, request, None), ("heal", "the_vigour_is_worth_more_than_the_cards"))

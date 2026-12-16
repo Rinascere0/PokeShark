@@ -86,7 +86,8 @@ class RuleKeysTests(unittest.TestCase):
     def test_the_words_are_in_the_data_where_the_scan_leaves_them(self) -> None:
         self.assertEqual(len(CARD_KINDS), 32)
         self.assertEqual(CARD_KIND_BY_ID["sha"].name, "杀")
-        self.assertEqual(len(SKILLS), 180)          # the 40 of the twenty-five standard heroes, the 140 of the wild kingdom
+        self.assertEqual(len(SKILLS), 182)          # the 40 of the twenty-five standard heroes, the 140 of the wild
+        # kingdom, and the 2 the landlord's mode grants (斗地主's 飞扬 and 跋扈, under the landlord namespace)
 
 
 if __name__ == "__main__":

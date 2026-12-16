@@ -73,7 +73,9 @@ def resolve_roster(
             random_stream.shuffle(roles)
             identity_by_player = dict(zip(player_ids, roles, strict=True))
     elif mode_id == "two_heroes":
-        identity_by_player = {"P1": "player_side", "AI1": "ai_side", "AI2": "ai_side"}
+        roles = ["landlord", "peasant", "peasant"]
+        random_stream.shuffle(roles)
+        identity_by_player = dict(zip(player_ids, roles, strict=True))
     else:
         identity_by_player = {player_id: "opposing_side" for player_id in player_ids}
     identities = tuple((player_id, str(identity.value if isinstance(identity, Identity) else identity))
@@ -101,10 +103,11 @@ def create_match(
         identity = identity_by_player[player_id]
         hero = HERO_BY_ID[hero_id]
         max_hp = hero.base_hp
-        if roster.mode_id == "two_heroes" and player_id == "P1":
-            max_hp += 1
         if identity == Identity.LORD.value:
             max_hp += mode.lord_max_hp_delta
+        if roster.mode_id == "two_heroes" and identity == "landlord":
+            # 飞扬 and 跋扈: the landlord's own, from the game's start (the rules know them by their short names)
+            player_flags = {"skills": {"gained": {"feiyang": None, "bahu": None}}}
         players.append(PlayerState(
             player_id=player_id, seat_index=seat_index,
             control=ControlType.HUMAN if player_id in human_player_ids else ControlType.AI,
@@ -114,6 +117,7 @@ def create_match(
             hand_zone_id=f"{player_id}.hand",
             equipment_zone_id=f"{player_id}.equipment",
             judgment_zone_id=f"{player_id}.judgment",
+            flags=player_flags if roster.mode_id == "two_heroes" and identity == "landlord" else {},
         ))
     zones: dict[str, ZoneState] = {
         "draw_pile": ZoneState("draw_pile", ZoneKind.DRAW_PILE),
@@ -142,6 +146,8 @@ def create_match(
         current_player_id = random_stream.choice(tuple(player_ids))
     elif mode.opening_actor == "player":
         current_player_id = "P1"
+    elif mode.opening_actor == "landlord":
+        current_player_id = next(player.player_id for player in players if player.identity == "landlord")
     else:
         current_player_id = next(player.player_id for player in players if player.identity == Identity.LORD.value)
     state = GameState(

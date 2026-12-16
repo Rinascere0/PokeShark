@@ -107,7 +107,9 @@ class DiesInOwnPlayPhaseTests(unittest.TestCase):
         self.assert_table_moved_on(engine)
 
     def test_in_the_two_sided_modes_the_death_ends_the_game_as_before(self) -> None:
-        for mode_id, result in (("duel", "opposing_side_win"), ("two_heroes", "ai_side_win")):
+        for mode_id, result in (("duel", "opposing_side_win"), ("two_heroes", "peasant_side_win")):
+            # in the doudizhu mode the person's seat is the scene's landlord (make_engine): its death gives the
+            # peasants the game
             with self.subTest(mode=mode_id):
                 engine = make_engine(mode_id, "huanggai")
                 player = engine._player("P1")

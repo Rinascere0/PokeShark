@@ -153,8 +153,11 @@ class GameEngine(SkillRules):
             return None
         if self.state.result in {"draw", "unfinished"}:
             return self.state.result
-        if self.state.mode_id in {"duel", "two_heroes"}:
+        if self.state.mode_id == "duel":
             return "win" if self.state.result == "player_side_win" else "loss"
+        if self.state.mode_id == "two_heroes":
+            won = {"landlord": "landlord_side_win", "peasant": "peasant_side_win"}.get(self._player("P1").identity)
+            return "win" if won and self.state.result == won else "loss"
         player = self._player("P1")
         winning_identities = {
             "lord_side_win": {Identity.LORD.value, Identity.LOYALIST.value},
@@ -980,6 +983,13 @@ class GameEngine(SkillRules):
 
     def _preparation_skills(self, player: PlayerState) -> Generator[Any, Any, None]:
         player_id = player.player_id
+        if "bahu" in self.skills_of(player_id):        # granted by the mode: the hero's own list does not name it
+            drawn = self._draw_cards(1, "跋扈")
+            for card_id in drawn or ():
+                self._move(card_id, player.hand_zone_id, owner_id=player.player_id,
+                           controller_id=player.player_id, visibility=Visibility.OWNER_ONLY)
+            if drawn:
+                self._append_log(f"{self._hero_name(player)}【跋扈】额外摸一张牌。", cards=tuple(drawn))
         if self._has_skill(player_id, "guanxing"):
             answer = yield from self._ask(player_id, "guanxing", "观星",
                                           "可查看牌堆顶至多五张牌，并选择牌堆顶顺序。",
@@ -2798,15 +2808,41 @@ class GameEngine(SkillRules):
         return self._player(dying_id).hp > 0
 
     def _player_dies(self, player_id: str, killer_id: str | None) -> Generator[Any, Any, None]:
-        """A player dies, and what its killer got for it is obtained as any cards are (the skills hear of it)."""
+        """A player dies, and what its killer got for it is obtained as any cards are (the skills hear of it); in
+        斗地主 the peasant who is left picks how it is made whole."""
         if killer_id:
             before = len(self._zone(self._player(killer_id).hand_zone_id).card_ids)
             self._kill_player(player_id, killer_id)
             gained = tuple(self._zone(self._player(killer_id).hand_zone_id).card_ids)[before:]
             if gained:
                 yield from self.fire("cards_obtained", only=killer_id, cards=gained, how="skill")
+        else:
+            self._kill_player(player_id, killer_id)
+        yield from self._peasant_aid(player_id)
+
+    def _peasant_aid(self, dead_id: str) -> Generator[Any, Any, None]:
+        """斗地主: when one peasant dies, the other may regain one vigour or draw two cards (the dead one's side is
+        public, so the survivor knows it was helped)."""
+        if self.finished or self.state.mode_id != "two_heroes":
             return
-        self._kill_player(player_id, killer_id)
+        if self._player(dead_id).identity != "peasant":
+            return
+        survivor = next((item for item in self.live_players() if item.identity == "peasant"), None)
+        if survivor is None:
+            return
+        answer = yield from self._ask(
+            survivor.player_id, "peasant_aid", "补偿",
+            "另一名农民阵亡。你可以回复1点体力，或摸两张牌。",
+            (ChoiceOption("heal", "回复1点体力", "heal"), ChoiceOption("draw", "摸两张牌", "draw")))
+        if answer == "heal":
+            self._recover(survivor.player_id, 1)
+        elif answer == "draw":
+            drawn = self._draw_cards(2, "补偿")
+            for item in drawn or ():
+                self._move(item, survivor.hand_zone_id, owner_id=survivor.player_id,
+                           controller_id=survivor.player_id, visibility=Visibility.OWNER_ONLY)
+            if drawn:
+                self._append_log(f"{self._hero_name(survivor)}摸两张牌。", cards=tuple(drawn))
 
     def _kill_player(self, player_id: str, killer_id: str | None) -> None:
         player = self._player(player_id)
@@ -2854,10 +2890,10 @@ class GameEngine(SkillRules):
             if len(alive) <= 1:
                 return "player_side_win" if alive and alive[0].player_id == "P1" else "opposing_side_win"
         elif self.state.mode_id == "two_heroes":
-            if not any(player.player_id == "P1" for player in alive):
-                return "ai_side_win"
-            if not any(player.player_id != "P1" for player in alive):
-                return "player_side_win"
+            if not any(player.identity == "landlord" for player in alive):
+                return "peasant_side_win"
+            if not any(player.identity == "peasant" for player in alive):
+                return "landlord_side_win"          # both peasants are gone
         else:
             lord_alive = any(player.identity == Identity.LORD.value for player in alive)
             turncoat = [player for player in alive if player.identity == Identity.TURNCOAT.value]
@@ -2872,6 +2908,30 @@ class GameEngine(SkillRules):
 
     def _resolve_judgment_zone(self, player: PlayerState) -> Generator[Any, Any, None]:
         zone = self._zone(player.judgment_zone_id)
+        if (zone.card_ids and not self.finished and player.alive
+                and "feiyang" in self.skills_of(player.player_id)
+                and len(self._free_hand(player.player_id)) >= 2):
+            # 飞扬: the landlord may pay two cards of the hand to clear its judgment area before any of it judges
+            costs = self._free_hand(player.player_id)
+            choice_options = tuple(ChoiceOption(f"discard:{item}", self._card_label(item), "discard", item)
+                                   for item in costs)
+            options = (ChoiceOption("pass", "不发动飞扬", "pass"), *choice_options)
+            answer = yield from self._ask(player.player_id, "feiyang", "飞扬",
+                                          "判定区里有牌。可弃置两张手牌，弃掉判定区里的所有牌。",
+                                          options, min_choices=1, max_choices=2)
+            if answer and answer != "pass":
+                selected = answer if isinstance(answer, tuple) else (answer,)
+                if len(selected) == 2:
+                    thrown = tuple(item.removeprefix("discard:") for item in selected)
+                    yield from self._discard_many_with_loss_triggers(thrown)
+                    if self.finished:
+                        return
+                    cleared = tuple(zone.card_ids)
+                    for card_id in cleared:
+                        self._discard_card(card_id)
+                    names = "、".join(f"【{self._definition(item).name}】" for item in cleared)
+                    self._append_log(f"{self._hero_name(player)}发动【飞扬】，弃置两张手牌，"
+                                     f"弃掉判定区里的所有牌：{names}。", cards=thrown + cleared)
         for delayed_id in tuple(reversed(zone.card_ids)):
             if self.finished or not player.alive or delayed_id not in zone.card_ids:
                 continue
@@ -3424,7 +3484,8 @@ class GameEngine(SkillRules):
     def _can_use_kill(self, player_id: str) -> bool:
         player = self._player(player_id)
         unlimited = self._has_skill(player_id, "paoxiao") or self._has_equipment(player_id, "crossbow")
-        return unlimited or self._kill_uses.get(player_id, 0) < self.modify("kill_limit", 1, player=player_id)
+        limit = self.modify("kill_limit", 1, player=player_id) + (1 if "bahu" in self.skills_of(player_id) else 0)
+        return unlimited or self._kill_uses.get(player_id, 0) < limit
 
     def _red_sources(self, player_id: str) -> tuple[str, ...]:
         cards = (*self._free_hand(player_id), *self._free_equipment(player_id))
@@ -3588,6 +3649,7 @@ class GameEngine(SkillRules):
     def _winner_label(self, result: str) -> str:
         return {
             "player_side_win": "玩家阵营胜利", "opposing_side_win": "对方胜利",
+            "landlord_side_win": "地主胜利", "peasant_side_win": "农民胜利",
             "ai_side_win": "电脑阵营胜利", "lord_side_win": "主公与忠臣胜利",
             "rebel_side_win": "反贼阵营胜利", "turncoat_side_win": "内奸胜利",
             "draw": "平局", "unfinished": "未完成",

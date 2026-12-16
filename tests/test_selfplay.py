@@ -35,7 +35,8 @@ class SelfplayTests(unittest.TestCase):
     def test_the_game_is_told_as_it_goes(self) -> None:
         _code, out = run("--mode", "two_heroes", "--player", "active", "--seed", str(SEED))
         self.assertRegex(out.splitlines()[0], r"^two_heroes, medium, your hero \w+( as \w+)?, seed \d+; seats: P1, AI1, AI2$")
-        self.assertIn("-> request 1 (play) to P1: the play phase, ", out)
+        # the deal seats the landlord anywhere: the person's seat may be asked before it plays its first phase
+        self.assertRegex(out, r"-> request \d+ \(play\) to P1: the play phase, ")
         self.assertIn('answer: {"type": ', out)
         self.assertRegex(out, r"\(only you\) ")
         self.assertEqual(len(re.findall(r"^-> request ", out, flags=re.M)), len(re.findall(r"^   answer: ", out, flags=re.M)))

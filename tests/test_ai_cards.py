@@ -342,7 +342,7 @@ class BeliefTests(CardsCase):
         self.assertEqual(rebel["AI2"], {"rebel": 1.0})
         self.assertEqual([rebel[name] for name in ("AI1", "AI3", "AI4")], [third] * 3)
         self.assertEqual(role_priors(self.duel_view), {"P1": {"opposing_side": 1.0}, "AI1": {}})
-        self.assertEqual(role_priors(self.two_view)["AI1"], {"ai_side": 1.0})
+        self.assertEqual(role_priors(self.two_view)["AI1"], {"peasant": 1.0})
 
     def test_no_computer_hurts_a_quiet_seat_and_every_one_reads_who_struck_the_lord(self):
         full = lambda view: set_players(view, **{name: {"hp": 4, "max_hp": 4, "hand_count": 2} for name in ("AI1", "AI2", "AI3", "AI4")})
@@ -399,8 +399,8 @@ class BeliefTests(CardsCase):
 
 
 class TableTests(CardsCase):
-    """Cards that take every seat the same way.  In the game of two heroes ``P1`` is alone against ``AI1`` and
-    ``AI2``, who are on one side."""
+    """Cards that take every seat the same way.  In the game of two heroes (斗地主) ``P1`` is the scene's landlord,
+    alone against ``AI1`` and ``AI2``, the two peasants, who are on one side."""
 
     def hands(self, view, **by_id):
         return set_players(view, **{name: {"hand_count": count} for name, count in by_id.items()})
@@ -408,7 +408,7 @@ class TableTests(CardsCase):
     def test_arrows_and_barbarians_are_worth_what_they_do_to_each_side(self):
         view = self.hands(self.two_view, AI1=4, AI2=4)
         self.assertEqual([(player.player_id, player.identity) for player in view.players],
-                         [("P1", "player_side"), ("AI1", "ai_side"), ("AI2", "ai_side")])
+                         [("P1", "landlord"), ("AI1", "peasant"), ("AI2", "peasant")])
         both = lambda cards: self.hands(view, AI1=cards, AI2=cards)
         self.assertEqual([card_score(both(cards), play("arrows")) for cards in (4, 2, 1)], [29, 50, 72])
         # fewer seats hold a 杀 than a 闪: 南蛮入侵 lands the more surely
@@ -432,11 +432,11 @@ class TableTests(CardsCase):
         view = self.hands(self.two_view, AI1=4, AI2=4)
         at = lambda me, *them: set_players(set_players(view, P1={"hp": me}),
                                            **{name: {"hp": hp} for name, hp in them})
-        self.assertEqual(card_score(at(3), play("peach_garden")), 40)                            # two of five gone, the enemies whole
-        self.assertEqual(card_score(at(3, ("AI1", 2), ("AI2", 1)), play("peach_garden")), 8)
-        self.assertEqual(card_score(at(2, ("AI1", 2), ("AI2", 1)), play("peach_garden")), 28)
-        self.assertEqual(card_score(at(5), play("peach_garden")), DECLINED)
-        self.assertEqual(card_score(at(5, ("AI1", 1), ("AI2", 1)), play("peach_garden")), DECLINED)
+        self.assertEqual(card_score(at(3), play("peach_garden")), 20)                            # one of four gone, the enemies whole
+        self.assertEqual(card_score(at(3, ("AI1", 2), ("AI2", 1)), play("peach_garden")), DECLINED)   # the two wounded enemies outweigh the one self-heal
+        self.assertEqual(card_score(at(2, ("AI1", 2), ("AI2", 1)), play("peach_garden")), 8)     # two self-heals (40) less the enemies' two units (32)
+        self.assertEqual(card_score(at(4), play("peach_garden")), DECLINED)
+        self.assertEqual(card_score(at(4, ("AI1", 1), ("AI2", 1)), play("peach_garden")), DECLINED)
         open = self.open_view
         wounded = set_players(open, P1={"hp": 3}, AI2={"hp": 1})
         self.assertEqual((card_score(wounded, play("peach_garden")), card_score(wounded, play("peach_garden"), believes(wounded))),

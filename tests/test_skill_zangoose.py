@@ -448,6 +448,8 @@ class CutCardTests(SkillCase):
 
     def test_jijiu_does_not_bring_anyone_back_with_a_cut_card(self) -> None:
         engine = self.scene(("guanyu", "huatuo", "caocao"), mode="two_heroes")
+        engine._player("AI2").identity = "landlord"   # the deal is random; a dying landlord brings no compensation
+        engine._player("AI2").identity_public = True
         self.clear_hand(engine, "P1", "AI1", "AI2")
         cut = self.give(engine, "AI1", "sha", suit="hearts")[0]
         self.mark(engine, "AI1", cut)
