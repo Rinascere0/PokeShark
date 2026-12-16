@@ -91,10 +91,19 @@ class HardBoardTests(unittest.TestCase):
         self.assertGreater(values['sha'], values['negate'])
 
     def test_nullification_accounts_for_target_and_chain_parity(self):
+        # both seats are down to one vigour and wear an armour, and the other holds a card: every trick here takes or
+        # gives more on that seat than the 无懈可击 is worth kept.  Since #30 every difficulty goes by that worth
+        # (engine/ai_answers.py); until then the hard computer went by tables of tricks that hurt and tricks that do
+        # good, and counter to a 五谷丰登 on the other side whatever the card was worth
         engine, policy = self.scene()
         counter = put_hand(engine, 'P1', 'negate')
+        put_equipment(engine, 'P1', 'bagua_formation')
+        put_equipment(engine, 'AI1', 'bagua_formation')
+        put_hand(engine, 'AI1', 'sha')
+        engine._player('P1').hp = 1
+        engine._player('AI1').hp = 1
         view = engine.observation_for('P1')
-        for kind in ('steal', 'dismantle', 'arrows', 'lightning', 'draw_two', 'harvest', 'peach_garden'):
+        for kind in ('steal', 'dismantle', 'arrows', 'lightning', 'draw_two', 'peach_garden'):
             harmful = kind in ('steal', 'dismantle', 'arrows', 'lightning')
             for target in ('P1', 'AI1'):
                 for cancelled in (False, True):

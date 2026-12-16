@@ -146,7 +146,7 @@ class KeptTests(unittest.TestCase):
         self.assertEqual(kept_here(view, view.players[0], axe, None), 2)                      # as good as the one worn
         put_equipment(engine, "P1", "axe")
         view = engine.observation_for("P1")
-        self.assertEqual(kept_here(view, view.players[0], axe, None), 2)                      # the same kind as the one worn
+        self.assertEqual(kept_here(view, view.players[0], axe, None), 24)                     # worn itself: what it does there (since #30)
 
 
 # ---- a card of the hand as a 杀, a 过河拆桥, a 乐不思蜀 ------------------------------------------------------------

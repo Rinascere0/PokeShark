@@ -14,7 +14,7 @@ from math import comb
 from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory
 from pokeshark.engine.actions import GameAction
 from pokeshark.engine.ai_beliefs import _team_probability, role_priors
-from pokeshark.engine.ai_view import _known_allies, _public_equipment, _visible_definition
+from pokeshark.engine.ai_view import _known_allies, _public_equipment, _visible_definition, judgment_kinds
 from pokeshark.engine.observation import ObservedPlayer, ObservationView
 
 NEVER = -1000
@@ -297,7 +297,7 @@ def _spoil_score(view, own, target, beliefs, base: int, action: GameAction, acti
     """过河拆桥 and 顺手牵羊: what there is to break or to take.  A seat on the computer's side is helped only out
     of a 乐不思蜀 or of a 闪电."""
     with_me = _side(view, own, target, beliefs)
-    judgement = _kinds(target.judgment_card_ids)
+    judgement = judgment_kinds(target)
     if with_me >= 0.5:
         return 40 if judgement & _DELAYED_HARMFUL else DECLINED
     worn = _kinds(target.equipment_card_ids)
