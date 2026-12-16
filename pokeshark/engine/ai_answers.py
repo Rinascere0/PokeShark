@@ -12,7 +12,7 @@ of the prompts; None says that the kind is not answered here.
 from __future__ import annotations
 
 from pokeshark.engine.actions import DecisionRequest
-from pokeshark.engine.ai_beliefs import role_priors
+from pokeshark.engine.ai_beliefs import is_against, simple_beliefs
 from pokeshark.engine.ai_cards import (
     _HORSES_MINUS,
     _HORSES_PLUS,
@@ -55,7 +55,7 @@ def answer(view: ObservationView, request: DecisionRequest,
     rule = _RULES.get(request.kind)
     if rule is None:
         return None
-    return rule(view, request, beliefs if beliefs is not None else role_priors(view))
+    return rule(view, request, beliefs if beliefs is not None else simple_beliefs(view))
 
 
 # -- what things are worth here ---------------------------------------------------------------------------------------
@@ -153,7 +153,7 @@ def _struck_seat(view: ObservationView) -> ObservedPlayer | None:
 def _against(view: ObservationView, target: ObservedPlayer, beliefs) -> bool:
     """Whether the seat the computer's 杀 is aimed at is against it (流离 may have turned it on a seat on the
     computer's side, and 借刀杀人 may have forced it there)."""
-    return _side(view, _own(view), target, beliefs) < 0.5
+    return is_against(view, _own(view), target, beliefs)
 
 
 def _two_best(target: ObservedPlayer) -> float:
@@ -231,19 +231,27 @@ def _kill_response(view: ObservationView, request: DecisionRequest, beliefs) -> 
 
 def _rescue(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
     """A seat is dying.  The computer brings itself back; another seat where it is more likely on the computer's side
-    than against it; the 桃 of the hand before a card a skill lends (急救 of 华佗: a red one), and of either the one
-    worth the least kept."""
+    than against it; a turncoat the lord besides, where anyone else still lives (the game is lost with him: a 桃 is
+    spent on him as on the computer itself, and on nothing else of his -- ``ai_beliefs._team_probability``); the 桃 of
+    the hand before a card a skill lends (急救 of 华佗: a red one), and of either the one worth the least kept."""
     own = _own(view)
     dying = _seat(view, dict(request.context).get("target_id"))
     peaches = _by_kept(view, own, (option for option in request.options if option.category == "peach"), beliefs)
     if dying is None or not peaches:
         return None
-    if _side(view, own, dying, beliefs) <= 0.5:               # itself is always on its own side
+    for_the_lord = (own.identity == "turncoat" and dying.identity == "lord"
+                    and any(player.alive and player.player_id not in {own.player_id, dying.player_id} for player in view.players))
+    if _side(view, own, dying, beliefs) <= 0.5 and not for_the_lord:     # itself is always on its own side
         return _passing(request, "the_dying_seat_is_not_on_the_computer_s_side")
     real = [option for option in peaches if option.choice_id.startswith("peach:")]
     if real:
-        return real[0].choice_id, "a_peach_for_itself" if dying.player_id == own.player_id else "a_peach_for_a_seat_on_the_computer_s_side"
-    return peaches[0].choice_id, ("a_card_lent_as_a_peach_for_itself" if dying.player_id == own.player_id
+        if dying.player_id == own.player_id:
+            return real[0].choice_id, "a_peach_for_itself"
+        return real[0].choice_id, ("a_peach_for_the_lord_it_cannot_win_without" if for_the_lord
+                                   else "a_peach_for_a_seat_on_the_computer_s_side")
+    if dying.player_id == own.player_id:
+        return peaches[0].choice_id, "a_card_lent_as_a_peach_for_itself"
+    return peaches[0].choice_id, ("a_card_lent_as_a_peach_for_the_lord_it_cannot_win_without" if for_the_lord
                                   else "a_card_lent_as_a_peach_for_a_seat_on_the_computer_s_side")
 
 
@@ -352,7 +360,7 @@ def _halberd_targets(view: ObservationView, request: DecisionRequest, beliefs) -
     worth = {}
     for player_id, option in seats.items():
         player = _seat(view, player_id)
-        if player is None or _side(view, own, player, beliefs) >= 0.5:
+        if player is None or not is_against(view, own, player, beliefs):
             continue
         if "renwang_shield" in _public_equipment(player) and not piercing:
             continue

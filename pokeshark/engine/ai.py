@@ -15,7 +15,7 @@ from pokeshark.engine.observation import ObservationView
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.ai_answers import answer
-from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, role_priors
+from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, simple_beliefs
 from pokeshark.engine.ai_cards import area_worth_most, card_score, worth_taking
 from pokeshark.engine.ai_skills import kept_here, lent_answer, skill_option, skill_score
 from pokeshark.engine.ai_view import (
@@ -180,10 +180,10 @@ class StrategicAI(SimpleAI):
             return None
 
         # a card is worth what ``ai_cards`` says and a skill of a standard hero what ``ai_skills`` says, by what is
-        # believed of the seats that are hidden -- which for the simple computer is the identities that are public and
-        # how many of each there are, and for the others what was done in public besides; a skill of the wild kingdom
+        # believed of the seats that are hidden -- which for the simple computer is the roles that are left and who
+        # struck the lord, and for the others everything that was done in public; a skill of the wild kingdom
         # is worth what it says of itself, and the tactical terms are added to those alone
-        beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else role_priors(view)
+        beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else simple_beliefs(view)
         scored = {action.action_id: _scored(view, action, beliefs, actions) for action in actions}
         origins = {action_id: origin for action_id, (origin, _value) in scored.items()}
         base_scores = {action_id: value for action_id, (_origin, value) in scored.items()}
@@ -232,7 +232,7 @@ class StrategicAI(SimpleAI):
     ) -> str | tuple[str, ...]:
         # every difficulty answers a prompt by the same rules (``ai_skills`` for the questions of the standard heroes'
         # skills, ``ai_answers`` for the other prompts); they differ in what they believe of the seats they cannot see
-        beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else role_priors(view)
+        beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else simple_beliefs(view)
         selected, reason = _simple_option(view, request, beliefs)
         choices = (selected,) if isinstance(selected, str) else tuple(selected)
         self.option_decisions.append(AIOptionTrace(
@@ -302,12 +302,12 @@ def _simple_option(
     beliefs: dict[str, dict[str, float]] | None = None,
 ) -> tuple[str | tuple[str, ...], str]:
     """The rules of the prompts that every difficulty keeps (``StrategicAI.choose_option`` adds to them).  ``beliefs``
-    is what the computer holds of the seats it cannot see; ``None`` is the simple computer's, which goes by the
-    identities that are public and by how many of each there are."""
+    is what the computer holds of the seats it cannot see; ``None`` is the simple computer's (``simple_beliefs``: the
+    roles that are left, and who struck the lord)."""
     by_category = {option.category: option for option in request.options}
     own = next(player for player in view.players if player.player_id == view.viewer_id)
     if beliefs is None:
-        beliefs = role_priors(view)
+        beliefs = simple_beliefs(view)
     context = dict(request.context)
     pass_id = next((option.choice_id for option in request.options if option.category == "pass"), None)
     if isinstance(context.get("ai"), dict):

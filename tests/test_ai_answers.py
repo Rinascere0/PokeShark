@@ -185,18 +185,27 @@ class RescueTests(unittest.TestCase):
         request = self.dying("AI2", self.peach)
         self.assertEqual(by_rule(view, request, {"AI2": {"loyalist": 0.5, "rebel": 0.5}}), ("pass", "the_dying_seat_is_not_on_the_computer_s_side"))
 
-    def test_the_difficulties_differ_only_in_what_they_believe_of_a_seat_whose_identity_is_hidden(self):
+    def test_the_simple_computer_reads_that_a_seat_struck_the_lord_and_the_others_also_whom_it_helped(self):
         engine = five("guojia", ("rebel", "lord", "rebel", "rebel", "turncoat"), public=False)
         peach = put_hand(engine, "P1", "tao")
         view = engine.observation_for("P1")
         lord = next(player.player_id for player in engine.state.players if player.identity == "lord")
-        struck = replace(view, public_actions=(*view.public_actions, PublicActionRecord(view.turn_number, "AI4", "sha", (lord,))))
+        record = lambda *done: replace(view, public_actions=(*view.public_actions, *(
+            PublicActionRecord(view.turn_number, actor, kind, targets) for actor, kind, targets in done)))
+        struck, helped = record(("AI4", "sha", (lord,))), record(("AI3", "sha", (lord,)), ("AI4", "rende", ("AI3",)))
         dying = asked("rescue", option("pass", "pass"), option(f"peach:{peach}", "peach", peach), target_id="AI4")
         passed, saved = ("pass", "the_dying_seat_is_not_on_the_computer_s_side"), (f"peach:{peach}", "a_peach_for_a_seat_on_the_computer_s_side")
-        self.assertEqual(answer(struck, dying), passed)                 # one hidden seat in three is the other rebel
+        # it struck the lord: on the rebel's side to every computer, the simple one too, which reads that one kind
+        # (until #31 it read nothing of it: one hidden seat in three is the other rebel)
+        self.assertEqual(answer(struck, dying), saved)
         for name, policy in policies("guojia").items():
             with self.subTest(difficulty=name):
-                self.assertEqual(answer(struck, dying, policy), passed if name in {"baseline", "simple"} else saved)   # it struck the lord: 0.57
+                self.assertEqual(answer(struck, dying, policy), saved)
+        # it gave cards to a seat that had struck the lord: read by the middle and the hard computer alone
+        self.assertEqual(answer(helped, dying), passed)
+        for name, policy in policies("guojia").items():
+            with self.subTest(difficulty=name):
+                self.assertEqual(answer(helped, dying, policy), passed if name in {"baseline", "simple"} else saved)
 
     def test_a_peach_of_the_hand_is_played_before_a_card_that_jijiu_lends_and_then_the_one_worth_the_least_kept(self):
         engine = five("huatuo", ("loyalist", "lord", "rebel", "rebel", "turncoat"), public=True)

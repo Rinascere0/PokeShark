@@ -20,7 +20,7 @@ from pokeshark.engine.ai import (
     _simple_option,
     make_personality_profile,
 )
-from pokeshark.engine.ai_beliefs import infer_public_identities, role_priors
+from pokeshark.engine.ai_beliefs import infer_public_identities, role_priors, simple_beliefs
 from pokeshark.engine.ai_cards import DECLINED, NEVER, KEPT_WORTH, area_worth_most, card_score, _duel_win_chance, worth_taking
 from pokeshark.engine.ai_view import call_may_be_answered
 from pokeshark.engine.observation import PublicActionRecord
@@ -97,9 +97,6 @@ def all_policies(hero: str = "caocao", seed: int = 3) -> dict[str, object]:
     """The computer of every way it is made: the policy of the simple computer on its own (``baseline``, kept for the
     fixtures of the rules), and the strategic one at each difficulty -- which is what a game gives its seats."""
     return {"baseline": SimpleAI(), **{level.value: policy for level, policy in policies(hero, seed).items()}}
-
-
-BY_THE_ROLES_LEFT = ("baseline", "simple")
 
 
 def chosen(policy, view, actions):
@@ -303,8 +300,9 @@ class TrickTests(CardsCase):
         self.assertEqual([card_score(view, action, believes(view)) for action in at_ally], [DECLINED] * len(kinds))
         # 借刀杀人 names two seats: the loyalist holds no weapon here, so the rebel AI2 is asked to hit the loyalist
         self.assertEqual(card_score(view, play("borrow_sword", None, "AI2", "AI1")), DECLINED)
-        # by the public identities alone (the rebel is 吕布, whose 无双 makes a duel his)
-        self.assertEqual([card_score(view, action) for action in at_enemy], [60, 46, 50, 60, 59])
+        # by the public identities alone (the rebel is 吕布, whose 无双 makes a duel his); the lord's side goes for the
+        # rebels first since #31: 12 more on the 杀, the duel and the 乐不思蜀
+        self.assertEqual([card_score(view, action) for action in at_enemy], [72, 58, 50, 60, 71])
         # weighed by what the computer holds against a duel it is likely to lose: four cards against none
         self.assertEqual(card_score(view, at_enemy[1], believes(view)), DECLINED)
         for name, policy in all_policies().items():
@@ -345,39 +343,58 @@ class BeliefTests(CardsCase):
         self.assertEqual(role_priors(self.duel_view), {"P1": {"opposing_side": 1.0}, "AI1": {}})
         self.assertEqual(role_priors(self.two_view)["AI1"], {"ai_side": 1.0})
 
-    def test_the_simple_computer_plays_by_the_roles_left_and_the_others_by_what_was_done(self):
+    def test_no_computer_hurts_a_quiet_seat_and_every_one_reads_who_struck_the_lord(self):
         full = lambda view: set_players(view, **{name: {"hp": 4, "max_hp": 4, "hand_count": 2} for name in ("AI1", "AI2", "AI3", "AI4")})
         lord = full(self.table_view)
         red = lambda target, by="P1": play("sha", card_of("sha", "hearts"), target, by=by)
-        self.assertEqual([card_score(lord, red(name)) for name in ("AI1", "AI2", "AI3", "AI4")], [64] * 4)
-        self.assertEqual(card_score(lord, red("AI3"), believes(lord)), 64)
+        # by the roles left alone (the simple computer, either way it is made) and by everything that was done (the
+        # others): the lord leaves every hidden seat alone until it did something -- until #31 each was worth 64 here,
+        # his loyalist one time in four --, and so does a rebel (75 until #31)
+        self.assertEqual([card_score(lord, red(name)) for name in ("AI1", "AI2", "AI3", "AI4")], [DECLINED] * 4)
+        self.assertEqual([card_score(lord, red(name), believes(lord)) for name in ("AI1", "AI2", "AI3", "AI4")], [DECLINED] * 4)
+        rebel = full(self.table.observation_for("AI2"))
+        self.assertEqual([card_score(rebel, red(name, "AI2")) for name in ("AI1", "AI3", "AI4")], [DECLINED] * 3)
+        self.assertEqual([card_score(rebel, red(name, "AI2"), believes(rebel)) for name in ("AI1", "AI3", "AI4")], [DECLINED] * 3)
+        # a seat that struck the lord: read the same by the one kind the simple computer reads and by every kind
         harmed = replace(lord, public_actions=(PublicActionRecord(1, "AI3", "sha", ("P1",)),
                                                PublicActionRecord(2, "AI4", "wusheng", ("P1",))))
         after = infer_public_identities(harmed)
         self.assertEqual({role: round(value, 3) for role, value in after["AI3"].items()},
-                         {"loyalist": 0.058, "rebel": 0.723, "turncoat": 0.219})
+                         {"loyalist": 0.003, "rebel": 0.915, "turncoat": 0.082})
+        self.assertEqual((simple_beliefs(harmed)["AI3"], simple_beliefs(harmed)["AI4"]), (after["AI3"], after["AI4"]))
         self.assertEqual(after["AI1"], role_priors(lord)["AI1"])
-        self.assertEqual(card_score(harmed, red("AI3"), after), 65)          # the more surely not on the lord's side
-        # a rebel: a seat that harmed the lord is the more surely a rebel, and is left alone by the middle computer (the
-        # rebel is 吕布 in this scene: his 无双 asks two 闪 for his 杀, which is worth 12 more to him -- since #29)
-        rebel = full(self.table.observation_for("AI2"))
-        self.assertEqual([card_score(rebel, red(name, "AI2")) for name in ("AI1", "AI3", "AI4")], [75] * 3)
-        self.assertEqual([card_score(rebel, red(name, "AI2"), believes(rebel)) for name in ("AI1", "AI3", "AI4")], [75] * 3)
-        # the boundary, by a belief made by hand: a seat believed to be on the computer's side no more than against it
-        # is not hurt
-        edge = set_players(self.duel_view, P1={"identity": "lord"}, AI1={"identity": None, "hp": 1, "max_hp": 4, "hand_count": 0})
-        at_edge = play("sha", card_of("sha", "hearts"), "AI1")
-        self.assertEqual(card_score(edge, at_edge, {"AI1": {"loyalist": 0.5, "rebel": 0.5}}), DECLINED)
-        self.assertEqual(card_score(edge, at_edge, {"AI1": {"loyalist": 0.49, "rebel": 0.51}}), 60 + round(47 * 0.51))
+        self.assertEqual((card_score(harmed, red("AI3")), card_score(harmed, red("AI3"), after)), (76, 76))   # 65 and 11: the rebels go first
+        # a rebel: a seat that struck the lord is on its own side, and every computer leaves it alone (the rebel is 吕布
+        # in this scene: his 无双 asks two 闪 for his 杀, which is worth 12 more to him -- since #29)
         fought = replace(rebel, public_actions=(PublicActionRecord(1, "AI1", "sha", ("P1",)),))
         self.assertEqual({role: round(value, 3) for role, value in infer_public_identities(fought)["AI1"].items()},
-                         {"loyalist": 0.091, "rebel": 0.566, "turncoat": 0.343})
+                         {"loyalist": 0.006, "rebel": 0.843, "turncoat": 0.151})
+        self.assertEqual(simple_beliefs(fought)["AI1"], infer_public_identities(fought)["AI1"])
         self.assertEqual((card_score(fought, red("AI1", "AI2")), card_score(fought, red("AI1", "AI2"), believes(fought))),
-                         (75, DECLINED))
+                         (DECLINED, DECLINED))
         for name, policy in all_policies().items():
             with self.subTest(policy=name):
-                # the simple computer (either way it is made) goes on by the roles left; the others leave the seat alone
-                self.assertEqual(chosen(policy, fought, (red("AI1", "AI2"),))[0] is None, name not in BY_THE_ROLES_LEFT)
+                self.assertIsNone(chosen(policy, fought, (red("AI1", "AI2"),))[0])
+        # the boundary, by a belief made by hand: a seat believed on the computer's side more than ``SURELY_AGAINST`` is
+        # not hurt, let it be the more surely against the computer (until #31 the side was weighed into the worth)
+        edge = set_players(self.duel_view, P1={"identity": "lord"}, AI1={"identity": None, "hp": 1, "max_hp": 4, "hand_count": 0})
+        at_edge = play("sha", card_of("sha", "hearts"), "AI1")
+        self.assertEqual([card_score(edge, at_edge, {"AI1": {"loyalist": loyal, "rebel": 1 - loyal}}) for loyal in (0.5, 0.15, 0.14, 0.0)],
+                         [DECLINED, DECLINED, 113, 137])
+
+    def test_the_others_read_also_what_a_seat_did_to_one_that_struck_the_lord(self):
+        lord = set_players(self.table_view, **{name: {"hp": 4, "max_hp": 4, "hand_count": 2} for name in ("AI1", "AI2", "AI3", "AI4")})
+        helped = replace(lord, public_actions=(PublicActionRecord(1, "AI3", "sha", ("P1",)),
+                                               PublicActionRecord(2, "AI1", "qingnang", ("AI3",))))
+        after = infer_public_identities(helped)
+        self.assertEqual({role: round(value, 3) for role, value in after["AI1"].items()},
+                         {"loyalist": 0.028, "rebel": 0.761, "turncoat": 0.21})      # 青囊 for a seat that struck the lord
+        self.assertEqual(simple_beliefs(helped)["AI1"], role_priors(lord)["AI1"])       # the simple computer reads nothing of it
+        at_helper = play("sha", card_of("sha", "hearts"), "AI1")
+        self.assertEqual((card_score(helped, at_helper), card_score(helped, at_helper, after)), (DECLINED, 72))
+        for name, policy in all_policies().items():
+            with self.subTest(policy=name):
+                self.assertEqual(chosen(policy, helped, (at_helper,))[0] is not None, name in {"medium", "hard"})
 
 
 class TableTests(CardsCase):
@@ -432,8 +449,9 @@ class TableTests(CardsCase):
         arrows = lambda by="P1": card_score(set_players(self.open.observation_for(by), **two_cards),
                                            play("arrows", by=by), believes(view))
         # the lord: the loyalist taken against two rebels and a turncoat; the rebel: the turncoat and the lord's side
-        # against one rebel; the turncoat: everybody
-        self.assertEqual((arrows(), arrows("AI2"), arrows("AI4")), (50, 74, 90))
+        # against one rebel; the turncoat: everybody but the lord, who is half on its side while anybody else lives
+        # (since #31: 90 until then, the lord taken against it)
+        self.assertEqual((arrows(), arrows("AI2"), arrows("AI4")), (50, 74, 75))
         self.assertEqual(card_score(view, play("barbarians"), believes(view)), 34)
         self.assertEqual(card_score(view, play("harvest"), believes(view)), DECLINED)         # as many enemies draw as allies
         self.assertEqual(card_score(set_players(self.open.observation_for("AI2"), **two_cards),
@@ -461,9 +479,18 @@ class BorrowSwordTests(CardsCase):
                          [56, 50, DECLINED, DECLINED, DECLINED])
         # one rebel is made to hit another, known to be on its side: the better for it by 8
         self.assertEqual((at("AI3", "AI2"), at("AI3", "AI4")), (50, 42))
-        # hidden identities: the simple computer goes by the roles left
-        simple = card_score(self.table_view, play("borrow_sword", None, "AI3", "AI1"))
-        self.assertEqual(simple, 42)
+        # hidden identities: a seat that has shown nothing against the lord is neither made to strike nor struck, by
+        # the roles left alone or by everything that was done (until #31 it was believed a rebel by one in two, and the
+        # value was 42); where both struck the lord, the one is made to hit the other as surely as where both are known
+        hidden = lambda *done: replace(self.table_view, public_actions=tuple(
+            PublicActionRecord(index, actor, kind, targets) for index, (actor, kind, targets) in enumerate(done, 1)))
+        quiet = hidden(("AI3", "sha", ("P1",)))
+        self.assertEqual((card_score(quiet, play("borrow_sword", None, "AI3", "AI1")),
+                          card_score(quiet, play("borrow_sword", None, "AI3", "AI1"), believes(quiet))), (DECLINED, DECLINED))
+        both = hidden(("AI3", "sha", ("P1",)), ("AI1", "sha", ("P1",)))
+        at_hidden = lambda wielder, victim: (card_score(both, play("borrow_sword", None, wielder, victim)),
+                                             card_score(both, play("borrow_sword", None, wielder, victim), believes(both)))
+        self.assertEqual((at_hidden("AI3", "AI1"), at_hidden("AI1", "AI3")), ((42, 42), (42, 42)))
 
     def test_where_the_victim_is_the_computer_it_is_a_gamble_on_the_wielder_holding_no_kill(self):
         view = lambda cards, dodges=0: set_players(self.duel_view, AI1={"hand_count": cards},
@@ -532,6 +559,12 @@ class CallTests(CardsCase):
         heroes = [(player.player_id, player.hero_id) for player in liubei.observation_for("P1").players]
         self.assertEqual(heroes, [("P1", "liubei"), ("AI1", "zhangliao"), ("AI2", "lvbu"), ("AI3", "huangyueying"), ("AI4", "zhugeliang")])
         call = skill("jijiang", "AI2")
+        view = liubei.observation_for("P1")
+        # at a seat that has shown nothing against the lord the call is worth nothing (``is_against``, since #31)
+        self.assertEqual((call_may_be_answered(view, "jijiang"), _simple_action_score(view, call)), (True, DECLINED))
+        quiet = set_players(view, AI3={"hand_count": 0}, AI4={"hand_count": 0})
+        self.assertEqual(_simple_action_score(quiet, call), NEVER)             # and where nobody could answer, never
+        liubei._record_public_action(ActionIntent("AI2", card_id=card_of("sha"), target_ids=("P1",)))      # 吕布 struck the lord
         view = liubei.observation_for("P1")
         self.assertEqual((call_may_be_answered(view, "jijiang"), _simple_action_score(view, call)), (True, 74))    # 黄月英 and 诸葛亮
         for name in ("AI3", "AI4"):
@@ -651,14 +684,13 @@ class PipelineTests(CardsCase):
         simple = self.table_view
         self.assertEqual(_simple_option(simple, DecisionRequest("steal_area", "P1", "", "", options, context=(("target_id", "AI2"),))),
                          ("equipment", "the_area_worth_most"))
-        # by what was done in public: the rebel's middle and hard computer holds a seat that harmed the lord to be the
-        # more surely on its own side, and names only the judgement area there; the simple computer goes on by the
-        # roles left and takes what lies open
+        # by what was done in public: every computer reads that the seat struck the lord -- the one kind the simple one
+        # reads (since #31) -- and the rebel's holds it the more surely on its own side: only the judgement area is
+        # named there by all four (until #31 the simple computer went on by the roles left and took what lies open)
         rebel = set_players(self.table.observation_for("AI2"), **{name: {"hand_count": 2} for name in ("AI1", "AI3", "AI4")})
         fought = replace(rebel, public_actions=(PublicActionRecord(1, "AI1", "sha", ("P1",)),))
         asked = DecisionRequest("dismantle_area", "AI2", "", "", options, context=(("target_id", "AI1"),))
-        self.assertEqual([policy.choose_option(fought, asked) for policy in all_policies().values()], [
-            "equipment", "equipment", "judgment", "judgment"])
+        self.assertEqual([policy.choose_option(fought, asked) for policy in all_policies().values()], ["judgment"] * 4)
 
 
 class TurnTests(CardsCase):
