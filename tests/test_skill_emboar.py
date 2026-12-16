@@ -154,3 +154,32 @@ class ShuangrenTests(SkillCase):
         route = Router({"shuangren": YES, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])         # a 杀 is no 决斗
+
+    def test_a_cut_card_is_not_named_in_the_contest(self) -> None:
+        """A card marked 切裂 (猫鼬斩's 撕裂) stays with its holder, so it is not named in a contest.  A target whose
+        only card it is has nothing to name: the hero is not asked.  Beside a card that can be named, that one alone
+        is offered -- on either side."""
+        engine = self.scene(HEROES)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "duel", "sha")
+        cut = self.give(engine, "AI1", "tao")[0]
+        engine.set_flag("AI1", "cut_card", cut)
+        route = Router({"shuangren": YES})
+        self.acted(engine, "play:duel", route)
+        self.assertEqual(self.asked(route), [("AI1", "jianxiong")])         # no card to contend with
+        self.assertEqual(self.said(engine, "拼点"), 0)
+        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (3, ["tao"]))
+        engine = self.scene(HEROES)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "duel")
+        my_cut, mine = self.give(engine, "P1", "sha", "sha")
+        their_cut, theirs = self.give(engine, "AI1", "tao", "tao")
+        engine.set_flag("P1", "cut_card", my_cut)
+        engine.set_flag("AI1", "cut_card", their_cut)
+        route = Router({"shuangren": YES, "shuangren:pindian": lambda request: option(request, value=mine),
+                        "ask:shuangren:pindian": lambda request: option(request, value=theirs)})
+        self.acted(engine, "play:duel", route)
+        self.assertEqual([(request.kind, [item.choice_id for item in request.options]) for request in route.asked], [
+            ("shuangren", ["yes", "pass"]), ("shuangren:pindian", ["pindian:" + mine]),
+            ("ask:shuangren:pindian", ["pindian:" + theirs]), ("jianxiong", ["take", "pass"])])
+        self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["sha", "draw_two"], ["tao"]))

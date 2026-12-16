@@ -48,6 +48,32 @@ class TuipiTests(SkillCase):
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [])                               # nothing to drop: not asked
 
+    def test_a_cut_card_is_not_dropped(self) -> None:
+        """A card marked 切裂 (猫鼬斩's 撕裂) stays with its holder: it is not among the cards the hero may drop.  Where
+        it is the only one the hero has, the hero is not asked at all and its use of the turn is not spent (until
+        2026-12-16 the card was asked for, nothing was chosen, and the skill came apart on the empty answer)."""
+        for cards, asked in ((1, []), (2, [("P1", "tuipi"), ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi:effect")])):
+            with self.subTest(cards=cards):
+                engine = self.scene(HEROES)
+                self.clear_hand(engine)
+                self.top(engine, "shan")
+                cut, *rest = self.equip(engine, "P1", "jueying", *(["crossbow"] * (cards - 1)))
+                engine.cut("P1", cut)
+                mark = len(self.texts(engine))
+                route = Router({"tuipi": YES, "tuipi:card": FIRST, "tuipi:effect": "hand"})
+                self.fired(engine, "preparation", "P1", route)
+                self.assertEqual(self.asked(route), asked)
+                if cards == 1:
+                    self.assertEqual((self.lines(engine, mark), engine.times_used("P1", "tuipi", "turn"), self.cards(engine, "P1", equipment=True)),
+                                     ([], 0, [cut]))
+                else:
+                    self.assertEqual([item.choice_id for request in route.asked if request.kind == "tuipi:card" for item in request.options],
+                                     ["discard:" + rest[0]])
+                    self.told(engine, mark, "发动蜕皮，弃置【诸葛连弩】", "将【闪】（hearts:2）置于武将牌上方，称为【羽】")
+                    self.assertEqual(self.cards(engine, "P1", equipment=True)[-1], cut)          # the marked one stays equipped
+                    self.assertEqual(self.pile_kinds(engine, "P1", "feather"), ["shan"])
+                    self.assertEqual(engine.times_used("P1", "tuipi", "turn"), 1)
+
     def test_an_equipped_card_dropped_lets_the_hero_lay_the_card_drawn_as_a_feather_and_draw_one_more_once_a_game(self) -> None:
         effects = (("kill", 2, 3, [1, 2, 1, 2], ("AI1", "AI3")),
                    ("hand", 1, 4, [1, 2, 1, 2], ("AI1", "AI3")),
