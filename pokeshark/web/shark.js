@@ -3596,8 +3596,9 @@
         var places = [], inside = true, gap = 8, room, rows = 1;
         if (how === 'row' || how === 'top') {
             // rows along the top: in one row of whole cards the seats are spread over the width -- less what the piles take at
-            // its right end when they stand there --, the first seat after mine at the left; the stage has the rest of the
-            // table under them.  More seats than a row holds stand in as few rows as fit (``rowsOf``)
+            // its left end when they stand there --, the first seat after mine at the right (the order of play reads
+            // counter-clockwise on the table, the rule of 2026-12-16); the stage has the rest of the table under them.
+            // More seats than a row holds stand in as few rows as fit (``rowsOf``)
             if (how === 'row') {
                 inside = count * side + (count - 1) * gap + ROW_PILES > width;
                 room = width - (inside ? 0 : ROW_PILES);
@@ -3617,8 +3618,8 @@
             stage.style.width = width + 'px';
             stage.style.height = (height - rows * down - rows * gap) + 'px';
         } else if (how === 'columns') {
-            // two columns, each packed and centred: the seats after mine on the left, the first of them at the bottom; those before
-            // mine on the right, from the top down.  Where a column is taller than the table the cards are fanned: as far apart
+            // two columns, each packed and centred: the seats after mine on the right, the first of them at the bottom; those before
+            // mine on the left, from the top down.  Where a column is taller than the table the cards are fanned: as far apart
             // as the table allows, so that each is seen
             var afterMe = Math.floor((count + 1) / 2), rest = count - afterMe;
             var tall = down + gap;
@@ -3641,26 +3642,31 @@
             stage.style.width = (width - 2 * (side + gap)) + 'px';
             stage.style.height = height + 'px';
         } else {
-            places = [[0, 0]];                                     // beside: at the left edge; the stage has what is right of it
+            places = [[0, 0]];                                     // beside: computed at the left edge; mirrored to the right below
             stage.style.left = (side + gap) + 'px';
             stage.style.top = '0px';
             stage.style.width = (width - side - gap) + 'px';
             stage.style.height = height + 'px';
         }
+        // The order of play reads counter-clockwise on the table (the rule of 2026-12-16: the seat after mine to my
+        // right, as at a real table where play runs counter-clockwise): what the layouts above computed for the left
+        // is mirrored here, the stage with them; the piles keep to the mirrored side (ui/table_view.py, ``_relayout``).
         for (index = 0; index < count; index += 1) {
-            plates[index].style.left = places[index][0] + 'px';
+            plates[index].style.left = (width - side - places[index][0]) + 'px';
             plates[index].style.top = places[index][1] + 'px';
             plates[index].classList.toggle('is-compact', kind === 'compact');
         }
+        stage.style.left = (width - parseInt(stage.style.width, 10) - parseInt(stage.style.left, 10)) + 'px';
         var stageWidth = stage.clientWidth, stageHeight = stage.clientHeight, short = stageHeight < SHORT;
-        stage.style.paddingRight = (inside ? ROW_PILES : 6) + 'px';   // the piles' corner is kept clear (ui/table_view.py, ``content``)
+        stage.style.paddingLeft = (inside ? ROW_PILES : 6) + 'px';    // the piles' corner is kept clear (ui/table_view.py, ``content``)
+        stage.style.paddingRight = 6 + 'px';
         stage.classList.toggle('is-short', short);
         piles.classList.toggle('is-inside', inside);
-        if (inside) {                         // the top right corner of the stage (ui/table_view.py, ``_relayout``): eight columns
-            piles.style.left = Math.max(0, stage.offsetLeft + stageWidth - PILES[0] - 9) + 'px';   // short of its last one -- the ninth
+        if (inside) {                         // the top left corner of the stage (ui/table_view.py, ``_relayout``): eight columns
+            piles.style.left = Math.max(0, width - (stage.offsetLeft + stageWidth) + 9) + 'px';    // short of its last one -- the ninth
             piles.style.top = Math.min(stage.offsetTop + 8, Math.max(0, height - PILES[1])) + 'px';  // is where that column is counted from
-        } else {                                                   // the right end of the row, at the top
-            piles.style.left = (width - PILES[0]) + 'px';
+        } else {                                                   // the left end of the row, at the top
+            piles.style.left = '0px';
             piles.style.top = '0px';
         }
     };

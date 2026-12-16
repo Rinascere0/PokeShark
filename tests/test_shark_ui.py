@@ -638,21 +638,22 @@ class GameTests(PageCase):
         view = page.table_view
         # the table: under the top bar, beside the log, over the console -- laid out as soon as the model is on the page
         self.assertEqual(console_room(page), (0, 0, 0, 0, 0))
-        # ... and on it the other seats in a row of whole cards along the top, the first seat after mine at the left, spread
-        # evenly over the width less what the piles take at its right end; the stage has the rest of the table under them
-        # (the user's UI review of 2026-12-11: bigger cards, an open table)
+        # ... and on it the other seats in a row of whole cards along the top, the first seat after mine at the right (the
+        # order of play reads counter-clockwise on the table, the rule of 2026-12-16), spread evenly over the width less
+        # what the piles take at its left end; the stage has the rest of the table under them (the user's UI review of
+        # 2026-12-11: bigger cards, an open table)
         self.assertEqual(view.layout_name(), view_ui.ROW)
         self.assertEqual([(plate.kind(), plate.width(), plate.height(), plate.y()) for plate in view.plates()],
                          [(seat_ui.STANDARD, seat_ui.WIDTH, seat_ui.HEIGHT, 0)] * 4)
         room = view.width() - view_ui.ROW_PILES
         self.assertEqual([plate.x() for plate in view.plates()],
-                         [round((index + 0.5) * room / 4 - seat_ui.WIDTH / 2) for index in range(4)])
-        self.assertEqual(plates(page), [("AI4", 1, "张飞", 30, 0, seat_ui.STANDARD), ("AI3", 2, "大乔", 235, 0, seat_ui.STANDARD),
-                                        ("AI1", 3, "孙权", 441, 0, seat_ui.STANDARD), ("AI2", 4, "周瑜", 646, 0, seat_ui.STANDARD)])
+                         [view.width() - seat_ui.WIDTH - round((index + 0.5) * room / 4 - seat_ui.WIDTH / 2) for index in range(4)])
+        self.assertEqual(plates(page), [("AI4", 1, "张飞", 772, 0, seat_ui.STANDARD), ("AI3", 2, "大乔", 567, 0, seat_ui.STANDARD),
+                                        ("AI1", 3, "孙权", 361, 0, seat_ui.STANDARD), ("AI2", 4, "周瑜", 156, 0, seat_ui.STANDARD)])
         stage, piles = view.stage(), view._piles
         self.assertEqual(stage.geometry(), QRect(0, seat_ui.HEIGHT + 8, view.width(), view.height() - seat_ui.HEIGHT - 8))
         self.assertFalse(any(plate.geometry().intersects(stage.geometry()) for plate in view.plates()))
-        self.assertEqual((piles.geometry(), piles.parentWidget() is view), (QRect(view.width() - 118, 0, 118, 94), True))
+        self.assertEqual((piles.geometry(), piles.parentWidget() is view), (QRect(0, 0, 118, 94), True))
         mine = page.my_plate
         self.assertEqual((mine.seat()["id"], mine.seat()["hero"]["name"], (mine.width(), mine.height()), mine.kind()),
                          ("P1", "甘宁", (seat_ui.WIDTH, seat_ui.HEIGHT), seat_ui.STANDARD))
@@ -1531,11 +1532,11 @@ class SampleTests(PageCase):
         # the table under the top bar, beside the log; the seats in a row along its top and the stage under them; how tall
         # the table is, is what the console leaves (the hint over the hand is the font's)
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().y(), piles.geometry(), view.layout_name()),
-                         (0, 52, 880, 190, QRect(762, 0, 118, 94), "row"))
+                         (0, 52, 880, 190, QRect(0, 0, 118, 94), "row"))
         tall = view.height()
         self.assertEqual(stage.geometry().height(), tall - 190)
-        self.assertEqual(row(), [("AI4", 21, 0, seat_ui.STANDARD), ("AI3", 210, 0, seat_ui.STANDARD),
-                                        ("AI1", 398, 0, seat_ui.STANDARD), ("AI2", 587, 0, seat_ui.STANDARD)])
+        self.assertEqual(row(), [("AI4", 713, 0, seat_ui.STANDARD), ("AI3", 524, 0, seat_ui.STANDARD),
+                                        ("AI1", 336, 0, seat_ui.STANDARD), ("AI2", 147, 0, seat_ui.STANDARD)])
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"]) for card in made["opening"]["hand"]],
                          [("乐不思蜀", False, False), ("杀", False, False), ("闪", False, False), ("杀", False, False)])
         self.assertEqual((page.hand.size_name(), page.hand.whole()), ("hand", True))
@@ -1548,11 +1549,11 @@ class SampleTests(PageCase):
         self.assertEqual(phases(page)[3:], [("出牌", "PhaseOn"), ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("黄盖 · 乐不思蜀判定", "", ["杀"]))
-        self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (190, 880, QRect(762, 0, 118, 94)))
+        self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (190, 880, QRect(0, 0, 118, 94)))
         self.assertGreater(view.height(), tall)                             # no second line under the hint: the console a line shorter
         self.assertEqual(stage.geometry().height(), view.height() - 190)
-        self.assertEqual(row(), [("AI3", 21, 0, seat_ui.STANDARD), ("AI2", 210, 0, seat_ui.STANDARD),
-                                        ("AI4", 398, 0, seat_ui.STANDARD), ("AI1", 587, 0, seat_ui.STANDARD)])
+        self.assertEqual(row(), [("AI3", 713, 0, seat_ui.STANDARD), ("AI2", 524, 0, seat_ui.STANDARD),
+                                        ("AI4", 336, 0, seat_ui.STANDARD), ("AI1", 147, 0, seat_ui.STANDARD)])
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["play"]["hand"]],
                          [("闪电", True, True, False), ("乐不思蜀", True, True, False), ("桃园结义", True, True, False),
@@ -1577,8 +1578,8 @@ class SampleTests(PageCase):
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("张飞使用【杀】", "→ 甘宁", ["杀"]))
         self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 190))
-        self.assertEqual(row(), [("AI4", 21, 0, seat_ui.STANDARD), ("AI3", 210, 0, seat_ui.STANDARD),
-                                        ("AI1", 398, 0, seat_ui.STANDARD), ("AI2", 587, 0, seat_ui.STANDARD)])
+        self.assertEqual(row(), [("AI4", 713, 0, seat_ui.STANDARD), ("AI3", 524, 0, seat_ui.STANDARD),
+                                        ("AI1", 336, 0, seat_ui.STANDARD), ("AI2", 147, 0, seat_ui.STANDARD)])
         self.shown(made["discard"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page), keys_at()),
                          ("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", [], "弃置",
@@ -1601,13 +1602,14 @@ class SampleTests(PageCase):
 
     def test_the_duel_and_the_one_against_two_put_their_seats_where_they_are(self):
         """A duel and the game against two: the other seats in a row along the top of the table, spread over its width less
-        what the piles take at their right end, the stage under them over the whole width (until the user's review of
-        2026-12-11 the one other seat stood over the middle of the table and two stood one at each side)."""
+        what the piles take at their left end, the stage under them over the whole width (until the user's review of
+        2026-12-11 the one other seat stood over the middle of the table and two stood one at each side; the seats turned
+        on 2026-12-16, the rule of the counter-clockwise order of play)."""
         page = self.page
         view = page.table_view
         self.shown(self.duel, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height())) for plate in view.plates()],
-                         [("AI1", 1, 304, 0, (seat_ui.WIDTH, seat_ui.HEIGHT))])     # round((0 + 0.5) * (880 - ROW_PILES) / 1 - 73)
+                         [("AI1", 1, 430, 0, (seat_ui.WIDTH, seat_ui.HEIGHT))])     # 880 - WIDTH - round((0 + 0.5) * (880 - ROW_PILES) / 1 - 73)
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), view._stage.geometry().y(), view._stage.geometry().width(),
                           view.layout_name()), (0, 52, 880, 190, 880, "row"))        # the stage: under the row of seats, the rest of the table
         self.assertEqual(view._stage.geometry().height(), view.height() - 190)
@@ -1617,7 +1619,7 @@ class SampleTests(PageCase):
         self.assertEqual([page.hand.face(card["id"])._last for card in page.model()["hand"]], [False, False, False, False, True])   # the last card lies under none
         self.shown(self.two, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
-                         [("AI1", 1, 116, 0), ("AI2", 2, 492, 0)])                    # round((index + 0.5) * 754 / 2 - 73)
+                         [("AI1", 1, 618, 0), ("AI2", 2, 242, 0)])                    # 880 - WIDTH - round((index + 0.5) * 754 / 2 - 73)
         self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (seat_ui.HEIGHT + 8, view.width()))
         self.assertEqual(len(page.model()["hand"]), 7)
         self.assertEqual([card["name"] for card in page.model()["hand"]],
@@ -1636,20 +1638,20 @@ class SampleTests(PageCase):
         self.assertEqual(([button.text() for button in shown], [text for text, _ in keys(page)]), ([], ["取消", "确定"]))   # the card shown is in the tray: no button on the hint, the two keys beside the hand
         self.assertEqual((self.icons["request"]["prompt"], page.tray.isVisible(), view.layout_name()), ("harvest_pick", True, "columns"))
         self.assertEqual([(plate.seat()["order"], plate.x(), (plate.width(), plate.height()), plate.kind()) for plate in view.plates()],
-                         [(1, 0, (114, 114), seat_ui.COMPACT), (2, 0, (114, 114), seat_ui.COMPACT),
-                          (3, 720, (114, 114), seat_ui.COMPACT), (4, 720, (114, 114), seat_ui.COMPACT)])
+                         [(1, 720, (114, 114), seat_ui.COMPACT), (2, 720, (114, 114), seat_ui.COMPACT),
+                          (3, 0, (114, 114), seat_ui.COMPACT), (4, 0, (114, 114), seat_ui.COMPACT)])
         self.assertTrue(all(view.rect().contains(plate.geometry()) for plate in view.plates()))
         stage, piles = view._stage, view._piles
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().x(), stage.geometry().width(), piles.geometry()),
-                         (0, 52, 834, 122, 590, QRect(585, 8, 118, 94)))     # the stage between the two columns, the piles in its corner
+                         (0, 52, 834, 122, 590, QRect(130, 8, 118, 94)))     # the stage between the two columns, the piles in its corner
         self.assertEqual((stage.geometry().y(), stage.geometry().height()), (0, view.height()))
         bar.note("这一步不行：" + "原因说得很长，" * 14)       # a line in red under the hint makes the console taller
         settle()
         self.assertEqual(view.layout_name(), "top")
         self.assertEqual([(plate.seat()["order"], plate.geometry().getRect()) for plate in view.plates()],
-                         [(1, (47, 0, 114, 114)), (2, (256, 0, 114, 114)), (3, (464, 0, 114, 114)), (4, (673, 0, 114, 114))])
+                         [(1, (673, 0, 114, 114)), (2, (464, 0, 114, 114)), (3, (256, 0, 114, 114)), (4, (47, 0, 114, 114))])
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().x(), stage.geometry().width(), stage.geometry().y(),
-                          piles.geometry()), (0, 52, 834, 0, 834, 122, QRect(707, 126, 118, 94)))   # the stage's corner, inside the table
+                          piles.geometry()), (0, 52, 834, 0, 834, 122, QRect(8, 126, 118, 94)))   # the stage's corner, inside the table
         self.assertEqual(stage.geometry().height(), view.height() - 122)
         self.assertTrue(view.rect().contains(piles.geometry()) and stage.geometry().contains(piles.geometry()))
         self.assertTrue(stage.short())
@@ -1659,7 +1661,7 @@ class SampleTests(PageCase):
         bar.note("")
         settle()
         self.assertEqual((view.layout_name(), sorted({plate.x() for plate in view.plates()})), ("columns", [0, 720]))
-        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (122, 590, QRect(585, 8, 118, 94)))
+        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (122, 590, QRect(130, 8, 118, 94)))
 
     def test_the_buttons_stay_whole_after_a_click_and_on_the_next_prompt_with_more_of_them(self):
         """The box of buttons on the line is measured from the buttons themselves.  One that was just added under a
