@@ -169,8 +169,8 @@ class Table:
         difficulty = Difficulty(setup.difficulty)
         identity = None
         if setup.identity is not None:
-            if setup.mode != "five_player_identity":
-                raise ValueError("an identity is chosen in five_player_identity only")
+            if not MODE_BY_ID[setup.mode].identity_counts:
+                raise ValueError("an identity is chosen in an identity game only")
             identity = Identity(setup.identity)
         heroes = heroes_of_pool(setup.hero_pool)         # raises as before for a pool that is not one: an unknown pack too
         if setup.hero is not None and setup.hero not in HERO_IDS:

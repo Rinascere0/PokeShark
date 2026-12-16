@@ -4,6 +4,7 @@ may be hurt at all."""
 
 from __future__ import annotations
 
+from pokeshark.data.modes import MODE_BY_ID
 from pokeshark.engine.observation import ObservedPlayer, ObservationView
 from pokeshark.engine.skills import SKILLS
 
@@ -46,9 +47,19 @@ SURELY_AGAINST = 0.15
 """How surely at least a hidden seat has to be against the computer for the computer to hurt it."""
 
 
+def _identity_game(view: ObservationView) -> bool:
+    """Whether the game is an identity game at all: one whose ``identity_counts`` the priors read (the five- and the
+    eight-player games).  The sides of the other modes are public or nameless, so nothing is inferred there."""
+    mode = MODE_BY_ID.get(view.mode_id)
+    return bool(mode and mode.identity_counts)
+
+
 def _roles_left(view: ObservationView) -> dict[str, int]:
-    """How many of each role of the five-player game are among the seats whose identity is not public."""
-    counts = {"lord": 1, "loyalist": 1, "rebel": 2, "turncoat": 1}
+    """How many of each role of the identity game are among the seats whose identity is not public: the roles the
+    mode lays, less what is public and what fell."""
+    mode = MODE_BY_ID.get(view.mode_id)
+    counts = ({identity.value: count for identity, count in mode.identity_counts}
+              if mode and mode.identity_counts else {})
     for player in view.players:
         if player.identity in counts:
             counts[player.identity] = max(0, counts[player.identity] - 1)
@@ -57,9 +68,10 @@ def _roles_left(view: ObservationView) -> dict[str, int]:
 
 def role_priors(view: ObservationView) -> dict[str, dict[str, float]]:
     """What may be said of every seat's identity before anything was done in the game: what is public, and for a
-    hidden seat its share of the roles that are left (the five-player game lays one lord, one loyalist, two rebels
-    and one turncoat, and a seat that fell shows what it was)."""
-    if view.mode_id != "five_player_identity":
+    hidden seat its share of the roles that are left (the identity games lay their roles by ``identity_counts`` --
+    the five-player game one lord, one loyalist, two rebels and one turncoat -- and a seat that fell shows what it
+    was)."""
+    if not _identity_game(view):
         result: dict[str, dict[str, float]] = {}
         for player in view.players:
             if player.identity is not None:
@@ -103,7 +115,7 @@ def infer_public_identities(view: ObservationView) -> dict[str, dict[str, float]
 
 def _by_evidence(view: ObservationView, *, every_kind: bool) -> dict[str, dict[str, float]]:
     beliefs = role_priors(view)
-    if view.mode_id != "five_player_identity":
+    if not _identity_game(view):
         return beliefs
     beliefs = {seat: dict(distribution) for seat, distribution in beliefs.items()}
     lord = next((player.player_id for player in view.players if player.identity == "lord"), None)
@@ -158,7 +170,7 @@ def _learn(actor: dict[str, float], target: dict[str, float], odds: dict, weight
 
 
 def _friendly_roles(identity: str | None) -> frozenset[str]:
-    """The roles of the five-player game that are on the side of a seat of ``identity`` (a turncoat has none: how it
+    """The roles of an identity game that are on the side of a seat of ``identity`` (a turncoat has none: how it
     stands to the lord is another rule, in ``_team_probability``)."""
     if identity in {"lord", "loyalist"}:
         return frozenset({"lord", "loyalist"})

@@ -60,11 +60,8 @@ def resolve_roster(
     random_stream.shuffle(remaining)
     hero_ids = (player_hero_id, *remaining[:mode.ai_count])
     player_ids = ("P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1)))
-    if mode_id == "five_player_identity":
-        roles = [identity for identity, count in (
-            (Identity.LORD, 1), (Identity.LOYALIST, 1),
-            (Identity.REBEL, 2), (Identity.TURNCOAT, 1),
-        ) for _ in range(count)]
+    if mode.identity_counts:
+        roles = [identity for identity, count in mode.identity_counts for _ in range(count)]
         if player_identity is not None:
             if player_identity not in roles:
                 raise ValueError("identity is not available in this mode")
@@ -94,7 +91,7 @@ def create_match(
     mode = MODE_BY_ID[roster.mode_id]
     random_stream = FixedSeedRandom(roster.seed)
     player_ids = ["P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1))]
-    if roster.mode_id == "five_player_identity":
+    if mode.random_seating:
         random_stream.shuffle(player_ids)
     identity_by_player = dict(roster.identities)
     players: list[PlayerState] = []
@@ -106,8 +103,8 @@ def create_match(
         max_hp = hero.base_hp
         if roster.mode_id == "two_heroes" and player_id == "P1":
             max_hp += 1
-        if roster.mode_id == "five_player_identity" and identity == Identity.LORD.value:
-            max_hp += 1
+        if identity == Identity.LORD.value:
+            max_hp += mode.lord_max_hp_delta
         players.append(PlayerState(
             player_id=player_id, seat_index=seat_index,
             control=ControlType.HUMAN if player_id in human_player_ids else ControlType.AI,
@@ -141,9 +138,9 @@ def create_match(
                 player.flags["disguise"] = roster.disguise_hero_id
     zones["draw_pile"].card_ids.extend(cards)
     random_stream.shuffle(zones["draw_pile"].card_ids)
-    if roster.mode_id == "duel":
+    if mode.opening_actor == "random":
         current_player_id = random_stream.choice(tuple(player_ids))
-    elif roster.mode_id == "two_heroes":
+    elif mode.opening_actor == "player":
         current_player_id = "P1"
     else:
         current_player_id = next(player.player_id for player in players if player.identity == Identity.LORD.value)
@@ -153,7 +150,7 @@ def create_match(
         current_player_id=current_player_id,
     )
     for player in players:
-        hand_count = 5 if roster.mode_id == "two_heroes" and player.player_id == "P1" else 4
+        hand_count = mode.starting_hand_sizes[player.seat_index]
         for _ in range(hand_count):
             card_id = zones["draw_pile"].card_ids.pop(0)
             state.cards[card_id].zone_id = player.hand_zone_id

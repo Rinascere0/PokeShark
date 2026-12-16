@@ -101,8 +101,8 @@ def _hero(engine: GameEngine, player_id: str, hero_id: str) -> None:
     max_hp = HERO_BY_ID[hero_id].base_hp
     if engine.state.mode_id == "two_heroes" and player_id == "P1":
         max_hp += 1
-    if engine.state.mode_id == "five_player_identity" and player.identity == "lord":
-        max_hp += 1
+    if player.identity == "lord":
+        max_hp += MODE_BY_ID[engine.state.mode_id].lord_max_hp_delta
     player.max_hp = max_hp
     player.hp = max_hp
 
@@ -111,7 +111,7 @@ class Stage1SetupTests(unittest.TestCase):
     def test_p01_committed_rosters_cover_all_modes_and_hide_unpublished_roles(self) -> None:
         for mode_id in MODE_BY_ID:
             with self.subTest(mode=mode_id):
-                identity = Identity.LORD if mode_id == "five_player_identity" else None
+                identity = Identity.LORD if MODE_BY_ID[mode_id].identity_counts else None
                 first = resolve_roster(mode_id=mode_id, player_hero_id="caocao", seed=481516,
                                        player_identity=identity)
                 second = resolve_roster(mode_id=mode_id, player_hero_id="caocao", seed=481516,
@@ -123,7 +123,7 @@ class Stage1SetupTests(unittest.TestCase):
                 engine = GameEngine(create_stage1_match(first))
                 p1 = engine._player("P1")
                 self.assertEqual(p1.hero_id, "caocao")
-                if mode_id == "five_player_identity":
+                if identity is not None:
                     self.assertEqual(p1.identity, Identity.LORD.value)
                     self.assertTrue(p1.identity_public)
                     observed = make_observation(engine.state, "P1")
@@ -567,7 +567,7 @@ class Stage1ModeLoopTests(unittest.TestCase):
     def test_simple_ai_can_complete_a_match_in_each_mode(self) -> None:
         for mode_id in MODE_BY_ID:
             with self.subTest(mode=mode_id):
-                identity = Identity.LORD if mode_id == "five_player_identity" else None
+                identity = Identity.LORD if MODE_BY_ID[mode_id].identity_counts else None
                 roster = resolve_roster(mode_id=mode_id, player_hero_id="caocao", seed=20260924,
                                         player_identity=identity)
                 state = create_stage1_match(roster, human_player_ids=frozenset())

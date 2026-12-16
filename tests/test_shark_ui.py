@@ -415,7 +415,8 @@ class SetUpTests(PageCase):
         toggles = [(button.text(), button.property("id"), button.isChecked())
                    for button in panel.findChildren(QPushButton) if button.isCheckable()]
         self.assertEqual(toggles, [("斗将：1v1", "duel", True), ("力敌双雄：1v2", "two_heroes", False),
-                                   ("尔虞我诈：五人身份局", "five_player_identity", False), ("简单", "simple", True),
+                                   ("尔虞我诈：五人身份局", "five_player_identity", False),
+                                   ("八人身份局", "eight_player_identity", False), ("简单", "simple", True),
                                    ("中等", "medium", False), ("困难", "hard", False),
                                    ("初始伙伴", "B00", False), ("探索之旅", "E01", False), ("崭露锋芒", "E02", False),
                                    ("蜕变之路", "E03", False), ("玄机百变", "E04", False), ("奇想无界", "E05", False),
@@ -431,7 +432,8 @@ class SetUpTests(PageCase):
         self.assertEqual(panel.lbl_hero.text(), "每局从 25 个武将里抽一个。")
         for mode, note, roles in (("斗将：1v1", "和一位电脑武将单挑，先打死对方的一方获胜。", False),
                                   ("力敌双雄：1v2", "你一个人对两位电脑武将，体力多一点；先打死两位获胜。", False),
-                                  ("尔虞我诈：五人身份局", "五个人，身份只有主公是明的：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。", True)):
+                                  ("尔虞我诈：五人身份局", "五个人，身份只有主公是明的：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。", True),
+                                  ("八人身份局", "八个人，一主二忠四反一内，身份只有主公是明的，主公体力上限多一：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。", True)):
             [button for button in panel.findChildren(QPushButton) if button.text() == mode][0].setChecked(True)
             self.assertEqual((panel.lbl_note.text(), panel.roles.isEnabled()), (note, roles))
         panel.heroes.setCurrentIndex(1)

@@ -322,7 +322,8 @@ class SetupFormTests(unittest.TestCase):
         self.assertEqual(form["view"], presenter.VIEW_VERSION)
         self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "packs", "roles", "art"})   # art: stage L1; pools: stage S; packs: 2026-12-15
         self.assertEqual([(mode["id"], mode["players"], mode["identities"]) for mode in form["modes"]],
-                         [("duel", 2, False), ("two_heroes", 3, False), ("five_player_identity", 5, True)])
+                         [("duel", 2, False), ("two_heroes", 3, False), ("five_player_identity", 5, True),
+                          ("eight_player_identity", 8, True)])
         self.assertEqual([mode["name"] for mode in form["modes"]], [mode.name for mode in mode_data.MODES])
         self.assertTrue(all(mode["note"] for mode in form["modes"]))
         self.assertEqual(form["difficulties"], [{"id": "simple", "name": "简单"}, {"id": "medium", "name": "中等"},
