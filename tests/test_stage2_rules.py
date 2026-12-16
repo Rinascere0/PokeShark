@@ -3663,5 +3663,113 @@ class Stage2RemainingMatrixTests(unittest.TestCase):
         assert_card_zone_invariant(engine.state)
 
 
+class LentDelayedTrickTests(unittest.TestCase):
+    """A card a skill used as a delayed trick is, where it lies, what it was used as: the diamond card of 国色 is a
+    乐不思蜀 in the judgement area of its target, and what a skill of the wild kingdom uses through ``use_as`` is that
+    trick.  Until 2026-12-16 the judgement phase read the card's own kind there -- it was judged as a 杀, as a 闪, never
+    took effect and never left: a second was laid on the same seat, every judgement left its card in ``resolving``
+    until there were no cards left to draw, and 无懈可击 passed it on like a 闪电.  The computer never used 国色 before
+    stage 2 of the AI line, so no recorded game came there; a person playing 大乔 could."""
+
+    def lent(self, hero: str = "guanyu") -> tuple[GameEngine, str]:
+        """大乔 at the first seat used 国色 on AI1 (``hero``) with a diamond 杀: the engine and that card."""
+        engine = make_engine(hero_id="daqiao")
+        set_hero(engine, "AI1", hero)
+        diamond = put_hand(engine, "P1", "sha", suit="diamonds")
+        submit(engine, ActionIntent("P1", skill_id="guose", cost_card_ids=(diamond,), target_ids=("AI1",)))
+        return engine, diamond
+
+    def turned_up(self, engine: GameEngine, suit: str) -> str:
+        """Puts the first card of ``suit`` of the draw pile on top of it: what the next judgement turns up."""
+        draw = engine._zone("draw_pile").card_ids
+        top = next(card_id for card_id in draw if engine._definition(card_id).suit.value == suit)
+        draw.remove(top)
+        draw.insert(0, top)
+        return top
+
+    def judge(self, engine: GameEngine, who: str = "AI1") -> list[str]:
+        """The lines the judgement phase of ``who`` writes."""
+        mark = len(engine.logs)
+        run_generator(engine, engine._resolve_judgment_zone(engine._player(who)))
+        return [log.text for log in engine.logs[mark:]]
+
+    def test_the_judgement_phase_judges_a_card_lent_as_indulgence_as_one_and_it_leaves(self):
+        engine, diamond = self.lent()
+        turned_up = self.turned_up(engine, "spades")
+        self.assertEqual(self.judge(engine),
+                         ["无懈响应链结束，当前目标的锦囊效果生效。", "关羽进行乐不思蜀判定，翻开【过河拆桥】（spades:3）。",
+                          "乐不思蜀判定非红桃，关羽跳过本回合出牌阶段。"])
+        self.assertEqual((engine.state.cards[diamond].zone_id, engine.state.cards[turned_up].zone_id),
+                         ("discard_pile", "discard_pile"))
+        self.assertEqual((sorted(engine._skip_play), engine._zone("resolving").card_ids, engine._delayed_as), (["AI1"], [], {}))
+        assert_card_zone_invariant(engine.state)
+
+    def test_where_the_judgement_is_a_heart_the_lent_indulgence_leaves_and_nobody_skips(self):
+        engine, diamond = self.lent()
+        turned_up = self.turned_up(engine, "hearts")
+        self.assertEqual(self.judge(engine),
+                         ["无懈响应链结束，当前目标的锦囊效果生效。", "关羽进行乐不思蜀判定，翻开【闪】（hearts:K）。",
+                          "乐不思蜀判定为红桃，不跳过出牌阶段。"])
+        self.assertEqual((engine.state.cards[diamond].zone_id, engine.state.cards[turned_up].zone_id),
+                         ("discard_pile", "discard_pile"))
+        self.assertEqual((engine._skip_play, engine._delayed_as), (set(), {}))
+
+    def test_a_seat_with_a_lent_indulgence_has_one_and_takes_no_second(self):
+        engine, _diamond = self.lent()
+        again = put_hand(engine, "P1", "sha", suit="diamonds")
+        real = put_hand(engine, "P1", "indulgence")
+        self.assertTrue(engine._has_same_delayed("AI1", "indulgence"))
+        self.assertFalse(engine.is_legal_intent(ActionIntent("P1", skill_id="guose", cost_card_ids=(again,), target_ids=("AI1",))))
+        self.assertEqual(engine.legal_targets_for_card("P1", real), ("AI2",))
+        self.judge(engine)
+        # judged, it is gone, and the seat may be named again
+        self.assertTrue(engine.is_legal_intent(ActionIntent("P1", skill_id="guose", cost_card_ids=(again,), target_ids=("AI1",))))
+        self.assertIn("AI1", engine.legal_targets_for_card("P1", real))
+
+    def test_wuxie_takes_a_lent_indulgence_off_the_seat_and_does_not_pass_it_on_like_a_lightning(self):
+        engine, diamond = self.lent()
+        mine = put_hand(engine, "P1", "negate")
+        mark = len(engine.logs)
+        run_generator(engine, engine._resolve_judgment_zone(engine._player("AI1")),
+                      lambda request: f"negate:{mine}" if request.kind == "nullification" else "pass")
+        self.assertEqual([log.text for log in engine.logs[mark:]],
+                         ["大乔使用【无懈可击】；响应链当前抵消原效果。", "无懈响应链结束，当前目标的锦囊效果被抵消。"])
+        self.assertEqual((engine.state.cards[diamond].zone_id, engine.state.cards[mine].zone_id), ("discard_pile", "discard_pile"))
+        self.assertEqual((engine._skip_play, engine._delayed_as), (set(), {}))
+
+    def test_the_window_before_its_judgement_names_a_lent_indulgence_as_one(self):
+        engine, diamond = self.lent()
+        put_hand(engine, "AI2", "negate")
+        asked = []
+        engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.message, dict(request.context))) or "pass")
+        run_generator(engine, engine._resolve_judgment_zone(engine._player("AI1")))
+        self.assertEqual(asked, [("AI2", "【乐不思蜀】对关羽的效果。",
+                                  {"target_id": "AI1", "trick_card_id": diamond, "trick_kind_id": "indulgence", "cancelled": False})])
+
+    def test_a_lent_indulgence_taken_off_the_seat_before_its_judgement_is_gone(self):
+        engine, diamond = self.lent()
+        dismantle = put_hand(engine, "P1", "dismantle")
+        submit(engine, action(engine, kind_id="dismantle", target_id="AI1", card_id=dismantle), lambda request: "judgment")
+        self.assertEqual((engine.state.cards[diamond].zone_id, engine._has_same_delayed("AI1", "indulgence"), engine._delayed_as),
+                         ("discard_pile", False, {}))
+        self.assertEqual(self.judge(engine), [])
+
+    def test_what_a_skill_uses_as_a_lightning_or_an_indulgence_is_one_where_it_lies(self):
+        engine = make_engine()
+        card = put_hand(engine, "P1", "tao")
+        run_generator(engine, engine.use_as("P1", "lightning", (card,), ()))
+        self.assertEqual((engine.state.cards[card].zone_id, engine._delayed_kind(card), engine._has_same_delayed("P1", "lightning")),
+                         ("P1.judgment", "lightning", True))
+        turned_up = self.turned_up(engine, "hearts")
+        self.assertEqual(self.judge(engine, "P1")[-2:], ["曹操进行闪电判定，翻开【闪】（hearts:K）。", "闪电传给许褚。"])
+        self.assertEqual((engine.state.cards[card].zone_id, engine.state.cards[turned_up].zone_id), ("AI1.judgment", "discard_pile"))
+        self.assertEqual(engine._delayed_as, {card: "lightning"})              # passed on, it is a 闪电 where it lies now
+        engine = make_engine()
+        set_hero(engine, "AI1", "guanyu")
+        card = put_hand(engine, "P1", "tao")
+        run_generator(engine, engine.use_as("P1", "indulgence", (card,), ("AI1",)))
+        self.assertEqual((engine.state.cards[card].zone_id, engine._has_same_delayed("AI1", "indulgence")), ("AI1.judgment", True))
+
+
 if __name__ == "__main__":
     unittest.main()
