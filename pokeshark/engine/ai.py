@@ -18,6 +18,7 @@ from pokeshark.engine.ai_answers import answer
 from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, simple_beliefs
 from pokeshark.engine.ai_cards import _DODGE_IN_HAND, area_worth_most, card_score, worth_taking
 from pokeshark.engine.ai_skills import kept_here, lent_answer, skill_option, skill_score
+from pokeshark.engine.ai_wild import answer as _wild_answer, score as _wild_score
 from pokeshark.engine.ai_view import (
     _action_feature,
     _action_material_ids,
@@ -78,8 +79,10 @@ def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tup
             if target is None:
                 return (2, option.choice_id)
             with_me = _team_probability(view, own, target, beliefs)
-            hurt = target.hp - (0 if pick == "ally" else target.hp)      # an enemy low in vigour, an ally that is wounded
-            return (-with_me if pick == "ally" else with_me, hurt if pick == "ally" else target.hp, option.choice_id)
+            if pick == "ally":
+                return (-with_me, target.hp, option.choice_id)      # an ally that is wounded, most on its side
+            # an enemy low in vigour and with few cards to answer with
+            return (with_me, target.hp, target.hand_count, option.choice_id)
 
         ranked = sorted(pool, key=rank)
         if pick == "self":
@@ -288,6 +291,11 @@ def _scored(view: ObservationView, action: GameAction, beliefs, actions: tuple[G
         value = rule(view, action, beliefs, actions)
         if value is not None:
             return origin, value
+    # a skill of the wild kingdom is worth what it does by what the view shows (``ai_wild``, since #33), where the
+    # rule for it stands; what it says of itself stands where none does
+    wild = _wild_score(view, action, beliefs, actions)
+    if wild is not None:
+        return "wild", wild
     return "baseline", _wild_skill_score(view, action) or 0
 
 
@@ -320,6 +328,11 @@ def _simple_option(
         by_hint = _by_hint(view, request, context["ai"])
         if by_hint is not None:
             return by_hint, "skill_hint"
+    # a question of the wild kingdom whose hint picks wrongly or falls through is answered by what it is worth
+    # (``ai_wild``, since #33); where no rule here covers the kind, the hint above stands
+    wild = _wild_answer(view, request, beliefs)
+    if wild is not None:
+        return wild
     by_skill = skill_option(view, request, beliefs)
     if by_skill is not None:
         return by_skill

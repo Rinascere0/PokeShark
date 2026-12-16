@@ -507,11 +507,25 @@ def lent_answer(view: ObservationView, request: DecisionRequest,
     offered = [option for option in request.options if option.category in {"flash", "kill"}]
     lent = sorted((cost, option.choice_id) for option in offered if (cost := paid(option.choice_id)) is not None)
     if not lent:
-        # what a skill of the wild kingdom lends is taken as it was: the last such option (what the skill says of it is
-        # ``ai_value``, for the play phase; here it stands for a 闪 or a 杀)
-        return (offered[-1].choice_id, "a_card_a_skill_lends") if offered else None
+        # what a skill of the wild kingdom lends is answered by what the card costs kept here (杂耍 an area card,
+        # 技师 a swap, 猛攻 the top of the pile, which costs no card at all) -- until 2026-12-16 (#33) the last
+        # such option was taken
+        wild = sorted((_wild_lent_cost(view, own, option, beliefs), option.choice_id) for option in offered)
+        if not wild:
+            return None
+        cost, choice_id = wild[0]
+        if cost > 2 * SPARE and own.hp > 2:
+            return None
+        return choice_id, "a_card_a_skill_lends"
     cost, choice_id = lent[0]
     # the card lent its kind is spent where it is spare, or where the computer is down to two vigour; the real one always
     if cost > 2 * SPARE and own.hp > 2:
         return None
     return choice_id, "a_card_lent_its_kind"
+
+
+def _wild_lent_cost(view: ObservationView, own: ObservedPlayer, option, beliefs) -> float:
+    """What answering with what a skill of the wild kingdom offers costs kept here: the card it stands for, or
+    nothing where the offer is the skill's own doing (猛攻 turns the top of the pile)."""
+    card_id = option.value
+    return 0.0 if card_id is None else kept_here(view, own, card_id, beliefs)
