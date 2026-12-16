@@ -174,10 +174,21 @@ class RegistryTests(unittest.TestCase):
 
     def test_the_computer_is_told_what_a_skill_is_like_in_its_own_words(self) -> None:
         tree = ast.parse(module_text(ENGINE / "ai.py"))
-        words = {part.value for node in ast.walk(tree) if isinstance(node, ast.Compare)
-                 for part in (*[node.left], *node.comparators)
-                 if isinstance(part, ast.Constant) and isinstance(part.value, str)
-                 and any(isinstance(side, ast.Name) and side.id == "feature" for side in (*[node.left], *node.comparators))}
+
+        def flattened(side):
+            return list(side.elts) if isinstance(side, (ast.Tuple, ast.Set, ast.List)) else [side]
+
+        words = set()
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Compare):
+                continue
+            sides = (*[node.left], *node.comparators)
+            if not any(isinstance(side, ast.Name) and side.id == "feature" for side in sides):
+                continue
+            for side in sides:
+                for part in flattened(side):
+                    if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                        words.add(part.value)
         self.assertIn("kill", words)
         for skill_id, skill in SKILLS.items():
             with self.subTest(skill=skill_id):
