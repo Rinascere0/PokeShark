@@ -592,14 +592,24 @@ class LentAnswerTests(unittest.TestCase):
         self.assertIsNone(lent_answer(engine.observation_for("P1"), spear))               # the last 桃 and the last 闪 at four vigour
         self.assertEqual(answer(seat(engine.observation_for("P1"), P1={"hp": 1}), spear), ("serpent_spear", "a_card_lent_its_kind"))
 
-    def test_what_a_skill_of_the_wild_kingdom_lends_is_taken_as_it_was_the_last_of_its_options(self):
-        # a skill of the wild kingdom says nothing here of what its answer is worth (stage 6 of the plan): as before
-        # 2026-12-16, the last option of the kind is the answer
-        engine, _ = seated("caocao", [("tao", None), ("tao", None)])
+    def test_what_a_skill_of_the_wild_kingdom_lends_is_answered_by_what_the_card_costs_kept_here(self):
+        # a skill of the wild kingdom lends an area card, a swap or 猛攻's own doing: since 2026-12-16 (#33) the
+        # cheapest kept answers, and the offer that costs no card at all before it
+        engine, (peach, kill) = seated("caocao", [("tao", None), ("sha", None)])
         view = engine.observation_for("P1")
-        lent = (option("zashua:card:1", "flash", "card:1"), option("zashua:card:2", "flash", "card:2"))
+        lent = (option("zashua:card:1", "flash", peach), option("zashua:card:2", "flash", kill))
         self.assertEqual(answer(view, asked("flash", option("pass", "pass"), *lent)), ("zashua:card:2", "a_card_a_skill_lends"))
         self.assertIsNone(lent_answer(view, asked("flash", option("pass", "pass"))))
+        # where the answer would cost more than twice what a spare card is worth kept, it is passed -- as for the
+        # cards lent their kind by a skill of a standard hero -- and taken where the computer is down to two vigour
+        spear = asked("duel_kill", option("pass", "pass"), option("zashua:card:3", "kill", peach))
+        self.assertIsNone(lent_answer(view, spear))
+        self.assertEqual(lent_answer(seat(engine.observation_for("P1"), P1={"hp": 1}), spear),
+                         ("zashua:card:3", "a_card_a_skill_lends"))
+        # 猛攻's offer is the skill's own doing: it costs no card and is answered before a card that costs
+        menggong = asked("duel_kill", option("pass", "pass"), option("zashua:card:4", "kill", kill),
+                         option("menggong", "kill", None))
+        self.assertEqual(answer(view, menggong), ("menggong", "a_card_a_skill_lends"))
 
 
 class DiscardTests(unittest.TestCase):
@@ -688,8 +698,13 @@ class PipelineOfTheSkillsTests(unittest.TestCase):
                 self.assertEqual(took(policy, view, (ask,)), ("skill:kurou", "skill"))
         self.assertEqual(SimpleAI().choose_action(view, (ask,)), ask)
         wild = GameAction("skill:yingxi:AI1", "影袭", ActionIntent("P1", skill_id="yingxi", target_ids=("AI1",)))
-        self.assertEqual((_scored(view, wild, None, (wild,))[0], skill_score(view, wild)), ("baseline", None))
-        self.assertEqual(_scored(view, wild, None, (wild,)), ("baseline", 60))          # 影袭 says what it is worth
+        self.assertEqual(skill_score(view, wild), None)
+        # 影袭 is worth what it does by what the view shows (``ai_wild``, since #33): declined at a seat of four
+        # vigour it would hit back, worth the blow at one of one
+        self.assertEqual(_scored(view, wild, None, (wild,)), ("wild", DECLINED))
+        self.assertEqual(_scored(seat(view, AI1={"hp": 1}), wild, None, (wild,)), ("wild", 12))
+        told = GameAction("skill:yuzhi", "预知", ActionIntent("P1", skill_id="yuzhi"))
+        self.assertEqual(_scored(view, told, None, (told,)), ("baseline", 40))          # 预知 says what it is worth
 
     def test_a_skill_of_the_wild_kingdom_is_worth_what_it_says_only_where_it_wants_to_be_taken(self):
         engine, _ = seated("caocao", [])
