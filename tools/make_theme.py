@@ -102,7 +102,8 @@ SUIT_NAMES = {"spades": "黑桃", "hearts": "红桃", "clubs": "梅花", "diamon
 
 GENDERS = {"男性": "male", "女性": "female", "无性别": "none"}
 
-SKILL_KINDS = {"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技", "spent": "已用", "gained": "获得"}
+SKILL_KINDS = {"locked": "锁定技", "limited": "限定技", "awaken": "觉醒技", "mission": "使命技",
+               "spent": "已用", "gained": "获得"}
 """What a page writes beside the name of a skill that is not simply chosen (``common`` says nothing)."""
 
 MARKS = {

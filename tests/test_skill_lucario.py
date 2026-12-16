@@ -11,7 +11,7 @@ RING = ("lucario", "caocao", "simayi", "guanyu", "lvbu")
 
 class BodongTests(SkillCase):
     def test_a_committed_kill_gains_one_more_target_at_distance_one(self) -> None:
-        engine = self.scene(RING)
+        engine = self.scene(RING, seed=20261302)
         self.assertEqual([engine.distance("P1", seat) for seat in ("AI1", "AI2", "AI3", "AI4")], [1, 2, 1, 2])
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")

@@ -29,7 +29,7 @@ class BingliTests(SkillCase):
         self.assertTrue(engine.flag("P1", "bingli_used"))
 
     def test_the_kill_of_the_burst_resets_the_skill_and_it_is_offered_again(self) -> None:
-        engine = self.scene(THREE, seed=20261213)
+        engine = self.scene(THREE, seed=20261207)
         engine._player("P1").armour = 1
         engine._player("AI1").hp = 1
         self.it_is_the_turn_of(engine, "AI1")

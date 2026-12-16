@@ -88,7 +88,7 @@ class QizhaTests(SkillCase):
         self.assertEqual(self.said(engine, "欺诈"), 0)
 
     def test_the_targets_qinggang_sword_makes_the_kill_ignore_the_armour(self) -> None:
-        engine = self.scene(HEROES)
+        engine = self.scene(HEROES, seed=20261210)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")
         shan = self.give(engine, "AI1", "shan")[0]

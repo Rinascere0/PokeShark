@@ -20,10 +20,11 @@ class Gender(StrEnum):
     NONE = "无性别"
 
 
-KINDS = ("common", "locked", "limited", "awaken")
+KINDS = ("common", "locked", "limited", "awaken", "mission")
 """What sort of skill it is, as a page says beside its name: one that is chosen (``common``), one that is always in
-effect and never chosen (``locked``: 锁定技), one that may be used once in a game (``limited``: 限定技) and one that
-happens once in a game when its moment comes and is not chosen (``awaken``: 觉醒技)."""
+effect and never chosen (``locked``: 锁定技), one that may be used once in a game (``limited``: 限定技), one that
+happens once in a game when its moment comes and is not chosen (``awaken``: 觉醒技) and one that tracks a mission
+and settles once at its moment (``mission``: 使命技, 2026-12-15)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -485,8 +486,20 @@ _hero("alakazam", "胡地", Faction.WILD, Gender.NONE, 3, (
     ("moshou", "魔守", "锁定技，你只能受到【杀】或【决斗】造成的伤害。", False, "locked"),
     ("qiangnian", "强念", "每回合限一次，当你使用【杀】指定一名目标时，你可各展示你与其一张手牌。若颜色相同，弃置这两张牌且此杀对其伤害+1；否则，你获得其展示的牌。", False),
 ))
-_hero("delphox", "妖火红狐", Faction.WILD, Gender.NONE, 3, (
-    ("moshu", "魔术", "出牌阶段限一次，你可以弃置所有手牌，然后从每名体力不小于你的角色依次获得一张手牌。", False),
+_hero("delphox", "妖火红狐", Faction.WILD, Gender.NONE, 4, (
+    ("moshu", "魔术", "当你造成伤害时，你可以获得目标装备区一张牌。若其装备区没有牌，改为弃置其一张手牌。", False),
+))
+_hero("exeggutor", "椰蛋树", Faction.WILD, Gender.NONE, 3, (
+    ("zhadan", "炸蛋", "蓄力技（3/3），出牌阶段限一次，你可消耗1点蓄力，视为使用一张无距离限制的【杀】或【决斗】。当你的蓄力点降至0时，你回复1点体力；升至3时，你摸一张牌。", False),
+    ("shouhuo", "收获", "锁定技，每回合各限一次，当你造成或受到伤害后，若蓄力未满且有手牌，你须弃置一张手牌，然后获得1点蓄力。", False, "locked"),
+))
+_hero("landorus", "土地云", Faction.WILD, Gender.NONE, 4, (
+    ("weixia", "威吓", "准备阶段，你可令至多两名没有【吓】的角色获得【吓】。拥有【吓】的角色获得【受惊】。", False),
+))
+_granted("landorus", ("shoujing", "受惊", "锁定技，当你将造成伤害时，此伤害-1并移除【吓】；结束阶段，你摸一张牌并移除【吓】。", "locked"))
+_hero("shaymin", "雪米", Faction.WILD, Gender.NONE, 4, (
+    ("huiguang", "辉光", "出牌阶段限一次，你可选择一项并判定，然后指定一名角色执行对应效果：滋养：其摸一张牌，若为红色，其获得判定牌。绽放：若为黑色，视为你对其使用一张【杀】。", False),
+    ("ganen", "感恩", "使命技。成功：准备阶段，若你已通过【辉光】造成至少2点伤害，你须减1点体力上限并获得【天恩】，为「绽放」追加：若为红色，视为你对其使用两张【杀】。失败：准备阶段，若你已通过【辉光】令角色累计获得至少五张牌，为「滋养」追加：若为红桃，其回复1点体力。", False, "mission"),
 ))
 
 WILD_HEROES = tuple(_heroes[len(STANDARD_HEROES):])
@@ -503,7 +516,7 @@ COPYABLE_SKILLS = frozenset("""
     xunxing faguang shihuang jubao miwu liuxing jingti yingzhao jifeng
     menggong tegong gaoyin yaowen mixuan jinzhan yingyong zai_e zhanhou tanlan
     jianang dianran bilei jingdian fuyou liusha qiyuan zhiyu bodong bodao
-    moshu bingpo zhuoyan
+    moshu bingpo zhuoyan weixia huiguang
 """.split())
 """The skills that may be copied (the draft's 注册白名单): every wild skill stands in it but the ones the
 rules leave out -- the limited and the awaken ones, the skills that copy (幻影, 变身, 替代), the stances

@@ -34,7 +34,7 @@ class TegongTests(SkillCase):
         ])
 
     def test_a_shown_card_of_another_suit_is_discarded(self) -> None:
-        engine = self.scene(HEROES)
+        engine = self.scene(HEROES, seed=20261210)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha", suit="spades")
         shan = self.give(engine, "AI1", "shan")[0]
@@ -55,7 +55,7 @@ class TegongTests(SkillCase):
         ])
 
     def test_declining_leaves_the_kill_answerable_and_no_hand_card_or_no_kill_brings_no_prompt(self) -> None:
-        engine = self.scene(HEROES)
+        engine = self.scene(HEROES, seed=20261210)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")
         shan = self.give(engine, "AI1", "shan")[0]
@@ -69,13 +69,13 @@ class TegongTests(SkillCase):
             "【杀】已锁定曹操为实际目标。",
             "曹操打出或视为打出【闪】。",
         ])
-        engine = self.scene(HEROES)
+        engine = self.scene(HEROES, seed=20261210)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")
         route = Router({"tegong": YES})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [("AI1", "jianxiong")])         # no card to show: not asked
-        engine = self.scene(HEROES)
+        engine = self.scene(HEROES, seed=20261210)
         self.clear_hand(engine)
         self.give(engine, "P1", "duel")
         self.give(engine, "AI1", "tao")
@@ -154,7 +154,7 @@ class GaoyinTests(SkillCase):
         ])
 
     def test_the_heros_own_qinggang_blade_leaves_the_armour_ineffective(self) -> None:
-        engine = self.scene(HEROES)
+        engine = self.scene(HEROES, seed=20261210)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")
         self.give(engine, "AI1", "tao")

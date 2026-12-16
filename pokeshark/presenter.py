@@ -198,7 +198,7 @@ def card_view(card_id: str | None, theme: Theme) -> dict | None:
 def skill_view(skill_id: str, theme: Theme) -> dict:
     """A skill by its short or its full name.  ``locked``: the skill is always in effect and is never chosen (the data
     says which are); a page shows such a skill as a tag and never as a button.  ``kind`` is what the data says it is:
-    common, locked, limited (once in a game), awaken (happens once, by itself)."""
+    common, locked, limited (once in a game), awaken (happens once, by itself), mission (settles once)."""
     word = theme.data["skills"].get(short(skill_id), {})
     definition = next((skill for skill in hero_data.SKILLS if short(skill.skill_id) == short(skill_id)), None)
     return {"id": short(skill_id), "name": word.get("name", short(skill_id)), "text": word.get("text", ""),
@@ -211,10 +211,10 @@ def skill_standing(skill: dict, theme: Theme, gained: bool, used: bool) -> dict:
     a limited skill that was used in this game or an awaken one that happened, never to be chosen again; and ``tag``,
     the one word a page writes beside its name, from the theme: 锁定技, 已用, 限定技, 觉醒技 or 获得 (nothing for a
     skill that is simply its hero's own and to be chosen)."""
-    spent = used and skill["kind"] in ("limited", "awaken")
+    spent = used and skill["kind"] in ("limited", "awaken", "mission")
     words = theme.data.get("skill_kinds", {})
     tag = (words.get("locked", "") if skill["locked"] else words.get("spent", "") if spent
-           else words.get(skill["kind"], "") if skill["kind"] in ("limited", "awaken")
+           else words.get(skill["kind"], "") if skill["kind"] in ("limited", "awaken", "mission")
            else words.get("gained", "") if gained else "")
     return dict(skill, gained=gained, spent=spent, tag=tag)
 
