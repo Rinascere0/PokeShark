@@ -1,8 +1,8 @@
 """What playing a card is worth to the computer: by the kind of card, by whom it names and by what lies on the table.
 
 Every difficulty plays its cards by these values.  ``card_score`` takes what the computer believes of the seats it
-cannot see: ``None`` stands for the simple computer, which goes by the identities that are public and by how many of
-each there are (``ai_beliefs.role_priors``); the medium and the hard one are given what they believe.  A card whose
+cannot see: ``None`` stands for the simple computer, which goes by ``ai_beliefs.simple_beliefs`` (the roles that
+are left and who struck the lord); the medium and the hard one are given what they believe.  A card whose
 value is not positive is kept: the computer plays what has the greatest value first, until nothing positive is left.
 What a card is answered with, and the skills, are ``ai.py``'s.
 """
@@ -13,7 +13,7 @@ from math import comb
 
 from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory
 from pokeshark.engine.actions import GameAction
-from pokeshark.engine.ai_beliefs import _team_probability, role_priors
+from pokeshark.engine.ai_beliefs import _team_probability, is_against, simple_beliefs
 from pokeshark.engine.ai_view import _known_allies, _public_equipment, _visible_definition, judgment_kinds
 from pokeshark.engine.observation import ObservedPlayer, ObservationView
 
@@ -79,7 +79,7 @@ def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
     own = _own(view)
     simple = beliefs is None
     if simple:
-        beliefs = role_priors(view)
+        beliefs = simple_beliefs(view)
     if head == "equip":
         return _equip_score(view, own, kind_id, beliefs)
     # in the order the intent names them: 借刀杀人 says who holds the weapon and whom its 杀 is aimed at
@@ -199,20 +199,95 @@ def _no_dodge(player: ObservedPlayer) -> float:
     return (1 - _DODGE_IN_HAND) ** player.hand_count
 
 
-def _harm_score(view, own, target, beliefs, base: int, *, extra: int = 0, lord: int = 25, damage: bool = False) -> int | None:
-    """A card that hurts one seat: None where the seat is on the computer's side (the card is not named at it);
-    else the more the easier to hurt (and the more likely not to be on the computer's side, where that is only
-    believed).  ``damage`` for one that wounds: what the seat's skills take from the computer in return is taken off
-    (``_price_of_wounding``)."""
+def _harm_score(view, own, target, beliefs, base: int, *, extra: int = 0, lord: int = 25, damage: bool = False,
+               lethal: bool = False, first: bool = True) -> int | None:
+    """A card that hurts one seat: None where the seat may not be hurt (``ai_beliefs.is_against``: the card is not
+    named at it); else the more the easier to hurt, by how surely the seat is against the computer (the whole of it,
+    and not only the seat's worth, for a blow that may land on a friend is worth no more than that).  ``damage`` for
+    one that wounds: what the seat's skills take from the computer in return is taken off (``_price_of_wounding``).
+    ``lethal`` for one that would take the seat's last vigour: what its death gives and costs is added
+    (``_kill_prize``).  What the computer's own identity adds to the worth of the blow is in ``_goes_first``; with
+    ``first`` false it is left out, for a card whose blow may not land at all (``_duel_score`` adds it by the chance
+    the duel has of being won)."""
     with_me = _side(view, own, target, beliefs)
-    if with_me >= 0.5:
+    if not is_against(view, own, target, beliefs):
         return None
-    score = base + round((_seat_value(target) + extra) * (1 - with_me))
+    score = round((base + _seat_value(target) + extra) * (1 - with_me))
     if damage:
         score -= _price_of_wounding(own, target)
-    if own.identity == "rebel" and target.identity == "lord":
-        score += lord                                # the rebels win when the lord falls
+    if first:
+        score += _goes_first(view, own, target, beliefs, lord)
+    if lethal:
+        score += _kill_prize(view, own, target, beliefs, with_me)
     return score
+
+
+def _goes_first(view, own, target, beliefs, lord: int) -> int:
+    """What the computer's own identity adds to the worth of hurting the seat: a rebel's card is worth more at the
+    lord (the rebels win when he falls, by ``lord``); the lord's side goes for the rebels first (``THE_REBELS_FIRST``,
+    by how surely the seat is one); a turncoat goes for the rebels before the lord's side (``_balance``)."""
+    believed = beliefs.get(target.player_id, {})
+    if own.identity == "rebel":
+        return lord if target.identity == "lord" else 0
+    if own.identity in {"lord", "loyalist"}:
+        return round(THE_REBELS_FIRST * believed.get("rebel", 0.0))
+    if own.identity == "turncoat":
+        return _balance(view, own, target, beliefs)
+    return 0
+
+
+THE_REBELS_FIRST = 12
+"""How much the more a rebel is worth hurting to the lord's side, by how surely the seat is one: it is he who is out
+for the lord, and three cards come for his death."""
+
+
+A_SEAT = 30
+"""What a seat's death is worth against the side it is on, before what the rules give for it (``_kill_prize``): as much
+as its last vigour is worth to itself (``ai_answers.LIFE``), though a game is lost by a side and not by a seat."""
+
+REBEL_BOUNTY = 18
+"""What the three cards are worth that the rules give whoever causes a rebel's death: three not seen yet
+(``ai_skills.FRESH`` each)."""
+
+THE_GAME = 50
+"""What a blow is worth over its damage where it wins the game then and there: a rebel's at the lord's last vigour."""
+
+A_REBEL_FIRST = 12
+"""内奸: how much the more a rebel is worth hurting to the turncoat than a seat of the lord's side, while any rebel is
+left to hurt: three cards come for a rebel's death, and the lord's loyalist has to outlive the rebels or the lord is
+lost.  The lord comes last, and ``ai_beliefs._team_probability`` keeps the turncoat off him until then."""
+
+
+def _kill_prize(view: ObservationView, own: ObservedPlayer, target: ObservedPlayer, beliefs, with_me: float) -> int:
+    """What there is to gain and to lose where the computer's blow would take the seat's last vigour, by the rules of
+    the five-player game and by what is believed of the seat.  A rebel's death draws three cards for whoever caused
+    it; the lord who causes a loyalist's throws away every card he holds, hand and equipment; a rebel who takes the
+    lord's last vigour wins the game.  A seat that may be on the computer's own side is left alone the more surely as
+    it may be: wounding it is a loss counted by ``_harm_score``, its death one the rules do not give back."""
+    if own.identity == "rebel":
+        if target.identity == "lord":
+            return THE_GAME
+        return -round(A_SEAT * with_me)
+    believed = beliefs.get(target.player_id, {})
+    prize = round(REBEL_BOUNTY * believed.get("rebel", 0.0))
+    if own.identity == "lord":
+        held = sum(worth_taking(card_id) for card_id in own.own_hand_card_ids or ())
+        held += sum(_equipment_worth(view, own, kind, beliefs) for kind in _kinds(own.equipment_card_ids))
+        prize -= round((A_SEAT + held) * believed.get("loyalist", 0.0))
+    else:
+        prize -= round(A_SEAT * with_me)
+    return prize
+
+
+def _balance(view: ObservationView, own: ObservedPlayer, target: ObservedPlayer, beliefs) -> int:
+    """内奸: what the seat's side adds to the worth of hurting it.  Nothing is believed of any seat's being the
+    turncoat's own, so the seat is taken for the side it is the more surely of: a rebel (or one as likely a rebel as a
+    loyalist) is worth hurting the more, a seat of the lord's the less.  A first draft made the worth rise and fall
+    with how much one side led the other in vigour: no difference to what the turncoat won could be measured, and it
+    was left out."""
+    believed = beliefs.get(target.player_id, {})
+    with_lord = believed.get("lord", 0.0) + believed.get("loyalist", 0.0)
+    return A_REBEL_FIRST if believed.get("rebel", 0.0) >= with_lord else -A_REBEL_FIRST
 
 
 _WOUNDING = {"ganglie": 12, "yiji": 6, "jianxiong": 3}
@@ -246,6 +321,8 @@ def kill_value(view, own: ObservedPlayer, target: ObservedPlayer, beliefs, colou
         return DECLINED
     if "bagua_formation" in worn and "qinggang_sword" not in mine:
         score -= 20                                  # half the 杀 are judged away
+    if target.hp <= 1:
+        score += _kill_prize(view, own, target, beliefs, _side(view, own, target, beliefs))
     return score
 
 
@@ -262,7 +339,8 @@ def _duel_score(view, own, target, beliefs, action, *, depth: bool) -> int:
     four times in five and give up its cards for it), as much as a 杀 at seven in ten, as much as a 桃 when it cannot
     be lost."""
     depth_score = 0 if depth else 46
-    score = _harm_score(view, own, target, beliefs, depth_score, damage=True)
+    score = _harm_score(view, own, target, beliefs, depth_score, damage=True, lethal=target.hp <= 1,
+                        first=not depth)
     if score is None:
         return DECLINED
     won = _duel_win_chance(_kills_left(own, action.intent.card_id), target.hand_count)
@@ -270,7 +348,8 @@ def _duel_score(view, own, target, beliefs, action, *, depth: bool) -> int:
         return DECLINED                              # a duel lost at one vigour is the game
     if not depth:
         return score
-    score += 36 + round((won - 0.5) * 115)
+    score += round(_goes_first(view, own, target, beliefs, 25) * won)   # by the chance the blow is struck
+    score += round((36 + round((won - 0.5) * 115)) * (1 - _side(view, own, target, beliefs)))
     if _has(target, "wushuang"):
         score -= 15                                  # two 杀 for every one of the computer's turns
     return _or_declined(score)
@@ -298,13 +377,15 @@ def _spoil_score(view, own, target, beliefs, base: int, action: GameAction, acti
     of a 乐不思蜀 or of a 闪电."""
     with_me = _side(view, own, target, beliefs)
     judgement = judgment_kinds(target)
-    if with_me >= 0.5:
+    if with_me > 0.5:
         return 40 if judgement & _DELAYED_HARMFUL else DECLINED
+    if not is_against(view, own, target, beliefs):
+        return DECLINED
     worn = _kinds(target.equipment_card_ids)
     spoil = 8 * len(worn & _ARMOURS) + 4 * len(worn - _ARMOURS) + 6 * len(judgement - _DELAYED_HARMFUL)
     if worn & _ARMOURS and any(_is_an_attack_at(other, target.player_id) for other in actions if other is not action):
         spoil += 12                                   # the armour goes first: it would judge the 杀 away
-    score = base + round((_seat_value(target) * 0.6 + spoil + min(6, 2 * target.hand_count)) * (1 - with_me))
+    score = round((base + _seat_value(target) * 0.6 + spoil + min(6, 2 * target.hand_count)) * (1 - with_me))
     if own.identity == "rebel" and target.identity == "lord":
         score += 12
     return score
@@ -323,15 +404,14 @@ def _borrow_score(view, own, wielder: ObservedPlayer, victim: ObservedPlayer, be
     not on the computer's side, and the victim neither -- better still where the two are known to be on one side.
     Where the victim is the computer itself (a duel), the card is a gamble on the wielder holding no 杀: the fewer
     cards it holds and the more the computer can dodge, the better."""
-    if _side(view, own, wielder, beliefs) >= 0.5:
+    if not is_against(view, own, wielder, beliefs):
         return DECLINED
     if victim.player_id == own.player_id:
         # the wielder either spends a 杀 on the computer now or hands its weapon over: worth it where it holds none
         # (the fewer cards, the likelier), or where the computer can dodge what it holds
         dodges = sum(1 for card_id in own.own_hand_card_ids or () if card_id in _of_kind("shan"))
         return _or_declined(round(60 * (_no_kill(wielder) - 0.45)) + (25 if dodges else 0))
-    with_victim = _side(view, own, victim, beliefs)
-    if with_victim >= 0.5:
+    if not is_against(view, own, victim, beliefs):
         return DECLINED
     weapon = next((kind for kind in _kinds(wielder.equipment_card_ids)
                    if CARD_KIND_BY_ID[kind].subtype == "weapon"), None)

@@ -192,7 +192,7 @@ class LentCardTests(unittest.TestCase):
         engine, (shan, other) = seated("guanyu", [("shan", None), ("shan", None)], mode="five_player_identity")
         view = seat(engine.observation_for("P1"))
         self.assertEqual((skill_score(view, lent("wusheng", "AI1", cards=[shan])), skill_score(view, lent("wusheng", "AI2", cards=[shan])),
-                          skill_score(view, lent("wusheng", "AI3", cards=[shan]))), (DECLINED, 51, 51))
+                          skill_score(view, lent("wusheng", "AI3", cards=[shan]))), (DECLINED, 63, 63))   # the rebels: 12 over the 杀, the lord's side going for them first (since #31)
 
     def test_a_real_kill_comes_before_one_a_skill_lends(self):
         engine, (red, peach, other) = seated("guanyu", [("sha", "hearts"), ("tao", None), ("tao", None)])
@@ -477,13 +477,17 @@ class TuxiTests(unittest.TestCase):
         self.assertEqual(answer(seat(view, **two), armed), ("pass", "the_cards_drawn_are_worth_more"))     # one seat with two cards
         targets = asked("tuxi_targets", *(option(f"target:{who}", "target", who) for who in ("AI1", "AI2", "AI3", "AI4")), most=2)
         self.assertEqual(answer(seat(view, **cards), targets), (("target:AI2", "target:AI4"), "the_seats_against_it_that_hold_the_most"))
-        # what is believed of a hidden seat stands after how much it holds: the seat a quarter believed an ally, with
-        # five cards, before the certain rebel with three
+        # what is believed of a hidden seat stands before how much it holds: the seat nine in ten believed a rebel,
+        # with five cards, before the certain rebel with three (until #31 a quarter believed an ally was taken from
+        # too); a seat a quarter believed an ally is left alone altogether (``ai_beliefs.is_against``)
         hidden, _ = seated("zhangliao", [], mode="five_player_identity", public=False)
         view = seat(hidden.observation_for("P1"))
         held = {who: {"hand_count": count} for who, count in (("AI1", 0), ("AI2", 3), ("AI3", 5), ("AI4", 0))}
-        beliefs = {**role_priors(view), "AI2": {"rebel": 1.0}, "AI3": {"rebel": 0.75, "loyalist": 0.25}}
-        self.assertEqual(skill_option(seat(view, **held), targets, beliefs), (("target:AI3", "target:AI2"), "the_seats_against_it_that_hold_the_most"))
+        beliefs = lambda ai3: {**role_priors(view), "AI2": {"rebel": 1.0}, "AI3": ai3}
+        self.assertEqual(skill_option(seat(view, **held), targets, beliefs({"rebel": 0.9, "loyalist": 0.1})),
+                         (("target:AI3", "target:AI2"), "the_seats_against_it_that_hold_the_most"))
+        self.assertEqual(skill_option(seat(view, **held), targets, beliefs({"rebel": 0.75, "loyalist": 0.25})),
+                         ("target:AI2", "the_seats_against_it_that_hold_the_most"))
 
 
 class GuicaiTests(unittest.TestCase):

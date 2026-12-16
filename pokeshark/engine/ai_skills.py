@@ -17,7 +17,7 @@ from math import comb
 
 from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory
 from pokeshark.engine.actions import DecisionRequest, GameAction
-from pokeshark.engine.ai_beliefs import _team_probability, role_priors
+from pokeshark.engine.ai_beliefs import _team_probability, is_against, simple_beliefs
 from pokeshark.engine.ai_cards import (
     DECLINED,
     NEVER,
@@ -36,7 +36,7 @@ from pokeshark.engine.ai_cards import (
     kill_value,
     worth_taking,
 )
-from pokeshark.engine.ai_view import _known_allies, _visible_definition, call_may_be_answered
+from pokeshark.engine.ai_view import _visible_definition, call_may_be_answered
 from pokeshark.engine.observation import ObservedPlayer, ObservationView
 from pokeshark.engine.skills import SKILLS
 
@@ -70,7 +70,7 @@ def skill_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
         return 0
     own = _own(view)
     if beliefs is None:
-        beliefs = role_priors(view)
+        beliefs = simple_beliefs(view)
     targets = [next(player for player in view.players if player.player_id == named) for named in intent.target_ids]
     return rule(view, own, action, targets, beliefs, actions)
 
@@ -181,10 +181,10 @@ def _guose(view, own, action, targets, beliefs, actions) -> int:
 def _jijiang(view, own, action, targets, beliefs, actions) -> int:
     """激将: the lord's call for a 杀 -- worth a 杀 where a hero of 蜀 could answer it, nothing where none could."""
     target = targets[0]
-    if _known_allies(own.identity, target.identity):
-        return -10
     if not call_may_be_answered(view, "jijiang"):
         return NEVER
+    if not is_against(view, own, target, beliefs):
+        return DECLINED
     return 74 + (target.max_hp - target.hp)
 
 
@@ -228,9 +228,11 @@ def _zhiheng(view, own, action, targets, beliefs, actions) -> int:
 
 
 def _heal_worth(view, own, target, beliefs) -> float:
-    """What bringing the seat one vigour back is worth: nothing where it is not wounded or not on the computer's side."""
+    """What bringing the seat one vigour back is worth: nothing where it is not wounded, or where the seat is not
+    more likely on the computer's side than against it (one believed half and half is not healed: until #31 the lord
+    brought back the vigour of a seat that was as likely the turncoat as his loyalist)."""
     with_me = _side(view, own, target, beliefs)
-    if with_me < 0.5 or target.hp >= target.max_hp:
+    if with_me <= 0.5 or target.hp >= target.max_hp:
         return 0.0
     return (HEAL + 6 * min(3, _missing(target))) * with_me
 
@@ -304,7 +306,7 @@ def _fanjian(view, own, action, targets, beliefs, actions) -> int:
     """反间: the seat guesses the suit of a card of the hand shown to it at random -- three guesses in four are wrong
     and it takes a damage; it keeps the card.  A 杀's worth at the seat by those odds, less the card it keeps: at
     least 2, so it is used wherever the seat is not on the computer's side (``_harm_score`` says None there)."""
-    value = _harm_score(view, own, targets[0], beliefs, 40, damage=True)
+    value = _harm_score(view, own, targets[0], beliefs, 40, damage=True, lethal=targets[0].hp <= 1)
     if value is None:
         return DECLINED
     return round(value * 0.75) - 8
@@ -390,11 +392,11 @@ def skill_option(view: ObservationView, request: DecisionRequest,
     if request.kind in {"jizhi", "tiandu", "ganglie_trigger"}:
         return _yes(request)
     if request.kind in {"guanxing_order", "guanxing_bottom_order"}:
-        following = _guanxing_next(view, request, beliefs or role_priors(view))
+        following = _guanxing_next(view, request, beliefs or simple_beliefs(view))
         return (following, "by_the_plan_of_guanxing") if following else None
     own = _own(view)
     if beliefs is None:
-        beliefs = role_priors(view)
+        beliefs = simple_beliefs(view)
     kind = request.kind
     if kind == "keji":
         # 吕蒙 keeps what he drew while the hand is still one a turn can use (``KEJI_KEPT``); the rest goes back round
@@ -418,7 +420,7 @@ def skill_option(view: ObservationView, request: DecisionRequest,
         return _passing(request, "the_judgement_is_not_seen")
     if kind == "tuxi":
         enemies = [player for player in view.players if player.alive and player.player_id != own.player_id
-                   and player.hand_count > 0 and _side(view, own, player, beliefs) < 0.5]
+                   and player.hand_count > 0 and is_against(view, own, player, beliefs)]
         # a card taken from each of two seats against the computer is worth the two drawn; one taken where the seat
         # holds enough for it to miss
         enough = len(enemies) >= 2 or (enemies and max(player.hand_count for player in enemies) >= 3)
@@ -427,7 +429,7 @@ def skill_option(view: ObservationView, request: DecisionRequest,
         seats = {option.value: option for option in request.options if option.category == "target"}
         players = {player.player_id: player for player in view.players}
         order = sorted(seats, key=lambda seat: (-players[seat].hand_count, _side(view, own, players[seat], beliefs), seat))
-        taken = [seats[seat].choice_id for seat in order if _side(view, own, players[seat], beliefs) < 0.5][:request.max_choices]
+        taken = [seats[seat].choice_id for seat in order if is_against(view, own, players[seat], beliefs)][:request.max_choices]
         if not taken:
             return None
         return (taken[0] if len(taken) == 1 else tuple(taken)), "the_seats_against_it_that_hold_the_most"
@@ -455,7 +457,7 @@ def skill_option(view: ObservationView, request: DecisionRequest,
         enemies = [player for player in view.players
                    if player.alive and player.player_id not in spared and distances.get(player.player_id, reach + 1) <= reach
                    and not ("kongcheng" in player.skills and not player.hand_count)
-                   and _side(view, own, player, beliefs) < 0.5]
+                   and is_against(view, own, player, beliefs)]
         cards = sorted((option for option in request.options if option.category == "discard" and _keeps_reach(option.value)),
                        key=lambda option: (kept_here(view, own, option.value, beliefs), option.choice_id))
         if enemies and cards:
@@ -464,7 +466,7 @@ def skill_option(view: ObservationView, request: DecisionRequest,
     if kind == "liuli_target":
         seats = {option.value: option for option in request.options if option.category == "target"}
         players = {player.player_id: player for player in view.players}
-        order = sorted(seats, key=lambda seat: (_side(view, own, players[seat], beliefs), -_seat_value(players[seat]), seat))
+        order = sorted(seats, key=lambda seat: (not is_against(view, own, players[seat], beliefs), -_seat_value(players[seat]), seat))
         return seats[order[0]].choice_id, "the_seat_against_the_computer_that_is_easiest_to_hurt"
     if kind == "lijian_initiator":
         seats = {option.value: option for option in request.options if option.category == "target"}
@@ -485,7 +487,7 @@ def lent_answer(view: ObservationView, request: DecisionRequest,
     was taken, a lent card before the real one; among those lent, the one that costs the least kept."""
     own = _own(view)
     if beliefs is None:
-        beliefs = role_priors(view)
+        beliefs = simple_beliefs(view)
     asked, prefix = ("shan", "flash:") if request.kind == "flash" else ("sha", "kill:")
     plain = next((option.choice_id for option in request.options if option.choice_id.startswith(prefix)), None)
     if plain is not None:
