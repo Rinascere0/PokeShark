@@ -47,6 +47,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 DIFFICULTIES = ('simple', 'medium', 'hard')
+LEAGUE_MODES = ('duel', 'two_heroes', 'five_player_identity')
+"""The modes a league runs when ``--mode all``: the corpus's three, frozen as the corpora's scenarios are -- the
+league rows of a stage stay comparable across trees that differ in the modes they have.  A mode enters a league by
+name until then: ``--mode eight_player_identity`` plays its rows alone."""
 TURN_LIMIT = 300
 LIMIT = 30.0
 """Seconds a game may take: a game is cut off after them (a game takes under one; one that takes longer goes round and
@@ -117,7 +121,7 @@ class Tree:
         modes, cards = importlib.import_module(f'{data}.modes'), importlib.import_module(f'{data}.cards')
         self.GameEngine, self.resolve_roster, self.create_match = gameplay.GameEngine, match.resolve_roster, match.create_match
         self.Difficulty, self.Identity = modes.Difficulty, modes.Identity
-        self.mode_ids, self.heroes_of_pool = tuple(mode.mode_id for mode in modes.MODES), modes.heroes_of_pool
+        self.mode_ids, self.heroes_of_pool = LEAGUE_MODES, modes.heroes_of_pool
         self.card_by_id = cards.CARD_BY_ID
 
     def scenario(self, mode: str, index: int, seed: int, pool: str) -> dict:

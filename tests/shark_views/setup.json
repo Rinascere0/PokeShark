@@ -28,6 +28,13 @@
    "players": 5,
    "identities": true,
    "note": "五个人，身份只有主公是明的：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。"
+  },
+  {
+   "id": "eight_player_identity",
+   "name": "八人身份局",
+   "players": 8,
+   "identities": true,
+   "note": "八个人，一主二忠四反一内，身份只有主公是明的，主公体力上限多一：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。"
   }
  ],
  "difficulties": [

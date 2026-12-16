@@ -2827,7 +2827,8 @@ class GameEngine(SkillRules):
             return
         if killer_id:
             killer = self._player(killer_id)
-            if self.state.mode_id == "five_player_identity" and player.identity == Identity.REBEL.value:
+            identity_game = bool(MODE_BY_ID[self.state.mode_id].identity_counts)
+            if identity_game and player.identity == Identity.REBEL.value:
                 drawn = self._draw_cards(3, "击杀反贼奖励")
                 if drawn is None:
                     return
@@ -2835,7 +2836,7 @@ class GameEngine(SkillRules):
                     self._move(item, killer.hand_zone_id, owner_id=killer_id,
                                controller_id=killer_id, visibility=Visibility.OWNER_ONLY)
                 self._append_log(f"{self._hero_name(killer)}击杀反贼，摸三张牌。")
-            if self.state.mode_id == "five_player_identity" and killer.identity == Identity.LORD.value and player.identity == Identity.LOYALIST.value:
+            if identity_game and killer.identity == Identity.LORD.value and player.identity == Identity.LOYALIST.value:
                 thrown = []
                 for zone_id in (killer.hand_zone_id, killer.equipment_zone_id):
                     for card_id in tuple(self._zone(zone_id).card_ids):

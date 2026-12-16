@@ -67,11 +67,8 @@ def resolve_roster(
         raise ValueError("mode player count does not match selected roster")
 
     player_ids = ("P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1)))
-    if mode_id == "five_player_identity":
-        role_values = [identity for identity, count in (
-            (Identity.LORD, 1), (Identity.LOYALIST, 1),
-            (Identity.REBEL, 2), (Identity.TURNCOAT, 1),
-        ) for _ in range(count)]
+    if mode.identity_counts:
+        role_values = [identity for identity, count in mode.identity_counts for _ in range(count)]
         if player_identity is not None:
             if player_identity not in role_values:
                 raise ValueError("identity is not available in this mode")
@@ -103,7 +100,7 @@ def create_stage1_match(
     resolved = resolve_roster(
         mode_id=roster.mode_id, player_hero_id=roster.player_hero_id, seed=roster.seed,
         player_identity=Identity(roster.identities[0][1])
-        if roster.mode_id == "five_player_identity" and roster.identities[0][0] == "P1"
+        if mode.identity_counts and roster.identities[0][0] == "P1"
         else None,
         difficulty=roster.difficulty,
     )
@@ -116,7 +113,7 @@ def create_stage1_match(
     identity_by_player = dict(roster.identities)
 
     player_ids = ["P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1))]
-    if roster.mode_id == "five_player_identity":
+    if mode.random_seating:
         player_ids = list(player_ids)
         random_stream.shuffle(player_ids)
     players: list[PlayerState] = []
@@ -127,8 +124,8 @@ def create_stage1_match(
         max_hp = hero.base_hp
         if roster.mode_id == "two_heroes" and player_id == "P1":
             max_hp += 1
-        if roster.mode_id == "five_player_identity" and identity == Identity.LORD.value:
-            max_hp += 1
+        if identity == Identity.LORD.value:
+            max_hp += mode.lord_max_hp_delta
         players.append(PlayerState(
             player_id=player_id,
             seat_index=seat_index,
@@ -167,9 +164,9 @@ def create_stage1_match(
     draw_pile.card_ids.extend(cards)
     random_stream.shuffle(draw_pile.card_ids)
 
-    if roster.mode_id == "duel":
+    if mode.opening_actor == "random":
         current_player_id = random_stream.choice(tuple(player_ids))
-    elif roster.mode_id == "two_heroes":
+    elif mode.opening_actor == "player":
         current_player_id = "P1"
     else:
         current_player_id = next(player.player_id for player in players if player.identity == Identity.LORD.value)
@@ -186,7 +183,7 @@ def create_stage1_match(
     )
 
     for player in players:
-        hand_count = 5 if roster.mode_id == "two_heroes" and player.player_id == "P1" else 4
+        hand_count = mode.starting_hand_sizes[player.seat_index]
         for _ in range(hand_count):
             card_id = draw_pile.card_ids.pop(0)
             state.cards[card_id].zone_id = player.hand_zone_id

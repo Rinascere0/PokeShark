@@ -118,7 +118,7 @@ class LinkTests(LinkCase):
                                 ({"difficulty": "nightmare"}, "'nightmare' is not a valid Difficulty"),
                                 ({"hero": "nobody"}, "unknown hero: nobody"),
                                 ({"identity": "spy"}, "'spy' is not a valid Identity"),
-                                ({"mode": "duel"}, "an identity is chosen in five_player_identity only"),
+                                ({"mode": "duel"}, "an identity is chosen in an identity game only"),
                                 ({"hero": 7}, "hero is a word of the form, or nothing"),
                                 ({"identity": False}, "identity is a word of the form, or nothing"),
                                 ({"seed": "12"}, seed_word), ({"seed": True}, seed_word), ({"seed": -1}, seed_word),

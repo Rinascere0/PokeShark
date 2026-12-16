@@ -151,8 +151,8 @@ class HeroCatalogTests(unittest.TestCase):
 
 
 class SetupDataTests(unittest.TestCase):
-    def test_three_modes_and_shared_setup_options_are_declared(self) -> None:
-        self.assertEqual(len(MODES), 3)
+    def test_four_modes_and_shared_setup_options_are_declared(self) -> None:
+        self.assertEqual(len(MODES), 4)
         duel = MODE_BY_ID["duel"]
         self.assertEqual((duel.player_count, duel.ai_count, duel.starting_hand_sizes), (2, 1, (4, 4)))
         self.assertEqual(duel.opening_actor, "random")
@@ -178,6 +178,17 @@ class SetupDataTests(unittest.TestCase):
             Identity.LORD: 1, Identity.LOYALIST: 1, Identity.REBEL: 2, Identity.TURNCOAT: 1,
         })
         self.assertEqual((identity_mode.lord_current_hp_delta, identity_mode.lord_max_hp_delta), (1, 1))
+
+        eight = MODE_BY_ID["eight_player_identity"]
+        self.assertEqual((eight.player_count, eight.ai_count), (8, 7))
+        self.assertEqual(sum(count for _, count in eight.identity_counts), 8)
+        self.assertTrue(eight.random_seating)
+        self.assertEqual(eight.opening_actor, "lord")
+        self.assertEqual(eight.starting_hand_sizes, (4,) * 8)
+        self.assertEqual(dict(eight.identity_counts), {
+            Identity.LORD: 1, Identity.LOYALIST: 2, Identity.REBEL: 4, Identity.TURNCOAT: 1,
+        })
+        self.assertEqual((eight.lord_current_hp_delta, eight.lord_max_hp_delta), (1, 1))
 
         self.assertEqual({item.difficulty for item in DIFFICULTIES}, set(Difficulty))
         self.assertEqual(len(HeroSelectionMethod), 3)

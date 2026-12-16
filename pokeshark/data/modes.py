@@ -71,6 +71,17 @@ MODES: tuple[ModeDefinition, ...] = (
                          (Identity.REBEL, 2), (Identity.TURNCOAT, 1)),
         identity_options=("player_selects_identity", "random_identity_assignment"),
     ),
+    ModeDefinition(
+        mode_id="eight_player_identity", name="八人身份局",
+        player_count=8, ai_count=7,
+        seat_order=("player", "seat_2", "seat_3", "seat_4", "seat_5",
+                    "seat_6", "seat_7", "seat_8"),
+        opening_actor="lord", starting_hand_sizes=(4, 4, 4, 4, 4, 4, 4, 4),
+        random_seating=True, lord_current_hp_delta=1, lord_max_hp_delta=1,
+        identity_counts=((Identity.LORD, 1), (Identity.LOYALIST, 2),
+                         (Identity.REBEL, 4), (Identity.TURNCOAT, 1)),
+        identity_options=("player_selects_identity", "random_identity_assignment"),
+    ),
 )
 
 MODE_BY_ID = {mode.mode_id: mode for mode in MODES}
