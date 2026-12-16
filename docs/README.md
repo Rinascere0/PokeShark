@@ -11,6 +11,6 @@
 | [CHANGELOG.md](CHANGELOG.md) | 每一个改动点，按 PR 分组 |
 | [PENDING_ISSUES.md](PENDING_ISSUES.md) | 待修清单：已知的问题、留给后面阶段的事。它是记录，不是执行队列 |
 
-整个项目的方案（桌面端、网页端、接入大厅、主题）在 Pokemon Battle Env 仓库的 `docs/plans/POKESHARK.md`。本仓库自己的方案在 [plans/](plans/)（现在有 [HERO_UPDATE_V063.md](plans/HERO_UPDATE_V063.md)：设计稿 v0.6.3 落地的差距分析与分阶段计划）。
+整个项目的方案（桌面端、网页端、接入大厅、主题）在 Pokemon Battle Env 仓库的 `docs/plans/POKESHARK.md`。本仓库自己的方案在 [plans/](plans/)：[HERO_UPDATE_V063.md](plans/HERO_UPDATE_V063.md)（设计稿 v0.6.3 落地的差距分析与分阶段计划），[AI_OPTIMIZATION.md](plans/AI_OPTIMIZATION.md)（内置 AI 的优化：量出来的起点、分阶段的改法和每一步的验收；动 `engine/ai.py` 之前读）。
 
 仓库根目录的 `NOTICE.md` 说明规则从哪里来、许可是什么。
