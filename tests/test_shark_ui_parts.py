@@ -561,8 +561,10 @@ class SpriteArtTests(unittest.TestCase):
         self.assertEqual(seat_ui.sprite_address({"id": "pikachu"}), "sprite:pikachu")
         self.assertEqual(seat_ui.sprite_address({"id": "mrmime"}), "sprite:mrmime")
         self.assertEqual(seat_ui.sprite_address({"id": "a_b-c9"}), "sprite:a_b-c9")
-        self.assertEqual(seat_ui.SPRITE_ALIASES, {"porygonz": "porygon-z"})                  # the assets keep it under another name
+        self.assertEqual(seat_ui.SPRITE_ALIASES, {"porygonz": "porygon-z", "landorus": "landorus-therian"})   # the assets keep them under other names
         self.assertEqual(seat_ui.sprite_address({"id": "porygonz"}), "sprite:porygon-z")
+        # 土地云 here is the therian form (灵兽形态); the assets keep the incarnate form under the bare name
+        self.assertEqual(seat_ui.sprite_address({"id": "landorus"}), "sprite:landorus-therian")
         for hero_id in ("Mr.Mime", ""):                                                     # no name a file may have: no address
             self.assertIsNone(seat_ui.sprite_address({"id": hero_id}))
         window = QRectF(9, 9, 128, 88)

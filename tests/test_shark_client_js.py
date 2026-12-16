@@ -1912,6 +1912,9 @@ class ClientTests(unittest.TestCase):
 
         # the seat replaced by the alias draws the host's sprite (the sample has no 3D龙Z of its own now)
         self.assertEqual([item[2] for item in named(aliased, "3D龙Z")], ["/assets/pkm/porygon-z.gif"])
+        # 土地云 here is the therian form (灵兽形态): the bare name is the incarnate form's
+        therian = _hero_of(wild, presenter.hero_view("landorus", theme))
+        self.assertEqual([item[2] for item in named(therian, "土地云")], ["/assets/pkm/landorus-therian.gif"])
         unnamed = dict(presenter.hero_view("porygonz", theme), id="Porygon-Z")
         # the seat replaced with an id that is no sprite's name draws none
         self.assertEqual([item[2] for item in named(_hero_of(aliased, unnamed), "3D龙Z")], [None])

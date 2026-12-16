@@ -100,8 +100,10 @@ it can and the tool tip says the rest."""
 CHIP_LEAD = 2            # from the left edge of a chip that names its card to the sign of the suit
 CHIP_FILL = (12, 17, 25, 150)
 BAND_FILL = (12, 17, 25, 226)
-SPRITE_ALIASES = {"porygonz": "porygon-z"}
-"""The heroes of the wild kingdom whose sprite the assets keep under another name."""
+SPRITE_ALIASES = {"porygonz": "porygon-z", "landorus": "landorus-therian"}
+"""The heroes of the wild kingdom whose sprite the assets keep under another name: 3D龙Z is written with its
+hyphen there, and the hero of 土地云 is the therian form (灵兽形态) -- the assets keep the incarnate form under
+the bare name."""
 
 
 def _colour(name: str) -> QColor:
