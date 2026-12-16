@@ -719,11 +719,14 @@
         display: flex; flex-direction: column; gap: 4px;
     }
 
-    /* portrait opponent seats: 2 columns for 2-4 foes (spacious), 4 columns for 5-7 foes (still 2 rows) */
+    /* portrait opponent seats: 2 columns for 2-4 foes (spacious), 4 columns for 5-7 foes (still 2 rows); the order
+       of play reads counter-clockwise on the table (the rule of 2026-12-16), so the grid places the first seat after
+       mine at the right -- rtl flips the auto-placement, ltr on the plates keeps their own text as it was */
     .sk-seats {
         flex: none; display: grid; gap: 4px; padding: 1px 1px 0; justify-content: center;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr)); direction: rtl;
     }
+    .sk-table .sk-plate { direction: ltr; }
     .sk-seats[data-count="1"] { grid-template-columns: minmax(140px, 190px); }
     .sk-seats[data-count="5"], .sk-seats[data-count="6"], .sk-seats[data-count="7"] {
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -910,7 +913,9 @@
         order: 0; flex: none; min-width: 40px; min-height: 40px; padding: 0 7px; font-size: 12px;
     }
 
-    /* opponents: ALWAYS one horizontal row across the top of the table (1 to 7 foes) */
+    /* opponents: ALWAYS one horizontal row across the top of the table (1 to 7 foes).  The row reads right to left
+       (``direction: rtl`` on .sk-seats above, the rule of 2026-12-16: the first seat after mine at the right) -- a
+       row-reverse here would turn it back, the two being each other's opposite */
     .sk-seats,
     .sk-seats[data-count="1"],
     .sk-seats[data-count="5"], .sk-seats[data-count="6"], .sk-seats[data-count="7"] {

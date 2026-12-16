@@ -2,18 +2,20 @@
 
 The table is open: the stage -- the sentence of an action, its cards and whom it is for -- stands on the picture of the
 table with no panel round it (the user's UI review of 2026-12-11 asked for the frame to go), and the piles stand at the
-right of it, at the top.  Where a seat is put follows the order of play, seen from my seat under the table
+left of it, at the top.  Where a seat is put follows the order of play, seen from my seat under the table
 (``TableView._choose`` says which way by the room there is):
 
 * on a table tall enough for a row of whole cards with the stage under it (``TOP_ROW``) the other seats stand in a row
-  along the top, the first seat after mine at the left, and the stage has the rest of the table under them; the piles
-  stand at the right end of the row (``ROW``), or in the stage when the row leaves no room (``TOP``);
+  along the top, the first seat after mine at the right (the order of play reads counter-clockwise on the table, the rule
+  of 2026-12-16: my next seat is the one to my right, as at a real table where play runs counter-clockwise), and the
+  stage has the rest of the table under them; the piles stand at the left end of the row (``ROW``), or in the stage when
+  the row leaves no room (``TOP``);
 * when that row does not fit the width, three seats or more stand in two columns instead: the seats after mine at the
-  left, the first of them at the bottom; those before mine at the right, from the top down -- of whole cards where the
+  right, the first of them at the bottom; those before mine at the left, from the top down -- of whole cards where the
   table is tall enough for as many of them over each other as there are, else of compact ones (``COLUMNS``);
 * on a table that has not the room for the row, three seats or more stand in two columns of compact cards, or, where
   even two of those do not go over each other, in rows of compact cards along the top (``TOP``);
-* one other seat stands at the left edge of a table too short for the row, and the stage has what is right of it
+* one other seat stands at the right edge of a table too short for the row, and the stage has what is left of it
   (``BESIDE``); two stand one on each side, in the middle of the table's height, and the stage is between them
   (``SIDES``) -- whole cards where the table is tall enough for one, else compact ones.
 
@@ -34,18 +36,18 @@ from .seat import COMPACT, STANDARD, SeatPlate, size_of
 GAP = 8
 PILES = QSize(118, 94)
 ROW_PILES = GAP + PILES.width()
-"""The room the piles take at the right end of a row of seats."""
+"""The room the piles take at the left end of a row of seats."""
 SHORT = 150
 """A stage shorter than this cannot have the sentence over its cards and the targets under them: the sentence and the
 targets stand at its left and the cards at its right."""
 NO_CUE = "对局开始"
 ROW, COLUMNS, SIDES, BESIDE, TOP = "row", "columns", "sides", "beside", "top"
-"""How the seats stand: in a row of whole cards along the top (the piles at its right end); in two columns; one on each
-side of the stage; one at the left edge of the table; in rows along the top with the piles in the stage."""
+"""How the seats stand: in a row of whole cards along the top (the piles at its left end); in two columns; one on each
+side of the stage; one at the right edge of the table; in rows along the top with the piles in the stage."""
 TOP_ROW = size_of(STANDARD).height() + GAP + SHORT
 """A table at least this tall has the seats in a row of whole cards along the top, with a stage under them."""
 ROOM_FOR_PILES = PILES.width() + GAP
-"""How much of the right of the stage the piles take when they stand in it."""
+"""How much of the left of the stage the piles take when they stand in it."""
 PILES_AT = 8
 """How far the piles stand from the corner of the stage."""
 
@@ -116,9 +118,10 @@ class Stage(QWidget):
         return self.height() < SHORT
 
     def content(self) -> QRect:
-        """Where the sentence, the cards and the targets go: the stage, less the corner the piles stand in."""
-        width = self.width() - (ROOM_FOR_PILES if self._inside else 0)
-        return QRect(0, 0, max(width, 40), self.height())
+        """Where the sentence, the cards and the targets go: the stage, less the corner the piles stand in (its top
+        left, since the seats turned -- the rule of 2026-12-16)."""
+        left = ROOM_FOR_PILES if self._inside else 0
+        return QRect(left, 0, max(self.width() - left, 40), self.height())
 
     def _size(self) -> tuple[int, int]:
         """The size of a card on the stage, by the room there is."""
@@ -345,9 +348,10 @@ class TableView(QWidget):
         inside = True                                  # whether the piles stand in the stage
         if how in (ROW, TOP):
             # rows along the top -- in one row of whole cards the seats are spread over the width, less what the piles
-            # take at its right end when they stand there --, the first seat after mine at the left; the stage has the
-            # rest of the table under them.  (More seats than a row holds stand in as few rows as fit: no game of the
-            # rules has them, a page with many seats is looked at with models made for it.)
+            # take at its left end when they stand there --, the first seat after mine at the right (the order of play
+            # reads counter-clockwise on the table, the rule of 2026-12-16); the stage has the rest of the table under
+            # them.  (More seats than a row holds stand in as few rows as fit: no game of the rules has them, a page
+            # with many seats is looked at with models made for it.)
             per_row, rows = count, 1
             if how == ROW:
                 inside = count * across + (count - 1) * GAP + ROW_PILES > width
@@ -361,11 +365,11 @@ class TableView(QWidget):
                     places.append(QPoint(round((first + 0.5) * width / on_row - across / 2), row * (down + GAP)))
             stage = QRect(0, rows * down + rows * GAP, width, height - rows * down - rows * GAP)
             if not inside:
-                self._piles.move(width - PILES.width(), 0)
+                self._piles.move(0, 0)
         elif how == COLUMNS:
-            # two columns, each packed and centred: the seats after mine on the left, the first of them at the bottom;
-            # those before mine on the right, from the top down.  Where the column is taller than the table the cards
-            # are fanned: as far apart as the table allows, so that each is seen
+            # two columns, each packed and centred: the seats after mine on the right, the first of them at the
+            # bottom; those before mine on the left, from the top down.  Where the column is taller than the table
+            # the cards are fanned: as far apart as the table allows, so that each is seen
             after_me = (count + 1) // 2
             tall = down + GAP
             if after_me * down + (after_me - 1) * GAP > height:
@@ -385,6 +389,12 @@ class TableView(QWidget):
         else:
             places = [QPoint(0, 0)]                    # BESIDE: at the left edge; the stage has what is right of it
             stage = QRect(across + GAP, 0, width - across - GAP, height)
+        # The order of play reads counter-clockwise on the table (the rule of 2026-12-16: the seat after mine to my
+        # right, as at a real table where play runs counter-clockwise): what the layouts above computed for the left
+        # is mirrored here, the stage with them; the piles keep to the mirrored side (their corner in the stage is
+        # its top left).
+        places = [QPoint(width - across - place.x(), place.y()) for place in places]
+        stage = QRect(width - (stage.x() + stage.width()), stage.y(), stage.width(), stage.height())
         for plate, place in zip(plates, places):
             plate.set_kind(kind)
             plate.move(place)
@@ -392,9 +402,9 @@ class TableView(QWidget):
         self._stage.setGeometry(stage)
         self._stage.set_piles_inside(inside)
         if inside:
-            # the stage's top right corner -- and never outside the table: a stage too short for them (a long line in red
-            # over the hand makes one at the least size) has them as low as the table allows
-            self._piles.move(max(0, stage.right() - PILES.width() - PILES_AT),
+            # the stage's top left corner -- and never outside the table: a stage too short for them (a long line in
+            # red over the hand makes one at the least size) has them as low as the table allows
+            self._piles.move(max(0, stage.x() + PILES_AT),
                              min(max(stage.top(), 0) + PILES_AT, max(0, height - PILES.height())))
 
     def resizeEvent(self, _event) -> None:
