@@ -16,7 +16,7 @@ from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.ai_answers import answer
 from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, simple_beliefs
-from pokeshark.engine.ai_cards import area_worth_most, card_score, worth_taking
+from pokeshark.engine.ai_cards import _DODGE_IN_HAND, area_worth_most, card_score, worth_taking
 from pokeshark.engine.ai_skills import kept_here, lent_answer, skill_option, skill_score
 from pokeshark.engine.ai_view import (
     _action_feature,
@@ -182,7 +182,8 @@ class StrategicAI(SimpleAI):
         # a card is worth what ``ai_cards`` says and a skill of a standard hero what ``ai_skills`` says, by what is
         # believed of the seats that are hidden -- which for the simple computer is the roles that are left and who
         # struck the lord, and for the others everything that was done in public; a skill of the wild kingdom
-        # is worth what it says of itself, and the tactical terms are added to those alone
+        # is worth what it says of itself, and the tactical terms, the chance a blow lands and the hard layer's own
+        # look one step past a play are added to those alone
         beliefs = infer_public_identities(view) if self.difficulty is not Difficulty.SIMPLE else simple_beliefs(view)
         scored = {action.action_id: _scored(view, action, beliefs, actions) for action in actions}
         origins = {action_id: origin for action_id, (origin, _value) in scored.items()}
@@ -195,6 +196,11 @@ class StrategicAI(SimpleAI):
             if self.difficulty in {Difficulty.MEDIUM, Difficulty.HARD} and origins[action.action_id] == "baseline":
                 tactical, explanation = _tactical_adjustment(view, action, beliefs)
                 score += tactical
+                if explanation:
+                    reasons.append(explanation)
+            if self.difficulty in {Difficulty.MEDIUM, Difficulty.HARD}:
+                look, explanation = _lookahead(view, action, base_scores[action.action_id], beliefs)
+                score += look
                 if explanation:
                     reasons.append(explanation)
             if self.difficulty is Difficulty.HARD:
@@ -482,52 +488,52 @@ def _short_sequence_adjustment(action: GameAction, actions: tuple[GameAction, ..
     return 7
 
 
+_ATTACK_FEATURES = frozenset({"kill", "wusheng", "longdan", "serpent_spear", "jijiang", "tieji"})
+"""The features of an action that swing a blow at the seat it names: the 杀 of the hand, what a skill of the standard
+heroes lends its kind, the lord's call for one, 铁骑.  A 决斗 weighs the cards the two hold by itself (``ai_cards.
+_duel_score``, every difficulty) and is not here; a 闪电 and a 借刀杀人 strike where their own worth puts them."""
+
+
+def _lookahead(view, action, base: int, beliefs) -> tuple[int, str | None]:
+    """Whether the seat the blow is aimed at can answer it -- 目标有没有闪.  The middle and the hard computer weigh an
+    attack by the chance the seat it names holds no 闪 (the simple computer goes by the kind alone): a 杀 at a hand of
+    four cards lands about twice in three, at an empty hand always, so what the play is worth is worth that much less
+    where it likely lands off.  The 八卦阵 is the card's own worth to mind (it takes half the 杀 there already, and
+    twice made the hard computer too timid to attack); a 仁王盾 against a black 杀 the card is never played at all."""
+    feature = _action_feature(action)
+    if base <= 0 or feature not in _ATTACK_FEATURES:
+        return 0, None
+    targets = [player for player in view.players if player.player_id in action.intent.target_ids]
+    delta = 0
+    for target in targets:
+        delta += round(base * ((1 - _DODGE_IN_HAND) ** target.hand_count - 1))
+    return delta, "by_the_chance_the_blow_lands" if delta else None
+
+
 def _hard_action_utility(view, action, actions, beliefs) -> tuple[int, str | None]:
-    """Bounded public-board evaluation; never accesses engine/private opponents."""
+    """What the hard computer adds to a play by looking one step past it: what a trick is worth before the 杀 that
+    follows it, what a piece of equipment is worth equipped before a blocked blow, what spending two cards costs, and
+    what the last 桃 and the last 闪 are worth kept at two vigour.  What the play's own worth already counts is not
+    here -- the armour on the seat, its last vigour, the cards it holds, the give and take of a duel, the whole table
+    of a sweep: until #32 those stood twice on the score and made the hard computer the worst of the three in a duel
+    and in two heroes.  A wound at the computer's last vigour costs more than ``ai_cards`` prices it at: what 刚烈 may
+    take back then is the game.  No skill of the wild kingdom names a sweeping feature yet (ai_feature is kill or
+    duel); if one is added, its whole-table worth belongs in what the skill says of itself."""
     own = next(p for p in view.players if p.player_id == view.viewer_id)
     targets = [p for p in view.players if p.player_id in action.intent.target_ids]
     feature = _action_feature(action)
-    attack = feature in {"kill", "wusheng", "longdan", "serpent_spear", "jijiang", "tieji"}
-    own_equipment = _public_equipment(own)
-    hand = own.own_hand_card_ids or ()
     spent = _action_material_ids(action)
-    remaining = [d for cid in hand if cid not in spent and (d := _visible_definition(cid))]
+    own_equipment = _public_equipment(own)
     score, notes = 0, []
     for target in targets:
         equipment = _public_equipment(target)
         ally = _team_probability(view, own, target, beliefs)
-        if attack:
+        if feature in _ATTACK_FEATURES:
             if ("renwang_shield" in equipment and "qinggang_sword" not in own_equipment
                     and _attack_color(action) == "black"):
-                return -1000, "known_ineffective_attack"
-            if ally >= .65:
-                score -= 110
-                notes.append("avoid_team_damage")
-            else:
-                # Empty/few-card targets are more vulnerable, not guaranteed to
-                # lack a flash. Public armour and retaliation temper the estimate.
-                score += max(0, 3 - target.hand_count) * 8
-                if "bagua_formation" in equipment and "qinggang_sword" not in own_equipment:
-                    score -= 24
-                    notes.append("armour_response_risk")
-                if target.hp == 1:
-                    score += 24
-                    notes.append("finish_vulnerable_enemy")
-                if _hero_has(target, "ganglie"):
-                    score -= 45 if own.hp == 1 else 14
-                    notes.append("retaliation_risk")
-                if _hero_has(target, "fankui") or _hero_has(target, "yiji") or _hero_has(target, "jianxiong"):
-                    score -= 12 if target.hp > 1 else 0
-                    notes.append("damage_trigger_value")
-        if feature == "duel":
-            kills = sum(d.kind_id == "sha" or (_hero_has(own, "wusheng") and d.suit.value in {"hearts", "diamonds"})
-                        or (_hero_has(own, "longdan") and d.kind_id == "shan") for d in remaining)
-            score += 10 * min(2, kills) - 12 * min(3, target.hand_count)
-            if own.hp <= 1 and kills == 0:
-                score -= 80
-            if _hero_has(target, "wushuang") and not _hero_has(own, "wushuang"):
-                score -= 30
-            notes.append("duel_response_budget")
+                return -1000, "known_ineffective_attack"    # a skill's own worth knows no armour; the cards' does
+            if ally >= 0.65:
+                return -1000, "avoid_team_damage"        # a skill's own worth knows no sides; the cards' does
         if feature in {"dismantle", "steal", "qixi"} and ally < .5:
             followups = [a for a in actions if a.intent.target_ids == (target.player_id,)
                          and _action_feature(a) in {"kill", "wusheng", "longdan", "serpent_spear"}
@@ -538,22 +544,9 @@ def _hard_action_utility(view, action, actions, beliefs) -> tuple[int, str | Non
         if feature == "rende":
             score += round(30 * ally) if ally >= .5 else -30
             notes.append("team_transfer_value")
-
-    if feature in {"barbarians", "arrows", "peach_garden", "harvest"}:
-        utility = 28.0 * min(1, own.max_hp - own.hp) if feature == "peach_garden" else 12.0 if feature == "harvest" else 0.0
-        for target in view.players:
-            if target.player_id == own.player_id or not target.alive:
-                continue
-            ally = _team_probability(view, own, target, beliefs)
-            if feature == "peach_garden":
-                utility += (2 * ally - 1) * min(1, target.max_hp - target.hp) * 28
-            elif feature == "harvest":
-                utility += (2 * ally - 1) * 12
-            else:
-                vulnerability = 30 + max(0, 3 - target.hand_count) * 8 + (25 if target.hp == 1 else 0)
-                utility += (1 - 2 * ally) * vulnerability
-        score += round(utility) - (65 if utility < 0 else 0)
-        notes.append("whole_table_effect_value")
+        if feature in _ATTACK_FEATURES and own.hp == 1 and _hero_has(target, "ganglie"):
+            score -= 33                              # the wound's price is paid; what is left is that it may kill
+            notes.append("retaliation_may_kill")
 
     if feature == "equip_weapon" and action.intent.card_id:
         definition = _visible_definition(action.intent.card_id)
@@ -568,10 +561,11 @@ def _hard_action_utility(view, action, actions, beliefs) -> tuple[int, str | Non
         notes.append("draw_before_commit")
     if feature != "peach" and own.hp <= 2:
         used = [d for cid in spent if (d := _visible_definition(cid))]
+        kept = [d for cid in own.own_hand_card_ids or () if cid not in spent and (d := _visible_definition(cid))]
         if any(d.kind_id == "tao" for d in used):
             score -= 65
             notes.append("preserve_recovery")
-        if any(d.kind_id == "shan" for d in used) and not any(d.kind_id == "shan" for d in remaining):
+        if any(d.kind_id == "shan" for d in used) and not any(d.kind_id == "shan" for d in kept):
             score -= 26
             notes.append("preserve_last_defence")
     if len(spent) > 1:

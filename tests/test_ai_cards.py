@@ -16,6 +16,7 @@ from pokeshark.engine.actions import ActionIntent, ChoiceOption, DecisionRequest
 from pokeshark.engine.ai import (
     SimpleAI,
     StrategicAI,
+    _lookahead,
     _simple_action_score,
     _simple_option,
     make_personality_profile,
@@ -567,6 +568,8 @@ class CallTests(CardsCase):
         liubei._record_public_action(ActionIntent("AI2", card_id=card_of("sha"), target_ids=("P1",)))      # 吕布 struck the lord
         view = liubei.observation_for("P1")
         self.assertEqual((call_may_be_answered(view, "jijiang"), _simple_action_score(view, call)), (True, 74))    # 黄月英 and 诸葛亮
+        # and the call's worth is weighed by the chance the blow it asks for lands (since #32)
+        self.assertEqual(_lookahead(view, call, 74, believes(view)), (-33, "by_the_chance_the_blow_lands"))
         for name in ("AI3", "AI4"):
             set_hero(liubei, name, "caocao")
         view = liubei.observation_for("P1")
@@ -714,19 +717,23 @@ class TurnTests(CardsCase):
         for level in LEVELS:
             with self.subTest(level=level.value):
                 kinds, _, engine = self.turn(level, cards)
-                self.assertEqual(kinds[:3], ["tao", "draw_two", "kill"])
+                # the simple computer kills before it duels; the middle and the hard one weigh the chance the 杀 lands
+                # against the hand that may answer it (``_lookahead``, since #32) and duel first -- the duel is won
+                # by the cards the two hold, and does not land off
+                self.assertEqual(kinds[:3], ["tao", "draw_two"] + (["kill"] if level is Difficulty.SIMPLE else ["duel"]))
                 self.assertEqual(kinds[-1], None)
                 self.assertEqual(len(engine.ai_issues), 0)
 
     def test_what_would_be_spent_for_nothing_is_kept_and_the_sword_goes_on_first(self):
         # the enemy wears a 仁王盾: the black 杀 is worth nothing until the 青釭剑 is on.  The two cards drawn are a
-        # 决斗 and another card: the simple and the middle computer play the duel (they hold no 杀 for it against four
-        # cards: worth little, and more than nothing), the hard one does not (its own terms of a duel on top)
+        # 决斗 and another card: the simple and the middle computer play the duel before the sword is on; the hard
+        # one puts the sword on first, to kill with it after -- until #32 its own duel terms kept it off the duel
+        # altogether (and since #32 the middle computer duels at all only since it weighs the chance a blow lands)
         cards = [("sha", {"suit": "spades"}), ("qinggang_sword", {}), ("draw_two", {})]
         for level in LEVELS:
             with self.subTest(level=level.value):
                 kinds, placed, engine = self.turn(level, cards, shield=True)
-                self.assertEqual(kinds, ["draw_two", "equip", "kill", None] if level is Difficulty.HARD
+                self.assertEqual(kinds, ["draw_two", "equip", "duel", "kill", None] if level is Difficulty.HARD
                                  else ["draw_two", "duel", "equip", "kill", None])
                 self.assertEqual(len(engine.ai_issues), 0)
 
