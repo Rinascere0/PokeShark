@@ -14,6 +14,7 @@ from pokeshark import pacing, presenter
 from pokeshark.data import cards as card_data
 from pokeshark.data import heroes as hero_data
 from pokeshark.data import modes as mode_data
+from pokeshark.data import packs as pack_data
 from pokeshark.engine.state import GamePhase
 from pokeshark.presenter import Theme, card_view, game_view, hero_view, option_words, setup_form, skill_view
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table, TableSetup, fingerprint
@@ -311,7 +312,7 @@ class SetupFormTests(unittest.TestCase):
         theme = Theme.load()
         form = setup_form(theme)
         self.assertEqual(form["view"], presenter.VIEW_VERSION)
-        self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "roles", "art"})   # art: stage L1; pools: stage S
+        self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "packs", "roles", "art"})   # art: stage L1; pools: stage S; packs: 2026-12-15
         self.assertEqual([(mode["id"], mode["players"], mode["identities"]) for mode in form["modes"]],
                          [("duel", 2, False), ("two_heroes", 3, False), ("five_player_identity", 5, True)])
         self.assertEqual([mode["name"] for mode in form["modes"]], [mode.name for mode in mode_data.MODES])
@@ -327,6 +328,32 @@ class SetupFormTests(unittest.TestCase):
         self.assertEqual([role["colour"] for role in form["roles"]],
                          [theme.data["roles"][role]["colour"] for role in ("lord", "loyalist", "rebel", "turncoat")])
         self.assertEqual(json.loads(json.dumps(form)), form)
+
+    def test_the_set_up_offers_the_packs_and_says_what_a_page_shows_of_the_pool_it_kept(self):
+        """The packs of the wild kingdom (2026-12-15, the draft's section 6): a key for each, the base pack marked; and
+        the three rules both pages go by -- what a page shows as chosen from the pool it kept, how a set-up writes what was
+        chosen, and which heroes are offered."""
+        theme = Theme.load()
+        form = setup_form(theme)
+        self.assertEqual([(pack["id"], pack["name"], pack["base"], len(pack["heroes"])) for pack in form["packs"]],
+                         [("B00", "初始伙伴", True, 27), ("E01", "探索之旅", False, 9), ("E02", "崭露锋芒", False, 9),
+                          ("E03", "蜕变之路", False, 9), ("E04", "玄机百变", False, 9), ("E05", "奇想无界", False, 9)])
+        self.assertEqual([pack["note"] for pack in form["packs"]], [pack.note for pack in pack_data.PACKS])   # the theme says what the data does
+        # every hero of the pool is in one pack of the form, and a pack's heroes are the pool's, in its order
+        pool = form["pools"][0]["heroes"]
+        self.assertEqual(sorted(hero_id for pack in form["packs"] for hero_id in pack["heroes"]), sorted(pool))
+        for pack in form["packs"]:
+            self.assertEqual(pack["heroes"], [hero_id for hero_id in pool if hero_id in set(pack["heroes"])])
+        # what a page shows as chosen: nothing kept is the first pool with the base pack alone; the pool kept from before
+        # there were packs has every pack on; a pool written with its packs shows those; another pool has none
+        self.assertEqual([presenter.pool_chosen(kept) for kept in ("", "wild", "wild+B00", "wild+B00+E01", "wild+E01+B00", "standard", "bogus", "wild+B09", "wild+")],
+                         [("wild", ("B00",)), ("wild", ("B00", "E01", "E02", "E03", "E04", "E05")), ("wild", ("B00",)), ("wild", ("B00", "E01")),
+                          ("wild", ("B00", "E01")), ("standard", ()), ("wild", ("B00",)), ("wild", ("B00",)), ("wild", ("B00",))])
+        self.assertEqual([presenter.pool_written(*chosen) for chosen in (("wild", ("E01", "B00")), ("wild", ()), ("standard", ("B00",)))],
+                         ["wild+B00+E01", "wild", "standard"])
+        self.assertEqual([len(presenter.heroes_offered(form, *chosen)) for chosen in (("wild", ()), ("wild", ("B00",)), ("wild", ("B00", "E05")), ("standard", ()))],
+                         [72, 27, 36, 25])
+        self.assertEqual(presenter.heroes_offered(form, "wild", ("E05",)), tuple(hero_id for hero_id in pool if hero_id in set(form["packs"][5]["heroes"])))
 
 
 class GameViewTests(unittest.TestCase):

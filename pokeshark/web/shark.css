@@ -134,7 +134,9 @@
 .sk-panel {
     width: 100%; max-width: 720px; padding: 26px 32px;
     color: var(--sk-text); background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
-    display: flex; flex-direction: column; gap: 12px;
+    /* eight pixels between the rows, as the desktop page has them since the row of the packs was added (2026-12-15): at
+       twelve, a hero of the longest text stood 12 px under the window at 1062 x 584 */
+    display: flex; flex-direction: column; gap: 8px;
 }
 .sk-row { display: flex; align-items: center; gap: 8px; }
 .sk-label { flex: none; width: 44px; }
@@ -151,6 +153,9 @@
 .sk-select:disabled, .sk-input:disabled { color: var(--sk-disabled); }
 .sk-select:focus-visible, .sk-input:focus-visible { border-color: var(--sk-accent); outline: none; }
 .sk-setup-hero { min-height: 58px; padding-left: 52px; }
+/* the packs of the wild kingdom (2026-12-15): a row of keys under the row of the heroes, two pixels closer to it than the
+   rows stand to each other (on the desktop the line is six pixels under the row, ``ui/setup_panel.py``) */
+.sk-row--packs { margin-top: -2px; }
 .sk-actions { display: flex; align-items: center; gap: 10px; }
 .sk-actions-space { flex: 1; }
 
@@ -943,13 +948,18 @@
     .sk-panel .sk-setup-note { grid-column: 1 / -1; margin-top: -2px; font-size: 11px; line-height: 1.2; }
     .sk-panel .sk-row--difficulty { grid-column: 1; }
     .sk-panel .sk-row--hero { grid-column: 2; }
+    .sk-panel .sk-row--packs { grid-column: 1 / -1; margin-top: 0; }
     .sk-panel .sk-row--hero .sk-row-body { flex-wrap: nowrap; gap: 4px; }
     .sk-panel .sk-row--hero .sk-select { flex: 1 1 100px; }
-    .sk-panel .sk-setup-hero { grid-column: 1 / -1; padding-left: 44px; margin-top: -2px; font-size: 11px; line-height: 1.2; }
+    /* under the words of the two rows: it begins where the controls do (the column of the words and the gap), and keeps the
+       width it had when the column was thirty-eight wide (the six the column grew are taken out of the panel's padding) */
+    .sk-panel .sk-setup-hero { grid-column: 1 / -1; padding-left: 50px; margin-top: -2px; margin-right: -6px; font-size: 11px; line-height: 1.2; }
     .sk-panel .sk-row--identity { grid-column: 1; }
     .sk-panel .sk-row--seed { grid-column: 2; }
     .sk-panel .sk-setup-warn { grid-column: 1 / -1; }
-    .sk-panel > .sk-label, .sk-panel .sk-label { width: 38px; flex: none; font-size: 12px; }
+    /* the column of the words is forty-four wide, as on the desktop page (2026-12-15: thirty-eight until the row of the
+       packs came -- its word 扩展包 has three letters, and stood 8 px from its first key where the others stood 20) */
+    .sk-panel > .sk-label, .sk-panel .sk-label { width: 44px; flex: none; font-size: 12px; }
     .sk-panel > .sk-actions { grid-column: 1 / -1; justify-content: flex-end; }
     .sk-panel .sk-btn.sk-choice { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
 }

@@ -44,11 +44,11 @@ from enum import Enum
 from typing import Any
 
 import pokeshark
-from pokeshark.data.modes import Difficulty, Identity, MODE_BY_ID
+from pokeshark.data.modes import Difficulty, Identity, MODE_BY_ID, heroes_of_pool
 from pokeshark.engine.actions import DecisionRequest
 from pokeshark.engine.ai import make_ai_policies
 from pokeshark.engine.gameplay import GameEngine, PresentationEvent
-from pokeshark.engine.match import HERO_IDS, POOLS, create_match, resolve_roster
+from pokeshark.engine.match import HERO_IDS, create_match, resolve_roster
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.state import snapshot_game_state
 
@@ -172,14 +172,13 @@ class Table:
             if setup.mode != "five_player_identity":
                 raise ValueError("an identity is chosen in five_player_identity only")
             identity = Identity(setup.identity)
-        if setup.hero_pool not in POOLS:
-            raise ValueError(f"unknown pool of heroes: {setup.hero_pool}")
+        heroes = heroes_of_pool(setup.hero_pool)         # raises as before for a pool that is not one: an unknown pack too
         if setup.hero is not None and setup.hero not in HERO_IDS:
             raise ValueError(f"unknown hero: {setup.hero}")
-        if setup.hero is not None and setup.hero not in POOLS[setup.hero_pool]:
+        if setup.hero is not None and setup.hero not in heroes:
             raise ValueError(f"the hero is not in this pool of heroes: {setup.hero}")
         seed = secrets.randbelow(1 << 62) if setup.seed is None else setup.seed
-        hero = setup.hero or FixedSeedRandom(seed ^ HERO_DRAW_SALT).choice(POOLS[setup.hero_pool])
+        hero = setup.hero or FixedSeedRandom(seed ^ HERO_DRAW_SALT).choice(heroes)
         self.setup = TableSetup(setup.mode, difficulty.value, hero,
                                 identity.value if identity is not None else None, seed, setup.hero_pool)
         self.presentation = presentation

@@ -46,7 +46,8 @@ class WrappedLabel(QLabel):
 
     def _own_height(self) -> None:
         """Say that the label is laid out by its hints.  A QLabel asks to be laid out by ``heightForWidth``
-        whenever its text or its word wrap is set, so this is said again after each of those."""
+        whenever its text or its word wrap is set, and again when its font or its style changes, so this is said
+        again after each of those (``changeEvent`` says it for the last three)."""
         policy = self.sizePolicy()
         if policy.hasHeightForWidth():
             policy.setHeightForWidth(False)
@@ -91,4 +92,9 @@ class WrappedLabel(QLabel):
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
         if event.type() in (QEvent.FontChange, QEvent.StyleChange, QEvent.ApplicationFontChange):
+            # a QLabel asks again to be laid out by ``heightForWidth`` whenever its font or its style changes -- the
+            # first style the widget is given included, which is after its words were set when a page is made with
+            # them in it: so that was how the words of a hero kept from the last game came out cut on the set-up
+            # (2026-12-15, seen in pictures made for the row of the packs)
+            self._own_height()
             self._fit()

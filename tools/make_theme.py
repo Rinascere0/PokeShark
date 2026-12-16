@@ -24,6 +24,7 @@ from pokeshark.data import cards as card_data  # noqa: E402
 from pokeshark.data import heroes as hero_data  # noqa: E402
 from pokeshark.data import marks as mark_data  # noqa: E402
 from pokeshark.data import modes as mode_data  # noqa: E402
+from pokeshark.data import packs as pack_data  # noqa: E402
 from pokeshark import presenter  # noqa: E402
 from pokeshark.engine.state import GamePhase  # noqa: E402
 
@@ -195,6 +196,7 @@ def build() -> dict:
         },
         "skill_kinds": SKILL_KINDS,
         "pools": {pool.pool_id: {"name": pool.name, "note": pool.note} for pool in mode_data.HERO_POOLS},
+        "packs": {pack.pack_id: {"name": pack.name, "note": pack.note} for pack in pack_data.PACKS},
         "piles": dict(mark_data.PILES),
         "states": dict(mark_data.STATES),
         "marks": MARKS,

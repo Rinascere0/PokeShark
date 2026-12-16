@@ -104,6 +104,7 @@ QPushButton#Skill:disabled { color: @disabled@; border-color: @border@; backgrou
 QPushButton#Skill:checked { background: @selected@; border-color: @accent@; color: #ffffff; }
 QLabel#SkillTag { color: @muted@; background: @card@; border: 1px solid @border@; border-radius: 6px; font-size: 12px; }
 QPushButton#Option { padding: 4px 10px; text-align: left; }
+QPushButton#Pack { padding: 5px 8px; font-size: 12px; }     /* the keys of the packs: six in one line of the set-up */
 QComboBox { background: @card@; color: @text@; border: 1px solid @border@; border-radius: 6px; padding: 4px 10px;
             min-height: 22px; }
 QComboBox:hover { border-color: #55688a; }

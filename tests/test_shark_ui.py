@@ -30,6 +30,7 @@ except ImportError:                                       # pragma: no cover
 
 from pokeshark import pacing, presenter, records
 from pokeshark.data import cards as card_data
+from pokeshark.data import packs as pack_data
 from pokeshark.table import PLAY, PROMPT, PRESENT, SPECTATE, Table, TableSetup, fingerprint
 from pokeshark.ui import action_bar as bar_ui
 from pokeshark.ui import art as art_ui
@@ -409,7 +410,9 @@ class SetUpTests(PageCase):
         self.assertEqual(toggles, [("斗将：1v1", "duel", True), ("力敌双雄：1v2", "two_heroes", False),
                                    ("尔虞我诈：五人身份局", "five_player_identity", False), ("简单", "simple", True),
                                    ("中等", "medium", False), ("困难", "hard", False),
-                                   ("宝可梦", "wild", False), ("三国", "standard", True)])   # which heroes are drawn from: on the row of the heroes
+                                   ("初始伙伴", "B00", False), ("探索之旅", "E01", False), ("崭露锋芒", "E02", False),
+                                   ("蜕变之路", "E03", False), ("玄机百变", "E04", False), ("奇想无界", "E05", False),
+                                   ("宝可梦", "wild", False), ("三国", "standard", True)])   # which heroes are drawn from: on the row of the heroes; the packs of the Pokémon ones under it
         self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard"})
         self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard",
                                           "seed": None})
@@ -513,6 +516,28 @@ class SetUpTests(PageCase):
         self.assertEqual([abs(far) for far in the_middle(page)], [0, 0, 0])
         self.assertTrue(page.console.rect().contains(page.hand.geometry()) and page.console.rect().contains(bar.geometry()))
         self.assertGreater(page.hand.mapTo(page, page.hand.rect().topLeft()).y(), page.table_view.geometry().bottom())   # under the table
+
+    def test_the_words_of_a_hero_kept_from_last_time_are_whole_when_the_page_is_first_shown(self):
+        """The words of a hero kept in the settings are set while the page is made, before Qt gives it its style -- and
+        a QLabel then asks again to be laid out by ``heightForWidth``, which comes out short (``ui/label.py``): until
+        2026-12-15 the words of a kept hero were cut on the set-up at every size (seen in pictures made for the row of
+        the packs)."""
+        for kept in ({"pool": "standard", "hero": "caocao"}, {"pool": "wild+B00+E03", "hero": "mudsdale"},
+                     {"pool": "wild+B00+E01+E02+E03+E04+E05", "hero": "zoroark"}):
+            with self.subTest(kept=kept):
+                page = self.new_page(settings=dict(kept))
+                self.show(page)
+                for _ in range(12):                                   # Qt takes a few turns of the loop to share a panel's height
+                    APP.processEvents()
+                label = page.setup_panel.lbl_hero
+                layout = label.parentWidget().layout()
+                self.assertTrue(label.text().startswith("<div>"), "the hero kept is chosen")
+                self.assertFalse(label.sizePolicy().hasHeightForWidth(), "the label is laid out by its hints")
+                self.assertGreaterEqual(label.height(), needed(label), "the words of the hero kept")
+                self.assertGreaterEqual(layout.itemAt(layout.indexOf(label) + 1).geometry().top(), label.y() + label.height())
+                page.shutdown()
+                page.close()
+                page.deleteLater()
 
     def pages(self) -> list[SharkPage]:
         pages = [self.page] + [page for page in APP.topLevelWidgets() if isinstance(page, SharkPage) and page is not self.page]
@@ -1149,7 +1174,7 @@ class QSettingsTests(unittest.TestCase):
         page = self.new_page()
         self.assertIsInstance(page._settings, QSettings)
         self.assertEqual((page.speed(), page.setup_panel.chosen(), page._settings.allKeys()),
-                         (1, {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "wild"}, []))   # 宝可梦 where nothing is kept
+                         (1, {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "wild+B00"}, []))   # 宝可梦 where nothing is kept: the base pack alone
         toggles = [button for button in page.top_bar.findChildren(QPushButton) if button.objectName() == "Speed"]
         toggles[1].click()
         self.assertEqual((page.speed(), page.top_bar.speed()), (2, 2))
@@ -3083,6 +3108,10 @@ class WildKingdomSetUpTests(PageCase):
     def pool_button(self, pool: str) -> QPushButton:
         return next((button for button in self.page.findChildren(QPushButton) if button.property("id") == pool), None)
 
+    def pack_button(self, pack: str) -> QPushButton:
+        """The key of a pack of the wild kingdom, on the line under the row of the heroes."""
+        return next(button for button in self.page.findChildren(QPushButton) if button.property("id") == pack)
+
     def anew(self, kept: dict) -> None:
         """The page gives way to one made with ``kept`` as what it kept -- a dictionary of its own, so that what it keeps
         from then on is seen there."""
@@ -3097,40 +3126,42 @@ class WildKingdomSetUpTests(PageCase):
         self.anew({})
         panel = self.page.setup_panel
         self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()),
-                         ("wild", 73, "每局从 72 个武将里抽一个。"))
+                         ("wild", 28, "每局从 27 个武将里抽一个。"))            # the base pack alone (PackSetUpTests)
         self.assertEqual([(button.text(), button.property("id"), button.isChecked(), button.toolTip())
                           for button in (self.pool_button("wild"), self.pool_button("standard"))],
                          [("宝可梦", "wild", True, "以宝可梦命名的七十二个武将"), ("三国", "standard", False, "三国杀的二十五个武将")])
         self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "",
-                                         "pool": "wild", "seed": None})
+                                         "pool": "wild+B00", "seed": None})
         self.assertIsNone(self.pool_button("all"))                      # both pools at once is not offered
         # what the old page could keep, both pools at once, is not offered any more: the first pool is chosen, and a hero of
         # the Three Kingdoms kept with it gives way
         self.anew({"pool": "all", "hero": "caocao"})
         self.assertEqual((self.page.setup_panel.pool(), self.page.setup_panel.chosen()["hero"],
                           self.page.setup_panel.heroes.count(), self.page.setup_panel.lbl_hero.text()),
-                         ("wild", "", 73, "每局从 72 个武将里抽一个。"))
+                         ("wild", "", 28, "每局从 27 个武将里抽一个。"))
 
     def test_the_heroes_offered_are_those_of_the_pool_and_one_outside_it_gives_way(self):
         panel = self.page.setup_panel                        # the tests keep the standard pool: it is on
         self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()),
                          ("standard", 26, "每局从 25 个武将里抽一个。"))
         self.pool_button("wild").click()
-        self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()), ("wild", 73, "每局从 72 个武将里抽一个。"))
+        self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()), ("wild", 28, "每局从 27 个武将里抽一个。"))
+        self.pack_button("E03").click()               # the pack of 重泥挽马: the list grows by its nine
+        self.assertEqual((panel.packs(), panel.heroes.count(), panel.lbl_hero.text()), (("B00", "E03"), 37, "每局从 36 个武将里抽一个。"))
         panel.heroes.setCurrentIndex(panel.heroes.findData("mudsdale"))
         self.assertTrue(panel.lbl_hero.text().startswith("<div>野　重泥挽马　4 点体力<br/><b>【耐力】</b>"))
         self.pool_button("standard").click()          # not in this one: one is drawn again
         self.assertEqual((panel.heroes.currentData(), panel.heroes.count(), panel.heroes.findData("mudsdale"),
                           panel.chosen()["pool"], panel.lbl_hero.text()), ("", 26, -1, "standard", "每局从 25 个武将里抽一个。"))
-        self.pool_button("wild").click()              # back: nothing is remembered of the hero that gave way
-        self.assertEqual((panel.heroes.currentData(), panel.heroes.count(), panel.lbl_hero.text()),
-                         ("", 73, "每局从 72 个武将里抽一个。"))
+        self.pool_button("wild").click()              # back: nothing is remembered of the hero that gave way, the packs are
+        self.assertEqual((panel.heroes.currentData(), panel.packs(), panel.heroes.count(), panel.lbl_hero.text()),
+                         ("", ("B00", "E03"), 37, "每局从 36 个武将里抽一个。"))
 
     def test_a_game_is_laid_out_from_the_pool_chosen_and_the_choice_is_kept(self):
         self.start(pool="wild", **WILD_GAME)
         turn(lambda: self.kind() in (PLAY, PROMPT))
         self.assertEqual((self.page.table().setup.hero_pool, self.page.table().setup.hero, self.settings["pool"]),
-                         ("wild", "mudsdale", "wild"))
+                         ("wild+B00+E01+E02+E03+E04+E05", "mudsdale", "wild+B00+E01+E02+E03+E04+E05"))   # kept from before there were packs: every pack
         heroes = [seat["hero"]["id"] for seat in self.page.model()["seats"]]
         self.assertEqual(len(heroes), 5)
         self.assertLessEqual(set(heroes), set(presenter.setup_form(presenter.Theme.load())["pools"][0]["heroes"]))
@@ -3155,9 +3186,102 @@ class WildKingdomSetUpTests(PageCase):
         turn(lambda: self.kind() in (PLAY, PROMPT))
         pokemon = presenter.setup_form(presenter.Theme.load())["pools"][0]["heroes"]
         setup = self.page.table().setup
-        self.assertEqual((setup.mode, setup.hero_pool, setup.hero in pokemon, self.page.setup_panel.pool()), ("duel", "wild", True, "wild"))
-        self.assertLessEqual({seat["hero"]["id"] for seat in self.page.model()["seats"]}, set(pokemon))
-        self.assertEqual(kept, {"mode": "duel", "difficulty": "simple", "pool": "wild"})   # kept with the rest; a hero that is drawn is not kept
+        base = set(presenter.setup_form(presenter.Theme.load())["packs"][0]["heroes"])
+        self.assertEqual((setup.mode, setup.hero_pool, setup.hero in base, self.page.setup_panel.pool()), ("duel", "wild+B00", True, "wild"))
+        self.assertLessEqual({seat["hero"]["id"] for seat in self.page.model()["seats"]}, base)      # the base pack alone
+        self.assertEqual(kept, {"mode": "duel", "difficulty": "simple", "pool": "wild+B00"})   # kept with the rest; a hero that is drawn is not kept
+
+
+class PackSetUpTests(PageCase):
+    """The packs of the wild kingdom on the set-up (2026-12-15, the draft's section 6): the Pokémon heroes are dealt in a
+    base pack and five expansions of nine, and a line of keys under the row of the heroes switches them -- a game is laid
+    out from the heroes of the packs that are on.  The base pack is on where nothing was kept; a page that kept the pool
+    from before there were packs has every pack on, as that player had them; one pack at least stays on; the packs are
+    remembered while 三国 is drawn from; and a hero kept whose pack is off gives way, as one of another pool does."""
+
+    pool_button = WildKingdomSetUpTests.pool_button
+    pack_button = WildKingdomSetUpTests.pack_button
+    anew = WildKingdomSetUpTests.anew
+
+    def standing(self):
+        panel = self.page.setup_panel
+        return (panel.pool(), panel.packs(), panel.pool_written(), panel.heroes.count(), panel.heroes.currentData(), panel.lbl_hero.text())
+
+    def test_the_base_pack_alone_is_on_where_nothing_was_kept_and_the_set_up_still_fits_the_least_size(self):
+        self.anew({})
+        panel = self.page.setup_panel
+        form = presenter.setup_form(presenter.Theme.load())
+        self.assertEqual([(button.text(), button.property("id"), button.isChecked()) for button in panel._pack_buttons.buttons()],
+                         [("初始伙伴", "B00", True), ("探索之旅", "E01", False), ("崭露锋芒", "E02", False), ("蜕变之路", "E03", False),
+                          ("玄机百变", "E04", False), ("奇想无界", "E05", False)])
+        self.assertEqual([button.toolTip() for button in panel._pack_buttons.buttons()], [pack["note"] for pack in form["packs"]])
+        self.assertEqual([pack["name"] for pack in form["packs"]], [pack.name for pack in pack_data.PACKS])   # the theme says what the data does
+        self.assertEqual((self.standing(), panel._packs_line.isVisible()),
+                         (("wild", ("B00",), "wild+B00", 28, "", "每局从 27 个武将里抽一个。"), True))
+        base = set(form["packs"][0]["heroes"])
+        self.assertEqual([panel.heroes.itemData(index) for index in range(1, panel.heroes.count())],
+                         [hero_id for hero_id in form["pools"][0]["heroes"] if hero_id in base])      # the pool's own order
+        # the line takes the room the rows stood to each other: eight pixels between the rows since it came, and the
+        # set-up still fits the least size of the page, a hero chosen too
+        self.page.resize(900, 560)
+        APP.processEvents()
+        settle()
+        need = self.page.minimumSizeHint()
+        self.assertLessEqual((need.width(), need.height()), (900, 560))
+        panel.heroes.setCurrentIndex(panel.heroes.findData("scizor"))
+        settle()
+        need = self.page.minimumSizeHint()
+        self.assertLessEqual((need.width(), need.height()), (900, 560))
+
+    def test_a_pack_switched_on_adds_its_heroes_and_one_switched_off_takes_them_away(self):
+        self.anew({})
+        panel = self.page.setup_panel
+        self.pack_button("E03").click()
+        self.assertEqual(self.standing(), ("wild", ("B00", "E03"), "wild+B00+E03", 37, "", "每局从 36 个武将里抽一个。"))
+        panel.heroes.setCurrentIndex(panel.heroes.findData("mudsdale"))
+        self.pack_button("B00").click()                # off: the hero chosen is in the pack left on
+        self.assertEqual(self.standing(), ("wild", ("E03",), "wild+E03", 10, "mudsdale", panel.lbl_hero.text()))
+        self.assertEqual(panel.lbl_hero.text().startswith("<div>野　重泥挽马　4 点体力"), True)
+        self.pack_button("E03").click()                # the last one on stays on
+        self.assertEqual((self.standing(), self.pack_button("E03").isChecked()),
+                         (("wild", ("E03",), "wild+E03", 10, "mudsdale", panel.lbl_hero.text()), True))
+        self.pack_button("E01").click()
+        self.assertEqual(self.standing(), ("wild", ("E01", "E03"), "wild+E01+E03", 19, "mudsdale", panel.lbl_hero.text()))
+        self.pack_button("E03").click()                # off: 重泥挽马 is not among the heroes offered any more
+        self.assertEqual(self.standing(), ("wild", ("E01",), "wild+E01", 10, "", "每局从 9 个武将里抽一个。"))
+
+    def test_the_line_is_on_the_page_for_the_pokemon_pool_alone_and_the_packs_are_remembered_beside_it(self):
+        panel = self.page.setup_panel                        # the tests keep the standard pool: it is on
+        self.assertEqual((panel.packs(), panel._packs_line.isVisible()), ((), False))
+        self.pool_button("wild").click()
+        self.assertEqual((panel.packs(), panel.pool_written(), panel._packs_line.isVisible()), (("B00",), "wild+B00", True))
+        self.pack_button("E01").click()
+        self.pool_button("standard").click()          # the keys keep what was on, hidden
+        self.assertEqual((panel.pool(), panel.packs(), panel.pool_written(), panel._packs_line.isVisible(),
+                          panel.chosen()["pool"]), ("standard", ("B00", "E01"), "standard", False, "standard"))
+        self.pool_button("wild").click()
+        self.assertEqual((panel.packs(), panel.pool_written(), panel._packs_line.isVisible()), (("B00", "E01"), "wild+B00+E01", True))
+
+    def test_what_was_kept_says_the_packs_and_a_hero_whose_pack_is_off_gives_way(self):
+        self.anew({"pool": "wild"})                   # kept from before there were packs: every pack, as that player had them
+        self.assertEqual(self.standing(), ("wild", ("B00", "E01", "E02", "E03", "E04", "E05"), "wild+B00+E01+E02+E03+E04+E05", 73, "",
+                                           "每局从 72 个武将里抽一个。"))
+        self.anew({"pool": "wild+E05", "hero": "ditto"})
+        self.assertEqual(self.standing(), ("wild", ("E05",), "wild+E05", 10, "ditto", self.page.setup_panel.lbl_hero.text()))
+        self.anew({"pool": "wild+B09", "hero": "ditto"})      # a pack the data no longer has: not on; the hero kept with it gives way
+        self.assertEqual(self.standing(), ("wild", ("B00",), "wild+B00", 28, "", "每局从 27 个武将里抽一个。"))
+
+    def test_a_game_is_laid_out_from_the_packs_that_are_on(self):
+        self.start(pool="wild+B00+E05", **dict(WILD_GAME, hero="zoroark"))
+        turn(lambda: self.kind() in (PLAY, PROMPT))
+        form = presenter.setup_form(presenter.Theme.load())
+        inside = set(form["packs"][0]["heroes"]) | set(form["packs"][5]["heroes"])
+        setup = self.page.table().setup
+        self.assertEqual((setup.hero_pool, setup.hero, self.settings["pool"]), ("wild+B00+E05", "zoroark", "wild+B00+E05"))
+        seated = [seat["hero"]["id"] for seat in self.page.model()["seats"]]
+        self.assertLessEqual(set(seated), inside)
+        self.assertIn(self.page.table()._engine.flag("P1", "disguise"), inside)       # the hero dealt to hide behind is of the packs too
+        self.assertEqual([entry[:2] for entry in self.page.skills.entries()], [("huanying", "button"), ("dahan", "button")])
 
 
 class WildSampleTests(PageCase):

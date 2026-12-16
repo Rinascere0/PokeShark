@@ -1182,12 +1182,62 @@
         return entry.name + (entry.tag ? ' ' + entry.tag : '');
     }
 
+    var PACK_MARK = '+';
+    /** What follows the pool's name in a pool of packs: ``wild+B00+E01`` (``data/modes.py``). */
+
+    /** The pool the packs of the wild kingdom belong to: the first of the form's that holds the heroes of the packs;
+     * '' in a form that names no pack (2026-12-15). */
+    function packsPool(form) {
+        var packs = form && form.packs ? form.packs : [], pools = form && form.pools ? form.pools : [];
+        if (!packs.length || !packs[0].heroes || !packs[0].heroes.length) return '';
+        return (pools.find(function (item) { return item.heroes.indexOf(packs[0].heroes[0]) >= 0; }) || {}).id || '';
+    }
+
+    /** ``presenter.pool_chosen``: what a page shows as chosen, from the pool it kept -- as a set-up writes a pool
+     * (``wild+B00+E01``), or as a page kept it from before there were packs (``wild`` alone): the key of the pool that
+     * is on and the packs that are on.  Nothing kept, or a pool the page does not offer: the first pool of the form
+     * with the base pack alone.  The wild kingdom with no pack named: every pack, as that player had them.  Another
+     * pool has no packs.  A pack the data no longer has is not on; where that leaves none, the base pack is. */
+    function poolChosen(kept, form) {
+        var pools = form && form.pools ? form.pools : [], packs = form && form.packs ? form.packs : [];
+        // the packs as the pool names them (``split_pool``): nothing after the mark names no pack
+        var parts = String(kept || '').split(PACK_MARK), pool = parts[0], named = parts.slice(1).filter(Boolean);
+        var base = packs.length ? (packs.find(function (item) { return item.base; }) || packs[0]).id : '';
+        var ids = packs.map(function (item) { return item.id; });
+        var first = pools.length ? pools[0].id : '';
+        if (pools.findIndex(function (item) { return item.id === pool; }) < 0) return {pool: first, packs: base ? [base] : []};
+        if (pool !== packsPool(form)) return {pool: pool, packs: []};
+        if (!named.length) return {pool: pool, packs: String(kept).indexOf(PACK_MARK) >= 0 ? [base] : ids.slice()};
+        var on = ids.filter(function (id) { return named.indexOf(id) >= 0; });
+        return {pool: pool, packs: on.length ? on : [base]};
+    }
+
+    /** ``presenter.pool_written``: how a set-up writes what a page chose -- the pool, with the packs that are on where
+     * it is the wild kingdom's; the packs in the order the form lists them. */
+    function poolWritten(pool, packs, form) {
+        var items = form && form.packs ? form.packs : [];
+        if (pool !== packsPool(form)) return pool;
+        return pool + items.filter(function (item) { return packs.indexOf(item.id) >= 0; })
+            .map(function (item) { return PACK_MARK + item.id; }).join('');
+    }
+
+    /** ``presenter.heroes_offered``: the heroes the set-up offers -- those of the pool, as the form lists them; for the
+     * wild kingdom those of the packs that are on.  A form that names no pool offers every hero. */
+    function heroesOffered(form, pool, packs) {
+        var named = form && form.pools ? form.pools : [], heroes = form && form.heroes ? form.heroes : [];
+        var found = named.find(function (item) { return item.id === pool; });
+        if (!found) return heroes.map(function (item) { return item.id; });
+        if (pool !== packsPool(form) || !packs.length) return found.heroes.slice();
+        return found.heroes.filter(function (id) { return packs.some(function (item) {
+            return (form.packs.find(function (pack) { return pack.id === item; }) || {heroes: []}).heroes.indexOf(id) >= 0; }); });
+    }
+
     /** What the set-up shows before a game (``page`` as for ``read``). */
     function readForm(page) {
         var form = page.form;
         if (!form) return null;
         var mode = page.mode(), difficulty = page.difficulty(), pool = page.pool();
-        var pools = page.pools(), offered = page.heroes();
+        var pools = page.pools(), offered = page.heroes(), packs = page.packs(), packsOn = page.packsOn();
         var heroFound = page.chosen.hero ? offered.findIndex(function (item) { return item.id === page.chosen.hero; }) : -1;
         var roleFound = mode.identities && page.chosen.identity
             ? form.roles.findIndex(function (item) { return item.id === page.chosen.identity; }) : -1;
@@ -1205,6 +1255,11 @@
             // (ui/setup_panel.py); the heroes offered below are those of the pool chosen
             pools: pools.map(function (item) { return [item.id, item.name, !!pool && item.id === pool.id]; }),
             poolNotes: pools.map(function (item) { return item.note || ''; }),
+            // the packs of the wild kingdom: a checkable key for each, on where the pack is in the pool, shown while the
+            // heroes named after Pokémon are drawn from (ui/setup_panel.py)
+            packs: packs.map(function (item) { return [item.id, item.name, packsOn.indexOf(item.id) >= 0]; }),
+            packNotes: packs.map(function (item) { return item.note || ''; }),
+            packsShown: !!packs.length && !!pool && pool.id === packsPool(form),
             heroes: [['', '随机武将']].concat(offered.map(function (item) {
                 return [item.id, item.kingdom_name + '\u3000' + item.name + '（' + item.hp + '）'];
             })),
@@ -1290,6 +1345,9 @@
             var kept = page.read(key, '');
             page.chosen[key] = kept === null || kept === undefined ? '' : String(kept);
         });
+        this.packsKept = [];
+        /** The packs that were on last while the heroes named after Pokémon were drawn from: what is on again when the
+         * player comes back to that pool (the base pack where there were none). */
     }
 
     /** A game came onto the page or went off it: the host is told (``mount``'s ``playing``) -- the lobby of Pokemon Battle Env
@@ -1397,8 +1455,10 @@
         this.form = message.form;
         this.stats = message.stats || null;
         this.themeName = message.name || '';
-        // a hero kept that is not in the pool kept (or the form's first) gives way to a drawn one, as the desktop's does
-        if (this.chosen.hero && !inPool(this.chosen.hero, this.pool())) this.chosen.hero = '';
+        // a hero kept that is not in the pool kept (or the form's first) -- among the packs that are on, for the wild
+        // kingdom -- gives way to a drawn one, as the desktop's does
+        if (this.chosen.hero && !this.heroes().some(function (hero) { return hero.id === this.chosen.hero; }, this)) this.chosen.hero = '';
+        if (this.poolChoice().packs.length) this.packsKept = this.poolChoice().packs.slice();
         this.toScreen('setup');
         this.model = null;
         this.choice.reset();
@@ -1542,9 +1602,32 @@
      * Another pool of heroes: the hero chosen stays where it is in this pool, else one is drawn again
      * (``SetupPanel._pool_changed`` of the desktop page). */
     Client.prototype.choose = function (key, id) {
-        this.chosen[key] = id;
-        if (key === 'pool' && this.chosen.hero && !inPool(this.chosen.hero, this.pool())) this.chosen.hero = '';
+        if (key === 'pool') {
+            // the pool as a set-up writes it: with the packs that were on last where it is theirs (the base pack where
+            // there were none -- the draft has the base pack on by default)
+            this.chosen.pool = poolWritten(id, id === packsPool(this.form) ? this.basePacks() : [], this.form);
+        } else if (key === 'pack') {
+            var on = this.packsOn().slice(), at = on.indexOf(id);
+            if (at >= 0) {
+                if (on.length === 1) return;             // the last pack on stays on: a pool has heroes
+                on.splice(at, 1);
+            } else {
+                on.push(id);
+            }
+            this.chosen.pool = poolWritten(this.poolChoice().pool, on, this.form);
+            this.packsKept = on;
+        } else {
+            this.chosen[key] = id;
+        }
+        if (this.chosen.hero && !this.heroes().some(function (hero) { return hero.id === this.chosen.hero; }, this)) this.chosen.hero = '';
         this.touch();
+    };
+
+    /** The packs that were on last, or the base pack alone where there were none. */
+    Client.prototype.basePacks = function () {
+        if (this.packsKept.length) return this.packsKept.slice();
+        var base = this.packs().find(function (item) { return item.base; }) || this.packs()[0];
+        return base ? [base.id] : [];
     };
 
     /** Whether ``heroId`` is one of the heroes of ``pool``. */
@@ -1558,15 +1641,44 @@
     };
 
     /** The pool of heroes chosen: the one kept that the form has, else the first of the form; null where the form names none. */
-    Client.prototype.pool = function () {
-        var chosen = this.chosen.pool, pools = this.pools();
-        return pools.find(function (item) { return item.id === chosen; }) || pools[0] || null;
+    /** What the page shows as chosen of the pool: the key of the pool that is on and the packs that are on
+     * (``presenter.pool_chosen``); ``chosen.pool`` is the pool as a set-up writes it. */
+    Client.prototype.poolChoice = function () {
+        return poolChosen(this.chosen.pool, this.form);
     };
 
-    /** The heroes the set-up offers: those of the pool chosen, in the order of the form. */
+    /** The pool of heroes chosen: the one kept that the form has, else the first of the form; null where the form names none. */
+    Client.prototype.pool = function () {
+        var pools = this.pools(), id = this.poolChoice().pool;
+        return pools.find(function (item) { return item.id === id; }) || pools[0] || null;
+    };
+
+    /** The packs of the wild kingdom the form names (none in a form without them). */
+    Client.prototype.packs = function () {
+        return this.form && this.form.packs ? this.form.packs : [];
+    };
+
+    /** The packs that are on: those of the pool chosen where it is theirs; beside it the keys keep what was on last (as
+     * the desktop's do, hidden), and nothing is drawn from them. */
+    Client.prototype.packsOn = function () {
+        var on = this.poolChoice().packs;
+        return on.length ? on : this.packsKept;
+    };
+
+    /** The pool as a set-up writes it: the pool chosen, with the packs that are on where it is the wild kingdom's
+     * (``presenter.pool_written``); empty where the form names no pool. */
+    Client.prototype.poolWritten = function () {
+        var pool = this.pool();
+        return pool ? poolWritten(pool.id, this.packsOn(), this.form) : '';
+    };
+
+    /** The heroes the set-up offers: those of the pool chosen, in the order of the form -- for the wild kingdom those
+     * of the packs that are on. */
     Client.prototype.heroes = function () {
         var heroes = this.form ? this.form.heroes : [], pool = this.pool();
-        return pool ? heroes.filter(function (hero) { return pool.heroes.indexOf(hero.id) >= 0; }) : heroes;
+        if (!pool) return heroes;
+        var offered = heroesOffered(this.form, pool.id, this.packsOn());
+        return heroes.filter(function (hero) { return offered.indexOf(hero.id) >= 0; });
     };
 
     /** ``chosen``: mode, difficulty, hero (empty: drawn), identity (empty: drawn), pool (the pool of heroes drawn from; where
@@ -2773,7 +2885,7 @@
         else if (act === 'level') client.setLogLevel(Number(target.dataset.id));
         else if (act === 'speed') client.setSpeed(Number(target.dataset.id));
         else if (act === 'fullscreen') fullscreen.toggle();
-        else if (act === 'mode' || act === 'difficulty' || act === 'pool') client.choose(act, target.dataset.id);
+        else if (act === 'mode' || act === 'difficulty' || act === 'pool' || act === 'pack') client.choose(act, target.dataset.id);
         else if (act === 'start') this.start();
         else if (act === 'lobby') client.toLobby();
         else if (act === 'again') client.again();
@@ -2782,11 +2894,11 @@
 
     /** 开始对局: what the widgets of the set-up say, as the desktop's ``SetupPanel.setup()`` gives it. */
     Page.prototype.start = function () {
-        var client = this.client, mode = client.mode(), pool = client.pool();
+        var client = this.client, mode = client.mode();
         var seed = this.nodes.seed.value.trim();
         client.start({mode: mode.id, difficulty: client.difficulty().id, hero: client.chosen.hero,
                       identity: mode.identities ? client.chosen.identity : '',
-                      pool: pool ? pool.id : '',
+                      pool: client.poolWritten(),             // the pool as a set-up writes it: with the packs that are on
                       seed: /^\d+$/.test(seed) ? Number(seed) : null});
     };
 
@@ -2808,6 +2920,7 @@
         var reading = readForm(this.client), nodes = this.nodes;
         if (reading) this.drawArt(reading.art);
         var key = reading ? JSON.stringify([reading.title, reading.subtitle, reading.modes, reading.difficulties, reading.pools,
+                                            reading.packsShown, reading.packs.map(function (item) { return item[1]; }),
                                             reading.heroes, reading.roles]) : '';
         if (this.drawn.form !== key) {
             this.drawn.form = key;
@@ -2846,6 +2959,15 @@
             this.setOn(nodes.setupPools[index], item[2]);
             nodes.setupPools[index].title = reading.poolNotes[index];
         }, this);
+        // the packs of the wild kingdom, and what the mouse says of each; the row is on the page while it is the pool
+        // they belong to that is drawn from
+        if (nodes.setupPacksRow) {
+            nodes.setupPacksRow.hidden = !reading.packsShown;
+            reading.packs.forEach(function (item, index) {
+                this.setOn(nodes.setupPacks[index], item[2]);
+                nodes.setupPacks[index].title = reading.packNotes[index];
+            }, this);
+        }
     };
 
     Page.prototype.setOn = function (node, on) {
@@ -2898,6 +3020,16 @@
             nodes.setupHeroes.appendChild(option);
         });
         heroes.appendChild(nodes.setupHeroes);
+        // the packs of the wild kingdom (2026-12-15, the draft's section 6): a row of keys under the row of the heroes,
+        // as on the desktop page -- a checkable key for each pack, on where the pack is in the pool.  The row is on the
+        // page while it is the pool they belong to that is drawn from (drawSetup).  A form that names no pack has none.
+        nodes.setupPacks = [];
+        if (reading.packs.length) {
+            var packs = row('扩展包', 'packs');
+            choices(packs, reading.packs, 'pack', nodes.setupPacks);
+            nodes.setupPacksRow = packs.parentElement;
+            nodes.setupPacksRow.hidden = !reading.packsShown;
+        }
         nodes.setupHero = el('div', 'sk-hint sk-setup-hero');
         panel.appendChild(nodes.setupHero);
         var roles = row('身份', 'identity');

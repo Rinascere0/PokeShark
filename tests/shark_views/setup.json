@@ -2683,6 +2683,128 @@
    ]
   }
  ],
+ "packs": [
+  {
+   "id": "B00",
+   "base": true,
+   "name": "初始伙伴",
+   "note": "基础包，27 名：常规用牌、响应、距离、判定、拼点、锁定技、限定技及额外阶段",
+   "heroes": [
+    "xatu",
+    "hoothoot",
+    "hawlucha",
+    "scizor",
+    "aipom",
+    "clefable",
+    "umbreon",
+    "conkeldurr",
+    "espeon",
+    "togekiss",
+    "staraptor",
+    "emboar",
+    "starmie",
+    "meowth",
+    "metagross",
+    "talonflame",
+    "gardevoir",
+    "comfey",
+    "terrakion",
+    "dragonite",
+    "machamp",
+    "mightyena",
+    "lucario",
+    "quagsire",
+    "keldeo",
+    "alakazam",
+    "delphox"
+   ]
+  },
+  {
+   "id": "E01",
+   "base": false,
+   "name": "探索之旅",
+   "note": "扩展包一，9 名：简单标记、护甲、蓄力、转换技、觉醒技",
+   "heroes": [
+    "excadrill",
+    "kingdra",
+    "rotom",
+    "chansey",
+    "klinklang",
+    "mamoswine",
+    "greninja",
+    "exeggutor",
+    "landorus"
+   ]
+  },
+  {
+   "id": "E02",
+   "base": false,
+   "name": "崭露锋芒",
+   "note": "扩展包二，9 名：实体牌资源、复合标记、乘势、连锁传播、觉醒深化",
+   "heroes": [
+    "accelgor",
+    "chandelure",
+    "serperior",
+    "donphan",
+    "latias",
+    "latios",
+    "infernape",
+    "flygon",
+    "ferrothorn"
+   ]
+  },
+  {
+   "id": "E03",
+   "base": false,
+   "name": "蜕变之路",
+   "note": "扩展包三，9 名：背水、参数成长、真假牌博弈、资源转移",
+   "heroes": [
+    "mudsdale",
+    "weavile",
+    "kartana",
+    "victini",
+    "electivire",
+    "gliscor",
+    "garchomp",
+    "magearna",
+    "blaziken"
+   ]
+  },
+  {
+   "id": "E04",
+   "base": false,
+   "name": "玄机百变",
+   "note": "扩展包四，9 名：姿态、隐藏牌面、延迟牌效果、实体牌附加状态、重复结算",
+   "heroes": [
+    "sableye",
+    "kangaskhan",
+    "froslass",
+    "medicham",
+    "gallade",
+    "absol",
+    "pachirisu",
+    "zangoose",
+    "meloetta"
+   ]
+  },
+  {
+   "id": "E05",
+   "base": false,
+   "name": "奇想无界",
+   "note": "扩展包五，9 名：使命、秘密同步选择、身份伪装、动态复制、复杂派生技能",
+   "heroes": [
+    "porygonz",
+    "beautifly",
+    "bellossom",
+    "kingler",
+    "aegislash",
+    "zoroark",
+    "ditto",
+    "mew",
+    "shaymin"
+   ]
+  }
+ ],
  "roles": [
   {
    "id": "lord",

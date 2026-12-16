@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from pokeshark import presenter, records
+from pokeshark.data import packs as pack_data
 from pokeshark.server import AUTO, KEYS, SEED_TOP, VERSION, WENT_WRONG, Gone, SharkLink
 from pokeshark.table import PLAY, PRESENT, PROMPT, SPECTATE, Table, TableSetup, fingerprint
 
@@ -122,6 +123,27 @@ class LinkTests(LinkCase):
         self.assertIsNotNone(self.link.table.setup.hero)
         self.link.handle(dict(OPEN, mode="duel", identity=None, seed=7))
         self.assertEqual((self.sent[-1]["kind"], self.link.table.setup.seed is not None), ("table", True))
+
+    def test_a_pool_of_packs_opens_a_game_from_the_packs_that_are_on_and_what_is_not_a_pool_is_refused(self):
+        """The pool as a set-up writes it since 2026-12-15 -- ``wild+B00+E03``: the heroes of those packs of the wild
+        kingdom alone.  It is one word of the form, still: the table lays the game out from it; a pool that is not one (an
+        unknown pack, a pack beside another pool than the wild kingdom's, a pack named twice, a mark with no pack after
+        it) and a hero of a pack that is off are refused, as any set-up the table does not take."""
+        base = set(pack_data.pack_heroes("B00"))
+        for pool, detail in (("wild+B09", "unknown pool of heroes: wild+B09"), ("standard+B00", "unknown pool of heroes: standard+B00"),
+                             ("wild+B00+B00", "unknown pool of heroes: wild+B00+B00"), ("wild+", "unknown pool of heroes: wild+")):
+            with self.subTest(pool=pool):
+                self.link.handle(dict(OPEN, pool=pool, mode="duel", identity=None, hero=None, seed=7))
+                self.assertEqual((self.sent[-1]["kind"], self.sent[-1]["reason"], self.sent[-1]["detail"]), ("refused", "setup", detail))
+                self.assertIsNone(self.link.table)
+        self.link.handle(dict(OPEN, pool="wild+B00", mode="duel", identity=None, hero="mudsdale", seed=7))
+        self.assertEqual((self.sent[-1]["kind"], self.sent[-1]["reason"], self.sent[-1]["detail"]),
+                         ("refused", "setup", "the hero is not in this pool of heroes: mudsdale"))
+        self.assertIsNone(self.link.table)
+        self.link.handle(dict(OPEN, pool="wild+B00+E03", mode="duel", identity=None, hero="mudsdale", seed=7))
+        self.assertEqual((self.sent[-1]["kind"], self.link.table.setup.hero_pool, self.link.table.setup.hero), ("table", "wild+B00+E03", "mudsdale"))
+        self.link.handle(dict(OPEN, pool="wild+B00", mode="duel", identity=None, hero=None, seed=7))     # the hero is drawn from the pack
+        self.assertEqual((self.sent[-1]["kind"], self.link.table.setup.hero_pool, self.link.table.setup.hero in base), ("table", "wild+B00", True))
 
     def test_a_game_is_opened_as_asked_and_the_page_is_given_its_first_model(self):
         first = self.open()

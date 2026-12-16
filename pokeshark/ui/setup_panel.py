@@ -1,5 +1,5 @@
-"""Before a game: what is to be played -- the mode, the difficulty, the pool of heroes, the hero, the role -- and the
-start button.
+"""Before a game: what is to be played -- the mode, the difficulty, the pool of heroes (and, for the heroes named after
+Pokémon, the packs of the wild kingdom), the hero, the role -- and the start button.
 
 The words of the modes, the difficulties, the heroes and the roles come from the model of the set-up form
 (``presenter.setup_form``); the words of the page itself (the labels and the buttons) are written here.
@@ -14,16 +14,19 @@ from PyQt5.QtGui import QIntValidator
 from PyQt5.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
                              QWidget)
 
+from .. import presenter
 from .label import WrappedLabel
 
 DRAWN = "随机"
 LEAVE = "返回大厅"
+PACKS = "扩展包"
 
 
 class SetupPanel(QFrame):
     """The set-up of a game.  ``start_clicked`` carries what was chosen: ``mode``, ``difficulty``, ``pool`` (which
-    heroes are drawn from: the first pool of the form where none is chosen), ``hero`` (empty: drawn), ``identity``
-    (empty: drawn) and ``seed`` (a number or None).  ``leave_clicked``: back to the lobby."""
+    heroes are drawn from: the first pool of the form where none is chosen -- for the wild kingdom written with the
+    packs that are on, ``wild+B00+E01``), ``hero`` (empty: drawn), ``identity`` (empty: drawn) and ``seed`` (a number
+    or None).  ``leave_clicked``: back to the lobby."""
 
     start_clicked = pyqtSignal(dict)
     leave_clicked = pyqtSignal()
@@ -38,6 +41,15 @@ class SetupPanel(QFrame):
         """The pools of heroes the form names, in the form's order (2026-12-11: the heroes named after Pokémon, then those
         of the Three Kingdoms; the first is chosen where nothing is); none in a form that has no ``pools``: then every
         hero is offered and no pool is sent."""
+        self._packs = tuple(form.get("packs", ()))
+        """The packs of the wild kingdom the form names, in the form's order (2026-12-15); none in a form that has no
+        ``packs``: then the pool is every hero of the pool chosen, as before there were packs."""
+        self._packs_pool = next((pool_id for pool_id, pool in self._pools.items()
+                                 if self._packs and self._packs[0]["heroes"] and self._packs[0]["heroes"][0] in pool["heroes"]), "")
+        """The pool the packs belong to (the heroes named after Pokémon); empty where there are no packs."""
+        self._packs_kept: list[str] = []
+        """The packs that were on last while the pool they belong to was chosen: what is on again when the player comes
+        back to that pool (the base pack where there were none)."""
         self._offered = len(self._heroes)
         chosen = chosen or {}
         # A widget is shown only once it has its parent -- once its layout is in the page, not merely made: shown
@@ -53,7 +65,11 @@ class SetupPanel(QFrame):
         outer.addStretch(1)
         box = QVBoxLayout(panel)
         box.setContentsMargins(32, 26, 32, 26)
-        box.setSpacing(12)
+        # eight pixels between the rows, twelve until the line of the packs came (2026-12-15): with twelve the set-up
+        # stood taller than the page's least size (900 x 560) wherever a hero was chosen (578, and 606 with the hero
+        # of the longest text); with eight it is as tall as it was before the line (517 where nothing was chosen and
+        # 566 with that hero; 520 and 569 before)
+        box.setSpacing(8)
         name = QLabel("PokeShark")
         name.setObjectName("Title")
         box.addWidget(name)
@@ -88,7 +104,30 @@ class SetupPanel(QFrame):
             self._difficulty_buttons.addButton(button, self._id(difficulty["id"]))
             difficulty_row.addWidget(button)
 
-        hero_row = self._row(box, "角色")
+        # the packs of the wild kingdom (2026-12-15, the draft's section 6): a line of keys under the row of the heroes,
+        # shown while the heroes named after Pokémon are drawn from -- a checkable key for each pack, on where the pack
+        # is in the pool.  The base pack is on where nothing was chosen, and one pack at least stays on.  It is a line
+        # of the row of the heroes, six pixels under it -- it says which heroes that row draws from --, and not a row
+        # of its own (which would be two pixels taller still).
+        self._packs_line = QWidget()
+        packs_row = QHBoxLayout(self._packs_line)
+        packs_row.setContentsMargins(0, 0, 0, 0)
+        packs_row.setSpacing(8)
+        packs_label = QLabel(PACKS)
+        packs_label.setFixedWidth(44)
+        packs_row.addWidget(packs_label)
+        self._pack_buttons = QButtonGroup(self)
+        self._pack_buttons.setExclusive(False)
+        for pack in self._packs:
+            button = QPushButton(pack["name"])
+            button.setObjectName("Pack")
+            button.setCheckable(True)
+            button.setProperty("id", pack["id"])
+            button.setToolTip(pack["note"])
+            self._pack_buttons.addButton(button, self._id("pack:" + pack["id"]))
+            packs_row.addWidget(button)
+        self._packs_line.setVisible(False)
+        hero_row = self._row(box, "角色", under=self._packs_line)
         self._pool_buttons = QButtonGroup(self)
         # which heroes are drawn from: a key for each pool the form names, before the list of heroes, for the list is
         # the pool's (2026-12-11, what the user asked for: 宝可梦 or 三国 -- until then three keys, 标准 / 野 / 全部,
@@ -143,6 +182,9 @@ class SetupPanel(QFrame):
         self.heroes.currentIndexChanged.connect(lambda _index: self._hero_changed())
         if self._pools:
             self._pool_buttons.buttonToggled.connect(lambda _on=False: self._pool_changed())
+        if self._packs:
+            # the group's signal names the button that was toggled first (``buttonToggled(button, on)``)
+            self._pack_buttons.buttonToggled.connect(lambda button, _on=False: self._packs_changed(button))
         self.btn_start.clicked.connect(self._start)
         self.btn_leave.clicked.connect(self.leave_clicked)
         self._fill_heroes("")
@@ -153,7 +195,9 @@ class SetupPanel(QFrame):
         """A button group knows its buttons by a number: this is the number of an id (a digest cut short)."""
         return int(hashlib.sha256(words.encode("utf-8")).hexdigest()[:7], 16) or 1
 
-    def _row(self, box: QVBoxLayout, words: str) -> QHBoxLayout:
+    def _row(self, box: QVBoxLayout, words: str, under: QWidget | None = None) -> QHBoxLayout:
+        """A row of the panel: its word in a column forty-four wide, then what the row holds.  ``under`` is a line
+        more under what the row holds, six pixels below it, laid out by the caller (shown and hidden by the caller too)."""
         row = QHBoxLayout()
         row.setContentsMargins(0, 0, 0, 0)      # a layout of its own on a holder would keep a style's margin round it
         row.setSpacing(8)
@@ -161,7 +205,15 @@ class SetupPanel(QFrame):
         label.setFixedWidth(44)
         row.addWidget(label)
         holder = QWidget()
-        holder.setLayout(row)
+        if under is None:
+            holder.setLayout(row)
+        else:
+            column = QVBoxLayout()
+            column.setContentsMargins(0, 0, 0, 0)
+            column.setSpacing(6)
+            column.addLayout(row)
+            column.addWidget(under)
+            holder.setLayout(column)
         box.addWidget(holder)
         return row
 
@@ -179,8 +231,11 @@ class SetupPanel(QFrame):
         self.roles.setCurrentIndex(max(index, 0))
         self.seed.setText("")
         if self._pools:
-            pool = self._pool_buttons.button(self._id(chosen.get("pool", "")))
-            (pool or self._pool_buttons.buttons()[0]).setChecked(True)        # tells _pool_changed, unless it is checked already
+            pool, packs = (presenter.pool_chosen(str(chosen.get("pool", ""))) if self._packs
+                           else (str(chosen.get("pool", "")), ()))
+            button = self._pool_buttons.button(self._id(pool))
+            self._set_packs(packs)                   # before the pool's change refills the list of heroes
+            (button or self._pool_buttons.buttons()[0]).setChecked(True)     # tells _pool_changed, unless it is checked already
             self._pool_changed(chosen.get("hero", ""))
         self._mode_changed()
         self._hero_changed()
@@ -189,27 +244,69 @@ class SetupPanel(QFrame):
         chosen = {"mode": self._chosen(self._mode_buttons), "difficulty": self._chosen(self._difficulty_buttons),
                   "hero": self.heroes.currentData(), "identity": self.roles.currentData()}
         if self._pools:
-            chosen["pool"] = self.pool()
+            chosen["pool"] = self.pool_written()
         return chosen
 
     def pool(self) -> str:
         """The pool of heroes chosen (the first where none is); empty where the form names none."""
         return (self._chosen(self._pool_buttons) or next(iter(self._pools))) if self._pools else ""
 
+    def packs(self) -> tuple[str, ...]:
+        """The packs of the wild kingdom that are on, in the form's order; none where the form names no pack."""
+        return tuple(pack["id"] for pack in self._packs if self._pack_buttons.button(self._id("pack:" + pack["id"])).isChecked())
+
+    def pool_written(self) -> str:
+        """The pool as a set-up writes it: the pool chosen, with the packs that are on where it is the wild kingdom's
+        (``wild+B00+E01``); empty where the form names no pool."""
+        if not self._pools:
+            return ""
+        return presenter.pool_written(self.pool(), self.packs()) if self._packs else self.pool()
+
+    def _offered_ids(self) -> tuple[str, ...]:
+        """The heroes the list offers: those of the pool chosen, as the form lists them -- for the wild kingdom those
+        of the packs that are on."""
+        return presenter.heroes_offered(self._form, self.pool(), self.packs())
+
+    def _set_packs(self, packs) -> None:
+        """The packs that are on; nothing is asked of the list of heroes on the way (the caller refills it)."""
+        if packs:
+            self._packs_kept = list(packs)
+        for pack in self._packs:
+            button = self._pack_buttons.button(self._id("pack:" + pack["id"]))
+            button.blockSignals(True)
+            button.setChecked(pack["id"] in set(packs))
+            button.blockSignals(False)
+
     def _pool_changed(self, keep: str | None = None) -> None:
-        """Another pool of heroes is chosen: the list of heroes is the pool's, and the hero chosen stays chosen where
-        it is in this pool (else one is drawn again)."""
-        pool = self._pools[self.pool()]
+        """Another pool of heroes is chosen: the line of the packs is shown while it is the one they belong to, the
+        list of heroes is the pool's, and the hero chosen stays chosen where it is in this pool (else one is drawn
+        again)."""
+        if self._packs and self.pool() == self._packs_pool:
+            # coming to the pool of the packs with none on: those that were on last, else the base pack (the draft has
+            # the base pack on by default); a pool has heroes
+            self._set_packs(self.packs() or self._packs_kept or [next(pack["id"] for pack in self._packs if pack["base"])])
+        self._packs_line.setVisible(bool(self._packs) and self.pool() == self._packs_pool)
         was = self.heroes.currentData() if keep is None else keep
-        self._fill_heroes(was if was in pool["heroes"] else "")
+        self._fill_heroes(was if was in self._offered_ids() else "")
         self._hero_changed()                     # the list is blocked while it is filled: the line under it is written here
+
+    def _packs_changed(self, button) -> None:
+        """A pack is switched on or off: the list of heroes is that of the packs that are on, and the hero chosen stays
+        chosen where it is among them (else one is drawn again).  The last pack on stays on: a pool has heroes."""
+        if not any(other.isChecked() for other in self._pack_buttons.buttons()):
+            button.blockSignals(True)
+            button.setChecked(True)
+            button.blockSignals(False)
+            return
+        self._packs_kept = list(self.packs())
+        self._pool_changed()
 
     def _fill_heroes(self, hero_id: str) -> None:
         """The list of heroes offers those of the pool chosen, a drawn one first; ``hero_id`` is chosen where it is
         among them."""
         heroes = self._heroes
         if self._pools:
-            offered = set(self._pools[self.pool()]["heroes"])
+            offered = set(self._offered_ids())
             heroes = {hero_id_: hero for hero_id_, hero in heroes.items() if hero_id_ in offered}
         self.heroes.blockSignals(True)
         self.heroes.clear()
