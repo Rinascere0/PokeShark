@@ -6,6 +6,7 @@ import unittest
 
 from pokeshark.engine.gameplay import GameEngine
 from pokeshark.engine.actions import ActionIntent
+from pokeshark.engine.ai import SimpleAI
 from pokeshark.engine.observation import make_observation
 from pokeshark.engine.stage1_match import (
     STAGE1_CARD_COUNT, STAGE1_HERO_IDS, create_stage1_match, resolve_roster,
@@ -35,6 +36,25 @@ def make_engine(
     state.phase = GamePhase.PLAY
     state.turn_number = 3
     return GameEngine(state)
+
+
+class TakesTheNegate:
+    """The person's seat at the harvest of c05: it takes ``card`` from the cards shown and plays it on ``target``'s harvest
+    in the window of 无懈可击; at anything else it is the simple computer.  (Until 2026-12-16 the simple computer took the
+    card shown first and so did both by itself; since #27 it takes the one worth most.)"""
+
+    def __init__(self, card_id: str, target_id: str) -> None:
+        self.card_id, self.target_id, self.computer = card_id, target_id, SimpleAI()
+
+    def choose_action(self, view, actions):
+        return self.computer.choose_action(view, actions)
+
+    def choose_option(self, view, request):
+        if request.kind == "harvest_pick":
+            return f"take:{self.card_id}"
+        if request.kind == "nullification" and dict(request.context).get("target_id") == self.target_id:
+            return f"negate:{self.card_id}"
+        return self.computer.choose_option(view, request)
 
 
 def _place(engine: GameEngine, kind_id: str, zone_id: str, *, owner_id: str | None = None,
@@ -478,6 +498,8 @@ class Stage1ScenarioTests(unittest.TestCase):
         engine._zone("draw_pile").card_ids.insert(0, negate)
         harvest = _place(engine, "harvest", "resolving", visibility=Visibility.PUBLIC)
         engine.state.current_player_id = "P1"
+        # the lord takes the 无懈可击 that is shown and plays it on the rebel's harvest: said here, not left to the computer
+        engine.ai_by_player["P1"] = TakesTheNegate(negate, "AI2")
 
         engine._drive(engine._resolve_harvest("P1", harvest))
         engine._discard_card(harvest)

@@ -49,7 +49,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from pokeshark import pacing, presenter, records                             # noqa: E402
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
 from pokeshark.table import PLAY, PROMPT, HUMAN, Refused, Table, TableSetup, fingerprint  # noqa: E402
-from tests import sample_views                                                # noqa: E402
+from tests import frozen_ai, sample_views                                     # noqa: E402
 
 try:
     from PyQt5.QtGui import QPainter, QPixmap
@@ -83,6 +83,14 @@ GIF = (b"GIF89a\x01\x00\x01\x00\x81\x00\x00\xff\x00\x00\x00\x00\x00\x00\x00\x00\
        b"\x00\x00\x00\x00\x00\x00\x08\x04\x00\x01\x04\x04\x00;")
 """A picture of one pixel: what stands for a sprite in the directory of the test."""
 DUEL_SEED = 20261210                  # the games of the region of skills are played from this seed
+
+
+def setUpModule():
+    """The games whose stops these tests compare are played by the computer of the starting point of the plan of the
+    AI (``tests/frozen_ai.py``): what is compared here is what the two pages read, not the computer's play."""
+    games = frozen_ai.fixed_games()
+    games.start()
+    unittest.addModuleCleanup(games.stop)
 
 
 def _node():
@@ -2290,7 +2298,9 @@ def played(setup: TableSetup) -> Table:
 @unittest.skipUnless(_node() is not None, "needs node")
 class WholeGameTests(unittest.TestCase):
 
-    def test_the_page_plays_a_whole_game_over_the_link_under_托管_to_the_end_the_desktop_page_comes_to(self):
+    def over_the_link(self):
+        """The page in node plays the game of ``FIVE`` over a ``SharkLink`` under 托管: ``(what the page said at the end,
+        the link, where its records go, the last model the link sent)``."""
         room = tempfile.TemporaryDirectory(prefix="shark_whole_")
         self.addCleanup(room.cleanup)
         data = Path(room.name) / "data"
@@ -2302,8 +2312,10 @@ class WholeGameTests(unittest.TestCase):
                                    stderr=subprocess.PIPE, encoding="utf-8")
         watchdog = threading.Timer(120, process.kill)
         watchdog.start()
+        sent: list[dict] = []
         try:
             def send(message):
+                sent.append(message)
                 process.stdin.write(json.dumps(message) + "\n")
                 process.stdin.flush()
             link = SharkLink(send, data_dir=data)
@@ -2330,6 +2342,10 @@ class WholeGameTests(unittest.TestCase):
                 with contextlib.suppress(OSError, ValueError):
                     pipe.close()
         self.assertIsNotNone(done, "the page did not come to the end of the game")
+        return done, link, data, [message for message in sent if message["kind"] == "table"][-1]["view"]
+
+    def test_the_page_plays_a_whole_game_over_the_link_under_托管_to_the_end_the_desktop_page_comes_to(self):
+        done, link, data, _ = self.over_the_link()
         kept = records.read(data)
         self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (490, 1, "standalone"))
         self.assertEqual(fingerprint(link.table), fingerprint(played(TableSetup(**FIVE))))
@@ -2349,6 +2365,39 @@ class WholeGameTests(unittest.TestCase):
         self.assertEqual(done["reading"]["log"][:4], ["第 0 回合", "· 正式对局已建立，使用108张标准牌组。", "第 1 回合\u00a0 孙权",
                                                      "→ 孙权使用【杀】（♥10）。"])
         self.assertEqual(done["reading"]["log"][-1], "\u25a0 对局结束：内奸胜利。")
+
+
+    def test_the_page_follows_a_game_of_the_computer_as_the_tree_has_it_now_to_its_end(self):
+        """The test above is the game of the computer of the starting point, pinned line by line (``tests/frozen_ai.py``).
+        This one is whatever the computer of ``engine/ai.py`` plays from the same set-up today: the page reads a model at
+        every message on the way and comes to the end, where the end laid over the table and the bar say what the last
+        model says.  (What the two pages read of a game that is over is compared where the model is one of the samples;
+        not here: ``_reading`` refuses a page at the end of a game whose own seat fell -- its plate carries the band of
+        the last damage.)"""
+        games, untaken = frozen_ai.live_games()
+        with games:
+            done, link, data, last = self.over_the_link()
+            same = played(TableSetup(**FIVE))                # the table's own way of playing it, by the same computer
+            kept = records.read(data)
+            again = Table.replay(kept[0])                    # the record is played again by the computer that played it
+        table = link.table
+        result = table.result
+        self.assertEqual((result.end_reason, result.turns > 0, table._engine.ai_issues, untaken), ("normal", True, [], []))
+        self.assertEqual(fingerprint(table), fingerprint(same))
+        self.assertEqual((len(kept), kept[0]["where"]), (1, "standalone"))
+        self.assertEqual(fingerprint(again), fingerprint(table))
+        end = last["result"]
+        reading = done["reading"]
+        self.assertEqual((reading["overlay"]["title"], reading["overlay"]["text"], reading["overlay"]["facts"]),
+                         (end["title"], end["text"],
+                          "打了 " + str(end["turns"]) + " 回合" + GAP + "·" + GAP + "种子 " + str(last["seed"])))
+        self.assertEqual((reading["bar"]["context"], reading["top"]["turn"], reading["top"]["autoOn"]),
+                         ("对局结束。", "对局结束", True))
+        # the log as the page reads it at the end: from the line that opens the game to the block that says it is over --
+        # the sign of the kind of the line and the words of the rules
+        over = [line for line in last["log"] if line["kind"] == "result"]
+        self.assertEqual((len(over), reading["log"][:2], reading["log"][-1]),
+                         (1, ["第 0 回合", "· 正式对局已建立，使用108张标准牌组。"], "■ " + over[0]["text"]))
 
 
 if __name__ == "__main__":
