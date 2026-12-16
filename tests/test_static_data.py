@@ -154,12 +154,12 @@ class HeroCatalogTests(unittest.TestCase):
 
 
 class SetupDataTests(unittest.TestCase):
-    def test_four_modes_and_shared_setup_options_are_declared(self) -> None:
-        self.assertEqual(len(MODES), 4)
+    def test_five_modes_and_shared_setup_options_are_declared(self) -> None:
+        self.assertEqual(len(MODES), 5)
         duel = MODE_BY_ID["duel"]
         self.assertEqual((duel.player_count, duel.ai_count, duel.starting_hand_sizes), (2, 1, (4, 4)))
         self.assertEqual(duel.opening_actor, "random")
-        self.assertEqual(duel.duel_first_turn_draw_count, 1)
+        self.assertEqual(duel.first_turn_draw_count, 1)
         self.assertEqual(duel.initial_seat_distance, 1)
         self.assertFalse(duel.lord_skills_enabled)
 
@@ -171,6 +171,16 @@ class SetupDataTests(unittest.TestCase):
         self.assertEqual(two_heroes.opening_actor, "landlord")
         self.assertEqual(two_heroes.initial_seat_distance, 1)
         self.assertTrue(two_heroes.public_identity)
+
+        happy_pair = MODE_BY_ID["happy_pair"]
+        self.assertEqual(happy_pair.name, "欢乐成双：2v2")
+        self.assertEqual((happy_pair.player_count, happy_pair.ai_count), (4, 3))
+        self.assertEqual(happy_pair.starting_hand_sizes, (4, 4, 4, 5))   # the fourth seat begins with five cards
+        self.assertEqual(happy_pair.seat_sides, ("player_side", "ai_side", "ai_side", "player_side"))
+        self.assertEqual(happy_pair.opening_actor, "player")
+        self.assertEqual(happy_pair.first_turn_draw_count, 1)            # the first turn is the first seat's
+        self.assertTrue(happy_pair.public_identity)
+        self.assertFalse(happy_pair.identity_counts)
 
         identity_mode = MODE_BY_ID["five_player_identity"]
         self.assertEqual((identity_mode.player_count, identity_mode.ai_count), (5, 4))

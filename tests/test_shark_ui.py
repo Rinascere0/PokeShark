@@ -415,6 +415,7 @@ class SetUpTests(PageCase):
         toggles = [(button.text(), button.property("id"), button.isChecked())
                    for button in panel.findChildren(QPushButton) if button.isCheckable()]
         self.assertEqual(toggles, [("斗将：1v1", "duel", True), ("斗地主：1地主2农民", "two_heroes", False),
+                                   ("欢乐成双：2v2", "happy_pair", False),
                                    ("尔虞我诈：五人身份局", "five_player_identity", False),
                                    ("八人身份局", "eight_player_identity", False), ("简单", "simple", True),
                                    ("中等", "medium", False), ("困难", "hard", False),
