@@ -39,7 +39,7 @@ PACKS = (
                    ("accelgor", "chandelure", "serperior", "donphan", "latias", "latios", "infernape", "flygon", "ferrothorn")),
     # 09 重泥挽马, 23 玛狃拉, 45 雷电兽, 52 玛机雅娜, 56 天蝎王, 58 烈咬陆鲨, 60 纸御剑, 61 比克提尼, 64 火焰鸡
     PackDefinition("E03", "蜕变之路", "扩展包三，9 名：背水、参数成长、真假牌博弈、资源转移",
-                   ("mudsdale", "weavile", "electivire", "magearna", "gliscor", "garchomp", "kartana", "victini", "blaziken")),
+                   ("mudsdale", "weavile", "manectric", "magearna", "gliscor", "garchomp", "kartana", "victini", "blaziken")),
     # 12 勾魂眼, 15 袋龙, 16 雪妖女, 34 恰雷姆, 41 阿勃梭鲁, 43 贪心栗鼠, 55 艾路雷朵, 63 美洛耶塔, 67 猫鼬斩
     PackDefinition("E04", "玄机百变", "扩展包四，9 名：姿态、隐藏牌面、延迟牌效果、实体牌附加状态、重复结算",
                    ("sableye", "kangaskhan", "froslass", "medicham", "absol", "pachirisu", "gallade", "meloetta", "zangoose")),

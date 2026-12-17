@@ -118,9 +118,6 @@ def _huawu(view, own, action, beliefs, actions) -> int:
     return 40 if _holds(view, own, "sha") else DECLINED
 
 
-def _jingdian(view, own, action, beliefs, actions) -> int:
-    return 15 if _holds(view, own, "sha") else DECLINED
-
 
 def _yingxi(view, own, action, beliefs, actions) -> int:
     """影袭 deals one and takes one back where the target lives: it is worth the blow where the blow ends the
@@ -231,7 +228,6 @@ _BUTTONS: dict[str, object] = {
     "dizhen": _dizhen,
     "dianran": _dianran,
     "huawu": _huawu,
-    "jingdian": _jingdian,
     "yingxi": _yingxi,
     "zhadan": _zhadan,
     "nilin": _nilin,

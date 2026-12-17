@@ -1956,7 +1956,7 @@
    "art": null
   },
   {
-   "id": "electivire",
+   "id": "manectric",
    "name": "雷电兽",
    "kingdom": "wild",
    "kingdom_name": "野",
@@ -1975,7 +1975,7 @@
     {
      "id": "jingdian",
      "name": "静电",
-     "text": "出牌阶段，你可以弃一张牌并使此阶段造成的伤害均为雷属性。若你于此阶段没有造成任何伤害，你须在下一个弃牌阶段额外弃一张牌。",
+     "text": "出牌阶段开始时，你可以弃置一张牌，令你的下一次伤害变为雷属性。",
      "lord": false,
      "locked": false,
      "kind": "common"
@@ -2639,7 +2639,7 @@
     "mightyena",
     "pachirisu",
     "infernape",
-    "electivire",
+    "manectric",
     "flygon",
     "zoroark",
     "ditto",
@@ -2777,7 +2777,7 @@
     "weavile",
     "kartana",
     "victini",
-    "electivire",
+    "manectric",
     "gliscor",
     "garchomp",
     "magearna",

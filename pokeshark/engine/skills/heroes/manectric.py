@@ -1,4 +1,4 @@
-"""雷电兽 (electivire)."""
+"""雷电兽 (manectric): 避雷, which turns thunder aside; 静电, the armed blow; 蓄电, the awaken."""
 
 from __future__ import annotations
 
@@ -6,8 +6,8 @@ from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
 def thunderous(g, ev, skill) -> bool:
-    """Whether the damage the hero deals is thunder (静电 started in this play phase, or locked after 蓄电)."""
-    return bool(g.flag(ev.who, "jingdian_locked")) or bool(g.flag(ev.who, "jingdian"))
+    """Whether the damage the hero deals is thunder (静电 armed for the next blow, or locked after 蓄电)."""
+    return bool(g.flag(ev.who, "jingdian_locked")) or bool(g.flag(ev.who, "jingdian_next"))
 
 
 @register
@@ -41,45 +41,45 @@ class Bilei(Skill):
 
 @register
 class Jingdian(Skill):
-    """静电: 出牌阶段，你可以弃一张牌并使此阶段造成的伤害均为雷属性。若你于此阶段没有造成任何伤害，你须在
-    下一个弃牌阶段额外弃一张牌。  After 蓄电 it is a locked skill: everything the hero deals is thunder, and the
-    button is gone."""
+    """静电: 出牌阶段开始时，你可以弃置一张牌，令你的下一次伤害变为雷属性。  After 蓄电 everything the
+    hero deals is thunder already and nothing is asked.
+
+    (2026-12-17, the user's word: 雷电兽是电狗不是电击魔兽，静电改成「出牌阶段开始时，可以弃一张牌，
+    让下一次伤害变为雷电」-- the whole phase of thunder and the owed discard of the old text are gone.)
+    The promise sits at ``mod_damage_nature`` while the flag stands and is spent by the first damage the
+    hero deals, wherever it lands from."""
 
     id = "jingdian"
     offensive = True
-    ai_value = 15
 
-    def ready(self, g, player_id: str) -> bool:
-        return not g.flag(player_id, "jingdian_locked") and bool(g.areas(player_id))
-
-    def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        lost = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="cost"), self.name, "弃一张牌，此阶段造成的伤害均为雷属性。",
-                                      g.areas(player_id), category="discard", pick="least")
-        yield from g.discard_of(player_id, lost, self)
-        g.set_flag(player_id, "jingdian", True, until="play")
-        g.set_state(player_id, "lightning", True)
+    def on_play_started(self, g, ev) -> AnyGenerator:
+        # the engine fires the play phase's start at the player alone (only=), so ev.who is the hero
+        if (g.finished or not g.alive(ev.who) or g.flag(ev.who, "jingdian_locked")
+                or not g.areas(ev.who)):
+            return
+        if not (yield from g.ask_yes(self, ev.who, "可弃置一张牌，令你的下一次伤害变为雷属性。")):
+            return
+        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                      "弃置一张牌。", g.areas(ev.who), category="discard", pick="least")
+        yield from g.discard_of(ev.who, lost, self)
+        g.set_flag(ev.who, "jingdian_next", True)
+        g.set_state(ev.who, "lightning", True)
+        g.say(self, ev.who, "静电：你的下一次伤害变为雷属性")
 
     def mod_damage_nature(self, g, ev):
         if ev.source == ev.who and thunderous(g, ev, self):
             return "thunder"
         return ev.value
 
-    def on_play_ended(self, g, ev) -> None:
-        if g.flag(ev.who, "jingdian") and not g.times_used(ev.who, "jingdian:dealt", "play"):
-            g.set_flag(ev.who, "jingdian_owe", True)
-        g.set_state(ev.who, "lightning", bool(g.flag(ev.who, "jingdian_locked")))      # kept after 蓄电: locked
-
-    def on_discard_phase(self, g, ev) -> None:
-        if g.flag(ev.who, "jingdian_owe"):
-            g.set_flag(ev.who, "jingdian_owe", None)
-            ev.excess = int(ev.excess) + 1
-
     def on_dealt_damage(self, g, ev) -> None:
         if ev.source != ev.who:
             return
-        g.count_use(ev.who, "jingdian:dealt", "play")
         if ev.nature == "thunder":
             g.set_flag(ev.who, "jingdian:thunder", int(g.flag(ev.who, "jingdian:thunder", 0)) + int(ev.amount))
+        if g.flag(ev.who, "jingdian_next"):
+            g.set_flag(ev.who, "jingdian_next", None)
+            g.set_state(ev.who, "lightning", bool(g.flag(ev.who, "jingdian_locked")))
+            g.say(self, ev.who, "静电：下一次伤害已变为雷属性")
 
 
 @register

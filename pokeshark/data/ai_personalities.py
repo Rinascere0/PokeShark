@@ -96,7 +96,7 @@ PERSONALITIES_BY_HERO: dict[str, PersonalityDefinition] = {
     "mightyena": PersonalityDefinition(Personality.AGGRESSION, Personality.STOCKPILING),
     "pachirisu": PersonalityDefinition(Personality.SUPPORT, Personality.STOCKPILING),
     "infernape": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
-    "electivire": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "manectric": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
     "flygon": PersonalityDefinition(Personality.CAUTION, Personality.CONTROL),
     "zoroark": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
     "ditto": PersonalityDefinition(Personality.SUPPORT, Personality.CONTROL),
