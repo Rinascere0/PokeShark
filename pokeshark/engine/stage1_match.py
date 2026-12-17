@@ -127,7 +127,7 @@ def create_stage1_match(
         identity = identity_by_player[player_id]
         hero = HERO_BY_ID[hero_id]
         max_hp = hero.base_hp
-        if identity == Identity.LORD.value:
+        if identity == Identity.LORD.value or (roster.mode_id == "two_heroes" and identity == "landlord"):
             max_hp += mode.lord_max_hp_delta
         is_landlord = roster.mode_id == "two_heroes" and identity == "landlord"
         if is_landlord:

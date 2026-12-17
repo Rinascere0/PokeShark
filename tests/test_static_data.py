@@ -204,6 +204,10 @@ class SetupDataTests(unittest.TestCase):
         })
         self.assertEqual((eight.lord_current_hp_delta, eight.lord_max_hp_delta), (1, 1))
 
+        doudizhu = MODE_BY_ID["two_heroes"]
+        # the landlord of 斗地主 starts one vigour above its hero (2026-12-17, the user's word); the peasants do not
+        self.assertEqual((doudizhu.lord_current_hp_delta, doudizhu.lord_max_hp_delta), (0, 1))
+
         self.assertEqual({item.difficulty for item in DIFFICULTIES}, set(Difficulty))
         self.assertEqual(len(HeroSelectionMethod), 3)
 
