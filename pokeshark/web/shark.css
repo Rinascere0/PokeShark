@@ -190,7 +190,7 @@
 .sk-phase.is-done { color: var(--sk-disabled); background: transparent; }
 .sk-phase.is-done::before { content: "\2713\a0"; }
 
-.sk-body { flex: 1; min-height: 0; display: flex; gap: 8px; }
+.sk-body { flex: 1; min-height: 0; display: flex; gap: 8px; position: relative; }   /* positioned: the box of a seat's skills (.sk-peek) stands in it */
 .sk-centre { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; --sk-table-flow: 0; }
 
 /* the table: the other seats' cards, the stage in the middle and the piles.  On a desk the script places them as the desktop page
@@ -672,6 +672,29 @@
     position: absolute; right: 2px; bottom: 2px; z-index: 1; padding: 0 5px; border-radius: 5px;
     background: rgba(18, 24, 31, 0.85); color: var(--sk-text); font-size: 12px; font-weight: 700; line-height: 18px;
 }
+
+/* the skills of a seat, shown by a tap on its plate (shark.js ``Page.peek``, 2026-12-17): a box over the table by the plate --
+   under the tray, under the log's drawer, over the plates and the stage.  Its head: the hero in the colour of its kingdom, the
+   kingdom, its role, and the key that shuts it; then a skill a line: its name, the words that say what it is, what it does.
+   A tap anywhere else shuts it too (``Page.peekAway``); taller than the page's body it scrolls in itself */
+.sk-peek {
+    position: absolute; z-index: 5; width: min(340px, calc(100% - 8px));
+    overflow-y: auto; padding: 8px 8px 10px 10px; cursor: pointer;
+    border: 1px solid var(--sk-border); border-radius: 10px; background: #151d27;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+    font-size: 12px; line-height: 1.5; color: var(--sk-text);
+}
+.sk-peek[hidden] { display: none; }
+.sk-peek-head { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.sk-peek-name { color: var(--kingdom, var(--sk-text)); font-size: 15px; font-weight: 700; }
+.sk.has-font .sk-peek-name { font-family: var(--sk-display); }
+.sk-peek-kingdom { color: var(--sk-muted); font-size: 11px; }
+.sk-peek-role { color: var(--role, var(--sk-muted)); font-size: 11px; }
+.sk-peek .sk-peek-shut { margin-left: auto; }
+.sk-peek-skill + .sk-peek-skill { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--sk-border); }
+.sk-peek-skill-name { color: var(--sk-accent); font-weight: 700; }
+.sk-peek-tag { margin-left: 5px; color: var(--sk-muted); font-size: 11px; }
+.sk-peek-text { display: block; color: var(--sk-text); }
 
 /* ============================================================================================
    Phone layout (2026-12-13): under 960 x 560 the game is a single non-scrolling full-viewport

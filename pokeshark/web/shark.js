@@ -97,6 +97,15 @@
         return null;
     }
 
+    /** The seat ``id`` of the model: my own, or one of the others (null where the model has none). */
+    function seatOf(model, id) {
+        if (model.me === id) return mine(model);
+        for (var index = 0; index < model.seats.length; index += 1) {
+            if (model.seats[index].id === id) return model.seats[index];
+        }
+        return null;
+    }
+
     function rankOf(card) {
         return card.rank ? String(card.rank) : '';
     }
@@ -2526,6 +2535,7 @@
         this.logLevel = null;                        // the level it was drawn at
         this.inDraw = false;
         this.fontAsked = false;                // whether the font of the theme was asked to be loaded
+        this.peeked = null;                    // the seat whose skills are shown by a tap on its plate (``Page.peek``)
         this.build();
         if (root.ResizeObserver) {
             var page = this;
@@ -2800,6 +2810,12 @@
         nodes.log.appendChild(nodes.logView);
         nodes.logOpenKey = button('sk-shut sk-log-open', 'open', '«');
         nodes.log.appendChild(nodes.logOpenKey);
+        // the skills of a seat, shown by a tap on its plate (``Page.peek``, 2026-12-17): a box over the table by the plate.
+        // A phone has no mouse to rest on a plate, so what its tool tip says -- the hero's skills -- could not be read
+        // in a game; the box is shut by a tap anywhere else and by its own key
+        nodes.peek = el('div', 'sk-peek');
+        nodes.peek.hidden = true;
+        nodes.body.appendChild(nodes.peek);
 
         // the end of a game, over all of it
         nodes.overlay = el('div', 'sk-overlay');
@@ -2826,9 +2842,21 @@
         var page = this;
         element.addEventListener('click', function (event) {
             var target = event.target.closest('[data-act]');
-            if (!target || !element.contains(target)) return;
+            if (!target || !element.contains(target)) {
+                // a tap on the box of a seat's skills shuts it; a tap on a plate that answers no click of the game (one
+                // that cannot be chosen now) shows that seat's, or shuts them where they are shown (``Page.peek``)
+                var plate = event.target.closest('.sk-plate');
+                if (nodes.peek.contains(event.target)) page.peekShut();
+                else if (plate && element.contains(plate)) page.peek(plate.dataset.id);
+                return;
+            }
             page.clicked(target.dataset.act, target);
         });
+        // while the skills of a seat are shown, any tap shuts the box before it does what it was for (``Page.peekAway``):
+        // one on another plate -- which then shows that seat's --, on a key of the page, or outside the page altogether.
+        // It listens in the capture phase, so it runs before the plate's own click above
+        this.listening = function (event) { page.peekAway(event); };
+        document.addEventListener('click', this.listening, true);
         element.addEventListener('change', function (event) {
             var field = event.target.dataset.field;
             if (field === 'hero' || field === 'identity') page.client.choose(field, event.target.value);
@@ -2889,8 +2917,103 @@
         else if (act === 'mode' || act === 'difficulty' || act === 'pool' || act === 'pack') client.choose(act, target.dataset.id);
         else if (act === 'start') this.start();
         else if (act === 'lobby') client.toLobby();
+        else if (act === 'peek-shut') this.peekShut();
         else if (act === 'again') client.again();
         else if (act === 'back') client.leaveGame();
+    };
+
+    /** Show the skills of the seat ``id`` by its plate, or shut them where they are shown (a tap on the same plate again).
+     *  Any plate answers while it cannot be chosen -- a plate that can be chosen answers the click of the game (``clicked``)
+     *  --, the person's own included.  (2026-12-17, the user's point: on a phone nothing showed a seat's skills, for a
+     *  phone has no mouse to rest on its plate; the desktop page keeps to its tool tip.) */
+    Page.prototype.peek = function (id) {
+        this.peeked = this.peeked === id ? null : id;
+        this.showPeek();
+    };
+
+    Page.prototype.peekShut = function () {
+        this.peeked = null;
+        this.showPeek();
+    };
+
+    /** A tap anywhere while the skills of a seat are shown: the box goes before the tap does what it was for.  A tap on
+     *  the box itself is left to the box.  One on the plate that is shown keeps the seat in mind, so that ``peek``, which the
+     *  same tap reaches next, shuts the box instead of opening it anew. */
+    Page.prototype.peekAway = function (event) {
+        var peek = this.nodes.peek, target = event.target;
+        if (peek.hidden || peek.contains(target)) return;
+        var plate = target && target.closest ? target.closest('.sk-plate') : null;
+        if (!(plate && this.element.contains(plate) && plate.dataset.id === this.peeked)) this.peeked = null;
+        peek.hidden = true;
+    };
+
+    /** Draw the box of the seat whose skills are shown (``peeked``) where its plate stands -- again at every model (a skill
+     *  may be gained or spent meanwhile) and wherever the table is laid out anew.  Its head says the hero, its kingdom and
+     *  its role, then a skill a line: its name, the words that say what it is (``tag`` of the model: 锁定技, 获得, 已用, ...;
+     *  主公技 for a lord's) and what it does.  Nothing is shown over the end of a game. */
+    Page.prototype.showPeek = function () {
+        var peek = this.nodes.peek, model = this.client.model;
+        var seat = this.peeked && model && this.client.screen === 'game' ? seatOf(model, this.peeked) : null;
+        if (!seat || !this.nodes.overlay.hidden) {
+            this.peeked = null;                 // the game is over or the seat is gone: a game that follows shows nothing
+            peek.hidden = true;
+            return;
+        }
+        peek.replaceChildren();
+        var hero = seat.hero, head = el('div', 'sk-peek-head'), name = el('span', 'sk-peek-name', hero.name);
+        name.style.setProperty('--kingdom', hero.colour);
+        head.appendChild(name);
+        head.appendChild(el('span', 'sk-peek-kingdom', hero.kingdom_name));
+        if (seat.role_name) {
+            head.style.setProperty('--role', seat.role_colour || '#9aa7b9');
+            head.appendChild(el('span', 'sk-peek-role', seat.role_name));
+        }
+        var shut = button('sk-shut sk-peek-shut', 'peek-shut', '关闭');
+        shut.title = TIPS.shut;
+        head.appendChild(shut);
+        peek.appendChild(head);
+        hero.skills.forEach(function (skill) {
+            var line = el('div', 'sk-peek-skill');
+            line.appendChild(el('b', 'sk-peek-skill-name', '【' + skill.name + '】'));
+            var words = [skill.tag].concat(skill.lord ? ['主公技'] : []).filter(Boolean).join('　');
+            if (words) line.appendChild(el('span', 'sk-peek-tag', words));
+            line.appendChild(el('span', 'sk-peek-text', skill.text));
+            peek.appendChild(line);
+        });
+        peek.hidden = false;
+        this.placePeek();
+    };
+
+    /** Where the box of a seat's skills stands: under its plate, centred on it; over the plate where there is no room under
+     *  it (my own card, at the foot of the page).  Where it fits neither way -- the page is low and the skills are long --,
+     *  it takes the side that has the more room: under a plate along the top it lies against the foot of the page, over
+     *  the console; over my own card it lies against the head of the body, over the table, and my hand stays seen.  Never
+     *  past the edge of the centre -- the table and the console, not the log beside them --, and never taller than it:
+     *  what does not fit scrolls in the box. */
+    Page.prototype.placePeek = function () {
+        var peek = this.nodes.peek;
+        if (peek.hidden || !this.peeked) return;
+        var plate = this.plateOf(this.peeked);
+        if (!plate) {
+            peek.hidden = true;
+            return;
+        }
+        // measured from the body (the box is positioned in it) and kept inside the centre -- the table and the console --,
+        // so that it never lies over the log beside them on a desk
+        var body = this.nodes.body.getBoundingClientRect(), room = this.nodes.centre.getBoundingClientRect();
+        var at = plate.getBoundingClientRect(), edge = 4;
+        peek.style.maxHeight = Math.floor(room.height - 2 * edge) + 'px';   // before it is measured: the box may be the shorter for it
+        var width = peek.offsetWidth, height = peek.offsetHeight;
+        var left = at.left + at.width / 2 - width / 2 - body.left;
+        left = Math.max(room.left - body.left + edge, Math.min(left, room.right - body.left - width - edge));
+        var top = at.bottom - body.top + edge;
+        if (top + height > room.bottom - body.top - edge) {
+            var under = room.bottom - body.top - edge - top, over = at.top - body.top - edge;   // the room under the plate, and over it
+            top = over >= height ? at.top - body.top - edge - height
+                : under >= over ? room.bottom - body.top - edge - height : room.top - body.top + edge;
+        }
+        peek.style.left = Math.round(left) + 'px';
+        peek.style.top = Math.round(top) + 'px';
     };
 
     /** 开始对局: what the widgets of the set-up say, as the desktop's ``SetupPanel.setup()`` gives it. */
@@ -2906,6 +3029,8 @@
     Page.prototype.draw = function () {
         var client = this.client;
         this.element.classList.toggle('is-playing', client.screen === 'game');
+        // back at the set-up, the skills of a seat are not shown any more
+        if (client.screen !== 'game' && this.peeked) this.peekShut();
         this.nodes.setup.hidden = client.screen !== 'setup';
         this.nodes.game.hidden = client.screen !== 'game';
         // the end of a game stands over the table only: back at the set-up (返回开局 after the end) it goes with
@@ -3239,6 +3364,8 @@
             nodes.overlayStatus.textContent = overlay.status;
             nodes.overlayStatus.hidden = !overlay.status;
         }
+        // last: the box of a seat's skills, where its plate stands now that everything has its size
+        this.showPeek();
         this.drawnSize = this.layoutKey();
         this.inDraw = false;
     };
@@ -3985,6 +4112,7 @@
         this.placeTray();
         this.layoutHand();
         this.fitLog();
+        this.placePeek();
         if (this.layoutKey() !== this.drawnSize) {
             this.fitMarks();                             // a page shown where nothing had a size (a hidden page of the lobby)
             this.fitNames();
@@ -3997,6 +4125,7 @@
     Page.prototype.close = function () {
         if (this.watching) this.watching.disconnect();
         fullscreen.forget(this.element);
+        if (this.listening) document.removeEventListener('click', this.listening, true);
         this.element.replaceChildren();
         this.element.classList.remove('sk', 'is-playing', 'has-table', 'has-frames', 'has-font');
         this.element.style.removeProperty('--sk-table-picture');
