@@ -29,12 +29,14 @@ class Paper(Skill):
 
 @register
 class Jianren(Skill):
-    """剑刃: 出牌阶段每回合限两次，声明使用【杀】时，可弃置一张其他牌并选择：①对其中一名目标伤害+1；
-    ②此杀不计次数（次数用尽亦可）。背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用
-    无距离限制且不计次数的普通【杀】。
+    """剑刃: 出牌阶段每回合限两次，声明使用【杀】时，可弃置一张其他牌并选择一项或两项：①对其中一名
+    目标伤害+1；②此杀不计次数（次数用尽亦可）。背水（每回合限一次）：此杀结算后，其存活目标可依次
+    视为对你使用无距离限制且不计次数的普通【杀】。
 
     The skill hears the 杀 at ``card_committed``, before the engine counts it: ② leaves the flag the count
-    reads.  The 背水 runs at the 杀's ``card_resolved``, its surviving targets asked in seat order."""
+    reads.  The two branches are one ask of three answers -- ①, ②, or both (2026-12-17, the user's word:
+    the two may be chosen together, and the 背水 stays its own question after them).  The 背水 runs at the
+    杀's ``card_resolved``, its surviving targets asked in seat order."""
 
     id = "jianren"
     offensive = True
@@ -50,16 +52,18 @@ class Jianren(Skill):
         lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
                                       "弃置一张其他牌。", g.areas(ev.who), category="discard", pick="least")
         yield from g.discard_of(ev.who, lost, self)
-        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="what"), self.name, "选择一项。",
-                                     (("boost", "对其中一名目标伤害+1", "branch"), ("uncounted", "此杀不计次数", "branch")),
+        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="what"), self.name, "选择一项或两项。",
+                                     (("boost", "①对其中一名目标伤害+1", "branch"),
+                                      ("uncounted", "②此杀不计次数（次数用尽亦可）", "branch"),
+                                      ("both", "①和②", "branch")),
                                      pick="boost")
-        if taken == "boost":
+        if taken in ("boost", "both"):
             seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                           "伤害+1的目标。", ev.targets, least=1, most=1, pick="enemy")
             if seat:
                 g.set_flag(ev.who, "jianren_boost", seat[0], until="resolution")
                 g.say(self, ev.who, f"剑刃：此杀对{g.name(seat[0])}伤害+1")
-        else:
+        if taken in ("uncounted", "both"):
             g.spare_kill(ev.who)
             g.say(self, ev.who, "剑刃：此杀不计次数")
         if not g.times_used(ev.who, "jianren:beishui", "turn") and g.alive(ev.who):

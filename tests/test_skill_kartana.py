@@ -44,6 +44,20 @@ class JianrenTests(SkillCase):
         self.told(engine, mark, "纸御剑发动剑刃，弃置【桃】。", "纸御剑发动剑刃，剑刃：此杀对关羽伤害+1。",
                    "关羽受到纸御剑造成的2点杀伤害，体力降至2。")
 
+    def test_the_two_branches_at_once(self) -> None:
+        engine = self.scene(FIVE)
+        self.clear_hand(engine, "P1")
+        self.give(engine, "P1", "sha", "tao")
+        mark = len(self.texts(engine))
+        route = Router({"jianren": YES, "jianren:cost": lambda request: option(request, words="桃"),
+                        "jianren:what": "both", "jianren:target": "target:AI1"})
+        self.play(engine, self.kill_at(engine, "AI1"), route)
+        self.assertEqual(self.asked(route), [("P1", "jianren"), ("P1", "jianren:cost"), ("P1", "jianren:what"),
+                                             ("P1", "jianren:target"), ("P1", "jianren"), ("AI1", "ask:jianren")])
+        self.assertEqual((self.hp(engine, "AI1"), engine.times_played_kill("P1")), (2, 0))
+        self.told(engine, mark, "纸御剑发动剑刃，弃置【桃】。", "纸御剑发动剑刃，剑刃：此杀对关羽伤害+1。",
+                  "纸御剑发动剑刃，剑刃：此杀不计次数。")
+
     def test_without_another_card_nothing_is_declared(self) -> None:
         engine = self.scene(FIVE)
         self.clear_hand(engine, "P1")
