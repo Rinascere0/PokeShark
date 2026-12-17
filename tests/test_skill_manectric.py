@@ -1,16 +1,16 @@
-"""The skills of 雷电兽 (electivire): 避雷, 静电 and 蓄电."""
+"""The skills of 雷电兽 (manectric, the dog with the Mega): 避雷, 静电 and 蓄电."""
 
 from __future__ import annotations
 
 from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option
 
-TABLE = ("electivire", "guanyu", "lvbu", "machao", "zhaoyun")
+TABLE = ("manectric", "guanyu", "lvbu", "machao", "zhaoyun")
 """The table of the scenes: 雷电兽 with 关羽 and 马超 next to it, 吕布 and 赵云 across."""
 
 
 class BileiTests(SkillCase):
     def test_a_thunder_damage_about_to_land_may_be_cancelled_and_the_hero_recovers_one(self) -> None:
-        engine = self.scene(("electivire", "guanyu"))
+        engine = self.scene(("manectric", "guanyu"))
         self.clear_hand(engine)
         engine._player("P1").hp = 2
         mark = len(self.texts(engine))
@@ -34,7 +34,7 @@ class BileiTests(SkillCase):
         self.told(engine, mark, "雷电兽发动避雷，将这次伤害转移给吕布。", "吕布受到关羽造成的2点雷属性技能伤害，体力降至2。")
 
     def test_it_is_asked_of_thunder_only_once_a_phase_and_saying_no_leaves_the_damage(self) -> None:
-        engine = self.scene(("electivire", "guanyu"))
+        engine = self.scene(("manectric", "guanyu"))
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
         route = Router({"bilei": PASS})
@@ -48,7 +48,7 @@ class BileiTests(SkillCase):
         self.assertEqual(self.hp(engine, "P1"), 1)
         self.assertEqual(self.lines(engine, mark), ["雷电兽受到关羽造成的2点雷属性技能伤害，体力降至1。"])
         self.assertEqual(engine.times_used("P1", "bilei", "phase"), 0)              # a refusal does not spend it
-        engine = self.scene(("electivire", "guanyu"))
+        engine = self.scene(("manectric", "guanyu"))
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
         engine._player("P1").hp = 2
@@ -63,52 +63,64 @@ class BileiTests(SkillCase):
 
 
 class JingdianTests(SkillCase):
-    def test_the_damage_of_the_play_phase_is_thunder_and_nothing_is_owed_where_some_was_dealt(self) -> None:
-        engine = self.scene(("electivire", "guanyu"))
+    def armed(self, engine, cost) -> None:
+        self.fired(engine, "play_started", "P1",
+                   Router({"jingdian": YES, "jingdian:cost": lambda request: option(request, value=cost)}))
+
+    def test_the_next_damage_is_thunder_and_the_promise_is_spent_by_it(self) -> None:
+        engine = self.scene(("manectric", "guanyu"))
         self.clear_hand(engine)
         tao = self.give(engine, "P1", "tao", "sha", "sha")[0]
         self.clear_hand(engine, "AI1")
         mark = len(self.texts(engine))
-        self.acted(engine, "skill:jingdian", Router({"jingdian:cost": lambda request: option(request, value=tao)}))
+        self.armed(engine, tao)
         self.assertEqual(self.kinds(engine, "P1"), ["sha", "sha"])
-        self.assertEqual(self.lines(engine, mark), ["雷电兽发动静电，弃置【桃】。"])
+        self.assertEqual(self.lines(engine, mark), ["雷电兽发动静电，弃置【桃】。",
+                                                    "雷电兽发动静电，静电：你的下一次伤害变为雷属性。"])
         mark = len(self.texts(engine))
         route = Router()
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [])                        # not asked of the hero's own thunder damage
         self.assertEqual(self.lines(engine, mark), ["雷电兽使用【杀】。", "【杀】已锁定关羽为实际目标。",
-                                                    "关羽受到雷电兽造成的1点雷属性杀伤害，体力降至3。"])
+                                                    "关羽受到雷电兽造成的1点雷属性杀伤害，体力降至3。",
+                                                    "雷电兽发动静电，静电：下一次伤害已变为雷属性。"])
         self.assertEqual(engine.flag("P1", "jingdian:thunder"), 1)
+        self.assertIsNone(engine.flag("P1", "jingdian_next"))
+        self.assertFalse(engine.in_state("P1", "lightning"))
         mark = len(self.texts(engine))
         route = Router()
-        self.finish_turn(engine, route)
-        self.assertEqual(self.asked(route), [])                                      # damage was dealt: no card owed
-        self.assertEqual(self.hand_count(engine, "P1"), 3)                          # the 杀 left and two drawn
+        self.harm(engine, "P1", "AI1", 1, route)
+        self.assertEqual(self.lines(engine, mark), ["关羽受到雷电兽造成的1点技能伤害，体力降至2。"])   # the may is spent
 
-    def test_where_nothing_was_dealt_in_the_phase_one_card_more_is_thrown_away_at_the_discard_phase(self) -> None:
-        engine = self.scene(("electivire", "guanyu"))
+    def test_where_the_may_is_declined_nothing_is_armed_and_nothing_is_asked_of_the_next_blow(self) -> None:
+        engine = self.scene(("manectric", "guanyu"))
         self.clear_hand(engine)
-        self.give(engine, "P1", "tao", "tao", "tao", "tao", "tao")
-        self.clear_hand(engine, "AI1")
-        first = self.cards(engine, "P1")[0]
-        self.acted(engine, "skill:jingdian", Router({"jingdian:cost": lambda request: option(request, value=first)}))
-        self.assertEqual(self.hand_count(engine, "P1"), 4)                          # as many as its vigour
+        self.give(engine, "P1", "tao", "sha")
         mark = len(self.texts(engine))
+        self.fired(engine, "play_started", "P1", Router({"jingdian": "pass"}))
+        self.assertEqual(self.lines(engine, mark), [])
         route = Router()
-        self.finish_turn(engine, route)
-        self.assertEqual(self.asked(route), [("P1", "discard")])                    # one more than the limit
-        self.told(engine, mark, "雷电兽弃置1张牌：【桃】。", "雷电兽的回合结束。", "雷电兽的回合开始。", "雷电兽摸了2张牌。")
-        self.assertEqual(self.hand_count(engine, "P1"), 5)                          # three kept, two drawn
-        self.assertIsNone(engine.flag("P1", "jingdian_owe"))
+        self.harm(engine, "P1", "AI1", 1, route)
+        self.assertEqual(self.lines(engine, mark), ["关羽受到雷电兽造成的1点技能伤害，体力降至3。"])
+
+    def test_after_the_awaken_the_start_of_the_play_phase_asks_nothing(self) -> None:
+        engine = self.scene(("manectric", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        self.clear_hand(engine, "AI1")
+        engine.set_flag("P1", "jingdian_locked", True)                 # 蓄电 happened
+        self.fired(engine, "play_started", "P1", Router())
+        self.assertEqual([item for item in self.asked(Router())], [])
 
 
 class XudianTests(SkillCase):
     def test_three_thunder_damage_dealt_awaken_the_hero_and_its_damage_is_thunder_from_then_on(self) -> None:
-        engine = self.scene(("electivire", "guanyu"))
+        engine = self.scene(("manectric", "guanyu"))
         self.clear_hand(engine)
         self.give(engine, "P1", "tao", "sha", "sha")
         self.clear_hand(engine, "AI1")
-        self.acted(engine, "skill:jingdian", Router({"jingdian:cost": FIRST}))
+        self.fired(engine, "play_started", "P1",
+                   Router({"jingdian": YES, "jingdian:cost": FIRST}))
         mark = len(self.texts(engine))
         route = Router({"bilei": PASS})
         self.harm(engine, "P1", "AI1", 3, route)
@@ -116,7 +128,8 @@ class XudianTests(SkillCase):
         self.assertTrue(engine.spent("P1", "xudian"))
         # 静电 is locked now
         self.assertEqual([action for action in self.action_ids(engine) if action.startswith("skill:")], [])
-        self.told(engine, mark, "关羽受到雷电兽造成的3点雷属性技能伤害，体力降至1。", "雷电兽发动蓄电，造成了至少3点雷属性伤害：减1点体力上限，更新【静电】。",
+        self.told(engine, mark, "关羽受到雷电兽造成的3点雷属性技能伤害，体力降至1。", "雷电兽发动静电，静电：下一次伤害已变为雷属性。",
+                  "雷电兽发动蓄电，造成了至少3点雷属性伤害：减1点体力上限，更新【静电】。",
                   "雷电兽减1点体力上限（当前3/3）。", "【静电】更新为锁定技：其造成的伤害均为雷属性。")
         engine._player("AI1").hp = 4
         self.finish_turn(engine, Router())                               # a play phase of its own, no button pressed

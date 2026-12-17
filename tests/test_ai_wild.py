@@ -96,13 +96,17 @@ class ButtonsOfTheirOwnTests(WildCase):
 
     def test_an_arm_is_laid_only_where_a_blow_will_swing_it(self):
         view = self.view
-        self.assertEqual((score(view, button("dianran"), None, ()), score(view, button("huawu"), None, ()),
-                          score(view, button("jingdian"), None, ())), (DECLINED, DECLINED, DECLINED))
+        self.assertEqual((score(view, button("dianran"), None, ()), score(view, button("huawu"), None, ())),
+                         (DECLINED, DECLINED))
         armed = self.table
         put_hand(armed, "P1", "sha")
         view = armed.observation_for("P1")
-        self.assertEqual((score(view, button("dianran"), None, ()), score(view, button("huawu"), None, ()),
-                          score(view, button("jingdian"), None, ())), (25, 40, 15))
+        self.assertEqual((score(view, button("dianran"), None, ()), score(view, button("huawu"), None, ())),
+                         (25, 40))
+        # 静电 is no button any more (2026-12-17: it asks at the start of the play phase and the computer
+        # answers no): nothing offers it here
+        self.assertEqual([action.action_id for action in
+                          armed.available_actions("P1") if "jingdian" in action.action_id], [])
 
     def test_the_strike_that_is_returned_is_worth_the_blow_only_where_it_ends_the_target(self):
         view = self.view

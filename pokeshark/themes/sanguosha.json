@@ -1103,7 +1103,7 @@
     "menghuo"
    ]
   },
-  "electivire": {
+  "manectric": {
    "name": "雷电兽",
    "kingdom": "wild",
    "hp": 4,
@@ -2283,21 +2283,21 @@
    "text": "每阶段限一次，当一次雷属性伤害即将生效，你可以选择：1.取消之并回复一点体力 2.转移之。",
    "lord": false,
    "kind": "common",
-   "hero": "electivire"
+   "hero": "manectric"
   },
   "jingdian": {
    "name": "静电",
-   "text": "出牌阶段，你可以弃一张牌并使此阶段造成的伤害均为雷属性。若你于此阶段没有造成任何伤害，你须在下一个弃牌阶段额外弃一张牌。",
+   "text": "出牌阶段开始时，你可以弃置一张牌，令你的下一次伤害变为雷属性。",
    "lord": false,
    "kind": "common",
-   "hero": "electivire"
+   "hero": "manectric"
   },
   "xudian": {
    "name": "蓄电",
    "text": "觉醒技，当你造成至少3点雷属性伤害时，你须减一点体力上限并更新【静电】（锁定技，你造成的伤害均为雷属性）",
    "lord": false,
    "kind": "awaken",
-   "hero": "electivire"
+   "hero": "manectric"
   },
   "fuyou": {
    "name": "浮游",
