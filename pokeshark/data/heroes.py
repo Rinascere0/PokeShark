@@ -494,7 +494,7 @@ _hero("exeggutor", "椰蛋树", Faction.WILD, Gender.NONE, 3, (
     ("shouhuo", "收获", "锁定技，每回合各限一次，当你造成或受到伤害后，若蓄力未满且有手牌，你须弃置一张手牌，然后获得1点蓄力。", False, "locked"),
 ))
 _hero("landorus", "土地云", Faction.WILD, Gender.NONE, 4, (
-    ("weixia", "威吓", "准备阶段，你可令至多两名没有【吓】的角色获得【吓】。拥有【吓】的角色获得【受惊】。", False),
+    ("weixia", "威吓", "出牌阶段开始时，你可令至多两名没有【吓】的角色获得【吓】。拥有【吓】的角色获得【受惊】。", False),
 ))
 _granted("landorus", ("shoujing", "受惊", "锁定技，当你将造成伤害时，此伤害-1并移除【吓】；结束阶段，你摸一张牌并移除【吓】。", "locked"))
 _hero("shaymin", "雪米", Faction.WILD, Gender.NONE, 4, (

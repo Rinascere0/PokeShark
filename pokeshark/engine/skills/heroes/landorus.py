@@ -7,16 +7,18 @@ from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 @register
 class Weixia(Skill):
-    """威吓: 准备阶段，你可令至多两名没有【吓】的角色获得【吓】。拥有【吓】的角色获得【受惊】。
+    """威吓: 出牌阶段开始时，你可令至多两名没有【吓】的角色获得【吓】。拥有【吓】的角色获得【受惊】。
 
-    The preparation is fired at the owner alone, so ``ev.who`` is the hero and no other guard is needed
-    (the timing carries no ``player`` field).  Only other seats are named (a ruling of 2026-12-15, stage 5:
-    拥有【吓】 is the marked one's own affliction); a seat that already holds 【吓】 is not asked again."""
+    The play phase's start is fired at the owner alone (``only=``), so ``ev.who`` is the hero and no other
+    guard is needed.  Only other seats are named (a ruling of 2026-12-15, stage 5: 拥有【吓】 is the marked
+    one's own affliction); a seat that already holds 【吓】 is not asked again.  (2026-12-17, the user's word:
+    the timing was the preparation until today; at the start of the play phase the mark is laid where the
+    blows of the turn are chosen from.)"""
 
     id = "weixia"
     offensive = True
 
-    def on_preparation(self, g, ev) -> AnyGenerator:
+    def on_play_started(self, g, ev) -> AnyGenerator:
         if g.finished or not g.alive(ev.who):
             return
         targets = tuple(seat for seat in g.seats(others_of=ev.who)
