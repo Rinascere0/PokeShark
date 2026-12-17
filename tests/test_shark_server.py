@@ -101,6 +101,25 @@ class LinkTests(LinkCase):
         self.assertEqual((form["stats"], form["name"]), (NO_GAMES, presenter.Theme.load().name))
         self.assertEqual(SharkLink(self.sent.append).data_dir, ROOT / "saves")
 
+    def test_the_form_carries_the_codex_the_set_up_page_opens(self):
+        """``codex`` beside ``form`` (2026-12-17): what ``presenter.codex_view`` makes of the theme, whole -- the page draws
+        it and asks nothing more of the server while it is read."""
+        self.link.hello()
+        codex = self.sent[-1]["codex"]
+        self.assertEqual(codex, presenter.codex_view(presenter.Theme.load()))
+        self.assertEqual(list(self.sent[-1]), ["v", "kind", "form", "codex", "stats", "name"])
+        # and it is there again each time the page is sent back to the set-up -- the form comes alone --: after a game,
+        # with its record kept, and in the middle of one, which is not kept
+        for kept in (True, False):
+            self.link.handle(OPEN)
+            if kept:
+                self.play_out()
+            sent = len(self.sent)
+            self.link.handle({"v": 1, "kind": "leave"})
+            self.assertEqual([(message["kind"], "codex" in message) for message in self.sent[sent:]], [("form", True)], kept)
+            self.assertEqual(self.sent[-1]["codex"], codex)
+        self.assertEqual(self.sent[-1]["stats"]["games"], 1)
+
     def test_what_is_not_a_message_is_refused_and_opens_nothing(self):
         for message in ([1, 2, 3], "open", {"v": 2, "kind": "leave"}, {"v": True, "kind": "leave"},
                         {"v": 1.0, "kind": "leave"}, {"v": 1, "kind": "nope"}, {"v": 1, "kind": ["open"]},

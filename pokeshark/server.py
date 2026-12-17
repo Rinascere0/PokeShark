@@ -6,8 +6,8 @@ the desktop page draws too (``presenter.game_view``).  It knows nothing of socke
 ``send`` it is given, so the small server of ``serve.py``, a test and the lobby of Pokemon Battle Env all use
 this one copy.
 
-Messages are JSON objects with a version.  The server to the page: ``form`` (what the set-up offers, the name of
-the theme and the games kept), ``table`` (a model of the game; its ``log`` and ``sounds`` hold what is new since the
+Messages are JSON objects with a version.  The server to the page: ``form`` (what the set-up offers, the codex beside
+it -- the 图鉴 the set-up page opens, ``presenter.codex_view``, 2026-12-17 --, the name of the theme and the games kept), ``table`` (a model of the game; its ``log`` and ``sounds`` hold what is new since the
 model before), ``refused`` (which request, and why), ``status`` (a sentence; when a game broke, the form follows
 and the page is back at the set-up).  The page to the server::
 
@@ -227,7 +227,8 @@ class SharkLink:
         except OSError as error:
             LOG.warning("the records in %s could not be read: %s", self._data_dir, error)
             stats = None
-        self._say("form", form=presenter.setup_form(self._theme), stats=stats, name=self._theme.name)
+        self._say("form", form=presenter.setup_form(self._theme), codex=presenter.codex_view(self._theme), stats=stats,
+                  name=self._theme.name)
 
     def _say_table(self) -> None:
         table = self._table

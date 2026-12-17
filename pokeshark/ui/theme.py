@@ -105,6 +105,10 @@ QPushButton#Skill:checked { background: @selected@; border-color: @accent@; colo
 QLabel#SkillTag { color: @muted@; background: @card@; border: 1px solid @border@; border-radius: 6px; font-size: 12px; }
 QPushButton#Option { padding: 4px 10px; text-align: left; }
 QPushButton#Pack { padding: 5px 8px; font-size: 12px; }     /* the keys of the packs: six in one line of the set-up */
+/* the codex (ui/codex.py): the lines of the entry shown; the keys of the groups of a tab are the keys of the packs, and an
+   entry is a small key -- the colour of a hero's kingdom along the left of it is the page's to set */
+QPushButton#CodexEntry { padding: 5px 9px; font-size: 12px; }
+QTextBrowser#Codex { background: transparent; border: none; padding: 2px 6px 2px 0; font-size: 13px; }
 QComboBox { background: @card@; color: @text@; border: 1px solid @border@; border-radius: 6px; padding: 4px 10px;
             min-height: 22px; }
 QComboBox:hover { border-color: #55688a; }
