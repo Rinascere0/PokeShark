@@ -90,14 +90,34 @@ class JiepaiTests(SkillCase):
         self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
         self.assertEqual(sum(1 for request in route.asked if request.kind == "jiepai"), 1)
 
-    def test_a_peach_as_the_second_basic_brings_no_settlement(self) -> None:
+    def test_a_peach_as_the_second_basic_settles_once_more_on_its_user(self) -> None:
         engine = self.scene(DUEL)
         self.clear_hand(engine, "P1", "AI1")
-        self.give(engine, "P1", "sha")
-        self.harm(engine, "AI1", "P1", 1)                     # wounded: the 桃 may be used
-        self.give(engine, "P1", "tao")
-        route = Router({"jiepai": "yes"})
-        self.assertTrue(self.play(engine, "play:kill", route))
+        self.harm(engine, "AI1", "P1", 1)
+        self.harm(engine, "AI1", "P1", 1)                     # the user at 1: both heals count
+        self.give(engine, "P1", "sha", "tao")
+        mark = len(self.texts(engine))
+        self.play(engine, "play:kill", Router())
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "tao"][0]
+        route = Router({"jiepai": "yes"})
         self.drive(engine, engine.use_card("P1", card_id), route)
-        self.assertEqual(sum(1 for request in route.asked if request.kind == "jiepai"), 0)
+        self.assertEqual(self.asked(route), [("P1", "jiepai")])
+        self.assertEqual(self.hp(engine, "P1"), 3)
+        self.told(engine, mark, "美洛耶塔使用【桃】。", "美洛耶塔回复1点体力，当前2/3。",
+                  "美洛耶塔发动节拍，节拍：对美洛耶塔额外结算一次。", "【桃】对美洛耶塔额外结算一次。",
+                  "美洛耶塔回复1点体力，当前3/3。")
+
+    def test_the_wubu_kill_counts_as_a_basic_use_before_the_peach(self) -> None:
+        # the user's word of 2026-12-17: the 杀 舞步 deemed is a basic use whatever card stood for it
+        engine = self.scene(DUEL)
+        self.clear_hand(engine, "P1", "AI1")
+        self.harm(engine, "AI1", "P1", 1)
+        self.give(engine, "P1", "steal", "tao")
+        mark = len(self.texts(engine))
+        self.play(engine, "play:kill", Router({"AI1:flash": "pass"}))
+        card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "tao"][0]
+        route = Router({"jiepai": "yes"})
+        self.drive(engine, engine.use_card("P1", card_id), route)
+        self.assertEqual(self.asked(route), [("P1", "jiepai")])
+        self.told(engine, mark, "美洛耶塔发动舞步，使用【杀】。", "美洛耶塔发动节拍，节拍：对美洛耶塔额外结算一次。",
+                  "【桃】对美洛耶塔额外结算一次。")

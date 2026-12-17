@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
-RE_RESOLVABLE = ("sha", "duel", "dismantle", "steal", "barbarians", "arrows")
-"""The kinds whose settlement names one target and so can be settled once more (节拍).  借刀杀人 names two seats
-and the delayed tricks settle at their judgement: neither is among them."""
+RE_RESOLVABLE = ("sha", "duel", "dismantle", "steal", "barbarians", "arrows", "tao")
+"""The kinds whose settlement can be run once more against one seat (节拍).  借刀杀人 names two seats and the
+delayed tricks settle at their judgement: neither is among them.  The 桃 joined on 2026-12-17 (the user's word:
+舞步杀后使用桃没有结算两次桃) -- its settlement heals its user, so the extra one heals again."""
 
 BASIC_KINDS = ("sha", "shan", "tao")
 TRICK_KINDS = ("duel", "dismantle", "steal", "indulgence", "borrow_sword", "lightning",
@@ -15,9 +16,8 @@ TRICK_KINDS = ("duel", "dismantle", "steal", "indulgence", "borrow_sword", "ligh
 
 
 def _category(g, ev) -> str | None:
-    """What category the use was of: the card's where one was used, the kind's where it was deemed."""
-    if ev.cards:
-        return g.card_category(ev.cards[0])
+    """What category the use was of: what the card was used AS, not what it is (2026-12-17, the user's word:
+    the 杀 of 舞步 is a basic use whatever card stood for it, so a 桃 after it is the second basic)."""
     if ev.kind in BASIC_KINDS:
         return "basic"
     if ev.kind in TRICK_KINDS:
@@ -58,7 +58,10 @@ class Wubu(Skill):
 
 @register
 class Jiepai(Skill):
-    """节拍: 每回合限一次，当你第二次使用某一类别的基本牌或锦囊牌时，你可令此牌对其中一名目标额外结算一次。"""
+    """节拍: 每回合限一次，当你第二次使用某一类别的基本牌或锦囊牌时，你可令此牌对其中一名目标额外结算一次。
+
+    The count reads what the card was used as (舞步's 杀 is a basic use), and the 桃 may be the card settled
+    once more: its target is its user, so the extra settlement heals again (2026-12-17, the user's word)."""
 
     id = "jiepai"
     offensive = True
@@ -78,8 +81,11 @@ class Jiepai(Skill):
         if not (yield from g.ask_yes(self, ev.who, "第二次使用这一类别的牌；可令此牌对其中一名目标额外结算一次。")):
             return
         g.count_use(ev.who, "jiepai:go", "turn")
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                      "额外结算的目标。", ev.targets, least=1, most=1, pick="enemy")
+        if ev.kind == "tao":
+            seat = (ev.who,)                   # the 桃's target is its user; the extra settlement heals again
+        else:
+            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
+                                          "额外结算的目标。", ev.targets, least=1, most=1, pick="enemy")
         if seat:
             g.say(self, ev.who, f"节拍：对{g.name(seat[0])}额外结算一次")
             yield from g.re_resolve(ev.kind, ev.who, seat[0], cards=ev.cards, skill=self)
