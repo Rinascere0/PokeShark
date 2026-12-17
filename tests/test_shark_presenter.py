@@ -1543,8 +1543,8 @@ class ChoiceTests(unittest.TestCase):
         nothing is ever chosen; of the wild kingdom (2026-12-11) every skill the data says is of the kind ``locked``."""
         locked = [skill for skill in hero_data.SKILLS if skill.locked]
         self.assertEqual([skill.name for skill in locked][:7], ["咆哮", "空城", "马术", "奇才", "救援", "谦逊", "无双"])
-        self.assertEqual(len(locked), 35)                        # the seven of the standard game, twenty-seven of the
-        # wild kingdom, and 跋扈 -- the 斗地主 landlord's, locked like 咆哮
+        self.assertEqual(len(locked), 34)                        # the seven of the standard game, twenty-six of the
+        # wild kingdom, and 跋扈 -- the 斗地主 landlord's, locked like 咆哮 (收获 stopped being locked 2026-12-17)
         standard = [skill for skill in locked if skill.hero_id in {hero.hero_id for hero in hero_data.STANDARD_HEROES}]
         self.assertEqual([skill.skill_id for skill in standard if "锁定效果" not in skill.description],
                          ["zhangfei.paoxiao"])   # nothing in it is ever chosen
