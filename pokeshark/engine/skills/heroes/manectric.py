@@ -41,30 +41,29 @@ class Bilei(Skill):
 
 @register
 class Jingdian(Skill):
-    """静电: 出牌阶段开始时，你可以弃置一张牌，令你的下一次伤害变为雷属性。  After 蓄电 everything the
-    hero deals is thunder already and nothing is asked.
+    """静电: 出牌阶段，你可以弃置一张牌，令你于本阶段的下一次伤害变为雷属性。  After 蓄电 everything the
+    hero deals is thunder already and the button is gone.
 
-    (2026-12-17, the user's word: 雷电兽是电狗不是电击魔兽，静电改成「出牌阶段开始时，可以弃一张牌，
-    让下一次伤害变为雷电」-- the whole phase of thunder and the owed discard of the old text are gone.)
-    The promise sits at ``mod_damage_nature`` while the flag stands and is spent by the first damage the
-    hero deals, wherever it lands from."""
+    (2026-12-17, the user's words, twice: first 出牌阶段开始时…下一次伤害, then -- this text -- 出牌阶段时
+    你可以弃一张牌，让本阶段下一次伤害变为雷电伤害.  A button of the play phase; the promise it buys lasts
+    to the end of THIS play phase (``until="play"``) or to the blow it made thunder, whichever first.)"""
 
     id = "jingdian"
     offensive = True
+    ai_value = 15
 
-    def on_play_started(self, g, ev) -> AnyGenerator:
-        # the engine fires the play phase's start at the player alone (only=), so ev.who is the hero
-        if (g.finished or not g.alive(ev.who) or g.flag(ev.who, "jingdian_locked")
-                or not g.areas(ev.who)):
-            return
-        if not (yield from g.ask_yes(self, ev.who, "可弃置一张牌，令你的下一次伤害变为雷属性。")):
-            return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                      "弃置一张牌。", g.areas(ev.who), category="discard", pick="least")
-        yield from g.discard_of(ev.who, lost, self)
-        g.set_flag(ev.who, "jingdian_next", True)
-        g.set_state(ev.who, "lightning", True)
-        g.say(self, ev.who, "静电：你的下一次伤害变为雷属性")
+    def ready(self, g, player_id: str) -> bool:
+        return (not g.flag(player_id, "jingdian_locked") and not g.flag(player_id, "jingdian_next")
+                and bool(g.areas(player_id)))
+
+    def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        lost = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="cost"), self.name,
+                                      "弃置一张牌，你于本阶段的下一次伤害变为雷属性。", g.areas(player_id),
+                                      category="discard", pick="least")
+        yield from g.discard_of(player_id, lost, self)
+        g.set_flag(player_id, "jingdian_next", True, until="play")
+        g.set_state(player_id, "lightning", True)
+        g.say(self, player_id, "静电：你于本阶段的下一次伤害变为雷属性")
 
     def mod_damage_nature(self, g, ev):
         if ev.source == ev.who and thunderous(g, ev, self):
@@ -77,9 +76,15 @@ class Jingdian(Skill):
         if ev.nature == "thunder":
             g.set_flag(ev.who, "jingdian:thunder", int(g.flag(ev.who, "jingdian:thunder", 0)) + int(ev.amount))
         if g.flag(ev.who, "jingdian_next"):
+            # the armed blow landed: what is spent is spent (the flag expires with the phase either way)
             g.set_flag(ev.who, "jingdian_next", None)
             g.set_state(ev.who, "lightning", bool(g.flag(ev.who, "jingdian_locked")))
-            g.say(self, ev.who, "静电：下一次伤害已变为雷属性")
+            g.say(self, ev.who, "静电：本阶段的下一次伤害已变为雷属性")
+
+    def on_play_ended(self, g, ev) -> None:
+        # the promise went with the phase (the flag expires by its until); the display goes with it, unless
+        # 蓄电 has locked the skill: everything stays thunder then
+        g.set_state(ev.who, "lightning", bool(g.flag(ev.who, "jingdian_locked")))
 
 
 @register
