@@ -79,6 +79,9 @@ def resolve_roster(
         else:
             random_stream.shuffle(role_values)
             identity_by_player = dict(zip(player_ids, role_values, strict=True))
+    elif mode.seat_sides:
+        # the teams are fixed by seat (欢乐成双), the same words the real match deals
+        identity_by_player = dict(zip(player_ids, mode.seat_sides, strict=True))
     elif mode_id == "two_heroes":
         roles = ["landlord", "peasant", "peasant"]
         random_stream.shuffle(roles)
@@ -135,7 +138,7 @@ def create_stage1_match(
             control=ControlType.HUMAN if player_id in human_player_ids else ControlType.AI,
             hero_id=hero_id,
             identity=identity,
-            identity_public=(roster.mode_id == "two_heroes" or identity == Identity.LORD.value),
+            identity_public=(mode.public_identity or identity == Identity.LORD.value),
             hp=max_hp,
             max_hp=max_hp,
             flags=player_flags if is_landlord else {},

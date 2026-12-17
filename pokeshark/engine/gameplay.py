@@ -158,6 +158,9 @@ class GameEngine(SkillRules):
         if self.state.mode_id == "two_heroes":
             won = {"landlord": "landlord_side_win", "peasant": "peasant_side_win"}.get(self._player("P1").identity)
             return "win" if won and self.state.result == won else "loss"
+        if self.state.mode_id == "happy_pair":
+            won = {"player_side": "player_side_win", "ai_side": "ai_side_win"}.get(self._player("P1").identity)
+            return "win" if won and self.state.result == won else "loss"
         player = self._player("P1")
         winning_identities = {
             "lord_side_win": {Identity.LORD.value, Identity.LOYALIST.value},
@@ -891,7 +894,8 @@ class GameEngine(SkillRules):
         if self._turn_ending:
             return self._cut_turn(player)
         self.state.phase = GamePhase.DRAW
-        draw_count = 1 if self.state.mode_id == "duel" and self.state.turn_number == 1 else 2
+        first_turn_draw = MODE_BY_ID[self.state.mode_id].first_turn_draw_count
+        draw_count = (first_turn_draw if first_turn_draw is not None and self.state.turn_number == 1 else 2)
         replaced_draw = False
         if self.hooked("draw_phase", "skip_draw"):
             # the skills of the player have their say on its draw phase: how many cards, or none (远视)
@@ -983,6 +987,16 @@ class GameEngine(SkillRules):
 
     def _preparation_skills(self, player: PlayerState) -> Generator[Any, Any, None]:
         player_id = player.player_id
+        if (self.state.mode_id == "happy_pair" and player.seat_index == 3
+                and self.state.round_number == 1 and "feiyang" not in self.skills_of(player_id)):
+            # 欢乐成双: the fourth seat holds 飞扬 for the first round.  It is granted here, at its first
+            # preparation, and expires when the turn ends: a judgement comes only in one's own turn, so holding it
+            # for the turn is holding it for the round (the mode's skills are of the data, not the rules' registry)
+            gained = player.flags.setdefault("skills", {"gained": {}}).setdefault("gained", {})
+            if "feiyang" not in gained:
+                gained["feiyang"] = ("turn",)
+                self._append_log(f"{self._hero_name(player)}获得【飞扬】（首轮）。")
+                self._skills_dirty = True
         if "bahu" in self.skills_of(player_id):        # granted by the mode: the hero's own list does not name it
             drawn = self._draw_cards(1, "跋扈")
             for card_id in drawn or ():
@@ -2809,7 +2823,7 @@ class GameEngine(SkillRules):
 
     def _player_dies(self, player_id: str, killer_id: str | None) -> Generator[Any, Any, None]:
         """A player dies, and what its killer got for it is obtained as any cards are (the skills hear of it); in
-        斗地主 the peasant who is left picks how it is made whole."""
+        斗地主 the peasant who is left picks how it is made whole, in 欢乐成双 the partner of the pair draws one."""
         if killer_id:
             before = len(self._zone(self._player(killer_id).hand_zone_id).card_ids)
             self._kill_player(player_id, killer_id)
@@ -2819,6 +2833,23 @@ class GameEngine(SkillRules):
         else:
             self._kill_player(player_id, killer_id)
         yield from self._peasant_aid(player_id)
+        self._pair_draw(player_id)
+
+    def _pair_draw(self, dead_id: str) -> None:
+        """欢乐成双: when one of a pair dies, the other draws one card (the teams are public, so the survivor knows
+        why).  No one is asked, so this is no coroutine."""
+        if self.finished or self.state.mode_id != "happy_pair":
+            return
+        side = self._player(dead_id).identity
+        partner = next((item for item in self.live_players() if item.identity == side), None)
+        if partner is None:
+            return
+        drawn = self._draw_cards(1, "欢乐成双")
+        for item in drawn or ():
+            self._move(item, partner.hand_zone_id, owner_id=partner.player_id,
+                       controller_id=partner.player_id, visibility=Visibility.OWNER_ONLY)
+        if drawn:
+            self._append_log(f"【欢乐成双】{self._hero_name(partner)}的队友阵亡，摸一张牌。", cards=tuple(drawn))
 
     def _peasant_aid(self, dead_id: str) -> Generator[Any, Any, None]:
         """斗地主: when one peasant dies, the other may regain one vigour or draw two cards (the dead one's side is
@@ -2894,6 +2925,11 @@ class GameEngine(SkillRules):
                 return "peasant_side_win"
             if not any(player.identity == "peasant" for player in alive):
                 return "landlord_side_win"          # both peasants are gone
+        elif self.state.mode_id == "happy_pair":
+            if not any(player.identity == "player_side" for player in alive):
+                return "ai_side_win"                # the person's pair is gone
+            if not any(player.identity == "ai_side" for player in alive):
+                return "player_side_win"
         else:
             lord_alive = any(player.identity == Identity.LORD.value for player in alive)
             turncoat = [player for player in alive if player.identity == Identity.TURNCOAT.value]

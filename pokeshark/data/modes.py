@@ -40,11 +40,15 @@ class ModeDefinition:
     player_max_hp_delta: int = 0
     lord_current_hp_delta: int = 0
     lord_max_hp_delta: int = 0
-    duel_first_turn_draw_count: int | None = None
+    first_turn_draw_count: int | None = None
     lord_skills_enabled: bool = True
     identity_counts: tuple[tuple[Identity, int], ...] = ()
     identity_options: tuple[str, ...] = ()
     public_identity: bool = False
+    seat_sides: tuple[str, ...] = ()
+    """The side word of each seat, where a game's teams are fixed by seat (欢乐成双): empty where the sides are
+    dealt (斗地主), are an identity game's, or do not exist (斗将).  Both of a seat's teammates read the same word,
+    which is what the computer reads its own and others' side by (``ai_beliefs._team_probability``)."""
 
 
 MODES: tuple[ModeDefinition, ...] = (
@@ -52,13 +56,20 @@ MODES: tuple[ModeDefinition, ...] = (
         mode_id="duel", name="斗将：1v1", player_count=2, ai_count=1,
         seat_order=("player", "ai_1"), opening_actor="random",
         starting_hand_sizes=(4, 4), random_seating=False, initial_seat_distance=1,
-        duel_first_turn_draw_count=1, lord_skills_enabled=False,
+        first_turn_draw_count=1, lord_skills_enabled=False,
     ),
     ModeDefinition(
         mode_id="two_heroes", name="斗地主：1地主2农民", player_count=3, ai_count=2,
         seat_order=("player", "ai_1", "ai_2"), opening_actor="landlord",
         starting_hand_sizes=(4, 4, 4), random_seating=False, initial_seat_distance=1,
         lord_skills_enabled=False, public_identity=True,
+    ),
+    ModeDefinition(
+        mode_id="happy_pair", name="欢乐成双：2v2", player_count=4, ai_count=3,
+        seat_order=("player", "ai_1", "ai_2", "ai_3"), opening_actor="player",
+        starting_hand_sizes=(4, 4, 4, 5), random_seating=False, initial_seat_distance=1,
+        first_turn_draw_count=1, lord_skills_enabled=False, public_identity=True,
+        seat_sides=("player_side", "ai_side", "ai_side", "player_side"),
     ),
     ModeDefinition(
         mode_id="five_player_identity", name="尔虞我诈：五人身份局",
