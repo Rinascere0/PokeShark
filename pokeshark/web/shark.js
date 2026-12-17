@@ -3,8 +3,8 @@
    (python serve.py) and by the lobby of Pokemon Battle Env, which finds it at /shark/shark.js and mounts it into
    a page of its own with PokeShark.mount(element, {ws, embedded, leave}).
 
-   Three parts, each without the next: read() and readForm() say what the page shows (nothing here looks at an
-   element, and tests/test_shark_client_js.py compares it with what the desktop page shows for the same models);
+   Three parts, each without the next: read(), readForm() and readCodex() say what the page shows (nothing here looks at
+   an element, and tests/test_shark_client_js.py compares it with what the desktop page shows for the same models);
    Client decides what a click or the clock answers (it talks through the send it is given, and waits with the
    clock it is given); the rest draws a reading into the element and connects the WebSocket.
 
@@ -977,9 +977,9 @@
      * Pokemon (their sprites stay out of the game's repository).  The name is the hero's id -- under the name the host's
      * assets keep it where that is another (``SPRITE_ALIASES``) -- and nothing a model or a page carries is taken for it:
      * one that is not a name a file may have has no sprite (ui/seat.py, ``sprite_address`` of the desktop page). */
-    function spriteOf(hero, page) {
-        if (!page.sprites || !/^[a-z0-9_-]{1,40}$/.test(hero.id)) return null;
-        return page.sprites + (SPRITE_ALIASES[hero.id] || hero.id) + '.gif';
+    function spriteOf(hero, holder) {
+        if (!holder.sprites || !/^[a-z0-9_-]{1,40}$/.test(hero.id)) return null;
+        return holder.sprites + (SPRITE_ALIASES[hero.id] || hero.id) + '.gif';
     }
 
     /** One seat as the page draws it: a card led by the portrait of its hero (ui/seat.py).  ``view`` is the plan of what
@@ -1280,8 +1280,75 @@
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
                 : ['每局从 ' + offered.length + ' 个武将里抽一个。'],
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,
+            // the key that opens the codex says its name (the codex's own, from the model); no key where the page has no codex
+            codex: page.codex ? page.codex.title : '',
             stats: stats && stats.games ? '已记录 ' + stats.games + ' 局：胜 ' + stats.win + '\u3000负 ' + stats.loss + '\u3000平 '
                 + stats.draw + '\u3000未打完 ' + stats.unfinished : ''
+        };
+    }
+
+    /** Where in the codex the player is: a tab on, a group in it, an entry in that (``codexGo``). */
+    Client.prototype.openCodex = function () {
+        if (!this.codex) return;
+        this.codexOn = true;
+        this.touch();
+    };
+
+    Client.prototype.closeCodex = function () {
+        this.codexOn = false;
+        this.touch();
+    };
+
+    /** Show another tab of the codex, another group in it or another entry in that (``go_to`` of ui/codex.py): ``view``
+     *  names them by their ids, and the first there is wherever one is not named or not in the model -- said here, where
+     *  the place is kept, so that what reads the codex (``readCodex``) and what draws it (``Page.drawCodex``) see the same. */
+    Client.prototype.codexGo = function (view, atEntry) {
+        var has = function (group) { return group.entries.length > 0; };
+        var codex = this.codex;
+        // what is not named stays as it is: a key of an entry names the entry alone, and keeps the tab and the group
+        var wanted = Object.assign({}, this.codexView || {}, view || {});
+        var tabs = codex.tabs.filter(function (item) { return item.groups.some(has); });
+        var tab = tabs.find(function (item) { return item.id === wanted.tab; }) || tabs[0];
+        var groups = tab.groups.filter(has);
+        var group = groups.find(function (item) { return item.id === wanted.group; }) || groups[0];
+        var entry = group.entries.find(function (item) { return item.id === wanted.entry; }) || group.entries[0];
+        this.codexView = {tab: tab.id, group: group.id, entry: entry.id};
+        this.atEntry = !!atEntry;
+        this.touch();
+    };
+
+    /** What the codex shows (图鉴, 2026-12-17; ``Page.drawCodex``): from the model -- ``codex``, beside the form,
+     *  ``presenter.codex_view``: tabs of groups of entries -- and from what the page keeps (``codexView``: the tab, the
+     *  group in it and the entry in that, shown, by their ids; null where nothing is kept, and the first there is wherever
+     *  one of them is not in the model).  The keys of the tabs, of the groups and of the entries with which is on; the entry with its head
+     *  (``hero``: the portrait the theme has, or the sprite of the host's -- ``sprite`` -- where it has none; ``card``: a
+     *  card as the page draws it), its facts and its lines (``[name, tag, text, the entry its name goes to, inline]``).  Null
+     *  where the page has no codex.  The desktop page's is ``CodexPage.reading`` of ui/codex.py; the two are compared. */
+    function readCodex(client, view) {
+        var codex = client.codex;
+        if (!codex) return null;
+        var has = function (group) { return group.entries.length > 0; };
+        var tabs = codex.tabs.filter(function (tab) { return tab.groups.some(has); });
+        if (!tabs.length) return null;
+        view = view || client.codexView || {};
+        var tab = tabs.find(function (item) { return item.id === view.tab; }) || tabs[0];
+        var groups = tab.groups.filter(has);
+        var group = groups.find(function (item) { return item.id === view.group; }) || groups[0];
+        var entry = group.entries.find(function (item) { return item.id === view.entry; }) || group.entries[0];
+        return {
+            title: codex.title, back: codex.back, toList: codex.to_list,      // the model carries it as to_list
+            tab: tab.id, group: group.id, entry: entry.id,
+            tabs: tabs.map(function (item) { return [item.id, item.name, item.id === tab.id]; }),
+            groups: groups.map(function (item) { return [item.id, item.name, item.id === group.id, item.note || '']; }),
+            entries: group.entries.map(function (item) { return [item.id, item.name, item.id === entry.id, item.colour || '']; }),
+            oneGroup: groups.length === 1, note: group.note || '',
+            name: entry.name, facts: entry.facts.map(function (fact) { return [fact.text, fact.colour || '']; }),
+            head: 'art' in entry ? 'hero' : 'card' in entry ? 'card' : null,
+            art: entry.art || null, sprite: 'art' in entry ? spriteOf(entry, client) : null, colour: entry.colour || null,
+            card: entry.card || null,
+            lines: entry.lines.map(function (line) {
+                return [line.name || null, line.tag || '', line.text || '', line.to || null, !!line.inline];
+            })
         };
     }
 
@@ -1316,6 +1383,14 @@
         this.timers = {};
         this.screen = 'setup';
         this.form = null;
+        this.codex = null;
+        /** The codex (图鉴), beside the form as the server sends it (``presenter.codex_view``): what the set-up's key opens.
+         *  Nothing of it reaches the server.  The page keeps where in it the player is -- which tab, group and entry are
+         *  shown (``codexView``), whether the codex stands on the page (``codexOn``) and whether an entry stands in place of
+         *  the list on a phone held upright (``atEntry``) -- and nothing more: ``readCodex`` reads it, and the page draws it. */
+        this.codexOn = false;
+        this.codexView = null;
+        this.atEntry = false;
         this.stats = null;
         this.themeName = '';
         this.model = null;
@@ -1463,6 +1538,7 @@
 
     Client.prototype.gotForm = function (message) {
         this.form = message.form;
+        this.codex = message.codex || null;
         this.stats = message.stats || null;
         this.themeName = message.name || '';
         // a hero kept that is not in the pool kept (or the form's first) -- among the packs that are on, for the wild
@@ -1971,7 +2047,7 @@
     };
 
     root.PokeShark = {
-        version: VERSION, read: read, readForm: readForm, Client: Client,
+        version: VERSION, read: read, readForm: readForm, readCodex: readCodex, Client: Client,
         plan: plan, Choice: Choice, cardsDown: cardsDown,          // the page's copy of the presenter's rules
         trayOf: trayOf, clickTray: clickTray, clickTrayRow: clickTrayRow, followed: followed,
         waitsForPerson: waitsForPerson, tooltipOfCard: tooltipOfCard, cardWords: cardWords
@@ -2536,6 +2612,10 @@
         this.inDraw = false;
         this.fontAsked = false;                // whether the font of the theme was asked to be loaded
         this.peeked = null;                    // the seat whose skills are shown by a tap on its plate (``Page.peek``)
+        this.codexOn = false;                  // whether the codex stands on the page in place of the set-up (``Page.drawCodex``)
+        this.codexView = null;                 // the tab, the group and the entry of the codex shown (``Page.codexGo``)
+        this.atEntry = false;                  // on a phone: the entry is shown in place of the list of the group
+        this.codexShown = null;                // the entry whose head and lines were put on the page last
         this.build();
         if (root.ResizeObserver) {
             var page = this;
@@ -2657,6 +2737,10 @@
         // the set-up
         nodes.setup = el('section', 'sk-setup');
         element.appendChild(nodes.setup);
+        // the codex (图鉴, 2026-12-17): opened from the set-up by its key and left by its own; drawn into by ``drawCodex``
+        nodes.codex = el('section', 'sk-codex');
+        nodes.codex.hidden = true;
+        element.appendChild(nodes.codex);
         // the table
         nodes.game = el('section', 'sk-game');
         element.appendChild(nodes.game);
@@ -2917,6 +3001,17 @@
         else if (act === 'mode' || act === 'difficulty' || act === 'pool' || act === 'pack') client.choose(act, target.dataset.id);
         else if (act === 'start') this.start();
         else if (act === 'lobby') client.toLobby();
+        // the codex: its key on the set-up opens it; its own key goes back; a tab, a group of it and an entry of that are
+        // shown (on a phone an entry takes the list's place, and 回到列表 brings the list back); the name of a line that goes
+        // to another entry is a way there.  All of it is the client's (``Client.codexGo`` says where "the first there is" is),
+        // and the page is drawn by the change of state
+        else if (act === 'codex') client.openCodex();
+        else if (act === 'codex-close') client.closeCodex();
+        else if (act === 'codex-tab') client.codexGo({tab: target.dataset.id}, false);
+        else if (act === 'codex-group') client.codexGo({group: target.dataset.id}, false);
+        else if (act === 'codex-entry') client.codexGo({entry: target.dataset.id}, true);
+        else if (act === 'codex-go') client.codexGo({tab: target.dataset.tab, group: target.dataset.group, entry: target.dataset.entry}, true);
+        else if (act === 'codex-list') client.codexGo(client.codexView, false);
         else if (act === 'peek-shut') this.peekShut();
         else if (act === 'again') client.again();
         else if (act === 'back') client.leaveGame();
@@ -3031,12 +3126,16 @@
         this.element.classList.toggle('is-playing', client.screen === 'game');
         // back at the set-up, the skills of a seat are not shown any more
         if (client.screen !== 'game' && this.peeked) this.peekShut();
-        this.nodes.setup.hidden = client.screen !== 'setup';
+        // the codex stands in place of the set-up (nowhere else: a game begun goes before it)
+        if (client.screen !== 'setup' && client.codexOn) client.codexOn = false;
+        this.nodes.setup.hidden = client.screen !== 'setup' || client.codexOn;
+        this.nodes.codex.hidden = !client.codexOn;
         this.nodes.game.hidden = client.screen !== 'game';
         // the end of a game stands over the table only: back at the set-up (返回开局 after the end) it goes with
         // the table, or it would stay over the set-up and take what is pressed there
         this.nodes.overlay.hidden = client.screen !== 'game';
-        if (client.screen === 'setup') this.drawSetup();
+        if (client.codexOn) this.drawCodex();
+        else if (client.screen === 'setup') this.drawSetup();
         else if (client.model) this.drawGame();
     };
 
@@ -3047,7 +3146,7 @@
         if (reading) this.drawArt(reading.art);
         var key = reading ? JSON.stringify([reading.title, reading.subtitle, reading.modes, reading.difficulties, reading.pools,
                                             reading.packsShown, reading.packs.map(function (item) { return item[1]; }),
-                                            reading.heroes, reading.roles]) : '';
+                                            reading.heroes, reading.roles, reading.codex]) : '';
         if (this.drawn.form !== key) {
             this.drawn.form = key;
             nodes.setup.replaceChildren();
@@ -3185,12 +3284,168 @@
             actions.appendChild(lobby);
         }
         actions.appendChild(el('span', 'sk-actions-space'));
+        // the codex (图鉴, 2026-12-17): a key beside 开始对局, in the look of 返回大厅; none where the page has no codex
+        if (reading.codex) actions.appendChild(button('', 'codex', reading.codex));
         var start = button('sk-primary', 'start', reading.start);
         actions.appendChild(start);
         panel.appendChild(actions);
         nodes.setupStats = el('p', 'sk-hint');
         panel.appendChild(nodes.setupStats);
         if (this.client.seed) nodes.seed.value = this.client.seed;
+    };
+
+    // the codex (图鉴, 2026-12-17): the reference the set-up's key opens -- ui/codex.py is the desktop page's
+
+    Page.prototype.buildCodex = function () {
+        var nodes = this.nodes;
+        nodes.codexPanel = el('div', 'sk-codex-panel');
+        nodes.codex.appendChild(nodes.codexPanel);
+        var panel = nodes.codexPanel, head = el('div', 'sk-codex-head');
+        panel.appendChild(head);
+        nodes.codexTitle = el('span', 'sk-title sk-codex-title');
+        head.appendChild(nodes.codexTitle);
+        nodes.codexTabs = el('div', 'sk-codex-tabs');
+        nodes.codexTabs.setAttribute('role', 'group');
+        nodes.codexTabs.setAttribute('aria-label', '图鉴');
+        head.appendChild(nodes.codexTabs);
+        head.appendChild(el('span', 'sk-actions-space'));
+        nodes.codexBack = button('', 'codex-close', '');
+        head.appendChild(nodes.codexBack);
+        nodes.codexBody = el('div', 'sk-codex-body');
+        panel.appendChild(nodes.codexBody);
+        // the column of the groups of the tab and the entries of the group
+        nodes.codexNav = el('div', 'sk-codex-nav');
+        nodes.codexBody.appendChild(nodes.codexNav);
+        nodes.codexGroups = el('div', 'sk-codex-groups');
+        nodes.codexNav.appendChild(nodes.codexGroups);
+        nodes.codexNote = el('p', 'sk-hint sk-codex-note');
+        nodes.codexNav.appendChild(nodes.codexNote);
+        nodes.codexEntries = el('div', 'sk-codex-entries');
+        nodes.codexNav.appendChild(nodes.codexEntries);
+        // the entry: on a phone a way back to the list over its head; its portrait or its card, its name and its facts; its lines
+        nodes.codexDetail = el('article', 'sk-codex-detail');
+        nodes.codexBody.appendChild(nodes.codexDetail);
+        nodes.codexToList = button('', 'codex-list', '');
+        nodes.codexDetail.appendChild(nodes.codexToList);
+        nodes.codexEntry = el('div', 'sk-codex-shown');
+        nodes.codexDetail.appendChild(nodes.codexEntry);
+        nodes.codexHead = el('div', 'sk-codex-head-entry');
+        nodes.codexEntry.appendChild(nodes.codexHead);
+        nodes.codexLines = el('div', 'sk-codex-lines');
+        nodes.codexEntry.appendChild(nodes.codexLines);
+    };
+
+    /** One line of an entry (``ui/codex.py``, ``paragraphs``): its name -- a skill, a phase, a mode, a lead word --, what
+     *  stands beside it, and its text under it, or on the same line where the line is inline.  The name of a line that goes to
+     *  another entry is a key of its own (``codexGo``). */
+    function codexLine(line) {
+        var node = el('p', 'sk-codex-line'), name = line[0], word = '【' + name + '】';
+        if (name) {
+            if (line[3]) {
+                var way = button('sk-codex-link', 'codex-go', word);
+                way.dataset.tab = line[3].tab;
+                way.dataset.group = line[3].group;
+                way.dataset.entry = line[3].entry;
+                node.appendChild(way);
+            } else {
+                node.appendChild(el('b', 'sk-codex-word', word));
+            }
+            if (line[1]) node.appendChild(el('span', 'sk-codex-tag', line[1]));
+            if (line[2] && !line[4]) node.appendChild(el('br'));
+        }
+        if (line[2]) node.appendChild(document.createTextNode(line[2]));
+        return node;
+    }
+
+    Page.prototype.drawCodex = function () {
+        var page = this, client = this.client, nodes = this.nodes, reading = readCodex(client);
+        if (!reading) {                                  // no codex after all: the set-up stands as before
+            client.codexOn = false;
+            nodes.codex.hidden = true;
+            nodes.setup.hidden = client.screen !== 'setup';
+            if (client.screen === 'setup') this.drawSetup();
+            return;
+        }
+        this.drawArt((client.form && client.form.art) || {});
+        if (!nodes.codexPanel) this.buildCodex();
+        nodes.codexTitle.textContent = reading.title;
+        nodes.codexBack.textContent = reading.back;
+        nodes.codexToList.textContent = reading.toList;
+        nodes.codexBody.classList.toggle('is-entry', client.atEntry);
+        // a key for each of ``[id, name, on]`` (``[id, name, on, colour]``, the colour along its left where ``coloured``)
+        var keys = function (className, act, coloured) {
+            return function (holder, items) {
+                items.forEach(function (item) {
+                    var node = button(className, act, item[1]);
+                    node.dataset.id = item[0];
+                    if (coloured && item[3]) node.style.setProperty('--kingdom', item[3]);
+                    page.setOn(node, item[2]);
+                    holder.appendChild(node);
+                });
+            };
+        };
+        this.region('codexTabs', reading.tabs, nodes.codexTabs, keys('sk-codex-tab', 'codex-tab', false));
+        // the groups of the tab on their keys -- none where the tab has one group (玩法) --, each with what it is about as
+        // its tool tip; what the group shown is about stands under the keys
+        // one group has no keys (玩法); none drawn at all, not only hidden: a key that is not on the page is not found by
+        // what looks for the keys of the groups
+        this.region('codexGroups', [reading.groups, reading.oneGroup], nodes.codexGroups, function (holder, value) {
+            holder.replaceChildren();
+            holder.hidden = value[1];
+            if (!value[1]) {
+                keys('sk-choice sk-codex-group', 'codex-group', false)(holder, value[0]);
+                value[0].forEach(function (item, index) { holder.children[index].title = item[3]; });
+            }
+        });
+        nodes.codexNote.textContent = reading.note;
+        nodes.codexNote.hidden = !reading.note;
+        this.region('codexEntries', reading.entries, nodes.codexEntries, keys('sk-choice sk-codex-entry', 'codex-entry', true));
+        // the head of the entry: its portrait (the theme's picture, or the sprite of the host's) or its card, then its name
+        // and its facts
+        this.region('codexHead', [reading.head, reading.name, reading.facts, reading.art, reading.sprite, reading.colour, reading.card],
+                    nodes.codexHead, function (holder, value) {
+            holder.replaceChildren();
+            if (value[0] === 'hero') {
+                var portrait = el('span', 'sk-codex-portrait');
+                portrait.style.setProperty('--kingdom', value[5] || '#9a9a9a');
+                if (value[3]) {
+                    portrait.classList.add('has-art');
+                    portrait.style.setProperty('--sk-portrait', cssUrl(client.art, value[3]));
+                }
+                if (value[4]) {
+                    // the sprite of the host: where it is not there after all, the ground stays
+                    var sprite = document.createElement('img');
+                    sprite.className = 'sk-sprite';
+                    sprite.alt = '';
+                    sprite.draggable = false;
+                    sprite.src = value[4];
+                    sprite.addEventListener('error', function () { sprite.remove(); });
+                    portrait.appendChild(sprite);
+                }
+                holder.appendChild(portrait);
+            } else if (value[0] === 'card' && value[6]) {
+                holder.appendChild(cardNode(value[6], 'hand', {}, client.art));
+            }
+            var words = el('div', 'sk-codex-words');
+            words.appendChild(el('div', 'sk-codex-name', value[1]));
+            holder.appendChild(words);
+            if (value[2].length) {
+                var facts = el('p', 'sk-hint sk-codex-facts');
+                value[2].forEach(function (fact, index) {
+                    if (index) facts.appendChild(document.createTextNode(GAP));
+                    var word = el('span', '', fact[0]);
+                    if (fact[1]) word.style.setProperty('--fact', fact[1]);
+                    facts.appendChild(word);
+                });
+                words.appendChild(facts);
+            }
+        });
+        this.region('codexLines', reading.lines, nodes.codexLines, function (holder, lines) {
+            lines.forEach(function (line) { holder.appendChild(codexLine(line)); });
+        });
+        // another entry: its text starts at its head, not where the one before was scrolled to
+        if (this.codexShown !== reading.entry) nodes.codexDetail.scrollTop = 0;
+        this.codexShown = reading.entry;
     };
 
     // the table

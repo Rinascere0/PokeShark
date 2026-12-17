@@ -21,6 +21,7 @@ from pokeshark.data import heroes as hero_data
 from pokeshark.data import marks as mark_data
 from pokeshark.data import modes as mode_data
 from pokeshark.data import packs as pack_data
+from pokeshark.engine.state import GamePhase
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table
 
 THEMES = "pokeshark.themes"
@@ -304,6 +305,174 @@ def heroes_offered(form: Mapping[str, Any], pool: str, packs=()) -> tuple[str, .
     if pool != mode_data.WILD_POOL or not packs:
         return tuple(named[pool])
     return tuple(hero_id for hero_id in named[pool] if pack_data.PACK_OF_HERO.get(hero_id) in set(packs))
+
+
+LANDLORD = "landlord"
+"""The namespace of the skills a mode grants in play (``data/heroes.py``: 飞扬 and 跋扈, the landlord's of 斗地主 from the
+game's start; ``engine/match.py`` lays them on that seat).  No playable hero carries it, so the codex tells of them where it
+tells of the mode (``MODE_SKILLS``)."""
+MODE_SKILLS = {"two_heroes": LANDLORD}
+"""Whose skills each mode grants in play, by the namespace the data keeps them under: for the codex."""
+CODEX_TABS = ("heroes", "cards", "how")
+"""The tabs of the codex, in the order a page shows them: the heroes, the cards, how the game is played."""
+GAP = "\u3000"
+"""What stands between two words written side by side in a line of the codex."""
+
+
+def codex_view(theme: Theme) -> dict:
+    """The codex (图鉴, 2026-12-17): the reference the set-up page opens beside its key -- every hero with what its skills
+    do, every card with what it does, and how the game is played and where a beginner begins.  Data a JSON file can carry,
+    like the model of a game; the words are the theme's (``codex`` of it, made by ``tools/make_theme.py``) and the names and
+    the texts of the skills and the cards are the data's.
+
+    Three tabs (``CODEX_TABS``), each of groups of entries.  ``heroes``: a group for each pack of the heroes named after
+    Pokémon and one for the standard heroes.  ``cards``: a group for each of the three kinds of cards, an entry for each
+    card.  ``how``: one group without a name -- how each mode is won, the phases of a turn, how the page is worked, the
+    words the rules use, and what is recommended to a beginner.
+
+    An entry has ``lines`` (``_codex_line``), ``facts`` (small words with the colour each is written in: the kingdom and the
+    vigour of a hero, the slot an equipment goes into) and what stands at its head: ``art``, the portrait of a hero that the
+    theme has (None where it has none, and the page looks for a sprite of the host's by the entry's ``id``), or ``card``, a
+    card of the deck as a page draws it.  A page keeps which tab, group and entry are shown; a line's ``to`` names one.
+    """
+    words = theme.data.get("codex", {})
+    tabs = words.get("tabs", {})
+    groups = {"heroes": _codex_heroes(theme, words), "cards": _codex_cards(theme),
+              "how": [{"id": "how", "name": "", "note": "", "entries": _codex_how(theme, words)}]}
+    return {"title": words.get("title", ""), "back": words.get("back", ""), "to_list": words.get("to_list", ""),
+            "tabs": [{"id": tab, "name": tabs.get(tab, ""), "groups": groups[tab]} for tab in CODEX_TABS]}
+
+
+def _codex_line(name: str | None = None, text: str = "", tag: str = "", to: Mapping[str, Any] | None = None,
+                inline: bool = False) -> dict:
+    """A line of an entry of the codex: ``name`` -- a skill, a phase, a mode, a lead word; nothing for a paragraph --,
+    ``tag``, what stands beside the name (锁定技, how many players), ``text``, and ``to``, the entry a tap on the name goes
+    to (a hero recommended to a beginner is a way to his skills).  ``inline`` (``True`` on the line only then): the text is
+    the sentence of a lead word and follows the name, where otherwise it stands under the name."""
+    line = {"name": name, "tag": tag, "text": text}
+    if to is not None:
+        line["to"] = dict(to)
+    if inline:
+        line["inline"] = True
+    return line
+
+
+def _codex_entry(entry_id: str, name: str, lines: list[dict], facts: list[dict] | None = None, **head: Any) -> dict:
+    """An entry of the codex: its ``id`` in its group, its ``name``, its ``facts`` (small words, each with the colour it is
+    written in) and its ``lines``; ``head`` is what stands at its head -- ``art``, the portrait of a hero in the theme, or
+    ``card``, a card as a page draws it."""
+    entry = {"id": entry_id, "name": name, "facts": list(facts or []), "lines": lines}
+    entry.update(head)
+    return entry
+
+
+def _codex_skill(skill_id: str, theme: Theme, words: Mapping[str, Any], gained: bool = False) -> dict:
+    """A skill as a line of the codex: its name, what it is (``skill_standing``: 锁定技, 限定技, ... -- not written where
+    its text begins with that word, as the wild kingdom's do --, 主公技 for a lord's) and what it does.  ``gained``: one the
+    hero does not start with and comes to in play, said so before what it is."""
+    view = skill_view(skill_id, theme)
+    tag = skill_standing(view, theme, gained=False, used=False)["tag"]
+    said = [words.get("gained", "")] if gained else []
+    said += [tag] if tag and not view["text"].startswith(tag) else []
+    said += [words.get("lord_skill", "")] if view["lord"] else []
+    return _codex_line(view["name"], view["text"], GAP.join(word for word in said if word))
+
+
+def _codex_hero(hero_id: str, theme: Theme, words: Mapping[str, Any]) -> dict:
+    """A hero as an entry of the codex: its kingdom and its vigour, and a line for each of its skills -- those it starts with,
+    then those of its own that it comes to in play (the stances of 坚盾剑怪, the 气魄 of 袋龙, ...), said to be gained."""
+    hero = hero_view(hero_id, theme)
+    definition = hero_data.HERO_BY_ID[hero_id]
+    own = set(definition.skill_ids)
+    lines = [_codex_skill(skill_id, theme, words) for skill_id in definition.skill_ids]
+    lines += [_codex_skill(skill.skill_id, theme, words, gained=True)
+              for skill in hero_data.SKILLS if skill.hero_id == hero_id and skill.skill_id not in own]
+    return _codex_entry(hero_id, hero["name"], lines,
+                        facts=[{"text": hero["kingdom_name"], "colour": hero["colour"]},
+                               {"text": str(words.get("vigour", "")).format(hp=hero["hp"])}],
+                        art=hero["art"], colour=hero["colour"])
+
+
+def _codex_heroes(theme: Theme, words: Mapping[str, Any]) -> list[dict]:
+    """The groups of the heroes: one for each pack of the heroes named after Pokémon, as the set-up lists the packs, then one
+    for the standard heroes."""
+    groups = []
+    for pack in pack_data.PACKS:
+        word = theme.data.get("packs", {}).get(pack.pack_id, {})
+        groups.append({"id": pack.pack_id, "name": word.get("name", pack.name), "note": word.get("note", pack.note),
+                       "entries": [_codex_hero(hero_id, theme, words) for hero_id in pack_data.pack_heroes(pack.pack_id)]})
+    pool = mode_data.STANDARD_POOL
+    word = theme.data.get("pools", {}).get(pool, {})
+    groups.append({"id": pool, "name": word.get("name", mode_data.POOL_BY_ID[pool].name),
+                   "note": word.get("note", mode_data.POOL_BY_ID[pool].note),
+                   "entries": [_codex_hero(hero_id, theme, words) for hero_id in mode_data.heroes_of_pool(pool)]})
+    return groups
+
+
+def _codex_cards(theme: Theme) -> list[dict]:
+    """The groups of the cards: one for each of the three kinds (基本牌, 锦囊牌, 装备牌), in the order the data names them, with
+    an entry for each card -- the first of its kind in the deck, as a page draws it, and what it does."""
+    groups: dict[str, dict] = {}
+    for kind in card_data.CARD_KINDS:
+        card = card_view(next(item.definition_id for item in card_data.CARD_DEFINITIONS if item.kind_id == kind.kind_id), theme)
+        entry = _codex_entry(kind.kind_id, card["name"], [_codex_line(text=card["text"])],
+                             facts=[{"text": card["tag"]}] if card["tag"] else [], card=card)
+        group = groups.setdefault(kind.category.value, {"id": kind.category.value, "name": "", "note": "", "entries": []})
+        group["name"] = theme.data.get("card_categories", {}).get(kind.category.value, kind.category.value)
+        group["entries"].append(entry)
+    return list(groups.values())
+
+
+def _codex_how(theme: Theme, words: Mapping[str, Any]) -> list[dict]:
+    """The entries of how the game is played, as the theme lists them (``codex.how`` of ``tools/make_theme.py``): those with
+    their lines written whole (``inline``: the lead word and its sentence on one line), and the four made here from the data -- how each mode is won (with the skills a mode grants:
+    the landlord's 飞扬 and 跋扈), the phases of a turn, the modes in the order recommended to a beginner, and the heroes
+    recommended, each a way to its skills."""
+    data = theme.data
+    entries = []
+    for section in words.get("how", ()):
+        lines = [_codex_line(line.get("name"), line.get("text", ""), line.get("tag", ""), inline=bool(section.get("inline")))
+                 for line in section.get("lines", ())]
+        where = section["id"]
+        if where == "wins":
+            for mode in mode_data.MODES:
+                note = data.get("modes", {}).get(mode.mode_id, {}).get("note", "")
+                # the mode -- how it is won --, and under it how it is dealt (the note of the set-up)
+                lines.append(_codex_line(theme.word("modes", mode.mode_id, mode.name),
+                                         data.get("mode_wins", {}).get(mode.mode_id, ""),
+                                         str(words.get("players", "")).format(count=mode.player_count)))
+                if note:
+                    lines.append(_codex_line(text=note))
+                granted = [skill for skill in hero_data.SKILLS if skill.hero_id == MODE_SKILLS.get(mode.mode_id)]
+                for skill in granted:
+                    line = _codex_skill(skill.skill_id, theme, words)
+                    line["tag"] = GAP.join(word for word in (words.get("mode_skill", ""), line["tag"]) if word)
+                    lines.append(line)
+            if words.get("kill_prize"):
+                lines.append(_codex_line(text=words["kill_prize"]))
+        elif where == "turn":
+            if words.get("turn_intro"):
+                lines.append(_codex_line(text=words["turn_intro"]))
+            lines += [_codex_line(theme.word("phases", phase.value), data.get("phase_notes", {}).get(phase.value, ""))
+                      for phase in GamePhase]
+        elif where == "route":
+            for index, (mode_id, why) in enumerate(words.get("route", ()), start=1):
+                lines.append(_codex_line(f"{index}. {theme.word('modes', mode_id)}", why))
+        elif where == "heroes":
+            if words.get("heroes_intro"):
+                lines.append(_codex_line(text=words["heroes_intro"]))
+            recommended = words.get("recommended", {})
+            for pool_id in mode_data.PAGE_POOLS + tuple(pool for pool in recommended if pool not in mode_data.PAGE_POOLS):
+                heroes = recommended.get(pool_id, ())
+                pool = data.get("pools", {}).get(pool_id, {})
+                lines.append(_codex_line(pool.get("name", pool_id), pool.get("note", "")))
+                for hero_id, why in heroes:
+                    group = pack_data.PACK_OF_HERO.get(hero_id, pool_id)
+                    pack = data.get("packs", {}).get(group, {})
+                    name = theme.data["heroes"][hero_id]["name"] + (f"（{pack['name']}）" if pack.get("name") else "")
+                    lines.append(_codex_line(name, why, to={"tab": "heroes", "group": group, "entry": hero_id}))
+        entries.append(_codex_entry(where, section.get("name", where), lines))
+    return entries
 
 
 def seat_marks(seat: Mapping[str, Any], theme: Theme) -> list[dict]:

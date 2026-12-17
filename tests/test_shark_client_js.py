@@ -146,7 +146,9 @@ function run(test) {
     var steps = [];
     var snapshot = function (extra) {
         var step = Object.assign({}, extra);
-        step.reading = client.screen === 'setup' ? PokeShark.readForm(client) : (client.model ? PokeShark.read(client) : null);
+        step.reading = client.screen === 'setup'
+            ? (client.codexOn ? PokeShark.readCodex(client) : PokeShark.readForm(client))
+            : (client.model ? PokeShark.read(client) : null);
         step.sent = sent.splice(0);
         step.left = waits.left();
         step.screen = client.screen;
@@ -194,6 +196,16 @@ function run(test) {
         else if (name === 'mode' || name === 'difficulty' || name === 'pool' || name === 'pack' || name === 'hero' || name === 'identity') client.choose(name, id);
         else if (name === 'again') client.again();
         else if (name === 'back') client.leaveGame();
+        // the codex (图鉴, 2026-12-17): the key of the set-up opens it, its own goes back; a tab, a group in it, an entry
+        // in that, the way a name on a line names (codex-go, its ids tab/group/entry) and back to the list on a phone
+        else if (name === 'codex') client.openCodex();
+        else if (name === 'codex-close') client.closeCodex();
+        else if (name === 'codex-tab') client.codexGo({tab: id}, false);
+        else if (name === 'codex-group') client.codexGo({tab: client.codexView && client.codexView.tab, group: id}, false);
+        else if (name === 'codex-entry') client.codexGo({tab: client.codexView && client.codexView.tab,
+                                                        group: client.codexView && client.codexView.group, entry: id}, true);
+        else if (name === 'codex-go') { var way = id.split('/'); client.codexGo({tab: way[0], group: way[1], entry: way[2]}, true); }
+        else if (name === 'codex-list') client.codexGo(client.codexView, false);
         else if (name === 'start') client.start({mode: client.mode().id, difficulty: client.difficulty().id, hero: client.chosen.hero,
                                                  identity: client.mode().identities ? client.chosen.identity : '',
                                                  pool: client.poolWritten(),      // as the key 开始对局 sends it: with the packs that are on
@@ -565,6 +577,7 @@ def _form_reading(page):
     subtitle = panel.findChild(QLabel, "Subtitle")
     warn = panel.lbl_warn.text() if panel.lbl_warn.isVisible() else ""
     return {"title": title.text() if title.isVisible() else "", "subtitle": subtitle.text(),
+            "codex": panel.btn_codex.text() if panel.btn_codex.isVisible() else "",
             "art": presenter.art_view(page._theme),        # what the page draws with before a game too
             "modes": [[button.property("id"), button.text(), button.isChecked()] for button in panel._mode_buttons.buttons()],
             "note": panel.lbl_note.text(),
@@ -625,6 +638,24 @@ def _click(page, what):
         page.setup_panel.heroes.setCurrentIndex(page.setup_panel.heroes.findData(id_))
     elif name == "identity":
         page.setup_panel.roles.setCurrentIndex(page.setup_panel.roles.findData(id_))
+    # the codex (图鉴): the key of the set-up opens it, its own goes back; the keys of the tabs, of the groups and of the
+    # entries, the way a name on a line names, and -- a phone's key, a no-op on the desk where both columns stand -- the
+    # list.  codex-go's ids are tab/group/entry (the mirror steps carry them slash-separated)
+    elif name == "codex":
+        page.setup_panel.btn_codex.click()
+    elif name == "codex-close":
+        page.codex.btn_back.click()
+    elif name == "codex-tab":
+        page.codex.go_to(id_)
+    elif name == "codex-group":
+        page.codex.go_to(page.codex.shown()["tab"], id_)
+    elif name == "codex-entry":
+        shown = page.codex.shown()
+        page.codex.go_to(shown["tab"], shown["group"], id_)
+    elif name == "codex-go":
+        page.codex.go_to(*id_.split("/"))
+    elif name == "codex-list":
+        pass                                  # the list stands beside the entry on a desk; nothing to bring back
     else:
         raise ValueError(what)
 
@@ -641,6 +672,11 @@ class ReadingsTests(unittest.TestCase):
         cls.made = sample_views.build(cls.theme)
         cls.live = cls.models_made_live()
         cls.room = Path(tempfile.mkdtemp(prefix="shark_readings_"))
+        # the records of the room's data directory: the page re-reads them whenever it comes back to the set-up (the key
+        # of the codex goes back, 离开 does), and the mirror's stats are the server's (STATS) -- so the two read the same
+        (cls.room / "data").mkdir()
+        for outcome in ("win", "loss", "draw"):
+            records.append(cls.room / "data", {"outcome": {"outcome": outcome}, "seed": 1})
         cls.sprites = cls.room / "sprites"
         cls.sprites.mkdir()
         for hero_id in cls.theme.data["heroes"]:
@@ -788,7 +824,7 @@ class ReadingsTests(unittest.TestCase):
         unnamed = _hero_of(aliased, dict(presenter.hero_view("porygonz", self.theme), id="Porygon-Z"))
         # the skill of mine whose button is the answer of the prompt the sample waits with
         asked = next(entry["id"] for entry in presenter.plan(made["wild"], presenter.Choice())["skills"] if entry["on"])
-        form = {"form": made["setup"], "stats": STATS, "name": self.theme.name}
+        form = {"form": made["setup"], "codex": presenter.codex_view(self.theme), "stats": STATS, "name": self.theme.name}
         return [
             ("opening", {"models": [made["opening"]]}),
             ("play", {"models": [play], "do": ["card:" + first, "card:" + first, "cancel"]}),
@@ -860,6 +896,18 @@ class ReadingsTests(unittest.TestCase):
             # For 宝可梦 the list is that of the packs that are on (2026-12-15): the base pack alone where nothing was kept;
             # a pack is switched on and off by its key, the hero chosen stays where it is among the packs on, and the last
             # pack on stays on; the packs are remembered while 三国 is drawn from
+            # the codex (图鉴, 2026-12-17): the key of the set-up opens it where nothing was kept; a tab, the groups of
+            # the tab and the entries of the group on their keys; the sprite of a hero of the wild kingdom; how the game
+            # is played, and the way a name on a line names; opened again where it was left
+            ("the codex: opened where nothing was kept", {"form": form, "do": ["codex"]}),
+            ("the codex: another tab, its groups and its entries",
+             {"form": form, "do": ["codex", "codex-tab:cards", "codex-group:equipment", "codex-entry:crossbow"]}),
+            ("the codex: a hero of the wild kingdom, named by its pack",
+             {"form": form, "do": ["codex", "codex-group:E05", "codex-entry:shaymin"]}),
+            ("the codex: how the game is played, and a way from the recommendations",
+             {"form": form, "do": ["codex", "codex-tab:how", "codex-entry:heroes", "codex-go:heroes/standard/zhaoyun"]}),
+            ("the codex: opened again where it was left",
+             {"form": form, "do": ["codex", "codex-tab:how", "codex-entry:heroes", "codex-close", "codex"]}),
             ("the set-up: another pool of heroes", {"form": form, "settings": {"pool": "standard"},
                                                 "do": ["hero:caocao", "pool:wild", "pack:E03", "hero:mudsdale", "pack:B00", "pack:E03",
                                                        "pool:standard", "pool:wild"]}),
@@ -892,8 +940,9 @@ class ReadingsTests(unittest.TestCase):
         answered, out = [], []
 
         def note(extra=None):
-            item = {"reading": _form_reading(page) if page.showing_setup() else _reading(page),
-                    "answered": list(answered), **(extra or {})}
+            reading = (page.codex.reading() if page.showing_codex()
+                       else _form_reading(page) if page.showing_setup() else _reading(page))
+            item = {"reading": reading, "answered": list(answered), **(extra or {})}
             if not page.showing_setup():
                 item["choice"] = page.choice.data()
             out.append(item)
@@ -941,6 +990,7 @@ class ReadingsTests(unittest.TestCase):
             self.assertEqual((len(desktop), len(page)), (expected, expected), name)
             for index, (want, have) in enumerate(zip(desktop, page)):
                 shown, read = dict(want["reading"]), dict(have["reading"])
+                read.pop("sprite", None)                      # the web page adds the sprite of the host; the desktop has Qt's own way
                 if "overlay" in read:                         # the desktop page is only shown the model: the end is not laid over it
                     if read.pop("overlay") is not None:
                         overlays[name] = have["reading"]["overlay"]
@@ -1148,7 +1198,8 @@ class ClientTests(unittest.TestCase):
         cls.samples = {name: json.loads((sample_views.VIEWS / f"{name}.json").read_text(encoding="utf-8"))
                        for name in sample_views.NAMES}
         cls.zhiheng = duel_then_zhiheng(cls.theme)
-        cls.form = {"form": cls.samples["setup"], "stats": STATS, "name": cls.theme.name}
+        cls.form = {"form": cls.samples["setup"], "codex": presenter.codex_view(cls.theme), "stats": STATS,
+                    "name": cls.theme.name}
 
     def play(self, **case):
         """The steps of one case: the readings and the messages of the client in node."""
