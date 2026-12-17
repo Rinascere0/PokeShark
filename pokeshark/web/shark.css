@@ -159,6 +159,59 @@
 .sk-actions { display: flex; align-items: center; gap: 10px; }
 .sk-actions-space { flex: 1; }
 
+/* the codex (图鉴, 2026-12-17; shark.js ``drawCodex``, ui/codex.py): the reference the set-up's key opens, left by its own key.
+   A panel as tall as the page and as wide as the desktop page's (960): its head -- the name, a key for each tab, and the key
+   that goes back --; under it, at the left, the groups of the tab on their keys, what the group shown is about, and an entry
+   of the group on a key for each hero or card with the colour of the hero's kingdom along its left; at the right the entry:
+   its portrait or its card, its name in the font of the theme with its facts, and its lines.  The two columns scroll each on
+   its own; the page does not grow */
+.sk-codex { flex: 1 1 0; min-height: 0; padding: 12px; overflow: hidden; display: flex; }
+.sk-codex-panel {
+    flex: 1 1 0; max-width: 960px; min-width: 0; min-height: 0; margin: 0 auto; padding: 14px 16px;
+    color: var(--sk-text); background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+    display: flex; flex-direction: column; gap: 10px;
+}
+/* a narrow page (the least window of the lobby, where its page is 720 wide): the column of the groups and the entries is narrower,
+   and the entry keeps the room */
+@container sk (max-width: 760px) {
+    .sk-codex-body { grid-template-columns: 236px minmax(0, 1fr); gap: 10px; }
+}
+.sk-codex-head { flex: none; display: flex; align-items: center; gap: 8px; }
+.sk-codex-tabs, .sk-codex-groups, .sk-codex-entries { display: flex; flex-wrap: wrap; gap: 6px; }
+.sk-codex-tabs { gap: 8px; }
+.sk-codex-body { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; }
+.sk-codex-nav { min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.sk-codex-entries .sk-btn { border-left: 3px solid var(--kingdom, var(--sk-border)); }
+.sk-codex-detail { min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+.sk-codex-detail > .sk-btn { display: none; }        /* 回到列表: only a phone held upright shows an entry in place of the list */
+.sk-codex-head-entry { flex: none; display: flex; align-items: flex-start; gap: 14px; }
+/* the portrait of a hero: the theme's picture over the whole window, or a sprite of the host's (an <img>) standing whole in
+   the middle, over a ground in the colour of the kingdom -- as a seat's card has it (.sk-portrait), without the badges */
+.sk-codex-portrait {
+    flex: none; position: relative; width: 96px; height: 132px; border: 1px solid var(--sk-border); border-radius: 8px;
+    overflow: hidden; isolation: isolate; background: var(--sk-surface);
+    background-image: var(--sk-portrait, none); background-position: center top; background-size: cover;
+}
+@supports (background-image: linear-gradient(color-mix(in srgb, red 40%, blue))) {
+    .sk-codex-portrait {
+        background-image: var(--sk-portrait, none),
+            linear-gradient(color-mix(in srgb, var(--kingdom, #9a9a9a) 38%, #000000), var(--sk-surface));
+        background-size: cover, auto;
+    }
+}
+.sk-codex-words { flex: 1 1 0; min-width: 0; padding-top: 2px; }
+.sk-codex-name { font-size: 18px; font-weight: 700; }
+.sk.has-font .sk-codex-name { font-family: var(--sk-display); }
+.sk-codex-facts span { color: var(--fact, var(--sk-muted)); }
+.sk-codex-lines { flex: none; }
+.sk-codex-line { margin: 0 0 10px; font-size: 13px; overflow-wrap: anywhere; }
+.sk-codex-word { color: var(--sk-accent); }
+.sk-codex-tag { color: var(--sk-muted); }
+/* the name of a line that goes to another entry (a hero recommended to a beginner): in the colour of what can be clicked */
+.sk-codex-link { padding: 0; border: 0; background: none; color: var(--sk-target); font: inherit; font-weight: 700; cursor: pointer; }
+.sk-codex-link:hover { text-decoration: underline; }
+.sk-codex-link:focus-visible { outline: 1px solid var(--sk-accent); outline-offset: 2px; }
+
 /* the picture of the table (art/table.jpg of the theme) under everything, darkened: the table is open, and this is what it is
    made of (the line above it and the console under it are panels of their own, and the log) */
 .sk.has-table::before {
@@ -899,6 +952,20 @@
     .sk-shut-icon { display: none; }
     .sk-shut-word { display: inline; }
 
+    /* the codex on a phone: one column.  The list of the tab -- its groups, and the entries of the group --, and, once an
+       entry is chosen, the entry in its place with 回到列表 over its head (``is-entry`` of the body); it scrolls in the room
+       the page has, and the page does not grow */
+    .sk-codex { padding: 6px; }
+    .sk-codex-panel { padding: 10px 12px; gap: 8px; }
+    .sk-codex-head { flex-wrap: wrap; gap: 6px; }
+    .sk-codex-body { display: flex; flex-direction: column; gap: 0; }
+    .sk-codex-nav, .sk-codex-detail { flex: 1 1 0; }
+    .sk-codex-body:not(.is-entry) .sk-codex-detail { display: none; }
+    .sk-codex-body.is-entry .sk-codex-nav { display: none; }
+    .sk-codex-detail > .sk-btn { display: inline-flex; align-self: flex-start; }   /* 回到列表, over the head of the entry */
+    .sk-codex-head-entry { gap: 10px; }
+    .sk-codex-link { display: inline-flex; align-items: center; min-height: 40px; }
+
     /* end overlay on phone */
     .sk-overlay { padding: 16px; gap: 8px; }
     .sk-overlay-title { font-size: 24px; }
@@ -990,6 +1057,13 @@
     .sk-panel > .sk-label, .sk-panel .sk-label { width: 44px; flex: none; font-size: 12px; }
     .sk-panel > .sk-actions { grid-column: 1 / -1; justify-content: flex-end; }
     .sk-panel .sk-btn.sk-choice { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+
+    /* the codex held sideways (and the page's own least size, 900 x 560, which takes the same rules) has the width for both
+       columns, as on a desk: the list and the entry at its right, each scrolling in the little room there is */
+    .sk-codex-body { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 10px; }
+    .sk-codex-body:not(.is-entry) .sk-codex-detail, .sk-codex-body.is-entry .sk-codex-detail { display: flex; }
+    .sk-codex-body.is-entry .sk-codex-nav { display: flex; }
+    .sk-codex-detail > .sk-btn { display: none; }
 }
 
 /* short landscape phones (800x360, 640x360): tighten seat/console margins by 6 px so stage keeps full 76 px */

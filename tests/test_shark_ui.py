@@ -21,10 +21,10 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
-    from PyQt5.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt
+    from PyQt5.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QUrl
     from PyQt5.QtGui import QColor, QFont, QFontInfo, QFontMetrics, QPainter, QPixmap, QRawFont
     from PyQt5.QtTest import QTest
-    from PyQt5.QtWidgets import QApplication, QLabel, QPushButton, QScrollArea, QWidget
+    from PyQt5.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QScrollArea, QWidget
 except ImportError:                                       # pragma: no cover
     raise unittest.SkipTest("PyQt5 is not installed")
 
@@ -386,6 +386,106 @@ class PageCase(unittest.TestCase):
     def kind(self) -> str | None:
         asked = self.request()
         return asked["kind"] if asked else None
+
+
+class CodexTests(PageCase):
+    """The codex (图鉴, 2026-12-17): the key of the set-up opens it, its own key and Escape go back, and it opens where
+    it was left.  What the desktop page and the web page read is compared by tests/test_shark_client_js.py; the drawing
+    itself is looked at in pictures (ui/codex.py)."""
+
+    def shown(self) -> dict:
+        return self.page.codex.shown()
+
+    def test_the_set_up_has_a_key_for_the_codex_and_the_codex_stands_in_its_place(self):
+        key = self.page.setup_panel.btn_codex
+        self.assertEqual(key.text(), self.page.codex.title())
+        self.assertTrue(key.isVisible())
+        self.assertFalse(self.page.showing_codex())
+        key.click()
+        APP.processEvents()
+        self.assertTrue(self.page.showing_codex())
+        self.assertFalse(self.page.setup_panel.isVisible())
+        self.assertTrue(self.page.codex.isVisible())
+        self.assertIsNone(self.page.model())                 # no game behind it: nothing can be answered
+        # where nothing was kept: the first tab, its first group, the first entry
+        self.assertEqual(self.shown(), {"tab": "heroes", "group": "B00", "entry": "xatu"})
+        reading = self.page.codex.reading()
+        self.assertEqual((reading["name"], reading["head"]), ("预言鸟", "hero"))
+        self.assertEqual([fact[0] for fact in reading["facts"]], ["野", "4 点体力"])
+
+    def test_its_own_key_and_escape_go_back_to_the_set_up(self):
+        self.page.setup_panel.btn_codex.click()
+        APP.processEvents()
+        self.page.codex.btn_back.click()
+        APP.processEvents()
+        self.assertTrue(self.page.showing_setup())
+        self.page.setup_panel.btn_codex.click()
+        APP.processEvents()
+        QTest.keyClick(self.page.codex, Qt.Key_Escape)
+        APP.processEvents()
+        self.assertTrue(self.page.showing_setup())
+        # a game begun goes before the codex: its key is not on the page while one is on
+        self.start()
+        APP.processEvents()
+        self.assertFalse(self.page.setup_panel.btn_codex.isVisible())
+        self.assertFalse(self.page.showing_codex())
+        self.page._show_setup()
+        APP.processEvents()
+        self.assertTrue(self.page.setup_panel.btn_codex.isVisible())
+
+    def test_the_codex_opens_where_it_was_left(self):
+        self.page.setup_panel.btn_codex.click()
+        self.page.codex.go_to("cards", "equipment", "crossbow")
+        APP.processEvents()
+        self.page.codex.btn_back.click()
+        APP.processEvents()
+        self.page.setup_panel.btn_codex.click()
+        APP.processEvents()
+        self.assertEqual(self.shown(), {"tab": "cards", "group": "equipment", "entry": "crossbow"})
+        reading = self.page.codex.reading()
+        self.assertEqual((reading["name"], reading["head"]), ("诸葛连弩", "card"))
+
+    def test_a_way_on_a_line_goes_to_the_entry_it_names(self):
+        self.page.setup_panel.btn_codex.click()
+        self.page.codex.go_to("how", "how", "heroes")
+        APP.processEvents()
+        ways = [line[3] for line in self.page.codex.reading()["lines"] if line[3]]
+        self.assertTrue(any(way["entry"] == "zhaoyun" for way in ways))
+        self.page.codex._followed(QUrl("heroes/standard/zhaoyun"))
+        APP.processEvents()
+        self.assertEqual(self.shown(), {"tab": "heroes", "group": "standard", "entry": "zhaoyun"})
+        self.assertEqual(self.page.codex.reading()["name"], "赵云")
+
+    def test_the_codex_needs_no_more_than_the_page_s_least_size(self):
+        self.page.setup_panel.btn_codex.click()
+        self.page.resize(900, 560)
+        APP.processEvents()
+        APP.processEvents()
+        self.assertEqual((self.page.minimumWidth(), self.page.minimumHeight()), (900, 560))
+        self.assertEqual(self.page.size(), QSize(900, 560))
+        panel = self.page.codex.findChild(QFrame, "Panel")
+        self.assertLessEqual(panel.geometry().width(), 960)
+        self.assertTrue(panel.geometry().right() <= self.page.width())
+        # and it stands whole at the room the lobby's main area has, at 1062 x 584 (a window of 1366 x 768)
+        self.page.resize(1062, 640)
+        APP.processEvents()
+        APP.processEvents()
+        self.assertTrue(panel.geometry().bottom() <= self.page.height())
+
+    def test_the_lines_of_an_entry_come_from_the_model(self):
+        """Every word of the codex is the model's: a page writes none of the game's names itself (the rules of work)."""
+        self.page.setup_panel.btn_codex.click()
+        self.page.codex.go_to("how", "how", "wins")
+        words = self.page.codex.reading()["lines"]
+        modes = [line for line in words if line[0] and line[1].endswith(" 人")]      # the mode lines, not the skills under them
+        self.assertEqual([line[0] for line in modes[:3]],
+                         [mode["name"] for mode in presenter.setup_form(self.page._theme)["modes"]][:3])
+        # a name of no card, hero, skill or word of a key is still the theme's own: the codex never says 杀 where the
+        # data says it -- the model holds the words, the page reads them
+        self.page.codex.go_to("how", "how", "terms")
+        terms = {line[0] for line in self.page.codex.reading()["lines"] if line[0]}
+        self.assertTrue({"使用", "打出", "判定"} <= terms)
+
 
 
 # ---- the set-up -----------------------------------------------------------------------------------------------
@@ -3155,11 +3255,14 @@ class WildKingdomSetUpTests(PageCase):
     difficulties, 标准 the one chosen where nothing was kept; ``all`` is the corpus's and the tests' alone now.)"""
 
     def pool_button(self, pool: str) -> QPushButton:
-        return next((button for button in self.page.findChildren(QPushButton) if button.property("id") == pool), None)
+        """The key of a pool of heroes on the row of the heroes -- the set-up panel's own (the codex has keys of its own
+        for the groups of the heroes, and one of them carries the same id)."""
+        return next((button for button in self.page.setup_panel._pool_buttons.buttons() if button.property("id") == pool), None)
 
     def pack_button(self, pack: str) -> QPushButton:
-        """The key of a pack of the wild kingdom, on the line under the row of the heroes."""
-        return next(button for button in self.page.findChildren(QPushButton) if button.property("id") == pack)
+        """The key of a pack of the wild kingdom, on the line under the row of the heroes -- the set-up panel's own: the
+        codex (ui/codex.py) has keys of its own for the groups of the heroes, and they carry the same ids."""
+        return next(button for button in self.page.setup_panel._pack_buttons.buttons() if button.property("id") == pack)
 
     def anew(self, kept: dict) -> None:
         """The page gives way to one made with ``kept`` as what it kept -- a dictionary of its own, so that what it keeps

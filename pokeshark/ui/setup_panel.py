@@ -20,6 +20,7 @@ from .label import WrappedLabel
 DRAWN = "随机"
 LEAVE = "返回大厅"
 PACKS = "扩展包"
+CODEX = "图鉴"
 
 
 class SetupPanel(QFrame):
@@ -30,6 +31,9 @@ class SetupPanel(QFrame):
 
     start_clicked = pyqtSignal(dict)
     leave_clicked = pyqtSignal()
+    codex_clicked = pyqtSignal()
+    """The key that opens the codex (图鉴, ``ui/codex.py``) was pressed; on the page only where the codex has a name
+    (``set_codex``)."""
 
     def __init__(self, form: dict, *, title: str, embedded: bool = False, chosen: dict | None = None, parent=None):
         super().__init__(parent)
@@ -170,6 +174,10 @@ class SetupPanel(QFrame):
         self.btn_leave = QPushButton(LEAVE)
         buttons.addWidget(self.btn_leave)
         buttons.addStretch(1)
+        self.btn_codex = QPushButton(CODEX)
+        self.btn_codex.clicked.connect(self.codex_clicked)
+        self.btn_codex.setVisible(False)         # on the page once the page said the codex's name (``set_codex``)
+        buttons.addWidget(self.btn_codex)
         self.btn_start = QPushButton("开始对局")
         self.btn_start.setObjectName("Primary")
         buttons.addWidget(self.btn_start)
@@ -359,3 +367,9 @@ class SetupPanel(QFrame):
         """Why a game could not be started from what was chosen."""
         self.lbl_warn.setText(text)
         self.lbl_warn.setVisible(bool(text))
+
+    def set_codex(self, word: str) -> None:
+        """The key that opens the codex says ``word`` (the codex's own name, from the model); where there is none -- a theme
+        without a codex -- the key is not on the page."""
+        self.btn_codex.setText(word)
+        self.btn_codex.setVisible(bool(word))
