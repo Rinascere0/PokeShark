@@ -2,6 +2,7 @@ from __future__ import annotations
 
 
 import unittest
+from dataclasses import replace
 
 
 from pokeshark.engine.actions import ActionIntent
@@ -864,6 +865,61 @@ class Stage2CardTests(unittest.TestCase):
                lambda request: "target:AI2" if request.kind == "halberd_targets" else "pass")
         self.assertEqual(engine._player("AI1").hp, before["AI1"] - 1)
         self.assertEqual(engine._player("AI2").hp, before["AI2"] - 1)
+
+    def test_the_seats_named_with_the_answer_are_all_of_them(self) -> None:
+        # 2026-12-17, the user's word: the targets of 方天画戟's last-card 杀 are named from the first click;
+        # the answer carries the whole ordered list and nothing asks for seats more
+        engine = make_engine()
+        for card_id in tuple(engine._zone("P1.hand").card_ids):
+            engine._discard_card(card_id)
+        put_equipment(engine, "P1", "halberd")
+        slash = put_hand(engine, "P1", "sha")
+        before = {player_id: engine._player(player_id).hp for player_id in ("AI1", "AI2")}
+        asked = []
+
+        def choose(request):
+            asked.append(request.kind)
+            return "pass"
+
+        intent = replace(action(engine, kind_id="sha", target_id="AI1", card_id=slash),
+                         target_ids=("AI1", "AI2"), named_targets=True)
+        submit(engine, intent, choose)
+        self.assertEqual(asked, [])                     # the prompt of 方天画戟 never came
+        self.assertEqual((engine._player("AI1").hp, engine._player("AI2").hp),
+                         (before["AI1"] - 1, before["AI2"] - 1))
+
+    def test_named_seats_without_the_halberd_or_another_seat_are_refused(self) -> None:
+        engine = make_engine()
+        slash = put_hand(engine, "P1", "sha")
+        plain = action(engine, kind_id="sha", target_id="AI1", card_id=slash)
+        # two seats and no 方天画戟: not legal
+        self.assertFalse(engine.is_legal_intent(replace(plain, target_ids=("AI1", "AI2"), named_targets=True)))
+        put_equipment(engine, "P1", "halberd")
+        # the halberd is there but the 杀 is not the last hand card: still not legal
+        put_hand(engine, "P1", "tao")
+        self.assertFalse(engine.is_legal_intent(replace(plain, target_ids=("AI1", "AI2"), named_targets=True)))
+        # and with the 杀 the last hand card, two seats are legal
+        for card_id in tuple(engine._zone("P1.hand").card_ids):
+            if card_id != slash:
+                engine._discard_card(card_id)
+        self.assertTrue(engine.is_legal_intent(replace(plain, target_ids=("AI1", "AI2"), named_targets=True)))
+
+    def test_the_request_says_how_many_seats_an_action_may_name(self) -> None:
+        engine = make_engine()
+        for card_id in tuple(engine._zone("P1.hand").card_ids):
+            engine._discard_card(card_id)
+        put_equipment(engine, "P1", "halberd")
+        slash = put_hand(engine, "P1", "sha")
+        most = {item.action_id: engine.action_most("P1", item) for item in engine.available_actions("P1")
+                if item.intent.card_id == slash}
+        self.assertEqual(set(most.values()), {3})
+        engine._discard_card(slash)
+        second = put_hand(engine, "P1", "sha")
+        put_hand(engine, "P1", "tao")
+        plain = {item.action_id: engine.action_most("P1", item) for item in engine.available_actions("P1")
+                 if item.intent.card_id == second}
+        # the 杀 is not the last hand card now: one seat, as always
+        self.assertEqual(set(plain.values()), {1})
 
     def test_halberd_liuli_targets_resolve_in_final_action_order_with_duplicates(self) -> None:
         engine = make_engine("five_player_identity", identity=Identity.LORD)

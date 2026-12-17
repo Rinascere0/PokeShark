@@ -14,7 +14,9 @@ class Shengquan(Skill):
     若此杀造成过伤害，你摸Z张牌。（X、Y、Z初始均为1）
 
     The draft names no distance limit for the 杀: any eligible seat may be named (a ruling of 2026-12-15,
-    stage 4).  The use does not count against the 杀 of the phase."""
+    stage 4).  The use does not count against the 杀 of the phase.  The seats are named from the first click
+    (2026-12-17, the user's word): where the answer names them all there is no ask for seats more -- the
+    single-target way still asks, as it always did."""
 
     id = "shengquan"
     offensive = True
@@ -30,21 +32,47 @@ class Shengquan(Skill):
         return tuple(seat for seat in g.seats(others_of=player_id)
                      if g.alive(seat) and g.hp_of(seat) >= g.hp_of(player_id))
 
+    def most_targets(self, g, player_id: str) -> int:
+        return max(1, int(g.parameter(player_id, "shengquan_y")))
+
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        if not self._left(g, player_id) or not g.areas(player_id) or target_id is None or not g.alive(target_id):
+        if target_id is None or not g.alive(target_id):
             return
-        g.count_use(player_id, "shengquan:uses", "play")
-        material = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="card"), self.name,
-                                          "将一张牌当不计入次数的【杀】使用。", g.areas(player_id),
-                                          category="use", pick="most")
-        more = g.parameter(player_id, "shengquan_y") - 1
+        material = yield from self._pay(g, player_id)
+        if material is None:
+            return
         targets = (target_id,)
+        more = int(g.parameter(player_id, "shengquan_y")) - 1
         if more:
             rest = tuple(seat for seat in self.targets(g, player_id) if seat != target_id)
             if rest:
                 asked = yield from g.ask_seats(player_id, g.prompt_of(self, player_id, step="more"), self.name,
                                                "至多再指定几名体力不小于你的角色。", rest, least=0, most=more, pick="enemy")
                 targets += tuple(asked)
+        yield from self._strike(g, player_id, targets, material)
+
+    def use_seats(self, g, player_id: str, target_ids: tuple[str, ...]) -> AnyGenerator:
+        """The seats came named with the action (2026-12-17, the user's word: the targets are named from the
+        first click): no ask for seats more -- the tuple is all of them, in the order they were clicked."""
+        targets = tuple(dict.fromkeys(seat for seat in target_ids if g.alive(seat)))
+        if not targets:
+            return
+        material = yield from self._pay(g, player_id)
+        if material is not None:
+            yield from self._strike(g, player_id, targets, material)
+
+    def _pay(self, g, player_id: str) -> AnyGenerator:
+        """The count and the card the use pays (asked before the seats more, as it always was): None where
+        nothing is left or there is no card to pay."""
+        if not self._left(g, player_id) or not g.areas(player_id):
+            return None
+        g.count_use(player_id, "shengquan:uses", "play")
+        material = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="card"), self.name,
+                                          "将一张牌当不计入次数的【杀】使用。", g.areas(player_id),
+                                          category="use", pick="most")
+        return material or None
+
+    def _strike(self, g, player_id: str, targets: tuple[str, ...], material: tuple[str, ...]) -> AnyGenerator:
         g.set_flag(player_id, "shengquan_armed", True)
         g.set_flag(player_id, "shengquan_hit", None)
         g.say(self, player_id, f"升拳：将一张牌当不计入次数的【杀】对{('、'.join(g.name(seat) for seat in targets))}使用")

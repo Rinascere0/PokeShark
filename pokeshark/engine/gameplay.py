@@ -448,6 +448,23 @@ class GameEngine(SkillRules):
         actions.extend(self.skill_actions(actor_id))
         return tuple(actions)
 
+    def action_most(self, actor_id: str, action: GameAction) -> int:
+        """How many seats the answer to ``action`` may name in all, its own included (1 where the seat named is
+        all there is).  The user's word of 2026-12-17: every multi-target scene names its seats from the first
+        click -- 方天画戟's last-card 杀 takes up to three, and a skill that would ask for seats more takes as
+        many as it says (升拳's Y).  The request a page reads carries it on each action."""
+        intent = action.intent
+        named = self.skill_named(intent.skill_id) if intent.skill_id else None
+        if named is not None:
+            return max(1, named.most_targets(self, actor_id))
+        if (intent.skill_id is None and intent.card_id is not None and intent.choice is None
+                and intent.card_id in self._zone(self._player(actor_id).hand_zone_id).card_ids
+                and self._definition(intent.card_id).kind_id == "sha"
+                and len(self._zone(self._player(actor_id).hand_zone_id).card_ids) == 1
+                and self._has_equipment(actor_id, "halberd")):
+            return 3
+        return 1
+
     def _actions_of_card(self, actor_id: str, card_id: str, kind_id: str, name: str, *,
                          by: Skill | None = None) -> list[GameAction]:
         """What the player may do with the card in its play phase, as a card of the kind ``kind_id``: an action for
@@ -705,8 +722,18 @@ class GameEngine(SkillRules):
             # a skill makes every such card of the hand another kind (全力: a card that deals damage is a 杀)
             return self.card_kind_legal(intent.actor_id, intent.card_id, played_as, intent)
         if definition.kind_id == "sha":
-            return self._can_use_kill(intent.actor_id) and len(intent.target_ids) == 1 and intent.target_ids[0] in self.kill_targets(
-                intent.actor_id, cost_card_ids=(intent.card_id,))
+            seats = intent.target_ids
+            if not seats or len(set(seats)) != len(seats):
+                return False
+            reachable = self.kill_targets(intent.actor_id, cost_card_ids=(intent.card_id,))
+            if len(seats) == 1:
+                return self._can_use_kill(intent.actor_id) and seats[0] in reachable
+            # 方天画戟: the last hand card's 杀 names up to three seats (2026-12-17, the user's word: the
+            # targets are named from the first click; the seats the resolution locks are these)
+            return (self._can_use_kill(intent.actor_id) and len(seats) <= 3
+                    and self._has_equipment(intent.actor_id, "halberd")
+                    and len(self._zone(actor.hand_zone_id).card_ids) == 1
+                    and set(seats) <= set(reachable))
         if definition.kind_id == "tao":
             return not intent.target_ids and actor.hp < actor.max_hp
         if definition.kind_id == "duel":
@@ -1276,7 +1303,9 @@ class GameEngine(SkillRules):
         named = self.skill_named(skill)
         if named is not None and intent.card_id is None:
             # a skill of the wild kingdom: it asks for what it needs itself (``engine/skills``)
-            yield from self.run_skill(named, actor.player_id, intent.target_ids[0] if intent.target_ids else None)
+            yield from self.run_skill(named, actor.player_id,
+                                      intent.target_ids[0] if intent.target_ids else None,
+                                      target_ids=intent.target_ids or None)
             if not self.finished:
                 final_log = next((log.text for log in reversed(self.logs) if not log.private_to), "")
                 yield from self._present_action("result", actor.player_id, label=final_log)
@@ -1425,7 +1454,16 @@ class GameEngine(SkillRules):
         kill_target_ids = intent.target_ids
         if (skill is None and definition.kind_id == "sha"
                 and len(self._zone(actor.hand_zone_id).card_ids) == 1
-                and self._has_equipment(actor.player_id, "halberd")):
+                and self._has_equipment(actor.player_id, "halberd") and not intent.named_targets):
+            # the seats came named with the answer (the page's play): these are all of them
+            if len(intent.target_ids) > 1:
+                locked = set(intent.target_ids)
+                kill_target_ids = tuple(item.player_id for item in self._clockwise_order(actor.player_id)
+                                         if item.player_id in locked)
+                self._append_log(f"方天画戟锁定{len(kill_target_ids)}名目标，按行动顺序结算。")
+        if (skill is None and definition.kind_id == "sha"
+                and len(self._zone(actor.hand_zone_id).card_ids) == 1
+                and self._has_equipment(actor.player_id, "halberd") and not intent.named_targets):
             extra_candidates = tuple(target_id for target_id in self.kill_targets(actor.player_id)
                                      if target_id != intent.target_ids[0])
             if extra_candidates:

@@ -819,17 +819,29 @@ class SkillRules(SkillKit):
                 and self._player(player_id).alive and not self.finished and self.may_use(player_id, skill))
 
     def skill_intent_ok(self, skill: Skill, intent: ActionIntent) -> bool:
-        """Whether what the action names is what the skill takes: no card, and the seat it names where it names one."""
+        """Whether what the action names is what the skill takes: no card, and the seats it names -- one, or as
+        many as the skill takes in all where the answer named them (2026-12-17, the user's word: the seats are
+        named from the first click)."""
         if intent.card_id is not None or intent.cost_card_ids:
             return False
         seats = skill.targets(self, intent.actor_id)
         if seats is None:
             return not intent.target_ids
-        return len(intent.target_ids) == 1 and intent.target_ids[0] in seats
+        if not seats or len(set(intent.target_ids)) != len(intent.target_ids):
+            return False
+        if not (1 <= len(intent.target_ids) <= max(1, skill.most_targets(self, intent.actor_id))):
+            return False
+        return all(seat in seats for seat in intent.target_ids)
 
-    def run_skill(self, skill: Skill, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        """An active skill is started: it counts where it is limited to, and does what it does."""
+    def run_skill(self, skill: Skill, player_id: str, target_id: str | None = None,
+                  target_ids: tuple[str, ...] | None = None) -> AnyGenerator:
+        """An active skill is started: it counts where it is limited to, and does what it does.  ``target_ids``:
+        the seats the answer named (2026-12-17, the user's word) -- more than one goes through ``use_seats``."""
         self.count_use(player_id, skill.id, *({self.scope_of(skill)} - {""}))
+        ids = tuple(target_ids) if target_ids else ()
+        if len(ids) > 1:
+            yield from run_skill_method(skill.use_seats(self, player_id, ids))
+            return
         yield from run_skill_method(skill.use(self, player_id, target_id))
 
     # -- answering for another card with a skill -------------------------------------------------------------------

@@ -137,6 +137,18 @@ class Skill:
         None where the skill names no seat when it is started (it asks for what it needs itself)."""
         return None
 
+    def most_targets(self, g, player_id: str) -> int:
+        """How many seats a use of this skill names in all, the action's own included (1: the skill names one and
+        asks for none more).  Where a skill asks for seats more after the first (升拳: 至多再指定几名), the page
+        names them all from the first click (2026-12-17, the user's word); the skill reads them in ``use_seats``."""
+        return 1
+
+    def use_seats(self, g, player_id: str, target_ids: tuple[str, ...]) -> AnyGenerator:
+        """What the skill does where the answer named the seats: by default the first, through ``use`` -- a skill
+        that would have asked for seats more overrides this and takes the whole tuple."""
+        first = target_ids[0] if target_ids else None
+        return self.use(g, player_id, first)
+
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
         """What the skill does when its button is pressed (``target_id``: the seat the action named).  Only a skill
         that overrides this is a button."""

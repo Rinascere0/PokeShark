@@ -340,6 +340,7 @@ class Qipo(Skill):
 - 蓄力点、参数成长与"自上个结束阶段结束以来"（2026-12-14，设计稿 1.6）：蓄力技的点是
   `g.charges(who, key)` 问、`g.add_charges(who, key, n, cap=Y)` 加（夹在 0..Y）、
   `g.spend_charges(who, key, n)` 花（够才花，够不够答真伪）；无特别说明不自动恢复，是技能自己的事（加速的 3 点在 `game_started` 一次给足）。
+- 升拳的目标从第一次点击就一起选（2026-12-17，用户的话）：动作能带几个座位由 `Skill.most_targets` 说（升拳读 Y，默认 1），回答带着全部座位时走 `Skill.use_seats`（不再问 `shengquan:more`），给定的次序就是结算的次序；单席的发动照旧先问牌、再问其余座位（电脑走的还是这条路）。见 `RULES_CORE.md` 第 5 节第 10 条。
   技能的参数成长（机巧的 X/Y、升拳的 X/Y/Z——声明的强化默认永久生效）是 `g.parameter(who, key, default)`
   问、`g.grow_parameter(who, key, n, cap=)` 长（玛机雅娜的机巧/魂心第一个用它，火焰鸡的升拳/加速第二个）。"自上个结束阶段结束
   以来"（厚脂的窗口；首次检查以游戏开始为起点）：技能在事情发生时 `g.mark_since_end(who, key)`，到点上

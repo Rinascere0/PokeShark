@@ -39,7 +39,7 @@ import hashlib
 import json
 import secrets
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any
 
@@ -60,7 +60,9 @@ HERO_DRAW_SALT = 0x6B8B4567      # a hero drawn from the seed comes from the see
 
 # the answers each kind of request takes, and the keys of each answer
 ANSWERS: dict[str, dict[str, tuple[str, ...]]] = {
-    PLAY: {"action": ("type", "id"), "end": ("type",), "resign": ("type",)},
+    PLAY: {"action": ("type", "id", "targets"), "end": ("type",), "resign": ("type",)},
+    # ``targets``: the seats the click named, the whole ordered list (2026-12-17, the user's word) -- said
+    # where they are named at all; an answer of type and id alone is as it always was
     PROMPT: {"choice": ("type", "ids"), "resign": ("type",)},
     PRESENT: {"presented": ("type",), "resign": ("type",)},
     SPECTATE: {"next": ("type",), "skip": ("type",), "leave": ("type",), "resign": ("type",)},
@@ -415,7 +417,8 @@ class Table:
                 self._request = Request(self._ids, PLAY, seat, actions=tuple(
                     {"id": action.action_id, "label": action.label, "card": action.intent.card_id,
                      "skill": action.intent.skill_id, "targets": list(action.intent.target_ids),
-                     "cost": list(action.intent.cost_card_ids), "choice": action.intent.choice}
+                     "cost": list(action.intent.cost_card_ids), "choice": action.intent.choice,
+                     "most": engine.action_most(seat, action)}
                     for action in engine.available_actions(seat)))
             if kind != PRESENT:
                 self._asked.append(self._request)
@@ -450,7 +453,17 @@ class Table:
                 engine.end_play_phase()
             elif kind == "action":
                 action = next(item for item in engine.available_actions(request.seat) if item.action_id == answer["id"])
-                engine.submit_action(action.intent)
+                intent = action.intent
+                named = answer.get("targets")
+                if named is not None:
+                    # the seats came named with the click (2026-12-17, the user's word): the page sends the whole
+                    # ordered list; what the seats may be is the engine's to refuse (``submit_action``)
+                    if (not isinstance(named, list) or not named
+                            or not all(isinstance(seat, str) for seat in named)
+                            or len(set(named)) != len(named)):
+                        raise ValueError("the seats named with the action are not a list of seats")
+                    intent = replace(intent, target_ids=tuple(named), named_targets=True)
+                engine.submit_action(intent)
             elif kind == "choice":
                 ids = answer["ids"]
                 engine.answer_prompt(ids[0] if len(ids) == 1 else tuple(ids))
@@ -533,13 +546,25 @@ def _check(answer: Any, request: Request) -> dict[str, Any]:
     if not isinstance(kind, str) or kind not in ANSWERS[request.kind]:
         raise Refused(request.id, "not_allowed",
                       f"a {request.kind} request takes {', '.join(ANSWERS[request.kind])}, not {kind!r}")
-    if set(answer) != set(ANSWERS[request.kind][kind]):
+    if kind == "action":
+        # type and id, and where the seats came named with the click, targets: the branch below says which
+        if not set(answer) <= set(ANSWERS[request.kind][kind]):
+            raise Refused(request.id, "bad_answer", "an action answer has the keys type, id and, where the seats are named, targets")
+    elif set(answer) != set(ANSWERS[request.kind][kind]):
         raise Refused(request.id, "bad_answer", f"a {kind} answer has the keys {', '.join(ANSWERS[request.kind][kind])}")
     if kind == "action":
-        action_id = answer["id"]
-        if not isinstance(action_id, str) or action_id not in {action["id"] for action in request.actions}:
+        action_id = answer.get("id")
+        keys = set(answer)
+        if "id" in keys and (not isinstance(action_id, str)
+                             or action_id not in {action["id"] for action in request.actions}):
             raise Refused(request.id, "not_offered", f"{action_id!r} is not one of the actions offered")
-        return {"type": kind, "id": action_id}
+        if keys == {"type", "id"}:
+            return {"type": kind, "id": action_id}
+        targets = answer.get("targets")
+        if (keys != {"type", "id", "targets"} or not isinstance(targets, list) or not targets
+                or not all(isinstance(seat, str) for seat in targets) or len(set(targets)) != len(targets)):
+            raise Refused(request.id, "bad_answer", "the seats named with an action are a list of seats")
+        return {"type": kind, "id": action_id, "targets": list(targets)}
     if kind == "choice":
         ids = answer["ids"]
         if not isinstance(ids, (list, tuple)) or not all(isinstance(item, str) for item in ids):
