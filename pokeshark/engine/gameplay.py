@@ -914,6 +914,35 @@ class GameEngine(SkillRules):
             return self._cut_turn(player)
         if self.finished or not player.alive:
             return False
+        # a skill queued an extra play at the turn's start (换挡): it is played NOW, before the judgement,
+        # and the turn's own judgement, draw and play follow it (2026-12-18, the user's word: 先摸1牌，然后
+        # 额外的出牌阶段，然后正式的判定、摸牌、出牌).  A queue made during a play phase (轻身) is still
+        # consumed where that phase ends.
+        while (not self.finished and player.alive and not self._turn_ending
+               and self._extra_plays.get(player.player_id, 0)):
+            self._extra_plays[player.player_id] -= 1
+            self._append_log(f"{self._hero_name(player)}执行一个额外的出牌阶段。")
+            self.state.phase = GamePhase.PLAY
+            self._play_serial += 1
+            self._phase_serial += 1
+            yield from self.fire("play_started", only=player.player_id)
+            if self.finished or not player.alive or self._turn_ending:
+                break
+            if self.is_human_current_player() and not self._play_ending:
+                self._extra_play_first = True      # the turn's own phases follow this play
+                return False                       # the extra play is the person's to play
+            yield from self._run_ai_play(player)
+            yield from self.fire("play_ended", only=player.player_id)
+            self._expire("play")
+        if self._turn_ending:
+            return self._cut_turn(player)
+        if self.finished or not player.alive:
+            return False
+        return (yield from self._turn_phases(player))
+
+    def _turn_phases(self, player: PlayerState) -> Generator[Any, Any, bool]:
+        """The turn's own phases after its start: judgement, draw, and the handoff to the play phase (True:
+        the turn was cut on the way; False: the play phase is the player's, or was skipped to the discard)."""
         self.state.phase = GamePhase.JUDGMENT
         yield from self._resolve_judgment_zone(player)
         if self.finished or not player.alive:
@@ -1197,6 +1226,21 @@ class GameEngine(SkillRules):
             self._advance_current_player()
             yield from self._continue_until_human()
             return
+        if self._extra_play_first:
+            # the play that just ended was a turn-start extra one (换挡): the turn's own judgement, draw and
+            # play follow it (2026-12-18, the user's word)
+            self._extra_play_first = False          # cleared whatever stands: a stale one would hijack a later turn
+            if not self.finished and player.alive:
+                cut = yield from self._turn_phases(player)
+                if not cut and self.state.phase is GamePhase.PLAY:
+                    return                          # the play of the turn itself is the person's to play
+                if cut:
+                    # a card turned the turn over on the way: no discard phase and no skills of the end
+                    self._end_turn(player)
+                    self._advance_current_player()
+                    yield from self._continue_until_human()
+                    return
+                # the play was skipped (乐不思蜀): what follows is the turn's own tail, as the lines below run it
         self.state.phase = GamePhase.DISCARD
         yield from self._discard_phase(player)
         if self.finished:

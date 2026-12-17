@@ -429,22 +429,6 @@
    "hand": 2,
    "equips": [
     {
-     "id": "card:spades_Q_standard_1",
-     "kind": "serpent_spear",
-     "name": "丈八蛇矛",
-     "category": "equipment",
-     "subtype": "weapon",
-     "suit": "spades",
-     "rank": "Q",
-     "point": 12,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4f6fae",
-     "tag": "武器",
-     "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-     "art": null
-    },
-    {
      "id": "card:clubs_5_standard_1",
      "kind": "dilu",
      "name": "的卢",
@@ -459,44 +443,13 @@
      "tag": "+1 马",
      "text": "+1马；其他角色到你的距离+1。",
      "art": null
-    },
-    {
-     "id": "card:diamonds_K_standard_2",
-     "kind": "zixing",
-     "name": "紫骍",
-     "category": "equipment",
-     "subtype": "horse_minus_one",
-     "suit": "diamonds",
-     "rank": "K",
-     "point": 13,
-     "red": true,
-     "suit_name": "方块",
-     "colour": "#4f6fae",
-     "tag": "-1 马",
-     "text": "-1马；你到其他角色的距离−1。",
-     "art": null
     }
    ],
    "slots": [
     {
      "id": "weapon",
      "name": "武器",
-     "card": {
-      "id": "card:spades_Q_standard_1",
-      "kind": "serpent_spear",
-      "name": "丈八蛇矛",
-      "category": "equipment",
-      "subtype": "weapon",
-      "suit": "spades",
-      "rank": "Q",
-      "point": 12,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "武器",
-      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-      "art": null
-     }
+     "card": null
     },
     {
      "id": "armor",
@@ -526,22 +479,7 @@
     {
      "id": "horse_minus_one",
      "name": "-1 马",
-     "card": {
-      "id": "card:diamonds_K_standard_2",
-      "kind": "zixing",
-      "name": "紫骍",
-      "category": "equipment",
-      "subtype": "horse_minus_one",
-      "suit": "diamonds",
-      "rank": "K",
-      "point": 13,
-      "red": true,
-      "suit_name": "方块",
-      "colour": "#4f6fae",
-      "tag": "-1 马",
-      "text": "-1马；你到其他角色的距离−1。",
-      "art": null
-     }
+     "card": null
     }
    ],
    "judge": [],
@@ -680,25 +618,6 @@
  ],
  "hand": [
   {
-   "id": "card:spades_4_standard_2",
-   "kind": "steal",
-   "name": "顺手牵羊",
-   "category": "trick",
-   "subtype": "immediate",
-   "suit": "spades",
-   "rank": "4",
-   "point": 4,
-   "red": false,
-   "suit_name": "黑桃",
-   "colour": "#4c8a5c",
-   "tag": "锦囊",
-   "text": "获得距离1且有牌的一名其他角色的一张牌。",
-   "art": "art/card/steal.png",
-   "usable": false,
-   "n_actions": 0,
-   "option": null
-  },
-  {
    "id": "card:hearts_10_standard_1",
    "kind": "sha",
    "name": "杀",
@@ -754,10 +673,29 @@
    "usable": false,
    "n_actions": 0,
    "option": null
+  },
+  {
+   "id": "card:diamonds_K_standard_2",
+   "kind": "zixing",
+   "name": "紫骍",
+   "category": "equipment",
+   "subtype": "horse_minus_one",
+   "suit": "diamonds",
+   "rank": "K",
+   "point": 13,
+   "red": true,
+   "suit_name": "方块",
+   "colour": "#4f6fae",
+   "tag": "-1 马",
+   "text": "-1马；你到其他角色的距离−1。",
+   "art": null,
+   "usable": false,
+   "n_actions": 0,
+   "option": null
   }
  ],
  "table": {
-  "deck": 77,
+  "deck": 79,
   "discard_count": 8,
   "discard_top": {
    "id": "card:spades_A_standard_2",
@@ -787,7 +725,7 @@
   "line": "齿轮怪装备【的卢】。"
  },
  "request": {
-  "id": 44,
+  "id": 38,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "naili",
@@ -824,7 +762,7 @@
  },
  "log": [
   {
-   "seq": 83,
+   "seq": 74,
    "turn": 2,
    "text": "齿轮怪发动飞盘，移除1枚【齿】，对重泥挽马造成1点伤害。",
    "private": false,
@@ -838,5 +776,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 83
+ "seq": 74
 }
