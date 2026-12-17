@@ -178,6 +178,7 @@ class Stage2MatchTests(unittest.TestCase):
                 assert_card_zone_invariant(state)
                 if mode_id == "two_heroes":
                     self.assertTrue(all(player.max_hp == HERO_BY_ID[player.hero_id].base_hp
+                                        + (1 if player.identity == "landlord" else 0)
                                         for player in state.players))
                     self.assertTrue(all(len(state.zones[player.hand_zone_id].card_ids) == 4
                                         for player in state.players))
@@ -215,6 +216,7 @@ class Stage2MatchTests(unittest.TestCase):
         self.assertEqual(sum(player.identity == "landlord" for player in state.players), 1)
         self.assertTrue(all(player.identity_public for player in state.players))
         self.assertTrue(all(player.max_hp == HERO_BY_ID[player.hero_id].base_hp
+                            + (1 if player.identity == "landlord" else 0)
                             for player in state.players))
         self.assertTrue(all(len(state.zones[player.hand_zone_id].card_ids) == 4
                             for player in state.players))
@@ -549,7 +551,8 @@ class Stage2CardTests(unittest.TestCase):
         put_hand(engine, "AI1", "sha")
         submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", aimed_id="AI2", card_id=borrow))
         self.assertEqual(asked, [("AI1", "duel_kill"), ("AI2", "flash")])     # the 杀 at the seat named with the card, and nothing else
-        self.assertEqual({player_id: engine._player(player_id).hp for player_id in before}, {"P1": 4, "AI1": 4, "AI2": 3})
+        self.assertEqual({player_id: engine._player(player_id).hp for player_id in before}, {"P1": 4, "AI1": 5, "AI2": 3})
+        # AI1 is the dealt landlord: one vigour above its hero since 2026-12-17 (docs/CHANGELOG.md)
         self.assertEqual((engine.state.cards[weapon].zone_id, engine.state.cards[borrow].zone_id), ("AI1.equipment", "discard_pile"))
         self.assertIn("许褚以借刀杀人的效果对吕布使用【杀】。", [log.text for log in engine.logs])
         assert_card_zone_invariant(engine.state)

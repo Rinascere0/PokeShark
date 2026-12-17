@@ -106,7 +106,8 @@ def create_match(
         identity = identity_by_player[player_id]
         hero = HERO_BY_ID[hero_id]
         max_hp = hero.base_hp
-        if identity == Identity.LORD.value:
+        if identity == Identity.LORD.value or (roster.mode_id == "two_heroes" and identity == "landlord"):
+            # the identity game's lord and 斗地主's landlord (2026-12-17, the user's word: 地主应该多1体力上限)
             max_hp += mode.lord_max_hp_delta
         if roster.mode_id == "two_heroes" and identity == "landlord":
             # 飞扬 and 跋扈: the landlord's own, from the game's start (the rules know them by their short names)

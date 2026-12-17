@@ -261,7 +261,8 @@ class DoudizhuTests(unittest.TestCase):
         self.assertEqual(sum(player.identity == "landlord" for player in players), 1)
         self.assertEqual(sum(player.identity == "peasant" for player in players), 2)
         self.assertTrue(all(player.identity_public for player in players))
-        self.assertTrue(all(player.max_hp == HERO_BY_ID[player.hero_id].base_hp for player in players))
+        self.assertTrue(all(player.max_hp == HERO_BY_ID[player.hero_id].base_hp
+                            + (1 if player.identity == "landlord" else 0) for player in players))
         self.assertTrue(all(len(engine._zone(player.hand_zone_id).card_ids) == 4 for player in players))
         landlord = next(player for player in players if player.identity == "landlord")
         self.assertEqual(engine.state.current_player_id, landlord.player_id)     # the landlord opens

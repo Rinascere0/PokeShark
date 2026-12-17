@@ -62,7 +62,7 @@ MODES: tuple[ModeDefinition, ...] = (
         mode_id="two_heroes", name="斗地主：1地主2农民", player_count=3, ai_count=2,
         seat_order=("player", "ai_1", "ai_2"), opening_actor="landlord",
         starting_hand_sizes=(4, 4, 4), random_seating=False, initial_seat_distance=1,
-        lord_skills_enabled=False, public_identity=True,
+        lord_max_hp_delta=1, lord_skills_enabled=False, public_identity=True,
     ),
     ModeDefinition(
         mode_id="happy_pair", name="欢乐成双：2v2", player_count=4, ai_count=3,
