@@ -478,7 +478,8 @@
         var everySeat = seatsOf(offering);
         choice.targets = choice.targets.filter(function (seatId) { return everySeat.indexOf(seatId) >= 0; });
         var targetable = everySeat;
-        if (choice.targets.length && !aimedAt(offering, choice.targets).length) {
+        var multi = offering.length ? Math.max.apply(null, offering.map(function (action) { return action.most || 1; })) : 1;
+        if (choice.targets.length && !aimedAt(offering, choice.targets).length && multi <= 1) {
             // a seat is chosen already and the choice is not a whole action: what is left to click is a seat that completes
             // an action with what is chosen -- an action that names two seats (借刀杀人: who holds the weapon, then whom its
             // 杀 is aimed at; 离间) is not completed by any seat the cards could name, only by one that pairs with the first
@@ -488,9 +489,19 @@
             targetable = seatsOf(offering.filter(function (action) {
                 return choice.targets.every(function (seatId) { return action.targets.indexOf(seatId) >= 0; });
             }));
+        } else if (choice.targets.length && multi > 1) {
+            // a use that names several seats: every seat stays clickable while more may join (2026-12-17)
+            targetable = choice.targets.length < multi ? everySeat : choice.targets.slice();
         }
+        var multi = offering.length ? Math.max.apply(null, offering.map(function (action) { return action.most || 1; })) : 1;
         var theOne = aimedAt(offering, choice.targets)[0] || null;            // one action at the most
-        view.answer = theOne ? {type: 'action', id: theOne.id} : null;
+        if (theOne === null && multi > 1 && choice.targets.length) {
+            theOne = offering.find(function (action) {
+                return action.targets.length && action.targets[0] === choice.targets[0];
+            }) || null;
+        }
+        if (theOne !== null && multi > 1) view.answer = {type: 'action', id: theOne.id, targets: choice.targets.slice()};
+        else view.answer = theOne ? {type: 'action', id: theOne.id} : null;
         view.useOn = theOne !== null;
         view.useTip = theOne ? actionWords(theOne) : '';
         view.use = view.cancel = true;                                        // the two keys are always on the line in the play phase
@@ -1800,6 +1811,7 @@
         var view = plan(model, choice);                       // puts the choice right, and says which seats can be clicked
         if (view.targetable.indexOf(seatId) < 0) return this.cameTo(null);
         var offering = scopeOf(request, choice).filter(function (action) { return sameSet(cardsOf(action), choice.cards); });
+        var multi = Math.max.apply(null, offering.map(function (action) { return action.most || 1; }).concat([1]));
         if (choice.targets.indexOf(seatId) >= 0) {
             choice.targets = choice.targets.filter(function (other) { return other !== seatId; });
         } else {
@@ -1807,7 +1819,9 @@
             var building = offering.some(function (action) {
                 return action.targets.length > choice.targets.length && action.targets.every(function (seat) { return more.indexOf(seat) >= 0; });
             });
-            if (!choice.targets.length || aimedAt(offering, more).length || building) choice.targets = more;
+            // a use that names several seats takes them from the first click (2026-12-17, the user's word)
+            if (!choice.targets.length || aimedAt(offering, more).length || building
+                || (multi > 1 && choice.targets.length < multi)) choice.targets = more;
             else choice.targets = [seatId];
         }
         return this.cameTo(null);

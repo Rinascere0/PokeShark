@@ -7,7 +7,9 @@ from collections import Counter
 
 from pokeshark.data.heroes import HEROES
 from pokeshark.engine.state import snapshot_game_state
-from pokeshark.table import PLAY, PRESENT, PROMPT, SPECTATE, Refused, Table, TableSetup, fingerprint
+from pokeshark.data.cards import CARD_BY_ID
+from pokeshark.engine.state import Visibility
+from pokeshark.table import PLAY, PRESENT, PROMPT, SPECTATE, Refused, Table, TableSetup, _check, fingerprint
 from tests.scripted_player import ScriptedPlayer, drive
 
 MODES = ("duel", "two_heroes", "five_player_identity")
@@ -189,6 +191,27 @@ class TableTests(unittest.TestCase):
         self.assert_refused(table, "1", {"type": "resign"}, "no_request")
         run_out(table, ScriptedPlayer(style="passive"))
         self.assert_refused(table, table._ids, {"type": "resign"}, "no_request")
+
+    def test_an_action_answer_may_name_the_seats_it_locks(self) -> None:
+        # 2026-12-17, the user's word: the seats of 方天画戟 (and the like) come named with the click -- the
+        # answer carries the whole ordered list.  What the table adds is the shape of that list; whether the
+        # seats may be named is the engine's (tests.test_stage2_rules).  What the engine does with them is its
+        # submit_action, driven there with the intent the answer builds.
+        table, request = stop_at(lambda item: item.kind == PLAY and item.seat == "P1")
+        action_id = request.actions[0]["id"]
+        stored = _check({"type": "action", "id": action_id, "targets": ["AI1", "AI2"]}, request)
+        self.assertEqual(stored, {"type": "action", "id": action_id, "targets": ["AI1", "AI2"]})
+        self.assertEqual(_check({"type": "action", "id": action_id}, request),
+                         {"type": "action", "id": action_id})          # the shape of before, as it always was
+        for answer in ({"type": "action", "id": action_id, "targets": []},
+                       {"type": "action", "id": action_id, "targets": "AI1"},
+                       {"type": "action", "id": action_id, "targets": ["AI1", "AI1"]},
+                       {"type": "action", "id": action_id, "targets": [7]},
+                       {"type": "action", "id": action_id, "targets": ["AI1"], "why": "x"},
+                       {"type": "action", "targets": ["AI1"]}):
+            with self.assertRaises(Refused) as raised:
+                _check(answer, request)
+            self.assertEqual(raised.exception.reason, "bad_answer", msg=repr(answer))
 
     def test_the_engines_own_check_refuses_an_answer_the_same_way(self) -> None:
         # the Axe asks for a pass or for two different cards: one card is neither, and only the rules know that

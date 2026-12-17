@@ -46,6 +46,30 @@ class ShengquanTests(SkillCase):
         self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "AI2")), (3, 3))
 
 
+    def test_the_seats_named_with_the_answer_are_all_of_them(self) -> None:
+        # 2026-12-17, the user's word: the seats of 升拳 are named from the first click -- no ask for seats more
+        from dataclasses import replace
+
+        from tests.test_stage2_rules import submit
+
+        engine = self.scene(THREE, seed=20261222)
+        self.give(engine, "P1", "dismantle")
+        engine.set_flag("P1", "parameter:shengquan_y", 2)
+        intent = next(item.intent for item in engine.available_actions("P1")
+                      if item.action_id == "skill:shengquan:AI1")
+        self.assertEqual(engine.action_most("P1", next(item for item in engine.available_actions("P1")
+                                                       if item.action_id == "skill:shengquan:AI1")), 2)
+        asked = []
+
+        def choose(request):
+            asked.append(request.kind)
+            return request.options[0].choice_id
+
+        submit(engine, replace(intent, target_ids=("AI1", "AI2"), named_targets=True), choose)
+        self.assertEqual(asked, ["shengquan:card", "jianxiong"])          # the ask for seats more never came
+        self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "AI2")), (3, 3))
+
+
 class JiasuTests(SkillCase):
     def test_the_end_phase_grows_one_number_for_a_payment_and_a_charge(self) -> None:
         engine = self.scene(DUEL)

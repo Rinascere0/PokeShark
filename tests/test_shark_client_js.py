@@ -2102,6 +2102,41 @@ class MirrorTests(unittest.TestCase):
     arranges it keeps), the whole plan and what was answered are the same.  The walks are drawn by ``WALK_SEED``, so
     that the same walks come every time."""
 
+    def test_the_seats_of_a_many_seat_use_are_named_from_the_first_click(self):
+        # 2026-12-17, the user's word: 方天画戟 and the like name their seats from the first click -- the model's
+        # actions carry ``most``; the answer to 使用 carries the whole ordered list.  The rules of a click are what
+        # is mirrored: the model is crafted, the same dict on both sides.
+        model = next(stop for stop in _stops_of(dict(mode="five_player_identity", difficulty="medium",
+                                                     hero="diaochan", identity="lord", seed=WALK_SEED))
+                     if stop["request"]["kind"] == PLAY)
+        model = json.loads(json.dumps(model))
+        card = model["hand"][0]
+        card_id = card["id"]
+        others = [seat["id"] for seat in model["seats"] if not seat["me"]][:3]
+        names = {seat["id"]: seat["hero"]["name"] for seat in model["seats"]}
+        model["request"] = {"kind": PLAY, "id": 7, "seat": model["me"], "min": 1, "max": 1, "actions": [
+            {"id": f"play:kill:{card_id}:{seat}", "label": "使用【杀】", "card": card, "skill": None,
+             "target_names": [names[seat]], "targets": [seat], "cost": [], "choice": None, "most": 3}
+            for seat in others]}
+        steps = ["card:" + card_id] + ["seat:" + seat for seat in others] + ["seat:nope", "use"]
+        case = [{"model": model, "steps": steps}]
+        want = _python_walk(model, steps)
+        have = _run(case, WALKS, WALK_RUN)[0]
+        self.assertEqual(len(have), len(steps))
+        self.assertEqual(differences(want, have, "step"), [])
+        final = have[-1]["answers"]
+        self.assertEqual(final, [{"type": "action", "id": f"play:kill:{card_id}:{others[0]}",
+                                  "targets": others}])       # three seats, in the order they were clicked
+
+        # one seat only: the answer names it alone, and the asking of the rules goes as it always did
+        model_one = json.loads(json.dumps(model))
+        steps_one = ["card:" + card_id, "seat:" + others[0], "use"]
+        want_one = _python_walk(model_one, steps_one)
+        have_one = _run([{"model": model_one, "steps": steps_one}], WALKS, WALK_RUN)[0]
+        self.assertEqual(have_one[-1]["answers"], [{"type": "action", "id": f"play:kill:{card_id}:{others[0]}",
+                                                    "targets": [others[0]]}])
+        self.assertEqual(differences(want_one, have_one, "step"), [])
+
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]
         rng = random.Random(WALK_SEED)

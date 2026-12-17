@@ -527,6 +527,7 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
                 "target_names": [names.get(target, target) for target in action["targets"]],
                 "cost": [card for card_id in action["cost"] if (card := card_view(card_id, theme)) is not None],
                 "choice": action["choice"],
+                "most": action.get("most", 1),
             } for action in request["actions"]],
         }
 
@@ -1090,17 +1091,31 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
         action for action in scope if set(cards_of(action)) == wanted]
     every_seat = seats_of(offering)
     choice.targets = [seat_id for seat_id in choice.targets if seat_id in every_seat]
+    # a use that names several seats takes them from the first click (2026-12-17, the user's word: 方天画戟,
+    # 升拳 and the like are not one seat first and an ask for seats more after): what is offered says how many
+    # the answer may name in all (``most`` on the action, the engine's `action_most`)
+    multi = max((action.get("most", 1) for action in offering), default=1)
     targetable = every_seat
     if choice.targets and not aimed_at(offering, choice.targets):
-        # a seat is chosen already and the choice is not a whole action: what is left to click is a seat that completes
-        # an action with what is chosen -- an action that names two seats (借刀杀人: who holds the weapon, then whom its
-        # 杀 is aimed at; 离间) is not completed by any seat the cards could name, only by one that pairs with the first
-        # (2026-12-11: until then every seat stayed outlined, and one that did not pair began the choice again).  Once
-        # the choice is whole every seat is outlined again: another one clicked begins the choice again, as before
-        targetable = seats_of([action for action in offering if set(choice.targets) <= set(action["targets"])])
+        if multi > 1:
+            # every seat stays clickable while more may join; full, only the chosen stay (a click lets one go)
+            targetable = every_seat if len(choice.targets) < multi else choice.targets
+        else:
+            # a seat is chosen already and the choice is not a whole action: what is left to click is a seat that completes
+            # an action with what is chosen -- an action that names two seats (借刀杀人: who holds the weapon, then whom its
+            # 杀 is aimed at; 离间) is not completed by any seat the cards could name, only by one that pairs with the first
+            # (2026-12-11: until then every seat stayed outlined, and one that did not pair began the choice again).  Once
+            # the choice is whole every seat is outlined again: another one clicked begins the choice again, as before
+            targetable = seats_of([action for action in offering if set(choice.targets) <= set(action["targets"])])
     # one action at the most: what a card is by a skill and what it is without one are entered each on its own
     the_one = next(iter(aimed_at(offering, choice.targets)), None)
-    view["answer"] = {"type": "action", "id": the_one["id"]} if the_one is not None else None
+    if the_one is None and multi > 1 and choice.targets:
+        the_one = next((action for action in offering
+                        if action["targets"] and action["targets"][0] == choice.targets[0]), None)
+    if the_one is not None and multi > 1:
+        view["answer"] = {"type": "action", "id": the_one["id"], "targets": list(choice.targets)}
+    else:
+        view["answer"] = {"type": "action", "id": the_one["id"]} if the_one is not None else None
     view["useOn"] = the_one is not None
     view["useTip"] = action_words(the_one) if the_one is not None else ""
     view["use"] = view["cancel"] = True                 # the two keys are always on the line in the play phase
@@ -1557,13 +1572,15 @@ def click_seat(model: Mapping[str, Any], choice: Choice, seat_id: str) -> dict |
         return None
     wanted = set(choice.cards)
     offering = [action for action in scope_of(request, choice) if set(cards_of(action)) == wanted]
+    multi = max((action.get("most", 1) for action in offering), default=1)
     if seat_id in choice.targets:
         choice.targets = [other for other in choice.targets if other != seat_id]
     else:
         more = choice.targets + [seat_id]
         building = any(len(action["targets"]) > len(choice.targets) and set(action["targets"]) <= set(more)
                        for action in offering)
-        if not choice.targets or aimed_at(offering, more) or building:
+        if (not choice.targets or aimed_at(offering, more) or building
+                or (multi > 1 and len(choice.targets) < multi)):
             choice.targets = more
         else:
             choice.targets = [seat_id]

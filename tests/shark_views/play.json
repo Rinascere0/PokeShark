@@ -691,7 +691,8 @@
     "targets": [],
     "target_names": [],
     "cost": [],
-    "choice": null
+    "choice": null,
+    "most": 1
    },
    {
     "id": "play:lightning:card:spades_A_standard_1",
@@ -718,7 +719,8 @@
     "targets": [],
     "target_names": [],
     "cost": [],
-    "choice": null
+    "choice": null,
+    "most": 1
    },
    {
     "id": "play:peach_garden:card:hearts_A_standard_1",
@@ -745,7 +747,8 @@
     "targets": [],
     "target_names": [],
     "cost": [],
-    "choice": null
+    "choice": null,
+    "most": 1
    },
    {
     "id": "play:indulgence:card:spades_6_standard_1:AI1",
@@ -776,7 +779,8 @@
      "黄盖"
     ],
     "cost": [],
-    "choice": null
+    "choice": null,
+    "most": 1
    },
    {
     "id": "play:kill:card:diamonds_6_standard_2:AI1",
@@ -807,7 +811,8 @@
      "黄盖"
     ],
     "cost": [],
-    "choice": null
+    "choice": null,
+    "most": 1
    }
   ]
  },

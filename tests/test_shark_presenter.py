@@ -1052,6 +1052,73 @@ DUEL = dict(mode="duel", difficulty="medium", seed=DUEL_SEED)
 FIVE = dict(mode="five_player_identity", difficulty="medium", seed=DUEL_SEED)
 
 
+class ManySeatTests(unittest.TestCase):
+    """A use that names several seats takes them from the first click (2026-12-17, the user's word): what is
+    offered says ``most``; the seats clicked gather, the key that confirms answers with the whole ordered list,
+    and a seat more than ``most`` is not clickable."""
+
+    def model(self, seats=("P1", "AI1", "AI2", "AI3"), me="P1"):
+        hand = [{"id": "card:x", "name": "杀", "suit": "♠", "rank": "7"}]
+        names = {"P1": "我", "AI1": "甲", "AI2": "乙", "AI3": "丙"}
+        return {
+            "me": me, "turn": 1, "phase": "play", "current": me, "mode": "duel",
+            "log": [], "sounds": [], "seq": 0, "deck": 60, "discard": [],
+            "hand": hand,
+            "seats": [{"id": seat, "me": seat == me, "hero": {"id": "x", "name": names[seat], "skills": []},
+                       "hp": 3, "max_hp": 3, "alive": True, "equips": [], "judge": [],
+                       "hand_count": 2, "marks": [], "chips": [], "states": [], "piles": []} for seat in seats],
+            "request": {"kind": PLAY, "id": 1, "seat": me, "min": 1, "max": 1, "actions": [
+                {"id": f"play:kill:card:x:{seat}", "label": "使用【杀】", "card": hand[0], "skill": None,
+                 "target_names": [names[seat]], "targets": [seat], "cost": [], "choice": None, "most": 3}
+                for seat in seats if seat != me]},
+        }
+
+    def test_three_seats_gather_and_the_answer_carries_them(self) -> None:
+        model = self.model()
+        choice = presenter.Choice()
+        choice.sync(model)
+        presenter.click_card(model, choice, "card:x")
+        view = presenter.plan(model, choice)
+        self.assertEqual(view["targetable"], ["AI1", "AI2", "AI3"])
+        for seat in ("AI1", "AI2", "AI3"):
+            presenter.click_seat(model, choice, seat)
+        view = presenter.plan(model, choice)
+        self.assertEqual(view["targetable"], ["AI1", "AI2", "AI3"])     # full: only the chosen are clickable
+        self.assertEqual(view["targeted"], ["AI1", "AI2", "AI3"])
+        self.assertEqual(view["answer"], {"type": "action", "id": "play:kill:card:x:AI1",
+                                          "targets": ["AI1", "AI2", "AI3"]})
+        # a fourth seat is not clickable (a duel of four has one more: not in the model here; the click of a
+        # seat that is not targetable changes nothing)
+        presenter.click_seat(model, choice, "AI1")
+        self.assertEqual(view["targeted"], ["AI1", "AI2", "AI3"])
+
+    def test_one_seat_names_itself_alone_and_the_most_stays(self) -> None:
+        model = self.model()
+        choice = presenter.Choice()
+        choice.sync(model)
+        presenter.click_card(model, choice, "card:x")
+        presenter.click_seat(model, choice, "AI2")
+        view = presenter.plan(model, choice)
+        self.assertEqual(view["targetable"], ["AI1", "AI2", "AI3"])
+        self.assertEqual(view["answer"], {"type": "action", "id": "play:kill:card:x:AI2",
+                                          "targets": ["AI2"]})       # the seats went with the click: no ask again
+
+    def test_a_use_of_one_seat_is_as_it_always_was(self) -> None:
+        model = self.model()
+        for action in model["request"]["actions"]:
+            action["most"] = 1
+        choice = presenter.Choice()
+        choice.sync(model)
+        presenter.click_card(model, choice, "card:x")
+        presenter.click_seat(model, choice, "AI2")
+        view = presenter.plan(model, choice)
+        self.assertEqual(view["targetable"], ["AI1", "AI2", "AI3"])   # the choice is whole: every seat again
+        self.assertEqual(view["answer"], {"type": "action", "id": "play:kill:card:x:AI2"})
+        presenter.click_seat(model, choice, "AI1")                   # another one clicked begins the choice again
+        view = presenter.plan(model, choice)
+        self.assertEqual(view["targeted"], ["AI1"])
+
+
 class ChoiceTests(unittest.TestCase):
     """What comes of what the player clicks: a card of the hand, a seat, a skill's button, a button on the line, and
     the keys that confirm and cancel (``presenter.Choice`` and ``presenter.plan``).  Every model is a real stop of a
