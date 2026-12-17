@@ -944,9 +944,10 @@ class SkillRules(SkillKit):
         """The card of the kind ``kind_id`` is settled once more against the one ``target_id`` (节拍's extra
         settlement, 2026-12-15, stage 4): the slice a settlement gives one target goes again -- a 杀's dodge and
         damage, a 决斗's answer, a 过河拆桥 or a 顺手牵羊 against the one, one seat's slice of a 南蛮入侵 or a
-        万箭齐发.  ``cards``: the cards the first settlement used (the 杀 that is settled again says so).  The
-        card itself lies wherever its first settlement left it; nothing is committed again -- the skills hear of
-        the settlement's moments (card_targeted, card_dodged, the damage) as they would of the card's own."""
+        万箭齐发, and since 2026-12-17 a 桃's heal to its user (the user's word: the 桃 heals twice).  ``cards``:
+        the cards the first settlement used (the 杀 that is settled again says so).  The card itself lies wherever
+        its first settlement left it; nothing is committed again -- the skills hear of the settlement's moments
+        (card_targeted, card_dodged, the damage) as they would of the card's own."""
         card_id = cards[0] if cards else None
         by = skill.id if skill is not None else None
         self._append_log(f"【{CARD_KIND_BY_ID[kind_id].name}】对{self._hero_name(self._player(target_id))}额外结算一次。",
@@ -963,6 +964,8 @@ class SkillRules(SkillKit):
             yield from self._barbarians_on(source_id, target_id, card_id, by=by)
         elif kind_id == "arrows":
             yield from self._arrows_on(source_id, target_id, card_id, by=by)
+        elif kind_id == "tao":
+            yield from self.heal(source_id, 1, reason="tao", source_id=source_id)
 
 
 def run_skill_method(work: Any) -> AnyGenerator:
