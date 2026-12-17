@@ -2848,5 +2848,110 @@ class WildKingdomTests(unittest.TestCase):
                          ("result", "齿轮怪装备【的卢】。", "齿轮怪装备【的卢】。"))
 
 
+class CodexTests(unittest.TestCase):
+    """The codex (图鉴, 2026-12-17): what ``codex_view`` makes of the theme, and that the words of it that are not the
+    data's are the theme's own (``tools/make_theme.py``) and agree with it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.theme = Theme.load()
+        cls.codex = presenter.codex_view(cls.theme)
+
+    def test_the_theme_carries_the_codex_and_the_file_is_what_the_data_gives(self):
+        self.assertEqual(make_theme_module().build()["codex"], self.theme.data["codex"])
+        self.assertEqual(self.codex["title"], "图鉴")
+        self.assertEqual([tab["id"] for tab in self.codex["tabs"]], list(presenter.CODEX_TABS))
+        self.assertEqual([tab["name"] for tab in self.codex["tabs"]], ["武将", "牌", "玩法"])
+
+    def test_the_tab_of_the_heroes_has_a_group_for_each_pack_and_one_for_the_standard_heroes(self):
+        heroes = self.codex["tabs"][0]["groups"]
+        self.assertEqual([group["id"] for group in heroes], [pack.pack_id for pack in pack_data.PACKS] + [mode_data.STANDARD_POOL])
+        self.assertEqual([len(group["entries"]) for group in heroes],
+                         [len(pack.heroes) for pack in pack_data.PACKS] + [len(mode_data.heroes_of_pool("standard"))])
+        named = [entry["id"] for group in heroes for entry in group["entries"]]
+        self.assertEqual(len(named), len(hero_data.HEROES), "a hero twice, or one missing")
+        self.assertEqual(set(named), {hero.hero_id for hero in hero_data.HEROES})
+
+    def test_an_entry_of_a_hero_says_its_skills(self):
+        words = self.theme.data["codex"]
+        group = next(group for group in self.codex["tabs"][0]["groups"] if group["id"] == "standard")
+        entry = next(item for item in group["entries"] if item["id"] == "caocao")
+        self.assertEqual((entry["name"], entry["colour"], entry["art"]), ("曹操", "#5b9bd8", "art/hero/caocao.png"))
+        self.assertEqual([fact["text"] for fact in entry["facts"]], ["魏", "4 点体力"])
+        self.assertEqual([(line["name"], line["tag"]) for line in entry["lines"]],
+                         [("奸雄", ""), ("护驾", words["lord_skill"])])
+        self.assertEqual([line["text"] for line in entry["lines"]],
+                         [self.theme.data["skills"][skill]["text"] for skill in ("jianxiong", "hujia")])
+
+    def test_a_skill_the_hero_comes_to_in_play_is_said_to_be_gained(self):
+        words = self.theme.data["codex"]
+        group = next(group for group in self.codex["tabs"][0]["groups"] if group["id"] == "E05")
+        entry = next(item for item in group["entries"] if item["id"] == "aegislash")
+        # 坚盾剑怪 starts with the two stances it wears (战姿, 影球) and comes to the other three in play
+        self.assertEqual([(line["name"], line["tag"]) for line in entry["lines"]],
+                         [("战姿", ""), ("影球", ""), ("剑姿", words["gained"]), ("盾姿", words["gained"]),
+                          ("影袭", words["gained"])])
+        # what the skill is stands beside its name only where its text does not begin with that word
+        locked = [line for line in entry["lines"] if line["name"] in ("剑姿", "盾姿")]
+        self.assertEqual([line["tag"] for line in locked], [words["gained"], words["gained"]])
+
+    def test_a_hero_the_theme_has_no_portrait_of_has_no_art_and_the_page_looks_for_a_sprite(self):
+        for group in self.codex["tabs"][0]["groups"]:
+            for entry in group["entries"]:
+                if group["id"] == mode_data.STANDARD_POOL:
+                    self.assertTrue(entry["art"], group["id"])
+                else:
+                    self.assertIsNone(entry["art"], entry["id"])
+
+    def test_the_tab_of_the_cards_has_a_group_for_each_kind_and_an_entry_for_each_card(self):
+        cards = self.codex["tabs"][1]["groups"]
+        self.assertEqual([group["id"] for group in cards], ["basic", "trick", "equipment"])
+        self.assertEqual([group["name"] for group in cards],
+                         [self.theme.data["card_categories"][kind] for kind in ("basic", "trick", "equipment")])
+        named = [entry["id"] for group in cards for entry in group["entries"]]
+        self.assertEqual(named, [kind.kind_id for kind in card_data.CARD_KINDS], "the cards in the order of the data")
+        sha = next(entry for group in cards for entry in group["entries"] if entry["id"] == "sha")
+        self.assertEqual(sha["card"]["id"], next(item.definition_id for item in card_data.CARD_DEFINITIONS if item.kind_id == "sha"))
+        self.assertEqual(sha["lines"][0]["text"], self.theme.data["cards"]["sha"]["text"])
+        crossbow = next(entry for group in cards for entry in group["entries"] if entry["id"] == "crossbow")
+        self.assertEqual([fact["text"] for fact in crossbow["facts"]], ["武器"])
+
+    def test_how_the_game_is_played_is_one_group_of_whole_entries(self):
+        how = self.codex["tabs"][2]["groups"]
+        self.assertEqual([group["id"] for group in how], ["how"])
+        entries = how[0]["entries"]
+        self.assertEqual([entry["id"] for entry in entries],
+                         ["basics", "wins", "turn", "controls", "terms", "route", "heroes", "first"])
+        wins = next(entry for entry in entries if entry["id"] == "wins")
+        # each mode is a line with how many sit at its table, and under it one with how it is dealt (the note of the set-up);
+        # under the landlord's mode, its two skills; at the foot, what a kill is worth in an identity game
+        modes = [line for line in wins["lines"] if line["tag"].endswith(" 人")]
+        self.assertEqual(modes, [{"name": mode.name, "tag": f"{mode.player_count} 人",
+                                  "text": self.theme.data["mode_wins"][mode.mode_id]} for mode in mode_data.MODES])
+        at = wins["lines"].index(modes[1]) + 1
+        self.assertEqual(wins["lines"][at]["text"], self.theme.data["modes"]["two_heroes"]["note"])
+        self.assertEqual([(line["name"], line["tag"]) for line in wins["lines"][at + 1:at + 3]],
+                         [("飞扬", self.theme.data["codex"]["mode_skill"]), ("跋扈", self.theme.data["codex"]["mode_skill"])])
+        self.assertEqual(wins["lines"][-1]["name"], None)
+        turn = next(entry for entry in entries if entry["id"] == "turn")
+        self.assertEqual([line["name"] for line in turn["lines"][1:]], [phase.value and self.theme.word("phases", phase.value) for phase in GamePhase])
+        self.assertEqual([line["text"] for line in turn["lines"][1:]],
+                         [self.theme.data["phase_notes"][phase.value] for phase in GamePhase])
+
+    def test_the_recommended_heroes_are_ways_to_their_entries(self):
+        entries = next(entry for entry in self.codex["tabs"][2]["groups"][0]["entries"] if entry["id"] == "heroes")
+        ways = [line["to"] for line in entries["lines"] if line.get("to")]
+        self.assertEqual(len(ways), 9)                        # four of the wild kingdom, five of the standard heroes
+        for way in ways:
+            tab = next(item for item in self.codex["tabs"] if item["id"] == way["tab"])
+            group = next(item for item in tab["groups"] if item["id"] == way["group"])
+            self.assertIn(way["entry"], [item["id"] for item in group["entries"]])
+
+    def test_a_line_that_goes_nowhere_is_a_paragraph(self):
+        basics = next(entry for entry in self.codex["tabs"][2]["groups"][0]["entries"] if entry["id"] == "basics")
+        self.assertEqual([line["name"] for line in basics["lines"]], [None, None, None])
+        self.assertTrue(all(line["text"] for line in basics["lines"]))
+
+
 if __name__ == "__main__":
     unittest.main()

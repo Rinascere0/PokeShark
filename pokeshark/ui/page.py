@@ -41,6 +41,7 @@ from . import art
 from . import fx
 from . import theme as look
 from .action_bar import ActionBar, AnswerKeys
+from .codex import CodexPage
 from .hand import HandView
 from .panels import LogPanel, ResultOverlay, TopBar
 from .seat import SeatPlate
@@ -230,9 +231,16 @@ class SharkPage(QWidget):
         self.tray.row_clicked.connect(self._tray_row_clicked)
         # the end of a game, over all of it
         self.overlay = ResultOverlay(self)
+        # beside the set-up, opened by its key and left by its own (ui/codex.py): the codex, 图鉴.  Last in the stack, so
+        # that the set-up stays its first page
+        self.codex = CodexPage(presenter.codex_view(self._theme), self)
+        self._stack.addWidget(self.codex)
+        self.setup_panel.set_codex(self.codex.title())
 
         self.setup_panel.start_clicked.connect(self._start)
         self.setup_panel.leave_clicked.connect(self.leave)
+        self.setup_panel.codex_clicked.connect(self._show_codex)
+        self.codex.back_clicked.connect(self._show_setup)
         self.top_bar.log_toggled.connect(self._log_toggled)
         self.log.btn_open.clicked.connect(lambda: self._log_toggled(True))
         self.log.btn_shut.clicked.connect(lambda: self._log_toggled(False))     # the log does not keep the choice itself
@@ -269,6 +277,10 @@ class SharkPage(QWidget):
     def showing_setup(self) -> bool:
         """Whether the set-up is on the page, no game being shown."""
         return self._stack.currentIndex() == 0
+
+    def showing_codex(self) -> bool:
+        """Whether the codex (图鉴) is on the page: opened from the set-up, no game being shown."""
+        return self._stack.currentWidget() is self.codex
 
     def speed(self) -> int:
         return self._pace.speed if isinstance(self._pace, pacing.Pacer) else 1
@@ -393,6 +405,13 @@ class SharkPage(QWidget):
         except OSError as error:
             LOG.warning("the records in %s could not be read: %s", self._data_dir, error)
             return None
+
+    @guarded
+    def _show_codex(self) -> None:
+        """The key of the set-up: the codex stands on the page, as it was left, until its key that goes back is pressed
+        (``_show_setup``) or Escape."""
+        self._stack.setCurrentWidget(self.codex)
+        self._keep_least()
 
     @guarded
     def _start(self, chosen: Mapping[str, Any]) -> None:
