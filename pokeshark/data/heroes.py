@@ -69,7 +69,7 @@ _skills: list[SkillDefinition] = []
 
 LOCKED_SKILLS = frozenset({
     "lvbu.wushuang", "luxun.qianxun", "machao.mashu", "sunquan.jiuyuan", "zhangfei.paoxiao", "zhugeliang.kongcheng",
-    "huangyueying.qicai",
+    "huangyueying.qicai", "landlord.bahu",
 })
 """The skills nothing is ever chosen in; see ``SkillDefinition.locked``."""
 
@@ -506,6 +506,17 @@ WILD_HEROES = tuple(_heroes[len(STANDARD_HEROES):])
 """The fifty heroes of the wild kingdom."""
 
 HEROES = tuple(_heroes)
+def _mode_skill(skill_id: str, name: str, description: str, kind: str = "common") -> None:
+    """A skill a mode grants in play (斗地主's 地主 holds 飞扬 and 跋扈): not one any hero starts with and not one
+    another skill grants -- the mode lays it on a seat as the game is made.  It lives under the ``landlord``
+    namespace, which no playable hero carries; the rules know it by its short name (``feiyang``, ``bahu``), as they
+    know the standard heroes' skills'.  Written here so that it has a name and a text, like any skill."""
+    _define(f"landlord.{skill_id}", "landlord", name, description, False, kind)
+
+
+_mode_skill("feiyang", "飞扬", "判定阶段开始时，若你的判定区里有牌，你可以弃置两张手牌，弃掉判定区里的所有牌。")
+_mode_skill("bahu", "跋扈", "锁定技，准备阶段开始时，你摸一张牌；你于出牌阶段使用【杀】的次数上限加一。", "locked")
+
 SKILLS = tuple(_skills)
 HERO_BY_ID = {hero.hero_id: hero for hero in HEROES}
 COPYABLE_SKILLS = frozenset("""

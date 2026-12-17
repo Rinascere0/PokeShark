@@ -12,6 +12,7 @@ from pokeshark.data.modes import Identity, MODE_BY_ID
 from pokeshark.engine.ai_beliefs import role_priors
 from pokeshark.engine.gameplay import GameEngine
 from pokeshark.engine.match import create_match, resolve_roster
+from pokeshark.engine.state import Visibility
 from pokeshark.table import Table, TableSetup
 
 
@@ -26,6 +27,7 @@ class PassAI:
 
 
 EIGHT = "eight_player_identity"
+TWO_HEROES = "two_heroes"
 
 
 def eight_engine(player_identity: Identity | None = None, seed: int = 917) -> GameEngine:
@@ -225,3 +227,133 @@ class ModeDataTests(unittest.TestCase):
         self.assertEqual(mode.identity_options, MODE_BY_ID["five_player_identity"].identity_options)
         self.assertFalse(mode.public_identity)
         self.assertTrue(mode.lord_skills_enabled)              # as the five-player game's
+
+class DoudizhuTests(unittest.TestCase):
+    """斗地主 -- the rules the mode `two_heroes` carries since they were replaced (2026-12-16): one landlord over two
+    peasants, dealt at random and public; the landlord holds 飞扬 and 跋扈 from the game's start and opens; when one
+    peasant dies the other picks one vigour or two cards.  What each part is pinned by is the scene below, not the
+    deal: the identities are set by hand so the scene stands whatever the seed dealt."""
+
+    def two_engine(self, seed: int = 4401, *, landlord: str = "P1") -> GameEngine:
+        from tests.test_stage2_rules import run_generator
+        self.drive = run_generator
+        engine = GameEngine(create_match(resolve_roster(mode_id=TWO_HEROES, player_hero_id="caocao", seed=seed)),
+                            ai=PassAI())
+        roles = {"P1": "peasant", "AI1": "landlord", "AI2": "peasant"}
+        roles[landlord] = "landlord"
+        if landlord == "P1":
+            roles["AI1"] = "peasant"                   # exactly one landlord at the table
+        for player in engine.state.players:
+            player.identity = roles[player.player_id]
+            player.identity_public = True
+            # the grant the deal laid on the dealt landlord follows the seat the scene makes the landlord
+            player.flags["skills"] = ({"gained": {"feiyang": None, "bahu": None}}
+                                      if player.identity == "landlord" else {"gained": {}})
+        engine.state.current_player_id = "P1"              # the landlord is P1 here
+        return engine
+
+    def test_the_deal_is_one_landlord_over_two_public_peasants_and_the_landlord_opens(self) -> None:
+        from pokeshark.data.heroes import HERO_BY_ID
+        from pokeshark.engine.skills.rules import skills_of
+        engine = GameEngine(create_match(resolve_roster(mode_id=TWO_HEROES, player_hero_id="caocao", seed=481516)),
+                            ai=PassAI())
+        players = engine.state.players
+        self.assertEqual(sum(player.identity == "landlord" for player in players), 1)
+        self.assertEqual(sum(player.identity == "peasant" for player in players), 2)
+        self.assertTrue(all(player.identity_public for player in players))
+        self.assertTrue(all(player.max_hp == HERO_BY_ID[player.hero_id].base_hp for player in players))
+        self.assertTrue(all(len(engine._zone(player.hand_zone_id).card_ids) == 4 for player in players))
+        landlord = next(player for player in players if player.identity == "landlord")
+        self.assertEqual(engine.state.current_player_id, landlord.player_id)     # the landlord opens
+        self.assertEqual(tuple(skills_of(landlord))[-2:], ("feiyang", "bahu"))
+        peasant = next(player for player in players if player.identity == "peasant")
+        self.assertTrue(all(skill not in skills_of(peasant) for skill in ("feiyang", "bahu")))
+
+    def test_bahu_draws_at_the_preparation_and_allows_a_second_kill(self) -> None:
+        engine = self.two_engine()
+        player = engine._player("P1")
+        hand_before = len(engine._zone(player.hand_zone_id).card_ids)
+        engine._drive(engine._start_turn(player))
+        self.assertEqual(len(engine._zone(player.hand_zone_id).card_ids), hand_before + 3)   # 跋扈's one, then two
+        self.assertTrue(any("【跋扈】额外摸一张牌" in log.text for log in engine.logs))
+        self.assertTrue(engine._can_use_kill("P1"))
+        engine._kill_uses["P1"] = 1
+        self.assertTrue(engine._can_use_kill("P1"))        # 跋扈: a second 杀 in the same play phase
+        engine._kill_uses["AI1"] = 1
+        self.assertFalse(engine._can_use_kill("AI1"))      # a peasant is where it stops
+
+    def test_feiyang_asks_at_the_judgment_and_clears_it(self) -> None:
+        engine = self.two_engine()
+        player = engine._player("P1")
+        delayed = next(card_id for card_id in engine._zone("draw_pile").card_ids
+                       if engine._definition(card_id).kind_id == "indulgence")
+        engine._move(delayed, player.judgment_zone_id, owner_id=None, controller_id=None,
+                     visibility=Visibility.PUBLIC)
+        hand_before = len(engine._zone(player.hand_zone_id).card_ids)
+        seen = []
+
+        def answer(request):
+            seen.append((request.player_id, request.kind))
+            if request.kind == "feiyang":
+                return tuple(option.choice_id for option in request.options
+                             if option.choice_id.startswith("discard:"))[:2]
+            return "pass"
+
+        self.drive(engine, engine._resolve_judgment_zone(player), answer)
+        self.assertIn(("P1", "feiyang"), seen)
+        self.assertEqual(len(engine._zone(player.judgment_zone_id).card_ids), 0)
+        self.assertEqual(len(engine._zone(player.hand_zone_id).card_ids), hand_before - 2)
+        self.assertTrue(any("发动【飞扬】" in log.text for log in engine.logs))
+
+    def test_feiyang_passed_leaves_the_judgment_whole(self) -> None:
+        engine = self.two_engine()
+        player = engine._player("P1")
+        delayed = next(card_id for card_id in engine._zone("draw_pile").card_ids
+                       if engine._definition(card_id).kind_id == "indulgence")
+        engine._move(delayed, player.judgment_zone_id, owner_id=None, controller_id=None,
+                     visibility=Visibility.PUBLIC)
+        negate = next(card_id for card_id in engine._zone("draw_pile").card_ids
+                      if engine._definition(card_id).kind_id == "negate")   # so the window has someone to ask
+        engine._move(negate, player.hand_zone_id, owner_id=player.player_id,
+                     controller_id=player.player_id, visibility=Visibility.OWNER_ONLY)
+        seen = []
+
+        def answer(request):
+            seen.append((request.player_id, request.kind))
+            return "pass"
+
+        self.drive(engine, engine._resolve_judgment_zone(player), answer)
+        self.assertIn(("P1", "feiyang"), seen)
+        self.assertIn(("P1", "nullification"), seen)       # the window is asked after the 飞扬 was declined
+        self.assertEqual(len(engine._zone(player.judgment_zone_id).card_ids), 0)   # judged and gone either way
+
+    def test_the_peasant_who_is_left_picks_one_vigour_or_two_cards(self) -> None:
+        # P1 the peasant who survives: the ask is the person's own, so the scene can answer it
+        engine = self.two_engine(landlord="AI1")
+        dead, survivor = engine._player("AI2"), engine._player("P1")
+        survivor.hp = 2
+        self.drive(engine, engine._player_dies(dead.player_id, None),
+                   lambda request: "heal" if request.kind == "peasant_aid" else "pass")
+        self.assertEqual(survivor.hp, 3)
+        self.assertTrue(any("回复1点体力" in log.text for log in engine.logs))
+
+        engine = self.two_engine(landlord="AI1")
+        dead, survivor = engine._player("AI2"), engine._player("P1")
+        hand_before = len(engine._zone(survivor.hand_zone_id).card_ids)
+        self.drive(engine, engine._player_dies(dead.player_id, None),
+                   lambda request: "draw" if request.kind == "peasant_aid" else "pass")
+        self.assertEqual(len(engine._zone(survivor.hand_zone_id).card_ids), hand_before + 2)
+
+        engine = self.two_engine(landlord="AI1")
+        self.drive(engine, engine._player_dies(engine._player("AI2").player_id, None))
+        self.assertIsNone(engine.state.result)             # one peasant gone, the other alive: nothing yet
+
+    def test_the_sides_and_the_ends_have_their_words(self) -> None:
+        engine = self.two_engine()
+        engine._kill_player("AI1", None)
+        self.assertIsNone(engine.state.result)
+        engine._kill_player("AI2", None)
+        self.assertEqual((engine.state.result, engine.player_outcome), ("landlord_side_win", "win"))
+        engine = self.two_engine()
+        engine._kill_player("P1", None)
+        self.assertEqual((engine.state.result, engine.player_outcome), ("peasant_side_win", "loss"))

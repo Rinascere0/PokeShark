@@ -368,6 +368,8 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
     view = table.view(seat)
     mode = mode_data.MODE_BY_ID[view["mode"]]
     identities = bool(mode.identity_counts)
+    # a mode whose identities lie public (斗地主) words them on the plates as the identity games word theirs
+    public_roles = identities or mode.public_identity
     players = view["seats"]
     my_index = next(player["index"] for player in players if player["id"] == seat)
     names = {player["id"]: theme.data["heroes"].get(player["hero"], {}).get("name", player["hero"]) for player in players}
@@ -383,7 +385,7 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
         role = player["identity"]
         # a role is shown when the mode has roles and the seat's is known; the side of a seat that is not mine
         # is shown in the modes without roles (my own side needs no word: the plate says 你)
-        role_word = (theme.data["roles"].get(role) if identities else None) or (
+        role_word = (theme.data["roles"].get(role) if public_roles else None) or (
             None if player["id"] == seat else theme.data["sides"].get(role))
         equips = [card_view(card_id, theme) for card_id in player["equips"]]
         equips.sort(key=lambda card: EQUIP_SLOTS.index(card["subtype"]) if card["subtype"] in EQUIP_SLOTS else len(EQUIP_SLOTS))

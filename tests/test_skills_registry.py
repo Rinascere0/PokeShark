@@ -24,7 +24,12 @@ TESTS = ROOT / "tests"
 
 WILD_HEROES = tuple(hero for hero in HEROES if hero not in STANDARD_HEROES)
 STANDARD_SKILL_IDS = frozenset(skill_id.rsplit(".", 1)[-1] for hero in STANDARD_HEROES for skill_id in hero.skill_ids)
-WILD_SKILL_IDS = frozenset(SKILL_BY_NAME) - STANDARD_SKILL_IDS
+# a skill no hero carries is one a mode grants in play (斗地主's landlord holds 飞扬 and 跋扈, under the ``landlord``
+# namespace): written in the data like any skill for its name and text, carried by the engine like the standard
+# heroes' are, and in no hero module of the wild kingdom
+MODE_SKILL_IDS = frozenset(definition.skill_id.rsplit(".", 1)[-1] for definition in SKILL_BY_NAME.values()
+                           if definition.hero_id not in {hero.hero_id for hero in HEROES})
+WILD_SKILL_IDS = frozenset(SKILL_BY_NAME) - STANDARD_SKILL_IDS - MODE_SKILL_IDS
 ASKING = {"ask", "ask_cards", "ask_seats", "ask_one", "ask_yes"}
 PILING = {"to_pile", "pile", "with_pile", "put", "pile_zone"}
 NOT_WIRED = frozenset({"response_count"})
@@ -62,6 +67,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(len(WILD_SKILL_IDS), 140)
         self.assertEqual(frozenset(SKILLS), WILD_SKILL_IDS)
         self.assertFalse(frozenset(SKILLS) & STANDARD_SKILL_IDS)       # the standard heroes' are the engine's own
+        self.assertFalse(frozenset(SKILLS) & MODE_SKILL_IDS)           # so are the modes' (斗地主's 飞扬/跋扈)
 
     def test_the_rules_say_of_each_what_the_data_says(self) -> None:
         for skill_id, skill in SKILLS.items():

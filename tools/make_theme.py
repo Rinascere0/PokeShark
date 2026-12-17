@@ -49,6 +49,8 @@ ROLES = {
     "loyalist": {"name": "忠臣", "colour": "#5b9bd8"},
     "rebel": {"name": "反贼", "colour": "#dd6b66"},
     "turncoat": {"name": "内奸", "colour": "#ad91e9"},
+    "landlord": {"name": "地主", "colour": "#e2b23a"},
+    "peasant": {"name": "农民", "colour": "#5b9bd8"},
 }
 
 SIDES = {
@@ -59,7 +61,8 @@ SIDES = {
 
 MODE_NOTES = {
     "duel": "和一位电脑武将单挑，先打死对方的一方获胜。",
-    "two_heroes": "你一个人对两位电脑武将，体力多一点；先打死两位获胜。",
+    "two_heroes": "斗地主：一地主两农民，身份随机发、全都公开；地主有飞扬和跋扈，先出牌。一名农民阵亡时，"
+                  "另一名可以回复1点体力或摸两张牌。",
     "five_player_identity": "五个人，身份只有主公是明的：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。",
     "eight_player_identity": "八个人，一主二忠四反一内，身份只有主公是明的，主公体力上限多一：主公和忠臣要杀光反贼和内奸，"
                              "反贼要杀主公，内奸要留到最后。",
@@ -85,6 +88,8 @@ RESULTS = {
     "player_side_loss": "",
     "opposing_side_win": "对手赢了",
     "ai_side_win": "电脑赢了",
+    "landlord_side_win": "地主赢了",
+    "peasant_side_win": "农民赢了",
     "lord_side_win": "主公和忠臣赢了",
     "rebel_side_win": "反贼赢了",
     "turncoat_side_win": "内奸赢了",

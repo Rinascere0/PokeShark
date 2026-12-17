@@ -80,7 +80,9 @@ def resolve_roster(
             random_stream.shuffle(role_values)
             identity_by_player = dict(zip(player_ids, role_values, strict=True))
     elif mode_id == "two_heroes":
-        identity_by_player = {"P1": "player_side", "AI1": "ai_side", "AI2": "ai_side"}
+        roles = ["landlord", "peasant", "peasant"]
+        random_stream.shuffle(roles)
+        identity_by_player = dict(zip(player_ids, roles, strict=True))
     else:
         identity_by_player = {player_id: "opposing_side" for player_id in player_ids}
 
@@ -122,10 +124,11 @@ def create_stage1_match(
         identity = identity_by_player[player_id]
         hero = HERO_BY_ID[hero_id]
         max_hp = hero.base_hp
-        if roster.mode_id == "two_heroes" and player_id == "P1":
-            max_hp += 1
         if identity == Identity.LORD.value:
             max_hp += mode.lord_max_hp_delta
+        is_landlord = roster.mode_id == "two_heroes" and identity == "landlord"
+        if is_landlord:
+            player_flags = {"skills": {"gained": {"feiyang": None, "bahu": None}}}
         players.append(PlayerState(
             player_id=player_id,
             seat_index=seat_index,
@@ -135,6 +138,7 @@ def create_stage1_match(
             identity_public=(roster.mode_id == "two_heroes" or identity == Identity.LORD.value),
             hp=max_hp,
             max_hp=max_hp,
+            flags=player_flags if is_landlord else {},
             hand_zone_id=f"{player_id}.hand",
             equipment_zone_id=f"{player_id}.equipment",
             judgment_zone_id=f"{player_id}.judgment",
@@ -168,6 +172,8 @@ def create_stage1_match(
         current_player_id = random_stream.choice(tuple(player_ids))
     elif mode.opening_actor == "player":
         current_player_id = "P1"
+    elif mode.opening_actor == "landlord":
+        current_player_id = next(player.player_id for player in players if player.identity == "landlord")
     else:
         current_player_id = next(player.player_id for player in players if player.identity == Identity.LORD.value)
 

@@ -46,6 +46,14 @@
   "turncoat": {
    "name": "内奸",
    "colour": "#ad91e9"
+  },
+  "landlord": {
+   "name": "地主",
+   "colour": "#e2b23a"
+  },
+  "peasant": {
+   "name": "农民",
+   "colour": "#5b9bd8"
   }
  },
  "sides": {
@@ -70,10 +78,10 @@
    "note": "和一位电脑武将单挑，先打死对方的一方获胜。"
   },
   "two_heroes": {
-   "name": "力敌双雄：1v2",
+   "name": "斗地主：1地主2农民",
    "players": 3,
    "identities": false,
-   "note": "你一个人对两位电脑武将，体力多一点；先打死两位获胜。"
+   "note": "斗地主：一地主两农民，身份随机发、全都公开；地主有飞扬和跋扈，先出牌。一名农民阵亡时，另一名可以回复1点体力或摸两张牌。"
   },
   "five_player_identity": {
    "name": "尔虞我诈：五人身份局",
@@ -2578,6 +2586,20 @@
    "lord": false,
    "kind": "mission",
    "hero": "shaymin"
+  },
+  "feiyang": {
+   "name": "飞扬",
+   "text": "判定阶段开始时，若你的判定区里有牌，你可以弃置两张手牌，弃掉判定区里的所有牌。",
+   "lord": false,
+   "kind": "common",
+   "hero": "landlord"
+  },
+  "bahu": {
+   "name": "跋扈",
+   "text": "锁定技，准备阶段开始时，你摸一张牌；你于出牌阶段使用【杀】的次数上限加一。",
+   "lord": false,
+   "kind": "locked",
+   "hero": "landlord"
   }
  },
  "skill_kinds": {
@@ -2738,6 +2760,8 @@
   "player_side_loss": "",
   "opposing_side_win": "对手赢了",
   "ai_side_win": "电脑赢了",
+  "landlord_side_win": "地主赢了",
+  "peasant_side_win": "农民赢了",
   "lord_side_win": "主公和忠臣赢了",
   "rebel_side_win": "反贼赢了",
   "turncoat_side_win": "内奸赢了",

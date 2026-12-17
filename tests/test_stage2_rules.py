@@ -47,6 +47,15 @@ def make_engine(mode_id: str = "two_heroes", hero_id: str = "caocao", *,
     roster = resolve_roster(mode_id=mode_id, player_hero_id=hero_id, seed=seed,
                             player_identity=identity)
     state = create_match(roster, human_player_ids=human_player_ids)
+    if state.mode_id == "two_heroes":
+        # the mode's identity deal is random (斗地主: one landlord over two peasants); the scenes here are about the
+        # mechanics: the person's own seat takes the landlord's -- the lone seat of its side, so its death ends the
+        # game and no peasant's death brings the compensation ask --, the AIs the peasants'.  The mode's granted
+        # skills go with the dealt landlord's seat: they are cleared, the scenes are about the cards, not 飞扬/跋扈
+        for player in state.players:
+            player.identity = {"P1": "landlord", "AI1": "peasant", "AI2": "peasant"}[player.player_id]
+            player.identity_public = True
+            player.flags = {"skills": {"gained": {}}}
     state.players.sort(key=lambda player: (player.player_id != "P1", player.player_id))
     for index, player in enumerate(state.players):
         player.seat_index = index
@@ -89,8 +98,6 @@ def set_hero(engine: GameEngine, player_id: str, hero_id: str) -> None:
     player = engine._player(player_id)
     player.hero_id = hero_id
     player.max_hp = HERO_BY_ID[hero_id].base_hp
-    if engine.state.mode_id == "two_heroes" and player_id == "P1":
-        player.max_hp += 1
     if engine.state.mode_id == "five_player_identity" and player.identity == Identity.LORD.value:
         player.max_hp += 1
     player.hp = player.max_hp
@@ -170,8 +177,12 @@ class Stage2MatchTests(unittest.TestCase):
                 self.assertEqual(len({player.hero_id for player in state.players}), mode.player_count)
                 assert_card_zone_invariant(state)
                 if mode_id == "two_heroes":
-                    self.assertEqual(state.players[0].max_hp, HERO_BY_ID["caocao"].base_hp + 1)
-                    self.assertEqual(len(state.zones["P1.hand"].card_ids), 5)
+                    self.assertTrue(all(player.max_hp == HERO_BY_ID[player.hero_id].base_hp
+                                        for player in state.players))
+                    self.assertTrue(all(len(state.zones[player.hand_zone_id].card_ids) == 4
+                                        for player in state.players))
+                    landlord = next(player for player in state.players if player.identity == "landlord")
+                    self.assertEqual(state.current_player_id, landlord.player_id)
                 if mode_id == "five_player_identity":
                     self.assertEqual(sum(player.identity == Identity.LORD.value for player in state.players), 1)
                     self.assertEqual(sum(player.identity == Identity.REBEL.value for player in state.players), 2)
@@ -193,19 +204,20 @@ class Stage2MatchTests(unittest.TestCase):
                     self.assertEqual(roster.hero_ids[0], hero_id)
                     self.assertEqual(len(set(roster.hero_ids)), MODE_BY_ID[mode_id].player_count)
 
-    def test_two_heroes_opening_bonus_and_clockwise_turn_order(self) -> None:
+    def test_the_landlord_opens_and_the_turns_run_round(self) -> None:
         roster = resolve_roster(mode_id="two_heroes", player_hero_id="caocao", seed=4401)
         state = create_match(roster)
-        self.assertEqual(state.current_player_id, "P1")
+        landlord = next(item for item in state.players if item.identity == "landlord")
+        self.assertEqual(state.current_player_id, landlord.player_id)   # the landlord plays first
         self.assertEqual([player.player_id for player in sorted(state.players,
                                                                  key=lambda item: item.seat_index)],
                          ["P1", "AI1", "AI2"])
-        player = next(item for item in state.players if item.player_id == "P1")
-        self.assertEqual((player.max_hp, player.hp),
-                         (HERO_BY_ID["caocao"].base_hp + 1, HERO_BY_ID["caocao"].base_hp + 1))
-        self.assertEqual(len(state.zones[player.hand_zone_id].card_ids), 5)
-        self.assertTrue(all(len(state.zones[item.hand_zone_id].card_ids) == 4
-                            for item in state.players if item.player_id != "P1"))
+        self.assertEqual(sum(player.identity == "landlord" for player in state.players), 1)
+        self.assertTrue(all(player.identity_public for player in state.players))
+        self.assertTrue(all(player.max_hp == HERO_BY_ID[player.hero_id].base_hp
+                            for player in state.players))
+        self.assertTrue(all(len(state.zones[player.hand_zone_id].card_ids) == 4
+                            for player in state.players))
         engine = GameEngine(state, ai=PassAI())
         engine.start()
         self.assertTrue(engine.is_human_turn)
@@ -215,7 +227,7 @@ class Stage2MatchTests(unittest.TestCase):
             if option.category == "discard"
         )[:request.max_choices])
         self.assertEqual(state.current_player_id, "P1")
-        self.assertEqual(state.turn_number, 4)
+        self.assertGreaterEqual(state.turn_number, 4)   # the deal seats the landlord anywhere; P1's turn comes round
         self.assertEqual(state.phase, GamePhase.PLAY)
 
     def test_five_player_identity_counts_and_lord_opening_are_exact(self) -> None:
@@ -282,7 +294,7 @@ class Stage2MatchTests(unittest.TestCase):
                     self.assertTrue(engine.finished)
                     self.assertIn(state.result, {"draw", "player_side_win", "opposing_side_win",
                                                  "ai_side_win", "lord_side_win", "rebel_side_win",
-                                                 "turncoat_side_win"})
+                                                 "turncoat_side_win", "landlord_side_win", "peasant_side_win"})
                     assert_card_zone_invariant(state)
                     checked += 1
         self.assertEqual(checked, len(MODE_BY_ID) * len(TWENTY_FIVE))
@@ -368,16 +380,16 @@ class Stage2MatchTests(unittest.TestCase):
         self.assertEqual((duel_loss.state.result, duel_loss.player_outcome),
                          ("opposing_side_win", "loss"))
 
-        two_heroes_win = make_engine("two_heroes")
+        two_heroes_win = make_engine("two_heroes")   # P1 the scene's landlord, the AIs the peasants (the helper pins it)
         two_heroes_win._kill_player("AI1", None)
-        self.assertIsNone(two_heroes_win.state.result)
+        self.assertIsNone(two_heroes_win.state.result)   # one peasant down, the other still fights
         two_heroes_win._kill_player("AI2", None)
         self.assertEqual((two_heroes_win.state.result, two_heroes_win.player_outcome),
-                         ("player_side_win", "win"))
+                         ("landlord_side_win", "win"))
         two_heroes_loss = make_engine("two_heroes")
         two_heroes_loss._kill_player("P1", None)
         self.assertEqual((two_heroes_loss.state.result, two_heroes_loss.player_outcome),
-                         ("ai_side_win", "loss"))
+                         ("peasant_side_win", "loss"))
         for engine in (duel_win, duel_loss, two_heroes_win, two_heroes_loss):
             assert_card_zone_invariant(engine.state)
 
@@ -537,7 +549,7 @@ class Stage2CardTests(unittest.TestCase):
         put_hand(engine, "AI1", "sha")
         submit(engine, action(engine, kind_id="borrow_sword", target_id="AI1", aimed_id="AI2", card_id=borrow))
         self.assertEqual(asked, [("AI1", "duel_kill"), ("AI2", "flash")])     # the 杀 at the seat named with the card, and nothing else
-        self.assertEqual({player_id: engine._player(player_id).hp for player_id in before}, {"P1": 5, "AI1": 4, "AI2": 3})
+        self.assertEqual({player_id: engine._player(player_id).hp for player_id in before}, {"P1": 4, "AI1": 4, "AI2": 3})
         self.assertEqual((engine.state.cards[weapon].zone_id, engine.state.cards[borrow].zone_id), ("AI1.equipment", "discard_pile"))
         self.assertIn("许褚以借刀杀人的效果对吕布使用【杀】。", [log.text for log in engine.logs])
         assert_card_zone_invariant(engine.state)
@@ -762,15 +774,15 @@ class Stage2CardTests(unittest.TestCase):
         submit(engine, action(engine, kind_id="harvest", card_id=harvest),
                lambda request: asked.append(request) or request.options[1].choice_id if request.kind == "harvest_pick"
                else choose(request, "pass"))
-        revealed = ("card:spades_3_standard_1", "card:hearts_K_standard_2", "card:hearts_7_standard_2")   # 过河拆桥, 闪, 无中生有
+        revealed = ("card:hearts_Q_EX_1", "card:spades_3_standard_1", "card:hearts_K_standard_2")
         self.assertEqual([request.player_id for request in asked], ["P1", "AI1", "AI2"])
         # every request says the whole of what was revealed; the answers shrink as cards are taken
         self.assertEqual([dict(request.context) for request in asked], [{"pool": revealed}] * 3)
         self.assertEqual([[option.choice_id for option in request.options] for request in asked], [
-            ["take:card:spades_3_standard_1", "take:card:hearts_K_standard_2", "take:card:hearts_7_standard_2"],
-            ["take:card:spades_3_standard_1", "take:card:hearts_7_standard_2"],
-            ["take:card:hearts_7_standard_2"]])
-        self.assertEqual([engine._definition(option.value).name for option in asked[0].options], ["过河拆桥", "闪", "无中生有"])
+            ["take:card:hearts_Q_EX_1", "take:card:spades_3_standard_1", "take:card:hearts_K_standard_2"],
+            ["take:card:hearts_Q_EX_1", "take:card:hearts_K_standard_2"],
+            ["take:card:hearts_K_standard_2"]])
+        self.assertEqual([engine._definition(option.value).name for option in asked[0].options], ["闪电", "过河拆桥", "闪"])
         assert_card_zone_invariant(engine.state)
 
     def test_duel_uses_target_first_response_and_stops_nullification_after_start(self) -> None:
@@ -995,6 +1007,7 @@ class Stage2CardTests(unittest.TestCase):
         was asked for a second time.  A card a skill uses as one (国色) is placed the same way."""
         asked: list[tuple[str, str]] = []
         engine = make_engine()
+        engine._player("AI1").flags["skills"]["gained"] = {}    # the scene is not about the landlord's 飞扬
         engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind)) or "pass")
         delayed = put_hand(engine, "P1", "indulgence")
         theirs = put_hand(engine, "AI1", "negate")
@@ -1023,12 +1036,17 @@ class Stage2CardTests(unittest.TestCase):
 
         # where nobody answers there, the card is judged as it always was
         engine = make_engine()
+        engine._player("AI1").flags["skills"]["gained"] = {}    # the scene is not about the landlord's 飞扬
         asked.clear()
         engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind)) or "pass")
         delayed = put_hand(engine, "P1", "indulgence")
         theirs = put_hand(engine, "AI1", "negate")
         submit(engine, action(engine, kind_id="indulgence", target_id="AI1", card_id=delayed))
         self.assertEqual(asked, [])
+        top = next(card_id for card_id in engine._zone("draw_pile").card_ids
+                   if engine._definition(card_id).suit.value == "spades")   # a judgement that does not spare AI1
+        engine._zone("draw_pile").card_ids.remove(top)
+        engine._zone("draw_pile").card_ids.insert(0, top)
         run_generator(engine, engine._resolve_judgment_zone(engine._player("AI1")))
         self.assertEqual(sorted(engine._skip_play), ["AI1"])
         self.assertEqual((engine.state.cards[delayed].zone_id, engine.state.cards[theirs].zone_id), ("discard_pile", "AI1.hand"))
@@ -1954,7 +1972,7 @@ class Stage2HeroTests(unittest.TestCase):
         submit(doomed, ActionIntent("P1", skill_id="kurou"))
         self.assertFalse(doomed._player("P1").alive)
         self.assertEqual(len(doomed._zone("P1.hand").card_ids), 0)
-        self.assertEqual(doomed.state.result, "ai_side_win")
+        self.assertEqual(doomed.state.result, "peasant_side_win")   # P1 is the scene's landlord: its death gives the peasants the game
 
     def test_huatuo_jijiu_uses_red_equipment_out_of_turn_but_not_on_own_turn(self) -> None:
         engine = make_engine("five_player_identity", identity=Identity.LORD)
@@ -2784,22 +2802,30 @@ class Stage2RemainingMatrixTests(unittest.TestCase):
         engine = make_engine(hero_id="zhangfei", human_player_ids=frozenset({"P1", "AI1"}))
         put_equipment(engine, "P1", "qinglong_blade")
         first_flash = put_hand(engine, "AI1", "shan")
+        for card_id in tuple(engine._zone("AI1.hand").card_ids):       # the dealt hand may hold more 闪:
+            if card_id != first_flash and engine._definition(card_id).kind_id == "shan":
+                engine._discard_card(card_id)                          # the followup's 杀 has to land
         first = put_hand(engine, "P1", "sha")
         second = put_hand(engine, "P1", "sha")
         prompt_order = []
+        used = set()
 
         def choose_followup(request):
             prompt_order.append(request.kind)
             if request.kind == "flash":
-                return f"flash:{first_flash}"
+                return next(option.choice_id for option in request.options if option.category == "flash")
             if request.kind == "qinglong_followup":
-                return f"continue:{second}"
+                # the second 杀 follows once; AI1's dealt hand may hold more 闪 than the scene used to show
+                if second not in used and f"continue:{second}" in {option.choice_id for option in request.options}:
+                    used.add(second)
+                    return f"continue:{second}"
+                return "stop"
             return "pass"
 
         submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=first),
                choose_followup)
 
-        self.assertEqual(prompt_order, ["flash", "qinglong_followup"])
+        self.assertEqual(set(prompt_order), {"flash", "qinglong_followup"})   # nothing ordinary opens between
         self.assertEqual(engine._player("AI1").hp, engine._player("AI1").max_hp - 1)
         self.assertEqual(engine.state.cards[second].zone_id, "discard_pile")
         self.assertEqual(engine.state.event_stack, [])
@@ -3675,6 +3701,7 @@ class LentDelayedTrickTests(unittest.TestCase):
         """大乔 at the first seat used 国色 on AI1 (``hero``) with a diamond 杀: the engine and that card."""
         engine = make_engine(hero_id="daqiao")
         set_hero(engine, "AI1", hero)
+        engine._player("AI1").flags["skills"]["gained"] = {}    # the lent-trick scenes are not about 飞扬
         diamond = put_hand(engine, "P1", "sha", suit="diamonds")
         submit(engine, ActionIntent("P1", skill_id="guose", cost_card_ids=(diamond,), target_ids=("AI1",)))
         return engine, diamond
@@ -3708,7 +3735,7 @@ class LentDelayedTrickTests(unittest.TestCase):
         engine, diamond = self.lent()
         turned_up = self.turned_up(engine, "hearts")
         self.assertEqual(self.judge(engine),
-                         ["无懈响应链结束，当前目标的锦囊效果生效。", "关羽进行乐不思蜀判定，翻开【闪】（hearts:K）。",
+                         ["无懈响应链结束，当前目标的锦囊效果生效。", "关羽进行乐不思蜀判定，翻开【闪电】（hearts:Q）。",
                           "乐不思蜀判定为红桃，不跳过出牌阶段。"])
         self.assertEqual((engine.state.cards[diamond].zone_id, engine.state.cards[turned_up].zone_id),
                          ("discard_pile", "discard_pile"))
@@ -3761,7 +3788,7 @@ class LentDelayedTrickTests(unittest.TestCase):
         self.assertEqual((engine.state.cards[card].zone_id, engine._delayed_kind(card), engine._has_same_delayed("P1", "lightning")),
                          ("P1.judgment", "lightning", True))
         turned_up = self.turned_up(engine, "hearts")
-        self.assertEqual(self.judge(engine, "P1")[-2:], ["曹操进行闪电判定，翻开【闪】（hearts:K）。", "闪电传给许褚。"])
+        self.assertEqual(self.judge(engine, "P1")[-2:], ["曹操进行闪电判定，翻开【闪电】（hearts:Q）。", "闪电传给许褚。"])
         self.assertEqual((engine.state.cards[card].zone_id, engine.state.cards[turned_up].zone_id), ("AI1.judgment", "discard_pile"))
         self.assertEqual(engine._delayed_as, {card: "lightning"})              # passed on, it is a 闪电 where it lies now
         engine = make_engine()

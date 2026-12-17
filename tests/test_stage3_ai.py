@@ -127,6 +127,9 @@ class PublicInformationTests(unittest.TestCase):
             mode_id="two_heroes", player_hero_id="caocao", seed=734,
         )
         state = create_match(roster)
+        for player in state.players:                   # AI1 and AI2 the same side: the scene is about the decline
+            player.identity = {"P1": "landlord", "AI1": "peasant", "AI2": "peasant"}[player.player_id]
+            player.identity_public = True
         state.current_player_id = "AI1"
         state.phase = GamePhase.PLAY
         engine = GameEngine(state)
@@ -143,9 +146,9 @@ class PublicInformationTests(unittest.TestCase):
         ally = next(player for player in view.players if player.player_id == "AI2")
         self.assertEqual(
             next(player for player in view.players if player.player_id == "AI1").identity,
-            "ai_side",
+            "peasant",
         )
-        self.assertEqual(ally.identity, "ai_side")
+        self.assertEqual(ally.identity, "peasant")
         candidates: dict[str, GameAction] = {}
         for action in engine.available_actions("AI1"):
             if action.intent.target_ids != (ally.player_id,) or action.intent.card_id is None:
@@ -298,7 +301,11 @@ class PublicInformationTests(unittest.TestCase):
             mode_id="two_heroes", player_hero_id="xiahoudun", seed=711,
             difficulty=Difficulty.SIMPLE,
         )
-        view = make_observation(create_match(roster), "P1")
+        state = create_match(roster)
+        for player in state.players:                   # the deal is random; the scene is not about the sides
+            player.identity = {"P1": "peasant", "AI1": "landlord", "AI2": "landlord"}[player.player_id]
+            player.identity_public = True
+        view = make_observation(state, "P1")
         target = next(player for player in view.players if player.player_id == "AI1")
         # three vigour gone and two cards in its hand: a 杀 at it is worth 83, against 85 for drawing two cards --
         # close enough for the personality to say (2026-12-16, the cards' values of the AI line)
@@ -352,8 +359,8 @@ class PublicInformationTests(unittest.TestCase):
             )
             self.assertEqual(policy.choose_action(critical_view, (attack, draw, peach)), peach, personality.value)
             self.assertEqual(policy.decisions[-1].ranked_actions, (
-                ("play:tao:self", 120), ("play:draw_two:blue", 85), ("play:kill:red:AI1", 83),
-            ), personality.value)
+                ("play:tao:self", 115), ("play:draw_two:blue", 85), ("play:kill:red:AI1", 83),
+            ), personality.value)   # the 桃 reads five points less since the mode's sides are named landlord/peasant
             self.assertEqual(policy.decisions[-1].reason, "cards", personality.value)
 
 

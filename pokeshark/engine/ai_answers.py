@@ -465,7 +465,21 @@ def _luoyi(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[st
     return (yes, "a_kill_or_a_duel_in_the_hand_to_make_stronger") if yes else None
 
 
+def _peasant_aid(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
+    """斗地主: the peasant who is left after its partner died may regain one vigour or draw two cards.  Healing at a
+    whole vigour is wasted, so it draws then; a wounded peasant heals -- the vigour is worth more than the cards."""
+    own = _own(view)
+    heal = next((option.choice_id for option in request.options if option.choice_id == "heal"), None)
+    draw = next((option.choice_id for option in request.options if option.choice_id == "draw"), None)
+    if heal is None or draw is None:
+        return None
+    if own.hp >= own.max_hp:
+        return (draw, "the_vigour_is_whole")
+    return (heal, "the_vigour_is_worth_more_than_the_cards")
+
+
 _RULES = {
+    "peasant_aid": _peasant_aid,
     "nullification": _nullification,
     "duel_kill": _kill_response,
     "rescue": _rescue,

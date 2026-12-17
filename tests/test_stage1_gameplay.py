@@ -29,6 +29,13 @@ def make_engine(
         player_identity=player_identity,
     )
     state = create_stage1_match(roster, human_player_ids=frozenset() if all_ai else frozenset({"P1"}))
+    if state.mode_id == "two_heroes":
+        # the mode's identity deal is random (斗地主); the scenes here are about the mechanics, not about it: the
+        # seats of the AI are the landlord's, so a death of theirs brings no compensation ask and no early end,
+        # and the one peasant is the person's own seat
+        for player in state.players:
+            player.identity = {"P1": "peasant", "AI1": "landlord", "AI2": "landlord"}[player.player_id]
+            player.identity_public = True
     for player in state.players:
         player.seat_index = int(player.player_id.removeprefix("AI")) if player.player_id.startswith("AI") else 0
     state.players.sort(key=lambda player: player.seat_index)

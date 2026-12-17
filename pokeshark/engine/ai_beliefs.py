@@ -191,7 +191,8 @@ def _team_probability(
     once they are alone."""
     if target.player_id == own.player_id:
         return 1.0
-    if own.identity in {"player_side", "ai_side", "opposing_side"}:
+    if own.identity in {"player_side", "ai_side", "opposing_side", "landlord", "peasant"}:
+        # the sides of 斗地主 work the way the old pair modes' did: one's own side is one's own identity
         return 1.0 if own.identity == target.identity else 0.0
     if own.identity == "turncoat":
         if target.identity != "lord":
