@@ -39,12 +39,14 @@ class WeixiaTests(SkillCase):
         engine.answer_prompt("yes")
         request = engine.pending_request
         self.assertEqual(request.kind, "weixia:target")
+        # the hero's own seat is among the seats without the mark (2026-12-17, the user's word)
         self.assertEqual([(item.category, item.value) for item in request.options],
-                         [("target", "AI2"), ("target", "AI4")])
+                         [("target", "P1"), ("target", "AI2"), ("target", "AI4")])
         self.assertEqual((request.min_choices, request.max_choices), (0, 2))
-        engine.answer_prompt(("target:AI2", "target:AI4"))
-        self.assertEqual([engine.in_state(seat, "scare") for seat in ("AI1", "AI2", "AI3", "AI4")],
-                         [True, True, True, True])
+        engine.answer_prompt(("target:P1", "target:AI2"))
+        self.assertEqual([engine.in_state(seat, "scare") for seat in ("P1", "AI1", "AI2", "AI3", "AI4")],
+                         [True, True, True, True, False])
+        self.assertIn("shoujing", engine.skills_of("P1"))
 
     def test_the_may_is_mine_to_decline(self) -> None:
         engine = self.scene(FIVE)

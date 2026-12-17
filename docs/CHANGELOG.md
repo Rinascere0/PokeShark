@@ -1358,9 +1358,9 @@
 
 ### 土地云的威吓改在出牌阶段开始时（2026-12-17）
 
-威吓原来是准备阶段发问（2026-12-15，阶段 5 的第二批引入）；用户 2026-12-17 的话：「威吓发动时机，改成出牌阶段开始时」。铺【吓】的时刻从摸牌之前挪到出牌之前——本回合要打谁，标记已经在那里了。
+威吓原来是准备阶段发问（2026-12-15，阶段 5 的第二批引入）；用户 2026-12-17 的话：「威吓发动时机，改成出牌阶段开始时」。铺【吓】的时刻从摸牌之前挪到出牌之前——本回合要打谁，标记已经在那里了。同日的话：「土地云威吓应该能选自己」——目标候选里加上自己的座位。
 
-- **技能**（`engine/skills/heroes/landorus.py`）：`on_preparation` → `on_play_started`。引擎只对出牌的人发 `play_started`（`only=`），所以 `ev.who` 就是自己，原来准备的同一句话的注释照搬；问法不变（ask_yes 一问、ask_seats 0–2 名没有【吓】的存活其他角色、得到【吓】再得【受惊】）。
+- **技能**（`engine/skills/heroes/landorus.py`）：`on_preparation` → `on_play_started`。引擎只对出牌的人发 `play_started`（`only=`），所以 `ev.who` 就是自己，原来准备的同一句话的注释照搬；问法不变（ask_yes 一问、ask_seats 0–2 名没有【吓】的存活角色——**自己的座位也在候选里**、得到【吓】再得【受惊】）。
 - **数据与主题**（`data/heroes.py`、`themes/sanguosha.json` 由 `tools/make_theme.py` 重写）：技能文本「准备阶段，你可令至多两名……」→「出牌阶段开始时，你可令至多两名……」。`docs/HERO_DESIGN.md` 是设计稿原文，保留旧文本（裁定在 `docs/SKILLS.md`）。
 - **裁定**（`docs/SKILLS.md`）：2026-12-15 的那条下加了时机一节。
 - **测试**（`tests/test_skill_landorus.py`）：场景本就在人的出牌阶段，五处触发从 `preparation` 改 `play_started`——照真实对局一样发（以前的场景是在出牌阶段里手动发准备时刻，pitfall 的一条正是为这种错位写的）；`tests/test_skills_registry.py`（数据与主题一致）随过。样例 `tests/shark_views/setup.json` 一行随文本重写（`python -m tests.sample_views --write`）。
