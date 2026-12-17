@@ -852,7 +852,9 @@
 
     .sk-skills {
         grid-area: skills; width: auto; height: auto; max-height: 136px;
-        overflow-y: auto; justify-content: center; gap: 4px;
+        /* safe center: a plain center pushes what overflows out of reach above -- the first skill of five
+           was scrolled out of the box for good (2026-12-17, the user's report: 升拳没有了) */
+        overflow-y: auto; justify-content: safe center; gap: 4px;
     }
     .sk-skills > .sk-btn, .sk-skills > .sk-skill-tag {
         flex: none; height: auto; min-height: 40px; padding: 4px 4px;
@@ -959,7 +961,8 @@
     .sk-mine .sk-plate { width: 134px; height: 138px; }
     .sk-mine .sk-portrait { height: 52px; }
     .sk-mine .sk-plate-hand { top: 75px; }
-    .sk-skills { flex: none; width: 78px; max-height: 138px; }
+    /* the same safe center and a scroll: five skills at 28 px stand taller than the 138 px the box keeps */
+    .sk-skills { flex: none; width: 78px; max-height: 138px; overflow-y: auto; justify-content: safe center; }
     .sk-mid { flex: 1 1 0; min-width: 0; }
     .sk-keys { flex: none; width: 84px; }
 
