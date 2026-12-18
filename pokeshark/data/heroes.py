@@ -412,7 +412,7 @@ _hero("infernape", "烈焰猴", Faction.WILD, Gender.NONE, 4, (
 _granted("infernape", ("zhuoyan", "灼炎", "每当你将造成一次火焰伤害时，若目标体力比你多，你可令该伤害+1。", "common"))
 _hero("manectric", "雷电兽", Faction.WILD, Gender.NONE, 4, (
     ("bilei", "避雷", "每阶段限一次，当一次雷属性伤害即将生效，你可以选择：1.取消之并回复一点体力 2.转移之。", False),
-    ("jingdian", "静电", "出牌阶段开始时，你可以弃置一张牌，令你的下一次伤害变为雷属性。", False),
+    ("jingdian", "静电", "出牌阶段，你可以弃置一张牌，令你于本阶段的下一次伤害变为雷属性。", False),
     ("xudian", "蓄电", "觉醒技，当你造成至少3点雷属性伤害时，你须减一点体力上限并更新【静电】（锁定技，你造成的伤害均为雷属性）", False, "awaken"),
 ))
 _hero("flygon", "沙漠蜻蜓", Faction.WILD, Gender.NONE, 3, (

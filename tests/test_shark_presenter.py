@@ -2808,7 +2808,7 @@ class WildKingdomTests(unittest.TestCase):
                          (None, [("贯石斧♦5@花", "judge:" + shown["id"])],
                           # nothing of the hand can answer it: the loan alone is clickable, the hand dimmed
                           S("花舞　以哪张【花】作为判定牌？", clickable=["贯石斧♦5@花"],
-                            dim=["顺手牵羊♠4", "杀♥10", "杀♣3", "杀♦7"])))
+                            dim=["杀♥10", "杀♣3", "杀♦7", "紫骍♦K"])))
         self.assertIsNone(presenter.click_card(model, choice, shown["id"]))
         self.assertEqual((choice.chosen, presenter.use(model, choice)), (["judge:" + shown["id"]], K(["judge:" + shown["id"]])))
         # ... and with a card that is not mine among the answers: the tray, with a zone of the pile and one of the cards shown

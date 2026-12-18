@@ -76,6 +76,7 @@ class SkillRules(SkillKit):
         """What could not be done where it was decided (a card drawn in a query, where nobody may be asked)."""
         self._extra_turns: list[str] = []
         self._extra_plays: dict[str, int] = {}
+        self._extra_play_first = False     # the play going on is a turn-start extra one (换挡): the turn's own phases follow it
         self._turn_ending = False
         self._play_serial = 0
         self._phase_serial = 0
@@ -755,8 +756,12 @@ class SkillRules(SkillKit):
             self._extra_turns.append(player_id)
 
     def extra_play_phase(self, player_id: str) -> None:
-        """The player has a play phase more after this one."""
-        if self._player(player_id).alive and self.state.phase is GamePhase.PLAY:
+        """The player has a play phase more: after the one going on (轻身), or, queued at the turn's start
+        (换挡), before the judgement -- the draft's 准备阶段 is the turn's beginning.  2026-12-18, the user's
+        word: a queue made at the preparation was silently dropped (the guard read PLAY only) and 换挡's extra
+        play never came; the engine consumes it before the judgement now."""
+        if (self._player(player_id).alive
+                and self.state.phase in (GamePhase.PLAY, GamePhase.PREPARATION)):
             self._extra_plays[player_id] = self._extra_plays.get(player_id, 0) + 1
 
     def end_turn_now(self) -> None:

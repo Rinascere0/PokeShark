@@ -14,7 +14,12 @@ def teeth_of(g, player_id: str) -> int:
 @register
 class Huandang(Skill):
     """换挡: 锁定技，游戏开始时获得两个【齿】。准备阶段，若【齿】不少于2，你可执行一个额外出牌阶段；
-    若不少于1，你摸一张牌。"""
+    若不少于1，你摸一张牌。
+
+    The draft's 准备阶段 is the turn's beginning: the draw comes first, then the extra play phase, and the
+    turn's own judgement, draw and play follow it (2026-12-18, the user's word: 先摸1牌，然后额外的出牌阶段，
+    然后正式的判定、摸牌、出牌。即准备阶段，是回合开始阶段的意思).  Until today the queued extra play was
+    silently dropped -- the engine's guard read the play phase only -- and no extra play ever came."""
 
     id = "huandang"
     kind = "locked"
@@ -26,12 +31,15 @@ class Huandang(Skill):
 
     def on_preparation(self, g, ev) -> AnyGenerator:
         teeth = teeth_of(g, ev.who)
-        if teeth >= 2 and (yield from g.ask_yes(self, ev.who, "【齿】不少于2；可执行一个额外出牌阶段。")):
-            g.extra_play_phase(ev.who)
-            g.say(self, ev.who, "执行一个额外出牌阶段")
+        # the running order is the draft's as the user read it (2026-12-18): draw one first, then the extra play
+        # phase -- so the queue is made after the draw, though the question is asked before either
+        wants_play = teeth >= 2 and (yield from g.ask_yes(self, ev.who, "【齿】不少于2；可执行一个额外出牌阶段。"))
         if teeth >= 1:
             g.say(self, ev.who, "【齿】不少于1，摸一张牌")
             yield from g.draw(ev.who, 1, self.name)
+        if wants_play:
+            g.extra_play_phase(ev.who)
+            g.say(self, ev.who, "执行一个额外出牌阶段")
 
 
 @register
