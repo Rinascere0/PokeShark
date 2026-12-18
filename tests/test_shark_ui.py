@@ -1248,22 +1248,26 @@ class SpeedTests(PageCase):
     def test_the_speed_is_chosen_kept_and_read_again(self):
         page = self.page
         self.assertEqual((page.speed(), self.settings), (1, {"pool": "standard"}))
-        toggles = [button for button in page.top_bar.findChildren(QPushButton) if button.objectName() == "Speed"]
-        self.assertEqual([(button.text(), button.isChecked()) for button in toggles], [("1×", True), ("2×", False), ("4×", False)])
-        toggles[2].click()
+        # one key for the speed, not three (2026-12-18, the user's word): it says the speed the page has, and a click
+        # goes on to the next of 1x, 2x, 4x, 1x
+        keys = [button for button in page.top_bar.findChildren(QPushButton) if button.objectName() == "Speed"]
+        self.assertEqual([button.text() for button in keys], ["1×"])
+        key = keys[0]
+        self.assertEqual(key.toolTip(), "速度 1×：每个动作停多久再往下走；点一下换成 2×")
+        key.click()
         self.assertEqual((page.speed(), page.top_bar.speed(), page._pace("play"), page._pace.speed),
-                         (4, 4, pacing.hold_ms("play", 4), 4))
-        self.assertEqual(([button.text() for button in toggles if button.isChecked()], self.settings),
-                         (["4×"], {"pool": "standard", "speed": 4}))
-        toggles[2].click()
-        self.assertEqual(self.settings, {"pool": "standard", "speed": 4})
+                         (2, 2, pacing.hold_ms("play", 2), 2))
+        self.assertEqual((key.text(), self.settings), ("2×", {"pool": "standard", "speed": 2}))
+        key.click()
+        self.assertEqual((page.speed(), key.text(), self.settings), (4, "4×", {"pool": "standard", "speed": 4}))
+        key.click()                                             # round the circle: 4x is the last, 1x comes again
+        self.assertEqual((page.speed(), key.text(), self.settings), (1, "1×", {"pool": "standard", "speed": 1}))
         read = []
-        for settings in (self.settings, {"speed": "2"}, {"speed": "quick"}, {"speed": None}):
+        for settings in ({"speed": 4}, {"speed": "2"}, {"speed": "quick"}, {"speed": None}):
             other = self.new_page(settings=settings)
             self.show(other)
-            read.append((other.speed(), other.top_bar.speed(), [button.text() for button in other.top_bar.findChildren(QPushButton)
-                                                                if button.objectName() == "Speed" and button.isChecked()]))
-        self.assertEqual(read, [(4, 4, ["4×"]), (2, 2, ["2×"]), (1, 1, ["1×"]), (1, 1, ["1×"])])
+            read.append((other.speed(), other.top_bar.speed(), other.top_bar.btn_speed.text()))
+        self.assertEqual(read, [(4, 4, "4×"), (2, 2, "2×"), (1, 1, "1×"), (1, 1, "1×")])
 
 
 # ---- what is kept in QSettings ----------------------------------------------------------------------------------
@@ -1323,8 +1327,7 @@ class QSettingsTests(unittest.TestCase):
         self.assertIsInstance(page._settings, QSettings)
         self.assertEqual((page.speed(), page.setup_panel.chosen(), page._settings.allKeys()),
                          (1, {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "wild+B00"}, []))   # 宝可梦 where nothing is kept: the base pack alone
-        toggles = [button for button in page.top_bar.findChildren(QPushButton) if button.objectName() == "Speed"]
-        toggles[1].click()
+        page.top_bar.btn_speed.click()                          # the one key: 1x goes on to 2x
         self.assertEqual((page.speed(), page.top_bar.speed()), (2, 2))
         panel = page.setup_panel
         panel.select(self.CHOSEN)

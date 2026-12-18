@@ -184,7 +184,9 @@ function run(test) {
         else if (name === 'skip') client.skip();
         else if (name === 'resign') client.twoStep('resign');
         else if (name === 'leave') client.twoStep('leave');
-        else if (name === 'speed') client.setSpeed(Number(id));
+        // the one key of the speed (2026-12-18): pressed as often as it takes to come to the speed the step names
+        else if (name === 'speed') { var order = [1, 2, 4], presses = 0;
+            while (client.speed !== Number(id) && presses < 3) { client.cycleSpeed(); presses += 1; } }
         else if (name === 'auto') client.setAuto(!client.auto);
         // the keys of the log (Page.clicked of shark.js): the one on the line above the table turns the log over from the state
         // shown (Client.toggleLog; ``wide`` of the case says whether the page is wide enough for the log), the strip's « opens
@@ -512,7 +514,7 @@ def _reading(page, sprites=SPRITES):
                 "logLevels": [log.btn_battle.text(), log.btn_all.text()],
                 "auto": top.btn_auto.isEnabled(), "autoOn": top.btn_auto.isChecked(), "resign": top.btn_resign.isEnabled(),
                 "armed": top.armed(), "resignText": top.btn_resign.text(), "leaveText": top.btn_leave.text(), "speed": top.speed(),
-                "tips": dict(tips, speed=top._speeds.buttons()[top.speed() - 1].toolTip())},
+                "tips": dict(tips, speed=top.btn_speed.toolTip())},
         "art": page.model().get("art"),               # the table, the card back, the frames of the keys, the font
         "seats": [_plate(item, sprites) for item in view.plates()],
         "me": _plate(page.my_plate, sprites),
@@ -620,7 +622,12 @@ def _click(page, what):
     elif name in ("resign", "leave"):
         (page.top_bar.btn_resign if name == "resign" else page.top_bar.btn_leave).click()
     elif name == "speed":
-        page.top_bar._speeds.buttons()[int(id_) - 1].click()
+        # the one key of the speed (2026-12-18): a click goes on to the next of 1x, 2x, 4x -- pressed as often as it
+        # takes to come to the speed the step names, as the web page's key is
+        for _ in range(3):
+            if page.speed() == int(id_):
+                break
+            page.top_bar.btn_speed.click()
     elif name == "auto":
         page.top_bar.btn_auto.click()
     elif name == "log":
@@ -1260,7 +1267,7 @@ class ClientTests(unittest.TestCase):
         first, on, almost, done, faster = self.play(models=[play], do=["auto", "wait:449", "wait:1", "speed:2"])
         self.assertEqual((first["sent"], first["left"]), ([], []))                       # the player is waited for, not a clock
         self.assertEqual((on["left"], on["reading"]["top"]["autoOn"], on["reading"]["top"]["tips"]["speed"]),
-                         ([450], True, "速度 1×：每个动作停多久再往下走"))
+                         ([450], True, "速度 1×：每个动作停多久再往下走；点一下换成 2×"))   # the one key says what a click goes on to
         self.assertEqual((almost["left"], done["sent"]), ([1], self.answer_to(number, {"type": "auto"})))
         self.assertEqual(faster["left"], [])                                             # answered once: nothing is waited for any more
         _, on, almost, done = self.play(models=[play], store={"pokeshark.settings.speed": 2}, do=["auto", "wait:224", "wait:1"])

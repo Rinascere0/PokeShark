@@ -96,16 +96,14 @@ class TopBar(QFrame):
         self.btn_auto.setCheckable(True)
         self.btn_auto.setToolTip("让电脑替你出牌，直到你再点一次")
         row.addWidget(self.btn_auto)
-        self._speeds = QButtonGroup(self)
-        self._speeds.setExclusive(True)
-        for speed in pacing.SPEEDS:
-            button = QPushButton(f"{speed}×")
-            button.setObjectName("Speed")
-            button.setCheckable(True)
-            button.setToolTip(f"速度 {speed}×：每个动作停多久再往下走")
-            self._speeds.addButton(button, speed)
-            row.addWidget(button)
-        self._speeds.buttonClicked[QAbstractButton].connect(self._speed_clicked)
+        # one key for the speed, not three (2026-12-18, the user's word: 1x/2x/4x 可以直接用一个按钮): it says
+        # the speed the page has now, and a click goes on to the next of ``pacing.SPEEDS`` -- 1x, 2x, 4x, 1x
+        self._speed = 1
+        self.btn_speed = QPushButton("1×")
+        self.btn_speed.setObjectName("Speed")
+        self.btn_speed.setToolTip(self._speed_tip(1))
+        self.btn_speed.clicked.connect(self._speed_clicked)
+        row.addWidget(self.btn_speed)
         self.btn_resign = QPushButton(RESIGN)
         self.btn_resign.setObjectName("Danger")
         self.btn_resign.setToolTip("认输：这一局按你输了记")
@@ -119,13 +117,25 @@ class TopBar(QFrame):
         self.set_speed(1)
         self._fit()
 
+    def _speed_tip(self, speed: int) -> str:
+        after = self._after(speed)
+        return f"速度 {speed}×：每个动作停多久再往下走；点一下换成 {after}×" if after != speed else \
+            f"速度 {speed}×：每个动作停多久再往下走"
+
+    @staticmethod
+    def _after(speed: int) -> int:
+        speeds = list(pacing.SPEEDS)
+        return speeds[(speeds.index(speed) + 1) % len(speeds)] if speed in speeds else speeds[0]
+
     def speed(self) -> int:
-        return self._speeds.checkedId()
+        return self._speed
 
     def set_speed(self, speed: int) -> None:
-        """Mark the button of ``speed`` without telling anyone."""
+        """Mark the key with ``speed`` without telling anyone."""
         self._setting = True
-        self._speeds.button(speed).setChecked(True)
+        self._speed = speed
+        self.btn_speed.setText(f"{speed}×")
+        self.btn_speed.setToolTip(self._speed_tip(speed))
         self._setting = False
 
     def set_log_open(self, open_: bool) -> None:
@@ -138,9 +148,18 @@ class TopBar(QFrame):
         if not self._setting:
             self.log_toggled.emit(bool(on))
 
-    def _speed_clicked(self, button: QAbstractButton) -> None:
-        if not self._setting:
-            self.speed_chosen.emit(self._speeds.id(button))
+    def _speed_clicked(self) -> None:
+        if self._setting:
+            return
+        speed = self._after(self._speed)
+        # the key says the new speed at once: the page is told, and marks it too (``set_speed``); were it to refuse
+        # -- it does not -- the key would say what is not
+        self._setting = True
+        self._speed = speed
+        self.btn_speed.setText(f"{speed}×")
+        self.btn_speed.setToolTip(self._speed_tip(speed))
+        self._setting = False
+        self.speed_chosen.emit(speed)
 
     def armed(self) -> str:
         """The button that waits for its second click: ``"认输"``, ``"离开"`` or nothing."""

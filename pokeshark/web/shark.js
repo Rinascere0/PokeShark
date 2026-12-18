@@ -154,8 +154,11 @@
         return lines.join('\n');
     }
 
+    /** What the key of the speed says: the speed the page has, and which one a click goes on to (the one key of
+     *  2026-12-18 took the place of the three: 1x, 2x and 4x). */
     function speedTip(speed) {
-        return '速度 ' + speed + '×：每个动作停多久再往下走';
+        var after = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+        return '速度 ' + speed + '×：每个动作停多久再往下走' + (after !== speed ? '；点一下换成 ' + after + '×' : '');
     }
 
     function actionWords(action) {
@@ -2049,6 +2052,11 @@
         return !!model && model.result === null && !spectating(model);
     }
 
+    /** The one key of the speed: on to the next of ``SPEEDS`` (1x, 2x, 4x, 1x). */
+    Client.prototype.cycleSpeed = function () {
+        this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]);
+    };
+
     Client.prototype.setSpeed = function (speed) {
         speed = SPEEDS.indexOf(speed) >= 0 ? speed : 1;
         this.speed = speed;
@@ -2555,10 +2563,14 @@
             vigour.appendChild(el('i', 'sk-armour'));
         }
         card.appendChild(vigour);
+        // how many cards the seat holds: at the right of the row of vigour -- IN the row (2026-12-18: it was the
+        // card's own child, placed absolutely, and on a phone its top was pinned by hand for every height a row
+        // took; it stood on the vigour row and on the equips of every plate).  On a desk the style sheet still
+        // places it absolutely, the card being its positioned ancestor as before
         var hand = el('span', 'sk-plate-hand');
         hand.appendChild(el('i', 'sk-hand-icon'));
         hand.appendChild(document.createTextNode(String(plate.hand)));
-        card.appendChild(hand);
+        vigour.appendChild(hand);
         // what the seat has equipped: a chip for each card that is there -- the sign of its suit in the colour of the suit as a dark
         // panel shows it, its rank, its name (the word of the slot is said by the tool tip) -- and where none is, the word of
         // the slot in grey (below).  No name is ever written past the card:
@@ -2799,13 +2811,12 @@
         nodes.auto.title = TIPS.auto;
         nodes.auto.setAttribute('aria-pressed', 'false');
         nodes.top.appendChild(nodes.auto);
-        nodes.speeds = SPEEDS.map(function (speed) {
-            var node = button('sk-speed', 'speed', speed + '×');
-            node.dataset.id = speed;
-            node.setAttribute('aria-pressed', 'false');
-            nodes.top.appendChild(node);
-            return node;
-        });
+        // one key for the speed, not three (2026-12-18, the user's word: 1x/2x/4x 可以直接用一个按钮): it says
+        // the speed the page has, and a click goes on to the next (``Client.cycleSpeed``)
+        nodes.speed = button('sk-speed', 'cycle-speed', '1×');
+        nodes.speed.title = speedTip(1);
+        nodes.speeds = [nodes.speed];
+        nodes.top.appendChild(nodes.speed);
         // the browser's fullscreen (shark.js ``fullscreen``, like web/pbe.js of the host): an icon-only key between
         // the speeds and the danger keys.  Born hidden -- it shows only where the browser has the fullscreen at all
         // (an iPhone's Safari takes none) --, its figure is painted by the one painter for every button with data-fs
@@ -2819,6 +2830,7 @@
             nodes.full.hidden = false;
             fullscreen.watch(this.element);
         }
+        // (on a phone the row reads 离开, 认输 -- the user's order of 2026-12-18; the style sheet says so by ``order``)
         nodes.resign = button('sk-danger', 'resign', '认输');
         nodes.resign.title = TIPS.resign;
         nodes.top.appendChild(nodes.resign);
@@ -3023,6 +3035,7 @@
         }
         else if (act === 'level') client.setLogLevel(Number(target.dataset.id));
         else if (act === 'speed') client.setSpeed(Number(target.dataset.id));
+        else if (act === 'cycle-speed') client.cycleSpeed();
         else if (act === 'fullscreen') fullscreen.toggle();
         else if (act === 'mode' || act === 'difficulty' || act === 'pool' || act === 'pack') client.choose(act, target.dataset.id);
         else if (act === 'start') this.start();
@@ -3500,12 +3513,8 @@
         nodes.auto.disabled = !reading.top.auto;
         nodes.auto.classList.toggle('is-on', reading.top.autoOn);
         nodes.auto.setAttribute('aria-pressed', reading.top.autoOn ? 'true' : 'false');
-        nodes.speeds.forEach(function (node) {
-            var on = Number(node.dataset.id) === reading.top.speed;
-            node.classList.toggle('is-on', on);
-            node.title = reading.top.tips.speed;
-            node.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
+        nodes.speed.textContent = reading.top.speed + '×';
+        nodes.speed.title = reading.top.tips.speed;
         nodes.resign.disabled = !reading.top.resign;
         nodes.resign.textContent = reading.top.resignText;
         nodes.resign.classList.toggle('is-armed', client.armed === 'resign');
@@ -3974,72 +3983,105 @@
         return ['top', 'compact'];
     };
 
+    /** The cells of the flank table of the tall phone (``.sk-table.is-flank`` of shark.css), by how many foes there
+     *  are: for each plate of the row, in the order the page reads it, the cell it is put in.  The table is a grid of
+     *  five columns (a side, three in the middle, a side) and five rows (three of seats over two of the stage):
+     *         left    m1      m2      m3      right
+     *   1     l0    ............. the grid .........   r1
+     *   2     l0    ............. the grid .........   r1
+     *   3     l0    ............. the grid .........   r1
+     *   4     l1    ............... stage ...........  r0
+     *   5      .    ............... stage ...........  r0
+     *  The grid above, by the count: three in one row (seven foes), two by two (six), two and the odd one spanning
+     *  the rows under them (five).  A side with ONE plate has it by the stage (l1, r0).  With two: the left column
+     *  reads top down (l0 by the grid, l1 by the stage) and the right one BOTTOM UP (the row's last plate is r0, by
+     *  the stage, and the one before it r1, by the grid) -- the circle, as the desktop's two columns read.
+     *  (2026-12-18, the user's words.) */
+    var FLANK_CELLS = {
+        5: ['g0', 'g1', 'g2', 'l1', 'r0'],            // the odd one of the grid spans the two rows under the two
+        6: ['g0', 'g1', 'g2', 'g3', 'l1', 'r0'],
+        7: ['g0', 'g1', 'g2', 'l0', 'l1', 'r0', 'r1']
+    };
+
     /** Place the seats' cards, the stage and the piles as the desktop page does (``TableView._relayout``), by the width and the
      * height the table has now -- the module of the desktop page says how they stand by the room there is.  On a phone the style
      * sheet lays them out in rows, and nothing is placed here. */
+    /** Where the line of the hint stands: in the tall phone on the table itself, along its foot (2026-12-18, the user's
+     *  word: 竖屏下…在牌桌里明显更好) -- anywhere else in the bar over the hand, where the style sheet puts it.  The line
+     *  is moved from one parent to the other; it is out of the layout in both (absolute), so nothing moves with it. */
+    Page.prototype.placeHint = function () {
+        var nodes = this.nodes, hint = nodes.hint;
+        if (!hint) return;
+        var onTable = this.flows() && this.phoneMode() === 'tall';
+        var parent = onTable ? nodes.table : nodes.bar;
+        if (hint.parentNode !== parent) parent.appendChild(hint);
+        hint.classList.toggle('is-on-table', onTable);
+    };
+
     Page.prototype.layoutTable = function () {
         var nodes = this.nodes, table = nodes.table, stage = nodes.stage, piles = nodes.piles;
         var plates = nodes.seats.children, index;
+        this.placeHint();
         if (this.flows()) {
             nodes.seats.dataset.count = String(plates.length);
-            // 2026-12-18, the user's word (一排角色太多时，在中间的行左右各放一个): from five foes on in the tall
-            // phone the last seats leave the grid and stand at the sides of the stage (two apiece on the low
-            // phones, where three grid rows would not fit); the grid above holds the rest.  In landscape one row
-            // holds them all, as it did.
-            var tall = this.phoneMode() === 'tall';
-            var gridRows = function (n) { return Math.ceil((tall && n >= 5 ? n - 2 : n) / 2); };
+            // 2026-12-18, the user's word (一排角色太多时，在中间的行左右各放一个; and of eight players in portrait:
+            // 你要排布好每一个角色卡…保证它们都不要有任何重叠混乱).  From five foes on in the tall phone some seats
+            // leave the grid above and stand in a column at each side of the stage; in landscape one row holds them
+            // all, as it did.  The style sheet lays it out: the table is ONE GRID there (``.sk-table.is-flank``)
+            // and the seats' own box vanishes into it (``display: contents``), so every plate, the stage and the
+            // piles are cells of the table's grid, each its own -- none can stand on another.  This only says which
+            // plate is for which cell (``data-cell``):
+            //   5 foes: the grid 2 + the odd one spanning the row, ONE plate on each side;
+            //   6 foes: the grid 2 x 2, one on each side;
+            //   7 foes: the grid THREE in a row, TWO on each side.
+            // The flanked seats are the last of the row in the order the page reads them: the left column runs from
+            // its top down, the right one from its bottom up (the circle, as the desktop's two columns read).
+            // (A draft moved the plates in the DOM into cells of their own: ``region`` rebuilds the seats' box from
+            // its reading and made the moved plates a second time.  The DOM is never moved.)
+            var tall = this.phoneMode() === 'tall', count = plates.length;
+            var flank = tall && count >= 5;
+            var perSide = flank && count >= 7 ? 2 : 1;
+            var inGrid = flank ? count - 2 * perSide : count;
+            var gridRows = Math.ceil(inGrid / (perSide === 2 ? 3 : 2));
+            // low phones (360 x 640 and the like): the tall plates and a stage would not fit -- every piece takes a
+            // step down (``is-tight``)
+            // (also with fewer than five foes: two rows of the tall plates and a stage do not fit a 360 x 640 phone.
+            // In landscape one row of 98 px plates always leaves the stage its room: never tight there)
             var tight = tall && nodes.table.clientHeight > 0
-                && gridRows(plates.length) * 120 + 84 > nodes.table.clientHeight;
+                && gridRows * 120 + 104 > nodes.table.clientHeight;
             nodes.table.classList.toggle('is-tight', tight);
-            var flank = tall && plates.length >= 5;
-            var perSide = flank && tight && plates.length >= 6 ? 2 : 1;
             nodes.table.classList.toggle('is-flank', flank);
-            var firstFlank = flank ? plates.length - 2 * perSide : plates.length;
+            // the count of foes, for the style sheet to know how the grid above is filled (``data-foes``)
+            if (flank) nodes.seats.dataset.foes = String(count);
+            else delete nodes.seats.dataset.foes;
             Array.prototype.forEach.call(plates, function (node, at) {
                 // clear only desktop coordinates: clearing cssText would wipe --kingdom, --role and --sk-portrait
                 node.style.left = '';
                 node.style.top = '';
                 node.classList.add('is-compact');
-                node.classList.toggle('is-flank', flank && at >= firstFlank);
+                node.classList.toggle('is-flank', flank && at >= inGrid);
+                node.dataset.cell = '';
+                if (flank) node.dataset.cell = (FLANK_CELLS[count] || [])[at] || '';
             });
-            if (flank) {
-                // the grid's own height changed now that the flank plates are out of it: measure the stage as it
-                // stands with them gone, then place the plates on its sides, centred on its row.  The left column
-                // reads top down, the right one bottom up -- the circle, as the desktop's two columns do.
-                var stageBox = stage.getBoundingClientRect(), tableBox = nodes.table.getBoundingClientRect();
-                for (var column = 0; column < 2; column += 1) {
-                    var picks = [];
-                    for (var take = 0; take < perSide; take += 1) {
-                        picks.push(plates[firstFlank + column * perSide + take]);
-                    }
-                    var ordered = column === 0 ? picks : picks.slice().reverse();
-                    var total = 0;
-                    ordered.forEach(function (node) { total += (node.offsetHeight || 144) + 4; });
-                    var from = Math.round(stageBox.top - tableBox.top + (stageBox.height - total + 4) / 2);
-                    // a low phone's two-deep stack stands taller than the stage: keep it inside the table, never
-                    // out under the console (the console would hide its foot)
-                    var cap = nodes.table.clientHeight - total;
-                    if (cap >= 0 && from > cap) from = cap;
-                    from = Math.max(0, from);
-                    ordered.forEach(function (plate) {
-                        plate.style.top = from + 'px';
-                        plate.style.left = (column === 0 ? 2 : nodes.table.clientWidth - (plate.offsetWidth || 88) - 2) + 'px';
-                        from += (plate.offsetHeight || 144) + 4;
-                    });
-                }
-            }
             stage.style.cssText = '';
             piles.style.cssText = '';
             nodes.tray.style.cssText = '';
-            // in landscape, with flanked seats or a compact portrait the stage is short: text/targets beside the mini cards
-            var shortStage = (this.phoneMode() === 'wide' || flank
-                              || (stage.clientHeight > 0 && stage.clientHeight < 140));
+            // in landscape, or a compact portrait, the stage is short: text/targets beside the mini cards.  The
+            // flanked table says its own (the stage's words over its card there)
+            var shortStage = (this.phoneMode() === 'wide' || !flank
+                              && (stage.clientHeight > 0 && stage.clientHeight < 140));
             stage.classList.toggle('is-short', shortStage);
             piles.classList.remove('is-inside');
             return;
         }
         delete nodes.seats.dataset.count;
+        delete nodes.seats.dataset.foes;
         table.classList.remove('is-flank');
+        table.classList.remove('is-tight');
+        Array.prototype.forEach.call(plates, function (node) {
+            node.classList.remove('is-flank');
+            node.dataset.cell = '';
+        });
         var width = table.clientWidth, height = table.clientHeight, count = plates.length;
         if (!width || !height) return;
         var chosen = this.choose(count, width, height), how = chosen[0], kind = chosen[1];
@@ -4106,7 +4148,6 @@
             plates[index].style.left = (width - side - places[index][0]) + 'px';
             plates[index].style.top = places[index][1] + 'px';
             plates[index].classList.toggle('is-compact', kind === 'compact');
-            plates[index].classList.remove('is-flank');       // a phone's flanked seats: none of them here
         }
         stage.style.left = (width - parseInt(stage.style.width, 10) - parseInt(stage.style.left, 10)) + 'px';
         var stageWidth = stage.clientWidth, stageHeight = stage.clientHeight, short = stageHeight < SHORT;
