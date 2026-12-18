@@ -219,7 +219,7 @@ class PileTests(SkillCase):
 
 class CutTests(SkillCase):
     def test_a_marked_card_is_not_lost_while_its_holder_lives(self) -> None:
-        engine = self.scene(("kingler", "guanyu"))
+        engine = self.scene(("bisharp", "guanyu"))
         self.clear_hand(engine, "P1", "AI1")
         card = self.give(engine, "AI1", "sha")[0]
         engine.cut("AI1", card)
@@ -240,7 +240,7 @@ class CutTests(SkillCase):
         reads -- ``hand``, ``equipment``, ``areas``, ``cards_of``, ``basic_cards`` -- do not have it, so no skill has
         a player name, pay, throw away, give or lose it, and ``usable_now`` says it cannot be used.  ``held`` is the
         whole hand, where a card is only shown or counted (空城)."""
-        engine = self.scene(("kingler", "guanyu"))
+        engine = self.scene(("bisharp", "guanyu"))
         self.clear_hand(engine, "P1", "AI1")
         cut, whole = self.give(engine, "P1", "sha", "tao")
         cut_worn, worn = self.equip(engine, "P1", "jueying", "crossbow")
@@ -262,7 +262,7 @@ class CutTests(SkillCase):
 
     def test_showing_a_hand_shows_the_marked_card_too(self) -> None:
         """The marked card is a card of the hand: all of it is shown, and the card stays."""
-        engine = self.scene(("kingler", "guanyu"))
+        engine = self.scene(("bisharp", "guanyu"))
         self.clear_hand(engine, "P1", "AI1")
         cut, whole = self.give(engine, "P1", "sha", "tao")
         engine.cut("P1", cut)
@@ -274,7 +274,7 @@ class CutTests(SkillCase):
     def test_a_card_taken_from_a_holder_is_never_the_marked_one(self) -> None:
         """``take`` / ``name_card_of``: the marked card is neither among the shown ones nor among the hidden hand; a
         holder whose only card it is has nothing to take, and is no target of 过河拆桥 and 顺手牵羊."""
-        engine = self.scene(("kingler", "guanyu"))
+        engine = self.scene(("bisharp", "guanyu"))
         self.clear_hand(engine, "P1", "AI1")
         cut_worn, worn = self.equip(engine, "AI1", "jueying", "crossbow")
         engine.cut("AI1", cut_worn)
@@ -286,7 +286,7 @@ class CutTests(SkillCase):
         self.assertEqual(engine.held("P1"), (worn,))
         for cut_first in (True, False):                 # the hidden card is taken at random: never the marked one
             with self.subTest(cut_first=cut_first):
-                engine = self.scene(("kingler", "guanyu"))
+                engine = self.scene(("bisharp", "guanyu"))
                 self.clear_hand(engine, "P1", "AI1")
                 cut, whole = self.give(engine, "AI1", *(("tao", "sha") if cut_first else ("sha", "tao")))
                 if not cut_first:
@@ -299,7 +299,7 @@ class CutTests(SkillCase):
                                  [("probe:take", ["hidden"])])
         for where in ("hand", "equipment"):
             with self.subTest(where=where):
-                engine = self.scene(("kingler", "guanyu"))
+                engine = self.scene(("bisharp", "guanyu"))
                 self.clear_hand(engine, "P1", "AI1")
                 only = (self.give if where == "hand" else self.equip)(engine, "AI1", "tao" if where == "hand" else "jueying")[0]
                 engine.cut("AI1", only)
@@ -312,7 +312,7 @@ class CutTests(SkillCase):
                 self.assertEqual(engine.card_targets("P1", "steal"), ())
 
     def test_a_contest_is_not_announced_where_a_side_has_nothing_but_a_marked_card(self) -> None:
-        engine = self.scene(("kingler", "guanyu"))
+        engine = self.scene(("bisharp", "guanyu"))
         self.clear_hand(engine, "P1", "AI1")
         cut = self.give(engine, "P1", "sha")[0]
         theirs = self.give(engine, "AI1", "tao")[0]

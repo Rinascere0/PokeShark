@@ -13,11 +13,11 @@
    before there was art.  A hero the theme has no portrait of has the sprite the host keeps for it (an <img> of shark.js). */
 
 .sk {
-    --sk-background: #141c24;
-    --sk-table: #203632;
-    --sk-surface: #253240;
-    --sk-card: #2c3b4c;
-    --sk-border: #3a4c61;
+    --sk-background: #23303e;
+    --sk-table: #2d4d46;
+    --sk-surface: #33455a;
+    --sk-card: #3d5169;
+    --sk-border: #506884;
     --sk-accent: #c6a460;           /* the colour of action: the seat whose turn it is, a card chosen, the key that confirms */
     --sk-accent-dim: #8a7448;
     --sk-target: #60b3d0;           /* what can be chosen: a seat that what is chosen can be for, a card a prompt waits for */
@@ -26,9 +26,9 @@
     --sk-disabled: #626d7b;
     --sk-danger: #d16b65;
     --sk-success: #65b994;          /* vigour, healing */
-    --sk-hover: #33445a;
-    --sk-pressed: #22303f;
-    --sk-selected: #4a3f25;
+    --sk-hover: #48607e;
+    --sk-pressed: #31465e;
+    --sk-selected: #5c4e2e;
     --sk-primary: #c6a460;
     --sk-primary-hover: #d4b473;
     --sk-primary-pressed: #b09050;
@@ -216,7 +216,7 @@
    made of (the line above it and the console under it are panels of their own, and the log) */
 .sk.has-table::before {
     content: ""; position: absolute; z-index: -1; inset: 0;
-    background-image: linear-gradient(rgba(18, 24, 31, 0.59), rgba(18, 24, 31, 0.59)), var(--sk-table-picture);
+    background-image: linear-gradient(rgba(18, 24, 31, 0.38), rgba(18, 24, 31, 0.38)), var(--sk-table-picture);
     background-position: center; background-size: cover;
 }
 
@@ -839,6 +839,7 @@
     .sk-table .sk-plate.is-compact .sk-equip:nth-child(3) { grid-area: 2 / 1; }
     .sk-table .sk-plate.is-compact .sk-equip:nth-child(4) { grid-area: 2 / 2; }
     .sk-table .sk-plate.is-compact .sk-equip-name { display: block; }
+    .sk-table .sk-plate.is-compact .sk-equip.is-empty { visibility: visible; }
     .sk-table .sk-plate .sk-equip { padding: 0 2px; font-size: 10px; }
     .sk-table .sk-plate .sk-equip-slot { font-size: 9px; }
     .sk-table .sk-plate .sk-equip-rank { margin-left: 1px; font-size: 9px; }
@@ -954,7 +955,7 @@
         grid-template-areas: "mine skills keys" "mid mid mid";
     }
     .sk-mine { grid-area: mine; width: 116px; align-self: center; }
-    .sk-mine .sk-plate { width: 116px; height: 106px; }
+    .sk-mine .sk-plate { width: 116px; height: 120px; }
     .sk-mine .sk-portrait { height: 40px; margin: 3px 3px 0; border-radius: 6px; }
     .sk-mine .sk-plate.has-art .sk-portrait { background-position: center, center 20%, center; }
     .sk-mine .sk-badge { height: 13px; padding: 0 3px; font-size: 9px; }
@@ -962,7 +963,7 @@
     .sk-mine .sk-plate-name { height: 15px; line-height: 15px; font-size: 13px; margin: 1px 4px 0; }
     .sk-mine .sk-plate-vigour { height: 13px; margin: 0 4px; padding-right: 26px; gap: 2px; }
     .sk-mine .sk-dot { width: 9px; height: 9px; }
-    .sk-mine .sk-plate-hand { top: 60px; right: 5px; height: 14px; font-size: 11px; }
+    .sk-mine .sk-plate-hand { top: 66px; right: 5px; height: 14px; font-size: 11px; }
     .sk-mine .sk-equips { margin: 0 4px 2px; grid-auto-rows: 16px; column-gap: 2px; }
     .sk-mine .sk-equip { font-size: 10px; padding: 0 2px; }
     .sk-mine .sk-equip-slot { font-size: 9px; }
@@ -971,14 +972,14 @@
     .sk-mine .sk-plate-bubble { left: 7px; right: 7px; top: 18px; height: 28px; font-size: 10px; }
 
     .sk-skills {
-        grid-area: skills; width: auto; height: auto; max-height: 106px;
-        /* safe center: a plain center pushes what overflows out of reach above -- the first skill of five
-           was scrolled out of the box for good (2026-12-17, the user's report: 升拳没有了) */
-        overflow-y: auto; justify-content: safe center; gap: 4px;
+        grid-area: skills; width: auto; height: auto;
+        /* two columns, everything shown: the buttons are half their earlier size and no region of a phone scrolls
+           (2026-12-18, the user's word: 技能按钮…一半左右尺寸…放两列，不要用滚轮) */
+        display: flex; flex-direction: row; flex-wrap: wrap; align-content: center; align-items: flex-start; justify-content: safe center; gap: 3px;
     }
     .sk-skills > .sk-btn, .sk-skills > .sk-skill-tag {
-        flex: none; height: auto; min-height: 36px; padding: 3px 4px;
-        font-size: 11px; line-height: 1.2; text-align: center;
+        flex: 1 1 46%; height: auto; min-height: 18px; padding: 1px 3px;
+        font-size: 9px; line-height: 1.2; text-align: center;
     }
 
     .sk-keys {
@@ -991,8 +992,13 @@
     .sk.has-frames .sk-keys .sk-btn { border-width: 6px; padding: 2px 0; }
 
     .sk-mid { grid-area: mid; padding: 0; gap: 2px; justify-content: flex-end; min-width: 0; }
-    .sk-bar { gap: 2px; padding: 0 2px; }
-    .sk-hint-line { font-size: 12px; line-height: 1.25; }
+    .sk-bar { position: relative; gap: 2px; padding: 0 2px; }
+    /* the hint leaves the console for the table: a line of orange over the hand's head, off the layout */
+    .sk-hint-line {
+        position: absolute; bottom: calc(100% + 4px); left: 0; right: 0; z-index: 4;
+        color: #ffb347; text-shadow: 0 1px 3px rgba(10, 14, 20, 0.92);
+        font-size: 12px; line-height: 1.25;
+    }
     .sk-bar-line { flex-wrap: wrap; gap: 4px 6px; }
     .sk-detail { font-size: 11px; line-height: 1.2; }
     .sk-flow { max-width: none; gap: 5px; }
@@ -1105,7 +1111,7 @@
     .sk-mine .sk-portrait { height: 36px; }
     .sk-mine .sk-plate-hand { top: 56px; }
     /* the same safe center and a scroll: five skills at 28 px stand taller than the 118 px the box keeps */
-    .sk-skills { flex: none; width: 72px; max-height: 118px; overflow-y: auto; justify-content: safe center; }
+    .sk-skills { flex: none; width: 72px; flex-wrap: nowrap; overflow: visible; justify-content: safe center; }
     .sk-mid { flex: 1 1 0; min-width: 0; }
     .sk-keys { flex: none; width: 84px; }
 

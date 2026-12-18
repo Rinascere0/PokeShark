@@ -24,9 +24,12 @@ does not put its pictures, music, recordings or fonts under it.
 ### The pictures of the theme (CC-BY-4.0)
 
 The pictures of the default theme, in `pokeshark/themes/sanguosha/art/` -- the portraits of the heroes
-(`hero/`), the pictures of fourteen cards (`card/`), the table (`table.jpg`), the back of a card
-(`card_back.png`) and the frames of the keys (`key.png`, `key_gold.png`) -- come from the same project and
-the same commit, at the paths `tools/make_art.py` names.  They are not under the MIT licence: they are
+(`hero/`), the pictures of fourteen cards (`card/`), the back of a card (`card_back.png`) and the frames
+of the keys (`key.png`, `key_gold.png`) -- come from the same project and the same commit, at the paths
+`tools/make_art.py` names.  One exception: since 2026-12-18 the table (`table.jpg`) is not theirs any
+more -- it is `bg-meadow.jpg` of the Pokemon Battle Env resource assets (`resource/assets/bg/`, the
+project this game is mounted in), put here on the user's word; that project's own notices and licences
+govern it.  They are not under the MIT licence: they are
 declared CC-BY-4.0 and redistributable, file by file, in that project's manifest of its assets
 (`docs/release/runtime-assets.json`), and they keep that licence here.  The attribution it requires:
 

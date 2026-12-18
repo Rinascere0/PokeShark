@@ -1,4 +1,4 @@
-"""劈斩司令 (kingler)."""
+"""劈斩司令 (bisharp)."""
 
 from __future__ import annotations
 
