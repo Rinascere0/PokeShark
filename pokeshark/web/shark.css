@@ -629,6 +629,10 @@
    animate.  The script says how long each takes at the speed chosen */
 .sk-hand .sk-card { transition: top 0.12s ease-out; }
 .sk-flight { position: fixed; left: 0; top: 0; z-index: 8; pointer-events: none; transform-origin: 0 0; }
+/* the back a drawn card flies under (shark.js, ``drawGhosts``): the theme's picture of one, a plain one without it */
+.sk-ghost-back { width: 100%; height: 100%; border-radius: 5px; background-color: #45362a;
+    background-image: var(--sk-card-back-picture, none); background-size: cover; background-position: center;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
 /* the way from a card played on the stage to the seat it is for (shark.js, ``drawTrail``): a line and a ring where it meets the seat */
 .sk-trail { position: fixed; left: 0; top: 0; height: 2px; z-index: 7; border-radius: 1px; pointer-events: none; transform-origin: 0 0;
     background: linear-gradient(90deg, rgba(96, 179, 208, 0.2), var(--sk-target)); }

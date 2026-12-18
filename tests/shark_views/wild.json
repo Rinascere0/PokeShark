@@ -725,7 +725,7 @@
   "line": "齿轮怪装备【的卢】。"
  },
  "request": {
-  "id": 38,
+  "id": 39,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "naili",
@@ -762,7 +762,7 @@
  },
  "log": [
   {
-   "seq": 74,
+   "seq": 75,
    "turn": 2,
    "text": "齿轮怪发动飞盘，移除1枚【齿】，对重泥挽马造成1点伤害。",
    "private": false,
@@ -776,5 +776,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 74
+ "seq": 75
 }

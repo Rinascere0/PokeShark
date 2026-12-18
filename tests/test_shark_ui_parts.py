@@ -448,16 +448,26 @@ class MotionTests(unittest.TestCase):
     def test_the_overlay_of_a_turning_card_goes_when_its_card_is_destroyed(self):
         """A turning card's overlay is taken off the page as soon as the card it stood over goes."""
         with mock.patch.object(fx_ui, "TURN_MS", 60000):
-            page = self.page(pacing.Pacer())                     # self.play's stage is a judgement -> turn runs on it
+            page = self.page(pacing.Pacer())
+            # a judgement turns in (the play sample's stage shows the cue of the draw since 2026-12-18, and that
+            # turns nothing): a card NEW to the stage, that the page has not shown there before
+            model = json.loads(json.dumps(self.play))
+            fresh_card = model["hand"][-1]                      # a card of the hand: never one the stage already showed
+            model["stage"] = dict(model["stage"], kind="judgement", cards=[dict(fresh_card)])
+            page.present(model)
+            self._flush()
             stage = page.table_view.stage()
             face = stage.shown(stage.cards()[0]["id"])
-            self.assertEqual((page.fx.running(), page.fx.targets()), (1, (face,)))
+            # the card turns in; a flight of it from the hand to the stage runs besides (the model came from my hand)
             self.assertEqual(len(page.game.findChildren(fx_ui._Turning)), 1)
+            self.assertIn(face, page.fx.targets())
             face.hide()
             face.setParent(None)
             face.deleteLater()
             self._flush()
             self.assertTrue(sip.isdeleted(face))
+            QTest.qWait(200)                                 # the flight that brought the card takes its 55 ms and goes
+            self._flush()
             self.assertEqual((page.fx.running(), page.fx.targets(), page.game.findChildren(fx_ui._Turning)), (0, (), []))
 
     def test_no_more_than_cap_motions_go_at_one_time_and_oldest_are_taken_back(self):

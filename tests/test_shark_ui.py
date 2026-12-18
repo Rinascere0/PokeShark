@@ -734,10 +734,13 @@ class GameTests(PageCase):
         self.assertEqual(self.settings, {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning",
                                          "identity": "rebel", "pool": "standard"})
         self.assertEqual((self.kind(), self.request()["id"]), (PRESENT, 1))
-        self.assertEqual((page.model()["stage"]["kind"], page.model()["stage"]["text"]), ("play", "孙权使用【杀】"))
+        # the first pause of a game is the cue of its first turn's draw phase (2026-12-18)
+        self.assertEqual((page.model()["stage"]["kind"], page.model()["stage"]["text"]), ("draw", "摸了2张牌"))
         self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 1 回合", "孙权"])     # the phase is a chip since 2026-12-11
-        self.assertEqual(phases(page), [("准备", "PhaseDone"), ("判定", "PhaseDone"), ("摸牌", "PhaseDone"), ("出牌", "PhaseOn"),
+        self.assertEqual(phases(page), [("准备", "PhaseDone"), ("判定", "PhaseDone"), ("摸牌", "PhaseOn"), ("出牌", "Phase"),
                                         ("弃牌", "Phase"), ("结束", "Phase")])
+        self.assertGreater(page.waiting(), 0)             # the pause of the draw is being held
+        turn(lambda: (self.request() or {}).get("id") == 2)   # the pause passes by itself; the next stop is the cue of the 杀
         view = page.table_view
         # the table: under the top bar, beside the log, over the console -- laid out as soon as the model is on the page
         self.assertEqual(console_room(page), (0, 0, 0, 0, 0))
@@ -772,7 +775,6 @@ class GameTests(PageCase):
         self.assertEqual((page.top_bar.btn_resign.isEnabled(), page.top_bar.btn_auto.isEnabled()), (True, True))
         self.assertEqual([card["name"] for card in page.model()["hand"]], ["乐不思蜀", "杀", "闪", "杀"])
         self.assertFalse(any(page.hand.face(card["id"]).clickable() for card in page.model()["hand"]))
-        self.assertGreater(page.waiting(), 0)             # the pause is being held
         # the card of a seat (the user's review of 2026-12-11): the kingdom, the role, the name and how many cards the seat
         # holds are written; the vigour is a row of dots under the name, in no word, and a slot that holds nothing has the
         # word of the slot in grey (2026-12-12, the user's sixth list; before that nothing: how far the seat is, is nowhere
@@ -786,7 +788,7 @@ class GameTests(PageCase):
         self.start_five()
         turn(lambda: presenter.waits_for_person(page.model()))
         asked = self.request()
-        self.assertEqual((asked["kind"], asked["prompt"], asked["id"]), (PROMPT, "flash", 13))
+        self.assertEqual((asked["kind"], asked["prompt"], asked["id"]), (PROMPT, "flash", 14))
         self.assertEqual((bar.context(), bar.hint(), bar.detail()),
                          ("闪响应　甘宁需要为【杀】打出第1张【闪】。", "闪响应", "甘宁需要为【杀】打出第1张【闪】。"))
         self.assertEqual((bar.options(), keys(page), page.keys.btn_cancel.toolTip(), page.keys.btn_use.toolTip()),
@@ -795,7 +797,7 @@ class GameTests(PageCase):
         self.assertEqual([(card["name"], card["option"], page.hand.face(card["id"]).clickable(), page.hand.face(card["id"])._offered)
                           for card in page.model()["hand"]],
                          [("乐不思蜀", None, False, False), ("杀", None, False, False), ("闪", FLASH, True, True), ("杀", None, False, False)])
-        self.assertEqual(page.log.count(), 13)
+        self.assertEqual(page.log.count(), 13)   # the cue of the draw says no line the battle level shows
         self.assertEqual(page.top_bar.lbl_turn.text(), "第 1 回合")
 
     def test_a_prompt_of_one_answer_waits_for_使用_once_the_card_is_clicked(self):
@@ -808,14 +810,14 @@ class GameTests(PageCase):
         face = page.hand.face("card:diamonds_2_standard_2")
         other = page.hand.face(next(card["id"] for card in page.model()["hand"] if card["id"] != "card:diamonds_2_standard_2"))
         face.clicked.emit("card:diamonds_2_standard_2")
-        self.assertEqual(self.request()["id"], 13)           # clicked is not answered: 使用 answers
+        self.assertEqual(self.request()["id"], 14)           # clicked is not answered: 使用 answers
         self.assertEqual((face.y(), face._chosen, other.y(), other._chosen, page.choice.data()),
-                         (0, True, 24, False, dict(nothing_chosen(13), chosen=[FLASH])))     # a chosen card stands 24 over the row
+                         (0, True, 24, False, dict(nothing_chosen(14), chosen=[FLASH])))     # a chosen card stands 24 over the row
 
         self.assertEqual((keys(page), page.keys.btn_use.toolTip()), ([("取消", True), ("使用", True)], presenter.in_signs(label)))
         page.keys.btn_use.click()
         self.assertEqual((self.request()["id"], last_step(page), page.log.count()),
-                         (14, {"kind": "prompt", "answer": {"type": "choice", "ids": [FLASH]}}, 14))
+                         (15, {"kind": "prompt", "answer": {"type": "choice", "ids": [FLASH]}}, 14))   # the game goes on to the next prompt
         self.assertEqual((page.choice.cards, page.choice.chosen, page.hand.chosen()), ([], [], []))
 
     def test_取消_puts_the_choice_back_first_and_then_declines_a_prompt(self):
@@ -826,9 +828,9 @@ class GameTests(PageCase):
         APP.processEvents()
         page.hand.face("card:diamonds_2_standard_2").clicked.emit("card:diamonds_2_standard_2")
         page.keys.btn_cancel.click()
-        self.assertEqual((self.request()["id"], page.choice.chosen, page.keys.btn_use.isEnabled()), (13, [], False))
+        self.assertEqual((self.request()["id"], page.choice.chosen, page.keys.btn_use.isEnabled()), (14, [], False))
         page.keys.btn_cancel.click()
-        self.assertEqual((self.request()["id"], last_step(page)), (14, {"kind": "prompt", "answer": {"type": "choice", "ids": ["pass"]}}))
+        self.assertEqual((self.request()["id"], last_step(page)), (15, {"kind": "prompt", "answer": {"type": "choice", "ids": ["pass"]}}))
 
     def test_shutting_the_page_down_stops_what_answered_by_itself(self):
         page = self.page
@@ -858,10 +860,11 @@ class PlayTests(PageCase):
     def setUp(self):
         super().setUp()
         self.start(**DUEL)
+        turn(lambda: presenter.waits_for_person(self.page.model()))   # the pause of the draw passes first (2026-12-18)
 
     def test_the_play_phase_offers_the_hand_and_what_the_hero_can_do_and_ends_the_turn(self):
         page, bar = self.page, self.page.action_bar
-        self.assertEqual((self.kind(), self.request()["id"], page.model()["turn"]), (PLAY, 1, 1))
+        self.assertEqual((self.kind(), self.request()["id"], page.model()["turn"]), (PLAY, 2, 1))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options()),
                          (PLAYING, "请选择要使用的手牌或技能", "", []))     # a short line says what to do next (2026-12-11)
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", True, False), ("jiuyuan", "tag", False, False)])
@@ -910,7 +913,7 @@ class PlayTests(PageCase):
         self.assertEqual((face.y(), face._chosen, sorted({page.hand.face(item["id"]).y() for item in rest}),
                           [page.hand.face(item["id"])._chosen for item in rest]), (0, True, [24], [False] * 4))
         self.assertEqual((page.choice.data(), bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page)),
-                         (dict(nothing_chosen(1), cards=[card["id"]]), "已选【决斗】：点要指定的角色", "请选择【决斗】的目标", "点要指定的角色",
+                         (dict(nothing_chosen(2), cards=[card["id"]]), "已选【决斗】：点要指定的角色", "请选择【决斗】的目标", "点要指定的角色",
                           [], [("结束回合", True), ("取消", True), ("使用", False)]))
         self.assertEqual((other.targetable(), other.targeted(), page.my_plate.targetable()), (True, False, False))
         other.clicked.emit("AI1")
@@ -922,7 +925,7 @@ class PlayTests(PageCase):
                          ([], False, False, "请选择【决斗】的目标", "点要指定的角色"))
         other.clicked.emit("AI1")
         page.keys.btn_use.click()
-        self.assertEqual((self.kind(), self.request()["id"]), (PRESENT, 2))
+        self.assertEqual((self.kind(), self.request()["id"]), (PRESENT, 3))   # the answer was id 2's: the next stop is the 决斗's own
         self.assertEqual(page.table().record["steps"], [{"kind": "play", "answer": {"type": "action", "id": "play:duel:card:spades_A_standard_2:AI1"}}])
         self.assertEqual((page.choice.data(), other.targetable(), page.hand.face(page.model()["hand"][0]["id"]).y() if page.model()["hand"] else None),
                          (nothing_chosen(None), False, 24 if page.model()["hand"] else None))
@@ -939,7 +942,7 @@ class PlayTests(PageCase):
         self.assertGreater(lines, 0)
         page.keys.btn_cancel.click()
         self.assertEqual((bar.options(), keys(page), bar.context(), bar.hint(), page.choice.data(), page.log.count()),
-                         ([], [("结束回合", True), ("取消", False), ("使用", False)], PLAYING, "请选择要使用的手牌或技能", nothing_chosen(1), lines))
+                         ([], [("结束回合", True), ("取消", False), ("使用", False)], PLAYING, "请选择要使用的手牌或技能", nothing_chosen(2), lines))
         page.hand.face(card["id"]).clicked.emit(card["id"])
         page.hand.face(card["id"]).clicked.emit(card["id"])
         self.assertEqual((page.choice.cards, page.hand.face(card["id"]).y(), page.keys.btn_use.isEnabled(), bar.hint(), bar.detail()),
@@ -950,7 +953,7 @@ class PlayTests(PageCase):
         page.skills.button("zhiheng").click()
         APP.processEvents()
         asked = self.request()
-        self.assertEqual((asked["kind"], asked["prompt"], asked["min"], asked["max"], asked["id"]), (PROMPT, "zhiheng_cards", 1, 5, 2))
+        self.assertEqual((asked["kind"], asked["prompt"], asked["min"], asked["max"], asked["id"]), (PROMPT, "zhiheng_cards", 1, 5, 3))
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", False, True), ("jiuyuan", "tag", False, False)])   # its own prompt: lit, nothing to click
         self.assertEqual(last_step(page), {"kind": "play", "answer": {"type": "action", "id": ZHENG}})
         self.assertEqual((bar.context(), bar.options(), page.keys.btn_use.text(), keys(page)),
@@ -967,16 +970,16 @@ class PlayTests(PageCase):
         page.hand.face(spades_2).clicked.emit(spades_2)
         self.assertEqual((page.choice.chosen, page.hand.chosen()), ([labels[spades_a], labels[spades_2]], [spades_a, spades_2]))
         page.keys.btn_cancel.click()
-        self.assertEqual((page.choice.chosen, page.hand.chosen(), page.keys.btn_use.isEnabled(), self.request()["id"]), ([], [], False, 2))
+        self.assertEqual((page.choice.chosen, page.hand.chosen(), page.keys.btn_use.isEnabled(), self.request()["id"]), ([], [], False, 3))
         page.keys.btn_use.click()
-        self.assertEqual(self.request()["id"], 2)           # nothing down: nothing is answered
+        self.assertEqual(self.request()["id"], 3)           # nothing down: nothing is answered
         page.hand.face(hearts_k).clicked.emit(hearts_k)
         page.hand.face(spades_2).clicked.emit(spades_2)
         self.assertEqual((sorted(page.hand.chosen()), page.keys.btn_use.toolTip()), ([hearts_k, spades_2],
                          "；".join(presenter.in_signs(option["label"]) for option in asked["options"]
                                    if option["id"] in (labels[hearts_k], labels[spades_2]))))
         page.keys.btn_use.click()
-        self.assertEqual((self.kind(), self.request()["id"]), (PLAY, 3))
+        self.assertEqual((self.kind(), self.request()["id"]), (PLAY, 4))
         self.assertEqual(last_step(page), {"kind": "prompt", "answer": {"type": "choice", "ids": [labels[hearts_k], labels[spades_2]]}})
         self.assertEqual([(card["name"], card["usable"]) for card in page.model()["hand"]],
                          [("决斗", True), ("闪", False), ("决斗", True), ("仁王盾", True), ("杀", True)])
@@ -996,6 +999,7 @@ class SkillsTests(PageCase):
     def test_a_skill_that_takes_a_card_is_chosen_by_its_button_then_a_card_then_a_seat(self):
         page, bar = self.page, self.page.action_bar
         self.start(**GANNING)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         self.assertEqual((page.skills.entries(), page.skills.button("qixi").text(), page.skills.button("qixi").toolTip()[:4]),
                          ([("qixi", "button", True, False)], "奇袭", "【奇袭】"))
         self.assertTrue(page.skills.button("qixi").toolTip().endswith("\n点一张手牌，再点要指定的角色"))
@@ -1005,18 +1009,18 @@ class SkillsTests(PageCase):
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), keys(page), page.skills.entries(), page.choice.data()),
                          ("【奇袭】点一张手牌，再点要指定的角色", "请选择要使用的手牌或技能", "【奇袭】点一张手牌，再点要指定的角色",
                           [("结束回合", True), ("取消", True), ("使用", False)],
-                          [("qixi", "button", True, True)], dict(nothing_chosen(1), skill="qixi", by_skill=True)))
+                          [("qixi", "button", True, True)], dict(nothing_chosen(2), skill="qixi", by_skill=True)))
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), page.hand.face(card["id"])._dim) for card in page.model()["hand"]],
                          [("决斗", True, False), ("雌雄双股剑", True, False), ("爪黄飞电", False, True), ("决斗", True, False), ("杀", False, True)])
         horse = next(card["id"] for card in page.model()["hand"] if card["name"] == "爪黄飞电")
         page.hand.face(horse).clicked.emit(horse)                       # dim: 奇袭 takes a black card only
-        self.assertEqual(page.choice.data(), dict(nothing_chosen(1), skill="qixi", by_skill=True))
+        self.assertEqual(page.choice.data(), dict(nothing_chosen(2), skill="qixi", by_skill=True))
         club = next(card["id"] for card in page.model()["hand"] if card["name"] == "决斗" and card["suit"] == "clubs")
         page.hand.face(club).clicked.emit(club)
         other = page.table_view.plate("AI1")
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), other.targetable(), page.choice.data(), page.hand.chosen()),
                          ("【奇袭】已选【决斗】：点要指定的角色", "请选择【决斗】的目标", "点要指定的角色", True,
-                          dict(nothing_chosen(1), cards=[club], skill="qixi", by_skill=True), [club]))
+                          dict(nothing_chosen(2), cards=[club], skill="qixi", by_skill=True), [club]))
         other.clicked.emit("AI1")
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), keys(page), page.keys.btn_use.toolTip()),
                          ("【奇袭】已选【决斗】→ 黄盖", "已选【决斗】→ 黄盖", "点「使用」，或换一名角色",
@@ -1024,12 +1028,13 @@ class SkillsTests(PageCase):
         page.keys.btn_use.click()
         settle()
         self.assertEqual((self.kind(), self.request()["prompt"], self.request()["id"], last_step(page)),
-                         (PROMPT, "dismantle_area", 3, {"kind": "play", "answer": {"type": "action", "id": "skill:qixi:card:clubs_A_standard_2:AI1"}}))
-        self.assertEqual((page.skills.entries(), page.choice.data(), page.hand.chosen()), ([("qixi", "button", False, False)], nothing_chosen(3), []))
+                         (PROMPT, "dismantle_area", 4, {"kind": "play", "answer": {"type": "action", "id": "skill:qixi:card:clubs_A_standard_2:AI1"}}))
+        self.assertEqual((page.skills.entries(), page.choice.data(), page.hand.chosen()), ([("qixi", "button", False, False)], nothing_chosen(4), []))
 
     def test_the_button_of_a_skill_is_pressed_down_while_the_skill_stands_and_comes_up_when_clicked_again(self):
         page, bar = self.page, self.page.action_bar
         self.start(**GANNING)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         button = page.skills.button("qixi")
         button.click()
         settle()
@@ -1037,17 +1042,18 @@ class SkillsTests(PageCase):
         button.click()                                                   # clicked again: it comes up
         settle()
         self.assertEqual((button.isChecked(), bar.context(), bar.hint(), page.choice.data(), keys(page)),
-                         (False, PLAYING, "请选择要使用的手牌或技能", nothing_chosen(1), [("结束回合", True), ("取消", False), ("使用", False)]))
+                         (False, PLAYING, "请选择要使用的手牌或技能", nothing_chosen(2), [("结束回合", True), ("取消", False), ("使用", False)]))
         button.click()
         settle()
         page.keys.btn_cancel.click()                                           # 取消 puts the skill back too
         settle()
         self.assertEqual((button.isChecked(), page.choice.data(), bar.context(), bar.hint()),
-                         (False, nothing_chosen(1), PLAYING, "请选择要使用的手牌或技能"))
+                         (False, nothing_chosen(2), PLAYING, "请选择要使用的手牌或技能"))
 
     def test_a_locked_skill_is_a_tag(self):
         page = self.page
         self.start(mode="five_player_identity", difficulty="medium", hero="zhangfei", identity="lord", seed=BASE_SEED + 3)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         self.assertEqual(page.skills.entries(), [("paoxiao", "tag", False, False)])
         tag, = [widget for widget, *_ in page.skills._shown]
         self.assertEqual((type(tag).__name__, tag.text(), tag.objectName(), tag.toolTip()[:4]),
@@ -1060,6 +1066,7 @@ class SkillsTests(PageCase):
     def test_a_prompt_of_a_skill_is_answered_by_the_skill_button(self):
         page, bar = self.page, self.page.action_bar
         self.start(mode="duel", difficulty="medium", hero="zhugeliang", identity="", seed=BASE_SEED + 3)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         turn(lambda: presenter.waits_for_person(page.model()))
         settle()
         self.assertEqual((self.request()["prompt"], bar.options(), keys(page), page.keys.btn_use.text()),
@@ -1082,6 +1089,7 @@ class SkillsTests(PageCase):
         page = self.page
         self.assertEqual(page.skills.entries(), [])                     # no game yet
         self.start(**GANNING)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         settle()
         self.assertEqual((page.skills.parentWidget() is page.console, page.skills.isHidden()), (True, False))   # in the console
         self.assertTrue(all(widget.parent() is page.skills for widget, *_ in page.skills._shown))
@@ -1091,6 +1099,7 @@ class EndTests(PageCase):
     def test_a_whole_game_plays_out_under_托管_and_is_kept_as_one_record(self):
         page = self.page
         self.start()
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         with mock.patch.object(pacing, "AUTO_MS", 1), mock.patch.object(pacing, "SPECTATE_MS", 1):
             page.top_bar.btn_auto.click()
             self.assertEqual((page.top_bar.btn_auto.isChecked(), page.waiting() > 0), (True, True))
@@ -1165,9 +1174,10 @@ class EndTests(PageCase):
     def test_resigning_is_asked_for_twice_and_ends_the_game_as_a_loss_that_is_kept(self):
         page = self.page
         self.start(**DUEL)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         page.top_bar.btn_resign.click()
         self.assertEqual((page.top_bar.btn_resign.text(), page.top_bar.armed(), page.model()["result"], self.request()["id"]),
-                         ("确认认输", "确认认输", None, 1))
+                         ("确认认输", "确认认输", None, 2))      # the cue of the draw phase was the game's first request
         page.top_bar.btn_resign.click()
         self.assertEqual((page.top_bar.btn_resign.text(), page.top_bar.armed()), ("认输", ""))
         self.assertEqual(page.model()["result"], {"outcome": "loss", "result": "player_side_loss", "end_reason": "resigned",
@@ -1181,6 +1191,7 @@ class EndTests(PageCase):
     def test_再来一局_is_the_same_game_with_another_seed(self):
         page = self.page
         self.start(**DUEL)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         page.top_bar.btn_resign.click()
         page.top_bar.btn_resign.click()
         APP.processEvents()
@@ -1195,6 +1206,7 @@ class EndTests(PageCase):
     def test_leaving_is_asked_for_twice_and_drops_the_game_without_a_record(self):
         page = self.page
         self.start(**DUEL)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         page.top_bar.btn_leave.click()
         self.assertEqual((page.top_bar.btn_leave.text(), page.showing_setup(), page.in_game()), ("确认离开", False, True))
         page.top_bar.btn_leave.click()
@@ -1204,6 +1216,7 @@ class EndTests(PageCase):
     def test_after_falling_the_page_watches_and_can_skip_to_the_end(self):
         page = self.page
         self.start(**WATCHED)
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
         self.assertEqual((page.table().setup.seed, page.table().setup.identity), (WATCHED["seed"], None))
         with mock.patch.object(pacing, "AUTO_MS", 1):   # the computer plays for me at once; a spectator's stop is held
             page.top_bar.btn_auto.click()
@@ -1629,12 +1642,14 @@ class SampleTests(PageCase):
         keys_at = lambda: [button.isVisible() for button in (page.keys.btn_use, page.keys.btn_cancel, page.keys.btn_end, page.keys.btn_skip)]  # noqa: E731
         row = lambda: [(plate.seat()["id"], plate.x(), plate.y(), plate.kind()) for plate in view.plates()]  # noqa: E731
         self.shown(made["opening"], (1136, 716))
-        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options()), ("周瑜　出牌阶段：周瑜使用【杀】", "周瑜的出牌阶段", "周瑜使用【杀】", []))
+        # the opening is the cue of the first turn's draw phase (2026-12-18): its word is on the stage, the cards of
+        # the action before it are none -- nothing was shown before it
+        self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options()), ("周瑜　摸牌阶段：摸了3张牌", "周瑜的摸牌阶段", "摸了3张牌", []))
         self.assertEqual((keys(page), keys_at(), words(page)), ([], [False] * 4, ["尔虞我诈：五人身份局　中等", "第 1 回合", "周瑜"]))
-        self.assertEqual(phases(page), [("准备", "PhaseDone"), ("判定", "PhaseDone"), ("摸牌", "PhaseDone"), ("出牌", "PhaseOn"),
+        self.assertEqual(phases(page), [("准备", "PhaseDone"), ("判定", "PhaseDone"), ("摸牌", "PhaseOn"), ("出牌", "Phase"),
                                         ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
-                         ("周瑜使用【杀】", "→ 孙权", ["杀"]))
+                         ("摸了3张牌", "", []))
         # the table under the top bar, beside the log; the seats in a row along its top and the stage under them; how tall
         # the table is, is what the console leaves (the hint over the hand is the font's)
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().y(), piles.geometry(), view.layout_name()),
@@ -1647,14 +1662,15 @@ class SampleTests(PageCase):
                          [("乐不思蜀", False, False), ("杀", False, False), ("闪", False, False), ("杀", False, False)])
         self.assertEqual((page.hand.size_name(), page.hand.whole()), ("hand", True))
         self.assertEqual(page.log.text().splitlines(), ["第 0 回合", "· 正式对局已建立，使用108张标准牌组。", "第 1 回合  周瑜",
-                                                        "★ 周瑜发动英姿。", "→ 周瑜使用【杀】（♥10）。"])
+                                                        "★ 周瑜发动英姿。"])   # the draw cue is the last thing said of so far
         self.shown(made["play"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
                          (PLAYING, "请选择要使用的手牌或技能", "", [], [("结束回合", True), ("取消", False), ("使用", False)], [True, True, True, False]))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 37 回合", "张飞"])
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 65 回合", "张飞"])
         self.assertEqual(phases(page)[3:], [("出牌", "PhaseOn"), ("弃牌", "Phase"), ("结束", "Phase")])
+        # the play sample's stop sits right after a turn's draw: the stage keeps the cards of the action before
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
-                         ("黄盖 · 乐不思蜀判定", "", ["杀"]))
+                         ("摸了2张牌", "", ["杀", "杀"]))
         self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (190, 880, QRect(0, 0, 118, 94)))
         self.assertGreater(view.height(), tall)                             # no second line under the hint: the console a line shorter
         self.assertEqual(stage.geometry().height(), view.height() - 190)
@@ -1662,18 +1678,18 @@ class SampleTests(PageCase):
                                         ("AI4", 336, 0, seat_ui.STANDARD), ("AI1", 147, 0, seat_ui.STANDARD)])
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["play"]["hand"]],
-                         [("闪电", True, True, False), ("乐不思蜀", True, True, False), ("桃园结义", True, True, False),
-                          ("闪电", True, True, False), ("杀", True, True, False)])
-        self.assertEqual((page.hand.size_name(), page.hand.whole()), ("small", True))
+                         [("八卦阵", True, True, False), ("杀", True, True, False), ("闪", False, False, False),
+                          ("闪", False, False, False), ("闪", False, False, False), ("闪", False, False, False)])
+        self.assertEqual((page.hand.size_name(), page.hand.whole()), ("hand", False))    # six cards: they lie over one another a little
         mine = page.my_plate
         self.assertEqual((mine.seat()["hero"]["name"], [(slot["card"]["name"] if slot["card"] else slot["name"]) for slot in mine.seat()["slots"]],
                           painted(mine, seat_ui)),
-                         ("张飞", ["寒冰剑", "八卦阵", "+1 马", "赤兔"],
+                         ("张飞", ["方天画戟", "八卦阵", "的卢", "大宛"],
                           # the painter's words in their order: the kingdom, the role, the name, how many cards the seat holds
                           # (the vigour is a row of dots, written in no word), and for each card equipped its rank and its
                           # name (a slot that holds nothing has the word of the slot in grey since 2026-12-12; nothing is said
                           # under the mouse there)
-                          ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"]))
+                          ["蜀", "主公", "张飞", "6", "Q", "方天画戟", "2", "八卦阵", "5", "的卢", "K", "大宛"]))
         self.shown(made["prompt"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
                          ("闪响应　甘宁需要为【杀】打出第1张【闪】。", "闪响应", "甘宁需要为【杀】打出第1张【闪】。", [], [("取消", True), ("使用", False)],
@@ -2107,16 +2123,19 @@ class FaceTests(PageCase):
         stands in grey where its chip would be -- ``test_a_slot_of_the_equipment_that_holds_nothing_…``).
         The rows of the card add up to its height, the cells of the four slots to the row of the equipment."""
         tokens = theme_ui.TOKENS
-        self.page.present(json.loads(json.dumps(sample_views.build(self.theme)["play"])))
+        shown = json.loads(json.dumps(sample_views.build(self.theme)["play"]))
+        mine = next(seat for seat in shown["seats"] if seat["me"])
+        mine["hp"] = mine["max_hp"] = 5                 # five of five, what the pins below were written for
+        self.page.present(shown)
         settle()
         plate = self.page.my_plate
         slots = plate.seat()["slots"]
         spec = seat_ui.SPECS[seat_ui.STANDARD]
-        self.assertEqual([slot["card"]["name"] if slot["card"] else None for slot in slots], ["寒冰剑", "八卦阵", None, "赤兔"])
+        self.assertEqual([slot["card"]["name"] if slot["card"] else None for slot in slots], ["方天画戟", "八卦阵", "的卢", "大宛"])
         self.assertEqual([(slot["card"]["suit"], slot["card"]["rank"]) for slot in slots if slot["card"]],
-                         [("spades", "2"), ("clubs", "2"), ("hearts", "5")])
+                         [("diamonds", "Q"), ("clubs", "2"), ("clubs", "5"), ("spades", "K")])
         self.assertEqual(painted(plate, seat_ui),
-                         ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"])
+                         ["蜀", "主公", "张飞", "6", "Q", "方天画戟", "2", "八卦阵", "5", "的卢", "K", "大宛"])
         self.assertEqual((plate.width(), plate.height(), plate.kind(), plate.card_rect().getRect()), (146, 182, seat_ui.STANDARD, (3.0, 3.0, 140.0, 176.0)))
         self.assertEqual({name: box.getRect() for name, box in plate.rows().items()},
                          {"portrait": (9.0, 9.0, 128.0, 88.0), "name": (9.0, 97.0, 128.0, 20.0), "vigour": (9.0, 117.0, 128.0, 18.0), "equip": (9.0, 135.0, 128.0, 36.0)})
@@ -2136,10 +2155,10 @@ class FaceTests(PageCase):
             other = QColor(tokens["text" if slot["card"]["red"] else "red_suit_lit"])
             self.assertTrue(has_colour(image, sign, own, 1, ratio), (slot, own))
             self.assertFalse(has_colour(image, sign, other, 0, ratio), slot)
-        self.assertEqual(tips, ["武器：寒冰剑（♠2）：范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
+        self.assertEqual(tips, ["武器：方天画戟（♦Q）：范围4；最后一张手牌当【杀】使用时，可额外指定至多两名合法目标。",
                                 "防具：八卦阵（♣2）：防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-                                "",
-                                "-1 马：赤兔（♥5）：-1马；你到其他角色的距离−1。"])
+                                "+1 马：的卢（♣5）：+1马；其他角色到你的距离+1。",
+                                "-1 马：大宛（♠K）：-1马；你到其他角色的距离−1。"])
         self.assertEqual(plate._tip_at(QPoint(12, 124)), "体力 5/5")             # the row of the vigour says how much there is
         self.assertEqual(plate._tip_at(QPoint(12, 30)), "")                      # the portrait says nothing
 
@@ -2152,8 +2171,12 @@ class FaceTests(PageCase):
         tokens = theme_ui.TOKENS
         made = sample_views.build(self.theme)
         page = self.page
-        words = ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"]     # the sample of the play phase: a weapon, an armour and a horse
-        page.present(json.loads(json.dumps(made["play"])))
+        shown = json.loads(json.dumps(made["play"]))
+        mine = next(seat for seat in shown["seats"] if seat["me"])
+        mine["hp"] = mine["max_hp"] = 5                 # five of five, what the pins below were written for
+        mine["slots"][2]["card"] = None                 # and an empty +1 slot: the word of it is what this test is about
+        words = ["蜀", "主公", "张飞", "6", "Q", "方天画戟", "2", "八卦阵", "+1 马", "K", "大宛"]
+        page.present(shown)
         settle()
         plate, spec = page.my_plate, seat_ui.SPECS[seat_ui.STANDARD]
         self.assertEqual([(word, colour) for word, colour in painted_in(plate, seat_ui) if colour == tokens["disabled"]],
@@ -2192,6 +2215,8 @@ class FaceTests(PageCase):
         made = sample_views.build(self.theme)
         spec = seat_ui.SPECS[seat_ui.STANDARD]
         shown = json.loads(json.dumps(made["play"]))
+        mine = next(seat for seat in shown["seats"] if seat["me"])
+        mine["hp"] = mine["max_hp"] = 5                 # five of five, what the pins below were written for
         self.page.present(shown)
         settle()
         plate = self.page.my_plate
@@ -2207,7 +2232,7 @@ class FaceTests(PageCase):
                     for centre in seat_ui.dot_centres(spec, plate.seat()["max_hp"])]
 
         self.assertEqual(dots(), [True] * 5)                                  # five of five
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6", "Q", "方天画戟", "2", "八卦阵", "5", "的卢", "K", "大宛"])
         self.page.present(json.loads(json.dumps(made["prompt"])))
         settle()
         self.assertEqual((plate.seat()["hp"], plate.seat()["max_hp"]), (3, 4))
@@ -2218,7 +2243,7 @@ class FaceTests(PageCase):
         mine["alive"], mine["hp"] = False, 0
         self.page.present(fallen)
         settle()
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔", "阵亡"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6", "Q", "方天画戟", "2", "八卦阵", "5", "的卢", "K", "大宛", "阵亡"])
         self.assertEqual(lines_drawn(plate, seat_ui), [])
         # more points than the row holds: x/y, in the colour of success while the seat lives
         seven = json.loads(json.dumps(made["play"]))
@@ -2226,7 +2251,8 @@ class FaceTests(PageCase):
         mine["hp"], mine["max_hp"] = 6, 7
         self.page.present(seven)
         settle()
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6/7", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"])
+        self.assertEqual(painted(plate, seat_ui),
+                         ["蜀", "主公", "张飞", "6/7", "6", "Q", "方天画戟", "2", "八卦阵", "5", "的卢", "K", "大宛"])
         image, ratio = plate.grab().toImage(), plate.devicePixelRatioF()
         tally = QRectF(6, 114, 46, 18)
         self.assertEqual([has_colour(image, tally, QColor(tokens[colour]), 1, ratio) for colour in ("success", "danger", "text")], [True, False, False])
@@ -2237,7 +2263,7 @@ class FaceTests(PageCase):
         settle()
         said = painted(plate, seat_ui)
         self.assertEqual((said[:-1], said[-1].startswith("大乔受到许褚造成"), said[-1].endswith("…")),
-                         (["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"], True, True))   # cut short where it is longer than the band is wide
+                         (["蜀", "主公", "张飞", "6", "Q", "方天画戟", "2", "八卦阵", "5", "的卢", "K", "大宛"], True, True))   # cut short where it is longer than the band is wide
         window = plate.rows()["portrait"]
         band = QRectF(window.left() + 2, window.center().y(), window.width() - 4, window.height() / 2 - 2)
         self.assertEqual(band.getRect(), (11.0, 53.0, 124.0, 42.0))
@@ -2245,10 +2271,10 @@ class FaceTests(PageCase):
         self.assertTrue(has_colour(image, band.adjusted(2, 2, -2, -2), QColor(12, 17, 25), 14, ratio))
         self.assertTrue(has_colour(image, band, QColor(tokens["danger"]), 1, ratio))
         self.assertTrue(has_colour(image, QRectF(9, 119, 80, 8), QColor(tokens["success"]), 1, ratio))
-        self.assertTrue(has_colour(image, QRectF(8, 133, 60, 16), QColor(tokens["text"]), 1, ratio))
+        self.assertTrue(has_colour(image, QRectF(6, 132, 128, 36), QColor(tokens["text"]), 1, ratio))   # the chips of the equipment are still painted
         plate._bubble_gone()
         settle()
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "5", "2", "寒冰剑", "2", "八卦阵", "+1 马", "5", "赤兔"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6", "Q", "方天画戟", "2", "八卦阵", "5", "的卢", "K", "大宛"])
         # a card marked 切裂 in the equipment: its name is struck out
         cut = json.loads(json.dumps(made["play"]))
         mine = next(seat for seat in cut["seats"] if seat["me"])

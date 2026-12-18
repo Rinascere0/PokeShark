@@ -74,6 +74,7 @@ class Stage(QWidget):
         self._text = ""
         self._targets = ""
         self._damage = False
+        self._kind = None                   # the kind of the cue the stage shows (the draw and the discard fly)
         self._cards: list[dict] = []
         self._inside = False                 # whether the piles stand in the stage (``set_piles_inside``)
         self._faces = [CardFace("stage", self) for _ in range(3)]
@@ -87,6 +88,7 @@ class Stage(QWidget):
             self._cards = []                           # a game that has shown nothing yet: not the cards of the one before
         self._text = stage["text"] or ""
         self._damage = bool(stage["damage"])
+        self._kind = stage["kind"]
         targets = [names.get(target, target) for target in stage["targets"]]
         if self._damage:
             self._targets = "　".join(targets + [self._text]).strip()
@@ -206,6 +208,14 @@ class Piles(QWidget):
         self.setToolTip(f"牌堆还剩 {self._deck} 张；弃牌堆 {self._count} 张")
         self.update()
 
+    def deck_rect(self, host: QWidget) -> QRect:
+        """Where the deck stands, in the pixels of ``host``: what a drawn card flies from (the draw phase)."""
+        return QRect(self.mapTo(host, QPoint(0, 0)) + QPoint(0, 4), QSize(52, 74))
+
+    def discard_rect(self, host: QWidget) -> QRect:
+        """Where the top of the discard pile stands, in the pixels of ``host``: what a discarded card flies to."""
+        return QRect(self._face.mapTo(host, QPoint(0, 0)), self._face.size())
+
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
@@ -262,6 +272,14 @@ class TableView(QWidget):
             if plate.seat() is not None and plate.seat()["id"] == seat_id:
                 return plate
         return None
+
+    def deck_rect(self, host: QWidget) -> QRect:
+        """Where the deck stands, in the pixels of ``host``: what a drawn card flies from (the draw phase)."""
+        return self._piles.deck_rect(host)
+
+    def discard_rect(self, host: QWidget) -> QRect:
+        """Where the top of the discard pile stands, in the pixels of ``host``: what a discarded card flies to."""
+        return self._piles.discard_rect(host)
 
     def layout_name(self) -> str:
         """How the seats stand: ``ROW``, ``COLUMNS``, ``SIDES``, ``BESIDE`` or ``TOP``."""

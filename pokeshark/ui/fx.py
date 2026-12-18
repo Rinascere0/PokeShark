@@ -408,6 +408,24 @@ class Fx(QObject):
         face.deleteLater()
         return picture
 
+    def back_of(self, size: QSize):
+        """The back of a card at ``size``, as a picture to fly: what a drawn card flies under (the draw phase,
+        ``SharkPage._draw_phase_motion``).  A painted one where the theme has no picture of a back, as the piles draw."""
+        pictures = art.of(self._page)
+        if pictures is not None:
+            back = pictures.scaled(pictures.address("card_back"), size, self._page.devicePixelRatioF())
+            if back is not None:
+                return back
+        picture = QPixmap(size)
+        picture.fill(Qt.transparent)
+        painter = QPainter(picture)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(QPen(QColor("#6f8fc4"), 1.2))
+        painter.setBrush(QColor("#223c60"))
+        painter.drawRoundedRect(QRectF(0.5, 0.5, size.width() - 1, size.height() - 1), 5, 5)
+        painter.end()
+        return picture
+
 
 def of(widget) -> Fx | None:
     """The motion of the page ``widget`` is on; None when it is on no page that moves (a piece of the page drawn on its own

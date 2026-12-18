@@ -532,17 +532,34 @@
   }
  },
  "stage": {
-  "kind": "result",
-  "text": "夏侯惇击杀反贼，摸三张牌。",
+  "kind": "discard",
+  "text": "弃置1张牌",
   "actor": "AI3",
-  "cards": [],
+  "cards": [
+   {
+    "id": "card:spades_A_standard_1",
+    "kind": "lightning",
+    "name": "闪电",
+    "category": "trick",
+    "subtype": "delayed",
+    "suit": "spades",
+    "rank": "A",
+    "point": 1,
+    "red": false,
+    "suit_name": "黑桃",
+    "colour": "#4c8a5c",
+    "tag": "延时锦囊",
+    "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
+    "art": "art/card/lightning.png"
+   }
+  ],
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "夏侯惇击杀反贼，摸三张牌。"
+  "line": "夏侯惇弃置1张牌：【闪电】。"
  },
  "request": {
-  "id": 225,
+  "id": 252,
   "kind": "spectate",
   "seat": "P1",
   "prompt": "",
@@ -558,26 +575,7 @@
  },
  "log": [
   {
-   "seq": 484,
-   "turn": 31,
-   "text": "夏侯惇弃置1张牌：【闪电】。",
-   "private": false,
-   "parts": [
-    "夏侯惇弃置1张牌：【闪电】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "A"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "discard",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 485,
+   "seq": 512,
    "turn": 31,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -591,5 +589,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 485
+ "seq": 512
 }

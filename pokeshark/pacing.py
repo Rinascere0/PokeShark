@@ -20,6 +20,8 @@ HOLD_MS: dict[str | None, int] = {
     "judgement": 900,          # a judgement card is turned over
     "judgement_replace": 700,  # a judgement card is changed for another
     "rescue": 750,             # a seat is saved while dying
+    "draw": 700,               # the draw phase: the backs of the drawn cards fly to their seats
+    "discard": 750,            # the discard phase: the discarded cards fly to the pile
     None: 160,                 # a stop that shows nothing in particular
 }
 UNKNOWN_HOLD_MS = 600

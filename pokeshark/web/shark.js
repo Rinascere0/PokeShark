@@ -1132,7 +1132,10 @@
             stage: {
                 words: line ? [stage.text || NO_CUE, line] : [stage.text || NO_CUE],
                 cards: cards.map(function (card) { return {id: card.id, name: card.name, art: artOf(card)}; }),
-                text: stage.text, targets: line, damage: !!stage.damage
+                text: stage.text, targets: line, damage: !!stage.damage,
+                // the kind of the cue the stage shows (the draw and the discard fly, a judgement turns in): until
+                // 2026-12-18 the reading carried none of it, and the page's turned-in animation never fired
+                kind: stage.kind === undefined ? null : stage.kind
             },
             piles: {
                 words: ['牌堆 ' + model.table.deck, '弃牌 ' + model.table.discard_count],
@@ -2644,6 +2647,8 @@
         this.drawn = {};
         this.nodes = {};
         this.stageIds = [];                         // the cards the stage showed (``flights``)
+        this.lastHands = null;                      // the hands the page saw last, by seat (``drawGhosts``, the draw phase)
+        this.lastMine = null;                       // the ids of my hand then
         this.logAt = 0;                              // how many blocks of the log are on the page
         this.logGame = -1;                           // the game whose log is on the page
         this.logLevel = null;                        // the level it was drawn at
@@ -3493,6 +3498,7 @@
         var reading = read(this.client), nodes = this.nodes, client = this.client;
         this.drawArt(reading.art);
         this.inDraw = true;
+        var handsBefore = this.rememberHands(reading);     // what the page showed last (``drawGhosts``, the draw phase)
         var flights = this.flights(reading),                   // first: where the cards that come onto the stage stood
             turnMs = this.ms(300);                           // a card that was turned over turns for this long
         // the line above the table
@@ -3539,7 +3545,6 @@
             this.drawn.stage = stageKey;
             nodes.stage.classList.toggle('is-damage', !!stage.damage);
             nodes.stageText.textContent = stage.words[0];
-            nodes.stageCards.replaceChildren();
             stage.cards.forEach(function (item) {
                 var card = findCard(client, item.id);
                 if (!card) return;
@@ -3557,6 +3562,7 @@
         }
         this.flyCards(flights);
         this.drawTrail(stage, flights);
+        if (stage.kind === 'draw') this.drawGhosts(reading, handsBefore);
         this.region('piles', reading.piles, nodes.piles, function (holder, piles) {
             holder.title = piles.tip;
             var deck = el('div', 'sk-pile');
@@ -3724,11 +3730,17 @@
     Page.prototype.flyCards = function (flights) {
         if (!flights.length || !this.moves() || !root.Element || !Element.prototype.animate) return;
         var page = this, ms = this.ms(220);
+        // the cards of the discard phase fly on to the pile: the stage shows what was thrown away, and the card
+        // goes where it lies now (2026-12-18, the user's word: the phase is to be seen)
+        var pileCard = page.client.model && page.client.model.stage.kind === 'discard'
+            && page.nodes.piles.children[1] ? page.nodes.piles.children[1].querySelector('.sk-card') : null;
         flights.forEach(function (flight) {
-            var target = null;
+            var stageNode = null;
             Array.prototype.forEach.call(page.nodes.stageCards.children, function (node) {
-                if (node.skCard && node.skCard.id === flight.id) target = node;
+                if (node.skCard && node.skCard.id === flight.id) stageNode = node;
             });
+            var target = stageNode;
+            if (pileCard && pileCard.offsetWidth) target = pileCard;    // the discarded card flies to the pile
             if (!target || !target.offsetWidth) return;
             var to = target.getBoundingClientRect(), from = flight.from;
             if (!from || !from.width) {                  // played by another seat: from the middle of its card
@@ -3739,7 +3751,8 @@
             copy.className = 'sk-flight';
             copy.style.width = from.width + 'px';
             copy.style.height = from.height + 'px';
-            copy.appendChild(cardNode(flight.card || target.skCard, flight.from ? (flight.size || 'hand') : target.skSize, null,
+            copy.appendChild(cardNode(flight.card || (stageNode && stageNode.skCard),
+                                      flight.from ? (flight.size || 'hand') : (stageNode ? stageNode.skSize : 'mini'), null,
                                       page.client.art));
             page.element.appendChild(copy);
             var glide = copy.animate([
@@ -3769,6 +3782,67 @@
                 {duration: ms, easing: 'ease-out'});
             glide.onfinish = function () { copy.remove(); };
         });
+    };
+
+    /** The hands the page shows now, by seat, and the ids of mine: what the model before showed comes back
+     * (``drawGhosts`` reads the growth of the draw phase off the two). */
+    Page.prototype.rememberHands = function (reading) {
+        var before = {hands: this.lastHands, mine: this.lastMine}, now = {}, nowMine = [];
+        (reading.seats || []).forEach(function (seat) { now[seat.id] = seat.hand; });
+        (reading.hand || []).forEach(function (item) { nowMine.push(item.id); });
+        this.lastHands = now;
+        this.lastMine = nowMine;
+        return before;
+    };
+
+    /** The draw phase (2026-12-18, the user's word: 摸牌/弃牌阶段加一个动画，牌移动的效果): the backs of the drawn
+     * cards fly from the deck to the card of every seat whose hand grew since the model before -- mine by face, to my
+     * hand.  The cue carries no cards (they are private), so the page reads the growth off the two models; the stage
+     * keeps the action before (above). */
+    Page.prototype.drawGhosts = function (reading, before) {
+        if (!this.moves() || !root.Element || !Element.prototype.animate) return;
+        var page = this, last = before && before.hands, lastMine = before && before.mine;
+        if (!last) return;
+        var deck = this.nodes.piles.querySelector('.sk-pile .sk-deck');
+        if (!deck || !deck.offsetWidth) return;
+        var from = deck.getBoundingClientRect(), ms = this.ms(340), gap = this.ms(90), wait = 0;
+        reading.seats.forEach(function (seat) {
+            var grew = (seat.hand || 0) - (last[seat.id] || 0);
+            if (grew <= 0) return;
+            var mine = seat.id === reading.me;
+            var fresh = mine ? (reading.hand || []).filter(function (item) { return !lastMine || lastMine.indexOf(item.id) < 0; })
+                                    .map(function (item) { return item.id; }) : [];
+            var hand = mine && fresh.length && page.nodes.hand.offsetWidth ? page.nodes.hand.getBoundingClientRect() : null;
+            if (hand) {
+                fresh.slice(0, 3).forEach(function (id, i) {
+                    var card = page.client.model.hand.filter(function (one) { return one.id === id; })[0];
+                    if (card) page.flyGhost(from, hand, ms, wait + i * gap, cardNode(card, 'mini', null, page.client.art));
+                });
+                return;
+            }
+            var plate = page.plateOf(seat.id);
+            if (!plate || !plate.offsetWidth) return;
+            var to = plate.getBoundingClientRect();
+            for (var i = 0; i < Math.min(grew, 3); i++) page.flyGhost(from, to, ms, wait + i * gap, null);
+            wait += gap * 2;
+        });
+    };
+
+    /** A ghost the size of the deck's card flies from ``from`` to the middle of ``to`` and fades on the way
+     * (``node``: the face it carries; none -- the back of the deck). */
+    Page.prototype.flyGhost = function (from, to, ms, delay, node) {
+        var copy = document.createElement('div');
+        copy.className = 'sk-flight';
+        copy.style.width = from.width + 'px';
+        copy.style.height = from.height + 'px';
+        copy.appendChild(node || el('div', 'sk-ghost-back'));
+        this.element.appendChild(copy);
+        var left = to.left + to.width / 2 - from.width / 2, top = to.top + to.height / 2 - from.height / 2;
+        var glide = copy.animate([
+            {transform: 'translate(' + from.left + 'px, ' + from.top + 'px)', opacity: 1},
+            {transform: 'translate(' + left.toFixed(1) + 'px, ' + top.toFixed(1) + 'px)', opacity: 0.25}],
+            {duration: ms, delay: delay, easing: 'ease-out', fill: 'both'});
+        glide.onfinish = function () { copy.remove(); };
     };
 
     /** A line from the card on the stage to the card of each seat the play is for -- seen once the card has come to the

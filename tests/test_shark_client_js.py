@@ -521,7 +521,8 @@ def _reading(page, sprites=SPRITES):
         "stage": {"words": painted[0::2],
                   "cards": [{"id": face.card()["id"], "name": face.card()["name"], "art": face.card().get("art")}
                             for face in stage._faces if face.isVisible()],
-                  "text": stage._text, "targets": stage._targets, "damage": stage._damage},
+                  "text": stage._text, "targets": stage._targets, "damage": stage._damage,
+                "kind": stage._kind},
         "piles": {"words": _painted(piles, view_ui),
                   "top": {"id": piles._face.card()["id"], "name": piles._face.card()["name"], "art": piles._face.card().get("art")}
                   if piles._face.card() else None,
@@ -870,7 +871,9 @@ class ReadingsTests(unittest.TestCase):
             # 五谷丰登 with a card taken already: it is in the tray, dim; a click on it comes to nothing, the one beside it answers
             ("五谷丰登: every card that was revealed, one taken already", {"models": [live["harvest"]],
                                                                        "do": ["tray:shown:0", "tray:shown:1", "tray:shown:0", "cancel"]}),
-            ("the stage keeps the cards of the action before", {"models": [made["opening"], live["bare"]]}),
+            # the stage keeps the cards of the action before: the play sample has them on the stage of the model (the
+            # first stop of a game is the cue of the draw phase since 2026-12-18, and shows none of its own)
+            ("the stage keeps the cards of the action before", {"models": [made["play"], live["bare"]]}),
             ("a seat that lost vigour", {"models": [live["hit"]]}),
             ("认输 and 离开 are asked for twice", {"models": [play], "do": ["resign", "resign", "leave"]}),
             ("the speed and 托管", {"models": [play], "do": ["speed:2", "auto"]}),
@@ -1292,7 +1295,7 @@ class ClientTests(unittest.TestCase):
             models=[play], do=["card:" + free["card"]["id"], "card:" + free["card"]["id"], "use", "end", "end", "skip"])
         self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["bar"]["useOn"]), ([], nothing, False))
         self.assertEqual((chosen["sent"], chosen["state"]["choice"]["cards"], chosen["reading"]["bar"]["useOn"], chosen["reading"]["bar"]["useTip"]),
-                         ([], [free["card"]["id"]], True, "使用【闪电】"))
+                         ([], [free["card"]["id"]], True, free["label"]))
         self.assertEqual((came_up["state"]["choice"], came_up["reading"]["bar"]["useOn"]), (nothing, False))   # clicked again: it comes up
         self.assertEqual((nothing_sent["sent"], end["sent"], end_again["sent"], skip["sent"]),
                          ([], self.answer_to(number, {"type": "end"}), [], []))           # each request is answered once
@@ -1303,8 +1306,9 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((first["sent"], chosen["sent"], chosen["state"]["choice"]["cards"], chosen["reading"]["bar"]["cancelOn"]),
                          ([], [], [aimed["card"]["id"]], True))
         self.assertEqual((too_soon["sent"], too_soon["reading"]["bar"]["useOn"]), ([], False))
+        aimed_name = next(seat["hero"]["name"] for seat in play["seats"] if seat["id"] == aimed["targets"][0])
         self.assertEqual((aimed_at["state"]["choice"]["targets"], aimed_at["reading"]["bar"]["useOn"], aimed_at["reading"]["bar"]["useTip"]),
-                         (aimed["targets"], True, "使用【乐不思蜀】" + GAP + "→ 黄盖"))
+                         (aimed["targets"], True, aimed["label"] + GAP + "→ " + aimed_name))
         self.assertEqual((let_go["state"]["choice"]["targets"], let_go["reading"]["bar"]["useOn"]), ([], False))
         self.assertEqual((aimed_again["reading"]["bar"]["useOn"], played["sent"]), (True, self.answer_to(number, {"type": "action", "id": aimed["id"]})))
 
@@ -1856,14 +1860,14 @@ class ClientTests(unittest.TestCase):
         first, at_battle, again, odd = self.play(models=[result], store={}, do=["level:0", "level:1", "level:7"])
         self.assertEqual((first["reading"]["top"]["logLevel"], first["reading"]["top"]["logTitle"], first["reading"]["top"]["logLevels"]),
                          (1, "对战记录", ["战斗", "全部"]))
-        self.assertEqual((len(first["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (115, 96, 19))
+        self.assertEqual((len(first["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (113, 95, 18))
         self.assertEqual((at_battle["reading"]["top"]["logLevel"], len(at_battle["reading"]["log"]), len(battle),
                           len({line["turn"] for line in battle})), (0, 85, 67, 18))
         # ... and they are the lines of the log that are of the battle, each with the sign of its kind before it
         self.assertEqual([text for text in at_battle["reading"]["log"] if not text.startswith("第 ")],
                          [presenter.LOG_ICONS[line["kind"]] + " " + _shown(line) for line in battle])
-        self.assertEqual((again["reading"]["top"]["logLevel"], len(again["reading"]["log"])), (1, 115))
-        self.assertEqual((odd["reading"]["top"]["logLevel"], len(odd["reading"]["log"])), (1, 115))     # no third level: everything
+        self.assertEqual((again["reading"]["top"]["logLevel"], len(again["reading"]["log"])), (1, 113))
+        self.assertEqual((odd["reading"]["top"]["logLevel"], len(odd["reading"]["log"])), (1, 113))     # no third level: everything
         self.assertEqual([step["kept"] for step in (first, at_battle, again, odd)], [{}, {"pokeshark.settings.log_level": "0"},
                                                                                      {"pokeshark.settings.log_level": "1"},
                                                                                      {"pokeshark.settings.log_level": "1"}])
@@ -1902,7 +1906,7 @@ class ClientTests(unittest.TestCase):
         that opens a turn is not a line of its own), and its last 1500 lines are kept -- the head of their turn over them."""
         opening, prompt = self.samples["opening"], self.samples["prompt"]
         first, more = self.play(models=[opening, prompt])
-        self.assertEqual((len(first["reading"]["log"]), len(more["reading"]["log"])), (5, 7))
+        self.assertEqual((len(first["reading"]["log"]), len(more["reading"]["log"])), (4, 6))
         self.assertEqual(more["reading"]["log"][-2:], ["第 16 回合", "\u00b7 【杀】（♣9）已锁定甘宁为实际目标。"])
         lines = [{"seq": number, "turn": 1, "text": f"line {number}", "private": number % 2 == 0} for number in range(1501)]
         kept = self.play(models=[dict(opening, log=lines)])[0]["reading"]["log"]
@@ -1917,12 +1921,13 @@ class ClientTests(unittest.TestCase):
         were phases has none."""
         opening = self.samples["opening"]
         first = self.play(models=[opening])[0]["reading"]["top"]
-        self.assertEqual((first["turn"], first["turnPhase"], first["who"]), ("第 1 回合", "出牌阶段", "周瑜"))
+        # the opening is the cue of the first turn's draw phase (2026-12-18): the game is IN it
+        self.assertEqual((first["turn"], first["turnPhase"], first["who"]), ("第 1 回合", "摸牌阶段", "周瑜"))
         self.assertEqual(first["phases"], [
             {"id": "preparation", "name": "准备阶段", "short": "准备", "state": "done"},
             {"id": "judgment", "name": "判定阶段", "short": "判定", "state": "done"},
-            {"id": "draw", "name": "摸牌阶段", "short": "摸牌", "state": "done"},
-            {"id": "play", "name": "出牌阶段", "short": "出牌", "state": "on"},
+            {"id": "draw", "name": "摸牌阶段", "short": "摸牌", "state": "on"},
+            {"id": "play", "name": "出牌阶段", "short": "出牌", "state": "next"},
             {"id": "discard", "name": "弃牌阶段", "short": "弃牌", "state": "next"},
             {"id": "end", "name": "结束阶段", "short": "结束", "state": "next"}])
         states = [self.play(models=[self.samples[name]])[0]["reading"]["top"] for name in ("discard", "spectate", "result")]
@@ -1992,15 +1997,18 @@ class ClientTests(unittest.TestCase):
         first, chosen, early, aimed_at, let_go, ready = self.play(
             models=[play], do=["card:" + aimed["card"]["id"], "use", "seat:" + aimed["targets"][0], "card:" + aimed["card"]["id"],
                                "card:" + free["card"]["id"]])
+        aimed_word = "【" + aimed["card"]["name"] + "】"
         self.assertEqual([(step["reading"]["bar"]["hint"], step["reading"]["bar"]["detail"]) for step in (first, chosen, early, aimed_at, let_go, ready)], [
-            ("请选择要使用的手牌或技能", ""), (presenter.HINT_CARD_SEATS.format("【乐不思蜀】"), "点要指定的角色"),
-            (presenter.HINT_CARD_SEATS.format("【乐不思蜀】"), "点要指定的角色"),
-            ("已选【乐不思蜀】\u2192 黄盖", "点「使用」，或换一名角色"), ("请选择要使用的手牌或技能", ""), ("已选【闪电】", "点「使用」")])
+            ("请选择要使用的手牌或技能", ""), (presenter.HINT_CARD_SEATS.format(aimed_word), "点要指定的角色"),
+            (presenter.HINT_CARD_SEATS.format(aimed_word), "点要指定的角色"),
+            ("已选" + aimed_word + "\u2192 " + next(seat["hero"]["name"] for seat in play["seats"] if seat["id"] == aimed["targets"][0]), "点「使用」，或换一名角色"),
+            ("请选择要使用的手牌或技能", ""), ("已选【" + free["card"]["name"] + "】", "点「使用」")])
         self.assertEqual([step["sent"] for step in (chosen, early, aimed_at, let_go)], [[], [], [], []])    # a key pressed too soon sends nothing
         self.assertEqual([step["reading"]["bar"]["context"] for step in (first, aimed_at)], [
-            "出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", "已选【乐不思蜀】\u2192 黄盖"])
-        self.assertEqual((first["reading"]["bar"]["context"], presenter.HINT_PLAY, presenter.HINT_CARD_SEATS.format("【乐不思蜀】")),
-                         (presenter.PLAYING, "请选择要使用的手牌或技能", "请选择【乐不思蜀】的目标"))
+            "出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。",
+            "已选" + aimed_word + "\u2192 " + next(seat["hero"]["name"] for seat in play["seats"] if seat["id"] == aimed["targets"][0])])
+        self.assertEqual((first["reading"]["bar"]["context"], presenter.HINT_PLAY, presenter.HINT_CARD_SEATS.format(aimed_word)),
+                         (presenter.PLAYING, "请选择要使用的手牌或技能", presenter.HINT_CARD_SEATS.format(aimed_word)))
 
 
 # ---- the page's copy of the rules of a click -------------------------------------------------------------------------
@@ -2479,7 +2487,7 @@ class WholeGameTests(unittest.TestCase):
     def test_the_page_plays_a_whole_game_over_the_link_under_托管_to_the_end_the_desktop_page_comes_to(self):
         done, link, data, _ = self.over_the_link()
         kept = records.read(data)
-        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (490, 1, "standalone"))
+        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (571, 1, "standalone"))
         self.assertEqual(fingerprint(link.table), fingerprint(played(TableSetup(**FIVE))))
         self.assertEqual(done["reading"]["overlay"], {
             "title": "你输了", "text": "内奸赢了", "facts": "打了 65 回合" + GAP + "·" + GAP + "种子 20261207",

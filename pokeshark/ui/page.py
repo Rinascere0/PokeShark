@@ -477,6 +477,7 @@ class SharkPage(QWidget):
         # first of all, while the model before is still the page's and nothing is drawn again: where the cards that leave
         # the stage stood (``_gone`` reads the model the page showed)
         gone = [] if again else self._gone(model)
+        previous = self._model
         self._model = model
         self.choice.sync(model)
         plan = presenter.plan(model, self.choice)
@@ -487,10 +488,13 @@ class SharkPage(QWidget):
             stage = self.table_view.stage()
             for card, source in flights:
                 # a card played -- out of my hand, or by the seat whose card it came from -- flies to where the stage
-                # shows it (ui/fx.py)
+                # shows it (ui/fx.py); the cards of the discard phase fly on to the pile, where they lie now
+                # (2026-12-18, the user's word: the phase is to be seen)
                 face = stage.shown(card["id"])
                 if face is not None and not face.isHidden():
                     where = QRect(face.mapTo(self.game, QPoint(0, 0)), face.size())
+                    if model["stage"]["kind"] == "discard":
+                        where = self.table_view.discard_rect(self.game)
                     self.fx.fly(self.fx.face_of(card, face.size()), source, where)
                     # ... and for a moment the way from it to the card of the seat it is for
                     for seat_id in model["stage"]["targets"]:
@@ -511,6 +515,8 @@ class SharkPage(QWidget):
                     face = stage.shown(card_id)
                     if face is not None and not face.isHidden():
                         self.fx.turn(face)
+            if model["stage"]["kind"] == "draw" and previous is not None:
+                self._draw_phase_motion(model, previous)
             mine = next(seat for seat in model["seats"] if seat["me"])
             self.my_plate.set_seat(mine, model["identities"])
             if model["stage"]["damage"] and mine["id"] in model["stage"]["targets"]:
@@ -566,6 +572,32 @@ class SharkPage(QWidget):
             elif actor is not None and not actor.isHidden():
                 found.append((card, QRect(actor.mapTo(self.game, QPoint(0, 0)), actor.size())))
         return fresh, found
+
+    def _draw_phase_motion(self, model: dict, previous: dict) -> None:
+        """The draw phase (2026-12-18, the user's word: 摸牌/弃牌阶段加一个动画，牌移动的效果): the backs of the drawn
+        cards fly from the deck to the card of every seat whose hand grew -- mine by face, to my hand.  The cue carries
+        no cards (they are private), so the page reads the growth off the hands of the model before (``previous``)."""
+        before = {seat["id"]: seat["hand"] for seat in previous["seats"]}
+        before_mine = {card["id"] for card in previous["hand"]}
+        deck = self.table_view.deck_rect(self.game)
+        for seat in model["seats"]:
+            grew = seat["hand"] - before.get(seat["id"], seat["hand"])
+            if grew <= 0:
+                continue
+            if seat["me"]:
+                fresh = [card for card in model["hand"] if card["id"] not in before_mine]
+                if fresh:
+                    box = QRect(self.hand.mapTo(self.game, QPoint(0, 0)), self.hand.size())
+                    for card in fresh[:3]:
+                        self.fx.fly(self.fx.face_of(card, QSize(52, 74)), deck, box)
+                    continue
+            plate = self._seat_card(seat["id"])
+            if plate is None or plate.isHidden():
+                continue
+            target = QRect(plate.mapTo(self.game, QPoint(0, 0)), plate.size())
+            back = self.fx.back_of(QSize(52, 74))
+            for _ in range(min(grew, 3)):
+                self.fx.fly(back, deck, target)
 
     def _seat_card(self, seat_id: str) -> QWidget | None:
         """The card of the seat ``seat_id`` on the page: my own, or one on the table (None where there is none)."""

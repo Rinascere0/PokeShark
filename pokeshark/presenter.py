@@ -643,13 +643,21 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
                 break
             elif reached and event["kind"] == "present":
                 break
+        # the draw phase shows no cards of its own (the drawn ones are private), and the stage keeps the cards of the
+        # action before it -- as a page keeps them across a stop that shows nothing (2026-12-18, the user's word): the
+        # cue of the draw does not take them off the stage of the model either
+        shown_cards = cue["cards"]
+        if cue["event"] == "draw":
+            before = next((event for event in reversed(events)
+                           if event["kind"] == "present" and event is not cue), None)
+            shown_cards = before["cards"] if before is not None else []
         stage = {
             "kind": cue["event"],
             # a line of the log at times (what a skill or a card ended by saying: 亮出牌堆顶1张牌：【桃】（hearts:8）): as a page
             # writes a suit, its sign and never its word, as everywhere else (2026-12-11, the user saw the word here)
             "text": in_signs(cue.get("label") or ""),
             "actor": cue.get("actor"),
-            "cards": [card for card_id in cue["cards"] if (card := card_view(card_id, theme)) is not None],
+            "cards": [card for card_id in shown_cards if (card := card_view(card_id, theme)) is not None],
             "targets": list(cue.get("targets") or []),
             "damage": cue["event"] == "damage",
             "name": cue.get("name"),
