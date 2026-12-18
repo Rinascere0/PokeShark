@@ -1076,8 +1076,11 @@ def _skill_entry(model: Mapping[str, Any], choice: Choice, skill: Mapping[str, A
     entry = {"id": skill["id"], "name": skill["name"], "text": skill["text"], "lord": skill["lord"],
              "locked": skill["locked"], "kind": "tag", "on": False, "active": False, "option": None, "hint": "", "tip": "",
              # ``tag``: the word written beside the name (锁定技, 已用, 限定技, 觉醒技, 获得; ``skill_standing``);
-             # ``spent``: a limited skill that was used or an awaken one that happened -- a tag, never a button again
-             "tag": skill.get("tag", ""), "spent": spent}
+             # ``spent``: a limited skill that was used or an awaken one that happened -- a tag, never a button again;
+             # ``sk_kind``: what the data says the skill is (common, locked, limited, awaken, mission) -- a page tells
+             # the kind by the colour of the border now (2026-12-18, the user's word), not by a word on the button
+             "tag": skill.get("tag", ""), "spent": spent,
+             "sk_kind": skill.get("kind", "common"), "gained": bool(skill.get("gained"))}
     lord = model["identities"] and mine["role"] == "lord"
     if not skill["locked"] and not spent and not (skill["lord"] and not lord):
         entry["kind"] = "button"
@@ -1122,7 +1125,7 @@ def skills_shown(model: Mapping[str, Any], choice: Choice) -> list[dict]:
             card = next((slot["card"] for slot in mine["slots"] if slot["card"] and slot["card"]["kind"] == skill_id), None)
             entries.append(_skill_entry(model, choice, {
                 "id": skill_id, "name": card["name"] if card else first["skill_name"],
-                "text": card["text"] if card else first["skill_text"], "lord": False, "locked": False}))
+                "text": card["text"] if card else first["skill_text"], "lord": False, "locked": False, "kind": "common"}))
     return entries
 
 

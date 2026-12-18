@@ -315,8 +315,10 @@
         var entry = {id: skill.id, name: skill.name, text: skill.text, lord: !!skill.lord, locked: !!skill.locked, kind: 'tag',
                      on: false, active: false, option: null, hint: '', tip: '',
                      // ``tag``: the word written beside the name (锁定技, 已用, 限定技, 觉醒技, 获得; the model says it of the skill);
-                     // ``spent``: a limited skill that was used or an awaken one that happened -- a tag, never a button again
-                     tag: skill.tag || '', spent: spent};
+                     // ``spent``: a limited skill that was used or an awaken one that happened -- a tag, never a button again;
+                     // ``sk_kind``: what the data says the skill is -- a page tells the kind by the border (2026-12-18)
+                     tag: skill.tag || '', spent: spent,
+                     sk_kind: skill.kind || 'common', gained: !!skill.gained};
         var lord = !!model.identities && me.role === 'lord';
         if (!skill.locked && !spent && !(skill.lord && !lord)) {
             entry.kind = 'button';
@@ -359,7 +361,7 @@
                 var slot = me.slots.find(function (item) { return item.card && item.card.kind === skillId; });
                 var card = slot ? slot.card : null;
                 entries.push(skillEntry(model, choice, {id: skillId, name: card ? card.name : first.skill_name,
-                                                         text: card ? card.text : first.skill_text, lord: false, locked: false}));
+                                                         text: card ? card.text : first.skill_text, lord: false, locked: false, kind: 'common'}));
             });
         }
         return entries;
@@ -1135,7 +1137,8 @@
                 tip: '牌堆还剩 ' + model.table.deck + ' 张；弃牌堆 ' + model.table.discard_count + ' 张'
             },
             skills: view.skills.map(function (entry) {
-                return {id: entry.id, text: skillWords(entry), kind: entry.kind === 'button' ? 'Skill' : 'SkillTag',
+                return {id: entry.id, name: entry.name, text: skillWords(entry), kind: entry.kind === 'button' ? 'Skill' : 'SkillTag',
+                        sk_kind: entry.sk_kind, gained: !!entry.gained, spent: !!entry.spent,
                         on: entry.kind === 'button' && entry.on, active: entry.active, tip: entry.tip};
             }),
             // the hand, then the cards of mine on loan in its row (the plan's ``loans``), each saying where it lies (``from``)
@@ -2595,13 +2598,21 @@
     function skillNode(skill) {
         var node;
         if (skill.kind === 'Skill') {
-            node = button('sk-btn-skill', 'skill', skill.text);
+            // the name alone, bold (2026-12-18, the user's word: 统一两个字加粗): what the skill is and whether it can
+            // be used, a colour of border tells -- locked steel, limited gold, awaken violet (and green once it has
+            // happened), a used limited grey, a gained one blue; the tool tip keeps the whole words
+            node = button('sk-btn-skill', 'skill', skill.name);
+            node.classList.add('is-' + (skill.sk_kind || 'common'));
+            if (skill.spent) node.classList.add('is-spent');
+            if (skill.gained) node.classList.add('is-gained');
             node.dataset.id = skill.id;
             node.disabled = !skill.on;
             node.classList.toggle('is-on', skill.active);
             node.setAttribute('aria-pressed', skill.active ? 'true' : 'false');
         } else {
-            node = el('span', 'sk-skill-tag', skill.text);
+            node = el('span', 'sk-skill-tag', skill.name);
+            node.classList.add('is-' + (skill.sk_kind || 'common'));
+            if (skill.spent) node.classList.add('is-spent');
         }
         node.title = skill.tip;
         return node;

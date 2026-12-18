@@ -524,10 +524,11 @@ def _reading(page, sprites=SPRITES):
                   "top": {"id": piles._face.card()["id"], "name": piles._face.card()["name"], "art": piles._face.card().get("art")}
                   if piles._face.card() else None,
                   "tip": piles.toolTip()},
-        "skills": [{"id": skill_id, "text": widget.text(), "kind": widget.objectName(),
+        "skills": [{"id": skill_id, "name": shown["name"], "text": widget.text(), "kind": widget.objectName(),
+                    "sk_kind": shown["sk_kind"], "gained": shown["gained"], "spent": shown["spent"],
                     "on": kind == "button" and widget.isEnabled(),      # a tag is never on, however enabled its label is
                     "active": kind == "button" and widget.isChecked(), "tip": widget.toolTip()}
-                   for widget, skill_id, kind, _tag in page.skills._shown],      # what it says is the name and its tag (锁定技, ...)
+                   for widget, skill_id, kind, _tag, shown in page.skills._shown],   # what it says is the name and its tag (锁定技, ...)
         # the cards of the hand and, last, the cards of mine on loan in its row, each with where it lies (None in the hand)
         "hand": [{"id": card["id"], "name": page.hand.face(card["id"]).card()["name"], "art": page.hand.face(card["id"]).card().get("art"),
                   "from": card.get("from"),

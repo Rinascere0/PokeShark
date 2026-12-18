@@ -13,11 +13,11 @@
    before there was art.  A hero the theme has no portrait of has the sprite the host keeps for it (an <img> of shark.js). */
 
 .sk {
-    --sk-background: #23303e;
-    --sk-table: #2d4d46;
-    --sk-surface: #33455a;
-    --sk-card: #3d5169;
-    --sk-border: #506884;
+    --sk-background: #302b23;
+    --sk-table: #4a3d2e;
+    --sk-surface: #3d3629;
+    --sk-card: #4a4033;
+    --sk-border: #6a5c46;
     --sk-accent: #c6a460;           /* the colour of action: the seat whose turn it is, a card chosen, the key that confirms */
     --sk-accent-dim: #8a7448;
     --sk-target: #60b3d0;           /* what can be chosen: a seat that what is chosen can be for, a card a prompt waits for */
@@ -26,8 +26,8 @@
     --sk-disabled: #626d7b;
     --sk-danger: #d16b65;
     --sk-success: #65b994;          /* vigour, healing */
-    --sk-hover: #48607e;
-    --sk-pressed: #31465e;
+    --sk-hover: #565043;
+    --sk-pressed: #3a352b;
     --sk-selected: #5c4e2e;
     --sk-primary: #c6a460;
     --sk-primary-hover: #d4b473;
@@ -113,7 +113,19 @@
 .sk.has-frames .sk-keys .sk-btn:focus-visible { border-color: transparent; outline: 1px solid var(--sk-accent); outline-offset: -1px; }
 .sk.has-font .sk-keys .sk-btn { font-family: var(--sk-display); }
 /* a skill in the region of my skills: it stands pressed down while the skill is being used */
-.sk-btn.sk-btn-skill { min-height: 28px; padding: 3px 6px; color: var(--sk-accent); border-color: var(--sk-accent-dim); }
+.sk-btn.sk-btn-skill { min-height: 28px; padding: 3px 6px; color: var(--sk-text); font-weight: 700; border: 1.5px solid var(--sk-border); }
+/* the kind of the skill, and whether it can be, a colour of border tells (2026-12-18, the user's word):
+   locked steel, limited gold, awaken violet and green once it has happened, a used limited grey,
+   a gained one blue; the whole words stay on the tool tip */
+.sk-btn.sk-btn-skill.is-locked, .sk-skill-tag { border-color: #8a97ab; color: var(--sk-muted); }
+.sk-btn.sk-btn-skill.is-limited { border-color: var(--sk-accent); color: var(--sk-accent); }
+.sk-btn.sk-btn-skill.is-limited.is-spent, .sk-skill-tag.is-spent { border-color: var(--sk-disabled); color: var(--sk-disabled); }
+.sk-btn.sk-btn-skill.is-awaken { border-color: #a48ac8; color: #b8a3d8; }
+.sk-btn.sk-btn-skill.is-awaken.is-spent, .sk-skill-tag.is-awaken.is-spent { border-color: var(--sk-success); color: var(--sk-success); }
+.sk-btn.sk-btn-skill.is-mission { border-color: var(--sk-target); }
+.sk-btn.sk-btn-skill.is-gained { border-color: #6aa9c9; }
+.sk-btn.sk-btn-skill:not(.is-spent):disabled { color: var(--sk-disabled); border-color: var(--sk-border); background: transparent; }
+.sk-btn.sk-btn-skill.is-on, .sk-btn.sk-btn-skill.is-on:hover { border-color: var(--sk-accent); color: #e0c58a; background: var(--sk-selected); }
 .sk-btn.sk-btn-skill:hover:not(:disabled):not(.is-on) { color: #e0c58a; background: var(--sk-hover); }
 .sk-btn.sk-btn-skill:disabled { color: var(--sk-disabled); border-color: var(--sk-border); background: transparent; }
 /* the keys of the log's two levels and the two that shut and open it */
@@ -994,10 +1006,11 @@
     .sk-mid { grid-area: mid; padding: 0; gap: 2px; justify-content: flex-end; min-width: 0; }
     .sk-bar { position: relative; gap: 2px; padding: 0 2px; }
     /* the hint leaves the console for the table: a line of orange over the hand's head, off the layout */
+    .sk-console { position: relative; }
     .sk-hint-line {
-        position: absolute; bottom: calc(100% + 4px); left: 0; right: 0; z-index: 4;
+        position: absolute; bottom: calc(100% + 4px); left: 124px; right: auto; max-width: 250px; z-index: 4;
         color: #ffb347; text-shadow: 0 1px 3px rgba(10, 14, 20, 0.92);
-        font-size: 12px; line-height: 1.25;
+        font-size: 12px; line-height: 1.25; text-align: left;
     }
     .sk-bar-line { flex-wrap: wrap; gap: 4px 6px; }
     .sk-detail { font-size: 11px; line-height: 1.2; }

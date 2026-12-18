@@ -1635,6 +1635,8 @@ class ChoiceTests(unittest.TestCase):
                              "tip": "【咆哮】出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
                              "spent": False,
                              "tag": "锁定技",                   # the word the page writes after the name (2026-12-11)
+                             "sk_kind": "common",               # what the data says it is: a border colour says it (2026-12-18)
+                             "gained": False,
                          })
         # 张飞: 咆哮 is always in effect, so a tag
         self.assertEqual(region_of(self.zhangfei), [("paoxiao", "tag", False, False, None, "")])
