@@ -35,7 +35,8 @@ class Jianren(Skill):
 
     The skill hears the 杀 at ``card_committed``, before the engine counts it: ② leaves the flag the count
     reads.  The two branches are one ask of three answers -- ①, ②, or both (2026-12-17, the user's word:
-    the two may be chosen together, and the 背水 stays its own question after them).  The 背水 runs at the
+    the two may be chosen together, and the 背水 stays its own question after them).  The 背水 is reached only
+    where both branches were declared (2026-12-18, the user's word: 应该两项都选才会触发); it runs at the
     杀's ``card_resolved``, its surviving targets asked in seat order."""
 
     id = "jianren"
@@ -66,11 +67,14 @@ class Jianren(Skill):
         if taken in ("uncounted", "both"):
             g.spare_kill(ev.who)
             g.say(self, ev.who, "剑刃：此杀不计次数")
-        if not g.times_used(ev.who, "jianren:beishui", "turn") and g.alive(ev.who):
-            if not (yield from g.ask_yes(self, ev.who, "背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的【杀】。")):
-                return
-            g.count_use(ev.who, "jianren:beishui", "turn")
-            g.set_flag(ev.who, "jianren_back", True, until="resolution")
+        # 背水 only where BOTH branches were declared (2026-12-18, the user's word: 应该两项都选才会触发 -- one
+        # item alone, ① or ②, never reaches it; until today the question came after any declaration)
+        if taken != "both" or g.times_used(ev.who, "jianren:beishui", "turn") or not g.alive(ev.who):
+            return
+        if not (yield from g.ask_yes(self, ev.who, "背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的【杀】。")):
+            return
+        g.count_use(ev.who, "jianren:beishui", "turn")
+        g.set_flag(ev.who, "jianren_back", True, until="resolution")
 
     def mod_damage_amount(self, g, ev) -> int:
         if ev.source != ev.who or ev.kind != "sha" or g.flag(ev.who, "jianren_boost") != ev.target:

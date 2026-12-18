@@ -38,11 +38,25 @@ class JianrenTests(SkillCase):
         route = Router({"jianren": YES, "jianren:cost": lambda request: option(request, words="桃"),
                         "jianren:what": "boost", "jianren:target": "target:AI1"})
         self.play(engine, self.kill_at(engine, "AI1"), route)
+        # only ①: no 背水 question and no answer of the target's -- it needs both branches (2026-12-18)
         self.assertEqual(self.asked(route), [("P1", "jianren"), ("P1", "jianren:cost"), ("P1", "jianren:what"),
-                                             ("P1", "jianren:target"), ("P1", "jianren"), ("AI1", "ask:jianren")])
-        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1")), (2, []))
+                                             ("P1", "jianren:target")])
+        self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "P1"), self.kinds(engine, "P1")), (2, 3, []))
         self.told(engine, mark, "纸御剑发动剑刃，弃置【桃】。", "纸御剑发动剑刃，剑刃：此杀对关羽伤害+1。",
                    "关羽受到纸御剑造成的2点杀伤害，体力降至2。")
+
+    def test_the_uncounted_kill_alone_stays_without_the_backwater(self) -> None:
+        engine = self.scene(FIVE)
+        self.clear_hand(engine, "P1")
+        self.give(engine, "P1", "sha", "tao")
+        mark = len(self.texts(engine))
+        route = Router({"jianren": YES, "jianren:cost": lambda request: option(request, words="桃"),
+                        "jianren:what": "uncounted"})
+        self.play(engine, self.kill_at(engine, "AI1"), route)
+        self.assertEqual(self.asked(route), [("P1", "jianren"), ("P1", "jianren:cost"), ("P1", "jianren:what")])
+        self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "P1")), (3, 3))
+        self.told(engine, mark, "纸御剑发动剑刃，弃置【桃】。", "纸御剑发动剑刃，剑刃：此杀不计次数。",
+                  "关羽受到纸御剑造成的1点杀伤害，体力降至3。")
 
     def test_the_two_branches_at_once(self) -> None:
         engine = self.scene(FIVE)
@@ -52,6 +66,7 @@ class JianrenTests(SkillCase):
         route = Router({"jianren": YES, "jianren:cost": lambda request: option(request, words="桃"),
                         "jianren:what": "both", "jianren:target": "target:AI1"})
         self.play(engine, self.kill_at(engine, "AI1"), route)
+        # both: the 背水 question follows (answered yes here), and the target is asked (declined: no key of its own)
         self.assertEqual(self.asked(route), [("P1", "jianren"), ("P1", "jianren:cost"), ("P1", "jianren:what"),
                                              ("P1", "jianren:target"), ("P1", "jianren"), ("AI1", "ask:jianren")])
         self.assertEqual((self.hp(engine, "AI1"), engine.times_played_kill("P1")), (2, 0))
@@ -75,8 +90,7 @@ class JianrenTests(SkillCase):
         route = Router({"jianren": lambda request: "yes" if "弃置一张其他牌" in request.message else "pass",
                         "jianren:what": "uncounted", "jianren:cost": lambda request: option(request, words="桃")})
         self.play(engine, self.kill_at(engine, "AI1"), route)
-        self.assertEqual(self.asked(route), [("P1", "jianren"), ("P1", "jianren:cost"), ("P1", "jianren:what"),
-                                             ("P1", "jianren")])
+        self.assertEqual(self.asked(route), [("P1", "jianren"), ("P1", "jianren:cost"), ("P1", "jianren:what")])
         self.assertEqual((engine.times_played_kill("P1"), self.kinds(engine, "P1")), (0, ["sha", "tao"]))
         self.told(engine, mark, "纸御剑发动剑刃，剑刃：此杀不计次数。")
         route = Router()
@@ -92,7 +106,7 @@ class JianrenTests(SkillCase):
         self.give(engine, "P1", "sha", "tao")
         mark = len(self.texts(engine))
         route = Router({"jianren": YES, "jianren:cost": lambda request: option(request, words="桃"),
-                        "jianren:what": "boost", "jianren:target": "target:AI1", "AI1:ask:jianren": YES})
+                        "jianren:what": "both", "jianren:target": "target:AI1", "AI1:ask:jianren": YES})
         self.play(engine, self.kill_at(engine, "AI1"), route)
         self.assertEqual(self.asked(route), [("P1", "jianren"), ("P1", "jianren:cost"), ("P1", "jianren:what"),
                                              ("P1", "jianren:target"), ("P1", "jianren"), ("AI1", "ask:jianren")])

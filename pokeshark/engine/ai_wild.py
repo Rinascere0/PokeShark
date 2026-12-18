@@ -142,6 +142,11 @@ def _zhadan(view, own, action, beliefs, actions) -> int:
     return value if value >= 10 else DECLINED
 
 
+def _jingdian(view, own, action, beliefs, actions) -> int:
+    """静电 arms one blow of this phase as thunder: worth the card where a 杀 is held to strike with."""
+    return 15 if _holds(view, own, "sha") else DECLINED
+
+
 def _nilin(view, own, action, beliefs, actions) -> int:
     """逆鳞 strips a seat's scales and discards for them, then either hurts them and turns the computer face down
     or strips more seats.  How many scales the seat holds is not told the view: two is what the cap allows."""
@@ -230,6 +235,7 @@ _BUTTONS: dict[str, object] = {
     "huawu": _huawu,
     "yingxi": _yingxi,
     "zhadan": _zhadan,
+    "jingdian": _jingdian,
     "nilin": _nilin,
     "qipo": _qipo,
     "jinghua": _jinghua,
