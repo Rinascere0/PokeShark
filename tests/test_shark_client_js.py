@@ -2287,21 +2287,21 @@ class LayoutTests(unittest.TestCase):
                          ["phone", "phone", "phone"])
 
     def test_on_a_phone_the_hand_and_its_loans_stay_on_one_row_with_touch_sized_strips(self):
-        """Phone hand layout (2026-12-13): compact 74 x 104 cards stand with loaned cards on one single row -- whole and
+        """Phone hand layout (2026-12-13; 2026-12-18 the cards a step smaller, 64 x 90): compact cards stand with loaned cards on one single row -- whole and
         centred while all fit, overlapped down to 40 px touch strips when wider, scrolling horizontally inside .sk-hand
         instead of wrapping to a second row when a large hand exceeds the screen width."""
         cases = [
             ([0, 0, 504], {"lefts": [], "reveals": [], "span": 0}),
-            ([5, 0, 504], {"lefts": [59, 137, 215, 293, 371], "reveals": [0, 0, 0, 0, 0], "span": 386}),
-            ([2, 2, 504], {"lefts": [95, 173, 257, 335], "reveals": [0, 0, 0, 0], "span": 314}),
-            ([0, 4, 364], {"lefts": [28, 106, 184, 262], "reveals": [0, 0, 0, 0], "span": 308}),
-            ([8, 0, 504], {"lefts": [4, 64, 125, 185, 245, 305, 366, 426], "reveals": [60, 60, 60, 60, 60, 60, 60, 0], "span": 496}),
-            ([9, 0, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 284, 324], "reveals": [40, 40, 40, 40, 40, 40, 40, 40, 0], "span": 394}),
-            ([7, 3, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 328, 368, 408], "reveals": [40, 40, 40, 40, 40, 40, 0, 40, 40, 0], "span": 478}),
+            ([5, 0, 504], {"lefts": [84, 152, 220, 288, 356], "reveals": [0, 0, 0, 0, 0], "span": 336}),
+            ([2, 2, 504], {"lefts": [115, 183, 257, 325], "reveals": [0, 0, 0, 0], "span": 274}),
+            ([0, 4, 364], {"lefts": [48, 116, 184, 252], "reveals": [0, 0, 0, 0], "span": 268}),
+            ([8, 0, 504], {"lefts": [4, 66, 127, 189, 251, 313, 374, 436], "reveals": [62, 62, 62, 62, 62, 62, 62, 0], "span": 496}),
+            ([9, 0, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 284, 324], "reveals": [40, 40, 40, 40, 40, 40, 40, 40, 0], "span": 384}),
+            ([7, 3, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 318, 358, 398], "reveals": [40, 40, 40, 40, 40, 40, 0, 40, 40, 0], "span": 458}),
         ]
         got = _inside(["PHONE_CARD", "phoneHandLayout"],
                       [{"name": "phoneHandLayout", "args": args} for args, _ in cases])
-        self.assertEqual(got["kept"]["PHONE_CARD"], [74, 104])
+        self.assertEqual(got["kept"]["PHONE_CARD"], [64, 90])
         for (args, want), actual in zip(cases, got["results"]):
             self.assertEqual(actual, want, args)
             for rev in actual["reveals"]:

@@ -2071,10 +2071,11 @@
 
     var SVG = 'http://www.w3.org/2000/svg';
     var ICON = [39, 55];
-    var PHONE_CARD = [74, 104];
-    /* compact card size used in the single-row phone hand (2026-12-13): keeps the same aspect ratio as ``hand`` (104 x 146)
-     * and stays well above the 40 x 40 touch target while fitting a full non-scrolling table on landscape and portrait phones */
-    var PHONE_HAND_HEIGHT = 118, PHONE_HAND_RAISED = 10, PHONE_HAND_BOTTOM = 4, PHONE_HAND_SIDE = 4, PHONE_HAND_GAP = 4,
+    var PHONE_CARD = [64, 90];
+    /* compact card size used in the single-row phone hand (2026-12-13; 2026-12-18 a step smaller, on the user's word:
+     * the hand and the skill buttons of a phone give their room to the other seats' cards): keeps the same aspect ratio
+     * as ``hand`` (104 x 146), the exposed strip stays >= 40 */
+    var PHONE_HAND_HEIGHT = 104, PHONE_HAND_RAISED = 10, PHONE_HAND_BOTTOM = 4, PHONE_HAND_SIDE = 4, PHONE_HAND_GAP = 4,
         PHONE_LOAN_GAP = 10, PHONE_HAND_LEAST = 40;
     var SEAT_PAD = 3;
     /* the card of a seat with the room round it (ui/seat.py, ``SPECS`` and ``PAD``): the whole one and the compact one */
@@ -3970,22 +3971,64 @@
         var plates = nodes.seats.children, index;
         if (this.flows()) {
             nodes.seats.dataset.count = String(plates.length);
-            Array.prototype.forEach.call(plates, function (node) {
+            // 2026-12-18, the user's word (一排角色太多时，在中间的行左右各放一个): from five foes on in the tall
+            // phone the last seats leave the grid and stand at the sides of the stage (two apiece on the low
+            // phones, where three grid rows would not fit); the grid above holds the rest.  In landscape one row
+            // holds them all, as it did.
+            var tall = this.phoneMode() === 'tall';
+            var gridRows = function (n) { return Math.ceil((tall && n >= 5 ? n - 2 : n) / 2); };
+            var tight = tall && nodes.table.clientHeight > 0
+                && gridRows(plates.length) * 120 + 84 > nodes.table.clientHeight;
+            nodes.table.classList.toggle('is-tight', tight);
+            var flank = tall && plates.length >= 5;
+            var perSide = flank && tight && plates.length >= 6 ? 2 : 1;
+            nodes.table.classList.toggle('is-flank', flank);
+            var firstFlank = flank ? plates.length - 2 * perSide : plates.length;
+            Array.prototype.forEach.call(plates, function (node, at) {
                 // clear only desktop coordinates: clearing cssText would wipe --kingdom, --role and --sk-portrait
                 node.style.left = '';
                 node.style.top = '';
                 node.classList.add('is-compact');
+                node.classList.toggle('is-flank', flank && at >= firstFlank);
             });
+            if (flank) {
+                // the grid's own height changed now that the flank plates are out of it: measure the stage as it
+                // stands with them gone, then place the plates on its sides, centred on its row.  The left column
+                // reads top down, the right one bottom up -- the circle, as the desktop's two columns do.
+                var stageBox = stage.getBoundingClientRect(), tableBox = nodes.table.getBoundingClientRect();
+                for (var column = 0; column < 2; column += 1) {
+                    var picks = [];
+                    for (var take = 0; take < perSide; take += 1) {
+                        picks.push(plates[firstFlank + column * perSide + take]);
+                    }
+                    var ordered = column === 0 ? picks : picks.slice().reverse();
+                    var total = 0;
+                    ordered.forEach(function (node) { total += (node.offsetHeight || 144) + 4; });
+                    var from = Math.round(stageBox.top - tableBox.top + (stageBox.height - total + 4) / 2);
+                    // a low phone's two-deep stack stands taller than the stage: keep it inside the table, never
+                    // out under the console (the console would hide its foot)
+                    var cap = nodes.table.clientHeight - total;
+                    if (cap >= 0 && from > cap) from = cap;
+                    from = Math.max(0, from);
+                    ordered.forEach(function (plate) {
+                        plate.style.top = from + 'px';
+                        plate.style.left = (column === 0 ? 2 : nodes.table.clientWidth - (plate.offsetWidth || 88) - 2) + 'px';
+                        from += (plate.offsetHeight || 144) + 4;
+                    });
+                }
+            }
             stage.style.cssText = '';
             piles.style.cssText = '';
             nodes.tray.style.cssText = '';
-            // in landscape or compact portrait the stage is short: put text/targets beside the mini cards (is-short)
-            var shortStage = this.phoneMode() === 'wide' || (stage.clientHeight > 0 && stage.clientHeight < 140);
+            // in landscape, with flanked seats or a compact portrait the stage is short: text/targets beside the mini cards
+            var shortStage = (this.phoneMode() === 'wide' || flank
+                              || (stage.clientHeight > 0 && stage.clientHeight < 140));
             stage.classList.toggle('is-short', shortStage);
             piles.classList.remove('is-inside');
             return;
         }
         delete nodes.seats.dataset.count;
+        table.classList.remove('is-flank');
         var width = table.clientWidth, height = table.clientHeight, count = plates.length;
         if (!width || !height) return;
         var chosen = this.choose(count, width, height), how = chosen[0], kind = chosen[1];
@@ -4052,6 +4095,7 @@
             plates[index].style.left = (width - side - places[index][0]) + 'px';
             plates[index].style.top = places[index][1] + 'px';
             plates[index].classList.toggle('is-compact', kind === 'compact');
+            plates[index].classList.remove('is-flank');       // a phone's flanked seats: none of them here
         }
         stage.style.left = (width - parseInt(stage.style.width, 10) - parseInt(stage.style.left, 10)) + 'px';
         var stageWidth = stage.clientWidth, stageHeight = stage.clientHeight, short = stageHeight < SHORT;
