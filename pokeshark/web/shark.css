@@ -1150,20 +1150,17 @@
     .sk-table.is-flank .sk-seats > .sk-plate[data-cell="bl"] { grid-area: 4 / 1; align-self: end; }
     .sk-table.is-flank .sk-seats > .sk-plate[data-cell="br"] { grid-area: 4 / 5; align-self: end; }
     /* a plate of a side column: the width of its column (92), as tall as its four rows of equipment take */
-    .sk-table.is-flank .sk-seats > .sk-plate.is-flank { width: 100%; height: 132px; }
-    /* the side plate's own rows: the portrait a step shorter, the equips one under the other (a whole line to a
-       name), the count of the hand without its icon (92 px is narrow) */
+    .sk-table.is-flank .sk-seats > .sk-plate.is-flank { width: 100%; height: 98px; }
+    /* the side plate's own rows: the portrait a step shorter, the count of the hand without its icon (92 px is
+       narrow).  Its equips are the same two-by-two of chips as every other plate's (2026-12-18, the user's word:
+       the plates of the top row and of the two side rows are one pattern) -- a chip of a side column is 42 px wide,
+       so a filled one shows its rank and as much of the name as fits, and the rest is cut (the tool tip has it) */
     .sk-table .sk-plate.is-flank .sk-portrait { height: 30px; }
     .sk-table .sk-plate.is-flank .sk-plate-name { font-size: 11px; }
     .sk-table .sk-plate.is-flank .sk-plate-bubble { top: 21px; height: 15px; }
     .sk-table .sk-plate.is-flank .sk-plate-vigour { padding-right: 0; }
     .sk-table .sk-plate.is-flank .sk-plate-hand { font-size: 9px; }
     .sk-table .sk-plate.is-flank .sk-plate-hand .sk-hand-icon { display: none; }
-    .sk-table .sk-plate.is-flank .sk-equips { grid-template-columns: 1fr; grid-auto-rows: 14px; margin: 0 3px 2px; }
-    .sk-table .sk-plate.is-flank .sk-equip { font-size: 9px; }
-    .sk-table .sk-plate.is-flank .sk-equip:nth-child(2) { grid-area: 2 / 1; }
-    .sk-table .sk-plate.is-flank .sk-equip:nth-child(3) { grid-area: 3 / 1; }
-    .sk-table .sk-plate.is-flank .sk-equip:nth-child(4) { grid-area: 4 / 1; }
     /* a seat of a side column that has fallen: 阵亡 over the top left corner of its portrait, where the badge of the kingdom
        stood and now gives way (the kingdom stays the colour of the card's edge), and without its sprite -- the portrait is
        narrow there, and the band centred in it -- as every other plate has it (above, 34 x 18) -- met the badge of the role,
@@ -1224,18 +1221,16 @@
     .sk-table.is-tight .sk-plate .sk-equip-name { font-size: 9px; }
     .sk-table.is-tight .sk-plate .sk-equip-name.is-long { font-size: 8px; }
     .sk-table.is-tight .sk-plate .sk-equip-name.is-longer { font-size: 8px; }
-    /* the plates of the top row: 80 tall.  A plate of a side column: 92 -- its portrait, its name, its row of vigour
-       and four rows of equipment one under the other (10 px a row) are what it is; so the three rows of the flanked table
-       are 80, 92 and 92, and a 360 x 640 phone (299 px of table) keeps the stage its room under them */
+    /* the plates of the top row: 80 tall.  A plate of a side column: 76 -- its portrait, its name, its row of
+       vigour and two rows of equipment are what it is; so the three rows of the flanked table are 80, 76 and 76,
+       and a 360 x 640 phone (299 px of table) keeps the stage its room under them */
     .sk-table.is-tight .sk-seats > .sk-plate:not(.is-flank) { height: 80px; }
     .sk-table.is-tight:not(.is-flank) .sk-seats .sk-plate { height: 80px; }
-    .sk-table.is-tight .sk-seats > .sk-plate.is-flank { height: 92px; }
+    .sk-table.is-tight .sk-seats > .sk-plate.is-flank { height: 76px; }
     /* the low phone's flanked table: the side columns narrow (two of 74 leave the stage 194 in the middle on 360), the gaps
-       3: the three rows, the line and the gaps are 294 of the 299 the table has there */
+       3: the three rows, the line and the gaps are 290 of the 299 the table has there */
     .sk-table.is-tight.is-flank { --sk-side: 74px; --sk-gap: 3px; }
     .sk-table.is-tight .sk-plate.is-flank .sk-portrait { height: 18px; }
-    .sk-table.is-tight .sk-plate.is-flank .sk-equips { grid-auto-rows: 10px; margin: 0 3px 2px; }
-    .sk-table.is-tight .sk-plate.is-flank .sk-equip { font-size: 8px; }
     /* the stage of the low phone's flanked table: two lines at most over its card, one under it, above the band of
        its piles (68) */
     .sk-table.is-tight.is-flank .sk-stage,
