@@ -3934,7 +3934,11 @@
         var stage = this.nodes.stage, width = stage.clientWidth, height = stage.clientHeight, short = this.short();
         if (this.flows()) {
             if (short || height < 160) return 'mini';
-            return width - 120 >= CARD_SIZES.mid[0] + 20 && height >= CARD_SIZES.mid[1] + 64 ? 'mid' : 'mini';
+            // the flanked table's stage (``.sk-table.is-flank``) has its piles UNDER what it shows, not in a column at its side:
+            // it keeps no width clear, but what it shows can be three cards, and three of the middle size are 264 wide
+            var flank = this.nodes.table.classList.contains('is-flank');
+            var room = flank ? width - 4 : width - 120, need = flank ? 3 * CARD_SIZES.mid[0] + 12 : CARD_SIZES.mid[0] + 20;
+            return room >= need && height >= CARD_SIZES.mid[1] + 64 ? 'mid' : 'mini';
         }
         var room = short ? width : width - (this.pilesInside() ? 126 : 0);       // the corner the piles stand in is kept clear
         var names = !short && height >= 270 ? ['wide', 'stage', 'mid'] : ['stage', 'mid'];
@@ -3983,29 +3987,34 @@
         return ['top', 'compact'];
     };
 
-    /** The cells of the flank table of the tall phone (``.sk-table.is-flank`` of shark.css), by how many foes there
-     *  are: for each plate of the row, in the order the page reads it, the cell it is put in.  The table is a grid of
-     *  five columns (a side, three in the middle, a side) and five rows (three of seats over two of the stage):
-     *         left    m1      m2      m3      right
-     *   1     l0    ............. the grid .........   r1
-     *   2     l0    ............. the grid .........   r1
-     *   3     l0    ............. the grid .........   r1
-     *   4     l1    ............... stage ...........  r0
-     *   5      .    ............... stage ...........  r0
-     *  The grid above, by the count: three in one row (seven foes), two by two (six), two and the odd one spanning
-     *  the rows under them (five).  A side with ONE plate has it by the stage (l1, r0).  With two: the left column
-     *  reads top down (l0 by the grid, l1 by the stage) and the right one BOTTOM UP (the row's last plate is r0, by
-     *  the stage, and the one before it r1, by the grid) -- the circle, as the desktop's two columns read.
-     *  (2026-12-18, the user's words.) */
-    var FLANK_CELLS = {
-        5: ['g0', 'g1', 'g2', 'l1', 'r0'],            // the odd one of the grid spans the two rows under the two
-        6: ['g0', 'g1', 'g2', 'g3', 'l1', 'r0'],
-        7: ['g0', 'g1', 'g2', 'l0', 'l1', 'r0', 'r1']
+    /** Where each seat stands on the tall phone's table, by how many foes there are: for each plate, in the order the page
+     *  reads it (the order of play -- the seat after mine first), the cell it is put in.  I stand at the bottom left of the
+     *  table, and the order of play is the circle from my right hand, up and over the top to my left (the rule of
+     *  2026-12-16; 2026-12-18, the user's word: 在我右上方的角色却是最后一个结算的，这不符合逆时针结算的顺序):
+     *         tl      tm      tr
+     *         ml              mr
+     *          .     (the stage's room)
+     *         bl              br
+     *  So the seat nearest my right hand is the first after mine and the one before me again stands at my left.  The top
+     *  row holds three; the right column fills from its bottom up and the left one from its top down.  With three foes or
+     *  fewer the plates are the two columns of the table's column (``.sk-seats`` of shark.css): the top row holds two and the
+     *  third stands at the right under them (``mr``); one alone is centred (``tc``).  From four on the table is the flanked
+     *  grid (``.sk-table.is-flank``; the count on the table as ``data-foes``), and a plate of a side column is narrow with
+     *  its equipment one under the other (``is-flank``, ``SIDE_CELLS``).
+     *  In landscape every plate stands in the one row, its right end being my right; on a desk the places are computed
+     *  (``choose``) and mirrored. */
+    var SEAT_CELLS = {
+        1: ['tc'],
+        2: ['tr', 'tl'],
+        3: ['mr', 'tr', 'tl'],
+        4: ['mr', 'tr', 'tm', 'tl'],
+        5: ['mr', 'tr', 'tm', 'tl', 'ml'],
+        6: ['br', 'mr', 'tr', 'tm', 'tl', 'ml'],
+        7: ['br', 'mr', 'tr', 'tm', 'tl', 'ml', 'bl']
     };
+    /** The cells of the side columns of the flanked table: a narrow plate (``is-flank``). */
+    var SIDE_CELLS = {ml: true, mr: true, bl: true, br: true};
 
-    /** Place the seats' cards, the stage and the piles as the desktop page does (``TableView._relayout``), by the width and the
-     * height the table has now -- the module of the desktop page says how they stand by the room there is.  On a phone the style
-     * sheet lays them out in rows, and nothing is placed here. */
     /** Where the line of the hint stands: in the tall phone on the table itself, along its foot (2026-12-18, the user's
      *  word: 竖屏下…在牌桌里明显更好) -- anywhere else in the bar over the hand, where the style sheet puts it.  The line
      *  is moved from one parent to the other; it is out of the layout in both (absolute), so nothing moves with it. */
@@ -4018,50 +4027,45 @@
         hint.classList.toggle('is-on-table', onTable);
     };
 
+    /** Place the seats' cards, the stage and the piles as the desktop page does (``TableView._relayout``), by the width and the
+     * height the table has now -- the module of the desktop page says how they stand by the room there is.  On a phone the style
+     * sheet lays them out in rows, and nothing is placed here. */
     Page.prototype.layoutTable = function () {
         var nodes = this.nodes, table = nodes.table, stage = nodes.stage, piles = nodes.piles;
         var plates = nodes.seats.children, index;
         this.placeHint();
         if (this.flows()) {
             nodes.seats.dataset.count = String(plates.length);
-            // 2026-12-18, the user's word (一排角色太多时，在中间的行左右各放一个; and of eight players in portrait:
-            // 你要排布好每一个角色卡…保证它们都不要有任何重叠混乱).  From five foes on in the tall phone some seats
-            // leave the grid above and stand in a column at each side of the stage; in landscape one row holds them
-            // all, as it did.  The style sheet lays it out: the table is ONE GRID there (``.sk-table.is-flank``)
-            // and the seats' own box vanishes into it (``display: contents``), so every plate, the stage and the
-            // piles are cells of the table's grid, each its own -- none can stand on another.  This only says which
-            // plate is for which cell (``data-cell``):
-            //   5 foes: the grid 2 + the odd one spanning the row, ONE plate on each side;
-            //   6 foes: the grid 2 x 2, one on each side;
-            //   7 foes: the grid THREE in a row, TWO on each side.
-            // The flanked seats are the last of the row in the order the page reads them: the left column runs from
-            // its top down, the right one from its bottom up (the circle, as the desktop's two columns read).
+            // 2026-12-18, the user's words (一排角色太多时，在中间的行左右各放一个; 你要排布好每一个角色卡…保证它们都不要有任何
+            // 重叠混乱; and that evening: 竖屏调整：建议改成3-2-2的三行格局，第一行放3个，第二/三行左右各放一个).  In the tall
+            // phone, from four foes on, the table is the flanked grid: a top row of three and a column at each side of
+            // the stage; in landscape one row holds them all.  The style sheet lays it out: the table is ONE GRID
+            // there (``.sk-table.is-flank``) and the seats' own box vanishes into it (``display: contents``), so every
+            // plate, the stage and the piles are cells of the table's grid, each its own -- none can stand on another.
+            // This only says which plate is for which cell (``data-cell``, ``SEAT_CELLS``): the circle from my right hand.
             // (A draft moved the plates in the DOM into cells of their own: ``region`` rebuilds the seats' box from
             // its reading and made the moved plates a second time.  The DOM is never moved.)
             var tall = this.phoneMode() === 'tall', count = plates.length;
-            var flank = tall && count >= 5;
-            var perSide = flank && count >= 7 ? 2 : 1;
-            var inGrid = flank ? count - 2 * perSide : count;
-            var gridRows = Math.ceil(inGrid / (perSide === 2 ? 3 : 2));
-            // low phones (360 x 640 and the like): the tall plates and a stage would not fit -- every piece takes a
-            // step down (``is-tight``)
-            // (also with fewer than five foes: two rows of the tall plates and a stage do not fit a 360 x 640 phone.
-            // In landscape one row of 98 px plates always leaves the stage its room: never tight there)
-            var tight = tall && nodes.table.clientHeight > 0
-                && gridRows * 120 + 104 > nodes.table.clientHeight;
+            var flank = tall && count >= 4;
+            // low phones (360 x 640 and the like): what the tall layout needs is more table than there is -- every piece
+            // takes a step down (``is-tight``, shark.css): two columns of plates want their rows at 120, a stage of 84 and
+            // the line of the hint; the flanked table its top row, two side plates, the line and the gaps.
+            // In landscape one row of 98 px plates always leaves the stage its room: never tight there
+            var needed = flank ? 116 + 132 * 2 + 35 : Math.ceil(count / 2) * 120 + 104;
+            var tight = tall && nodes.table.clientHeight > 0 && needed > nodes.table.clientHeight;
             nodes.table.classList.toggle('is-tight', tight);
             nodes.table.classList.toggle('is-flank', flank);
-            // the count of foes, for the style sheet to know how the grid above is filled (``data-foes``)
-            if (flank) nodes.seats.dataset.foes = String(count);
-            else delete nodes.seats.dataset.foes;
+            // the count of foes, for the style sheet (which cells the flanked table fills: ``data-foes``)
+            if (flank) nodes.table.dataset.foes = String(count);
+            else delete nodes.table.dataset.foes;
             Array.prototype.forEach.call(plates, function (node, at) {
                 // clear only desktop coordinates: clearing cssText would wipe --kingdom, --role and --sk-portrait
                 node.style.left = '';
                 node.style.top = '';
                 node.classList.add('is-compact');
-                node.classList.toggle('is-flank', flank && at >= inGrid);
-                node.dataset.cell = '';
-                if (flank) node.dataset.cell = (FLANK_CELLS[count] || [])[at] || '';
+                var cell = tall ? (SEAT_CELLS[count] || [])[at] || '' : '';
+                node.dataset.cell = cell;
+                node.classList.toggle('is-flank', !!SIDE_CELLS[cell]);
             });
             stage.style.cssText = '';
             piles.style.cssText = '';
@@ -4075,7 +4079,7 @@
             return;
         }
         delete nodes.seats.dataset.count;
-        delete nodes.seats.dataset.foes;
+        delete table.dataset.foes;
         table.classList.remove('is-flank');
         table.classList.remove('is-tight');
         Array.prototype.forEach.call(plates, function (node) {

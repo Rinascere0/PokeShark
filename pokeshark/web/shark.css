@@ -830,16 +830,27 @@
 
     /* portrait opponent seats: two columns (2026-12-18, the user's word: the other seats' cards were too short to
        show an equipment of theirs by its name -- the room comes from my own card, the skill buttons and the hand,
-       which all take a step down); from five foes on the last two stand at the stage's sides (is-flank, placed by
-       ``layoutTable``), the grid above holds the rest.  The order of play reads counter-clockwise on the table (the
-       rule of 2026-12-16), so the grid places the first seat after mine at the right -- rtl flips the auto-placement,
-       ltr on the plates keeps their own text as it was */
+       which all take a step down); from four foes on the table is the flanked grid (is-flank, below), placed by
+       ``layoutTable``.  The order of play reads counter-clockwise on the table (the rule of 2026-12-16).  I stand at
+       the bottom left of the table, and the seats run from my right hand, up and over the top to my left: the first
+       after mine is the nearest on my right (2026-12-18, the user's word: 在我右上方的角色却是最后一个结算的，这不符合
+       逆时针结算的顺序).  ``layoutTable`` names each plate its cell (``data-cell``, ``SEAT_CELLS`` of shark.js) and the
+       rules under this grid say where a cell is.  (Until that day the box read right to left and its rows were filled
+       as the page listed them: with three foes the third stood at the right under the first, and was the last to settle.
+       ``direction: ltr`` on a plate keeps its own words as they were, where a row reads the other way in landscape.) */
     .sk-seats {
-        flex: none; display: grid; gap: 4px; padding: 1px 1px 0; justify-content: center;
-        grid-template-columns: repeat(2, minmax(0, 1fr)); direction: rtl;
+        flex: none; min-width: 0; display: grid; gap: 4px; padding: 1px 1px 0; justify-content: center;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .sk-table .sk-plate { direction: ltr; }
     .sk-seats[data-count="1"] { grid-template-columns: minmax(140px, 190px); }
+    /* the cells of the two columns: the top row -- ``tr`` at the right, ``tl`` at the left --, and ``mr`` at the right
+       under it (three foes: the first seat after mine, the nearest my right hand); one plate alone (``tc``) in the one
+       column there is.  In landscape the box is a row and these say nothing (a cell is named in the tall phone only) */
+    .sk-seats > .sk-plate[data-cell="tc"] { grid-area: 1 / 1; }
+    .sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 2; }
+    .sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 1; }
+    .sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 2; }
     .sk-table .sk-plate { position: relative; width: 100%; height: 116px; }
     .sk-table .sk-plate.is-compact { width: 100%; height: 116px; }
     .sk-table .sk-plate .sk-portrait { height: 40px; margin: 3px 3px 0; border-radius: 5px; }
@@ -850,6 +861,14 @@
         background-repeat: no-repeat;
     }
     .sk-table .sk-plate .sk-badge { height: 13px; padding: 0 3px; font-size: 9px; top: 1px; }
+    /* the sprite stands in the strip between the two badges of its portrait, clear of both whatever the badges are wide: a
+       step left of the middle (the badge of the role is the wider -- two characters: 主公, or 反贼 and 忠臣 once the seat is
+       down --, 24 with its room; that of the kingdom 15), and never wider than that strip (a sprite is drawn whole, never
+       stretched: ``object-fit``).  (2026-12-18, by the clash probe in real games: a centred sprite met the badge of the role
+       in a plate of a side column -- the lord's, on a 360 x 640 phone --, and a wide one, 53 x 30, both badges.)  A plate
+       two columns wide has the room; the strip is what it is on the 123 px plates of the flanked table, in landscape, and
+       least in a side column */
+    .sk-table .sk-plate .sk-sprite { left: calc(50% - 4.5px); max-width: calc(100% - 47px); object-fit: contain; }
     .sk-table .sk-plate .sk-plate-foot { left: 2px; right: 2px; bottom: 1px; height: 11px; gap: 2px; }
     .sk-table .sk-plate .sk-judge { width: 11px; height: 11px; font-size: 9px; }
     .sk-table .sk-plate .sk-mark { height: 11px; line-height: 11px; font-size: 8px; padding: 0 2px; }
@@ -887,7 +906,13 @@
     .sk-table .sk-plate .sk-equip-name.is-longer { font-size: 9px; }
     .sk-table .sk-plate .sk-fallen { height: 18px; font-size: 12px; padding: 0 5px; }
     .sk-table .sk-plate .sk-target-mark { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
-    .sk-table .sk-plate .sk-plate-bubble { left: 5px; right: 5px; top: 14px; height: 20px; font-size: 10px; }
+    /* what a seat lost, for a moment (the band of ``ui/seat.py``, over the lower half of the portrait): UNDER the line of the
+       two badges, which take the top 14 of a phone's 40 px portrait (2026-12-18: until then the band stood 14 from the top of
+       every plate as on a card 182 tall; on a plate two columns wide it met nothing, but on the 123 px plates of the flanked
+       table's top row it covered the lower half of both badges for its 900 ms -- seen by the ``bubble`` variant of the
+       every-count probe.  On a 30 px portrait -- landscape, a side column -- the band is 15 tall; where the portrait is 20 or
+       less, over the equips instead (``is-tight``) */
+    .sk-table .sk-plate .sk-plate-bubble { left: 5px; right: 5px; top: 22px; height: 20px; font-size: 10px; }
 
     /* stage & compact 74 px piles (count overlaid at bottom of each pile card) */
     .sk-stage {
@@ -962,7 +987,7 @@
     .sk-mine .sk-equip-slot { font-size: 9px; }
     .sk-mine .sk-equip-name.is-long { font-size: 9px; }
     .sk-mine .sk-equip-name.is-longer { font-size: 8px; }
-    .sk-mine .sk-plate-bubble { left: 7px; right: 7px; top: 18px; height: 28px; font-size: 10px; }
+    .sk-mine .sk-plate-bubble { left: 7px; right: 7px; top: 22px; height: 22px; font-size: 10px; }    /* under the line of the badges, as the other plates' (above) */
 
     /* the skill chips in neat columns (2026-12-18, the user's word: 整整齐齐的按列排布，技能数量到阈值后平行开启
        下一列): a grid of cells all of one size, filled a COLUMN at a time -- three to a column (the height of my
@@ -1000,11 +1025,17 @@
         font-size: 12px; line-height: 1.25; text-align: center; pointer-events: none;
     }
     /* the table of the tall phone is a column: what it holds, then the line of the hint in a row of its own at
-       the foot -- the one place where nothing else stands.  With fewer than five foes the table is this column
-       alone; from five on it is the flank grid (below), whose last row is the line */
-    .sk-table:not(.is-flank) { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 0; }
+       the foot -- the one place where nothing else stands.  With three foes or fewer the table is this column
+       alone; from four on it is the flanked grid (below), whose last row is the line.  In landscape the same column
+       holds the one row of plates and the stage (the line is in the bar there).  Its one column is the table's own
+       width, never more (``minmax(0, 1fr)``): an ``auto`` track grew with what the seats' row asked for, and with
+       seven plates it stood 40 px past the edge of the page -- the last plate cut in half (2026-12-18, the user's
+       picture: 角色卡已经超出页面横屏长度了) -- where the row narrows its plates to fit (7 x 114 on a phone 844 wide) */
+    .sk-table:not(.is-flank) {
+        display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding-bottom: 0;
+    }
     .sk-table:not(.is-flank) > .sk-hint-line { grid-row: 3; padding: 1px 4px 0; }
-    .sk-table:not(.is-flank) > .sk-seats { grid-row: 1; }
+    .sk-table:not(.is-flank) > .sk-seats { grid-row: 1; min-width: 0; }
     .sk-table:not(.is-flank) > .sk-stage { grid-row: 2; overflow: hidden; }
     /* in the bar (not on the table -- the landscape phone): the line takes no room there either; it stands at
        the top right of my own card (the user's: 横屏模式…位置是合适的) */
@@ -1067,92 +1098,64 @@
     .sk-btn.sk-option { min-height: 40px; padding: 4px 10px; font-size: 12px; }
     .sk-setup-hero { min-height: 0; padding-left: 0; font-size: 12px; }
 
-    /* the seats flanked at the stage's sides (2026-12-18, the user's word: 一排角色太多时，在中间的行左右各放一个; and
-       of an eight-player game in portrait: 你要排布好每一个角色卡…保证它们都不要有任何重叠混乱).
-       The whole table is ONE GRID of five columns and five rows:
-                         left    m1      m2      m3      right
-           row 1        l0    ......... the grid .........   r1
-           row 2        l0    ......... the grid .........   r1
-           row 3        l0    ......... the grid .........   r1
-           row 4        l1    ........... stage ...........  r0
-           row 5         .    ........... stage ...........  r0
-       Every plate, the stage and the piles are cells of it: the seats' own box vanishes into the table's grid
-       (``display: contents``), and ``layoutTable`` tells each plate its cell (``data-cell``).  So a flank plate, a
-       seat of the grid, the stage and its piles each have a cell of their own, and none can stand on another: the
-       layout does it, not a number.
-       The side columns: two cells each -- l0 the upper (by the grid), l1 the lower (by the stage); on the right r1
-       the upper and r0 the lower, so that the column reads bottom up (the circle, as the desktop's two columns
-       read).  A side with ONE plate has it by the stage (l1, r0).
-       The grid above, by the count of foes (``data-foes``):
-         seven foes -- THREE: one row of three;
-         six foes   -- FOUR: two by two;
-         five foes  -- THREE: two in one row and the odd one spanning the two rows under it.
-       These rules stand AFTER the stage's and the piles' own (above), so that theirs are what the flank table shows.
-       (Three drafts came before: the flank plates placed absolutely by coordinates -- they met the stage, the piles
-       and each other; then in cells of the seats' own grid -- the stage is outside that box; then moved in the DOM
-       into cells of their own -- ``region`` rebuilt the seats' box from its reading and made the moved plates a
-       second time.  The DOM is never moved.) */
+    /* the flanked table (2026-12-18, the user's words: 一排角色太多时，在中间的行左右各放一个; 你要排布好每一个角色卡…保证它们都不要
+       有任何重叠混乱; and, with the pictures of that evening: 竖屏调整：建议改成3-2-2的三行格局，第一行放3个，第二/三行左右各放一个。
+       五人时，可以第一行三个，第二行放一个).  From four foes on the whole table is ONE GRID of five columns and five rows:
+                         left        middle        right
+           row 1          tl          tm            tr
+           row 2          ml      .........         mr
+           row 3           .      .. the stage ..    .          (whatever room is left)
+           row 4          bl      .........         br
+           row 5                the line of the hint
+       The top row is cut in THREE EQUAL parts and the rows under it in a side column, the stage and a side column, so
+       the grid has five columns -- the outer two are the side columns, the three within cut the thirds of the top row:
+       (the width less the row's two gaps) / 3 is a third; of it the side column and its gap are taken for the first and
+       the last.  Every plate, the stage and the piles are cells of it: the seats' own box vanishes into the table's grid
+       (``display: contents``), and ``layoutTable`` tells each plate its cell (``data-cell``, ``SEAT_CELLS`` of shark.js) --
+       the circle from my right hand, br, mr, tr, tm, tl, ml, bl: the first seat after mine is the nearest on my right and
+       the one before me again stands at my left (the user's: 在我右上方的角色却是最后一个结算的…).  The top row holds
+       three, the right column fills from its bottom up and the left one from its top down.  With four foes (``data-foes="4"``,
+       five players) the left column is nobody's: the stage takes it, and the one plate of the second row stands at the right,
+       under the right end of the top row.
+       These rules stand AFTER the stage's and the piles' own (above), so that theirs are what the flanked table shows.
+       (The first layout of that day put three narrow plates BETWEEN the two side columns and read the top row from the left,
+       so the sixth seat to settle stood under my right hand; and three drafts of placing came before it: the flank plates
+       placed absolutely by coordinates -- they met the stage, the piles and each other; then in cells of the seats' own grid
+       -- the stage is outside that box; then moved in the DOM into cells of their own -- ``region`` rebuilt the seats' box
+       from its reading and made the moved plates a second time.  The DOM is never moved.) */
     .sk-table.is-flank {
-        display: grid; column-gap: 4px; row-gap: 4px; padding-bottom: 2px;
-        grid-template-columns: 92px repeat(3, minmax(0, 1fr)) 92px;
-        grid-template-rows: auto auto auto minmax(0, 1fr) minmax(0, 1fr) auto;
+        --sk-side: 92px; --sk-gap: 4px;
+        display: grid; column-gap: var(--sk-gap); row-gap: var(--sk-gap); padding-bottom: 2px;
+        grid-template-columns:
+            var(--sk-side)
+            calc((100% - 2 * var(--sk-gap)) / 3 - var(--sk-side) - var(--sk-gap))
+            calc((100% - 2 * var(--sk-gap)) / 3)
+            calc((100% - 2 * var(--sk-gap)) / 3 - var(--sk-side) - var(--sk-gap))
+            var(--sk-side);
+        grid-template-rows: auto auto minmax(0, 1fr) auto auto;
     }
-    /* the line of the hint (``placeHint`` puts it in the table in the tall phone): a row of the grid of its own,
-       under the stage and the side columns -- the one place where nothing else stands */
-    .sk-table.is-flank > .sk-hint-line { position: relative; grid-area: 6 / 1 / 7 / 6; bottom: auto; left: auto; right: auto; }
+    /* the line of the hint (``placeHint`` puts it in the table in the tall phone): a row of the grid of its own, at the
+       foot of the table -- the one place where nothing else stands */
+    .sk-table.is-flank > .sk-hint-line { position: relative; grid-area: 5 / 1 / 6 / 6; bottom: auto; left: auto; right: auto; }
     /* the seats' box is not a box here: its plates are cells of the table's grid, each by the cell it was told
-       (``data-cell``, from ``FLANK_CELLS`` of shark.js); rows and columns are counted from 1 */
+       (``data-cell``); rows and columns are counted from 1.  The plates of the top row are the tall phone's own plates
+       (above; nothing narrower): three of them share the whole width.  The upper pair of the side columns hangs from the
+       top row and the lower pair stands on the line of the hint, the stage's room between them */
     .sk-table.is-flank .sk-seats { display: contents; }
-    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="l0"] { grid-area: 1 / 1 / 4 / 2; align-self: start; }
-    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="l1"] { grid-area: 4 / 1 / 6 / 2; align-self: start; }
-    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="r1"] { grid-area: 1 / 5 / 4 / 6; align-self: end; }
-    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="r0"] { grid-area: 4 / 5 / 6 / 6; align-self: end; }
-    .sk-table.is-flank .sk-stage { position: relative; grid-area: 4 / 2 / 6 / 5; margin: 0; min-height: 0; min-width: 0; }
-    /* the grid above, by the count of foes (``data-foes``).  Five: two in the first row of the middle -- each two
-       columns wide -- and the odd one spanning the two rows under them.  Six: two by two.  Seven: one row of three,
-       each a column of its own. */
-    .sk-table.is-flank .sk-seats[data-foes="5"] > .sk-plate[data-cell="g0"] { grid-area: 1 / 2 / 3 / 4; }
-    .sk-table.is-flank .sk-seats[data-foes="5"] > .sk-plate[data-cell="g1"] { grid-area: 1 / 4 / 3 / 5; }
-    .sk-table.is-flank .sk-seats[data-foes="5"] > .sk-plate[data-cell="g2"] { grid-area: 3 / 2 / 4 / 5; }
-    .sk-table.is-flank .sk-seats[data-foes="6"] > .sk-plate[data-cell="g0"] { grid-area: 1 / 2 / 3 / 4; }
-    .sk-table.is-flank .sk-seats[data-foes="6"] > .sk-plate[data-cell="g1"] { grid-area: 1 / 4 / 3 / 5; }
-    .sk-table.is-flank .sk-seats[data-foes="6"] > .sk-plate[data-cell="g2"] { grid-area: 3 / 2 / 4 / 4; }
-    .sk-table.is-flank .sk-seats[data-foes="6"] > .sk-plate[data-cell="g3"] { grid-area: 3 / 4 / 4 / 5; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate[data-cell="g0"] { grid-area: 1 / 2 / 4 / 3; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate[data-cell="g1"] { grid-area: 1 / 3 / 4 / 4; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate[data-cell="g2"] { grid-area: 1 / 4 / 4 / 5; }
-    /* those three are narrow (a third of the middle): every word of them a step smaller, and the kingdom and the
-       role badges one at each end of the portrait's top, clear of the sprite between them */
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-portrait { height: 38px; }
-    /* the sprite under the line of the two badges (they take the top 14 px of the portrait), never over them */
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-sprite { top: auto; bottom: 1px; height: 22px; transform: translateX(-50%); }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-badge { font-size: 8px; padding: 0 2px; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-badge.sk-role { right: 0; left: auto; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-plate-name { font-size: 11px; }
-    /* four dots of vigour and the count in 43 px: the dots a hair closer, the count a hair off them */
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-plate-vigour { gap: 1px; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-plate-hand { padding-left: 3px; font-size: 9px; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-plate-hand { font-size: 9px; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-plate-hand .sk-hand-icon { display: none; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equips { column-gap: 3px; margin: 0 3px 1px; grid-auto-rows: 14px; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip { padding: 0 1px; font-size: 8px; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-rank { font-size: 8px; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-name,
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-name.is-long,
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-name.is-longer { font-size: 8px; }
-    /* an empty slot of these says only the first of its word's characters where both do not fit (the tool tip
-       of the plate has the seat's whole equipment) */
-    /* the word of an empty slot on these narrow plates: the sign of the slot and its short word, centred in its
-       cell with a hair of room either side, so that the two of a row never read as one (武器 | 防具) */
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip.is-empty { justify-content: center; padding: 0; overflow: hidden; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-slot { font-size: 7px; letter-spacing: 0; }
-    .sk-table.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) { height: 120px; }
-    /* a flank plate: the width of its column, as tall as it needs */
+    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 1 / 2 / 3; }
+    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="tm"] { grid-area: 1 / 3; }
+    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 4 / 2 / 6; }
+    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="ml"] { grid-area: 2 / 1; align-self: start; }
+    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 5; align-self: start; }
+    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="bl"] { grid-area: 4 / 1; align-self: end; }
+    .sk-table.is-flank .sk-seats > .sk-plate[data-cell="br"] { grid-area: 4 / 5; align-self: end; }
+    /* a plate of a side column: the width of its column (92), as tall as its four rows of equipment take */
     .sk-table.is-flank .sk-seats > .sk-plate.is-flank { width: 100%; height: 132px; }
-    /* the flank plate's own rows: the portrait a step shorter, the equips one under the other (a whole line to a
+    /* the side plate's own rows: the portrait a step shorter, the equips one under the other (a whole line to a
        name), the count of the hand without its icon (92 px is narrow) */
     .sk-table .sk-plate.is-flank .sk-portrait { height: 30px; }
     .sk-table .sk-plate.is-flank .sk-plate-name { font-size: 11px; }
+    .sk-table .sk-plate.is-flank .sk-plate-bubble { top: 21px; height: 15px; }
     .sk-table .sk-plate.is-flank .sk-plate-vigour { padding-right: 0; }
     .sk-table .sk-plate.is-flank .sk-plate-hand { font-size: 9px; }
     .sk-table .sk-plate.is-flank .sk-plate-hand .sk-hand-icon { display: none; }
@@ -1161,26 +1164,39 @@
     .sk-table .sk-plate.is-flank .sk-equip:nth-child(2) { grid-area: 2 / 1; }
     .sk-table .sk-plate.is-flank .sk-equip:nth-child(3) { grid-area: 3 / 1; }
     .sk-table .sk-plate.is-flank .sk-equip:nth-child(4) { grid-area: 4 / 1; }
-    /* the stage of the flank table: the middle's lower cells (rows 4 and 5).  Its piles in its bottom right corner,
-       side by side, each its own cell (the two never overlap); what it says in the room left of them, over its
-       card, centred; what does not fit is cut (the log has the whole of it).  Never short here: the cell is a column. */
+    /* a seat of a side column that has fallen: 阵亡 over the top left corner of its portrait, where the badge of the kingdom
+       stood and now gives way (the kingdom stays the colour of the card's edge), and without its sprite -- the portrait is
+       narrow there, and the band centred in it -- as every other plate has it (above, 34 x 18) -- met the badge of the role,
+       which is two characters once a seat is down (反贼, 忠臣, 内奸): seen in the sample of the end of a game by the
+       every-count probe of that evening, where the games of the probes before had no seat down in a side column.  Smaller
+       where the portrait is 18 tall */
+    .sk-table .sk-plate.is-flank .sk-fallen { left: 2px; transform: translateY(-50%); }
+    .sk-table .sk-plate.is-flank.is-dead .sk-badge.sk-kingdom { visibility: hidden; }
+    .sk-table .sk-plate.is-flank.is-dead .sk-sprite { display: none; }
+    .sk-table.is-tight .sk-plate.is-flank .sk-fallen { height: 13px; padding: 0 3px; font-size: 9px; }
+    /* the stage: the middle column under the top row (rows 2 to 4); with four foes the left column as well.  What it says
+       and its cards stand centred over the whole width of its cell, in the room OVER the band of the piles: the piles are
+       the table's own child in the DOM, never the stage's -- a cell of the table's grid, the STAGE'S cell (the two share
+       it), standing at its bottom right.  The stage keeps that band clear by its padding-bottom, so a line of the stage
+       never meets a pile.  (Until that evening the stage kept a whole column of 104 px at its right clear for them, and
+       had 78 px left for what it says.)  What does not fit is cut (the log has the whole of it).  Never short here:
+       the cell is a column. */
     .sk-table.is-flank .sk-stage {
+        position: relative; grid-area: 2 / 2 / 5 / 5; margin: 0; min-height: 0; min-width: 0;
         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-        padding: 2px 104px 2px 4px; overflow: hidden;
+        padding: 2px 2px 78px; overflow: hidden;
     }
-    .sk-table.is-flank .sk-stage.is-short { grid-template-columns: none; padding: 2px 104px 2px 4px; }
+    .sk-table.is-flank[data-foes="4"] .sk-stage { grid-area: 2 / 1 / 5 / 4; }
+    .sk-table.is-flank .sk-stage.is-short { grid-template-columns: none; }
     .sk-table.is-flank .sk-stage-text { max-height: 64px; max-width: 100%; overflow: hidden; text-align: center; }
     .sk-table.is-flank .sk-stage-targets { max-height: 32px; max-width: 100%; overflow: hidden; text-align: center; }
     .sk-table.is-flank .sk-stage-cards { flex: none; max-height: 100%; }
-    /* the piles: the table's own child in the DOM, not the stage's -- a cell of the table's grid, the STAGE'S cell
-       (the two share it), standing at its bottom right.  (Placed absolutely before: its containing block was the
-       table, and it stood in the right column, over a flank plate.)  The stage keeps that corner clear by its
-       padding-right. */
     .sk-table.is-flank .sk-piles {
-        position: relative; z-index: 2; grid-area: 4 / 2 / 6 / 5;
+        position: relative; z-index: 2; grid-area: 2 / 2 / 5 / 5;
         justify-self: end; align-self: end; width: 96px; height: 74px; margin: 0 2px 2px 0;
         display: grid; grid-template-columns: 46px 46px; column-gap: 4px;
     }
+    .sk-table.is-flank[data-foes="4"] .sk-piles { grid-area: 2 / 1 / 5 / 4; }
     .sk-table.is-flank .sk-pile { position: relative; width: 46px; height: 74px; margin: 0; }
     .sk-table.is-flank .sk-pile + .sk-pile { margin-left: 0; }
     /* what a pile shows -- the back of the deck, or the top of the discard -- is drawn at 52 x 74 (``mini``) by
@@ -1192,10 +1208,14 @@
         left: 0; right: 0; top: auto; bottom: 0; width: auto; padding: 0; text-align: center;
         font-size: 9px; line-height: 13px; white-space: nowrap; overflow: hidden;
     }
-    /* the low phones (360 x 640 and the like; ``is-tight``, set by ``layoutTable`` when the tall plates and a
-       stage would not fit): every piece of a seat takes a step down, the piles with them; the side columns narrow */
+    /* the low phones (360 x 640 and the like; ``is-tight``, set by ``layoutTable`` when the tall plates and a stage
+       would not fit -- never in landscape): every piece of a seat takes a step down, the piles with them */
     .sk-table.is-tight .sk-plate .sk-portrait { height: 20px; }
-    .sk-table.is-tight .sk-plate .sk-plate-bubble { top: 10px; height: 18px; }
+    .sk-table.is-tight .sk-plate .sk-plate-bubble { top: auto; bottom: 5px; height: 16px; }
+    /* ... and the equips it stands on give way while it does, as the foot of the portrait does on a plate with room enough
+       (an empty slot says its word ``visible`` of its own, so the chips are told too) */
+    .sk-table.is-tight .sk-plate.has-bubble .sk-equips,
+    .sk-table.is-tight .sk-plate.has-bubble .sk-equip { visibility: hidden; }
     .sk-table.is-tight .sk-plate .sk-plate-name { height: 12px; line-height: 12px; font-size: 11px; margin-top: 0; }
     .sk-table.is-tight .sk-plate .sk-plate-vigour { height: 11px; padding-right: 0; }
     .sk-table.is-tight .sk-plate .sk-dot { width: 6px; height: 6px; }
@@ -1204,21 +1224,24 @@
     .sk-table.is-tight .sk-plate .sk-equip-name { font-size: 9px; }
     .sk-table.is-tight .sk-plate .sk-equip-name.is-long { font-size: 8px; }
     .sk-table.is-tight .sk-plate .sk-equip-name.is-longer { font-size: 8px; }
-    /* the plates of the grid above: 88 tall; a flank plate: what its four rows of equips take */
+    /* the plates of the top row: 80 tall.  A plate of a side column: 92 -- its portrait, its name, its row of vigour
+       and four rows of equipment one under the other (10 px a row) are what it is; so the three rows of the flanked table
+       are 80, 92 and 92, and a 360 x 640 phone (299 px of table) keeps the stage its room under them */
     .sk-table.is-tight .sk-seats > .sk-plate:not(.is-flank) { height: 80px; }
     .sk-table.is-tight:not(.is-flank) .sk-seats .sk-plate { height: 80px; }
-    /* the low phone's flank table: the side columns narrow (two of 80 leave the middle three 53 apiece on 360) */
-    .sk-table.is-tight.is-flank { grid-template-columns: 74px repeat(3, minmax(0, 1fr)) 74px; column-gap: 3px; }
-    /* a name of four letters (长尾怪手, 宝石海星) in 50 px: written in 10 px it fits whole, where 11 cut it to three */
-    .sk-table.is-tight.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-plate-name { font-size: 10px; letter-spacing: -0.3px; margin-left: 2px; margin-right: 2px; }
-    .sk-table.is-tight.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-slot { font-size: 7px; }
-    .sk-table.is-tight.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-name,
-    .sk-table.is-tight.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-name.is-long,
-    .sk-table.is-tight.is-flank .sk-seats[data-foes="7"] > .sk-plate:not(.is-flank) .sk-equip-name.is-longer { font-size: 8px; }
-    .sk-table.is-tight .sk-seats > .sk-plate.is-flank { height: 116px; }
-    .sk-table.is-tight .sk-plate.is-flank .sk-portrait { height: 22px; }
-    .sk-table.is-tight .sk-plate.is-flank .sk-equips { grid-auto-rows: 12px; }
+    .sk-table.is-tight .sk-seats > .sk-plate.is-flank { height: 92px; }
+    /* the low phone's flanked table: the side columns narrow (two of 74 leave the stage 194 in the middle on 360), the gaps
+       3: the three rows, the line and the gaps are 294 of the 299 the table has there */
+    .sk-table.is-tight.is-flank { --sk-side: 74px; --sk-gap: 3px; }
+    .sk-table.is-tight .sk-plate.is-flank .sk-portrait { height: 18px; }
+    .sk-table.is-tight .sk-plate.is-flank .sk-equips { grid-auto-rows: 10px; margin: 0 3px 2px; }
     .sk-table.is-tight .sk-plate.is-flank .sk-equip { font-size: 8px; }
+    /* the stage of the low phone's flanked table: two lines at most over its card, one under it, above the band of
+       its piles (68) */
+    .sk-table.is-tight.is-flank .sk-stage,
+    .sk-table.is-tight.is-flank .sk-stage.is-short { padding-bottom: 68px; }
+    .sk-table.is-tight.is-flank .sk-stage-text { max-height: 30px; }
+    .sk-table.is-tight.is-flank .sk-stage-targets { max-height: 14px; }
     /* the piles of the low phone's flank table: 40 x 64 (the card 36 x 50, its count under it) */
     .sk-table.is-tight.is-flank .sk-piles { width: 84px; height: 64px; grid-template-columns: 40px 40px; column-gap: 4px; }
     .sk-table.is-tight.is-flank .sk-pile { width: 40px; height: 64px; }
@@ -1248,12 +1271,17 @@
     }
 
     /* opponents: ALWAYS one horizontal row across the top of the table (1 to 7 foes).  The row reads right to left
-       (``direction: rtl`` on .sk-seats above, the rule of 2026-12-16: the first seat after mine at the right) -- a
-       row-reverse here would turn it back, the two being each other's opposite */
+       (``direction: rtl`` here; the rule of 2026-12-16: the first seat after mine at the right -- the right end of the row is
+       my right, I standing at the left of the console under it) -- a row-reverse here would turn it back, the two being each
+       other's opposite.  (The tall phone names its plates' cells instead; this box there does not read right to left.)
+       Seven plates narrow to fit the row -- 7 x 114 on a phone 844 wide, 7 x 85 on one 640 -- for the row is no wider than
+       the table (``.sk-table:not(.is-flank)`` above): until 2026-12-18 it stood past the edge of the page and the last plate
+       was cut in half (the user's picture) */
     .sk-seats,
     .sk-seats[data-count="1"],
     .sk-seats[data-count="5"], .sk-seats[data-count="6"], .sk-seats[data-count="7"] {
         display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch; gap: 5px;
+        direction: rtl; min-width: 0;
     }
     .sk-table .sk-plate, .sk-table .sk-plate.is-compact {
         width: 120px; flex: 0 1 124px; min-width: 74px; max-width: 132px; height: 98px;
@@ -1262,6 +1290,8 @@
        plate pays for it with ten pixels of portrait, the console with its own card and the hand */
     .sk-table .sk-plate .sk-portrait { height: 30px; }
     .sk-table .sk-plate.has-art .sk-portrait { background-size: auto, cover, auto; background-position: center, center 25%, center; }
+    /* the band of what a seat lost: 15 tall, from under the line of the badges (the portrait is 30 here) */
+    .sk-table .sk-plate .sk-plate-bubble { top: 21px; height: 15px; }
     .sk-table .sk-plate .sk-plate-name { height: 13px; line-height: 13px; font-size: 11px; }
     .sk-table .sk-plate .sk-plate-vigour { height: 12px; }
     .sk-table .sk-plate .sk-equips, .sk-table .sk-plate.is-compact .sk-equips { grid-auto-rows: 15px; margin: 0 3px 1px; }

@@ -313,7 +313,7 @@ KEPT = {
     "HAND_GAP": "HAND_GAP", "HAND_HEIGHT": "HAND_HEIGHT", "HAND_RAISED": "HAND_RAISED", "HAND_BOTTOM": "HAND_BOTTOM",
     "choose": "Page.prototype.choose", "rowsOf": "rowsOf", "handSize": "Page.prototype.handSize", "loanStep": "Page.prototype.loanStep",
     "HAND_SHRUNK": "HAND_SHRUNK", "HAND_LEAST": "HAND_LEAST", "HAND_READABLE": "HAND_READABLE", "LOAN_GAP": "LOAN_GAP",
-    "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout",
+    "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout", "SEAT_CELLS": "SEAT_CELLS",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -2279,6 +2279,41 @@ class LayoutTests(unittest.TestCase):
         got = _inside(["rowsOf"], [{"name": "rowsOf", "args": list(top)} for top in tops])["results"]
         self.assertEqual(got, [{"rows": rows, "perRow": per_row} for rows, per_row in (view_ui.TableView._rows(*top) for top in tops)])
         self.assertEqual((len(got), got[:1], got[-1]), (806, [{"rows": 0, "perRow": 0}], {"rows": 2, "perRow": 10}))
+
+    def test_on_the_tall_phone_the_seats_stand_on_the_circle_that_runs_from_my_right_hand(self):
+        """Where each seat stands on the tall phone's table, by the count of foes (2026-12-18, the user's word: 在我右上方的角色却是最后一个
+        结算的，这不符合逆时针结算的顺序): I stand at the bottom left of the table, and the order of play is the circle from my
+        right hand, up and over the top to my left -- so the seat nearest my right hand is the first after mine and the one
+        before me again stands at my left.  The cells of that circle, one after another, are br, mr, tr, tm, tl, ml, bl; the top
+        row holds three, the right column fills from its bottom up and the left one from its top down.  Where the plates are
+        whole cards two columns wide (three foes or fewer) the top row holds two and the third stands at the right under them;
+        one alone is centred (tc).  The tests have no layout: where a cell is on the table is read off the style sheet with them,
+        and looked at in a browser by the probes of the round (``round/phone_layout``)."""
+        cells = _inside(["SEAT_CELLS"])["kept"]["SEAT_CELLS"]
+        circle = ["br", "mr", "tr", "tm", "tl", "ml", "bl"]
+        self.assertEqual(cells, {"1": ["tc"], "2": ["tr", "tl"], "3": ["mr", "tr", "tl"],
+                                 "4": ["mr", "tr", "tm", "tl"], "5": ["mr", "tr", "tm", "tl", "ml"],
+                                 "6": ["br", "mr", "tr", "tm", "tl", "ml"], "7": circle})
+        for count in range(4, 8):          # the circle, each cell in its turn: the lower right from six foes, the left column from five
+            filled = {"br": count >= 6, "mr": True, "tr": True, "tm": True, "tl": True, "ml": count >= 5, "bl": count == 7}
+            self.assertEqual(cells[str(count)], [cell for cell in circle if filled[cell]])
+        style = (SCRIPT.parent / "shark.css").read_text(encoding="utf-8")
+        for rule in (                   # where a cell is: in the two columns of the seats' box, and in the flanked grid (rows and columns from 1)
+                '.sk-seats > .sk-plate[data-cell="tc"] { grid-area: 1 / 1; }',
+                '.sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 2; }',
+                '.sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 1; }',
+                '.sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 2; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 1 / 2 / 3; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tm"] { grid-area: 1 / 3; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 4 / 2 / 6; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="ml"] { grid-area: 2 / 1; align-self: start; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 5; align-self: start; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="bl"] { grid-area: 4 / 1; align-self: end; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="br"] { grid-area: 4 / 5; align-self: end; }'):
+            self.assertIn(rule, style)
+        # in landscape the one row reads right to left, its right end being my right (the rule of 2026-12-16)
+        self.assertIn("display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch; gap: 5px;\n"
+                      "        direction: rtl; min-width: 0;", style)
 
     def test_the_cards_of_the_hand_are_whole_at_the_largest_size_that_fits_and_overlapped_where_none_does(self):
         """The cards of a hand stand side by side, whole, at the largest size at which they all fit the room (the user's UI review
