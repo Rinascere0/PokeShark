@@ -1099,7 +1099,8 @@
             var seat = model.seats.find(function (item) { return item.id === target; });
             return seat ? seat.hero.name : target;
         });
-        var cards = stage.cards.length ? stage.cards.slice(0, 3) : (stage.kind === null ? [] : page.stageCards);
+        var cards = stage.cards.slice(0, 3);    // the model carries the pair of the stage (2026-12-19, at most two)
+        // -- what stood before it is the model's to keep, not the page's any more
         var line = stageTargets(stage, targets);
         var down = {};
         cardsDown(model, choice).forEach(function (cardId) { down[cardId] = true; });
@@ -1588,8 +1589,9 @@
         this.choice.sync(view);                  // what was chosen for another request does not stand
         this.note = '';
         this.stop('note');
-        if (view.stage.cards.length) this.stageCards = view.stage.cards.slice(0, 3);
-        else if (view.stage.kind === null) this.stageCards = [];
+        // ``stageCards``: what the stage showed, for ``findCard`` -- the model itself keeps the pair now
+        // (2026-12-19), so this is a plain copy of what the stage carries
+        this.stageCards = view.stage.cards.slice(0, 3);
         this.bubbles = {};
         // what every seat lost or gained since the model before (ui/fx.py, ``SharkPage._lost``): a number rises from the card of
         // each on the page, and the card of one that lost shakes.  The figure is read off the two models: the rules say it in a
@@ -3546,6 +3548,10 @@
             this.drawn.stage = stageKey;
             nodes.stage.classList.toggle('is-damage', !!stage.damage);
             nodes.stageText.textContent = stage.words[0];
+            // the cards of the stage are drawn anew (2026-12-19, the user's word: the stage showed too many cards --
+            // every model's cards stood beside the ones before, never taken off): what the model carries, all of it,
+            // and nothing else
+            nodes.stageCards.replaceChildren();
             stage.cards.forEach(function (item) {
                 var card = findCard(client, item.id);
                 if (!card) return;

@@ -497,7 +497,7 @@
  "request": null,
  "log": [
   {
-   "seq": 514,
+   "seq": 524,
    "turn": 31,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -509,7 +509,7 @@
    "owner": null
   },
   {
-   "seq": 515,
+   "seq": 525,
    "turn": 32,
    "text": "张辽的回合开始。",
    "private": false,
@@ -521,7 +521,7 @@
    "owner": "张辽"
   },
   {
-   "seq": 517,
+   "seq": 527,
    "turn": 32,
    "text": "张辽使用【顺手牵羊】。",
    "private": false,
@@ -540,7 +540,7 @@
    "owner": null
   },
   {
-   "seq": 518,
+   "seq": 528,
    "turn": 32,
    "text": "无懈响应链结束，当前目标的锦囊效果生效。",
    "private": false,
@@ -552,7 +552,7 @@
    "owner": null
   },
   {
-   "seq": 520,
+   "seq": 530,
    "turn": 32,
    "text": "张辽使用【诸葛连弩】。",
    "private": false,
@@ -571,7 +571,7 @@
    "owner": null
   },
   {
-   "seq": 521,
+   "seq": 531,
    "turn": 32,
    "text": "张辽装备【诸葛连弩】。",
    "private": false,
@@ -590,7 +590,7 @@
    "owner": null
   },
   {
-   "seq": 522,
+   "seq": 532,
    "turn": 32,
    "text": "张辽弃置1张牌：【闪】。",
    "private": false,
@@ -609,7 +609,7 @@
    "owner": null
   },
   {
-   "seq": 523,
+   "seq": 533,
    "turn": 32,
    "text": "张辽的回合结束。",
    "private": false,
@@ -621,7 +621,7 @@
    "owner": null
   },
   {
-   "seq": 524,
+   "seq": 534,
    "turn": 33,
    "text": "孙权的回合开始。",
    "private": false,
@@ -633,7 +633,7 @@
    "owner": "孙权"
   },
   {
-   "seq": 526,
+   "seq": 536,
    "turn": 33,
    "text": "孙权使用【杀】。",
    "private": false,
@@ -652,7 +652,7 @@
    "owner": null
   },
   {
-   "seq": 527,
+   "seq": 537,
    "turn": 33,
    "text": "【杀】已锁定夏侯惇为实际目标。",
    "private": false,
@@ -671,7 +671,7 @@
    "owner": null
   },
   {
-   "seq": 528,
+   "seq": 538,
    "turn": 33,
    "text": "夏侯惇打出或视为打出【闪】。",
    "private": false,
@@ -690,7 +690,7 @@
    "owner": null
   },
   {
-   "seq": 529,
+   "seq": 539,
    "turn": 33,
    "text": "孙权使用【青釭剑】。",
    "private": false,
@@ -709,7 +709,7 @@
    "owner": null
   },
   {
-   "seq": 530,
+   "seq": 540,
    "turn": 33,
    "text": "孙权装备【青釭剑】。",
    "private": false,
@@ -728,7 +728,7 @@
    "owner": null
   },
   {
-   "seq": 531,
+   "seq": 541,
    "turn": 33,
    "text": "孙权发动制衡，弃置1张牌（【青釭剑】）并摸牌。",
    "private": false,
@@ -747,7 +747,7 @@
    "owner": null
   },
   {
-   "seq": 532,
+   "seq": 542,
    "turn": 33,
    "text": "孙权的回合结束。",
    "private": false,
@@ -759,7 +759,7 @@
    "owner": null
   },
   {
-   "seq": 533,
+   "seq": 543,
    "turn": 34,
    "text": "夏侯惇的回合开始。",
    "private": false,
@@ -771,7 +771,7 @@
    "owner": "夏侯惇"
   },
   {
-   "seq": 535,
+   "seq": 545,
    "turn": 34,
    "text": "夏侯惇使用【杀】。",
    "private": false,
@@ -790,7 +790,7 @@
    "owner": null
   },
   {
-   "seq": 536,
+   "seq": 546,
    "turn": 34,
    "text": "【杀】已锁定张辽为实际目标。",
    "private": false,
@@ -809,7 +809,7 @@
    "owner": null
   },
   {
-   "seq": 537,
+   "seq": 547,
    "turn": 34,
    "text": "张辽打出或视为打出【闪】。",
    "private": false,
@@ -828,7 +828,7 @@
    "owner": null
   },
   {
-   "seq": 538,
+   "seq": 548,
    "turn": 34,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -840,7 +840,7 @@
    "owner": null
   },
   {
-   "seq": 539,
+   "seq": 549,
    "turn": 35,
    "text": "张辽的回合开始。",
    "private": false,
@@ -852,7 +852,7 @@
    "owner": "张辽"
   },
   {
-   "seq": 541,
+   "seq": 551,
    "turn": 35,
    "text": "张辽使用【杀】。",
    "private": false,
@@ -871,7 +871,7 @@
    "owner": null
   },
   {
-   "seq": 542,
+   "seq": 552,
    "turn": 35,
    "text": "【杀】已锁定夏侯惇为实际目标。",
    "private": false,
@@ -890,7 +890,7 @@
    "owner": null
   },
   {
-   "seq": 543,
+   "seq": 553,
    "turn": 35,
    "text": "夏侯惇打出或视为打出【闪】。",
    "private": false,
@@ -909,7 +909,7 @@
    "owner": null
   },
   {
-   "seq": 544,
+   "seq": 554,
    "turn": 35,
    "text": "张辽的回合结束。",
    "private": false,
@@ -921,7 +921,7 @@
    "owner": null
   },
   {
-   "seq": 545,
+   "seq": 555,
    "turn": 36,
    "text": "孙权的回合开始。",
    "private": false,
@@ -933,7 +933,7 @@
    "owner": "孙权"
   },
   {
-   "seq": 547,
+   "seq": 557,
    "turn": 36,
    "text": "孙权使用【杀】。",
    "private": false,
@@ -952,7 +952,7 @@
    "owner": null
   },
   {
-   "seq": 548,
+   "seq": 558,
    "turn": 36,
    "text": "【杀】已锁定夏侯惇为实际目标。",
    "private": false,
@@ -971,7 +971,7 @@
    "owner": null
   },
   {
-   "seq": 549,
+   "seq": 559,
    "turn": 36,
    "text": "夏侯惇受到孙权造成的1点杀伤害，体力降至3。",
    "private": false,
@@ -983,7 +983,7 @@
    "owner": null
   },
   {
-   "seq": 550,
+   "seq": 560,
    "turn": 36,
    "text": "夏侯惇不发动刚烈。",
    "private": false,
@@ -995,7 +995,7 @@
    "owner": null
   },
   {
-   "seq": 551,
+   "seq": 561,
    "turn": 36,
    "text": "孙权使用【乐不思蜀】。",
    "private": false,
@@ -1014,7 +1014,7 @@
    "owner": null
   },
   {
-   "seq": 552,
+   "seq": 562,
    "turn": 36,
    "text": "孙权的回合结束。",
    "private": false,
@@ -1026,7 +1026,7 @@
    "owner": null
   },
   {
-   "seq": 553,
+   "seq": 563,
    "turn": 37,
    "text": "夏侯惇的回合开始。",
    "private": false,
@@ -1038,7 +1038,7 @@
    "owner": "夏侯惇"
   },
   {
-   "seq": 555,
+   "seq": 565,
    "turn": 37,
    "text": "夏侯惇使用【桃】。",
    "private": false,
@@ -1057,7 +1057,7 @@
    "owner": null
   },
   {
-   "seq": 556,
+   "seq": 566,
    "turn": 37,
    "text": "夏侯惇回复1点体力，当前4/4。",
    "private": false,
@@ -1069,7 +1069,7 @@
    "owner": null
   },
   {
-   "seq": 557,
+   "seq": 567,
    "turn": 37,
    "text": "夏侯惇使用【杀】。",
    "private": false,
@@ -1088,7 +1088,7 @@
    "owner": null
   },
   {
-   "seq": 558,
+   "seq": 568,
    "turn": 37,
    "text": "【杀】已锁定张辽为实际目标。",
    "private": false,
@@ -1107,7 +1107,7 @@
    "owner": null
   },
   {
-   "seq": 559,
+   "seq": 569,
    "turn": 37,
    "text": "张辽打出或视为打出【闪】。",
    "private": false,
@@ -1126,7 +1126,7 @@
    "owner": null
   },
   {
-   "seq": 560,
+   "seq": 570,
    "turn": 37,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -1138,7 +1138,7 @@
    "owner": null
   },
   {
-   "seq": 561,
+   "seq": 571,
    "turn": 38,
    "text": "张辽的回合开始。",
    "private": false,
@@ -1150,7 +1150,7 @@
    "owner": "张辽"
   },
   {
-   "seq": 562,
+   "seq": 572,
    "turn": 38,
    "text": "无懈响应链结束，当前目标的锦囊效果生效。",
    "private": false,
@@ -1162,7 +1162,7 @@
    "owner": null
   },
   {
-   "seq": 563,
+   "seq": 573,
    "turn": 38,
    "text": "张辽进行乐不思蜀判定，翻开【桃】（hearts:3）。",
    "private": false,
@@ -1179,7 +1179,7 @@
    "owner": null
   },
   {
-   "seq": 564,
+   "seq": 574,
    "turn": 38,
    "text": "乐不思蜀判定为红桃，不跳过出牌阶段。",
    "private": false,
@@ -1191,7 +1191,7 @@
    "owner": null
   },
   {
-   "seq": 566,
+   "seq": 576,
    "turn": 38,
    "text": "张辽使用【桃】。",
    "private": false,
@@ -1210,7 +1210,7 @@
    "owner": null
   },
   {
-   "seq": 567,
+   "seq": 577,
    "turn": 38,
    "text": "张辽回复1点体力，当前4/4。",
    "private": false,
@@ -1222,7 +1222,7 @@
    "owner": null
   },
   {
-   "seq": 568,
+   "seq": 578,
    "turn": 38,
    "text": "张辽的回合结束。",
    "private": false,
@@ -1234,7 +1234,7 @@
    "owner": null
   },
   {
-   "seq": 569,
+   "seq": 579,
    "turn": 39,
    "text": "孙权的回合开始。",
    "private": false,
@@ -1246,7 +1246,7 @@
    "owner": "孙权"
   },
   {
-   "seq": 570,
+   "seq": 580,
    "turn": 39,
    "text": "牌堆不足，弃牌堆洗回牌堆后重新检查。",
    "private": false,
@@ -1258,7 +1258,7 @@
    "owner": null
   },
   {
-   "seq": 572,
+   "seq": 582,
    "turn": 39,
    "text": "孙权使用【杀】。",
    "private": false,
@@ -1277,7 +1277,7 @@
    "owner": null
   },
   {
-   "seq": 573,
+   "seq": 583,
    "turn": 39,
    "text": "【杀】已锁定夏侯惇为实际目标。",
    "private": false,
@@ -1296,7 +1296,7 @@
    "owner": null
   },
   {
-   "seq": 574,
+   "seq": 584,
    "turn": 39,
    "text": "夏侯惇受到孙权造成的1点杀伤害，体力降至3。",
    "private": false,
@@ -1308,7 +1308,7 @@
    "owner": null
   },
   {
-   "seq": 575,
+   "seq": 585,
    "turn": 39,
    "text": "夏侯惇不发动刚烈。",
    "private": false,
@@ -1320,7 +1320,7 @@
    "owner": null
   },
   {
-   "seq": 576,
+   "seq": 586,
    "turn": 39,
    "text": "孙权使用【绝影】。",
    "private": false,
@@ -1339,7 +1339,7 @@
    "owner": null
   },
   {
-   "seq": 577,
+   "seq": 587,
    "turn": 39,
    "text": "孙权装备【绝影】。",
    "private": false,
@@ -1358,7 +1358,7 @@
    "owner": null
   },
   {
-   "seq": 578,
+   "seq": 588,
    "turn": 39,
    "text": "孙权发动制衡，弃置1张牌（【绝影】）并摸牌。",
    "private": false,
@@ -1377,7 +1377,7 @@
    "owner": null
   },
   {
-   "seq": 579,
+   "seq": 589,
    "turn": 39,
    "text": "孙权使用【赤兔】。",
    "private": false,
@@ -1396,7 +1396,7 @@
    "owner": null
   },
   {
-   "seq": 580,
+   "seq": 590,
    "turn": 39,
    "text": "孙权装备【赤兔】。",
    "private": false,
@@ -1415,7 +1415,7 @@
    "owner": null
   },
   {
-   "seq": 581,
+   "seq": 591,
    "turn": 39,
    "text": "孙权的回合结束。",
    "private": false,
@@ -1427,7 +1427,7 @@
    "owner": null
   },
   {
-   "seq": 582,
+   "seq": 592,
    "turn": 40,
    "text": "夏侯惇的回合开始。",
    "private": false,
@@ -1439,7 +1439,7 @@
    "owner": "夏侯惇"
   },
   {
-   "seq": 584,
+   "seq": 594,
    "turn": 40,
    "text": "夏侯惇使用【杀】。",
    "private": false,
@@ -1458,7 +1458,7 @@
    "owner": null
   },
   {
-   "seq": 585,
+   "seq": 595,
    "turn": 40,
    "text": "【杀】已锁定张辽为实际目标。",
    "private": false,
@@ -1477,7 +1477,7 @@
    "owner": null
   },
   {
-   "seq": 586,
+   "seq": 596,
    "turn": 40,
    "text": "张辽打出或视为打出【闪】。",
    "private": false,
@@ -1496,7 +1496,7 @@
    "owner": null
   },
   {
-   "seq": 587,
+   "seq": 597,
    "turn": 40,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -1508,7 +1508,7 @@
    "owner": null
   },
   {
-   "seq": 588,
+   "seq": 598,
    "turn": 41,
    "text": "张辽的回合开始。",
    "private": false,
@@ -1520,7 +1520,7 @@
    "owner": "张辽"
   },
   {
-   "seq": 590,
+   "seq": 600,
    "turn": 41,
    "text": "张辽的回合结束。",
    "private": false,
@@ -1532,7 +1532,7 @@
    "owner": null
   },
   {
-   "seq": 591,
+   "seq": 601,
    "turn": 42,
    "text": "孙权的回合开始。",
    "private": false,
@@ -1544,7 +1544,7 @@
    "owner": "孙权"
   },
   {
-   "seq": 593,
+   "seq": 603,
    "turn": 42,
    "text": "孙权使用【桃】。",
    "private": false,
@@ -1563,7 +1563,7 @@
    "owner": null
   },
   {
-   "seq": 594,
+   "seq": 604,
    "turn": 42,
    "text": "孙权回复1点体力，当前5/5。",
    "private": false,
@@ -1575,7 +1575,7 @@
    "owner": null
   },
   {
-   "seq": 595,
+   "seq": 605,
    "turn": 42,
    "text": "孙权使用【杀】。",
    "private": false,
@@ -1594,7 +1594,7 @@
    "owner": null
   },
   {
-   "seq": 596,
+   "seq": 606,
    "turn": 42,
    "text": "【杀】已锁定张辽为实际目标。",
    "private": false,
@@ -1613,7 +1613,7 @@
    "owner": null
   },
   {
-   "seq": 597,
+   "seq": 607,
    "turn": 42,
    "text": "张辽受到孙权造成的1点杀伤害，体力降至3。",
    "private": false,
@@ -1625,7 +1625,7 @@
    "owner": null
   },
   {
-   "seq": 598,
+   "seq": 608,
    "turn": 42,
    "text": "孙权发动制衡，弃置1张牌（【赤兔】）并摸牌。",
    "private": false,
@@ -1644,7 +1644,7 @@
    "owner": null
   },
   {
-   "seq": 599,
+   "seq": 609,
    "turn": 42,
    "text": "孙权的回合结束。",
    "private": false,
@@ -1656,7 +1656,7 @@
    "owner": null
   },
   {
-   "seq": 600,
+   "seq": 610,
    "turn": 43,
    "text": "夏侯惇的回合开始。",
    "private": false,
@@ -1668,7 +1668,7 @@
    "owner": "夏侯惇"
   },
   {
-   "seq": 602,
+   "seq": 612,
    "turn": 43,
    "text": "夏侯惇使用【杀】。",
    "private": false,
@@ -1687,7 +1687,7 @@
    "owner": null
   },
   {
-   "seq": 603,
+   "seq": 613,
    "turn": 43,
    "text": "【杀】已锁定张辽为实际目标。",
    "private": false,
@@ -1706,7 +1706,7 @@
    "owner": null
   },
   {
-   "seq": 604,
+   "seq": 614,
    "turn": 43,
    "text": "张辽受到夏侯惇造成的1点杀伤害，体力降至2。",
    "private": false,
@@ -1718,7 +1718,7 @@
    "owner": null
   },
   {
-   "seq": 605,
+   "seq": 615,
    "turn": 43,
    "text": "夏侯惇使用【五谷丰登】。",
    "private": false,
@@ -1737,7 +1737,7 @@
    "owner": null
   },
   {
-   "seq": 606,
+   "seq": 616,
    "turn": 43,
    "text": "五谷丰登展示：闪 diamonds:J、青龙偃月刀 spades:5、杀 spades:10。",
    "private": false,
@@ -1764,7 +1764,7 @@
    "owner": null
   },
   {
-   "seq": 607,
+   "seq": 617,
    "turn": 43,
    "text": "无懈响应链结束，当前目标的锦囊效果生效。",
    "private": false,
@@ -1776,7 +1776,7 @@
    "owner": null
   },
   {
-   "seq": 609,
+   "seq": 619,
    "turn": 43,
    "text": "夏侯惇使用【无懈可击】；响应链当前抵消原效果。",
    "private": false,
@@ -1795,7 +1795,7 @@
    "owner": null
   },
   {
-   "seq": 610,
+   "seq": 620,
    "turn": 43,
    "text": "无懈响应链结束，当前目标的锦囊效果被抵消。",
    "private": false,
@@ -1807,7 +1807,7 @@
    "owner": null
   },
   {
-   "seq": 611,
+   "seq": 621,
    "turn": 43,
    "text": "张辽的五谷目标被无懈，跳过取牌。",
    "private": false,
@@ -1819,7 +1819,7 @@
    "owner": null
   },
   {
-   "seq": 612,
+   "seq": 622,
    "turn": 43,
    "text": "无懈响应链结束，当前目标的锦囊效果生效。",
    "private": false,
@@ -1831,7 +1831,7 @@
    "owner": null
   },
   {
-   "seq": 614,
+   "seq": 624,
    "turn": 43,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -1843,7 +1843,7 @@
    "owner": null
   },
   {
-   "seq": 615,
+   "seq": 625,
    "turn": 44,
    "text": "张辽的回合开始。",
    "private": false,
@@ -1855,7 +1855,7 @@
    "owner": "张辽"
   },
   {
-   "seq": 617,
+   "seq": 627,
    "turn": 44,
    "text": "张辽使用【杀】。",
    "private": false,
@@ -1874,7 +1874,7 @@
    "owner": null
   },
   {
-   "seq": 618,
+   "seq": 628,
    "turn": 44,
    "text": "【杀】已锁定夏侯惇为实际目标。",
    "private": false,
@@ -1893,7 +1893,7 @@
    "owner": null
   },
   {
-   "seq": 619,
+   "seq": 629,
    "turn": 44,
    "text": "夏侯惇打出或视为打出【闪】。",
    "private": false,
@@ -1912,7 +1912,7 @@
    "owner": null
   },
   {
-   "seq": 620,
+   "seq": 630,
    "turn": 44,
    "text": "张辽的回合结束。",
    "private": false,
@@ -1924,7 +1924,7 @@
    "owner": null
   },
   {
-   "seq": 621,
+   "seq": 631,
    "turn": 45,
    "text": "孙权的回合开始。",
    "private": false,
@@ -1936,7 +1936,7 @@
    "owner": "孙权"
   },
   {
-   "seq": 623,
+   "seq": 633,
    "turn": 45,
    "text": "孙权使用【杀】。",
    "private": false,
@@ -1955,7 +1955,7 @@
    "owner": null
   },
   {
-   "seq": 624,
+   "seq": 634,
    "turn": 45,
    "text": "【杀】已锁定夏侯惇为实际目标。",
    "private": false,
@@ -1974,7 +1974,7 @@
    "owner": null
   },
   {
-   "seq": 625,
+   "seq": 635,
    "turn": 45,
    "text": "夏侯惇受到孙权造成的1点杀伤害，体力降至2。",
    "private": false,
@@ -1986,7 +1986,7 @@
    "owner": null
   },
   {
-   "seq": 626,
+   "seq": 636,
    "turn": 45,
    "text": "夏侯惇不发动刚烈。",
    "private": false,
@@ -1998,7 +1998,7 @@
    "owner": null
   },
   {
-   "seq": 627,
+   "seq": 637,
    "turn": 45,
    "text": "孙权使用【青龙偃月刀】。",
    "private": false,
@@ -2017,7 +2017,7 @@
    "owner": null
   },
   {
-   "seq": 628,
+   "seq": 638,
    "turn": 45,
    "text": "孙权装备【青龙偃月刀】。",
    "private": false,
@@ -2036,7 +2036,7 @@
    "owner": null
   },
   {
-   "seq": 629,
+   "seq": 639,
    "turn": 45,
    "text": "孙权发动制衡，弃置1张牌（【万箭齐发】）并摸牌。",
    "private": false,
@@ -2055,7 +2055,7 @@
    "owner": null
   },
   {
-   "seq": 630,
+   "seq": 640,
    "turn": 45,
    "text": "孙权的回合结束。",
    "private": false,
@@ -2067,7 +2067,7 @@
    "owner": null
   },
   {
-   "seq": 631,
+   "seq": 641,
    "turn": 46,
    "text": "夏侯惇的回合开始。",
    "private": false,
@@ -2079,7 +2079,7 @@
    "owner": "夏侯惇"
   },
   {
-   "seq": 633,
+   "seq": 643,
    "turn": 46,
    "text": "夏侯惇使用【桃】。",
    "private": false,
@@ -2098,7 +2098,7 @@
    "owner": null
   },
   {
-   "seq": 634,
+   "seq": 644,
    "turn": 46,
    "text": "夏侯惇回复1点体力，当前3/4。",
    "private": false,
@@ -2110,7 +2110,7 @@
    "owner": null
   },
   {
-   "seq": 635,
+   "seq": 645,
    "turn": 46,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -2122,7 +2122,7 @@
    "owner": null
   },
   {
-   "seq": 636,
+   "seq": 646,
    "turn": 47,
    "text": "张辽的回合开始。",
    "private": false,
@@ -2134,7 +2134,7 @@
    "owner": "张辽"
   },
   {
-   "seq": 638,
+   "seq": 648,
    "turn": 47,
    "text": "张辽的回合结束。",
    "private": false,
@@ -2146,7 +2146,7 @@
    "owner": null
   },
   {
-   "seq": 639,
+   "seq": 649,
    "turn": 48,
    "text": "孙权的回合开始。",
    "private": false,
@@ -2158,7 +2158,7 @@
    "owner": "孙权"
   },
   {
-   "seq": 641,
+   "seq": 651,
    "turn": 48,
    "text": "孙权使用【杀】。",
    "private": false,
@@ -2177,7 +2177,7 @@
    "owner": null
   },
   {
-   "seq": 642,
+   "seq": 652,
    "turn": 48,
    "text": "【杀】已锁定张辽为实际目标。",
    "private": false,
@@ -2196,7 +2196,7 @@
    "owner": null
   },
   {
-   "seq": 643,
+   "seq": 653,
    "turn": 48,
    "text": "张辽受到孙权造成的1点杀伤害，体力降至1。",
    "private": false,
@@ -2208,7 +2208,7 @@
    "owner": null
   },
   {
-   "seq": 644,
+   "seq": 654,
    "turn": 48,
    "text": "孙权使用【乐不思蜀】。",
    "private": false,
@@ -2227,7 +2227,7 @@
    "owner": null
   },
   {
-   "seq": 645,
+   "seq": 655,
    "turn": 48,
    "text": "孙权发动制衡，弃置1张牌（【青龙偃月刀】）并摸牌。",
    "private": false,
@@ -2246,7 +2246,7 @@
    "owner": null
   },
   {
-   "seq": 646,
+   "seq": 656,
    "turn": 48,
    "text": "孙权的回合结束。",
    "private": false,
@@ -2258,7 +2258,7 @@
    "owner": null
   },
   {
-   "seq": 647,
+   "seq": 657,
    "turn": 49,
    "text": "夏侯惇的回合开始。",
    "private": false,
@@ -2270,7 +2270,7 @@
    "owner": "夏侯惇"
   },
   {
-   "seq": 649,
+   "seq": 659,
    "turn": 49,
    "text": "夏侯惇使用【桃】。",
    "private": false,
@@ -2289,7 +2289,7 @@
    "owner": null
   },
   {
-   "seq": 650,
+   "seq": 660,
    "turn": 49,
    "text": "夏侯惇回复1点体力，当前4/4。",
    "private": false,
@@ -2301,7 +2301,7 @@
    "owner": null
   },
   {
-   "seq": 651,
+   "seq": 661,
    "turn": 49,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -2313,7 +2313,7 @@
    "owner": null
   },
   {
-   "seq": 652,
+   "seq": 662,
    "turn": 50,
    "text": "张辽的回合开始。",
    "private": false,
@@ -2325,7 +2325,7 @@
    "owner": "张辽"
   },
   {
-   "seq": 653,
+   "seq": 663,
    "turn": 50,
    "text": "张辽使用【无懈可击】；响应链当前抵消原效果。",
    "private": false,
@@ -2344,7 +2344,7 @@
    "owner": null
   },
   {
-   "seq": 654,
+   "seq": 664,
    "turn": 50,
    "text": "无懈响应链结束，当前目标的锦囊效果被抵消。",
    "private": false,
@@ -2356,7 +2356,7 @@
    "owner": null
   },
   {
-   "seq": 656,
+   "seq": 666,
    "turn": 50,
    "text": "张辽弃置1张牌：【借刀杀人】。",
    "private": false,
@@ -2375,7 +2375,7 @@
    "owner": null
   },
   {
-   "seq": 657,
+   "seq": 667,
    "turn": 50,
    "text": "张辽的回合结束。",
    "private": false,
@@ -2387,7 +2387,7 @@
    "owner": null
   },
   {
-   "seq": 658,
+   "seq": 668,
    "turn": 51,
    "text": "孙权的回合开始。",
    "private": false,
@@ -2399,7 +2399,7 @@
    "owner": "孙权"
   },
   {
-   "seq": 660,
+   "seq": 670,
    "turn": 51,
    "text": "孙权使用【杀】。",
    "private": false,
@@ -2418,7 +2418,7 @@
    "owner": null
   },
   {
-   "seq": 661,
+   "seq": 671,
    "turn": 51,
    "text": "【杀】已锁定夏侯惇为实际目标。",
    "private": false,
@@ -2437,7 +2437,7 @@
    "owner": null
   },
   {
-   "seq": 662,
+   "seq": 672,
    "turn": 51,
    "text": "夏侯惇打出或视为打出【闪】。",
    "private": false,
@@ -2456,7 +2456,7 @@
    "owner": null
   },
   {
-   "seq": 663,
+   "seq": 673,
    "turn": 51,
    "text": "孙权发动制衡，弃置1张牌（【杀】）并摸牌。",
    "private": false,
@@ -2475,7 +2475,7 @@
    "owner": null
   },
   {
-   "seq": 664,
+   "seq": 674,
    "turn": 51,
    "text": "孙权使用【南蛮入侵】。",
    "private": false,
@@ -2494,7 +2494,7 @@
    "owner": null
   },
   {
-   "seq": 665,
+   "seq": 675,
    "turn": 51,
    "text": "无懈响应链结束，当前目标的锦囊效果生效。",
    "private": false,
@@ -2506,7 +2506,7 @@
    "owner": null
   },
   {
-   "seq": 666,
+   "seq": 676,
    "turn": 51,
    "text": "夏侯惇受到孙权造成的1点南蛮入侵伤害，体力降至3。",
    "private": false,
@@ -2518,7 +2518,7 @@
    "owner": null
   },
   {
-   "seq": 667,
+   "seq": 677,
    "turn": 51,
    "text": "夏侯惇不发动刚烈。",
    "private": false,
@@ -2530,7 +2530,7 @@
    "owner": null
   },
   {
-   "seq": 668,
+   "seq": 678,
    "turn": 51,
    "text": "无懈响应链结束，当前目标的锦囊效果生效。",
    "private": false,
@@ -2542,7 +2542,7 @@
    "owner": null
   },
   {
-   "seq": 669,
+   "seq": 679,
    "turn": 51,
    "text": "张辽受到孙权造成的1点南蛮入侵伤害，体力降至0。",
    "private": false,
@@ -2554,7 +2554,7 @@
    "owner": null
   },
   {
-   "seq": 670,
+   "seq": 680,
    "turn": 51,
    "text": "张辽阵亡，身份公开。",
    "private": false,
@@ -2566,7 +2566,7 @@
    "owner": null
   },
   {
-   "seq": 671,
+   "seq": 681,
    "turn": 51,
    "text": "对局结束：主公与忠臣胜利。",
    "private": false,
@@ -2588,5 +2588,5 @@
   "title": "你输了",
   "text": "主公和忠臣赢了"
  },
- "seq": 671
+ "seq": 681
 }

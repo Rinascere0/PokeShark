@@ -526,6 +526,59 @@ def result_view(result: Mapping[str, Any], theme: Theme) -> dict:
     }
 
 
+STAGE_CARDS = 2
+"""At most two cards on the stage (2026-12-19, the user's word: 每次只要显示最多两张): the card the exchange began
+with stands on the LEFT, the card that answered it or took effect by it on the RIGHT -- several answers cover one
+another (决斗拼杀一直覆盖上一张).  The kinds and the pair are ``stage_cards``."""
+
+ORIGIN_KINDS = frozenset({"play", "equip", "judgement"})
+"""A use of its own: its cards stand on the left of the stage and the right slot is cleared."""
+ANSWER_KINDS = frozenset({"response", "negate", "judgement_replace", "rescue", "effect"})
+"""What answers the action before it or takes effect by it (闪, 无懈可击, the card 过河拆桥 acted on): its cards
+stand on the right, covering the answer before them, the origin kept."""
+KEEP_KINDS = frozenset({"result", "damage", "retarget"})
+"""The outcome of an exchange: what stands stays, the pair of the action before it."""
+
+
+def stage_cards(events: list[dict], cue: dict) -> list[str]:
+    """The ids of what the stage shows at the ``cue`` (a present event of ``events``, normally the last one): the pair
+    of the exchange, never more than ``STAGE_CARDS``.  The kinds of a use begin an exchange; the kinds of an answer
+    cover the right slot, the origin kept; the kinds of an outcome keep the pair of the action before.  The draw keeps
+    what stood before it (the drawn cards are private); the discard shows its own cards' last two -- the pages fly what
+    the stage carries, so the first ones of a big discard go to the pile unseen (2026-12-19, the cap of the stage); the
+    harvest shows the trick and the cards it revealed, the trick first.  Every walk back keeps under the cue's ``seq``:
+    the events tell the game from the beginning, not to the cue."""
+    kind = cue["event"]
+    if kind in ORIGIN_KINDS:
+        return list(cue["cards"])[:STAGE_CARDS]
+    if kind in ANSWER_KINDS:
+        answer = list(cue["cards"])[:STAGE_CARDS]
+        origin = _origin_cards(events, cue)
+        if len(answer) >= STAGE_CARDS:
+            return answer
+        return origin[:STAGE_CARDS - len(answer)] + answer
+    if kind == "harvest":
+        origin = _origin_cards(events, cue)
+        if len(origin) >= STAGE_CARDS:
+            return origin[:STAGE_CARDS]
+        return origin + list(cue["cards"])[:STAGE_CARDS - len(origin)]
+    if kind in KEEP_KINDS or kind == "draw":
+        before = next((event for event in reversed(events)
+                       if event["kind"] == "present" and event["seq"] < cue["seq"]), None)
+        return stage_cards(events, before) if before is not None else []
+    if kind == "discard":
+        return list(cue["cards"])[-STAGE_CARDS:]
+    return list(cue["cards"])[:STAGE_CARDS]
+
+
+def _origin_cards(events: list[dict], cue: dict) -> list[str]:
+    """The cards of the use the exchange began with: the nearest present of an origin kind before the ``cue``."""
+    for event in reversed(events):
+        if event["kind"] == "present" and event["seq"] < cue["seq"] and event["event"] in ORIGIN_KINDS:
+            return list(event["cards"])
+    return []
+
+
 def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) -> dict:
     """The model of the game as ``seat`` sees it now.
 
@@ -643,14 +696,11 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
                 break
             elif reached and event["kind"] == "present":
                 break
-        # the draw phase shows no cards of its own (the drawn ones are private), and the stage keeps the cards of the
-        # action before it -- as a page keeps them across a stop that shows nothing (2026-12-18, the user's word): the
-        # cue of the draw does not take them off the stage of the model either
-        shown_cards = cue["cards"]
-        if cue["event"] == "draw":
-            before = next((event for event in reversed(events)
-                           if event["kind"] == "present" and event is not cue), None)
-            shown_cards = before["cards"] if before is not None else []
+        # the stage carries at most the exchange (``stage_cards``, 2026-12-19, the user's word: 每次最多两张 -- the card
+        # used on the left, the one that answered it or took effect by it on the right, covering the one before); the
+        # draw shows none of its own (the drawn ones are private) and keeps what stood -- as a page keeps them across a
+        # stop that shows nothing (2026-12-18, the user's word)
+        shown_cards = stage_cards(events, cue)
         stage = {
             "kind": cue["event"],
             # a line of the log at times (what a skill or a card ended by saying: 亮出牌堆顶1张牌：【桃】（hearts:8）): as a page

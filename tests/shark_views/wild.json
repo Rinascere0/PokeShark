@@ -718,7 +718,24 @@
   "kind": "result",
   "text": "齿轮怪装备【的卢】。",
   "actor": "AI4",
-  "cards": [],
+  "cards": [
+   {
+    "id": "card:clubs_5_standard_1",
+    "kind": "dilu",
+    "name": "的卢",
+    "category": "equipment",
+    "subtype": "horse_plus_one",
+    "suit": "clubs",
+    "rank": "5",
+    "point": 5,
+    "red": false,
+    "suit_name": "梅花",
+    "colour": "#4f6fae",
+    "tag": "+1 马",
+    "text": "+1马；其他角色到你的距离+1。",
+    "art": null
+   }
+  ],
   "targets": [],
   "damage": false,
   "name": null,

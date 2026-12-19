@@ -82,10 +82,9 @@ class Stage(QWidget):
             face.hide()
 
     def set_stage(self, stage: dict, names: dict) -> None:
-        if stage["cards"]:
-            self._cards = list(stage["cards"])[:len(self._faces)]
-        elif stage["kind"] is None:
-            self._cards = []                           # a game that has shown nothing yet: not the cards of the one before
+        # what the stage carries is the model's pair, all of it (2026-12-19, the user's word: the stage showed too
+        # many cards): the model itself keeps what an exchange before it left -- the page takes the model's word
+        self._cards = list(stage["cards"])[:len(self._faces)]
         self._text = stage["text"] or ""
         self._damage = bool(stage["damage"])
         self._kind = stage["kind"]

@@ -705,7 +705,7 @@
   "line": "张飞使用【杀】。"
  },
  "request": {
-  "id": 182,
+  "id": 193,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "flash",
@@ -779,7 +779,7 @@
  },
  "log": [
   {
-   "seq": 340,
+   "seq": 351,
    "turn": 16,
    "text": "【杀】已锁定甘宁为实际目标。",
    "private": false,
@@ -800,5 +800,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 340
+ "seq": 351
 }

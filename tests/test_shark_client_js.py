@@ -2503,7 +2503,7 @@ class WholeGameTests(unittest.TestCase):
     def test_the_page_plays_a_whole_game_over_the_link_under_托管_to_the_end_the_desktop_page_comes_to(self):
         done, link, data, _ = self.over_the_link()
         kept = records.read(data)
-        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (574, 1, "standalone"))   # +3: the harvest shows its cards (2026-12-19)
+        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (588, 1, "standalone"))   # +14: the harvest's show (2026-12-19) and the card a trick acted on
         self.assertEqual(fingerprint(link.table), fingerprint(played(TableSetup(**FIVE))))
         self.assertEqual(done["reading"]["overlay"], {
             "title": "你输了", "text": "内奸赢了", "facts": "打了 65 回合" + GAP + "·" + GAP + "种子 20261207",
