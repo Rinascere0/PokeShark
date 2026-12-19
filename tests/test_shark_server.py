@@ -182,9 +182,10 @@ class LinkTests(LinkCase):
         first = self.open()
         request = first["view"]["request"]
         self.assertEqual((first["kind"], first["v"], first["view"]["view"]), ("table", VERSION, 1))
-        self.assertEqual((request["id"], request["kind"], request["seat"], request["ms"]), (1, PRESENT, None, 950))
+        self.assertEqual((request["id"], request["kind"], request["seat"], request["ms"]),
+                     (1, PRESENT, None, 700))   # the first stop is the cue of the draw phase (2026-12-18)
         self.assertEqual((len(first["view"]["log"]), first["view"]["seq"], len(first["view"]["seats"]), len(first["view"]["hand"])),
-                         (3, 6, 5, 4))
+                         (2, 5, 5, 4))       # the game stops at the draw cue, before two later lines of the log
         self.assertEqual(self.link.table.pending.id, 1)
         self.assertEqual(setup_of(OPEN), self.link.table.setup)
 
@@ -247,7 +248,7 @@ class LinkTests(LinkCase):
         messages = self.play_out()
         reference = played(setup_of(OPEN))
         kinds = Counter(message["view"]["request"]["kind"] for message in self.sent if message["view"]["request"] is not None)
-        self.assertEqual((len(messages), kinds), (489, {"present": 424, "prompt": 4, "spectate": 61}))
+        self.assertEqual((len(messages), kinds), (587, {"present": 522, "prompt": 4, "spectate": 61}))   # +14: the harvest's show and the card a trick acted on (2026-12-19)
         self.assertEqual(fingerprint(self.link.table), fingerprint(reference))
         last = messages[-1]["view"]
         self.assertEqual((last["result"], last["request"]), (THE_END, None))

@@ -154,8 +154,11 @@
         return lines.join('\n');
     }
 
+    /** What the key of the speed says: the speed the page has, and which one a click goes on to (the one key of
+     *  2026-12-18 took the place of the three: 1x, 2x and 4x). */
     function speedTip(speed) {
-        return '速度 ' + speed + '×：每个动作停多久再往下走';
+        var after = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+        return '速度 ' + speed + '×：每个动作停多久再往下走' + (after !== speed ? '；点一下换成 ' + after + '×' : '');
     }
 
     function actionWords(action) {
@@ -315,8 +318,10 @@
         var entry = {id: skill.id, name: skill.name, text: skill.text, lord: !!skill.lord, locked: !!skill.locked, kind: 'tag',
                      on: false, active: false, option: null, hint: '', tip: '',
                      // ``tag``: the word written beside the name (锁定技, 已用, 限定技, 觉醒技, 获得; the model says it of the skill);
-                     // ``spent``: a limited skill that was used or an awaken one that happened -- a tag, never a button again
-                     tag: skill.tag || '', spent: spent};
+                     // ``spent``: a limited skill that was used or an awaken one that happened -- a tag, never a button again;
+                     // ``sk_kind``: what the data says the skill is -- a page tells the kind by the border (2026-12-18)
+                     tag: skill.tag || '', spent: spent,
+                     sk_kind: skill.kind || 'common', gained: !!skill.gained};
         var lord = !!model.identities && me.role === 'lord';
         if (!skill.locked && !spent && !(skill.lord && !lord)) {
             entry.kind = 'button';
@@ -359,7 +364,7 @@
                 var slot = me.slots.find(function (item) { return item.card && item.card.kind === skillId; });
                 var card = slot ? slot.card : null;
                 entries.push(skillEntry(model, choice, {id: skillId, name: card ? card.name : first.skill_name,
-                                                         text: card ? card.text : first.skill_text, lord: false, locked: false}));
+                                                         text: card ? card.text : first.skill_text, lord: false, locked: false, kind: 'common'}));
             });
         }
         return entries;
@@ -1094,7 +1099,8 @@
             var seat = model.seats.find(function (item) { return item.id === target; });
             return seat ? seat.hero.name : target;
         });
-        var cards = stage.cards.length ? stage.cards.slice(0, 3) : (stage.kind === null ? [] : page.stageCards);
+        var cards = stage.cards.slice(0, 2);    // the model carries the pair of the stage (2026-12-19, at most two)
+        // -- what stood before it is the model's to keep, not the page's any more
         var line = stageTargets(stage, targets);
         var down = {};
         cardsDown(model, choice).forEach(function (cardId) { down[cardId] = true; });
@@ -1127,7 +1133,10 @@
             stage: {
                 words: line ? [stage.text || NO_CUE, line] : [stage.text || NO_CUE],
                 cards: cards.map(function (card) { return {id: card.id, name: card.name, art: artOf(card)}; }),
-                text: stage.text, targets: line, damage: !!stage.damage
+                text: stage.text, targets: line, damage: !!stage.damage,
+                // the kind of the cue the stage shows (the draw and the discard fly, a judgement turns in): until
+                // 2026-12-18 the reading carried none of it, and the page's turned-in animation never fired
+                kind: stage.kind === undefined ? null : stage.kind
             },
             piles: {
                 words: ['牌堆 ' + model.table.deck, '弃牌 ' + model.table.discard_count],
@@ -1135,7 +1144,8 @@
                 tip: '牌堆还剩 ' + model.table.deck + ' 张；弃牌堆 ' + model.table.discard_count + ' 张'
             },
             skills: view.skills.map(function (entry) {
-                return {id: entry.id, text: skillWords(entry), kind: entry.kind === 'button' ? 'Skill' : 'SkillTag',
+                return {id: entry.id, name: entry.name, text: skillWords(entry), kind: entry.kind === 'button' ? 'Skill' : 'SkillTag',
+                        sk_kind: entry.sk_kind, gained: !!entry.gained, spent: !!entry.spent,
                         on: entry.kind === 'button' && entry.on, active: entry.active, tip: entry.tip};
             }),
             // the hand, then the cards of mine on loan in its row (the plan's ``loans``), each saying where it lies (``from``)
@@ -1579,8 +1589,9 @@
         this.choice.sync(view);                  // what was chosen for another request does not stand
         this.note = '';
         this.stop('note');
-        if (view.stage.cards.length) this.stageCards = view.stage.cards.slice(0, 3);
-        else if (view.stage.kind === null) this.stageCards = [];
+        // ``stageCards``: what the stage showed, for ``findCard`` -- the model itself keeps the pair now
+        // (2026-12-19), so this is a plain copy of what the stage carries
+        this.stageCards = view.stage.cards.slice(0, 2);
         this.bubbles = {};
         // what every seat lost or gained since the model before (ui/fx.py, ``SharkPage._lost``): a number rises from the card of
         // each on the page, and the card of one that lost shakes.  The figure is read off the two models: the rules say it in a
@@ -2046,6 +2057,11 @@
         return !!model && model.result === null && !spectating(model);
     }
 
+    /** The one key of the speed: on to the next of ``SPEEDS`` (1x, 2x, 4x, 1x). */
+    Client.prototype.cycleSpeed = function () {
+        this.setSpeed(SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length]);
+    };
+
     Client.prototype.setSpeed = function (speed) {
         speed = SPEEDS.indexOf(speed) >= 0 ? speed : 1;
         this.speed = speed;
@@ -2071,10 +2087,12 @@
 
     var SVG = 'http://www.w3.org/2000/svg';
     var ICON = [39, 55];
-    var PHONE_CARD = [74, 104];
-    /* compact card size used in the single-row phone hand (2026-12-13): keeps the same aspect ratio as ``hand`` (104 x 146)
-     * and stays well above the 40 x 40 touch target while fitting a full non-scrolling table on landscape and portrait phones */
-    var PHONE_HAND_HEIGHT = 118, PHONE_HAND_RAISED = 10, PHONE_HAND_BOTTOM = 4, PHONE_HAND_SIDE = 4, PHONE_HAND_GAP = 4,
+    var PHONE_CARD = [64, 90];
+    /* compact card size used in the single-row phone hand (2026-12-13; 2026-12-18 a step smaller, on the user's word:
+     * the hand and the skill buttons of a phone give their room to the other seats' cards): keeps the same aspect ratio
+     * as ``hand`` (104 x 146), the exposed strip stays >= 40.  No gap between the cards (2026-12-19, the user's word:
+     * the cards need no air between them): they stand one against the next, and overlap only once the row is too long */
+    var PHONE_HAND_HEIGHT = 104, PHONE_HAND_RAISED = 10, PHONE_HAND_BOTTOM = 4, PHONE_HAND_SIDE = 4, PHONE_HAND_GAP = 0,
         PHONE_LOAN_GAP = 10, PHONE_HAND_LEAST = 40;
     var SEAT_PAD = 3;
     /* the card of a seat with the room round it (ui/seat.py, ``SPECS`` and ``PAD``): the whole one and the compact one */
@@ -2084,7 +2102,7 @@
     /* a stage shorter than ``SHORT`` has its sentence at the left of its cards; how tall the table has to be for a row of
      * whole cards along its top with such a stage under it (``TOP_ROW``); the room the piles take at the end of a row; from
      * what width of the page the log stands open where nothing was kept; how much of a stage the tray needs to stand in it */
-    var HAND = [104, 146], HAND_HEIGHT = 176, HAND_RAISED = 24, HAND_BOTTOM = 6, HAND_SIDE = 6, HAND_GAP = 8;
+    var HAND = [104, 146], HAND_HEIGHT = 176, HAND_RAISED = 24, HAND_BOTTOM = 6, HAND_SIDE = 6, HAND_GAP = 0;   // no gap between two whole cards (2026-12-19, the user's word), as on the phone
     var LOG_ICONS = {use: '\u2192', response: '\u25c7', damage: '\u25bc', heal: '\u25b2', equip: '\u25c6', skill: '\u2605',
                      judgement: '\u25a1', draw: '\u25b3', discard: '\u25bd', gain: '\u203b', result: '\u25a0'}, LOG_MARK = '\u00b7';
     /* what stands before a line of the log by its kind (presenter.LOG_ICONS, LOG_MARK) */
@@ -2098,6 +2116,12 @@
        largest at which the whole hand fits the room is the one drawn; where none fits the hand is overlapped at the largest */
     var TURNED = ['judgement', 'judgement_replace'];
     /* the kinds of action whose card is turned over on the stage (ui/fx.py, ``TURNED``) */
+    var SETTLED = ['result', 'draw', 'discard'];
+    /* the kinds of action after which the cards on the stage are a settlement that is done, and stand half-seen (2026-12-20,
+     * the user's word: 结算完成的牌淡出为半透明; ui/fx.py, ``SETTLED``): ``result`` is the engine's word that the resolution of a
+     * card or a skill is over, and what the draw and the discard leave on the stage is over.  A damage is told in the middle of an
+     * exchange: the cards stand whole then.  And they stand half-seen whenever the person's own play phase is waited for
+     * (``drawGame``), nothing being resolved then. */
     /* the cards of the hand (ui/hand.py): the row they stand in, how far a chosen one stands out of it, the margin at its
      * foot and its sides, and the room between two whole cards */
     var MARK_GAP = 3, SKILL_ENTRY = 28, SKILL_GAP = 4, SKILL_LEAST = 18, SKILL_HEIGHT = 182;
@@ -2551,10 +2575,14 @@
             vigour.appendChild(el('i', 'sk-armour'));
         }
         card.appendChild(vigour);
+        // how many cards the seat holds: at the right of the row of vigour -- IN the row (2026-12-18: it was the
+        // card's own child, placed absolutely, and on a phone its top was pinned by hand for every height a row
+        // took; it stood on the vigour row and on the equips of every plate).  On a desk the style sheet still
+        // places it absolutely, the card being its positioned ancestor as before
         var hand = el('span', 'sk-plate-hand');
         hand.appendChild(el('i', 'sk-hand-icon'));
         hand.appendChild(document.createTextNode(String(plate.hand)));
-        card.appendChild(hand);
+        vigour.appendChild(hand);
         // what the seat has equipped: a chip for each card that is there -- the sign of its suit in the colour of the suit as a dark
         // panel shows it, its rank, its name (the word of the slot is said by the tool tip) -- and where none is, the word of
         // the slot in grey (below).  No name is ever written past the card:
@@ -2594,13 +2622,21 @@
     function skillNode(skill) {
         var node;
         if (skill.kind === 'Skill') {
-            node = button('sk-btn-skill', 'skill', skill.text);
+            // the name alone, bold (2026-12-18, the user's word: 统一两个字加粗): what the skill is and whether it can
+            // be used, a colour of border tells -- locked steel, limited gold, awaken violet (and green once it has
+            // happened), a used limited grey, a gained one blue; the tool tip keeps the whole words
+            node = button('sk-btn-skill', 'skill', skill.name);
+            node.classList.add('is-' + (skill.sk_kind || 'common'));
+            if (skill.spent) node.classList.add('is-spent');
+            if (skill.gained) node.classList.add('is-gained');
             node.dataset.id = skill.id;
             node.disabled = !skill.on;
             node.classList.toggle('is-on', skill.active);
             node.setAttribute('aria-pressed', skill.active ? 'true' : 'false');
         } else {
-            node = el('span', 'sk-skill-tag', skill.text);
+            node = el('span', 'sk-skill-tag', skill.name);
+            node.classList.add('is-' + (skill.sk_kind || 'common'));
+            if (skill.spent) node.classList.add('is-spent');
         }
         node.title = skill.tip;
         return node;
@@ -2620,12 +2656,15 @@
         this.drawn = {};
         this.nodes = {};
         this.stageIds = [];                         // the cards the stage showed (``flights``)
+        this.lastHands = null;                      // the hands the page saw last, by seat (``drawGhosts``, the draw phase)
+        this.lastMine = null;                       // the ids of my hand then
         this.logAt = 0;                              // how many blocks of the log are on the page
         this.logGame = -1;                           // the game whose log is on the page
         this.logLevel = null;                        // the level it was drawn at
         this.inDraw = false;
         this.fontAsked = false;                // whether the font of the theme was asked to be loaded
         this.peeked = null;                    // the seat whose skills are shown by a tap on its plate (``Page.peek``)
+        this.lit = [];                         // the seats whose card a way has been run to and is lit still (``strike``)
         this.codexOn = false;                  // whether the codex stands on the page in place of the set-up (``Page.drawCodex``)
         this.codexView = null;                 // the tab, the group and the entry of the codex shown (``Page.codexGo``)
         this.atEntry = false;                  // on a phone: the entry is shown in place of the list of the group
@@ -2787,13 +2826,12 @@
         nodes.auto.title = TIPS.auto;
         nodes.auto.setAttribute('aria-pressed', 'false');
         nodes.top.appendChild(nodes.auto);
-        nodes.speeds = SPEEDS.map(function (speed) {
-            var node = button('sk-speed', 'speed', speed + '×');
-            node.dataset.id = speed;
-            node.setAttribute('aria-pressed', 'false');
-            nodes.top.appendChild(node);
-            return node;
-        });
+        // one key for the speed, not three (2026-12-18, the user's word: 1x/2x/4x 可以直接用一个按钮): it says
+        // the speed the page has, and a click goes on to the next (``Client.cycleSpeed``)
+        nodes.speed = button('sk-speed', 'cycle-speed', '1×');
+        nodes.speed.title = speedTip(1);
+        nodes.speeds = [nodes.speed];
+        nodes.top.appendChild(nodes.speed);
         // the browser's fullscreen (shark.js ``fullscreen``, like web/pbe.js of the host): an icon-only key between
         // the speeds and the danger keys.  Born hidden -- it shows only where the browser has the fullscreen at all
         // (an iPhone's Safari takes none) --, its figure is painted by the one painter for every button with data-fs
@@ -2807,6 +2845,7 @@
             nodes.full.hidden = false;
             fullscreen.watch(this.element);
         }
+        // (on a phone the row reads 离开, 认输 -- the user's order of 2026-12-18; the style sheet says so by ``order``)
         nodes.resign = button('sk-danger', 'resign', '认输');
         nodes.resign.title = TIPS.resign;
         nodes.top.appendChild(nodes.resign);
@@ -3011,6 +3050,7 @@
         }
         else if (act === 'level') client.setLogLevel(Number(target.dataset.id));
         else if (act === 'speed') client.setSpeed(Number(target.dataset.id));
+        else if (act === 'cycle-speed') client.cycleSpeed();
         else if (act === 'fullscreen') fullscreen.toggle();
         else if (act === 'mode' || act === 'difficulty' || act === 'pool' || act === 'pack') client.choose(act, target.dataset.id);
         else if (act === 'start') this.start();
@@ -3468,6 +3508,7 @@
         var reading = read(this.client), nodes = this.nodes, client = this.client;
         this.drawArt(reading.art);
         this.inDraw = true;
+        var handsBefore = this.rememberHands(reading);     // what the page showed last (``drawGhosts``, the draw phase)
         var flights = this.flights(reading),                   // first: where the cards that come onto the stage stood
             turnMs = this.ms(300);                           // a card that was turned over turns for this long
         // the line above the table
@@ -3488,12 +3529,8 @@
         nodes.auto.disabled = !reading.top.auto;
         nodes.auto.classList.toggle('is-on', reading.top.autoOn);
         nodes.auto.setAttribute('aria-pressed', reading.top.autoOn ? 'true' : 'false');
-        nodes.speeds.forEach(function (node) {
-            var on = Number(node.dataset.id) === reading.top.speed;
-            node.classList.toggle('is-on', on);
-            node.title = reading.top.tips.speed;
-            node.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
+        nodes.speed.textContent = reading.top.speed + '×';
+        nodes.speed.title = reading.top.tips.speed;
         nodes.resign.disabled = !reading.top.resign;
         nodes.resign.textContent = reading.top.resignText;
         nodes.resign.classList.toggle('is-armed', client.armed === 'resign');
@@ -3506,6 +3543,7 @@
         });
         drawn = this.region('mine', reading.me, nodes.mine, function (holder, me) { holder.appendChild(plateNode(me, client.art)); }) || drawn;
         this.layoutTable();
+        if (drawn && this.lit.length) relight(this);     // what a way has lit goes on lit on the plates built anew (``strike``)
         this.showLost();
         if (drawn) {
             // the plates are new on the page: which chips of their line of marks fit is the browser's to say, and a name
@@ -3517,25 +3555,49 @@
         if (this.drawn.stage !== stageKey) {               // the stage keeps its three parts: they are drawn into
             this.drawn.stage = stageKey;
             nodes.stage.classList.toggle('is-damage', !!stage.damage);
+            // a settlement that is done (2026-12-20, the user's word: 结算完成的牌淡出为半透明): after the engine's word that an
+            // action is over, after the discard and through the draw (``SETTLED``), and whenever the person's own play phase is
+            // waited for -- nothing is being resolved then.  The cards go half-seen by a transition of the style sheet, as long
+            // as anything moves on the page (``--sk-settle-ms``); where nothing moves they change at once
+            var playing = !!(client.model && client.model.request && client.model.request.kind === PLAY);
+            nodes.stage.style.setProperty('--sk-settle-ms', (this.moves() ? this.ms(450) : 0) + 'ms');
+            nodes.stage.classList.toggle('is-settled', SETTLED.indexOf(stage.kind) >= 0 || playing);
             nodes.stageText.textContent = stage.words[0];
-            nodes.stageCards.replaceChildren();
+            // the cards of the stage are what the reading says, all of it and nothing else (2026-12-19, the user's word: the
+            // stage showed too many cards -- every model's cards stood beside the ones before, never taken off); a card that
+            // stood on the stage already KEEPS ITS NODE (2026-12-20): whether it is half-seen is then a change that is seen (the
+            // transition), not a node that comes as it is
+            var kept = Array.prototype.slice.call(nodes.stageCards.children), used = [];
             stage.cards.forEach(function (item) {
                 var card = findCard(client, item.id);
                 if (!card) return;
-                var node = cardNode(card, stageSize, null, client.art);
-                // a card that was turned over (a judgement) and came just now turns into place (ui/fx.py, ``turn``)
-                if (TURNED.indexOf(stage.kind) >= 0 && flights.some(function (flight) { return flight.id === item.id; })) {
-                    node.classList.add('is-turned');
-                    node.style.animationDuration = turnMs + 'ms';
-                    node.addEventListener('animationend', function () { node.classList.remove('is-turned'); });
+                var node = kept.filter(function (old) {
+                    return used.indexOf(old) < 0 && old.skCard && old.skCard.id === item.id && old.skSize === stageSize;
+                })[0];
+                if (!node) {
+                    node = cardNode(card, stageSize, null, client.art);
+                    // a card that was turned over (a judgement) and came just now turns into place (ui/fx.py, ``turn``)
+                    if (TURNED.indexOf(stage.kind) >= 0 && flights.some(function (flight) { return flight.id === item.id; })) {
+                        node.classList.add('is-turned');
+                        node.style.animationDuration = turnMs + 'ms';
+                        node.addEventListener('animationend', function () { node.classList.remove('is-turned'); });
+                    }
                 }
-                nodes.stageCards.appendChild(node);
+                used.push(node);
+            });
+            kept.forEach(function (old) { if (used.indexOf(old) < 0) old.remove(); });
+            // in the order of the reading.  A node that is kept and stands in its place already is NOT put in again: a node
+            // put into the page anew is one inserted, and on an inserted node a change of style is no transition -- the
+            // card snapped to half-seen for as long as every kept node was appended again (seen by the probe of that day)
+            used.forEach(function (node, index) {
+                if (nodes.stageCards.children[index] !== node) nodes.stageCards.insertBefore(node, nodes.stageCards.children[index] || null);
             });
             nodes.stageTargets.textContent = stage.targets;
             nodes.stageTargets.hidden = !stage.targets;
         }
         this.flyCards(flights);
         this.drawTrail(stage, flights);
+        if (stage.kind === 'draw') this.drawGhosts(reading, handsBefore);
         this.region('piles', reading.piles, nodes.piles, function (holder, piles) {
             holder.title = piles.tip;
             var deck = el('div', 'sk-pile');
@@ -3703,11 +3765,17 @@
     Page.prototype.flyCards = function (flights) {
         if (!flights.length || !this.moves() || !root.Element || !Element.prototype.animate) return;
         var page = this, ms = this.ms(220);
+        // the cards of the discard phase fly on to the pile: the stage shows what was thrown away, and the card
+        // goes where it lies now (2026-12-18, the user's word: the phase is to be seen)
+        var pileCard = page.client.model && page.client.model.stage.kind === 'discard'
+            && page.nodes.piles.children[1] ? page.nodes.piles.children[1].querySelector('.sk-card') : null;
         flights.forEach(function (flight) {
-            var target = null;
+            var stageNode = null;
             Array.prototype.forEach.call(page.nodes.stageCards.children, function (node) {
-                if (node.skCard && node.skCard.id === flight.id) target = node;
+                if (node.skCard && node.skCard.id === flight.id) stageNode = node;
             });
+            var target = stageNode;
+            if (pileCard && pileCard.offsetWidth) target = pileCard;    // the discarded card flies to the pile
             if (!target || !target.offsetWidth) return;
             var to = target.getBoundingClientRect(), from = flight.from;
             if (!from || !from.width) {                  // played by another seat: from the middle of its card
@@ -3718,7 +3786,8 @@
             copy.className = 'sk-flight';
             copy.style.width = from.width + 'px';
             copy.style.height = from.height + 'px';
-            copy.appendChild(cardNode(flight.card || target.skCard, flight.from ? (flight.size || 'hand') : target.skSize, null,
+            copy.appendChild(cardNode(flight.card || (stageNode && stageNode.skCard),
+                                      flight.from ? (flight.size || 'hand') : (stageNode ? stageNode.skSize : 'mini'), null,
                                       page.client.art));
             page.element.appendChild(copy);
             var glide = copy.animate([
@@ -3750,6 +3819,67 @@
         });
     };
 
+    /** The hands the page shows now, by seat, and the ids of mine: what the model before showed comes back
+     * (``drawGhosts`` reads the growth of the draw phase off the two). */
+    Page.prototype.rememberHands = function (reading) {
+        var before = {hands: this.lastHands, mine: this.lastMine}, now = {}, nowMine = [];
+        (reading.seats || []).forEach(function (seat) { now[seat.id] = seat.hand; });
+        (reading.hand || []).forEach(function (item) { nowMine.push(item.id); });
+        this.lastHands = now;
+        this.lastMine = nowMine;
+        return before;
+    };
+
+    /** The draw phase (2026-12-18, the user's word: 摸牌/弃牌阶段加一个动画，牌移动的效果): the backs of the drawn
+     * cards fly from the deck to the card of every seat whose hand grew since the model before -- mine by face, to my
+     * hand.  The cue carries no cards (they are private), so the page reads the growth off the two models; the stage
+     * keeps the action before (above). */
+    Page.prototype.drawGhosts = function (reading, before) {
+        if (!this.moves() || !root.Element || !Element.prototype.animate) return;
+        var page = this, last = before && before.hands, lastMine = before && before.mine;
+        if (!last) return;
+        var deck = this.nodes.piles.querySelector('.sk-pile .sk-deck');
+        if (!deck || !deck.offsetWidth) return;
+        var from = deck.getBoundingClientRect(), ms = this.ms(340), gap = this.ms(90), wait = 0;
+        reading.seats.forEach(function (seat) {
+            var grew = (seat.hand || 0) - (last[seat.id] || 0);
+            if (grew <= 0) return;
+            var mine = seat.id === reading.me;
+            var fresh = mine ? (reading.hand || []).filter(function (item) { return !lastMine || lastMine.indexOf(item.id) < 0; })
+                                    .map(function (item) { return item.id; }) : [];
+            var hand = mine && fresh.length && page.nodes.hand.offsetWidth ? page.nodes.hand.getBoundingClientRect() : null;
+            if (hand) {
+                fresh.slice(0, 3).forEach(function (id, i) {
+                    var card = page.client.model.hand.filter(function (one) { return one.id === id; })[0];
+                    if (card) page.flyGhost(from, hand, ms, wait + i * gap, cardNode(card, 'mini', null, page.client.art));
+                });
+                return;
+            }
+            var plate = page.plateOf(seat.id);
+            if (!plate || !plate.offsetWidth) return;
+            var to = plate.getBoundingClientRect();
+            for (var i = 0; i < Math.min(grew, 3); i++) page.flyGhost(from, to, ms, wait + i * gap, null);
+            wait += gap * 2;
+        });
+    };
+
+    /** A ghost the size of the deck's card flies from ``from`` to the middle of ``to`` and fades on the way
+     * (``node``: the face it carries; none -- the back of the deck). */
+    Page.prototype.flyGhost = function (from, to, ms, delay, node) {
+        var copy = document.createElement('div');
+        copy.className = 'sk-flight';
+        copy.style.width = from.width + 'px';
+        copy.style.height = from.height + 'px';
+        copy.appendChild(node || el('div', 'sk-ghost-back'));
+        this.element.appendChild(copy);
+        var left = to.left + to.width / 2 - from.width / 2, top = to.top + to.height / 2 - from.height / 2;
+        var glide = copy.animate([
+            {transform: 'translate(' + from.left + 'px, ' + from.top + 'px)', opacity: 1},
+            {transform: 'translate(' + left.toFixed(1) + 'px, ' + top.toFixed(1) + 'px)', opacity: 0.25}],
+            {duration: ms, delay: delay, easing: 'ease-out', fill: 'both'});
+        glide.onfinish = function () { copy.remove(); };
+    };
+
     /** A line from the card on the stage to the card of each seat the play is for -- seen once the card has come to the
      * stage, for a moment, then gone (ui/fx.py, ``Fx.trail``): the user's UI review of 2026-12-11 asked that the way to
      * the target be shown.  Red while what is shown is a loss, else the colour of what a play can be for. */
@@ -3758,28 +3888,116 @@
         var targets = this.client.model && this.client.model.stage.targets || [];
         if (!flights.length || !targets.length || !this.moves() || !root.Element || !Element.prototype.animate) return;
         var page = this, source = null;
-        Array.prototype.forEach.call(this.nodes.stageCards.children, function (node) {
-            if (!source && node.skCard && node.skCard.id === flights[0].id && node.offsetWidth) source = node;
-        });
+        // the line starts at the card of the seat that used the card, not at the stage's (2026-12-19, the user's
+        // word: the source was not the real user); the stage's own card stands behind it if the seat is gone
+        var actor = this.client.model && this.client.model.stage.actor;
+        if (actor) source = this.plateOf(actor);
+        if (!source || !source.offsetWidth) {
+            Array.prototype.forEach.call(this.nodes.stageCards.children, function (node) {
+                if (!source && node.skCard && node.skCard.id === flights[0].id && node.offsetWidth) source = node;
+            });
+        }
         if (!source) return;
-        var from = source.getBoundingClientRect(), ms = this.ms(420), flyMs = this.ms(220);
+        var from = source.getBoundingClientRect(), ms = this.ms(840), flyMs = this.ms(220);   // half the speed of before
         targets.forEach(function (id) {
             var plate = page.plateOf(id);
             if (!plate) return;
             var to = plate.getBoundingClientRect(), start = edgeOf(from, to.left + to.width / 2, to.top + to.height / 2),
                 end = edgeOf(to, from.left + from.width / 2, from.top + from.height / 2);
-            if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 1) return;
-            var line = el('div', 'sk-trail' + (stage.damage ? ' is-danger' : ''));
+            var length = Math.hypot(end[0] - start[0], end[1] - start[1]);
+            if (length < 1) return;
+            var danger = !!stage.damage;
+            // the way is a box laid along it, its origin at the start and turned by the way's angle: what the way does is
+            // the children of that box (``runTrail``), and all of it goes out with the box
+            var line = el('div', 'sk-trail' + (danger ? ' is-danger' : ''));
             line.style.left = start[0].toFixed(1) + 'px';
             line.style.top = (start[1] - 1).toFixed(1) + 'px';
-            line.style.width = Math.hypot(end[0] - start[0], end[1] - start[1]).toFixed(1) + 'px';
+            line.style.width = length.toFixed(1) + 'px';
             line.style.transform = 'rotate(' + Math.atan2(end[1] - start[1], end[0] - start[0]) + 'rad)';
             page.element.appendChild(line);
+            runTrail(page, line, id, length, danger, ms, flyMs);
             var shown = line.animate([{opacity: 1}, {opacity: 0}], {duration: ms, delay: flyMs, fill: 'forwards'});
             shown.onfinish = function () { line.remove(); };
         });
     };
 
+    /** What a way does (2026-12-20, the user's word: the trail was right -- 做得更加酷炫一点，比如有点粒子特效; ui/fx.py, ``_Trail``).
+     * ``line`` is the box of the way, ``length`` how long it is, ``id`` the seat it is for.  The way is RUN: while
+     * a card takes to come to the stage (``flyMs``) the beam grows from the card that played towards the seat with a comet at its
+     * head.  Arrived, a ring stands where it meets the seat's card, a ring swells out of that and goes, the card of the seat is
+     * lit for a moment, and motes leave the way -- most of them near the seat -- each as its own chance takes it.  All of it goes
+     * out with the line (``ms``).  Everything is the line's own child, in its coordinates: along it from 0 to ``length``, across
+     * it about its middle.  No mote is waited for: each goes when its own run is over, and all go with the line. */
+    function runTrail(page, line, id, length, danger, ms, flyMs) {
+        var ease = 'cubic-bezier(.3,.1,.4,1)';
+        var beam = line.appendChild(el('div', 'sk-trail-beam'));
+        var head = line.appendChild(el('div', 'sk-trail-head'));
+        beam.animate([{transform: 'scaleX(0.001)'}, {transform: 'scaleX(1)'}], {duration: flyMs, easing: ease, fill: 'forwards'});
+        var run = head.animate([{transform: 'translateX(0)'}, {transform: 'translateX(' + length.toFixed(1) + 'px)'}],
+                               {duration: flyMs, easing: ease, fill: 'forwards'});
+        run.onfinish = function () {
+            head.remove();
+            var ring = line.appendChild(el('div', 'sk-trail-ring'));
+            ring.style.left = length.toFixed(1) + 'px';
+            ring.animate([{transform: 'scale(0.3)', opacity: 0}, {transform: 'scale(1.3)', opacity: 1, offset: 0.6},
+                          {transform: 'scale(1)', opacity: 1}], {duration: Math.max(120, ms * 0.26), easing: 'ease-out', fill: 'forwards'});
+            var burst = line.appendChild(el('div', 'sk-trail-burst'));
+            burst.style.left = length.toFixed(1) + 'px';
+            burst.animate([{transform: 'scale(0.5)', opacity: 0.9}, {transform: 'scale(3.4)', opacity: 0}],
+                          {duration: Math.max(180, ms * 0.42), easing: 'ease-out', fill: 'forwards'})
+                 .onfinish = function () { burst.remove(); };
+            strike(page, id, danger, Math.max(180, flyMs * 2));
+            for (var index = 0, count = 18; index < count; index += 1) {
+                var mote = line.appendChild(el('div', 'sk-trail-mote' + (index % 3 === 0 ? ' is-big' : '')));
+                mote.style.left = (length * (index < 12 ? 0.55 + Math.random() * 0.45 : Math.random() * 0.55)).toFixed(1) + 'px';
+                var away = Math.random() * Math.PI * 2, reach = 8 + Math.random() * 18;
+                mote.animate([
+                    {transform: 'translate(0, 0) scale(1)', opacity: 0.95},
+                    {transform: 'translate(' + (Math.cos(away) * reach).toFixed(1) + 'px, ' + (Math.sin(away) * reach).toFixed(1) +
+                            'px) scale(0.2)', opacity: 0}
+                ], {duration: ms * (0.4 + Math.random() * 0.45), delay: Math.random() * ms * 0.12,
+                    easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'forwards'});
+            }
+        };
+    }
+
+    /** The card of a seat a way has been run to is lit for ``duration`` ms (``is-struck`` on its plate, shark.css), and goes
+     * on lit where the plates are built again meanwhile (``region`` builds them anew whenever their reading changes, and a
+     * cue that follows close can do that): the new card of the seat takes the lighting up from where it stood.  ``page.lit``
+     * keeps what is lit -- the seat, whether the way deals a blow, when the lighting began, until when. */
+    function strike(page, id, danger, duration) {
+        var now = Date.now();
+        page.lit = page.lit.filter(function (one) { return one.until > now && one.id !== id; });
+        page.lit.push({id: id, danger: danger, at: now, duration: duration, until: now + duration});
+        light(page, id);
+    }
+
+    /** What is lit still is lit again on the plates as they stand now (called after the seats were drawn anew). */
+    function relight(page) {
+        var now = Date.now();
+        page.lit = page.lit.filter(function (one) { return one.until > now; });
+        page.lit.forEach(function (one) { light(page, one.id); });
+    }
+
+    function light(page, id) {
+        var now = Date.now(), one = page.lit.filter(function (one) { return one.id === id; })[0];
+        var plate = one && now < one.until && page.plateOf(id);
+        if (!plate) return;
+        plate.style.setProperty('--sk-struck-ms', one.duration + 'ms');
+        plate.style.setProperty('--sk-struck-from', (one.at - now) + 'ms');    // negative once the lighting has begun
+        plate.classList.remove('is-struck', 'is-struck-danger');
+        void plate.offsetWidth;                                                     // and from there it goes on
+        plate.classList.add('is-struck');
+        plate.classList.toggle('is-struck-danger', !!one.danger);
+        if (plate.skLit) plate.removeEventListener('animationend', plate.skLit);
+        plate.skLit = function lit(event) {
+            if (event.target !== plate || String(event.animationName).indexOf('sk-struck') !== 0) return;
+            plate.classList.remove('is-struck', 'is-struck-danger');
+            plate.removeEventListener('animationend', lit);
+            plate.skLit = null;
+        };
+        plate.addEventListener('animationend', plate.skLit);
+    }
     /** What the seats lost and gained since the model before (``client.hits``): a number rises from the card of each, and the card
      * of one that lost shakes.  Shown once: what was shown is forgotten. */
     Page.prototype.showLost = function () {
@@ -3913,7 +4131,12 @@
         var stage = this.nodes.stage, width = stage.clientWidth, height = stage.clientHeight, short = this.short();
         if (this.flows()) {
             if (short || height < 160) return 'mini';
-            return width - 120 >= CARD_SIZES.mid[0] + 20 && height >= CARD_SIZES.mid[1] + 64 ? 'mid' : 'mini';
+            // the flanked table's stage (``.sk-table.is-flank``) has its piles UNDER what it shows, not in a column at its side:
+            // it keeps no width clear, but what it shows can be the pair of the stage (2026-12-19: at most two), and two of the
+            // middle size are 160 wide
+            var flank = this.nodes.table.classList.contains('is-flank');
+            var room = flank ? width - 4 : width - 120, need = flank ? 2 * CARD_SIZES.mid[0] + 12 : CARD_SIZES.mid[0] + 20;
+            return room >= need && height >= CARD_SIZES.mid[1] + 64 ? 'mid' : 'mini';
         }
         var room = short ? width : width - (this.pilesInside() ? 126 : 0);       // the corner the piles stand in is kept clear
         var names = !short && height >= 270 ? ['wide', 'stage', 'mid'] : ['stage', 'mid'];
@@ -3962,30 +4185,105 @@
         return ['top', 'compact'];
     };
 
+    /** Where each seat stands on the tall phone's table, by how many foes there are: for each plate, in the order the page
+     *  reads it (the order of play -- the seat after mine first), the cell it is put in.  I stand at the bottom left of the
+     *  table, and the order of play is the circle from my right hand, up and over the top to my left (the rule of
+     *  2026-12-16; 2026-12-18, the user's word: 在我右上方的角色却是最后一个结算的，这不符合逆时针结算的顺序):
+     *         tl      tm      tr
+     *         ml              mr
+     *          .     (the stage's room)
+     *         bl              br
+     *  So the seat nearest my right hand is the first after mine and the one before me again stands at my left.  The top
+     *  row holds three; the right column fills from its bottom up and the left one from its top down.  With three foes or
+     *  fewer the plates are the two columns of the table's column (``.sk-seats`` of shark.css): the top row holds two and the
+     *  third stands at the right under them (``mr``); one alone is centred (``tc``).  From four on the table is the flanked
+     *  grid (``.sk-table.is-flank``; the count on the table as ``data-foes``), and a plate of a side column is narrow with
+     *  its equipment one under the other (``is-flank``, ``SIDE_CELLS``).
+     *  In landscape every plate stands in the one row, its right end being my right; on a desk the places are computed
+     *  (``choose``) and mirrored. */
+    var SEAT_CELLS = {
+        1: ['tc'],
+        2: ['tr', 'tl'],
+        3: ['mr', 'tr', 'tl'],
+        4: ['mr', 'tr', 'tm', 'tl'],
+        5: ['mr', 'tr', 'tm', 'tl', 'ml'],
+        6: ['br', 'mr', 'tr', 'tm', 'tl', 'ml'],
+        7: ['br', 'mr', 'tr', 'tm', 'tl', 'ml', 'bl']
+    };
+    /** The cells of the side columns of the flanked table: a narrow plate (``is-flank``). */
+    var SIDE_CELLS = {ml: true, mr: true, bl: true, br: true};
+
+    /** Where the line of the hint stands: in the tall phone on the table itself, along its foot (2026-12-18, the user's
+     *  word: 竖屏下…在牌桌里明显更好) -- anywhere else in the bar over the hand, where the style sheet puts it.  The line
+     *  is moved from one parent to the other; it is out of the layout in both (absolute), so nothing moves with it. */
+    Page.prototype.placeHint = function () {
+        var nodes = this.nodes, hint = nodes.hint;
+        if (!hint) return;
+        var onTable = this.flows() && this.phoneMode() === 'tall';
+        var parent = onTable ? nodes.table : nodes.bar;
+        if (hint.parentNode !== parent) parent.appendChild(hint);
+        hint.classList.toggle('is-on-table', onTable);
+    };
+
     /** Place the seats' cards, the stage and the piles as the desktop page does (``TableView._relayout``), by the width and the
      * height the table has now -- the module of the desktop page says how they stand by the room there is.  On a phone the style
      * sheet lays them out in rows, and nothing is placed here. */
     Page.prototype.layoutTable = function () {
         var nodes = this.nodes, table = nodes.table, stage = nodes.stage, piles = nodes.piles;
         var plates = nodes.seats.children, index;
+        this.placeHint();
         if (this.flows()) {
             nodes.seats.dataset.count = String(plates.length);
-            Array.prototype.forEach.call(plates, function (node) {
+            // 2026-12-18, the user's words (一排角色太多时，在中间的行左右各放一个; 你要排布好每一个角色卡…保证它们都不要有任何
+            // 重叠混乱; and that evening: 竖屏调整：建议改成3-2-2的三行格局，第一行放3个，第二/三行左右各放一个).  In the tall
+            // phone, from four foes on, the table is the flanked grid: a top row of three and a column at each side of
+            // the stage; in landscape one row holds them all.  The style sheet lays it out: the table is ONE GRID
+            // there (``.sk-table.is-flank``) and the seats' own box vanishes into it (``display: contents``), so every
+            // plate, the stage and the piles are cells of the table's grid, each its own -- none can stand on another.
+            // This only says which plate is for which cell (``data-cell``, ``SEAT_CELLS``): the circle from my right hand.
+            // (A draft moved the plates in the DOM into cells of their own: ``region`` rebuilds the seats' box from
+            // its reading and made the moved plates a second time.  The DOM is never moved.)
+            var tall = this.phoneMode() === 'tall', count = plates.length;
+            var flank = tall && count >= 4;
+            // low phones (360 x 640 and the like): what the tall layout needs is more table than there is -- every piece
+            // takes a step down (``is-tight``, shark.css): two columns of plates want their rows at 120, a stage of 84 and
+            // the line of the hint; the flanked table its top row, two side plates, the line and the gaps.
+            // In landscape one row of 98 px plates always leaves the stage its room: never tight there
+            var needed = flank ? 128 * 3 + 27 : Math.ceil(count / 2) * 120 + 104;   // one height for all the flanked plates (2026-12-19; 128 since 2026-12-20)
+            var tight = tall && nodes.table.clientHeight > 0 && needed > nodes.table.clientHeight;
+            nodes.table.classList.toggle('is-tight', tight);
+            nodes.table.classList.toggle('is-flank', flank);
+            // the count of foes, for the style sheet (which cells the flanked table fills: ``data-foes``)
+            if (flank) nodes.table.dataset.foes = String(count);
+            else delete nodes.table.dataset.foes;
+            Array.prototype.forEach.call(plates, function (node, at) {
                 // clear only desktop coordinates: clearing cssText would wipe --kingdom, --role and --sk-portrait
                 node.style.left = '';
                 node.style.top = '';
                 node.classList.add('is-compact');
+                var cell = tall ? (SEAT_CELLS[count] || [])[at] || '' : '';
+                node.dataset.cell = cell;
+                node.classList.toggle('is-flank', !!SIDE_CELLS[cell]);
             });
             stage.style.cssText = '';
             piles.style.cssText = '';
             nodes.tray.style.cssText = '';
-            // in landscape or compact portrait the stage is short: put text/targets beside the mini cards (is-short)
-            var shortStage = this.phoneMode() === 'wide' || (stage.clientHeight > 0 && stage.clientHeight < 140);
+            // in landscape, or a compact portrait, the stage is short: text/targets beside the mini cards.  The
+            // flanked table says its own (the stage's words over its card there)
+            var shortStage = (this.phoneMode() === 'wide' || !flank
+                              && (stage.clientHeight > 0 && stage.clientHeight < 140));
             stage.classList.toggle('is-short', shortStage);
             piles.classList.remove('is-inside');
             return;
         }
         delete nodes.seats.dataset.count;
+        delete table.dataset.foes;
+        table.classList.remove('is-flank');
+        table.classList.remove('is-tight');
+        Array.prototype.forEach.call(plates, function (node) {
+            node.classList.remove('is-flank');
+            node.dataset.cell = '';
+        });
         var width = table.clientWidth, height = table.clientHeight, count = plates.length;
         if (!width || !height) return;
         var chosen = this.choose(count, width, height), how = chosen[0], kind = chosen[1];

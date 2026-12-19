@@ -15,8 +15,8 @@
   "font": "art/display.ttf"
  },
  "turn": 1,
- "phase": "play",
- "phase_name": "出牌阶段",
+ "phase": "draw",
+ "phase_name": "摸牌阶段",
  "phases": [
   {
    "id": "preparation",
@@ -390,7 +390,7 @@
    "role": "lord",
    "role_name": "主公",
    "role_colour": "#e2b23a",
-   "hand": 6,
+   "hand": 7,
    "equips": [],
    "slots": [
     {
@@ -509,33 +509,14 @@
   "discard_top": null
  },
  "stage": {
-  "kind": "play",
-  "text": "周瑜使用【杀】",
+  "kind": "draw",
+  "text": "摸了3张牌",
   "actor": "AI2",
-  "cards": [
-   {
-    "id": "card:hearts_10_standard_1",
-    "kind": "sha",
-    "name": "杀",
-    "category": "basic",
-    "subtype": null,
-    "suit": "hearts",
-    "rank": "10",
-    "point": 10,
-    "red": true,
-    "suit_name": "红桃",
-    "colour": "#b5553f",
-    "tag": "",
-    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-    "art": null
-   }
-  ],
-  "targets": [
-   "AI1"
-  ],
+  "cards": [],
+  "targets": [],
   "damage": false,
-  "name": "杀",
-  "line": "周瑜使用【杀】。"
+  "name": null,
+  "line": "周瑜发动英姿。"
  },
  "request": {
   "id": 1,
@@ -588,30 +569,11 @@
    "kind": "skill",
    "level": 0,
    "owner": null
-  },
-  {
-   "seq": 5,
-   "turn": 1,
-   "text": "周瑜使用【杀】。",
-   "private": false,
-   "parts": [
-    "周瑜使用【杀】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "10"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
   }
  ],
  "sounds": [
   "card_draw"
  ],
  "result": null,
- "seq": 7
+ "seq": 6
 }

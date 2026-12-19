@@ -14,12 +14,16 @@ HOLD_MS: dict[str | None, int] = {
     "play": 950,               # a card is used
     "response": 700,           # a card is played in answer to one
     "result": 420,             # how the answer came out
+    "harvest": 700,            # 五谷丰登's cards are shown before the windows and the picks
+    "effect": 700,             # the card a trick acted on, beside the trick (过河拆桥's, 顺手牵羊's)
     "equip": 700,              # a card goes into an equipment slot
     "damage": 650,             # a seat loses vigour
     "negate": 800,             # 无懈可击 cancels an effect
     "judgement": 900,          # a judgement card is turned over
     "judgement_replace": 700,  # a judgement card is changed for another
     "rescue": 750,             # a seat is saved while dying
+    "draw": 700,               # the draw phase: the backs of the drawn cards fly to their seats
+    "discard": 750,            # the discard phase: the discarded cards fly to the pile
     None: 160,                 # a stop that shows nothing in particular
 }
 UNKNOWN_HOLD_MS = 600

@@ -89,7 +89,7 @@ PERSONALITIES_BY_HERO: dict[str, PersonalityDefinition] = {
     "chansey": PersonalityDefinition(Personality.SUPPORT, Personality.CAUTION),
     "gardevoir": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
     "comfey": PersonalityDefinition(Personality.SUPPORT, Personality.AGGRESSION),
-    "kingler": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
+    "bisharp": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
     "gallade": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
     "aegislash": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),
     "absol": PersonalityDefinition(Personality.CONTROL, Personality.AGGRESSION),

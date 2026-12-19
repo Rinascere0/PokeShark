@@ -34,7 +34,7 @@ RAISED = 24          # how far a chosen card stands out of the row
 HOIST = 8            # how far one the mouse rests on stands out of it
 BOTTOM = 6
 SIDE = 6
-GAP = 8              # between two whole cards
+GAP = 0              # between two whole cards: none (2026-12-19, the user's word -- the cards need no air between them)
 LEAST = 4            # the same step between two cards when the hand is too long for the row
 READABLE = 30
 """With cards of mine on loan in the row too (``loans_of`` of the presenter): the least the cards of the hand show of themselves

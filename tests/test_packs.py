@@ -29,9 +29,9 @@ class PackDataTests(unittest.TestCase):
         self.assertEqual((len(seated), len(set(seated)), sorted(seated)), (72, 72, sorted(wild)))
         self.assertEqual(pack_data.PACKS[0].heroes[:5], ("xatu", "hoothoot", "hawlucha", "scizor", "aipom"))
         self.assertEqual(pack_data.PACKS[1].heroes, ("excadrill", "kingdra", "rotom", "chansey", "greninja", "mamoswine", "klinklang", "exeggutor", "landorus"))
-        self.assertEqual(pack_data.PACKS[5].heroes, ("porygonz", "beautifly", "bellossom", "kingler", "aegislash", "zoroark", "ditto", "mew", "shaymin"))
+        self.assertEqual(pack_data.PACKS[5].heroes, ("porygonz", "beautifly", "bellossom", "bisharp", "aegislash", "zoroark", "ditto", "mew", "shaymin"))
         # a pack's heroes as the pool lists them, whatever order the pack names them in
-        self.assertEqual(pack_data.pack_heroes("E05"), ("porygonz", "beautifly", "bellossom", "kingler", "aegislash", "zoroark", "ditto", "mew", "shaymin"))
+        self.assertEqual(pack_data.pack_heroes("E05"), ("porygonz", "beautifly", "bellossom", "bisharp", "aegislash", "zoroark", "ditto", "mew", "shaymin"))
         self.assertEqual(pack_data.PACK_OF_HERO["shaymin"], "E05")
         self.assertEqual(pack_data.PACK_OF_HERO["mudsdale"], "E03")
 
@@ -74,7 +74,7 @@ class PackGameTests(unittest.TestCase):
         """The draft's section 6: skills and common rules are registered whatever packs are on -- 袋龙 grants 轻身, 狩猎凤蝶
         轻身 and 轻快, 雪米 is given 天恩, though 摔角鹰人 and 波克基斯 (the base pack) are not at the table."""
         roster = resolve_roster(mode_id="five_player_identity", player_hero_id="kangaskhan", seed=20261207, hero_pool="wild+E04+E05")
-        self.assertEqual(roster.hero_ids, ("kangaskhan", "zoroark", "absol", "kingler", "gallade"))
+        self.assertEqual(roster.hero_ids, ("kangaskhan", "zoroark", "absol", "bisharp", "gallade"))
         self.assertEqual([pack_data.PACK_OF_HERO[hero_id] for hero_id in ("hawlucha", "togekiss", "kangaskhan", "beautifly", "shaymin")],
                          ["B00", "B00", "E04", "E05", "E05"])
         table = Table(TableSetup(mode="five_player_identity", hero="kangaskhan", seed=20261207, hero_pool="wild+E04+E05"), presentation=True,

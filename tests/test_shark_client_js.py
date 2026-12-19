@@ -62,6 +62,7 @@ from pokeshark.ui import table_view as view_ui                                # 
 from pokeshark.ui import tray as tray_ui                                       # noqa: E402
 from pokeshark.ui import art as art_ui                                         # noqa: E402
 from pokeshark.ui import card as card_ui                                       # noqa: E402
+from pokeshark.ui import fx as fx_ui                                            # noqa: E402
 from pokeshark.ui import hand as hand_ui                                       # noqa: E402
 from pokeshark.ui import panels as panels_ui                                   # noqa: E402
 
@@ -184,7 +185,9 @@ function run(test) {
         else if (name === 'skip') client.skip();
         else if (name === 'resign') client.twoStep('resign');
         else if (name === 'leave') client.twoStep('leave');
-        else if (name === 'speed') client.setSpeed(Number(id));
+        // the one key of the speed (2026-12-18): pressed as often as it takes to come to the speed the step names
+        else if (name === 'speed') { var order = [1, 2, 4], presses = 0;
+            while (client.speed !== Number(id) && presses < 3) { client.cycleSpeed(); presses += 1; } }
         else if (name === 'auto') client.setAuto(!client.auto);
         // the keys of the log (Page.clicked of shark.js): the one on the line above the table turns the log over from the state
         // shown (Client.toggleLog; ``wide`` of the case says whether the page is wide enough for the log), the strip's « opens
@@ -311,7 +314,8 @@ KEPT = {
     "HAND_GAP": "HAND_GAP", "HAND_HEIGHT": "HAND_HEIGHT", "HAND_RAISED": "HAND_RAISED", "HAND_BOTTOM": "HAND_BOTTOM",
     "choose": "Page.prototype.choose", "rowsOf": "rowsOf", "handSize": "Page.prototype.handSize", "loanStep": "Page.prototype.loanStep",
     "HAND_SHRUNK": "HAND_SHRUNK", "HAND_LEAST": "HAND_LEAST", "HAND_READABLE": "HAND_READABLE", "LOAN_GAP": "LOAN_GAP",
-    "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout",
+    "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout", "SEAT_CELLS": "SEAT_CELLS",
+    "SETTLED": "SETTLED",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -512,22 +516,24 @@ def _reading(page, sprites=SPRITES):
                 "logLevels": [log.btn_battle.text(), log.btn_all.text()],
                 "auto": top.btn_auto.isEnabled(), "autoOn": top.btn_auto.isChecked(), "resign": top.btn_resign.isEnabled(),
                 "armed": top.armed(), "resignText": top.btn_resign.text(), "leaveText": top.btn_leave.text(), "speed": top.speed(),
-                "tips": dict(tips, speed=top._speeds.buttons()[top.speed() - 1].toolTip())},
+                "tips": dict(tips, speed=top.btn_speed.toolTip())},
         "art": page.model().get("art"),               # the table, the card back, the frames of the keys, the font
         "seats": [_plate(item, sprites) for item in view.plates()],
         "me": _plate(page.my_plate, sprites),
         "stage": {"words": painted[0::2],
                   "cards": [{"id": face.card()["id"], "name": face.card()["name"], "art": face.card().get("art")}
                             for face in stage._faces if face.isVisible()],
-                  "text": stage._text, "targets": stage._targets, "damage": stage._damage},
+                  "text": stage._text, "targets": stage._targets, "damage": stage._damage,
+                "kind": stage._kind},
         "piles": {"words": _painted(piles, view_ui),
                   "top": {"id": piles._face.card()["id"], "name": piles._face.card()["name"], "art": piles._face.card().get("art")}
                   if piles._face.card() else None,
                   "tip": piles.toolTip()},
-        "skills": [{"id": skill_id, "text": widget.text(), "kind": widget.objectName(),
+        "skills": [{"id": skill_id, "name": shown["name"], "text": widget.text(), "kind": widget.objectName(),
+                    "sk_kind": shown["sk_kind"], "gained": shown["gained"], "spent": shown["spent"],
                     "on": kind == "button" and widget.isEnabled(),      # a tag is never on, however enabled its label is
                     "active": kind == "button" and widget.isChecked(), "tip": widget.toolTip()}
-                   for widget, skill_id, kind, _tag in page.skills._shown],      # what it says is the name and its tag (锁定技, ...)
+                   for widget, skill_id, kind, _tag, shown in page.skills._shown],   # what it says is the name and its tag (锁定技, ...)
         # the cards of the hand and, last, the cards of mine on loan in its row, each with where it lies (None in the hand)
         "hand": [{"id": card["id"], "name": page.hand.face(card["id"]).card()["name"], "art": page.hand.face(card["id"]).card().get("art"),
                   "from": card.get("from"),
@@ -619,7 +625,12 @@ def _click(page, what):
     elif name in ("resign", "leave"):
         (page.top_bar.btn_resign if name == "resign" else page.top_bar.btn_leave).click()
     elif name == "speed":
-        page.top_bar._speeds.buttons()[int(id_) - 1].click()
+        # the one key of the speed (2026-12-18): a click goes on to the next of 1x, 2x, 4x -- pressed as often as it
+        # takes to come to the speed the step names, as the web page's key is
+        for _ in range(3):
+            if page.speed() == int(id_):
+                break
+            page.top_bar.btn_speed.click()
     elif name == "auto":
         page.top_bar.btn_auto.click()
     elif name == "log":
@@ -862,7 +873,9 @@ class ReadingsTests(unittest.TestCase):
             # 五谷丰登 with a card taken already: it is in the tray, dim; a click on it comes to nothing, the one beside it answers
             ("五谷丰登: every card that was revealed, one taken already", {"models": [live["harvest"]],
                                                                        "do": ["tray:shown:0", "tray:shown:1", "tray:shown:0", "cancel"]}),
-            ("the stage keeps the cards of the action before", {"models": [made["opening"], live["bare"]]}),
+            # the stage keeps the cards of the action before: the play sample has them on the stage of the model (the
+            # first stop of a game is the cue of the draw phase since 2026-12-18, and shows none of its own)
+            ("the stage keeps the cards of the action before", {"models": [made["play"], live["bare"]]}),
             ("a seat that lost vigour", {"models": [live["hit"]]}),
             ("认输 and 离开 are asked for twice", {"models": [play], "do": ["resign", "resign", "leave"]}),
             ("the speed and 托管", {"models": [play], "do": ["speed:2", "auto"]}),
@@ -981,6 +994,21 @@ class ReadingsTests(unittest.TestCase):
         if "settings" in test:
             test["store"] = {"pokeshark.settings." + key: value for key, value in test.pop("settings").items()}
         return _run([dict(test, name="case", sprites=SPRITES)])["case"]     # the host keeps its sprites where the desktop's were put
+
+    def test_the_stage_shows_the_pair_the_model_carries_and_never_a_third(self):
+        """The stage carries at most TWO cards (2026-12-19, the user's word: 每次只要显示最多两张): the model keeps the pair
+        (``presenter.stage_cards``) and the page draws what it carries, all of it and nothing else.  A model that carried a
+        third would not get it on the page: the reading keeps the first two, as the desktop page's stage keeps what it has
+        faces for (``Stage.set_stage``).  (Until 2026-12-20 the page's own cap stood at three -- a leftover of the day
+        before the model kept the pair.)"""
+        model = copy.deepcopy(self.made["play"])
+        self.assertGreaterEqual(len(model["hand"]), 3)
+        model["stage"]["cards"] = copy.deepcopy(model["hand"][:3])
+        have = self.page_steps({"models": [model]})[0]["reading"]["stage"]["cards"]
+        self.assertEqual([card["id"] for card in have], [card["id"] for card in model["hand"][:2]])
+        model["stage"]["cards"] = copy.deepcopy(model["hand"][:1])
+        have = self.page_steps({"models": [model]})[0]["reading"]["stage"]["cards"]
+        self.assertEqual([card["id"] for card in have], [card["id"] for card in model["hand"][:1]])
 
     def test_what_the_page_reads_is_what_the_desktop_shows(self):
         problems, overlays = [], {}
@@ -1259,7 +1287,7 @@ class ClientTests(unittest.TestCase):
         first, on, almost, done, faster = self.play(models=[play], do=["auto", "wait:449", "wait:1", "speed:2"])
         self.assertEqual((first["sent"], first["left"]), ([], []))                       # the player is waited for, not a clock
         self.assertEqual((on["left"], on["reading"]["top"]["autoOn"], on["reading"]["top"]["tips"]["speed"]),
-                         ([450], True, "速度 1×：每个动作停多久再往下走"))
+                         ([450], True, "速度 1×：每个动作停多久再往下走；点一下换成 2×"))   # the one key says what a click goes on to
         self.assertEqual((almost["left"], done["sent"]), ([1], self.answer_to(number, {"type": "auto"})))
         self.assertEqual(faster["left"], [])                                             # answered once: nothing is waited for any more
         _, on, almost, done = self.play(models=[play], store={"pokeshark.settings.speed": 2}, do=["auto", "wait:224", "wait:1"])
@@ -1284,7 +1312,7 @@ class ClientTests(unittest.TestCase):
             models=[play], do=["card:" + free["card"]["id"], "card:" + free["card"]["id"], "use", "end", "end", "skip"])
         self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["bar"]["useOn"]), ([], nothing, False))
         self.assertEqual((chosen["sent"], chosen["state"]["choice"]["cards"], chosen["reading"]["bar"]["useOn"], chosen["reading"]["bar"]["useTip"]),
-                         ([], [free["card"]["id"]], True, "使用【闪电】"))
+                         ([], [free["card"]["id"]], True, free["label"]))
         self.assertEqual((came_up["state"]["choice"], came_up["reading"]["bar"]["useOn"]), (nothing, False))   # clicked again: it comes up
         self.assertEqual((nothing_sent["sent"], end["sent"], end_again["sent"], skip["sent"]),
                          ([], self.answer_to(number, {"type": "end"}), [], []))           # each request is answered once
@@ -1295,8 +1323,9 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((first["sent"], chosen["sent"], chosen["state"]["choice"]["cards"], chosen["reading"]["bar"]["cancelOn"]),
                          ([], [], [aimed["card"]["id"]], True))
         self.assertEqual((too_soon["sent"], too_soon["reading"]["bar"]["useOn"]), ([], False))
+        aimed_name = next(seat["hero"]["name"] for seat in play["seats"] if seat["id"] == aimed["targets"][0])
         self.assertEqual((aimed_at["state"]["choice"]["targets"], aimed_at["reading"]["bar"]["useOn"], aimed_at["reading"]["bar"]["useTip"]),
-                         (aimed["targets"], True, "使用【乐不思蜀】" + GAP + "→ 黄盖"))
+                         (aimed["targets"], True, aimed["label"] + GAP + "→ " + aimed_name))
         self.assertEqual((let_go["state"]["choice"]["targets"], let_go["reading"]["bar"]["useOn"]), ([], False))
         self.assertEqual((aimed_again["reading"]["bar"]["useOn"], played["sent"]), (True, self.answer_to(number, {"type": "action", "id": aimed["id"]})))
 
@@ -1848,14 +1877,14 @@ class ClientTests(unittest.TestCase):
         first, at_battle, again, odd = self.play(models=[result], store={}, do=["level:0", "level:1", "level:7"])
         self.assertEqual((first["reading"]["top"]["logLevel"], first["reading"]["top"]["logTitle"], first["reading"]["top"]["logLevels"]),
                          (1, "对战记录", ["战斗", "全部"]))
-        self.assertEqual((len(first["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (115, 96, 19))
+        self.assertEqual((len(first["reading"]["log"]), len(shown), len({line["turn"] for line in shown})), (113, 95, 18))
         self.assertEqual((at_battle["reading"]["top"]["logLevel"], len(at_battle["reading"]["log"]), len(battle),
                           len({line["turn"] for line in battle})), (0, 85, 67, 18))
         # ... and they are the lines of the log that are of the battle, each with the sign of its kind before it
         self.assertEqual([text for text in at_battle["reading"]["log"] if not text.startswith("第 ")],
                          [presenter.LOG_ICONS[line["kind"]] + " " + _shown(line) for line in battle])
-        self.assertEqual((again["reading"]["top"]["logLevel"], len(again["reading"]["log"])), (1, 115))
-        self.assertEqual((odd["reading"]["top"]["logLevel"], len(odd["reading"]["log"])), (1, 115))     # no third level: everything
+        self.assertEqual((again["reading"]["top"]["logLevel"], len(again["reading"]["log"])), (1, 113))
+        self.assertEqual((odd["reading"]["top"]["logLevel"], len(odd["reading"]["log"])), (1, 113))     # no third level: everything
         self.assertEqual([step["kept"] for step in (first, at_battle, again, odd)], [{}, {"pokeshark.settings.log_level": "0"},
                                                                                      {"pokeshark.settings.log_level": "1"},
                                                                                      {"pokeshark.settings.log_level": "1"}])
@@ -1894,7 +1923,7 @@ class ClientTests(unittest.TestCase):
         that opens a turn is not a line of its own), and its last 1500 lines are kept -- the head of their turn over them."""
         opening, prompt = self.samples["opening"], self.samples["prompt"]
         first, more = self.play(models=[opening, prompt])
-        self.assertEqual((len(first["reading"]["log"]), len(more["reading"]["log"])), (5, 7))
+        self.assertEqual((len(first["reading"]["log"]), len(more["reading"]["log"])), (4, 6))
         self.assertEqual(more["reading"]["log"][-2:], ["第 16 回合", "\u00b7 【杀】（♣9）已锁定甘宁为实际目标。"])
         lines = [{"seq": number, "turn": 1, "text": f"line {number}", "private": number % 2 == 0} for number in range(1501)]
         kept = self.play(models=[dict(opening, log=lines)])[0]["reading"]["log"]
@@ -1909,12 +1938,13 @@ class ClientTests(unittest.TestCase):
         were phases has none."""
         opening = self.samples["opening"]
         first = self.play(models=[opening])[0]["reading"]["top"]
-        self.assertEqual((first["turn"], first["turnPhase"], first["who"]), ("第 1 回合", "出牌阶段", "周瑜"))
+        # the opening is the cue of the first turn's draw phase (2026-12-18): the game is IN it
+        self.assertEqual((first["turn"], first["turnPhase"], first["who"]), ("第 1 回合", "摸牌阶段", "周瑜"))
         self.assertEqual(first["phases"], [
             {"id": "preparation", "name": "准备阶段", "short": "准备", "state": "done"},
             {"id": "judgment", "name": "判定阶段", "short": "判定", "state": "done"},
-            {"id": "draw", "name": "摸牌阶段", "short": "摸牌", "state": "done"},
-            {"id": "play", "name": "出牌阶段", "short": "出牌", "state": "on"},
+            {"id": "draw", "name": "摸牌阶段", "short": "摸牌", "state": "on"},
+            {"id": "play", "name": "出牌阶段", "short": "出牌", "state": "next"},
             {"id": "discard", "name": "弃牌阶段", "short": "弃牌", "state": "next"},
             {"id": "end", "name": "结束阶段", "short": "结束", "state": "next"}])
         states = [self.play(models=[self.samples[name]])[0]["reading"]["top"] for name in ("discard", "spectate", "result")]
@@ -1984,15 +2014,18 @@ class ClientTests(unittest.TestCase):
         first, chosen, early, aimed_at, let_go, ready = self.play(
             models=[play], do=["card:" + aimed["card"]["id"], "use", "seat:" + aimed["targets"][0], "card:" + aimed["card"]["id"],
                                "card:" + free["card"]["id"]])
+        aimed_word = "【" + aimed["card"]["name"] + "】"
         self.assertEqual([(step["reading"]["bar"]["hint"], step["reading"]["bar"]["detail"]) for step in (first, chosen, early, aimed_at, let_go, ready)], [
-            ("请选择要使用的手牌或技能", ""), (presenter.HINT_CARD_SEATS.format("【乐不思蜀】"), "点要指定的角色"),
-            (presenter.HINT_CARD_SEATS.format("【乐不思蜀】"), "点要指定的角色"),
-            ("已选【乐不思蜀】\u2192 黄盖", "点「使用」，或换一名角色"), ("请选择要使用的手牌或技能", ""), ("已选【闪电】", "点「使用」")])
+            ("请选择要使用的手牌或技能", ""), (presenter.HINT_CARD_SEATS.format(aimed_word), "点要指定的角色"),
+            (presenter.HINT_CARD_SEATS.format(aimed_word), "点要指定的角色"),
+            ("已选" + aimed_word + "\u2192 " + next(seat["hero"]["name"] for seat in play["seats"] if seat["id"] == aimed["targets"][0]), "点「使用」，或换一名角色"),
+            ("请选择要使用的手牌或技能", ""), ("已选【" + free["card"]["name"] + "】", "点「使用」")])
         self.assertEqual([step["sent"] for step in (chosen, early, aimed_at, let_go)], [[], [], [], []])    # a key pressed too soon sends nothing
         self.assertEqual([step["reading"]["bar"]["context"] for step in (first, aimed_at)], [
-            "出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", "已选【乐不思蜀】\u2192 黄盖"])
-        self.assertEqual((first["reading"]["bar"]["context"], presenter.HINT_PLAY, presenter.HINT_CARD_SEATS.format("【乐不思蜀】")),
-                         (presenter.PLAYING, "请选择要使用的手牌或技能", "请选择【乐不思蜀】的目标"))
+            "出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。",
+            "已选" + aimed_word + "\u2192 " + next(seat["hero"]["name"] for seat in play["seats"] if seat["id"] == aimed["targets"][0])])
+        self.assertEqual((first["reading"]["bar"]["context"], presenter.HINT_PLAY, presenter.HINT_CARD_SEATS.format(aimed_word)),
+                         (presenter.PLAYING, "请选择要使用的手牌或技能", presenter.HINT_CARD_SEATS.format(aimed_word)))
 
 
 # ---- the page's copy of the rules of a click -------------------------------------------------------------------------
@@ -2251,7 +2284,7 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual((kept["HAND_SIDE"], kept["HAND_GAP"], kept["HAND_HEIGHT"], kept["HAND_RAISED"], kept["HAND_BOTTOM"]),
                          (hand_ui.SIDE, hand_ui.GAP, hand_ui.HEIGHT, hand_ui.RAISED, hand_ui.BOTTOM))
         self.assertEqual((kept["HAND_SIDE"], kept["HAND_GAP"], kept["HAND_HEIGHT"], kept["HAND_RAISED"], kept["HAND_BOTTOM"]),
-                         (6, 8, 176, 24, 6))
+                         (6, 0, 176, 24, 6))       # no gap between two whole cards (2026-12-19, the user's word)
         # what stands before a line of the log by its kind, and the sentence that asks for the target of a card: the presenter's
         self.assertEqual((kept["LOG_ICONS"], kept["LOG_MARK"]), (presenter.LOG_ICONS, presenter.LOG_MARK))
         self.assertEqual((kept["HINT_CARD_SEATS"], kept["HINT_SKILL_SEATS"]), (presenter.HINT_CARD_SEATS, presenter.HINT_SKILL_SEATS))
@@ -2272,6 +2305,88 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(got, [{"rows": rows, "perRow": per_row} for rows, per_row in (view_ui.TableView._rows(*top) for top in tops)])
         self.assertEqual((len(got), got[:1], got[-1]), (806, [{"rows": 0, "perRow": 0}], {"rows": 2, "perRow": 10}))
 
+    def test_on_the_tall_phone_the_seats_stand_on_the_circle_that_runs_from_my_right_hand(self):
+        """Where each seat stands on the tall phone's table, by the count of foes (2026-12-18, the user's word: 在我右上方的角色却是最后一个
+        结算的，这不符合逆时针结算的顺序): I stand at the bottom left of the table, and the order of play is the circle from my
+        right hand, up and over the top to my left -- so the seat nearest my right hand is the first after mine and the one
+        before me again stands at my left.  The cells of that circle, one after another, are br, mr, tr, tm, tl, ml, bl; the top
+        row holds three, the right column fills from its bottom up and the left one from its top down.  Where the plates are
+        whole cards two columns wide (three foes or fewer) the top row holds two and the third stands at the right under them;
+        one alone is centred (tc).  The tests have no layout: where a cell is on the table is read off the style sheet with them,
+        and looked at in a browser by the probes of the round (``round/phone_layout``)."""
+        cells = _inside(["SEAT_CELLS"])["kept"]["SEAT_CELLS"]
+        circle = ["br", "mr", "tr", "tm", "tl", "ml", "bl"]
+        self.assertEqual(cells, {"1": ["tc"], "2": ["tr", "tl"], "3": ["mr", "tr", "tl"],
+                                 "4": ["mr", "tr", "tm", "tl"], "5": ["mr", "tr", "tm", "tl", "ml"],
+                                 "6": ["br", "mr", "tr", "tm", "tl", "ml"], "7": circle})
+        for count in range(4, 8):          # the circle, each cell in its turn: the lower right from six foes, the left column from five
+            filled = {"br": count >= 6, "mr": True, "tr": True, "tm": True, "tl": True, "ml": count >= 5, "bl": count == 7}
+            self.assertEqual(cells[str(count)], [cell for cell in circle if filled[cell]])
+        style = (SCRIPT.parent / "shark.css").read_text(encoding="utf-8")
+        for rule in (                   # where a cell is: in the two columns of the seats' box, and in the flanked grid (rows and columns from 1)
+                '.sk-seats > .sk-plate[data-cell="tc"] { grid-area: 1 / 1; }',
+                '.sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 2; }',
+                '.sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 1; }',
+                '.sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 2; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 2 / 2 / 5; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tm"] { grid-area: 1 / 6 / 2 / 7; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 8 / 2 / 11; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="ml"] { grid-area: 2 / 1 / 3 / 3; align-self: start; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 10 / 3 / 12; align-self: start; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="bl"] { grid-area: 4 / 1 / 5 / 3; align-self: end; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="br"] { grid-area: 4 / 10 / 5 / 12; align-self: end; }',
+                '.sk-table.is-flank > .sk-hint-line { position: relative; grid-area: 5 / 1 / 6 / 12;',
+                'position: relative; grid-area: 2 / 4 / 5 / 9; margin: 0; min-height: 0; min-width: 0;',
+                '.sk-table.is-flank[data-foes="4"] .sk-stage { grid-area: 2 / 1 / 5 / 9; }',
+                '.sk-table.is-flank[data-foes="4"] .sk-piles { grid-area: 2 / 1 / 5 / 9; }'):
+            self.assertIn(rule, style)
+        # every plate of the flanked table is exactly the same size (2026-12-19, the user's word: the top row's cards
+        # were visibly bigger; 2026-12-20, the user's word: 竖屏时每个角色卡可以宽度和高度更大一点): ONE width, ``--plate``
+        # (108 where the phone has the room), and the eleven columns are cut so that the two outer tracks make a side
+        # plate and the three tracks of each part of the top row make one of its plates -- (P - s) + g + (s - g) is P --,
+        # the stage taking what is between the side plates (2s + P + g); one height for all (128; 84 on a low phone), the
+        # rows of the tall phone's own plates, and the equipment in three rows -- the weapon, the armour, the horses
+        # splitting the third
+        for rule in (
+                '--plate: min(108px, calc((100% - 128px) / 2));',
+                '--s: calc((100% - 3 * var(--plate) - 2 * var(--sk-gap)) / 2);',
+                'grid-template-rows: auto auto minmax(0, 1fr) auto auto;',
+                'var(--s) calc(var(--plate) - var(--s)) var(--sk-gap) calc(var(--s) - var(--sk-gap)) var(--sk-gap)\n'
+                '            var(--plate) var(--sk-gap) calc(var(--s) - var(--sk-gap)) var(--sk-gap) calc(var(--plate) - var(--s)) var(--s);',
+                '.sk-table.is-flank .sk-seats > .sk-plate { width: 100%; height: 128px; }',
+                '.sk-table.is-flank .sk-plate .sk-equip:nth-child(1) { grid-area: 1 / 1 / 2 / 3; }',
+                '.sk-table.is-flank .sk-plate .sk-equip:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }',
+                '.sk-table.is-flank .sk-plate .sk-equip:nth-child(3) { grid-area: 3 / 1; }',
+                '.sk-table.is-flank .sk-plate .sk-equip:nth-child(4) { grid-area: 3 / 2; }',
+                '.sk-table.is-tight.is-flank .sk-seats > .sk-plate { height: 84px; }',
+                '.sk-table.is-tight.is-flank .sk-plate .sk-portrait { height: 20px; }',
+                '.sk-table.is-tight.is-flank .sk-plate .sk-equips { grid-auto-rows: 10px; }'):
+            self.assertIn(rule, style)
+        # what a flanked table needs to be tall (``layoutTable``): the three rows of plates and the line of the hint
+        self.assertIn("var needed = flank ? 128 * 3 + 27 :", SCRIPT.read_text(encoding="utf-8"))
+        # in landscape the one row reads right to left, its right end being my right (the rule of 2026-12-16)
+        self.assertIn("display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch; gap: 5px;\n"
+                      "        direction: rtl; min-width: 0;", style)
+
+    def test_after_a_settlement_that_is_done_the_cards_of_the_stage_stand_half_seen(self):
+        """结算完成的牌，在牌桌上淡出为半透明 (2026-12-20, the user's word): after the engine's word that a card's or a skill's
+        resolution is over (``result``), after the discard and through the draw, and whenever the person's own play phase is
+        waited for, the cards on the stage go half-seen -- by a transition, where anything moves on the page.  The list of
+        the kinds is the desktop page's (ui/fx.py, ``SETTLED``): a damage is told in the middle of an exchange, so the cards
+        stand whole then.  How the page draws the class and the transition is looked at in a browser (the probes of the
+        round); the tests have no layout."""
+        kept = _inside(["SETTLED"])["kept"]["SETTLED"]
+        self.assertEqual(kept, list(fx_ui.SETTLED))
+        self.assertEqual(kept, ["result", "draw", "discard"])
+        self.assertEqual((fx_ui.SETTLED_OPACITY, fx_ui.SETTLE_MS), (0.45, 450))
+        style = (SCRIPT.parent / "shark.css").read_text(encoding="utf-8")
+        for rule in ('.sk-stage .sk-stage-cards .sk-card { transition: opacity var(--sk-settle-ms, 450ms) ease; }',
+                     '.sk-stage.is-settled .sk-stage-cards .sk-card { opacity: 0.45; }'):
+            self.assertIn(rule, style)
+        script = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("SETTLED.indexOf(stage.kind) >= 0 || playing", script)
+        self.assertIn("(this.moves() ? this.ms(450) : 0) + 'ms'", script)
+
     def test_the_cards_of_the_hand_are_whole_at_the_largest_size_that_fits_and_overlapped_where_none_does(self):
         """The cards of a hand stand side by side, whole, at the largest size at which they all fit the room (the user's UI review
         of 2026-12-11) -- the whole one, or 92 or 84 wide --, and where none fits the hand is overlapped at the whole one."""
@@ -2287,21 +2402,21 @@ class LayoutTests(unittest.TestCase):
                          ["phone", "phone", "phone"])
 
     def test_on_a_phone_the_hand_and_its_loans_stay_on_one_row_with_touch_sized_strips(self):
-        """Phone hand layout (2026-12-13): compact 74 x 104 cards stand with loaned cards on one single row -- whole and
+        """Phone hand layout (2026-12-13; 2026-12-18 the cards a step smaller, 64 x 90): compact cards stand with loaned cards on one single row -- whole and
         centred while all fit, overlapped down to 40 px touch strips when wider, scrolling horizontally inside .sk-hand
         instead of wrapping to a second row when a large hand exceeds the screen width."""
         cases = [
             ([0, 0, 504], {"lefts": [], "reveals": [], "span": 0}),
-            ([5, 0, 504], {"lefts": [59, 137, 215, 293, 371], "reveals": [0, 0, 0, 0, 0], "span": 386}),
-            ([2, 2, 504], {"lefts": [95, 173, 257, 335], "reveals": [0, 0, 0, 0], "span": 314}),
-            ([0, 4, 364], {"lefts": [28, 106, 184, 262], "reveals": [0, 0, 0, 0], "span": 308}),
-            ([8, 0, 504], {"lefts": [4, 64, 125, 185, 245, 305, 366, 426], "reveals": [60, 60, 60, 60, 60, 60, 60, 0], "span": 496}),
-            ([9, 0, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 284, 324], "reveals": [40, 40, 40, 40, 40, 40, 40, 40, 0], "span": 394}),
-            ([7, 3, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 328, 368, 408], "reveals": [40, 40, 40, 40, 40, 40, 0, 40, 40, 0], "span": 478}),
+            ([5, 0, 504], {"lefts": [92, 156, 220, 284, 348], "reveals": [0, 0, 0, 0, 0], "span": 320}),
+            ([2, 2, 504], {"lefts": [119, 183, 257, 321], "reveals": [0, 0, 0, 0], "span": 266}),
+            ([0, 4, 364], {"lefts": [54, 118, 182, 246], "reveals": [0, 0, 0, 0], "span": 256}),
+            ([8, 0, 504], {"lefts": [4, 66, 127, 189, 251, 313, 374, 436], "reveals": [62, 62, 62, 62, 62, 62, 62, 0], "span": 496}),
+            ([9, 0, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 284, 324], "reveals": [40, 40, 40, 40, 40, 40, 40, 40, 0], "span": 384}),
+            ([7, 3, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 318, 358, 398], "reveals": [40, 40, 40, 40, 40, 40, 0, 40, 40, 0], "span": 458}),
         ]
         got = _inside(["PHONE_CARD", "phoneHandLayout"],
                       [{"name": "phoneHandLayout", "args": args} for args, _ in cases])
-        self.assertEqual(got["kept"]["PHONE_CARD"], [74, 104])
+        self.assertEqual(got["kept"]["PHONE_CARD"], [64, 90])
         for (args, want), actual in zip(cases, got["results"]):
             self.assertEqual(actual, want, args)
             for rev in actual["reveals"]:
@@ -2328,10 +2443,11 @@ class LayoutTests(unittest.TestCase):
             rows.append({"name": "loanStep", "args": [kept, width, (plain - 1) * apart + card + hand_ui.LOAN_GAP if plain else 0, card]})
         self.assertEqual([round(step, 9) for step in _inside(["loanStep"], rows)["results"]],
                          [round(hand_ui.HandView._loan_step(*row["args"]), 9) for row in rows])
-        # five cards, two of them on loan, in the hands the page has on a desk: at the largest size that leaves the hand something to read
+        # five cards, two of them on loan, in the hands the page has on a desk: at the largest size that leaves the hand
+        # something to read -- since 2026-12-19 the cards stand with no air between them, so the whole card fits further up
         self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [5, width, 2]}])["results"][0] for width in (436, 482, 550)],
-                         ["hand", "mid", "small"])
-        self.assertEqual([hand_ui.HandView._measure(5, width, 2) for width in (436, 482, 550)], [("hand", 44.0), ("mid", 92.0), ("small", 100.0)])
+                         ["hand", "mid", "hand"])
+        self.assertEqual([hand_ui.HandView._measure(5, width, 2) for width in (436, 482, 550)], [("hand", 48.0), ("mid", 84.0), ("hand", 104.0)])
 
 
 # ---- a whole game over the link ----------------------------------------------------------------------------------
@@ -2436,7 +2552,7 @@ class WholeGameTests(unittest.TestCase):
     def test_the_page_plays_a_whole_game_over_the_link_under_托管_to_the_end_the_desktop_page_comes_to(self):
         done, link, data, _ = self.over_the_link()
         kept = records.read(data)
-        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (490, 1, "standalone"))
+        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (588, 1, "standalone"))   # +14: the harvest's show (2026-12-19) and the card a trick acted on
         self.assertEqual(fingerprint(link.table), fingerprint(played(TableSetup(**FIVE))))
         self.assertEqual(done["reading"]["overlay"], {
             "title": "你输了", "text": "内奸赢了", "facts": "打了 65 回合" + GAP + "·" + GAP + "种子 20261207",

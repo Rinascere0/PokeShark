@@ -1019,6 +1019,11 @@ class GameEngine(SkillRules):
                 self._move(card_id, player.hand_zone_id, owner_id=player.player_id,
                            controller_id=player.player_id, visibility=Visibility.OWNER_ONLY)
             self._append_log(f"{self._hero_name(player)}摸了{draw_count}张牌。", private_to=(player.player_id,))
+            if drawn:
+                # the draw phase is shown: the backs of the drawn cards fly from the deck to the seat (2026-12-18,
+                # the user's word, the page's word for the count is the stage's).  The cards themselves are private,
+                # so the cue carries none -- the pages fly backs, and my own page reads the faces off my hand.
+                yield from self._present_action("draw", player.player_id, label=f"摸了{draw_count}张牌")
             yield from self.fire("cards_obtained", only=player.player_id, cards=tuple(drawn), how="draw_phase")
         if self._turn_ending:
             return self._cut_turn(player)
@@ -1302,6 +1307,11 @@ class GameEngine(SkillRules):
         # 每一张被弃置的牌都在战报里（2026-12-13，用户的第七份清单）：它是什么，不再只是几张
         self._append_log(f"{self._hero_name(player)}弃置{excess}张牌：{'、'.join('【' + self._definition(item).name + '】' for item in discarded)}。",
                          cards=tuple(discarded))
+        # the discard phase is shown: the discarded cards fly from their seat to the pile (2026-12-18, the user's
+        # word).  They are public in the pile, so the cue carries them and the stage shows them
+        if discarded:
+            yield from self._present_action("discard", player.player_id, card_ids=tuple(discarded),
+                                            label=f"弃置{len(discarded)}张牌")
 
     def _end_turn(self, player: PlayerState) -> None:
         if self.finished:
@@ -2506,6 +2516,10 @@ class GameEngine(SkillRules):
         for item in revealed:
             self.state.cards[item].visibility = Visibility.PUBLIC
         self._append_log("五谷丰登展示：" + "、".join(self._card_label(item) for item in revealed) + "。")
+        # the cards are shown before anybody is asked (2026-12-19, the user's word: the window of the harvest stood
+        # before no eyes when the question of 无懈可击 came): the stage keeps them through the windows and the picks
+        # after this, and a 无懈可击 played takes the stage (its own cue) -- the interruption the player expects
+        yield from self._present_action("harvest", source_id, card_ids=tuple(revealed), label="五谷丰登")
         remaining = list(revealed)
         for target in self._clockwise_order(source_id):
             if self.finished or not target.alive or not remaining:
@@ -2543,6 +2557,10 @@ class GameEngine(SkillRules):
             # 也是——弃置是给所有人看的，牌进了弃牌堆，不再是隐藏的
             self._append_log(f"过河拆桥弃置{self._hero_name(self._player(target_id))}的【{self._definition(selected).name}】。",
                              cards=(selected,))
+            # the card the trick acted on stands beside it on the stage (2026-12-19, the user's word: the right card is
+            # the one that took effect by it -- 过河拆桥被弃的那张), the trick itself staying on the left
+            yield from self._present_action("effect", source_id, card_ids=(selected,),
+                                            label=f"弃置【{self._definition(selected).name}】")
 
     def _resolve_steal(self, source_id: str, target_id: str, area_choice: str | None, card_id: str) -> Generator[Any, Any, None]:
         if (self._has_skill(target_id, "qianxun")
@@ -2551,6 +2569,10 @@ class GameEngine(SkillRules):
             return
         selected, area = yield from self._choose_target_card(source_id, target_id, area_choice, "steal", "顺手牵羊")
         if selected:
+            # the card the trick acted on stands beside it on the stage (2026-12-19, as 过河拆桥's): shown while it is
+            # still public, before it moves into a hand
+            yield from self._present_action("effect", source_id, card_ids=(selected,),
+                                            label=f"取得【{self._definition(selected).name}】")
             actor = self._player(source_id)
             yield from self._move_with_loss_triggers(selected, actor.hand_zone_id, owner_id=source_id,
                                                     controller_id=source_id, visibility=Visibility.OWNER_ONLY)

@@ -253,7 +253,7 @@ class PacingTests(unittest.TestCase):
         theme = Theme.load()
         shown = [request.kind for _, request, _ in walk(five_player(), theme) if request is not None]
         plain = [request.kind for _, request, _ in walk(five_player(shown=False), theme) if request is not None]
-        self.assertEqual((len(shown), shown.count(PRESENT), shown.count(PLAY), shown.count(PROMPT)), (299, 251, 29, 19))
+        self.assertEqual((len(shown), shown.count(PRESENT), shown.count(PLAY), shown.count(PROMPT)), (363, 315, 29, 19))
         self.assertEqual((len(plain), plain.count(PLAY), plain.count(PROMPT)), (48, 29, 19))
 
 
@@ -379,7 +379,7 @@ class GameViewTests(unittest.TestCase):
 
     def test_every_stop_gives_a_model_that_is_data_a_json_file_can_carry(self):
         models = self.models()
-        self.assertEqual(len(models), 300)
+        self.assertEqual(len(models), 364)      # the cues of draw, discard (2026-12-18), the harvest's show (2026-12-19) and the card a trick acted on (2026-12-19) are stops of their own
         for model in models:
             self.assertEqual(set(model), MODEL_KEYS)
             self.assertEqual(json.loads(presenter.dump(model)), model)
@@ -507,7 +507,8 @@ class GameViewTests(unittest.TestCase):
             self.assertIn(model["phase"], [phase_id for phase_id, _ in phases])
             self.assertEqual(model["phase_name"], dict(phases)[model["phase"]])
         self.assertEqual(sorted({(model["phase"], model["phase_name"]) for model in models}),
-                         [("discard", "弃牌阶段"), ("end", "结束阶段"), ("judgment", "判定阶段"), ("play", "出牌阶段")])
+                         [("discard", "弃牌阶段"), ("draw", "摸牌阶段"), ("end", "结束阶段"), ("judgment", "判定阶段"),
+                          ("play", "出牌阶段")])        # a stop sits in the draw phase since its cue (2026-12-18)
 
     def test_a_line_of_the_log_is_of_a_kind_by_its_words(self):
         """``log_kind`` (2026-12-11): the kind of a line and the level a page shows it at -- 0 the battle, 1 everything --,
@@ -708,14 +709,18 @@ class GameViewTests(unittest.TestCase):
                     # the cue's words as a page writes a suit: its sign (``in_signs``) -- a cue at times says a line of the log
                     self.assertEqual((stage["kind"], stage["text"], stage["actor"], stage["name"]),
                                      (cue["event"], presenter.in_signs(cue["label"] or ""), cue["actor"], cue["name"]))
-                    self.assertEqual([card["id"] for card in stage["cards"]], cue["cards"])
+                    # what the stage carries is the presenter's pair (2026-12-19, at most two: the card the exchange
+                    # began with, and the one that answered it or took effect by it, covering the one before; the draw
+                    # shows none of its own and keeps what stood): the model has to say what the rule on the events says
+                    expected = presenter.stage_cards(events, dict(cue, seq=model["seq"]))
+                    self.assertEqual([card["id"] for card in stage["cards"]], expected)
                     self.assertEqual(stage["targets"], cue["targets"])
                     self.assertEqual(stage["damage"], cue["event"] == "damage")
                     # what the rules said before the cue, since the cue before it (``said_before``), a suit as its sign
                     self.assertEqual(stage["line"], presenter.in_signs(said_before(events, model["seq"])))
                     last = stage
             self.assertEqual(model["stage"], last)
-        self.assertEqual((pauses, shown), (251, 191))
+        self.assertEqual((pauses, shown), (315, 255))
 
     def test_the_stage_says_what_the_rules_said_before_the_action(self):
         """``stage["line"]`` (2026-12-11): what the rules said last before the action shown, since the action before it -- the
@@ -732,16 +737,16 @@ class GameViewTests(unittest.TestCase):
             stage = at[seq]["stage"]
             return stage["kind"], stage["text"], stage["line"]
 
-        self.assertEqual(len(at), 191)
+        self.assertEqual(len(at), 255)
         # 周瑜's 杀 on 孙权: the cue of the damage says ``-1``; the sentence of it is its line
-        self.assertEqual(shown_at(10), ("damage", "−1", "孙权受到周瑜造成的1点杀伤害，体力降至3。"))
+        self.assertEqual(shown_at(11), ("damage", "−1", "孙权受到周瑜造成的1点杀伤害，体力降至3。"))   # the seqs of the cues sit one later since the draw cue of the first turn (2026-12-18)
         # the pause after the damage says that sentence again: nothing was said since the cue of the damage
-        self.assertEqual(shown_at(11), ("result", "孙权受到周瑜造成的1点杀伤害，体力降至3。", ""))
+        self.assertEqual(shown_at(12), ("result", "孙权受到周瑜造成的1点杀伤害，体力降至3。", ""))
         # a card put on is one stop (2026-12-13, the user's seventh list): the cue of the slot says the whole of it --
         # its own word, and the sentence of its use as the line (there is no stop of the using itself for an equipment)
-        self.assertEqual(shown_at(33), ("equip", "周瑜装备【赤兔】", "周瑜使用【赤兔】。"))
+        self.assertEqual(shown_at(34), ("equip", "周瑜装备【赤兔】", "周瑜使用【赤兔】。"))
         # ... and the pause after it says what the rules said of it: the line and the cue's word are one
-        self.assertEqual(shown_at(35), ("result", "周瑜装备【赤兔】。", "周瑜装备【赤兔】。"))
+        self.assertEqual(shown_at(36), ("result", "周瑜装备【赤兔】。", "周瑜装备【赤兔】。"))
         # every cue of a damage in the game carries the sentence of it -- its own, and of the kind ``damage``
         damages = [model["stage"] for model in at.values() if model["stage"]["kind"] == "damage"]
         self.assertEqual((len(damages), sum(bool(stage["line"]) for stage in damages), len({stage["line"] for stage in damages})),
@@ -812,6 +817,171 @@ class DamageBubbleTests(unittest.TestCase):
         self.assertEqual(stage["lines"], {"AI1": "受到孙权造成的1点万箭齐发伤害，体力降至3。"})
 
 
+class DrawDiscardCueTests(unittest.TestCase):
+    """The draw and the discard phase are shown to the pages (2026-12-18, the user's word: 摸牌/弃牌阶段加一个动画).
+    The cue of the draw carries no cards -- the drawn ones are private, so the pages fly their backs and read the
+    growth off the hands -- and says how many were drawn; the cue of the discard carries the discarded cards, which
+    lie public in the pile once they are there."""
+
+    def test_the_draw_cue_carries_no_cards_and_says_how_many_were_drawn(self):
+        model = self._cue("draw")
+        stage = model["stage"]
+        self.assertEqual(stage["kind"], "draw")
+        self.assertEqual(stage["cards"], [])
+        self.assertEqual(stage["text"], "摸了1张牌")           # the duel's first turn draws one
+        self.assertEqual(stage["actor"], "AI1")
+        self.assertEqual(model["phase"], "draw")
+        self.assertEqual(model["phase_name"], "摸牌阶段")
+
+    def test_the_discard_cue_carries_the_discarded_cards(self):
+        model = self._cue("discard")
+        stage = model["stage"]
+        self.assertEqual(stage["kind"], "discard")
+        self.assertEqual(stage["text"], "弃置2张牌")
+        self.assertEqual([card["id"] for card in stage["cards"]],
+                         ["card:clubs_3_standard_1", "card:hearts_A_standard_2"])
+        self.assertEqual(stage["actor"], model["me"])
+        self.assertEqual(model["phase"], "discard")
+        self.assertEqual(model["phase_name"], "弃牌阶段")
+
+    @staticmethod
+    def _cue(kind: str) -> dict:
+        table = Table(TableSetup(mode="duel", difficulty="medium", hero="sunquan", seed=1717),
+                      presentation=True, pace=lambda kind: 1)
+        theme, transition, after = Theme.load(), table.start(), 0
+        for _ in range(600):
+            model = game_view(table, theme, after=after)
+            after = model["seq"]
+            if model["stage"]["kind"] == kind:
+                return model
+            request = transition.request
+            if request is None:
+                break
+            transition = table.step(request.id, table.computer_answer(request))
+        raise AssertionError(f"the game has no {kind} cue")
+
+
+class HarvestCueTests(unittest.TestCase):
+    """五谷丰登 shows its cards before anybody is asked (2026-12-19, the user's word: the window stood before no eyes
+    when the question of 无懈可击 came).  The reveal is a ``harvest`` cue of its own, and the stage keeps the pair --
+    the trick and a card it revealed -- through the windows and the picks that follow, the whole pool standing in the
+    tray (2026-12-11); the stage itself carries at most two of everything (the user's word of the same day).  A
+    无懈可击 played takes the stage with its own ``negate`` cue: the interruption."""
+
+    FIVE = dict(mode="five_player_identity", difficulty="medium", seed=20261208, identity="rebel")
+    DUEL = dict(mode="duel", difficulty="medium", seed=20261219)
+    REVEALED = ["card:diamonds_K_standard_2", "card:spades_Q_standard_1", "card:spades_4_standard_2",
+                "card:diamonds_4_standard_2", "card:diamonds_Q_standard_1"]          # 紫骍, 丈八蛇矛, 顺手牵羊, 顺手牵羊, 桃
+
+    def test_the_harvest_shows_its_cards_before_it_asks_anybody(self):
+        model = self._walk(self.FIVE, lambda model, request: request.kind == "present"
+                           and model["stage"]["kind"] == "harvest")
+        stage = model["stage"]
+        self.assertEqual(stage["kind"], "harvest")
+        # the trick on the left, the first card it revealed beside it: at most two on the stage (the user's word)
+        self.assertEqual([card["id"] for card in stage["cards"]],
+                         ["card:hearts_4_standard_2", "card:diamonds_K_standard_2"])
+        self.assertEqual(stage["text"], "五谷丰登")
+        self.assertEqual(stage["actor"], "AI2")           # the seat that played the harvest
+
+    def test_the_stage_keeps_the_pair_while_the_seats_pick_and_while_the_window_asks(self):
+        # the person's pick: not the first seat to pick, and the stage still shows the trick and the reveal
+        pick = self._walk(self.FIVE, lambda model, request: request.kind == "prompt"
+                          and request.prompt == "harvest_pick")
+        self.assertEqual((pick["stage"]["kind"], pick["stage"]["text"]), ("harvest", "五谷丰登"))
+        self.assertEqual([card["id"] for card in pick["stage"]["cards"]],
+                         ["card:hearts_4_standard_2", "card:diamonds_K_standard_2"])
+        self.assertEqual(pick["request"]["prompt"], "harvest_pick")
+        # a duel where the harvest's own window of 无懈可击 asks: the pair is still on the stage there
+        duel = self._walk(self.DUEL, lambda model, request: request.kind == "prompt"
+                          and request.prompt == "nullification")
+        self.assertEqual((duel["stage"]["kind"], duel["stage"]["text"]), ("harvest", "五谷丰登"))
+        self.assertEqual([card["id"] for card in duel["stage"]["cards"]],
+                         ["card:hearts_3_standard_2", "card:spades_J_standard_1"])
+        self.assertEqual(duel["request"]["prompt"], "nullification")
+
+    @staticmethod
+    def _walk(setup: dict, want) -> dict:
+        """The model at the first stop ``want`` accepts (a game of the frozen computer, as the tests' games are)."""
+        table = Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1)
+        theme, transition, after = Theme.load(), table.start(), 0
+        for _ in range(3000):
+            model = game_view(table, theme, after=after)
+            after = model["seq"]
+            if want(model, transition.request):
+                return model
+            transition = table.step(transition.request.id, table.computer_answer(transition.request))
+        raise AssertionError("the walk found no stop the test wanted")
+
+
+class StagePairTests(unittest.TestCase):
+    """The stage carries at most two cards (2026-12-19, the user's word: 每次只要显示最多两张): the card the exchange
+    began with on the left, the one that answered it or took effect by it on the right -- several answers cover one
+    another (决斗拼杀一直覆盖上一张).  The pairs here were printed by a walk of the games named; ``stage_cards`` is
+    what ``game_view`` puts on the model, so what a page draws follows."""
+
+    def test_the_exchange_is_the_card_used_and_the_card_that_answered_it(self):
+        # a 杀 answered by a 闪: the walk is ChoiceTests' duel of 孙权, walked to the first response after a play of 杀
+        table = Table(TableSetup(mode="duel", difficulty="medium", hero="sunquan", seed=1717),
+                      presentation=True, pace=lambda kind: 1)
+        theme, transition, after = Theme.load(), table.start(), 0
+        got = None
+        for _ in range(600):
+            model = game_view(table, theme, after=after)
+            after = model["seq"]
+            request = transition.request
+            stage = model["stage"]
+            if (stage["kind"] == "response" and request.kind == "present"
+                    and stage["cards"] and stage["cards"][0]["name"] == "杀"):
+                got = [card["id"] for card in stage["cards"]]
+                break
+            transition = table.step(request.id, table.computer_answer(request))
+        self.assertEqual(len(got), 2)
+        # the origin (a 杀) on the left, the 闪 that answered it on the right
+        self.assertEqual([card_view(card_id, theme)["name"] for card_id in got], ["杀", "闪"])
+
+    def test_an_answer_with_two_cards_of_its_own_covers_the_stage_whole(self):
+        # 丈八蛇矛 answers with two materials: they are the stage, the origin making way (at most two, the user's word)
+        self.assertEqual(presenter.stage_cards(
+            [{"kind": "present", "seq": 1, "event": "play", "cards": ["a"]},
+             {"kind": "present", "seq": 2, "event": "response", "cards": ["b", "c"]}],
+            {"kind": "present", "seq": 2, "event": "response", "cards": ["b", "c"]}), ["b", "c"])
+
+    def test_the_card_a_trick_took_effect_on_stands_beside_it(self):
+        # 过河拆桥 and the card it dismantled; 顺手牵羊 and the card it took (a public one; one out of a hidden hand
+        # is not shown, the visibility of it being gone)
+        model = first_stop(FIVE, PRESENT, None, lambda m: m["stage"]["kind"] == "effect" and len(m["stage"]["cards"]) == 2)
+        self.assertEqual([card["name"] for card in model["stage"]["cards"]][0], "过河拆桥")
+        steal = first_stop(FIVE, PRESENT, None, lambda m: m["stage"]["kind"] == "effect"
+                           and any(card["name"] == "顺手牵羊" for card in m["stage"]["cards"]))
+        self.assertEqual([card["name"] for card in steal["stage"]["cards"]], ["顺手牵羊"])
+
+    def test_an_answer_covers_the_answer_before_it_and_the_outcome_keeps_the_pair(self):
+        # the rule on made-up events: each answer overwrites the right slot, a result keeps what stands
+        events = [{"kind": "present", "seq": 1, "event": "play", "cards": ["duel"]},
+                  {"kind": "present", "seq": 2, "event": "response", "cards": ["kill_1"]},
+                  {"kind": "present", "seq": 3, "event": "response", "cards": ["kill_2"]},
+                  {"kind": "present", "seq": 4, "event": "result", "cards": []}]
+        def at(seq):
+            return presenter.stage_cards(events, next(e for e in events if e["seq"] == seq))
+        self.assertEqual(at(1), ["duel"])
+        self.assertEqual(at(2), ["duel", "kill_1"])
+        self.assertEqual(at(3), ["duel", "kill_2"])       # 决斗拼杀: the newest covers the one before
+        self.assertEqual(at(4), ["duel", "kill_2"])       # the outcome keeps the pair
+        # a use of its own begins an exchange again, the right slot cleared
+        events.append({"kind": "present", "seq": 5, "event": "equip", "cards": ["blade"]})
+        self.assertEqual(at(5), ["blade"])
+        # the draw keeps what stood, the discard its own last two
+        events += [{"kind": "present", "seq": 6, "event": "draw", "cards": []},
+                   {"kind": "present", "seq": 7, "event": "discard", "cards": ["d1", "d2", "d3"]}]
+        self.assertEqual(at(6), ["blade"])
+        self.assertEqual(at(7), ["d2", "d3"])
+        # the harvest: the trick first, then what it revealed, never past two
+        events += [{"kind": "present", "seq": 8, "event": "play", "cards": ["wugu"]},
+                   {"kind": "present", "seq": 9, "event": "harvest", "cards": ["r1", "r2", "r3"]}]
+        self.assertEqual(at(9), ["wugu", "r1"])
+
+
 class ResultViewTests(unittest.TestCase):
 
     def test_how_the_game_ended_is_said_in_words(self):
@@ -854,13 +1024,15 @@ class SampleTests(unittest.TestCase):
         made = self.made
         self.assertEqual(made["setup"], setup_form(self.theme))
         opening = made["opening"]
-        self.assertEqual((opening["request"]["kind"], opening["turn"], opening["stage"]["kind"]), (PRESENT, 1, "play"))
-        self.assertEqual(len(opening["log"]), 4)
+        # the first stop of a game is the cue of its first turn's draw phase (2026-12-18)
+        self.assertEqual((opening["request"]["kind"], opening["turn"], opening["stage"]["kind"]), (PRESENT, 1, "draw"))
+        self.assertEqual((opening["stage"]["text"], opening["stage"]["cards"]), ("摸了3张牌", []))
+        self.assertEqual(len(opening["log"]), 3)
         play = made["play"]
         self.assertEqual((play["request"]["kind"], play["phase"], play["current"]), (PLAY, "play", HUMAN))
         self.assertTrue(play["stage"]["cards"])
         self.assertGreaterEqual(sum(len(seat["equips"]) for seat in play["seats"]), 3)
-        self.assertTrue(play["hand"] and all(card["usable"] for card in play["hand"]))
+        self.assertTrue(play["hand"] and any(card["usable"] for card in play["hand"]))
         prompt = made["prompt"]
         self.assertEqual((prompt["request"]["kind"], prompt["request"]["prompt"], prompt["stage"]["kind"]),
                          (PROMPT, "flash", "play"))
@@ -880,7 +1052,7 @@ class SampleTests(unittest.TestCase):
         # what the rules said before the stage of each (``stage["line"]``): the sentence of the play shown -- which the
         # pause after a card was put on says again --, and nothing where the cue before was said of already
         self.assertEqual([(name, made[name]["stage"]["text"], made[name]["stage"]["line"]) for name in ("opening", "prompt", "discard", "wild")],
-                         [("opening", "周瑜使用【杀】", "周瑜使用【杀】。"), ("prompt", "张飞使用【杀】", "张飞使用【杀】。"),
+                         [("opening", "摸了3张牌", "周瑜发动英姿。"), ("prompt", "张飞使用【杀】", "张飞使用【杀】。"),
                           ("discard", "张飞装备【诸葛连弩】。", "张飞装备【诸葛连弩】。"),
                           ("wild", "齿轮怪装备【的卢】。", "齿轮怪装备【的卢】。")])
         # every sample of a game carries the phases of a turn, the same list (the set-up is a form and has none)
@@ -1192,17 +1364,18 @@ class ChoiceTests(unittest.TestCase):
 
     def test_in_the_play_phase_a_card_is_clicked_then_its_seat_then_使用(self):
         """A card of the hand is clicked, then the seat it is for, then 使用: the play phase of the sample."""
-        self.made_play = self.made["play"]   # its 杀 can be for ['AI1']
+        self.made_play = self.made["play"]   # its 决斗 can be for ['AI4', 'AI1', 'AI2']
         self.walk(self.made_play, [
-            # nothing chosen yet
+            # nothing chosen yet (the two 闪 stand dim: alone nothing can be done with them)
             (lambda m, c: None,
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["闪电♠A", "乐不思蜀♠6", "桃园结义♥A", "闪电♥Q", "杀♦6"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。",
+               clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"], dim=["闪♥K", "闪♦2"])),
             # a card that is for a seat
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]),
              None,
-             S("已选【杀】：点要指定的角色", cards=["杀♦6"], clickable=["闪电♠A", "乐不思蜀♠6", "桃园结义♥A", "闪电♥Q", "杀♦6"],
-               targetable=["AI1"])),
+             S("已选【决斗】：点要指定的角色", cards=["决斗♠A"], clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"],
+               dim=["闪♥K", "闪♦2"], targetable=["AI4", "AI1", "AI2"])),
             # a seat it cannot be for
             (lambda m, c: presenter.click_seat(m, c, "nobody"),
              None,
@@ -1214,23 +1387,26 @@ class ChoiceTests(unittest.TestCase):
             # the seat it can be for
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             S("已选【杀】→ 黄盖", cards=["杀♦6"], targets=["AI1"],
-               clickable=["闪电♠A", "乐不思蜀♠6", "桃园结义♥A", "闪电♥Q", "杀♦6"], targetable=["AI1"], targeted=["AI1"],
-               answer=A("play:kill:card:diamonds_6_standard_2:AI1"))),
+             S("已选【决斗】→ 孙权", cards=["决斗♠A"], targets=["AI1"],
+               clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"], dim=["闪♥K", "闪♦2"],
+               targetable=["AI4", "AI1", "AI2"], targeted=["AI1"],
+               answer=A("play:duel:card:spades_A_standard_2:AI1"))),
             # the seat clicked again: let go
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             S("已选【杀】：点要指定的角色", cards=["杀♦6"], clickable=["闪电♠A", "乐不思蜀♠6", "桃园结义♥A", "闪电♥Q", "杀♦6"],
-               targetable=["AI1"])),
+             S("已选【决斗】：点要指定的角色", cards=["决斗♠A"], clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"],
+               dim=["闪♥K", "闪♦2"], targetable=["AI4", "AI1", "AI2"])),
             # the card clicked again: it comes up
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]),
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["闪电♠A", "乐不思蜀♠6", "桃园结义♥A", "闪电♥Q", "杀♦6"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。",
+               clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"], dim=["闪♥K", "闪♦2"])),
             # a card that needs no seat
-            (lambda m, c: presenter.click_card(m, c, card(m, "桃园结义")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "青龙偃月刀")["id"]),
              None,
-             S("已选【桃园结义】：点「使用」", cards=["桃园结义♥A"], clickable=["闪电♠A", "乐不思蜀♠6", "桃园结义♥A", "闪电♥Q", "杀♦6"],
-               answer=A("play:peach_garden:card:hearts_A_standard_1"))),
+             S("已选【青龙偃月刀】：点「使用」", cards=["青龙偃月刀♠5"],
+               clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"], dim=["闪♥K", "闪♦2"],
+               answer=A("equip:qinglong_blade:card:spades_5_standard_1"))),
         ])
 
     def test_a_skill_that_takes_a_card_is_chosen_by_its_button_then_a_card_then_a_seat(self):
@@ -1635,6 +1811,8 @@ class ChoiceTests(unittest.TestCase):
                              "tip": "【咆哮】出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
                              "spent": False,
                              "tag": "锁定技",                   # the word the page writes after the name (2026-12-11)
+                             "sk_kind": "common",               # what the data says it is: a border colour says it (2026-12-18)
+                             "gained": False,
                          })
         # 张飞: 咆哮 is always in effect, so a tag
         self.assertEqual(region_of(self.zhangfei), [("paoxiao", "tag", False, False, None, "")])
@@ -1831,7 +2009,7 @@ class ChoiceTests(unittest.TestCase):
                          [(False, False, False, False, False, None, []), (False, False, False, False, True, None, []),
                           (False, False, False, False, False, None, [])])
         self.assertEqual([plan["context"] for plan in (opening, spectate, result)],
-                         ["周瑜　出牌阶段：周瑜使用【杀】", presenter.WATCHING, presenter.OVER])
+                         ["周瑜　摸牌阶段：摸了3张牌", presenter.WATCHING, presenter.OVER])   # the opening is the draw cue (2026-12-18)
         self.assertEqual(presenter.plan({"request": None, "result": None}, presenter.Choice())["context"], presenter.WAITING)
         opening, choice = made["opening"], presenter.Choice()
         self.assertEqual((presenter.click_card(opening, choice, "card:x"), presenter.use(opening, choice),
@@ -1843,7 +2021,7 @@ class ChoiceTests(unittest.TestCase):
         choice.sync(model)
         kill = card(model, "杀", "diamonds")
         presenter.click_card(model, choice, kill["id"])
-        self.assertEqual(choice.asked, 1)
+        self.assertEqual(choice.asked, 2)      # the cue of the draw phase is the game's first request (2026-12-18)
         choice.sync(dict(model))                                                   # the same request again: it stands
         self.assertEqual(choice.cards, [kill["id"]])
         choice.sync(self.made["opening"])                                          # a pause: nothing is kept
@@ -1862,16 +2040,16 @@ class ChoiceTests(unittest.TestCase):
         name as the rules bracket it, once (``HINT_CARD_SEATS``) --; with the seat chosen, what is chosen is the hint
         and the detail says to press 使用, or to change the seat while others could be chosen; a card that needs no
         seat asks for 使用 at once.  借刀杀人 names two seats: two are asked for, then one more, then 使用."""
-        made_play = self.made["play"]   # its 杀 can be for ['AI1']
+        made_play = self.made["play"]   # its 决斗 can be for ['AI4', 'AI1', 'AI2']
         self.walk(made_play, [
             # nothing chosen yet
             (lambda m, c: None,
              None,
              ("请选择要使用的手牌或技能", "")),
             # a card that is for a seat
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]),
              None,
-             ("请选择【杀】的目标", "点要指定的角色")),
+             ("请选择【决斗】的目标", "点要指定的角色")),
             # a seat it cannot be for: nothing
             (lambda m, c: presenter.click_seat(m, c, "nobody"),
              None,
@@ -1879,19 +2057,19 @@ class ChoiceTests(unittest.TestCase):
             # the seat it can be for
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             ("已选【杀】→ 黄盖", "点「使用」，或换一名角色")),
+             ("已选【决斗】→ 孙权", "点「使用」，或换一名角色")),
             # the seat clicked again: let go
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             ("请选择【杀】的目标", "点要指定的角色")),
+             ("请选择【决斗】的目标", "点要指定的角色")),
             # the card clicked again: it comes up
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]),
              None,
              ("请选择要使用的手牌或技能", "")),
             # a card that needs no seat
-            (lambda m, c: presenter.click_card(m, c, card(m, "桃园结义")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "青龙偃月刀")["id"]),
              None,
-             ("已选【桃园结义】", "点「使用」")),
+             ("已选【青龙偃月刀】", "点「使用」")),
         ], as_said=hinted)
         self.walk(borrow_offered(dict(FIVE, seed=BASE_SEED, identity="lord")), [
             # the card: two seats are to be chosen
@@ -2006,9 +2184,9 @@ class ChoiceTests(unittest.TestCase):
         # where nothing is asked of the player
         plans = [presenter.plan(model, presenter.Choice()) for model in (made["opening"], made["spectate"], made["result"], {"request": None, "result": None})]
         self.assertEqual([(plan["hint"], plan["detail"]) for plan in plans],
-                         [("周瑜的出牌阶段", "周瑜使用【杀】"), (presenter.WATCHING, ""), (presenter.OVER, ""), (presenter.WAITING, "")])
+                         [("周瑜的摸牌阶段", "摸了3张牌"), (presenter.WATCHING, ""), (presenter.OVER, ""), (presenter.WAITING, "")])
         self.assertEqual([plan["context"] for plan in plans],
-                         ["周瑜　出牌阶段：周瑜使用【杀】", presenter.WATCHING, presenter.OVER, presenter.WAITING])
+                         ["周瑜　摸牌阶段：摸了3张牌", presenter.WATCHING, presenter.OVER, presenter.WAITING])
 
     # -- the tray: a prompt about cards is answered in a box over the table ------------------------------------------------
 
