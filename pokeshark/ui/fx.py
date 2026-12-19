@@ -24,12 +24,15 @@ with no pause at all, each card of the hand let go while it still glided: PENDIN
 
 from __future__ import annotations
 
+import math
+import random
 from collections.abc import Callable
 
-from PyQt5.QtCore import (QEasingCurve, QObject, QPoint, QPauseAnimation, QParallelAnimationGroup, QPointF, QPropertyAnimation,
+from PyQt5.QtCore import (QEasingCurve, QObject, QPoint, QPauseAnimation, QParallelAnimationGroup, QPointF,
+                           QPropertyAnimation, QVariantAnimation,
                           QRect, QRectF, QSequentialAnimationGroup, QSize, Qt, QVariantAnimation)
 from PyQt5 import sip
-from PyQt5.QtGui import QColor, QPainter, QPen, QPixmap
+from PyQt5.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QGraphicsOpacityEffect, QLabel, QWidget
 
 from . import art, theme
@@ -47,6 +50,16 @@ TURN_MS = 300
 """A card of the stage that was turned over -- a judgement -- turning into place."""
 TURNED = ("judgement", "judgement_replace")
 """The kinds of action (``model["stage"]["kind"]``, the cue of ``pacing``) whose card is turned over on the stage."""
+SETTLED = ("result", "draw", "discard")
+"""The kinds of action after which the cards on the stage are a settlement that is done, and stand half-seen
+(``table_view.Stage``, 2026-12-20, the user's word: 结算完成的牌淡出为半透明).  ``result`` is the engine's own word that the
+resolution of a card or of a skill is over -- its last cue; the draw and the discard are phases of a turn of their own,
+and what the draw keeps on the stage is over.  A damage is not among them: it is told in the middle of an exchange, and
+the next answer stands beside the cards again.  ``shark.js`` carries the same list (``SETTLED``)."""
+SETTLE_MS = 450
+"""How long the cards of the stage take to go half-seen, and to come back whole (``table_view.Stage``)."""
+SETTLED_OPACITY = 0.45
+"""How seen the cards of a settlement that is done are."""
 TRAIL_MS = 840            # half the speed of before (2026-12-19, the user's word: it flashed by)
 """How long the line is seen that shows the way from a card played on the stage to the seat it is for -- once the card
 has come to the stage (the user's UI review of 2026-12-11 asked for it)."""
@@ -54,6 +67,12 @@ TRAIL_GAP = 4
 """Between either end of that line and the edge of the card on the stage, and of the card of the seat."""
 RING = 5
 """The radius of the ring where the line meets the seat's card."""
+FLASH_MS = 440
+"""How long the card of a seat is lit once a way has been run to it (``Fx.trail``)."""
+FLASH_ROOM = 16
+"""How far round that card its lighting is seen."""
+MOTE_ROOM = 26
+"""How far a mote of a way drifts off it: the room the overlay of the way leaves for them."""
 RISE = 34
 """How far the number rises."""
 SHAKE = (3, -3, 2, -1)
@@ -105,27 +124,146 @@ def _edge(box: QRect, toward: QRect) -> QPointF:
 
 
 class _Trail(QWidget):
-    """What stands over the game while the way is shown from a card on the stage to the seat it is for (``Fx.trail``): a
-    line and, where it meets the seat's card, a ring.  Nothing clicks on it."""
+    """What stands over the game while the way is shown from the card of the seat that used a card to the card of the
+    seat it is for (``Fx.trail``), in three moments (2026-12-20, the user's word: the trail was right, and 做得更加酷炫一点，
+    比如有点粒子特效): the way is being RUN -- the line grows from the card towards the seat with a comet at its head,
+    as long as a card takes to come to the stage; it HAS BEEN RUN -- a ring where it meets the seat's card, a ring that
+    swells out of that and goes, and motes leaving the line, each as its own chance takes it; and all of it goes out with
+    the line.  ``tick`` is driven by
+    ``Fx.trail``.  Nothing clicks on it."""
+
+    MOTES = 20
 
     def __init__(self, host: QWidget, start: QPointF, end: QPointF, colour: QColor) -> None:
         super().__init__(host)
-        box = QRectF(start, end).normalized().adjusted(-RING - 2, -RING - 2, RING + 2, RING + 2).toAlignedRect()
+        room = RING + MOTE_ROOM
+        box = QRectF(start, end).normalized().adjusted(-room, -room, room, room).toAlignedRect()
         self._start, self._end, self._colour = start - QPointF(box.topLeft()), end - QPointF(box.topLeft()), colour
+        self._t = 0.0                       # how far the whole run has gone, 0 to 1
+        roll = random.Random((round(start.x()) * 7 + round(end.y()) * 13 + round(start.y()) * 3 + round(end.x())) & 0xFFFF)
+        self._motes = [(roll.random(), roll.random() * math.tau, 8.0 + roll.random() * 18.0, roll.random())
+                       for _ in range(self.MOTES)]
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.setGeometry(box)
         self.show()
         self.raise_()
 
-    def paintEvent(self, _event) -> None:
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, True)
+    def tick(self, t: float) -> None:
+        """The whole run has gone ``t`` of its way, 0 to 1 (the running of the way first, then its fading)."""
+        self._t = float(t)
+        self.update()
+
+    def _line(self, painter: QPainter, start: QPointF, end: QPointF) -> None:
+        """The line of the way from ``start`` to ``end``: a soft glow under it, and the line itself."""
+        glow = QColor(self._colour)
+        glow.setAlpha(64)
+        pen = QPen(glow, 5.0)
+        pen.setCapStyle(Qt.RoundCap)
+        painter.setPen(pen)
+        painter.setBrush(Qt.NoBrush)
+        painter.drawLine(start, end)
         pen = QPen(self._colour, 2)
         pen.setCapStyle(Qt.RoundCap)
         painter.setPen(pen)
-        painter.drawLine(self._start, self._end)
-        painter.setBrush(self._colour)
+        painter.drawLine(start, end)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        colour, way = self._colour, self._end - self._start
+        run = FLY_MS / (FLY_MS + TRAIL_MS)  # the share of the whole run in which the way is being run
+        t = max(0.0, min(1.0, self._t))
+        if t < run:
+            grown = t / run
+            eased = grown * grown * (3.0 - 2.0 * grown)
+            tip = self._start + way * eased
+            self._line(painter, self._start, tip)
+            length = math.hypot(way.x(), way.y())
+            if length > 0.5:
+                # the comet: a tail that warms to white at its head, the head a spark in a bloom of the colour
+                unit = QPointF(way.x() / length, way.y() / length)
+                back = min(28.0, length * eased)
+                tail = tip - unit * back
+                heat = QLinearGradient(tail, tip)
+                heat.setColorAt(0.0, QColor(colour.red(), colour.green(), colour.blue(), 0))
+                heat.setColorAt(1.0, QColor(255, 255, 255, 235))
+                pen = QPen(QBrush(heat), 2.6)
+                pen.setCapStyle(Qt.RoundCap)
+                painter.setPen(pen)
+                painter.setBrush(Qt.NoBrush)
+                painter.drawLine(tail, tip)
+                bloom = QColor(colour)
+                bloom.setAlpha(120)
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(bloom)
+                painter.drawEllipse(tip, 6.5, 6.5)
+                painter.setBrush(QColor(255, 255, 255, 255))
+                painter.drawEllipse(tip, 2.6, 2.6)
+            return
+        # the way has been run: the whole line, a ring where it meets the seat's card, a ring that swells out of that and
+        # goes, and the motes leaving it
+        self._line(painter, self._start, self._end)
+        gone = (t - run) / (1.0 - run)
+        swell = gone / 0.5
+        if 0.0 <= swell < 1.0:             # the swelling ring: half as wide as the standing one, to thrice and a half, going out
+            pen = QPen(QColor(colour.red(), colour.green(), colour.blue(), int(225 * (1.0 - swell))), 2.2 * (1.0 - swell) + 0.6)
+            painter.setPen(pen)
+            painter.setBrush(Qt.NoBrush)
+            reach = RING * (0.5 + 2.9 * swell)
+            painter.drawEllipse(self._end, reach, reach)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(colour)
         painter.drawEllipse(self._end, RING, RING)
+        painter.setBrush(QColor(255, 255, 255, 170))
+        painter.drawEllipse(self._end, 1.8, 1.8)
+        for along, angle, reach, delay in self._motes:
+            life = (gone - delay * 0.3) / 0.7
+            if life <= 0.0 or life >= 1.0:
+                continue
+            x = self._start.x() + way.x() * along + math.cos(angle) * reach * life
+            y = self._start.y() + way.y() * along + math.sin(angle) * reach * life
+            mote = QColor(colour)
+            mote.setAlpha(int(215 * (1.0 - life)))
+            painter.setBrush(mote)
+            radius = 3.4 - 2.2 * life
+            painter.drawEllipse(QPointF(x, y), radius, radius)
+
+
+class _Flash(QWidget):
+    """What stands over the game for a moment once a way has been run to the card of a seat (``Fx.trail``): the card is
+    lit in the colour of the way -- an outline that swells out and goes, and a faint light in the card with it
+    (2026-12-20, the user's word: more show in the trail).  ``tick`` is driven by ``Fx.trail``.  Nothing clicks on it."""
+
+    def __init__(self, host: QWidget, card: QRect, colour: QColor) -> None:
+        super().__init__(host)
+        box = card.adjusted(-FLASH_ROOM, -FLASH_ROOM, FLASH_ROOM, FLASH_ROOM)
+        self._card = QRectF(card).translated(-box.topLeft())
+        self._colour = colour
+        self._t = 0.0
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setGeometry(box)
+        self.show()
+        self.raise_()
+
+    def tick(self, t: float) -> None:
+        """The lighting has gone ``t`` of its course, 0 to 1."""
+        self._t = float(t)
+        self.update()
+
+    def paintEvent(self, _event) -> None:
+        t = max(0.0, min(1.0, self._t))
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        light = QColor(self._colour)
+        light.setAlpha(int(64 * (1.0 - t)))
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(light)
+        painter.drawRoundedRect(self._card.adjusted(-2.0 - 5.0 * t, -2.0 - 5.0 * t, 2.0 + 5.0 * t, 2.0 + 5.0 * t), 11.0, 11.0)
+        edge = QColor(self._colour)
+        edge.setAlpha(int(225 * (1.0 - t)))
+        painter.setPen(QPen(edge, max(0.6, 3.0 - 2.4 * t)))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(self._card.adjusted(-2.0 - 9.0 * t, -2.0 - 9.0 * t, 2.0 + 9.0 * t, 2.0 + 9.0 * t), 11.0, 11.0)
 
 
 class _Motion:
@@ -158,6 +296,11 @@ class Fx(QObject):
             return bool(self._live()) and self._page.speed() > 0
         except RuntimeError:                           # the page is gone
             return False
+
+    def ms(self, base: int) -> int:
+        """How long a motion of ``base`` milliseconds lasts at the speed chosen (``_ms``): for the pieces of the page
+        that change by themselves and are not motions of ``fx`` -- the cards of the stage going half-seen."""
+        return self._ms(base)
 
     def running(self) -> int:
         """How many motions are going on now."""
@@ -368,8 +511,32 @@ class Fx(QObject):
         pause.setDuration(self._ms(FLY_MS))
         shown.addAnimation(pause)
         shown.addAnimation(self._fade(over, self._ms(TRAIL_MS)))
-        shown.finished.connect(over.deleteLater)
-        self._run(shown, None, over.deleteLater)
+        drift = QVariantAnimation(self)                   # the motes' clock, beside the pause and the fade
+        drift.setStartValue(0.0)
+        drift.setEndValue(1.0)
+        drift.setDuration(self._ms(FLY_MS + TRAIL_MS))
+        drift.valueChanged.connect(over.tick)
+        both = QParallelAnimationGroup(self)
+        both.addAnimation(shown)
+        both.addAnimation(drift)
+        both.finished.connect(over.deleteLater)
+        self._run(both, None, over.deleteLater)
+        # ... and the card of the seat it is for is lit once the way has been run to it (it stands hidden till then)
+        flash = _Flash(host, target, QColor(theme.TOKENS[colour]))
+        flash.hide()
+        lit = QSequentialAnimationGroup(self)
+        pause = QPauseAnimation(self)
+        pause.setDuration(self._ms(FLY_MS))
+        pause.finished.connect(flash.show)
+        lit.addAnimation(pause)
+        clock = QVariantAnimation(self)
+        clock.setStartValue(0.0)
+        clock.setEndValue(1.0)
+        clock.setDuration(self._ms(FLASH_MS))
+        clock.valueChanged.connect(flash.tick)
+        lit.addAnimation(clock)
+        lit.finished.connect(flash.deleteLater)
+        self._run(lit, None, flash.deleteLater)
 
     def turn(self, card: QWidget) -> None:
         """``card`` (a card of the stage that was turned over, a judgement) turns into place: edge-on, it comes face up.

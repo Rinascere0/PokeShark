@@ -25,12 +25,15 @@ any game of the rules has, on a small table) the columns are fanned, each card a
 
 from __future__ import annotations
 
-from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
+from collections.abc import Callable
+
+from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QVariantAnimation, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QPainter, QPen
-from PyQt5.QtWidgets import QWidget
+from PyQt5.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from . import art, theme
 from .card import SIZES, CardFace
+from .fx import SETTLED, SETTLED_OPACITY, SETTLE_MS
 from .seat import COMPACT, STANDARD, SeatPlate, size_of
 
 GAP = 8
@@ -67,7 +70,8 @@ def hit_words(model: dict, seat_id: str) -> str:
 class Stage(QWidget):
     """The middle of the table: the action being shown -- a sentence, the cards of it, whom it is for.  An
     action without cards of its own (how an answer came out) leaves the cards of the one before standing.  It paints
-    its words and its cards on the table, and nothing else."""
+    its words and its cards on the table, and nothing else.  The cards of a settlement that is done stand half-seen
+    (``set_stage``, 2026-12-20)."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -76,15 +80,30 @@ class Stage(QWidget):
         self._damage = False
         self._kind = None                   # the kind of the cue the stage shows (the draw and the discard fly)
         self._cards: list[dict] = []
+        self._settled = False               # the cards on the stage are a settlement that is done
+        self._opacity = 1.0                 # how seen they are now
+        self._fading = None                 # the clock of their going half-seen, while they do
+        self._live, self._ms = None, None   # whether anything moves on the page, and how long a motion lasts (``set_live``)
         self._inside = False                 # whether the piles stand in the stage (``set_piles_inside``)
         self._faces = [CardFace("stage", self) for _ in range(3)]
         for face in self._faces:
             face.hide()
 
-    def set_stage(self, stage: dict, names: dict) -> None:
+    def set_live(self, live: Callable[[], bool], ms: Callable[[int], int]) -> None:
+        """``live`` says whether anything moves on the page now, and ``ms`` how long a motion of so many milliseconds
+        lasts there (``Fx.on``, ``Fx.ms``): where nothing moves, the cards of the stage change how seen they are at
+        once -- a page whose pauses are not real shows its state, a test reads it."""
+        self._live, self._ms = live, ms
+
+    def set_stage(self, stage: dict, names: dict, *, playing: bool = False) -> None:
+        """``playing``: the person's own play phase is waited for -- nothing is being resolved then."""
         # what the stage carries is the model's pair, all of it (2026-12-19, the user's word: the stage showed too
         # many cards): the model itself keeps what an exchange before it left -- the page takes the model's word
         self._cards = list(stage["cards"])[:len(self._faces)]
+        # a settlement that is done (2026-12-20, the user's word: 结算完成的牌淡出为半透明): while the stage shows how an
+        # action came out (fx.SETTLED), or the person's play phase is waited for, the cards stand half-seen -- an
+        # exchange in progress (a card used, an answer to it, a damage told in the middle of it) stands whole
+        self._settled = stage["kind"] in SETTLED or playing
         self._text = stage["text"] or ""
         self._damage = bool(stage["damage"])
         self._kind = stage["kind"]
@@ -95,8 +114,45 @@ class Stage(QWidget):
             self._targets = "→ " + "、".join(targets) if targets else ""
         for face, card in zip(self._faces, self._cards + [None] * len(self._faces)):
             face.set_card(card)
+        self._settle()
         self._place()
         self.update()
+
+    def _settle(self) -> None:
+        """The cards of the stage go to the opacity of its state: fading where anything moves on the page -- the change
+        is to be seen (2026-12-20) --, at once where nothing does."""
+        want = SETTLED_OPACITY if self._settled else 1.0
+        if self._fading is not None:
+            self._fading.stop()
+            self._fading.deleteLater()
+            self._fading = None
+        shown = any(not face.isHidden() for face in self._faces)
+        if not shown or abs(self._opacity - want) < 0.001 or self._live is None or not self._live():
+            self._opacity = want
+            self._paint_opacity()
+            return
+        start = self._opacity
+        clock = QVariantAnimation(self)
+        clock.setStartValue(0.0)
+        clock.setEndValue(1.0)
+        clock.setDuration(self._ms(SETTLE_MS) if self._ms is not None else SETTLE_MS)
+        clock.valueChanged.connect(lambda value: self._see(start + (want - start) * float(value)))
+        clock.finished.connect(lambda: self._see(want))
+        self._fading = clock
+        clock.start()
+
+    def _see(self, opacity: float) -> None:
+        """The cards of the stage are ``opacity`` seen (1 whole, ``SETTLED_OPACITY`` half)."""
+        self._opacity = float(opacity)
+        self._paint_opacity()
+
+    def _paint_opacity(self) -> None:
+        for face in self._faces:
+            effect = face.graphicsEffect()
+            if not isinstance(effect, QGraphicsOpacityEffect):
+                effect = QGraphicsOpacityEffect(face)
+                face.setGraphicsEffect(effect)
+            effect.setOpacity(self._opacity)
 
     def cards(self) -> list[dict]:
         """The cards the stage shows now."""
@@ -293,6 +349,11 @@ class TableView(QWidget):
             plate.set_choosing(plate.seat() is not None and plate.seat()["id"] in targetable,
                                plate.seat() is not None and plate.seat()["id"] in targeted)
 
+    def set_live(self, live: Callable[[], bool], ms: Callable[[int], int]) -> None:
+        """Whether anything moves on the page, and how long a motion lasts there: for the stage's cards going
+        half-seen (``Stage.set_live``)."""
+        self._stage.set_live(live, ms)
+
     def set_model(self, model: dict) -> None:
         others = sorted((seat for seat in model["seats"] if not seat["me"]), key=lambda seat: seat["order"])
         while len(self._plates) < len(others):
@@ -305,7 +366,7 @@ class TableView(QWidget):
             plate.show()
             plate.set_seat(seat, model["identities"])
         names = {seat["id"]: seat["hero"]["name"] for seat in model["seats"]}
-        self._stage.set_stage(model["stage"], names)
+        self._stage.set_stage(model["stage"], names, playing=(model.get("request") or {}).get("kind") == "play")
         self._piles.set_piles(model["table"])
         if model["stage"]["damage"]:
             for seat_id in model["stage"]["targets"]:

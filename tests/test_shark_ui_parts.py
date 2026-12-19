@@ -397,6 +397,28 @@ class MotionTests(unittest.TestCase):
             T.turn(lambda: not page.fx.running(), limit=20)
             self.assertEqual((self.trails(page), self.flying(page)), ([], []))
 
+    def test_a_way_is_run_by_a_comet_and_lights_the_card_it_is_run_to(self):
+        """2026-12-20, the user's word: the trail was right -- 做得更加酷炫一点，比如有点粒子特效.  The way is RUN: while a card takes to
+        come to the stage the line grows from the card of the seat that played towards the seat it is for, a comet at its
+        head; arrived, the card of that seat is lit for a moment by an overlay of its own -- hidden until the way has been run
+        to it.  Both are gone when the way has gone.  (How it looks is seen in pictures: here only that each is on the page
+        while it goes, the lighting not before its time.)"""
+        lit = lambda page: [child for child in page.game.children() if isinstance(child, fx_ui._Flash)]     # noqa: E731
+        with mock.patch.object(fx_ui, "FLY_MS", 400), mock.patch.object(fx_ui, "TRAIL_MS", 900), \
+                mock.patch.object(fx_ui, "FLASH_MS", 900):
+            page = self.page(pacing.Pacer())
+            page._use_speed(1)                                 # the times below are at 1x
+            page.present(self.used())
+            QTest.qWait(120)                                   # the card is still on its way to the stage
+            self.assertEqual(len(self.trails(page)), 1)
+            self.assertEqual((len(lit(page)), lit(page)[0].isHidden()), (1, True))     # nothing is lit before the way arrives
+            QTest.qWait(450)                                   # the way has been run (400): the card of the seat is lit
+            self.assertEqual(len(lit(page)), 1)
+            self.assertFalse(lit(page)[0].isHidden())
+            self.assertGreaterEqual(page.fx.running(), 2, page.fx.running())
+            T.turn(lambda: not page.fx.running(), limit=5)
+            self.assertEqual((self.trails(page), lit(page), self.flying(page)), ([], [], []))
+
     def test_a_card_a_seat_put_on_goes_on_from_the_stage_to_that_seat_s_card(self):
         with mock.patch.object(fx_ui, "FLY_MS", 2400):
             page = self.page(pacing.Pacer())
@@ -523,6 +545,76 @@ class MotionTests(unittest.TestCase):
             finally:
                 for patcher in patchers:
                     patcher.stop()
+
+
+class SettledStageTests(unittest.TestCase):
+    """The cards of a settlement that is done stand half-seen (2026-12-20, the user's word: 结算完成的牌淡出为半透明): after the
+    engine's word that an action is over (``result``), after the discard, and through the draw that keeps them; and
+    whenever the person's own play phase is waited for, whatever stands.  An exchange in progress -- a card used, an answer
+    to it, a damage told in the middle of it, the harvest while its cards are picked -- stands whole.  Where anything moves
+    on the page the change is a fade."""
+
+    def setUp(self):
+        self.room = Path(tempfile.mkdtemp(prefix="shark_settled_"))
+        self.addCleanup(shutil.rmtree, self.room, ignore_errors=True)
+        self.play = json.loads(json.dumps(sample_views.stored()["play"]))       # a play request whose stage shows a result
+
+    def page(self, pace) -> T.SharkPage:
+        page = T.SharkPage(settings={"pool": "standard"}, data_dir=self.room / "data", pace=pace)
+        page.resize(1240, 820)
+        page.show()
+        self.addCleanup(page.shutdown)
+        return page
+
+    @staticmethod
+    def model(kind: str, request: str) -> dict:
+        model = json.loads(json.dumps(sample_views.stored()["play"]))
+        model["stage"]["kind"] = kind
+        model["request"]["kind"] = request
+        return model
+
+    @staticmethod
+    def seen(page) -> tuple:
+        """Whether the stage's cards are a settlement that is done, and how seen they are."""
+        stage = page.table_view._stage
+        return stage._settled, sorted({round(face.graphicsEffect().opacity(), 3) for face in stage._faces if not face.isHidden()})
+
+    def test_the_kinds_after_which_the_cards_stand_half_seen(self):
+        self.assertEqual(fx_ui.SETTLED, ("result", "draw", "discard"))
+        self.assertEqual((fx_ui.SETTLED_OPACITY, fx_ui.SETTLE_MS), (0.45, 450))
+        page = self.page(lambda kind: 1)                       # the pauses are not real: the state is there at once
+        for kind in fx_ui.SETTLED:
+            page.present(self.model(kind, "prompt"))
+            T.settle()
+            self.assertEqual(self.seen(page), (True, [0.45]), kind)
+        for kind in ("play", "equip", "response", "negate", "rescue", "effect", "harvest", "damage", "judgement", "judgement_replace"):
+            page.present(self.model(kind, "prompt"))
+            T.settle()
+            self.assertEqual(self.seen(page), (False, [1.0]), kind)
+        # the person's own play phase is waited for: nothing is being resolved, whatever the stage shows
+        page.present(self.model("play", "play"))
+        T.settle()
+        self.assertEqual(self.seen(page), (True, [0.45]))
+        # a stage that shows nothing: nothing to see
+        page.present(self.model("result", "prompt") | {"stage": dict(self.model("result", "prompt")["stage"], cards=[])})
+        T.settle()
+        self.assertEqual(self.seen(page), (True, []))
+
+    def test_the_cards_fade_to_half_seen_where_anything_moves_on_the_page(self):
+        page = self.page(pacing.Pacer())
+        whole = self.model("response", "prompt")
+        page.present(whole)
+        T.settle()
+        self.assertEqual(self.seen(page), (False, [1.0]))
+        page.present(self.play)                                # the outcome: the same card, going half-seen
+        QTest.qWait(120)
+        settling, midway = self.seen(page)
+        self.assertTrue(settling and all(fx_ui.SETTLED_OPACITY < value < 1.0 for value in midway), midway)
+        T.turn(lambda: self.seen(page) == (True, [fx_ui.SETTLED_OPACITY]), limit=5)      # a fade, not a jump: it gets there
+        page.present(whole)                                    # ... and comes back whole the same way when an answer stands
+        QTest.qWait(120)
+        self.assertTrue(all(fx_ui.SETTLED_OPACITY < value < 1.0 for value in self.seen(page)[1]), self.seen(page))
+        T.turn(lambda: self.seen(page) == (False, [1.0]), limit=5)
 
 
 class SpriteArtTests(unittest.TestCase):

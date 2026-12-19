@@ -62,6 +62,7 @@ from pokeshark.ui import table_view as view_ui                                # 
 from pokeshark.ui import tray as tray_ui                                       # noqa: E402
 from pokeshark.ui import art as art_ui                                         # noqa: E402
 from pokeshark.ui import card as card_ui                                       # noqa: E402
+from pokeshark.ui import fx as fx_ui                                            # noqa: E402
 from pokeshark.ui import hand as hand_ui                                       # noqa: E402
 from pokeshark.ui import panels as panels_ui                                   # noqa: E402
 
@@ -314,6 +315,7 @@ KEPT = {
     "choose": "Page.prototype.choose", "rowsOf": "rowsOf", "handSize": "Page.prototype.handSize", "loanStep": "Page.prototype.loanStep",
     "HAND_SHRUNK": "HAND_SHRUNK", "HAND_LEAST": "HAND_LEAST", "HAND_READABLE": "HAND_READABLE", "LOAN_GAP": "LOAN_GAP",
     "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout", "SEAT_CELLS": "SEAT_CELLS",
+    "SETTLED": "SETTLED",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -992,6 +994,21 @@ class ReadingsTests(unittest.TestCase):
         if "settings" in test:
             test["store"] = {"pokeshark.settings." + key: value for key, value in test.pop("settings").items()}
         return _run([dict(test, name="case", sprites=SPRITES)])["case"]     # the host keeps its sprites where the desktop's were put
+
+    def test_the_stage_shows_the_pair_the_model_carries_and_never_a_third(self):
+        """The stage carries at most TWO cards (2026-12-19, the user's word: 每次只要显示最多两张): the model keeps the pair
+        (``presenter.stage_cards``) and the page draws what it carries, all of it and nothing else.  A model that carried a
+        third would not get it on the page: the reading keeps the first two, as the desktop page's stage keeps what it has
+        faces for (``Stage.set_stage``).  (Until 2026-12-20 the page's own cap stood at three -- a leftover of the day
+        before the model kept the pair.)"""
+        model = copy.deepcopy(self.made["play"])
+        self.assertGreaterEqual(len(model["hand"]), 3)
+        model["stage"]["cards"] = copy.deepcopy(model["hand"][:3])
+        have = self.page_steps({"models": [model]})[0]["reading"]["stage"]["cards"]
+        self.assertEqual([card["id"] for card in have], [card["id"] for card in model["hand"][:2]])
+        model["stage"]["cards"] = copy.deepcopy(model["hand"][:1])
+        have = self.page_steps({"models": [model]})[0]["reading"]["stage"]["cards"]
+        self.assertEqual([card["id"] for card in have], [card["id"] for card in model["hand"][:1]])
 
     def test_what_the_page_reads_is_what_the_desktop_shows(self):
         problems, overlays = [], {}
@@ -2311,32 +2328,64 @@ class LayoutTests(unittest.TestCase):
                 '.sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 2; }',
                 '.sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 1; }',
                 '.sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 2; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 2; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tm"] { grid-area: 1 / 3; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 4; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="ml"] { grid-area: 2 / 1; align-self: start; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 5; align-self: start; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="bl"] { grid-area: 4 / 1; align-self: end; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="br"] { grid-area: 4 / 5; align-self: end; }'):
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 2 / 2 / 5; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tm"] { grid-area: 1 / 6 / 2 / 7; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 8 / 2 / 11; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="ml"] { grid-area: 2 / 1 / 3 / 3; align-self: start; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 10 / 3 / 12; align-self: start; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="bl"] { grid-area: 4 / 1 / 5 / 3; align-self: end; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="br"] { grid-area: 4 / 10 / 5 / 12; align-self: end; }',
+                '.sk-table.is-flank > .sk-hint-line { position: relative; grid-area: 5 / 1 / 6 / 12;',
+                'position: relative; grid-area: 2 / 4 / 5 / 9; margin: 0; min-height: 0; min-width: 0;',
+                '.sk-table.is-flank[data-foes="4"] .sk-stage { grid-area: 2 / 1 / 5 / 9; }',
+                '.sk-table.is-flank[data-foes="4"] .sk-piles { grid-area: 2 / 1 / 5 / 9; }'):
             self.assertIn(rule, style)
         # every plate of the flanked table is exactly the same size (2026-12-19, the user's word: the top row's cards
-        # were visibly bigger), its equips three rows -- the weapon, the armour, the horses splitting the third
+        # were visibly bigger; 2026-12-20, the user's word: 竖屏时每个角色卡可以宽度和高度更大一点): ONE width, ``--plate``
+        # (108 where the phone has the room), and the eleven columns are cut so that the two outer tracks make a side
+        # plate and the three tracks of each part of the top row make one of its plates -- (P - s) + g + (s - g) is P --,
+        # the stage taking what is between the side plates (2s + P + g); one height for all (128; 84 on a low phone), the
+        # rows of the tall phone's own plates, and the equipment in three rows -- the weapon, the armour, the horses
+        # splitting the third
         for rule in (
-                'grid-template-columns: repeat(5, minmax(0, 1fr));',
-                '.sk-table.is-flank .sk-seats > .sk-plate { width: 100%; height: 106px; }',
-                '.sk-table.is-flank .sk-plate .sk-portrait { height: 30px; }',
-                '.sk-table.is-flank .sk-plate .sk-equips { grid-template-columns: repeat(2, 1fr); grid-auto-rows: 14px; }',
+                '--plate: min(108px, calc((100% - 128px) / 2));',
+                '--s: calc((100% - 3 * var(--plate) - 2 * var(--sk-gap)) / 2);',
+                'grid-template-rows: auto auto minmax(0, 1fr) auto auto;',
+                'var(--s) calc(var(--plate) - var(--s)) var(--sk-gap) calc(var(--s) - var(--sk-gap)) var(--sk-gap)\n'
+                '            var(--plate) var(--sk-gap) calc(var(--s) - var(--sk-gap)) var(--sk-gap) calc(var(--plate) - var(--s)) var(--s);',
+                '.sk-table.is-flank .sk-seats > .sk-plate { width: 100%; height: 128px; }',
                 '.sk-table.is-flank .sk-plate .sk-equip:nth-child(1) { grid-area: 1 / 1 / 2 / 3; }',
                 '.sk-table.is-flank .sk-plate .sk-equip:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }',
                 '.sk-table.is-flank .sk-plate .sk-equip:nth-child(3) { grid-area: 3 / 1; }',
                 '.sk-table.is-flank .sk-plate .sk-equip:nth-child(4) { grid-area: 3 / 2; }',
-                '.sk-table.is-tight.is-flank .sk-seats > .sk-plate { height: 78px; }',
-                '.sk-table.is-tight.is-flank .sk-plate .sk-portrait { height: 18px; }',
+                '.sk-table.is-tight.is-flank .sk-seats > .sk-plate { height: 84px; }',
+                '.sk-table.is-tight.is-flank .sk-plate .sk-portrait { height: 20px; }',
                 '.sk-table.is-tight.is-flank .sk-plate .sk-equips { grid-auto-rows: 10px; }'):
             self.assertIn(rule, style)
+        # what a flanked table needs to be tall (``layoutTable``): the three rows of plates and the line of the hint
+        self.assertIn("var needed = flank ? 128 * 3 + 27 :", SCRIPT.read_text(encoding="utf-8"))
         # in landscape the one row reads right to left, its right end being my right (the rule of 2026-12-16)
         self.assertIn("display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch; gap: 5px;\n"
                       "        direction: rtl; min-width: 0;", style)
+
+    def test_after_a_settlement_that_is_done_the_cards_of_the_stage_stand_half_seen(self):
+        """结算完成的牌，在牌桌上淡出为半透明 (2026-12-20, the user's word): after the engine's word that a card's or a skill's
+        resolution is over (``result``), after the discard and through the draw, and whenever the person's own play phase is
+        waited for, the cards on the stage go half-seen -- by a transition, where anything moves on the page.  The list of
+        the kinds is the desktop page's (ui/fx.py, ``SETTLED``): a damage is told in the middle of an exchange, so the cards
+        stand whole then.  How the page draws the class and the transition is looked at in a browser (the probes of the
+        round); the tests have no layout."""
+        kept = _inside(["SETTLED"])["kept"]["SETTLED"]
+        self.assertEqual(kept, list(fx_ui.SETTLED))
+        self.assertEqual(kept, ["result", "draw", "discard"])
+        self.assertEqual((fx_ui.SETTLED_OPACITY, fx_ui.SETTLE_MS), (0.45, 450))
+        style = (SCRIPT.parent / "shark.css").read_text(encoding="utf-8")
+        for rule in ('.sk-stage .sk-stage-cards .sk-card { transition: opacity var(--sk-settle-ms, 450ms) ease; }',
+                     '.sk-stage.is-settled .sk-stage-cards .sk-card { opacity: 0.45; }'):
+            self.assertIn(rule, style)
+        script = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("SETTLED.indexOf(stage.kind) >= 0 || playing", script)
+        self.assertIn("(this.moves() ? this.ms(450) : 0) + 'ms'", script)
 
     def test_the_cards_of_the_hand_are_whole_at_the_largest_size_that_fits_and_overlapped_where_none_does(self):
         """The cards of a hand stand side by side, whole, at the largest size at which they all fit the room (the user's UI review

@@ -196,6 +196,8 @@ class SharkPage(QWidget):
         centre = QVBoxLayout()
         centre.setSpacing(8)
         self.table_view = TableView()
+        # the cards of a settlement that is done go half-seen by fading where anything moves on the page (2026-12-20)
+        self.table_view.set_live(self.fx.on, self.fx.ms)
         centre.addWidget(self.table_view, 1)
         # the console: one bar under the table with my card, my skills, my hand and the keys that answer (the user's
         # UI review of 2026-12-11 asked for the bottom of the page to be one piece)
