@@ -559,7 +559,7 @@
   "line": "夏侯惇弃置1张牌：【闪电】。"
  },
  "request": {
-  "id": 252,
+  "id": 254,
   "kind": "spectate",
   "seat": "P1",
   "prompt": "",
@@ -575,7 +575,7 @@
  },
  "log": [
   {
-   "seq": 512,
+   "seq": 514,
    "turn": 31,
    "text": "夏侯惇的回合结束。",
    "private": false,
@@ -589,5 +589,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 512
+ "seq": 514
 }

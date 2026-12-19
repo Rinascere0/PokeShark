@@ -813,7 +813,7 @@
   "line": "张飞摸了2张牌。"
  },
  "request": {
-  "id": 519,
+  "id": 522,
   "kind": "play",
   "seat": "P1",
   "prompt": "",
@@ -891,5 +891,5 @@
  "log": [],
  "sounds": [],
  "result": null,
- "seq": 993
+ "seq": 996
 }

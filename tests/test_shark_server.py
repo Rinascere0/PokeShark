@@ -248,7 +248,7 @@ class LinkTests(LinkCase):
         messages = self.play_out()
         reference = played(setup_of(OPEN))
         kinds = Counter(message["view"]["request"]["kind"] for message in self.sent if message["view"]["request"] is not None)
-        self.assertEqual((len(messages), kinds), (570, {"present": 505, "prompt": 4, "spectate": 61}))
+        self.assertEqual((len(messages), kinds), (573, {"present": 508, "prompt": 4, "spectate": 61}))   # +3: the harvest shows its cards (2026-12-19)
         self.assertEqual(fingerprint(self.link.table), fingerprint(reference))
         last = messages[-1]["view"]
         self.assertEqual((last["result"], last["request"]), (THE_END, None))

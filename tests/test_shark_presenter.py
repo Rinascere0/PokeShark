@@ -253,7 +253,7 @@ class PacingTests(unittest.TestCase):
         theme = Theme.load()
         shown = [request.kind for _, request, _ in walk(five_player(), theme) if request is not None]
         plain = [request.kind for _, request, _ in walk(five_player(shown=False), theme) if request is not None]
-        self.assertEqual((len(shown), shown.count(PRESENT), shown.count(PLAY), shown.count(PROMPT)), (343, 295, 29, 19))
+        self.assertEqual((len(shown), shown.count(PRESENT), shown.count(PLAY), shown.count(PROMPT)), (346, 298, 29, 19))
         self.assertEqual((len(plain), plain.count(PLAY), plain.count(PROMPT)), (48, 29, 19))
 
 
@@ -379,7 +379,7 @@ class GameViewTests(unittest.TestCase):
 
     def test_every_stop_gives_a_model_that_is_data_a_json_file_can_carry(self):
         models = self.models()
-        self.assertEqual(len(models), 344)      # the cues of the draw and the discard (2026-12-18) are stops of their own
+        self.assertEqual(len(models), 347)      # the cues of the draw and the discard (2026-12-18) are stops of their own; the harvest shows its cards (2026-12-19)
         for model in models:
             self.assertEqual(set(model), MODEL_KEYS)
             self.assertEqual(json.loads(presenter.dump(model)), model)
@@ -724,7 +724,7 @@ class GameViewTests(unittest.TestCase):
                     self.assertEqual(stage["line"], presenter.in_signs(said_before(events, model["seq"])))
                     last = stage
             self.assertEqual(model["stage"], last)
-        self.assertEqual((pauses, shown), (295, 235))
+        self.assertEqual((pauses, shown), (298, 238))
 
     def test_the_stage_says_what_the_rules_said_before_the_action(self):
         """``stage["line"]`` (2026-12-11): what the rules said last before the action shown, since the action before it -- the
@@ -741,7 +741,7 @@ class GameViewTests(unittest.TestCase):
             stage = at[seq]["stage"]
             return stage["kind"], stage["text"], stage["line"]
 
-        self.assertEqual(len(at), 235)
+        self.assertEqual(len(at), 238)
         # 周瑜's 杀 on 孙权: the cue of the damage says ``-1``; the sentence of it is its line
         self.assertEqual(shown_at(11), ("damage", "−1", "孙权受到周瑜造成的1点杀伤害，体力降至3。"))   # the seqs of the cues sit one later since the draw cue of the first turn (2026-12-18)
         # the pause after the damage says that sentence again: nothing was said since the cue of the damage
@@ -863,6 +863,55 @@ class DrawDiscardCueTests(unittest.TestCase):
                 break
             transition = table.step(request.id, table.computer_answer(request))
         raise AssertionError(f"the game has no {kind} cue")
+
+
+class HarvestCueTests(unittest.TestCase):
+    """五谷丰登 shows its cards before anybody is asked (2026-12-19, the user's word: the window stood before no eyes
+    when the question of 无懈可击 came).  The reveal is a ``result`` cue of its own, and the stage keeps the cards
+    through the windows of 无懈可击 and the picks that follow -- until a 无懈可击 is played, which takes the stage
+    (its own ``negate`` cue): the interruption."""
+
+    FIVE = dict(mode="five_player_identity", difficulty="medium", seed=20261208, identity="rebel")
+    DUEL = dict(mode="duel", difficulty="medium", seed=20261219)
+    REVEALED = ["card:diamonds_K_standard_2", "card:spades_Q_standard_1", "card:spades_4_standard_2",
+                "card:diamonds_4_standard_2", "card:diamonds_Q_standard_1"]          # 紫骍, 丈八蛇矛, 顺手牵羊, 顺手牵羊, 桃
+
+    def test_the_harvest_shows_its_cards_before_it_asks_anybody(self):
+        model = self._walk(self.FIVE, lambda model, request: request.kind == "present"
+                           and model["stage"]["text"] == "五谷丰登" and model["stage"]["cards"])
+        stage = model["stage"]
+        self.assertEqual(stage["kind"], "result")
+        self.assertEqual([card["id"] for card in stage["cards"]], self.REVEALED)
+        self.assertEqual(stage["text"], "五谷丰登")
+        self.assertEqual(stage["actor"], "AI2")           # the seat that played the harvest
+
+    def test_the_stage_keeps_the_cards_while_the_seats_pick_and_while_the_window_asks(self):
+        # the person's pick: not the first seat to pick, and the stage still shows every card revealed
+        pick = self._walk(self.FIVE, lambda model, request: request.kind == "prompt"
+                          and request.prompt == "harvest_pick")
+        self.assertEqual((pick["stage"]["kind"], pick["stage"]["text"]), ("result", "五谷丰登"))
+        self.assertEqual([card["id"] for card in pick["stage"]["cards"]], self.REVEALED)
+        self.assertEqual(pick["request"]["prompt"], "harvest_pick")
+        # a duel where the harvest's own window of 无懈可击 asks: the cards are still on the stage there
+        duel = self._walk(self.DUEL, lambda model, request: request.kind == "prompt"
+                          and request.prompt == "nullification")
+        self.assertEqual((duel["stage"]["kind"], duel["stage"]["text"]), ("result", "五谷丰登"))
+        self.assertEqual([card["id"] for card in duel["stage"]["cards"]],
+                         ["card:spades_J_standard_1", "card:hearts_J_standard_2"])
+        self.assertEqual(duel["request"]["prompt"], "nullification")
+
+    @staticmethod
+    def _walk(setup: dict, want) -> dict:
+        """The model at the first stop ``want`` accepts (a game of the frozen computer, as the tests' games are)."""
+        table = Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1)
+        theme, transition, after = Theme.load(), table.start(), 0
+        for _ in range(3000):
+            model = game_view(table, theme, after=after)
+            after = model["seq"]
+            if want(model, transition.request):
+                return model
+            transition = table.step(transition.request.id, table.computer_answer(transition.request))
+        raise AssertionError("the walk found no stop the test wanted")
 
 
 class ResultViewTests(unittest.TestCase):

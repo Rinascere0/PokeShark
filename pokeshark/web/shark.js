@@ -2088,8 +2088,9 @@
     var PHONE_CARD = [64, 90];
     /* compact card size used in the single-row phone hand (2026-12-13; 2026-12-18 a step smaller, on the user's word:
      * the hand and the skill buttons of a phone give their room to the other seats' cards): keeps the same aspect ratio
-     * as ``hand`` (104 x 146), the exposed strip stays >= 40 */
-    var PHONE_HAND_HEIGHT = 104, PHONE_HAND_RAISED = 10, PHONE_HAND_BOTTOM = 4, PHONE_HAND_SIDE = 4, PHONE_HAND_GAP = 4,
+     * as ``hand`` (104 x 146), the exposed strip stays >= 40.  No gap between the cards (2026-12-19, the user's word:
+     * the cards need no air between them): they stand one against the next, and overlap only once the row is too long */
+    var PHONE_HAND_HEIGHT = 104, PHONE_HAND_RAISED = 10, PHONE_HAND_BOTTOM = 4, PHONE_HAND_SIDE = 4, PHONE_HAND_GAP = 0,
         PHONE_LOAN_GAP = 10, PHONE_HAND_LEAST = 40;
     var SEAT_PAD = 3;
     /* the card of a seat with the room round it (ui/seat.py, ``SPECS`` and ``PAD``): the whole one and the compact one */
@@ -2099,7 +2100,7 @@
     /* a stage shorter than ``SHORT`` has its sentence at the left of its cards; how tall the table has to be for a row of
      * whole cards along its top with such a stage under it (``TOP_ROW``); the room the piles take at the end of a row; from
      * what width of the page the log stands open where nothing was kept; how much of a stage the tray needs to stand in it */
-    var HAND = [104, 146], HAND_HEIGHT = 176, HAND_RAISED = 24, HAND_BOTTOM = 6, HAND_SIDE = 6, HAND_GAP = 8;
+    var HAND = [104, 146], HAND_HEIGHT = 176, HAND_RAISED = 24, HAND_BOTTOM = 6, HAND_SIDE = 6, HAND_GAP = 0;   // no gap between two whole cards (2026-12-19, the user's word), as on the phone
     var LOG_ICONS = {use: '\u2192', response: '\u25c7', damage: '\u25bc', heal: '\u25b2', equip: '\u25c6', skill: '\u2605',
                      judgement: '\u25a1', draw: '\u25b3', discard: '\u25bd', gain: '\u203b', result: '\u25a0'}, LOG_MARK = '\u00b7';
     /* what stands before a line of the log by its kind (presenter.LOG_ICONS, LOG_MARK) */
@@ -3853,11 +3854,17 @@
         var targets = this.client.model && this.client.model.stage.targets || [];
         if (!flights.length || !targets.length || !this.moves() || !root.Element || !Element.prototype.animate) return;
         var page = this, source = null;
-        Array.prototype.forEach.call(this.nodes.stageCards.children, function (node) {
-            if (!source && node.skCard && node.skCard.id === flights[0].id && node.offsetWidth) source = node;
-        });
+        // the line starts at the card of the seat that used the card, not at the stage's (2026-12-19, the user's
+        // word: the source was not the real user); the stage's own card stands behind it if the seat is gone
+        var actor = this.client.model && this.client.model.stage.actor;
+        if (actor) source = this.plateOf(actor);
+        if (!source || !source.offsetWidth) {
+            Array.prototype.forEach.call(this.nodes.stageCards.children, function (node) {
+                if (!source && node.skCard && node.skCard.id === flights[0].id && node.offsetWidth) source = node;
+            });
+        }
         if (!source) return;
-        var from = source.getBoundingClientRect(), ms = this.ms(420), flyMs = this.ms(220);
+        var from = source.getBoundingClientRect(), ms = this.ms(840), flyMs = this.ms(220);   // half the speed of before
         targets.forEach(function (id) {
             var plate = page.plateOf(id);
             if (!plate) return;
@@ -4125,7 +4132,7 @@
             // takes a step down (``is-tight``, shark.css): two columns of plates want their rows at 120, a stage of 84 and
             // the line of the hint; the flanked table its top row, two side plates, the line and the gaps.
             // In landscape one row of 98 px plates always leaves the stage its room: never tight there
-            var needed = flank ? 116 + 132 * 2 + 35 : Math.ceil(count / 2) * 120 + 104;
+            var needed = flank ? 106 * 3 + 35 : Math.ceil(count / 2) * 120 + 104;   // one height for all the flanked plates (2026-12-19)
             var tight = tall && nodes.table.clientHeight > 0 && needed > nodes.table.clientHeight;
             nodes.table.classList.toggle('is-tight', tight);
             nodes.table.classList.toggle('is-flank', flank);

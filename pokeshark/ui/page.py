@@ -496,11 +496,15 @@ class SharkPage(QWidget):
                     if model["stage"]["kind"] == "discard":
                         where = self.table_view.discard_rect(self.game)
                     self.fx.fly(self.fx.face_of(card, face.size()), source, where)
-                    # ... and for a moment the way from it to the card of the seat it is for
+                    # ... and for a moment the way from the seat that used the card to the card of each seat it is
+                    # for (2026-12-19, the user's word: the line was to start at the real user, not at the stage)
+                    actor = self._seat_card(model["stage"]["actor"]) if model["stage"]["actor"] else None
+                    from_rect = where if actor is None or actor.isHidden() \
+                        else QRect(actor.mapTo(self.game, QPoint(0, 0)), actor.size())
                     for seat_id in model["stage"]["targets"]:
                         plate = self._seat_card(seat_id)
                         if plate is not None and not plate.isHidden():
-                            self.fx.trail(where, QRect(plate.mapTo(self.game, QPoint(0, 0)), plate.size()),
+                            self.fx.trail(from_rect, QRect(plate.mapTo(self.game, QPoint(0, 0)), plate.size()),
                                           "danger" if model["stage"]["damage"] else "target")
             for card, where, size in gone:
                 # a card a seat put on goes on from the stage to the card of that seat (ui/fx.py)

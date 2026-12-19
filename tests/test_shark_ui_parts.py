@@ -65,14 +65,14 @@ class HandMeasureTests(unittest.TestCase):
     def test_the_hand_is_whole_at_the_largest_size_whose_cards_fit_and_overlapped_where_none_does(self):
         measure = hand_ui.HandView._measure
         self.assertEqual(hand_ui.WHOLE, ("hand", "small", "mid"))
-        for count in (0, 1, 2, 3):                         # few cards: the full size, as far from each other as they may be
+        for count in (0, 1, 2, 3):                         # few cards: the full size, one against the next (2026-12-19: no gap)
             for width in (436, 482, 550, 680):
-                self.assertEqual(measure(count, width), ("hand", 112.0), (count, width))
+                self.assertEqual(measure(count, width), ("hand", 104.0), (count, width))
         self.assertEqual([(name, round(step, 2)) for name, step in
                           (measure(count, width) for count, width in ((4, 436), (5, 436), (5, 482), (5, 550), (6, 436), (6, 482), (6, 550),
                                                                        (7, 680), (8, 550), (14, 436)))],
-                         [("hand", 106.67), ("mid", 85.0), ("small", 94.5), ("hand", 108.5), ("hand", 64.0), ("hand", 73.2),
-                          ("mid", 90.8), ("small", 96.0), ("hand", 62.0), ("hand", 24.62)])
+                         [("hand", 104.0), ("mid", 84.0), ("small", 92.0), ("hand", 104.0), ("hand", 64.0), ("hand", 73.2),
+                          ("mid", 84.0), ("small", 92.0), ("hand", 62.0), ("hand", 24.62)])
         for count in range(1, 21):                        # and always: the largest size whose cards fit side by side; a card and
             for width in (300, 436, 482, 550, 680, 800):  # the room after it between two while they fit, never less than LEAST
                 name, step = measure(count, width)
@@ -96,17 +96,17 @@ class HandMeasureTests(unittest.TestCase):
             ((count, width, kept), measure(count, width, kept)) for count, width, kept in (
                 (0, 482, 0), (1, 200, 0), (4, 482, 2), (4, 408, 2), (5, 408, 4), (4, 408, 4), (6, 408, 4), (8, 408, 0), (6, 550, 4), (4, 300, 4),
                 (1, 482, 1), (2, 200, 2), (12, 200, 0), (10, 200, 4), (6, 482, 4), (7, 482, 3), (7, 436, 3), (9, 436, 2), (6, 598, 4)))], [
-            (0, 482, 0, "hand", 112.0), (1, 200, 0, "hand", 112.0), (4, 482, 2, "hand", 112.0), (4, 408, 2, "small", 96.0),
-            (5, 408, 4, "mini", 60.0), (4, 408, 4, "mid", 92.0), (6, 408, 4, "mini", 60.0), (8, 408, 0, "hand", 41.71),
-            (6, 550, 4, "small", 38.0), (4, 300, 4, "mini", 60.0), (1, 482, 1, "hand", 112.0), (2, 200, 2, "mid", 92.0),
-            (12, 200, 0, "hand", 7.64), (10, 200, 4, "mini", 4.0), (6, 482, 4, "mini", 60.0), (7, 482, 3, "mid", 34.0),
-            (7, 436, 3, "mini", 60.0), (9, 436, 2, "mini", 40.67), (6, 598, 4, "mid", 92.0)])
+            (0, 482, 0, "hand", 104.0), (1, 200, 0, "hand", 104.0), (4, 482, 2, "hand", 104.0), (4, 408, 2, "small", 92.0),
+            (5, 408, 4, "mini", 52.0), (4, 408, 4, "small", 92.0), (6, 408, 4, "mini", 52.0), (8, 408, 0, "hand", 41.71),
+            (6, 550, 4, "mid", 84.0), (4, 300, 4, "mini", 52.0), (1, 482, 1, "hand", 104.0), (2, 200, 2, "mid", 84.0),
+            (12, 200, 0, "hand", 7.64), (10, 200, 4, "mini", 4.0), (6, 482, 4, "mid", 34.0), (7, 482, 3, "mid", 39.33),
+            (7, 436, 3, "mini", 52.0), (9, 436, 2, "mini", 42.0), (6, 598, 4, "small", 92.0)])
         self.assertEqual([(args, round(apart(*args), 6)) for args in (
             (0, 482, 0, 104), (2, 482, 224, 104), (4, 482, 224, 104), (2, 436, 204, 52), (8, 436, 0, 52), (8, 482, 0, 52), (9, 482, 68, 52),
             (9, 436, 68, 52), (7, 482, 0, 52), (1, 300, 0, 84))], [
-            ((0, 482, 0, 104), 112.0), ((2, 482, 224, 104), 112.0), ((4, 482, 224, 104), 47.333333), ((2, 436, 204, 52), 60.0),
-            ((8, 436, 0, 52), 53.142857), ((8, 482, 0, 52), 59.714286), ((9, 482, 68, 52), 43.75), ((9, 436, 68, 52), 38.0),
-            ((7, 482, 0, 52), 60.0), ((1, 300, 0, 84), 92.0)])
+            ((0, 482, 0, 104), 104.0), ((2, 482, 224, 104), 104.0), ((4, 482, 224, 104), 47.333333), ((2, 436, 204, 52), 52.0),
+            ((8, 436, 0, 52), 52.0), ((8, 482, 0, 52), 52.0), ((9, 482, 68, 52), 43.75), ((9, 436, 68, 52), 38.0),
+            ((7, 482, 0, 52), 52.0), ((1, 300, 0, 84), 84.0)])
         for count in range(0, 15):
             for width in (200, 300, 408, 436, 482, 550, 680):
                 for kept in range(0, min(count, 6) + 1):

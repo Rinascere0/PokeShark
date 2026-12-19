@@ -2267,7 +2267,7 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual((kept["HAND_SIDE"], kept["HAND_GAP"], kept["HAND_HEIGHT"], kept["HAND_RAISED"], kept["HAND_BOTTOM"]),
                          (hand_ui.SIDE, hand_ui.GAP, hand_ui.HEIGHT, hand_ui.RAISED, hand_ui.BOTTOM))
         self.assertEqual((kept["HAND_SIDE"], kept["HAND_GAP"], kept["HAND_HEIGHT"], kept["HAND_RAISED"], kept["HAND_BOTTOM"]),
-                         (6, 8, 176, 24, 6))
+                         (6, 0, 176, 24, 6))       # no gap between two whole cards (2026-12-19, the user's word)
         # what stands before a line of the log by its kind, and the sentence that asks for the target of a card: the presenter's
         self.assertEqual((kept["LOG_ICONS"], kept["LOG_MARK"]), (presenter.LOG_ICONS, presenter.LOG_MARK))
         self.assertEqual((kept["HINT_CARD_SEATS"], kept["HINT_SKILL_SEATS"]), (presenter.HINT_CARD_SEATS, presenter.HINT_SKILL_SEATS))
@@ -2311,13 +2311,28 @@ class LayoutTests(unittest.TestCase):
                 '.sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 2; }',
                 '.sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 1; }',
                 '.sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 2; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 1 / 2 / 3; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tl"] { grid-area: 1 / 2; }',
                 '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tm"] { grid-area: 1 / 3; }',
-                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 4 / 2 / 6; }',
+                '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="tr"] { grid-area: 1 / 4; }',
                 '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="ml"] { grid-area: 2 / 1; align-self: start; }',
                 '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="mr"] { grid-area: 2 / 5; align-self: start; }',
                 '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="bl"] { grid-area: 4 / 1; align-self: end; }',
                 '.sk-table.is-flank .sk-seats > .sk-plate[data-cell="br"] { grid-area: 4 / 5; align-self: end; }'):
+            self.assertIn(rule, style)
+        # every plate of the flanked table is exactly the same size (2026-12-19, the user's word: the top row's cards
+        # were visibly bigger), its equips three rows -- the weapon, the armour, the horses splitting the third
+        for rule in (
+                'grid-template-columns: repeat(5, minmax(0, 1fr));',
+                '.sk-table.is-flank .sk-seats > .sk-plate { width: 100%; height: 106px; }',
+                '.sk-table.is-flank .sk-plate .sk-portrait { height: 30px; }',
+                '.sk-table.is-flank .sk-plate .sk-equips { grid-template-columns: repeat(2, 1fr); grid-auto-rows: 14px; }',
+                '.sk-table.is-flank .sk-plate .sk-equip:nth-child(1) { grid-area: 1 / 1 / 2 / 3; }',
+                '.sk-table.is-flank .sk-plate .sk-equip:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }',
+                '.sk-table.is-flank .sk-plate .sk-equip:nth-child(3) { grid-area: 3 / 1; }',
+                '.sk-table.is-flank .sk-plate .sk-equip:nth-child(4) { grid-area: 3 / 2; }',
+                '.sk-table.is-tight.is-flank .sk-seats > .sk-plate { height: 78px; }',
+                '.sk-table.is-tight.is-flank .sk-plate .sk-portrait { height: 18px; }',
+                '.sk-table.is-tight.is-flank .sk-plate .sk-equips { grid-auto-rows: 10px; }'):
             self.assertIn(rule, style)
         # in landscape the one row reads right to left, its right end being my right (the rule of 2026-12-16)
         self.assertIn("display: flex; flex-wrap: nowrap; justify-content: center; align-items: stretch; gap: 5px;\n"
@@ -2343,9 +2358,9 @@ class LayoutTests(unittest.TestCase):
         instead of wrapping to a second row when a large hand exceeds the screen width."""
         cases = [
             ([0, 0, 504], {"lefts": [], "reveals": [], "span": 0}),
-            ([5, 0, 504], {"lefts": [84, 152, 220, 288, 356], "reveals": [0, 0, 0, 0, 0], "span": 336}),
-            ([2, 2, 504], {"lefts": [115, 183, 257, 325], "reveals": [0, 0, 0, 0], "span": 274}),
-            ([0, 4, 364], {"lefts": [48, 116, 184, 252], "reveals": [0, 0, 0, 0], "span": 268}),
+            ([5, 0, 504], {"lefts": [92, 156, 220, 284, 348], "reveals": [0, 0, 0, 0, 0], "span": 320}),
+            ([2, 2, 504], {"lefts": [119, 183, 257, 321], "reveals": [0, 0, 0, 0], "span": 266}),
+            ([0, 4, 364], {"lefts": [54, 118, 182, 246], "reveals": [0, 0, 0, 0], "span": 256}),
             ([8, 0, 504], {"lefts": [4, 66, 127, 189, 251, 313, 374, 436], "reveals": [62, 62, 62, 62, 62, 62, 62, 0], "span": 496}),
             ([9, 0, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 284, 324], "reveals": [40, 40, 40, 40, 40, 40, 40, 40, 0], "span": 384}),
             ([7, 3, 364], {"lefts": [4, 44, 84, 124, 164, 204, 244, 318, 358, 398], "reveals": [40, 40, 40, 40, 40, 40, 0, 40, 40, 0], "span": 458}),
@@ -2379,10 +2394,11 @@ class LayoutTests(unittest.TestCase):
             rows.append({"name": "loanStep", "args": [kept, width, (plain - 1) * apart + card + hand_ui.LOAN_GAP if plain else 0, card]})
         self.assertEqual([round(step, 9) for step in _inside(["loanStep"], rows)["results"]],
                          [round(hand_ui.HandView._loan_step(*row["args"]), 9) for row in rows])
-        # five cards, two of them on loan, in the hands the page has on a desk: at the largest size that leaves the hand something to read
+        # five cards, two of them on loan, in the hands the page has on a desk: at the largest size that leaves the hand
+        # something to read -- since 2026-12-19 the cards stand with no air between them, so the whole card fits further up
         self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [5, width, 2]}])["results"][0] for width in (436, 482, 550)],
-                         ["hand", "mid", "small"])
-        self.assertEqual([hand_ui.HandView._measure(5, width, 2) for width in (436, 482, 550)], [("hand", 44.0), ("mid", 92.0), ("small", 100.0)])
+                         ["hand", "mid", "hand"])
+        self.assertEqual([hand_ui.HandView._measure(5, width, 2) for width in (436, 482, 550)], [("hand", 48.0), ("mid", 84.0), ("hand", 104.0)])
 
 
 # ---- a whole game over the link ----------------------------------------------------------------------------------
@@ -2487,7 +2503,7 @@ class WholeGameTests(unittest.TestCase):
     def test_the_page_plays_a_whole_game_over_the_link_under_托管_to_the_end_the_desktop_page_comes_to(self):
         done, link, data, _ = self.over_the_link()
         kept = records.read(data)
-        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (571, 1, "standalone"))
+        self.assertEqual((done["tables"], len(kept), kept[0]["where"]), (574, 1, "standalone"))   # +3: the harvest shows its cards (2026-12-19)
         self.assertEqual(fingerprint(link.table), fingerprint(played(TableSetup(**FIVE))))
         self.assertEqual(done["reading"]["overlay"], {
             "title": "你输了", "text": "内奸赢了", "facts": "打了 65 回合" + GAP + "·" + GAP + "种子 20261207",

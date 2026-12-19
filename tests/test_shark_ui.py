@@ -1777,7 +1777,9 @@ class SampleTests(PageCase):
         self.assertEqual(stage.geometry().height(), view.height() - 122)
         self.assertTrue(view.rect().contains(piles.geometry()) and stage.geometry().contains(piles.geometry()))
         self.assertTrue(stage.short())
-        self.assertEqual([face.size() for face in stage._faces if face.isVisible()], [QSize(52, 74)])
+        # the stage keeps the cards the harvest revealed (2026-12-19): the tray's pick answers beside five of them,
+        # three of which the short stage shows at the mini size
+        self.assertEqual([face.size() for face in stage._faces if face.isVisible()], [QSize(52, 74)] * 3)
         self.assertTrue(all(stage.rect().contains(face.geometry()) for face in stage._faces if face.isVisible()))
         self.assertIn("五谷丰登", painted(stage, view_ui)[0])
         bar.note("")
@@ -3066,11 +3068,11 @@ class HandAnswerTests(PageCase):
         close together as a long hand does, each telling how much of it the next leaves seen, and the hand's own cards before
         them as strips: every one of them inside the hand, the last one whole and clicked like any other."""
         page = self.page
-        for count, held, size, lefts, seen in ((8, 0, (1136, 772), [6, 66, 125, 185, 245, 305, 364, 424], [0.0] * 8),          # they fill the row, whole
-                                               (8, 0, (900, 560), [6, 59, 112, 165, 219, 272, 325, 378], [0.0] * 8),
+        for count, held, size, lefts, seen in ((8, 0, (1136, 772), [33, 85, 137, 189, 241, 293, 345, 397], [0.0] * 8),         # they fill the row, whole (2026-12-19: no gap between whole cards)
+                                               (8, 0, (900, 560), [10, 62, 114, 166, 218, 270, 322, 374], [0.0] * 8),
                                                (10, 0, (900, 560), [6, 47, 89, 130, 171, 213, 254, 295, 337, 378], [41, 42, 41, 41, 42, 41, 41, 42, 41, 0.0]),
                                                (9, 1, (1136, 772), [6, 74, 118, 162, 205, 249, 293, 336, 380, 424], [0.0, 44, 44, 43, 44, 44, 43, 44, 44, 0.0]),
-                                               (7, 3, (1136, 772), [6, 10, 14, 82, 139, 196, 253, 310, 367, 424], [4, 4, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])):
+                                               (7, 3, (1136, 772), [6, 25, 44, 112, 164, 216, 268, 320, 372, 424], [19, 19, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])):
             self.shown(self.with_loans(count, held), size)
             faces, where = [page.hand.face(card["id"]) for card in page.hand.cards()], (count, held, size)
             self.assertEqual((page.hand.size_name(), [face.mapTo(page.hand, QPoint(0, 0)).x() for face in faces], [face._reveal for face in faces]),

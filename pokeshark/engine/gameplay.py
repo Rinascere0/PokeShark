@@ -2516,6 +2516,10 @@ class GameEngine(SkillRules):
         for item in revealed:
             self.state.cards[item].visibility = Visibility.PUBLIC
         self._append_log("五谷丰登展示：" + "、".join(self._card_label(item) for item in revealed) + "。")
+        # the cards are shown before anybody is asked (2026-12-19, the user's word: the window of the harvest stood
+        # before no eyes when the question of 无懈可击 came): the stage keeps them through the windows and the picks
+        # after this, and a 无懈可击 played takes the stage (its own cue) -- the interruption the player expects
+        yield from self._present_action("result", source_id, card_ids=tuple(revealed), label="五谷丰登")
         remaining = list(revealed)
         for target in self._clockwise_order(source_id):
             if self.finished or not target.alive or not remaining:

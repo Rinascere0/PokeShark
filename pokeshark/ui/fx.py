@@ -47,7 +47,7 @@ TURN_MS = 300
 """A card of the stage that was turned over -- a judgement -- turning into place."""
 TURNED = ("judgement", "judgement_replace")
 """The kinds of action (``model["stage"]["kind"]``, the cue of ``pacing``) whose card is turned over on the stage."""
-TRAIL_MS = 420
+TRAIL_MS = 840            # half the speed of before (2026-12-19, the user's word: it flashed by)
 """How long the line is seen that shows the way from a card played on the stage to the seat it is for -- once the card
 has come to the stage (the user's UI review of 2026-12-11 asked for it)."""
 TRAIL_GAP = 4
@@ -352,9 +352,9 @@ class Fx(QObject):
         self._run(both, None, label.deleteLater)
 
     def trail(self, source: QRect, target: QRect, colour: str = "target") -> None:
-        """A line from ``source`` (a card on the stage, in the pixels of the game) to ``target`` (the card of the seat the
-        play is for): it is seen once the card has come to the stage, for ``TRAIL_MS``, and goes.  ``colour`` is a token
-        of the theme: the one of what can be chosen, or of a loss."""
+        """A line from ``source`` (the card of the seat that used the card, in the pixels of the game) to ``target``
+        (the card of the seat the play is for): it is seen once the card has come to the stage, for ``TRAIL_MS``, and
+        goes.  ``colour`` is a token of the theme: the one of what can be chosen, or of a loss."""
         host = self._page.game
         if not self.on() or source.isEmpty() or target.isEmpty():
             return
