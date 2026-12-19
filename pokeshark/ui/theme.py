@@ -36,6 +36,9 @@ TOKENS = {
     "ink": "#22262e",             # what is printed on it
     "red_suit": "#c0392b",
     "black_suit": "#23272e",
+    "face_ink": "#241812",       # what the page writes over the picture that is the whole front of a card (ui.card)
+    "face_red": "#d81e2c",       # the sign of a red suit there
+    "face_rim": "#f7ecd2",       # a rim under every letter and sign written over such a picture
     "red_suit_lit": "#ff9a92",   # the same on a dark panel (a seat's card, the log): black would not show
     "private": "#c6a460",         # a line of the log only I was told
     "turn": "#7f8da3",            # the number of a turn in the log

@@ -97,7 +97,22 @@
      "colour": "#4f6fae",
      "tag": "+1 马",
      "text": "+1马；其他角色到你的距离+1。",
-     "art": null
+     "art": "art/card/zhuahuangfeidian.png",
+     "face": {
+      "corner": [
+       0.0536,
+       0.0412,
+       0.373,
+       0.1364
+      ],
+      "seal": [
+       0.8641,
+       0.8622,
+       0.0843
+      ],
+      "round": 0.0754
+     },
+     "seal": "+1"
     }
    ],
    "slots": [
@@ -128,7 +143,22 @@
       "colour": "#4f6fae",
       "tag": "+1 马",
       "text": "+1马；其他角色到你的距离+1。",
-      "art": null
+      "art": "art/card/zhuahuangfeidian.png",
+      "face": {
+       "corner": [
+        0.0536,
+        0.0412,
+        0.373,
+        0.1364
+       ],
+       "seal": [
+        0.8641,
+        0.8622,
+        0.0843
+       ],
+       "round": 0.0754
+      },
+      "seal": "+1"
      }
     },
     {
@@ -278,7 +308,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-     "art": null
+     "art": "art/card/crossbow.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0398,
+       0.371,
+       0.1378
+      ],
+      "seal": [
+       0.8681,
+       0.8906,
+       0.0794
+      ],
+      "round": 0.0754
+     },
+     "seal": "1"
     }
    ],
    "slots": [
@@ -299,7 +344,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-      "art": null
+      "art": "art/card/crossbow.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0398,
+        0.371,
+        0.1378
+       ],
+       "seal": [
+        0.8681,
+        0.8906,
+        0.0794
+       ],
+       "round": 0.0754
+      },
+      "seal": "1"
      }
     },
     {
@@ -459,7 +519,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-     "art": null
+     "art": "art/card/serpent_spear.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.377,
+       0.1364
+      ],
+      "seal": [
+       0.8522,
+       0.8722,
+       0.0923
+      ],
+      "round": 0.0754
+     },
+     "seal": "3"
     }
    ],
    "slots": [
@@ -480,7 +555,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-      "art": null
+      "art": "art/card/serpent_spear.png",
+      "face": {
+       "corner": [
+        0.0476,
+        0.0384,
+        0.377,
+        0.1364
+       ],
+       "seal": [
+        0.8522,
+        0.8722,
+        0.0923
+       ],
+       "round": 0.0754
+      },
+      "seal": "3"
      }
     },
     {
@@ -528,7 +618,18 @@
    "colour": "#4c8a5c",
    "tag": "延时锦囊",
    "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
-   "art": "art/card/lightning.png"
+   "art": "art/card/lightning.png",
+   "face": {
+    "corner": [
+     0.0476,
+     0.0398,
+     0.3651,
+     0.1349
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": ""
   }
  },
  "stage": {
@@ -550,7 +651,18 @@
     "colour": "#4c8a5c",
     "tag": "延时锦囊",
     "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
-    "art": "art/card/lightning.png"
+    "art": "art/card/lightning.png",
+    "face": {
+     "corner": [
+      0.0476,
+      0.0398,
+      0.3651,
+      0.1349
+     ],
+     "seal": null,
+     "round": 0.0754
+    },
+    "seal": ""
    }
   ],
   "targets": [],

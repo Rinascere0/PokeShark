@@ -521,12 +521,13 @@ def _reading(page, sprites=SPRITES):
         "seats": [_plate(item, sprites) for item in view.plates()],
         "me": _plate(page.my_plate, sprites),
         "stage": {"words": painted[0::2],
-                  "cards": [{"id": face.card()["id"], "name": face.card()["name"], "art": face.card().get("art")}
+                  "cards": [{"id": face.card()["id"], "name": face.card()["name"], "art": face.card().get("art"), "face": face.card().get("face")}
                             for face in stage._faces if face.isVisible()],
                   "text": stage._text, "targets": stage._targets, "damage": stage._damage,
                 "kind": stage._kind},
         "piles": {"words": _painted(piles, view_ui),
-                  "top": {"id": piles._face.card()["id"], "name": piles._face.card()["name"], "art": piles._face.card().get("art")}
+                  "top": {"id": piles._face.card()["id"], "name": piles._face.card()["name"], "art": piles._face.card().get("art"),
+                          "face": piles._face.card().get("face")}
                   if piles._face.card() else None,
                   "tip": piles.toolTip()},
         "skills": [{"id": skill_id, "name": shown["name"], "text": widget.text(), "kind": widget.objectName(),
@@ -536,6 +537,7 @@ def _reading(page, sprites=SPRITES):
                    for widget, skill_id, kind, _tag, shown in page.skills._shown],   # what it says is the name and its tag (锁定技, ...)
         # the cards of the hand and, last, the cards of mine on loan in its row, each with where it lies (None in the hand)
         "hand": [{"id": card["id"], "name": page.hand.face(card["id"]).card()["name"], "art": page.hand.face(card["id"]).card().get("art"),
+                  "face": page.hand.face(card["id"]).card().get("face"),
                   "from": card.get("from"),
                   "clickable": page.hand.face(card["id"]).clickable(),
                   "dim": page.hand.face(card["id"])._dim, "chosen": page.hand.face(card["id"])._chosen,

@@ -983,6 +983,12 @@
         return item && item.art ? item.art : null;
     }
 
+    /** What the model says of the blanks of a card's picture, where that picture is the whole front of the card (``presenter.FACES``:
+     * null for a card without one, and in a model written before there were faces). */
+    function faceOf(item) {
+        return item && item.face ? item.face : null;
+    }
+
     /** Where the sprites the host keeps are served from (``PokeShark.mount(el, {sprites})``): with a slash at its end, or
      * null where the host said of none. */
     function spritesAt(base) {
@@ -1132,7 +1138,7 @@
             me: readPlate(me, model, page, view),
             stage: {
                 words: line ? [stage.text || NO_CUE, line] : [stage.text || NO_CUE],
-                cards: cards.map(function (card) { return {id: card.id, name: card.name, art: artOf(card)}; }),
+                cards: cards.map(function (card) { return {id: card.id, name: card.name, art: artOf(card), face: faceOf(card)}; }),
                 text: stage.text, targets: line, damage: !!stage.damage,
                 // the kind of the cue the stage shows (the draw and the discard fly, a judgement turns in): until
                 // 2026-12-18 the reading carried none of it, and the page's turned-in animation never fired
@@ -1140,7 +1146,8 @@
             },
             piles: {
                 words: ['牌堆 ' + model.table.deck, '弃牌 ' + model.table.discard_count],
-                top: model.table.discard_top ? {id: model.table.discard_top.id, name: model.table.discard_top.name, art: artOf(model.table.discard_top)} : null,
+                top: model.table.discard_top ? {id: model.table.discard_top.id, name: model.table.discard_top.name, art: artOf(model.table.discard_top),
+                                              face: faceOf(model.table.discard_top)} : null,
                 tip: '牌堆还剩 ' + model.table.deck + ' 张；弃牌堆 ' + model.table.discard_count + ' 张'
             },
             skills: view.skills.map(function (entry) {
@@ -1151,7 +1158,7 @@
             // the hand, then the cards of mine on loan in its row (the plan's ``loans``), each saying where it lies (``from``)
             hand: model.hand.concat(view.loans).map(function (card) {
                 var offered = asking && !!card.option;
-                return {id: card.id, name: card.name, art: artOf(card), from: card.from || null,
+                return {id: card.id, name: card.name, art: artOf(card), face: faceOf(card), from: card.from || null,
                         clickable: view.clickable.indexOf(card.id) >= 0, dim: view.dim.indexOf(card.id) >= 0,
                         chosen: !!down[card.id], offered: offered, tip: tooltipOfCard(card)};
             }),
@@ -2249,17 +2256,27 @@
         return name.length >= 5 ? ' is-longer' : name.length === 4 ? ' is-long' : '';
     }
 
-    function suitNode(suit, side, colour) {
+    /** ``rim``: a colour; with one, every shape takes a rim of it, as wide as ``CARD_FACE_RIM`` hundredths of the card's height
+     * (``rimWide`` pixels) round its strokes -- the sign is written over the picture of a card's face then -- and the box
+     * of the sign is made that much larger that the rim is not cut. */
+    function suitNode(suit, side, colour, rim, rimWide) {
+        var out = rim ? rimWide * 12.4 / side : 0, box = 12.4 + 2 * out;
         var svg = document.createElementNS(SVG, 'svg');
-        svg.setAttribute('viewBox', '-0.2 -0.2 12.4 12.4');
-        svg.setAttribute('width', side);
-        svg.setAttribute('height', side);
+        svg.setAttribute('viewBox', (-0.2 - out) + ' ' + (-0.2 - out) + ' ' + box + ' ' + box);
+        svg.setAttribute('width', side * box / 12.4);
+        svg.setAttribute('height', side * box / 12.4);
         svg.setAttribute('class', 'sk-suit');
         svg.setAttribute('focusable', 'false');
         (SUITS[suit] || SUITS.none).forEach(function (shape) {
             var node = document.createElementNS(SVG, shape[0]);
             Object.keys(shape[1]).forEach(function (key) { node.setAttribute(key, shape[1][key]); });
             if (suit in SUITS) node.style.fill = colour;
+            if (rim) {
+                node.style.stroke = rim;
+                node.style.strokeWidth = (2 * rimWide * box / side) + 'px';
+                node.style.strokeLinejoin = 'round';
+                node.style.paintOrder = 'stroke fill';
+            }
             svg.appendChild(node);
         });
         return svg;
@@ -2298,6 +2315,16 @@
      * over (ui/card.py); under it the name has two letters on a line */
     /* the measures of a card in hundredths of its height: ui/card.py, which says what each is */
 
+    var CARD_FACE_GLYPH = 0.64, CARD_FACE_RANK = 0.93, CARD_FACE_SIDE = 2.6, CARD_FACE_NAME = 1.8, CARD_FACE_RIM = 0.8,
+        CARD_FACE_RANK_LEAST = 9, CARD_FACE_GLYPH_LEAST = 6.5, CARD_SEAL = 1.25, CARD_SEAL_LEAST = 8, CARD_SEAL_WIDE = 1.8,
+        CARD_SEAL_SIGN = 0.52, CARD_SEAL_SIGN_GAP = 0.1;
+    /* the same for a card whose picture is the whole front of it (ui/card.py: ``FACE_GLYPH`` ... ``SEAL_WIDE``, ``SEAL_SIGN``,
+     * ``SEAL_SIGN_GAP``): the sign of the suit and the rank in the pill of the picture, in hundredths of the height of the pill's
+     * fill (``CARD_FACE_GLYPH``, ``CARD_FACE_RANK``; or in pixels where the pill is too small for that: ``..._LEAST``),
+     * ``CARD_FACE_SIDE`` and ``CARD_FACE_NAME`` in hundredths of the card's height, ``CARD_FACE_RIM`` how wide the rim is round
+     * everything written over the picture; the seal in hundredths of the diameter of its disc; the + or the - drawn before what
+     * a mount's seal says (shark.css ``.sk-seal-sign``) in hundredths of the size of the digit beside it */
+
     /** The box nothing is written outside on a card ``width`` wide: ``CARD_SAFE`` from its edges -- or in a strip of the hand,
      * from the card that lies over it, which leaves ``reveal`` seen.  ``[left, right]`` in pixels. */
     function writtenBox(width, reveal, unit) {
@@ -2310,13 +2337,22 @@
         return size === 'icon' ? ICON : size === 'phone' ? PHONE_CARD : CARD_SIZES[size];
     }
 
-    /** Position and size the ``sk-card-from`` loan chip for a card's ``unit`` (height / 110). */
+    /** Position and size the ``sk-card-from`` loan chip for a card's ``unit`` (height / 110): over the top right corner of the
+     * card, or -- on a card whose picture is the whole front of it -- over its bottom left corner, for the top right is where
+     * the picture has the card's title (ui/card.py, ``CardFace.from_box``). */
     function placeFromChip(node, unit) {
         var from = node.querySelector('.sk-card-from');
         if (!from) return;
         var word = Math.max(unit, 8 / CARD_TAG);   // never under 8 px
         from.style.fontSize = Math.max(6, Math.round(CARD_TAG * word)) + 'px';
         from.style.lineHeight = Math.round(13 * word) + 'px';
+        if (node.classList.contains('has-face')) {
+            from.style.top = 'auto';
+            from.style.right = 'auto';
+            from.style.left = Math.round(8 * unit) + 'px';
+            from.style.bottom = Math.round(8 * unit) + 'px';
+            return;
+        }
         from.style.top = Math.round(8 * unit) + 'px';
         from.style.right = Math.round(8 * unit) + 'px';
     }
@@ -2392,13 +2428,149 @@
         node.appendChild(shown);
     }
 
-    /** Everything a card shows and writes on its face, for how much of it is seen: ``reveal`` 0 is a whole face.  A card of the
-     * hand the next one lies over is told how much of it that leaves seen (``Page.layoutHand``): where enough shows for its name
-     * on one line -- ``CARD_WHOLE_NAME`` a letter at the least -- its face is as a whole one's, its name at the left of what is
-     * seen and the picture of the theme under it (the next card covers the rest); where little shows it is a strip: paper with
-     * words only, its name two letters on a line, whatever picture the theme has (ui/card.py, ``place``; until 2026-12-11 the
-     * hand was always strips: the user's UI review asked for whole cards while they fit). */
+    /** How wide what a seal says is across its disc (ui/card.py ``seal_spread``): with a sign before the digit -- a mount's +1 or
+     * -1 -- that sign is drawn (``CARD_SEAL_SIGN`` of the size of the digit, and a gap), the digit as ``boldWide`` says; digits
+     * alone as ``boldWide`` says. */
+    function sealWide(words, px) {
+        return /^[+-]/.test(words) ? (CARD_SEAL_SIGN + CARD_SEAL_SIGN_GAP) * px + boldWide(words.slice(1), px) : boldWide(words, px);
+    }
+
+    /** How wide ``words`` are -- a rank, or what a seal says: digits, and J, Q, K, A -- set in bold at ``px`` pixels, as near as a
+     * page can say without measuring: a bold digit is 0.55 to 0.6 of its size wide in the fonts of the page, J about 0.3, K 0.6,
+     * A 0.65, Q 0.75 (a little more is said of each, that nothing be cut off where the room is short).  ui/card.py measures the
+     * strokes (``spread``). */
+    var BOLD_WIDE = {J: 0.45, K: 0.66, A: 0.70, Q: 0.78};
+    function boldWide(words, px) {
+        var wide = 0;
+        for (var index = 0; index < words.length; index++) {
+            var letter = words.charAt(index);
+            wide += (BOLD_WIDE[letter] || (/[A-Z]/.test(letter) ? 0.78 : 0.6)) * px;
+        }
+        return wide;
+    }
+
+    /** A card whose picture is the whole front of it (ui/card.py, ``_place_face``; ``card.face`` is what the model says of the
+     * blanks of the picture, ``presenter.FACES``): the picture is the face of the card, as it is -- the class ``has-face`` and, of
+     * the card's own, ``--sk-face-picture`` and ``--sk-face-round`` (shark.css) --, and the page writes nothing on it but what goes
+     * in its blanks: the sign of the suit and the rank in the pill at the top left, about its middle where the whole card is seen
+     * and no further than the card that lies over this one where it is not (the rank made smaller, down to ``CARD_FACE_RANK_LEAST``,
+     * then left out; the sign alone, as large as the pill has it); what the seal at the bottom right says (``card.seal``: the reach
+     * of a weapon, the value of a mount) on a card that is seen whole and large enough; and where the next card covers the title
+     * of the picture, the name under the pill -- on one line, in the font of the theme, where enough shows, else as on paper, two
+     * letters on a line.  A card seen whole has no name, no tag and no picture in a window: its picture says what it is. */
+    function placeInFace(node, card, size, reveal, base) {
+        var side = cardSide(size), width = side[0], height = side[1], unit = height / 110, blank = card.face, name = card.name || '';
+        if (reveal >= width) reveal = 0;                 // as much of the card is seen as there is: a whole face
+        var pill = blank.corner, left = pill[0] * width, top = pill[1] * height, across = (pill[2] - pill[0]) * width,
+            down = (pill[3] - pill[1]) * height;
+        var right = reveal ? reveal - 2.5 * unit : width - CARD_SAFE * unit;
+        node.classList.remove('has-art');
+        node.classList.add('has-face');
+        node.style.setProperty('--sk-face-picture', cssUrl(base, card.art));
+        node.style.setProperty('--sk-face-round', (blank.round * width).toFixed(2) + 'px');
+        ['sk-card-art', 'sk-card-corner', 'sk-card-name', 'sk-card-tag', 'sk-card-seal'].forEach(function (kind) {
+            var old = node.querySelector('.' + kind);
+            if (old) old.remove();
+        });
+        // -- the sign of the suit and the rank in the pill.  Where the room is short the rank is made smaller, down to its least;
+        // under that the two stand from the left of the pill and the rank runs on over the picture past the pill, with its rim (a
+        // pill is a certain share of the card, and under 9 pixels a number is not read).  What does not fit what is seen of the
+        // card is left out, the rank first, then the sign
+        var pad = CARD_FACE_SIDE * unit, room = Math.max(0, across - 2 * pad), edge = Math.max(0, right - left - pad);
+        var glyph = Math.max(CARD_FACE_GLYPH_LEAST, CARD_FACE_GLYPH * down);
+        var least = Math.max(6, Math.min(CARD_FACE_RANK_LEAST, Math.round(CARD_FACE_RANK * down)));
+        var px = Math.max(least, Math.round(CARD_FACE_RANK * down)), rank = String(card.rank || ''), gap = CARD_GAP * unit;
+        var wide = rank ? boldWide(rank, px) : 0;
+        while (rank && glyph + gap + wide > Math.min(room, edge) + 0.01 && px > least) {
+            px -= 1;
+            wide = boldWide(rank, px);
+        }
+        if (rank && glyph + gap + wide > edge + 0.01) rank = '';
+        var leastSide = Math.min(CARD_FACE_GLYPH_LEAST, CARD_FACE_GLYPH * down);
+        while (card.suit && glyph > edge + 0.01 && glyph > leastSide) glyph = Math.max(leastSide, glyph - 0.25 * down);
+        if (card.suit && glyph > edge + 0.01) glyph = 0;
+        var rim = CARD_FACE_RIM * unit;
+        if (glyph) {
+            var shown = glyph + (rank ? gap + wide : 0), seen = Math.min(room, edge);   // of the pill's room, what is seen of it
+            var corner = el('div', 'sk-card-corner is-in-pill');
+            corner.style.left = (left + pad + (shown <= seen + 0.01 ? (seen - shown) / 2 : 0)) + 'px';
+            corner.style.top = (top + down / 2 - 20 * unit) + 'px';
+            corner.style.height = (40 * unit) + 'px';
+            corner.style.gap = gap + 'px';
+            corner.appendChild(suitNode(card.suit, glyph, card.red ? 'var(--sk-face-red)' : 'var(--sk-face-ink)', 'var(--sk-face-rim)', rim));
+            if (rank) {
+                var number = el('span', 'sk-card-rank', rank);
+                number.style.fontSize = px + 'px';
+                corner.appendChild(number);
+            }
+            node.appendChild(corner);
+        }
+        // -- the name, where the next card covers the title of the picture: under the pill, from its left edge to the edge of what
+        // is seen.  On one line where ``CARD_WHOLE_NAME`` a letter fits, in the font of the theme; else two letters on a line in the
+        // page's own font, one where two would be under 10 hundredths of the card's height, nothing where even that would be under 8
+        var roomName = right - left, strip = false;
+        var one = name && reveal ? Math.max(6, Math.min(Math.round(CARD_NAME * unit), Math.floor(roomName / name.length))) : 0;
+        if (one && one >= Math.round(CARD_WHOLE_NAME * unit)) {
+            var whole = el('div', 'sk-card-name is-at-left', name);
+            whole.style.left = left + 'px';
+            whole.style.top = (top + down + CARD_FACE_NAME * unit) + 'px';
+            whole.style.width = Math.max(0, roomName) + 'px';
+            whole.style.fontSize = one + 'px';
+            whole.style.lineHeight = (17 * unit) + 'px';
+            node.appendChild(whole);
+        } else if (name && reveal) {
+            strip = true;
+            var per = 2, most = Math.max(6, Math.round(CARD_STRIP_NAME * unit));
+            px = Math.max(6, Math.min(most, Math.floor(roomName / per)));
+            if (px < Math.round(10 * unit)) per = 1;
+            px = Math.max(6, Math.min(most, Math.floor(roomName / per)));
+            if (px >= Math.round(8 * unit)) {
+                var lines = el('div', 'sk-card-name is-at-left');
+                for (var start = 0; start < Math.min(name.length, 2 * per); start += per) {
+                    if (start) lines.appendChild(document.createElement('br'));
+                    lines.appendChild(document.createTextNode(name.slice(start, start + per)));
+                }
+                lines.style.left = left + 'px';
+                lines.style.top = (top + down + 2.5 * unit) + 'px';
+                lines.style.width = Math.max(0, roomName) + 'px';
+                lines.style.fontSize = px + 'px';
+                lines.style.lineHeight = (CARD_ROW * unit) + 'px';
+                node.appendChild(lines);
+            }
+        }
+        node.classList.toggle('is-strip', strip);
+        // -- the seal: what the card is played with, in the disc of the picture, on a card that is seen whole and says it large enough
+        var seal = blank.seal, words = card.seal;
+        if (seal && words && !reveal) {
+            var radius = seal[2] * width, sizeOf = Math.max(6, Math.round(CARD_SEAL * 2 * radius)), said = String(words);
+            while (sizeOf > 6 && sealWide(said, sizeOf) > CARD_SEAL_WIDE * radius) sizeOf -= 1;
+            if (sizeOf >= CARD_SEAL_LEAST) {
+                // the + or the - before a mount's digit is drawn (two bars or one: ``.sk-seal-sign``), for the sign of a font is
+                // nearly as wide as a digit and +1 would come out too small to read
+                var sign = /^[+-]/.test(said) ? said.charAt(0) : '';
+                var mark = el('span', 'sk-card-seal');
+                if (sign) mark.appendChild(el('i', 'sk-seal-sign is-' + (sign === '+' ? 'plus' : 'minus')));
+                mark.appendChild(document.createTextNode(said.slice(sign.length)));
+                mark.style.left = (seal[0] * width - radius) + 'px';
+                mark.style.top = (seal[1] * height - radius) + 'px';
+                mark.style.width = (2 * radius) + 'px';
+                mark.style.height = (2 * radius) + 'px';
+                mark.style.fontSize = sizeOf + 'px';
+                node.appendChild(mark);
+            }
+        }
+        node.skReveal = reveal;
+    }
+
+    /** Everything a card shows and writes on its face, for how much of it is seen: ``reveal`` 0 is a whole face.  A card whose
+     * picture is the whole front of it is ``placeInFace``'s.  A card of the hand the next one lies over is told how much of it
+     * that leaves seen (``Page.layoutHand``): where enough shows for its name on one line -- ``CARD_WHOLE_NAME`` a letter at the
+     * least -- its face is as a whole one's, its name at the left of what is seen and the picture of the theme under it (the next
+     * card covers the rest); where little shows it is a strip: paper with words only, its name two letters on a line, whatever
+     * picture the theme has (ui/card.py, ``place``; until 2026-12-11 the hand was always strips: the user's UI review asked for
+     * whole cards while they fit). */
     function placeFace(node, card, size, reveal, base) {
+        if (card.face && card.art) return placeInFace(node, card, size, reveal, base);
         var side = cardSide(size);
         var width = side[0], height = side[1], unit = height / 110, name = card.name || '';
         if (reveal >= width) reveal = 0;                 // as much of the card is seen as there is: a whole face
@@ -2477,8 +2649,9 @@
         face.appendChild(frame);
         placeFace(node, card, size, state.strip ? (state.reveal || 0) : 0, base);
         if (card.from && !state.strip) {
-            // a card of mine on loan in the row of the hand (presenter.loans_of): over its top right corner, on a chip of the
-            // card's own paper as the tag of its kind, the word that says where it lies (ui/card.py, ``CardFace.set_from``)
+            // a card of mine on loan in the row of the hand (presenter.loans_of): over its top right corner (the bottom left on a
+            // card whose picture is the whole front of it), on a chip of the card's own paper as the tag of its kind, the word that
+            // says where it lies (ui/card.py, ``CardFace.set_from``)
             node.appendChild(el('span', 'sk-card-from', card.from));
             placeFromChip(node, unit);
         }

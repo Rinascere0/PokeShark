@@ -288,7 +288,7 @@ class ActionBar(QFrame):
         one."""
         button = QPushButton()
         if entry["card"]:
-            button.setIcon(QIcon(card_pixmap(entry["card"], pictures=art.of(self))))
+            button.setIcon(QIcon(card_pixmap(entry["card"], pictures=art.of(self), font=self.font())))
             button.setIconSize(QSize(ICON_WIDTH, ICON_HEIGHT))
             button.setMinimumHeight(ICON_HEIGHT + 14)
         button.setText(entry["text"])

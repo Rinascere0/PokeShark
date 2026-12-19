@@ -48,6 +48,7 @@ class Art:
         self._pictures: dict[str | None, QPixmap | None] = {}
         self._scaled: dict[tuple, QPixmap | None] = {}
         self._fitted: dict[tuple, QPixmap | None] = {}
+        self._stretched: dict[tuple, QPixmap | None] = {}
         self._tinted: dict[tuple, QPixmap | None] = {}
         self._family: str | None = None
         self._asked = False                 # whether the font of the theme was asked for already
@@ -109,6 +110,21 @@ class Art:
                 picture.setDevicePixelRatio(ratio)
             self._fitted[key] = picture
         return self._fitted[key]
+
+    def stretched(self, address: str | None, size: QSize, ratio: float = 1.0) -> QPixmap | None:
+        """The picture at ``address`` scaled smooth to exactly ``size`` -- nothing of it cut away and no room left, for
+        a picture that is the whole front of a card and has its blanks (the pill of the index, the seal) where the page
+        writes into them (``ui.card``, ``presenter.FACES``).  The face pictures are of one shape, that of the cards, so
+        it is nowhere pulled out of shape.  It is kept, as ``scaled`` is."""
+        key = (address, size.width(), size.height(), round(ratio, 3))
+        if key not in self._stretched:
+            picture = self.picture(address)
+            if picture is not None:
+                wanted = QSize(max(1, round(size.width() * ratio)), max(1, round(size.height() * ratio)))
+                picture = picture.scaled(wanted, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                picture.setDevicePixelRatio(ratio)
+            self._stretched[key] = picture
+        return self._stretched[key]
 
     def _sprite(self, name: str) -> QPixmap | None:
         """The file ``name`` among the sprites the host keeps, as it is in the file (the first frame of an animated

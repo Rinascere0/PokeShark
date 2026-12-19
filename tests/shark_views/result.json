@@ -395,7 +395,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-     "art": null
+     "art": "art/card/serpent_spear.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.377,
+       0.1364
+      ],
+      "seal": [
+       0.8522,
+       0.8722,
+       0.0923
+      ],
+      "round": 0.0754
+     },
+     "seal": "3"
     }
    ],
    "slots": [
@@ -416,7 +431,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-      "art": null
+      "art": "art/card/serpent_spear.png",
+      "face": {
+       "corner": [
+        0.0476,
+        0.0384,
+        0.377,
+        0.1364
+       ],
+       "seal": [
+        0.8522,
+        0.8722,
+        0.0923
+       ],
+       "round": 0.0754
+      },
+      "seal": "3"
      }
     },
     {
@@ -464,7 +494,18 @@
    "colour": "#4c8a5c",
    "tag": "锦囊",
    "text": "其他角色依次打出【杀】；未打出者受到此牌使用者造成的1点伤害。",
-   "art": "art/card/barbarians.png"
+   "art": "art/card/barbarians.png",
+   "face": {
+    "corner": [
+     0.0476,
+     0.0398,
+     0.3631,
+     0.1321
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": ""
   }
  },
  "stage": {
@@ -486,7 +527,18 @@
     "colour": "#4c8a5c",
     "tag": "延时锦囊",
     "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
-    "art": "art/card/lightning.png"
+    "art": "art/card/lightning.png",
+    "face": {
+     "corner": [
+      0.0476,
+      0.0398,
+      0.3651,
+      0.1349
+     ],
+     "seal": null,
+     "round": 0.0754
+    },
+    "seal": ""
    }
   ],
   "targets": [],

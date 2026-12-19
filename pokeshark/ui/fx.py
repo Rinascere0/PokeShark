@@ -567,6 +567,7 @@ class Fx(QObject):
         """The face of ``card`` at the size of a card on the stage, as a picture to fly (``card.card_pixmap``'s way)."""
         face = CardFace("hand")
         face.art = art.of(self._page)
+        face.setFont(self._page.font())            # laid out as the card it is a copy of: a card off the page would have the application's font
         face.setFixedSize(size)
         face.set_card(card)
         picture = face.grab()
