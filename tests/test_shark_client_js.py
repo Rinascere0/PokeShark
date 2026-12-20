@@ -316,7 +316,7 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn("node.style.removeProperty('--broad');", script)
 
 
-INSIDE = r"""
+INSIDE_LOAD = r"""
 'use strict';
 var fs = require('fs'), os = require('os'), path = require('path');
 var text = fs.readFileSync(process.argv[2], 'utf8');
@@ -327,6 +327,11 @@ fs.writeFileSync(copy, text.replace(mark, mark + INPUT.line));
 require(copy);
 fs.unlinkSync(copy);
 fs.rmdirSync(room);
+"""
+"""The first part of ``INSIDE`` (and of ``FIT_WORDS``): the script is read again from a copy with one line more, ``INPUT.line``, that
+puts on ``PokeShark.inside`` what the test reads; the copy goes as soon as it is read."""
+
+INSIDE = INSIDE_LOAD + r"""
 var inside = PokeShark.inside, out = {kept: {}, results: []};
 INPUT.kept.forEach(function (name) { out.kept[name] = inside[name]; });
 INPUT.calls.forEach(function (call) {
@@ -334,6 +339,54 @@ INPUT.calls.forEach(function (call) {
 });
 process.stdout.write(JSON.stringify(out));
 """
+
+FIT_WORDS = INSIDE_LOAD + r"""
+var inside = PokeShark.inside, unit = 180 / 110, x = 100, y = 300, w = 128, h = 180;
+var pill = [0.0496, 0.0384, 0.369, 0.1307], left = pill[0] * w, top = pill[1] * h, down = (pill[3] - pill[1]) * h;
+var glyph = 0.72 * down, pad = unit, middle = y + top + down / 2;
+// a word as the page lays it out.  In a row beside the suit (``row``: the rank in the pill) its box is as tall as its size, about the
+// middle of the pill.  Else a block: its top and its height stand still, its right edge is the nearer of its width and its letters
+function word(size, where) {
+    var node = {style: {fontSize: size + 'px'}, at: where};
+    node.getBoundingClientRect = function () {
+        var now = parseFloat(node.style.fontSize);
+        if (where.row) return {left: where.x, top: where.middle - now / 2, right: where.x + 0.55 * now, bottom: where.middle + now / 2};
+        return {left: where.x, top: where.y, right: where.x + Math.min(where.w, where.letters * now), bottom: where.y + where.high};
+    };
+    return node;
+}
+function card(face, reveal, words) {
+    return {offsetWidth: w, offsetHeight: h, dataset: {reveal: reveal ? String(reveal) : ''},
+            classList: {contains: function (name) { return face && name === 'has-face'; }},
+            skCard: {face: {corner: pill}}, words: words,
+            getBoundingClientRect: function () { return {left: x, top: y, right: x + w, bottom: y + h, width: w, height: h}; },
+            querySelector: function (selector) { return words[selector.slice(1)] || null; }};
+}
+function fitted(node) {
+    inside.fitWords({querySelectorAll: function () { return [node]; }});
+    return Object.keys(node.words).map(function (kind) { return kind + ' ' + node.words[kind].style.fontSize; });
+}
+var rank = function () { return word(21, {row: true, x: x + left + pad + glyph + unit, middle: middle}); };
+var out = {
+    // a card of the hand whose picture is its whole front, seen whole: the rank in the pill at 21 px, the name of one letter under
+    // the pill at 26 px (as ``placeInFace`` writes them for this pill)
+    face_whole: fitted(card(true, 0, {'sk-card-rank': rank(),
+                                      'sk-card-name': word(26, {x: x + left, y: y + top + down + 1.8 * unit, w: w - 8 * unit - left, letters: 1, high: 17 * unit})})),
+    // the same card under the next one, 68.4 px of it seen: the name of four letters two on a line at 23 px, as wide as what is seen
+    face_strip: fitted(card(true, 68.4, {'sk-card-rank': rank(),
+                                        'sk-card-name': word(23, {x: x + left, y: y + top + down + 2.5 * unit, w: 68.4 - 2.5 * unit - left, letters: 4, high: 30 * unit})})),
+    // a name that stands over the pill, where nothing of a face is written
+    face_over_pill: fitted(card(true, 0, {'sk-card-name': word(16, {x: x + left, y: y + top, w: 60, letters: 3, high: 17 * unit})})),
+    // a paper card: its rank on the first line, a tag too near the foot of the card
+    paper: fitted(card(false, 0, {'sk-card-rank': word(21, {x: x + 8 * unit + 11.5 * unit + 2 * unit, y: y + 8 * unit, w: 40, letters: 0.6, high: 21}),
+                                  'sk-card-tag': word(10, {x: x + 8 * unit, y: y + 170, w: 60, letters: 2, high: 12})}))
+};
+process.stdout.write(JSON.stringify(out));
+"""
+"""A page of boxes that answer as the cards of the page do -- a card of the wide size whose words stand where ``placeInFace`` and
+``placeCorner`` put them --, given to ``Page.prototype.fitWords``: what each word's size came to (``LayoutTests``).  The boxes of the
+page are what was measured in a browser by the probes of the round; the numbers it prints are what was pinned."""
+
 KEPT = {
     "CARD_SIZES": "CARD_SIZES", "HAND_WHOLE": "HAND_WHOLE", "LOG_ICONS": "LOG_ICONS", "LOG_MARK": "LOG_MARK",
     "HINT_CARD_SEATS": "HINT_CARD_SEATS", "HINT_SKILL_SEATS": "HINT_SKILL_SEATS", "LOG_FROM": "LOG_FROM", "TRAY_LEAST": "TRAY_LEAST",
@@ -2460,6 +2513,28 @@ class LayoutTests(unittest.TestCase):
         script = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("SETTLED.indexOf(stage.kind) >= 0 || playing", script)
         self.assertIn("(this.moves() ? this.ms(450) : 0) + 'ms'", script)
+
+    def test_what_a_face_writes_is_held_to_its_pill_and_not_to_a_box_from_the_edges(self):
+        """数字还是特别小，像上标一样 (2026-12-20, the user's word on the preview, the second time that day: 牌面左上角的花色和点数字体
+        加大，目前在手牌区看不清太小了 was the first).  After the hand is on the page ``Page.prototype.fitWords`` measures what each card
+        writes and makes a word smaller, a pixel at a time, until it is inside the card: ``CARD_SAFE`` hundredths of the card's height
+        from its edges, on paper.  A card whose picture is the whole front of it writes nothing in such a box: its rank stands IN the
+        pill of the picture, about the middle of it -- 15 hundredths of the card's height under its top, where the box begins at
+        8 -- and its name under the pill, from the pill's left edge (5 hundredths from the card's).  So neither was ever inside the box,
+        and the rank of every such card of the HAND came down to 6 px (the sign of the suit is a picture and kept its size): on the web
+        page alone, for the stage, the piles and the tray never come to that pass, and the desktop page has none.  For those cards the box
+        begins where the pill does, and the rank is held across only (the pill's height ``placeInFace`` has given it); a paper card is
+        held as before.  The page here is one of boxes that answer as the cards do, laid out as ``placeInFace`` and ``placeCorner``
+        lay a word on the wide card; what it prints is what a browser measured by the probes of the round."""
+        if _node() is None:
+            self.skipTest("node is not on the PATH")
+        got = _run({"line": "    root.PokeShark.inside = {fitWords: Page.prototype.fitWords};"}, "", FIT_WORDS)
+        self.assertEqual(got, {
+            "face_whole": ["sk-card-rank 21px", "sk-card-name 26px"],      # the rank in the pill and the name under it: as written
+            "face_strip": ["sk-card-rank 21px", "sk-card-name 23px"],      # under the next card too, as wide as what is seen of it
+            "face_over_pill": ["sk-card-name 6px"],                       # a name over the pill is held to stand under it
+            "paper": ["sk-card-rank 21px", "sk-card-tag 6px"],            # a paper card: the box from the edges, as before
+        })
 
     def test_the_seats_stand_round_the_stage_the_same_way_on_both_pages(self):
         """Where the seats stand on a table that has the room for broad cards (2026-12-20, the user's UI kit: 角色区域使用横向信息卡片):

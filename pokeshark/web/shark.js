@@ -4970,16 +4970,25 @@
     /** After the cards are on the page: what each card writes is measured as the browser laid it out, and made smaller
      * letter by letter until it is inside the card (``CARD_SAFE`` from its edges; in a strip, in what the card over it leaves
      * seen).  ``cardNode`` leaves room by its sums; this holds them where a font is wider than they assumed -- no words
-     * touch or cross the border of a card (the user asked for it, 2026-12-11). */
+     * touch or cross the border of a card (the user asked for it, 2026-12-11).
+     *
+     * A card whose picture is the whole front of it writes nothing in a box from its edges: its index stands in the pill of the
+     * picture and its name under the pill (``placeInFace``), so for those the box begins where the pill does, and the rank is held
+     * across only -- the pill's height it has from ``placeInFace``.  (Until the evening of 2026-12-20 the rank and the name of every
+     * such card of the HAND were made smaller here, to 6 px at last, for they stood nearer to the corner than ``CARD_SAFE``: the
+     * sign of the suit, a picture, kept its size beside them, and the rank read like a superscript -- the user's word twice that day,
+     * 牌面左上角的花色和点数字体加大，目前在手牌区看不清太小了 and 数字还是特别小，像上标一样.  The stage, the piles and the tray
+     * never come here, so their cards were right, and the desktop page has no such pass.) */
     Page.prototype.fitWords = function (holder) {
         var nodes = (holder || this.element).querySelectorAll('.sk-card');
         Array.prototype.forEach.call(nodes, function (node) {
             if (!node.offsetWidth) return;
             var unit = node.offsetHeight / 110, box = node.getBoundingClientRect();
             var reveal = parseFloat(node.dataset.reveal) || 0;
-            var x0 = box.left + CARD_SAFE * unit;
+            var face = node.classList.contains('has-face') && node.skCard && node.skCard.face ? node.skCard.face.corner : null;
+            var x0 = box.left + (face ? face[0] * box.width : CARD_SAFE * unit);
             var x1 = reveal ? box.left + reveal - 2.5 * unit : box.right - CARD_SAFE * unit;
-            var y0 = box.top + CARD_SAFE * unit;
+            var y0 = box.top + (face ? face[3] * box.height : CARD_SAFE * unit);
             var y1 = box.bottom - CARD_SAFE * unit;
             ['sk-card-rank', 'sk-card-name', 'sk-card-tag'].forEach(function (kind) {
                 var words = node.querySelector('.' + kind);
@@ -4987,7 +4996,8 @@
                 var size = parseFloat(words.style.fontSize) || parseFloat(root.getComputedStyle(words).fontSize);
                 for (var tries = 0; tries < 24; tries += 1) {
                     var rect = words.getBoundingClientRect();
-                    var inside = rect.right <= x1 + 0.5 && rect.left >= x0 - 0.5 && rect.bottom <= y1 + 0.5 && rect.top >= y0 - 0.5;
+                    var inside = rect.right <= x1 + 0.5 && rect.left >= x0 - 0.5 && rect.bottom <= y1 + 0.5
+                        && (face && kind === 'sk-card-rank' ? true : rect.top >= y0 - 0.5);
                     if (inside || size <= 6) break;
                     size -= 1;
                     words.style.fontSize = size + 'px';
