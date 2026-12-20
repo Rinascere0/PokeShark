@@ -4,6 +4,26 @@
   704
  ],
  "round": 38,
+ "ui": {
+  "table": {
+   "file": "table.png",
+   "source": "assets/table_background.png",
+   "sha256": "532b0e19f06e2293b8ce801758e097a2cd396a1cb47ec71f916218375036e3a4",
+   "size": [
+    1920,
+    1080
+   ]
+  },
+  "card_back": {
+   "file": "card_back.png",
+   "source": "assets/card_back.png",
+   "sha256": "c149fc7773b2f975544e7d4260e82640046e77adddb490d99f84b7267abddfba",
+   "size": [
+    504,
+    704
+   ]
+  }
+ },
  "faces": {
   "arrows": {
    "file": "card/arrows.png",

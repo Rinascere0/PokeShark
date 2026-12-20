@@ -286,7 +286,8 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn("else if (act === 'fullscreen') fullscreen.toggle();", script)
         self.assertIn("fullscreen.forget(this.element);", script)
         self.assertIn(".sk-top .sk-full { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 4px 9px; }", style)
-        self.assertIn('.sk-top .sk-full[aria-pressed="true"] { color: var(--sk-accent); border-color: var(--sk-accent); }', style)
+        # the UI kit's colours since 2026-12-20 (pokeshark/ui/theme.py has the same): the bright gold is its own token
+        self.assertIn('.sk-top .sk-full[aria-pressed="true"] { color: var(--sk-highlight); border-color: var(--sk-highlight); }', style)
 
 
 INSIDE = r"""
@@ -315,7 +316,7 @@ KEPT = {
     "choose": "Page.prototype.choose", "rowsOf": "rowsOf", "handSize": "Page.prototype.handSize", "loanStep": "Page.prototype.loanStep",
     "HAND_SHRUNK": "HAND_SHRUNK", "HAND_LEAST": "HAND_LEAST", "HAND_READABLE": "HAND_READABLE", "LOAN_GAP": "LOAN_GAP",
     "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout", "SEAT_CELLS": "SEAT_CELLS",
-    "SETTLED": "SETTLED",
+    "SETTLED": "SETTLED", "WIDE": "WIDE", "WIDE_LEAST": "WIDE_LEAST", "WIDE_HEIGHT": "WIDE_HEIGHT", "WIDE_ROW": "WIDE_ROW",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -2450,6 +2451,37 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [5, width, 2]}])["results"][0] for width in (436, 482, 550)],
                          ["hand", "mid", "hand"])
         self.assertEqual([hand_ui.HandView._measure(5, width, 2) for width in (436, 482, 550)], [("hand", 48.0), ("mid", 84.0), ("hand", 104.0)])
+
+    def test_on_a_page_tall_enough_the_widest_card_stands_first_among_the_whole_sizes(self):
+        """2026-12-20, the user's word (the suit and the rank of a card of the hand were too small to read in the hand): on a page at
+        least ``WIDE_LEAST`` (900) tall the cards of the hand are the wide card (128 x 180) where the whole hand fits at it, in a row
+        of ``WIDE_HEIGHT`` -- a card of the hand is a fifth of the page's height in the UI kit --, and where none fits overlapped at
+        it; under that height the hand is as it was.  ``handSize`` says what ``HandView._measure`` says, its fourth number the height
+        of the page (``HandView._page_height`` there, the page's element here); how tall the row is and how far the next stands under
+        it are the desktop's (``row_height``).  How it looks is seen in pictures of the round."""
+        kept = _inside(["WIDE", "WIDE_LEAST", "WIDE_HEIGHT", "WIDE_ROW"])["kept"]
+        self.assertEqual(kept, {"WIDE": hand_ui.WIDE, "WIDE_LEAST": hand_ui.WIDE_LEAST, "WIDE_HEIGHT": hand_ui.WIDE_HEIGHT,
+                                "WIDE_ROW": hand_ui.WIDE_HEIGHT + 4})
+        self.assertEqual((kept["WIDE"], kept["WIDE_LEAST"], kept["WIDE_HEIGHT"], kept["WIDE_ROW"]), ("wide", 900, 210, 214))
+        hands = [(count, width, kept, tall) for count in range(0, 25) for width in range(200, 1500, 53) for kept in (0, 2)
+                 for tall in (0, 899, 900, 1080)]
+        got = _inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": list(hand)} for hand in hands])["results"]
+        self.assertEqual(len(got), 25 * 25 * 2 * 4)
+        self.assertEqual(got, [hand_ui.HandView._measure(*hand)[0] for hand in hands])
+        self.assertEqual(sorted(set(got)), ["hand", "mid", "mini", "small", "wide"])
+        # the wide card only from 900 on, and there only where the hand has it at that width (whole, or overlapped where no size fits)
+        for (count, width, kept, tall), name in zip(hands, got):
+            on_tall = hand_ui.HandView._measure(count, width, kept, 900)[0] == "wide"
+            self.assertEqual(name == "wide", tall >= 900 and on_tall, (count, width, kept, tall))
+        self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": list(hand)}])["results"][0]
+                          for hand in ((5, 1230, 0, 899), (5, 1230, 0, 900), (9, 1230, 0, 1080), (10, 1230, 0, 1080), (12, 1230, 0, 1080),
+                                       (5, 676, 0, 1080), (6, 676, 0, 1080), (0, 676, 0, 1080), (5, 676, 2, 1080), (3, 300, 5, 1080))],
+                         ["hand", "wide", "wide", "hand", "small", "wide", "hand", "wide", "wide", "mid"])
+        script = SCRIPT.read_text(encoding="utf-8")
+        # the page's own height decides, as the height of the page does on the desktop; the row is the wide card's where it stands
+        self.assertIn("var size = this.handSize(count, width, kept, this.element.clientHeight);", script)
+        self.assertIn("handHeight = wide ? WIDE_HEIGHT : HAND_HEIGHT,", script)
+        self.assertIn("rowHeight = wide ? WIDE_ROW : parseFloat(style.getPropertyValue('--sk-hand-row')) || HAND_HEIGHT;", script)
 
 
 # ---- a whole game over the link ----------------------------------------------------------------------------------

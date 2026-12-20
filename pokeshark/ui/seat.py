@@ -98,8 +98,12 @@ LONG_FONTS = (10, 9)
 the four would not fit whole (2026-12-12: 诸葛连弩 came out as 诸葛…).  The five never fit whole: the chip says what
 it can and the tool tip says the rest."""
 CHIP_LEAD = 2            # from the left edge of a chip that names its card to the sign of the suit
-CHIP_FILL = (12, 17, 25, 150)
-BAND_FILL = (12, 17, 25, 226)
+EMPTY_DOT, EMPTY_EDGE = "#162c26", "#74735a"
+"""A point of vigour the seat has not: the kit's hollow point (``.sk-dot`` of shark.css)."""
+EMPTY_DOT, EMPTY_EDGE = "#162c26", "#74735a"
+"""A point of vigour the seat has not: the kit's hollow point (``.sk-dot`` of shark.css)."""
+CHIP_FILL = (8, 26, 22, 150)
+BAND_FILL = (8, 26, 22, 227)
 SPRITE_ALIASES = {"porygonz": "porygon-z", "landorus": "landorus-therian"}
 """The heroes of the wild kingdom whose sprite the assets keep under another name: 3D龙Z is written with its
 hyphen there, and the hero of 土地云 is the therian form (灵兽形态) -- the assets keep the incarnate form under
@@ -384,9 +388,9 @@ class SeatPlate(QWidget):
                                            window.center().y() - portrait.height() / 2), portrait)
             painter.restore()
         veil = QLinearGradient(window.topLeft(), window.bottomLeft())
-        veil.setColorAt(0.0, QColor(37, 50, 64, 0))
-        veil.setColorAt(0.55, QColor(37, 50, 64, 40))
-        veil.setColorAt(1.0, QColor(37, 50, 64, 235))
+        veil.setColorAt(0.0, QColor(17, 44, 38, 0))
+        veil.setColorAt(0.55, QColor(17, 44, 38, 40))
+        veil.setColorAt(1.0, QColor(17, 44, 38, 235))
         painter.setPen(Qt.NoPen)
         painter.setBrush(QBrush(veil))
         painter.save()
@@ -438,7 +442,7 @@ class SeatPlate(QWidget):
         if self._targeted:
             # the mark of a seat that is chosen: a ring over the middle of its portrait
             centre = QPointF(window.center().x(), window.center().y())
-            painter.setBrush(QColor(96, 179, 208, 40))
+            painter.setBrush(QColor(148, 180, 203, 40))
             painter.setPen(QPen(_colour("target"), 2.4))
             painter.drawEllipse(centre, 17, 17)
             painter.setPen(Qt.NoPen)
@@ -516,8 +520,8 @@ class SeatPlate(QWidget):
                     painter.drawEllipse(QPointF(centre.x() - spec.dot * 0.16, centre.y() - spec.dot * 0.2),
                                         spec.dot * 0.16, spec.dot * 0.13)
                 else:
-                    painter.setPen(QPen(_colour("muted"), 1.2))
-                    painter.setBrush(QColor(26, 34, 44))
+                    painter.setPen(QPen(QColor(EMPTY_EDGE), 1.2))
+                    painter.setBrush(QColor(EMPTY_DOT))
                     painter.drawEllipse(centre, spec.dot / 2 - 0.6, spec.dot / 2 - 0.6)
 
         # the armour (the draft's 护甲): a square pip for every point, right of the row of vigour, in steel
@@ -635,7 +639,7 @@ class SeatPlate(QWidget):
             box = QRectF(window.center().x() - metrics.horizontalAdvance("阵亡") / 2 - 8, window.center().y() - 13,
                          metrics.horizontalAdvance("阵亡") + 16, 26)
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(12, 17, 25, 200))
+            painter.setBrush(QColor(8, 26, 22, 200))
             painter.drawRoundedRect(box, 6, 6)
             painter.setFont(gone)
             painter.setPen(_colour("danger"))

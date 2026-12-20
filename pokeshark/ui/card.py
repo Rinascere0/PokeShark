@@ -74,20 +74,30 @@ TAG = 9.5
 CHIP_LEAST = 8.0 / TAG
 """The least unit (a card's height over 110, what everything on a card is scaled by) the word of that chip is drawn at:
 never under 8 px, on a mini card too."""
-DIM = (18, 24, 31, 110)
+DIM = (8, 26, 22, 150)
 """The wash over a card nothing can be done with: the card stays paper, it is only greyed, and its name reads still
 (the review of 2026-12-11 asked that)."""
 HOVER = (255, 255, 255, 34)
 
 # -- the face of a card: the picture that is the whole front of it (``_place_face``) ----------------------------------
-FACE_GLYPH = 0.64
+FACE_GLYPH = 0.72
 """The side of the sign of the suit in the pill of a face, in hundredths of the height of the pill's fill."""
-FACE_RANK = 0.93
-"""The pixel size of the rank in the pill of a face at the most, in the same hundredths (a digit is about 0.72 of
-its size high)."""
-FACE_SIDE = 2.6
+FACE_RANK = 1.25
+"""The pixel size of the rank in the pill of a face at the most, in the same hundredths -- as tall as the pill has it: the
+index fills the blank the picture leaves (until 2026-12-20 it was 0.93 of the pill's height, and the user found it too small
+to read in the hand).  No larger than leaves what the rank paints within the pill's height -- measured in the font it is
+written in, its tail under the line included (a J and a Q hang one), which may stand ``FACE_TAIL`` out of the pill: a rank
+with a tail stays at the size it had, about the pill's height, and a digit grows by a quarter (``_place_face``)."""
+FACE_TAIL = 1.5
+"""How far the tail of a J and of a Q may stand out of the pill of a face, over its height, in hundredths of the card's
+height: any other rank stays within the pill to the pixel."""
+TAILED = frozenset("JQ")
+"""The ranks whose letter hangs a tail under the line."""
+FACE_SIDE = 1.0
 """Between the fill of the pill and the first and the last stroke of what is written in it, in hundredths of the card's
 height."""
+FACE_GAP = 1.0
+"""Between the sign of the suit and the rank in the pill of a face, in the same hundredths (``GAP`` is the room on paper)."""
 FACE_RIM = 0.8
 """How wide the rim is round everything the page writes over the picture of a face, in hundredths of the card's height."""
 FACE_NAME = 1.8
@@ -96,6 +106,10 @@ hundredths."""
 FACE_RANK_LEAST = 9
 """The least pixel size the rank in the pill of a face is written at while what is seen of the card has room for it:
 the pill is a certain share of the card, and on a mini card that is under 7 pixels high."""
+FACE_FLOOR = 6
+"""The least pixel size the rank is ever written at: under that nothing is read.  The rank comes down to it for two
+reasons -- a pill too short for the least that reads (a mini card's), and for want of room across."""
+
 FACE_GLYPH_LEAST = 6.5
 """The least side of the sign of the suit there, in pixels, as ``FACE_RANK_LEAST``."""
 SEAL = 1.25
@@ -443,10 +457,19 @@ def _place_face(card: dict, face: dict, reveal: float, width: int, height: int, 
     room = max(0.0, corner.width() - 2 * pad)                     # inside the pill
     edge = max(0.0, right - corner.left() - pad)                  # what is seen of the card, past the pill's left side
     side = max(FACE_GLYPH_LEAST, FACE_GLYPH * corner.height())
-    least = max(6, min(FACE_RANK_LEAST, round(FACE_RANK * corner.height())))
-    px = max(least, round(FACE_RANK * corner.height()))
+    least = max(FACE_FLOOR, min(FACE_RANK_LEAST, round(FACE_RANK * corner.height())))
+    rim = FACE_RIM * unit
+    # as large as the pill has it by its height -- the index fills the blank --, but no larger than leaves what the rank
+    # paints within the pill's height, its tail under the line included (a J and a Q hang one), which may stand ``FACE_TAIL``
+    # out of it.  What it paints is measured in the font it is written in: a digit is about three quarters of its size tall
+    # there, a J and a Q a fifth more
+    most = round(FACE_RANK * corner.height())
+    tail = FACE_TAIL * unit if set(rank_words) & TAILED else 0.0
+    px = max(least, most)
+    while rank_words and px > FACE_FLOOR and painted(bold, rank_words, px).height() > corner.height() + tail:
+        px -= 1                              # on a mini card's pill the least that reads is taller than the pill: the pill wins
     wide = spread(bold, rank_words, px) if rank_words else 0.0
-    gap = GAP * unit
+    gap = FACE_GAP * unit
     while rank_words and side + gap + wide > min(room, edge) + 0.01 and px > least:
         px -= 1
         wide = spread(bold, rank_words, px)
@@ -457,7 +480,6 @@ def _place_face(card: dict, face: dict, reveal: float, width: int, height: int, 
         side = max(least_side, side - 0.25 * corner.height())
     if card.get("suit") and side > edge + 0.01:
         side = 0.0                            # too narrow for any: the picture alone
-    rim = FACE_RIM * unit
     if side:
         # about the middle of the room the pill leaves -- of what is seen of it, where the next card lies over part of the pill
         shown = side + (gap + wide if rank_words else 0.0)

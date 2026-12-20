@@ -650,11 +650,27 @@ class SpriteArtTests(unittest.TestCase):
         for name in ("porygonz", "Pikachu", "mr.mime", "a" * 41, "", "../pikachu", "notes"):
             self.assertEqual((art.picture("sprite:" + name), art.has("sprite:" + name)), (None, False), name)   # another name, another case, no name a file may have
         self.assertIsNone(art.picture("sprite:"))
-        self.assertTrue(art.has("art/table.jpg"))                                          # the theme's own pictures as before
+        self.assertTrue(art.has("art/table.png"))                                          # the theme's own pictures as before
         self.assertIs(art.picture("sprite:pikachu"), art.picture("sprite:pikachu"))           # kept, as they are
         bare = art_ui.Art(self.theme)
         self.assertEqual((bare.picture("sprite:pikachu"), bare.has("sprite:pikachu"), bare.fitted("sprite:pikachu", QSize(64, 64))),
                          (None, False, None))                                              # the host said of no directory
+
+    def test_the_picture_of_the_back_of_a_card_is_cut_by_the_round_of_its_corners(self):
+        """``Art.rounded`` (2026-12-20, with the UI kit): the picture of the back of a card was cut out of a card and keeps the dark of
+        that card's corners (``tools/make_faces.py``) -- drawn as it is, four dark corners would stand on the table.  So it is scaled
+        as ``scaled`` scales it and cut by ``BACK_ROUND`` of its width: a corner of the picture is see-through, the rest is the picture's
+        own.  Kept, as ``scaled`` is; None where the theme has none."""
+        art, back = self.art, self.art.address("card_back")
+        cut = art.rounded(back, QSize(52, 74), 1.0)
+        self.assertEqual((cut.width(), cut.height(), cut.devicePixelRatioF()), (52, 74, 1.0))
+        self.assertIs(cut, art.rounded(back, QSize(52, 74), 1.0))
+        self.assertIsNot(cut, art.rounded(back, QSize(52, 74), 2.0))
+        self.assertEqual((art.rounded("art/nope.png", QSize(52, 74)), art.rounded(None, QSize(52, 74))), (None, None))
+        image, whole = cut.toImage(), art.scaled(back, QSize(52, 74), 1.0).toImage()
+        self.assertEqual((image.pixelColor(0, 0).alpha(), whole.pixelColor(0, 0).alpha()), (0, 255))       # the dark corner, gone
+        for x, y in ((26, 0), (26, 73), (0, 37), (51, 37), (26, 37)):                                       # ... and nowhere else
+            self.assertEqual(image.pixelColor(x, y).name(), whole.pixelColor(x, y).name(), (x, y))
 
     def test_a_sprite_stands_whole_in_the_window_of_a_card_where_a_portrait_covers_it(self):
         art = self.art

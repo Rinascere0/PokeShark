@@ -260,6 +260,7 @@ class SharkPage(QWidget):
         self.keys.end_clicked.connect(self._end_clicked)
         self.keys.skip_clicked.connect(self._skip_clicked)
         self.action_bar.least_changed.connect(self._keep_least)
+        self.hand.row_changed.connect(self._keep_least)      # the hand's row is taller while its cards are the wide one
         self.overlay.again_clicked.connect(self._again)
         self.overlay.back_clicked.connect(self._show_setup)
 
@@ -294,6 +295,9 @@ class SharkPage(QWidget):
     def resizeEvent(self, _event) -> None:
         self.overlay.resize(self.size())
         self._fit_log()
+        # the row of the hand follows the height of the page (the wide card from ``hand.WIDE_LEAST``, ui/hand.py): its
+        # height is said before the page is laid out, which takes the needs as they are now
+        self.hand._relayout()
         self._lay_out()                                  # the log's new width changed the table's: laid out before the tray
         self._place_tray()
 
@@ -367,20 +371,21 @@ class SharkPage(QWidget):
 
     def paintEvent(self, _event) -> None:
         """The page paints its own background: in a window of its own nothing dark lies under it, and a plain
-        widget with a stylesheet paints none.  A theme that has a picture of a table (``art/table.jpg``) has it
-        under everything, darkened so that the words of the page still read."""
+        widget with a stylesheet paints none.  A theme that has a picture of a table (``art/table.png``) has it
+        under everything, as it is: a veil of a tenth is laid over it, so that the table's own colour shows where the
+        picture is lighter (until 2026-12-20 it was darkened by six tenths, for the navy look)."""
         painter = QPainter(self)
         picture = self.art.scaled(self._theme.art["table"], self.size(), self.devicePixelRatioF())
         if picture is None:
             painter.fillRect(self.rect(), QColor(look.TOKENS["background"]))
             return
         painter.drawPixmap(QPoint(0, 0), picture)
-        painter.fillRect(self.rect(), QColor(18, 24, 31, 150))
+        painter.fillRect(self.rect(), QColor(16, 66, 56, 31))
         # darker still under the line above the table and under the line that answers, where words stand on it alone
         for top in (True, False) if BAND else ():
             band = QLinearGradient(QPointF(0, 0 if top else self.height()), QPointF(0, BAND if top else self.height() - BAND))
-            band.setColorAt(0.0, QColor(18, 24, 31, 96))
-            band.setColorAt(1.0, QColor(18, 24, 31, 0))
+            band.setColorAt(0.0, QColor(8, 26, 22, 110))
+            band.setColorAt(1.0, QColor(8, 26, 22, 0))
             painter.fillRect(QRectF(0, 0 if top else self.height() - BAND, self.width(), BAND), QBrush(band))
 
     # -- the set-up -------------------------------------------------------------------------------------------

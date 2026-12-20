@@ -13,26 +13,35 @@
    before there was art.  A hero the theme has no portrait of has the sprite the host keeps for it (an <img> of shark.js). */
 
 .sk {
-    --sk-background: #302b23;
-    --sk-table: #4a3d2e;
-    --sk-surface: #3d3629;
-    --sk-card: #4a4033;
-    --sk-border: #6a5c46;
-    --sk-accent: #c6a460;           /* the colour of action: the seat whose turn it is, a card chosen, the key that confirms */
-    --sk-accent-dim: #8a7448;
-    --sk-target: #60b3d0;           /* what can be chosen: a seat that what is chosen can be for, a card a prompt waits for */
-    --sk-text: #e9edf4;
-    --sk-muted: #9aa7b9;
-    --sk-disabled: #626d7b;
-    --sk-danger: #d16b65;
-    --sk-success: #65b994;          /* vigour, healing */
-    --sk-hover: #565043;
-    --sk-pressed: #3a352b;
-    --sk-selected: #5c4e2e;
-    --sk-primary: #c6a460;
+    /* the colours of the 翡翠秘境 kit (2026-12-20, the user's; its demo/theme.css), as the desktop page has them too
+       (pokeshark/ui/theme.py): the felt of the table, its panels and what is raised on them, the words, the line of a panel, the
+       colours of action, of what can be chosen, of danger and of vigour.  Until that day the page was navy, then (2026-12-18)
+       warm brown */
+    --sk-background: #164238;       /* the page: the felt of the table, where its picture does not reach */
+    --sk-table: #164238;
+    --sk-surface: #112c26;          /* panels */
+    --sk-card: #1b3930;             /* buttons, chips: what is raised on a panel */
+    --sk-border: #806b42;
+    --sk-edge-dim: #55482e;         /* the line of what does nothing now */
+    --sk-deep: #0d251f;             /* what is pressed, and the deepest panel */
+    --sk-accent: #be9951;           /* the colour of action: a card chosen, the edge of a picture of a card */
+    --sk-accent-dim: #55482e;
+    --sk-highlight: #edc16b;        /* the seat whose turn it is, what is lit under the mouse, a key that is on */
+    --sk-target: #94b4cb;           /* what can be chosen: a seat that what is chosen can be for, a card a prompt waits for */
+    --sk-target-rgb: 148, 180, 203; /* the same, where it is drawn with some transparency */
+    --sk-text: #f0dbaf;
+    --sk-muted: #aaab8d;
+    --sk-disabled: #6f7a68;
+    --sk-danger: #cf7665;
+    --sk-success: #8ab784;          /* vigour, healing */
+    --sk-hover: #24463c;
+    --sk-pressed: #0d251f;
+    --sk-selected: #be9951;
+    --sk-primary: #be9951;
+    --sk-primary-picture: linear-gradient(145deg, #e3bb69, #b6873d);     /* the key that confirms, as the kit draws it */
     --sk-primary-hover: #d4b473;
     --sk-primary-pressed: #b09050;
-    --sk-on-primary: #1c1408;       /* what is written on the key that confirms */
+    --sk-on-primary: #2c2115;       /* what is written on the key that confirms */
     --sk-paper: #f5eedc;
     --sk-ink: #22262e;
     --sk-red-suit: #c0392b;
@@ -41,11 +50,12 @@
     --sk-face-ink: #241812;        /* what is written over the picture that is the whole front of a card (ui/card.py) */
     --sk-face-red: #d81e2c;        /* the sign of a red suit there */
     --sk-face-rim: #f7ecd2;        /* a rim under every letter and sign written over such a picture */
-    --sk-private: #c6a460;
-    --sk-turn: #7f8da3;
-    --sk-skill: #b07fd6;            /* a line of the log that tells of a skill */
-    --sk-judgement: #9a6bbf;        /* one that tells of a judgement, and the tile of a card in the judgement area */
-    --sk-display: "PokeSharkDisplay", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif;
+    --sk-private: #8ab784;          /* a line of the log only I was told: mine, as a line that tells of me is green */
+    --sk-turn: #aaab8d;             /* the number of a turn in the log */
+    --sk-skill: #c2a1ce;            /* a line of the log that tells of a skill */
+    --sk-judgement: #b9a0dc;        /* one that tells of a judgement, and the tile of a card in the judgement area */
+    --sk-tooltip: #0e2823;
+    --sk-panel-picture: linear-gradient(145deg, #1c3931f7, #0d251ff7);   /* a panel on the table, as the kit draws it */
     /* the font of the theme first (loaded by shark.js under the name PokeSharkDisplay), then the page's own: for the
      * words written large */
     container: sk / inline-size;
@@ -65,7 +75,7 @@
 .sk p { margin: 0; }
 
 /* the page on its own (index.html of this directory): it fills the window, and scrolls under the desktop page's least size */
-.sk-own { margin: 0; background: #141c24; }
+.sk-own { margin: 0; background: var(--sk-background); }
 .sk-own > .sk { min-height: 560px; min-height: max(560px, 100vh); min-height: max(560px, 100dvh); }
 /* the page mounted on a page of the lobby of Pokemon Battle Env (PokeShark.mount with embedded: true): the page of the lobby is
    as high as the room it has, and the game fills it -- never smaller than the desktop page's least size, 900 x 560 (under that
@@ -79,24 +89,28 @@
     color: var(--sk-text); background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 6px;
     font: inherit; line-height: inherit; cursor: pointer;
 }
-.sk-btn:hover:not(:disabled) { background: var(--sk-hover); border-color: #5a7091; }
+.sk-btn:hover:not(:disabled) { background: var(--sk-hover); border-color: var(--sk-highlight); }
 .sk-btn:active:not(:disabled) { background: var(--sk-pressed); }
-.sk-btn:disabled { color: var(--sk-disabled); border-color: #2e3b4a; background: #1f2a36; cursor: default; }
-.sk-btn.is-on, .sk-btn.is-checked { background: var(--sk-selected); border-color: var(--sk-accent); color: #ffffff; }
+/* a key that cannot be pressed keeps its box and its words, at 55 % (the kit: ``button:disabled`` is the same key at 42 %):
+   on the colour of the deep it was a dark box on a dark panel, and its words could not be read (seen in the first pictures
+   of the theme) */
+.sk-btn:disabled { color: var(--sk-text); border-color: var(--sk-edge-dim); background: var(--sk-card); opacity: 0.55; cursor: default; }
+/* a key that is on (战报 shut or open, 托管, a speed) is gold, as the key that confirms (the kit: ``button[aria-pressed=true]``) */
+.sk-btn.is-on, .sk-btn.is-checked { background: var(--sk-primary-picture); border-color: var(--sk-highlight); color: var(--sk-on-primary); font-weight: 700; }
 .sk-btn:focus-visible { border-color: var(--sk-accent); outline: none; }
 /* the key that confirms is the colour of action, with dark words on it (until 2026-12-11 it was blue) */
-.sk-btn.sk-primary { min-height: 36px; padding: 7px 26px; color: var(--sk-on-primary); background: var(--sk-primary); border-color: var(--sk-primary); font-weight: 700; }
-.sk-btn.sk-primary:hover:not(:disabled) { background: var(--sk-primary-hover); border-color: var(--sk-primary); }
-.sk-btn.sk-primary:active:not(:disabled) { background: var(--sk-primary-pressed); border-color: var(--sk-primary); }
-.sk-btn.sk-primary:disabled { color: var(--sk-disabled); background: #2e3a48; border-color: #2e3a48; }
-.sk-btn.sk-danger { color: var(--sk-danger); border-color: #6e3a3d; }
-.sk-btn.sk-danger:hover:not(:disabled) { background: #3a2628; border-color: var(--sk-danger); }
+.sk-btn.sk-primary { min-height: 36px; padding: 7px 26px; color: var(--sk-on-primary); background: var(--sk-primary-picture); border-color: var(--sk-highlight); font-weight: 700; }
+.sk-btn.sk-primary:hover:not(:disabled) { background: linear-gradient(145deg, #ecc478, #c2934a); border-color: var(--sk-highlight); }
+.sk-btn.sk-primary:active:not(:disabled) { background: linear-gradient(145deg, #d0a95c, #a67a35); border-color: var(--sk-highlight); }
+.sk-btn.sk-primary:disabled { color: var(--sk-text); background: var(--sk-card); border-color: var(--sk-edge-dim); font-weight: 400; }
+.sk-btn.sk-danger { color: #e2a18e; border-color: #855b4d; }
+.sk-btn.sk-danger:hover:not(:disabled) { background: #3a2a26; border-color: var(--sk-danger); }
 .sk-btn.sk-danger.is-armed { color: #ffffff; background: var(--sk-danger); border-color: var(--sk-danger); }
 .sk-btn.sk-speed { min-width: 30px; padding: 4px 9px; }
 /* the browser's fullscreen (shark.js ``fullscreen``): an icon-only key like the speeds, shown where the browser
    has the fullscreen at all (an iPhone's Safari takes none); golden while it is on, as the turn is */
 .sk-top .sk-full { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 4px 9px; }
-.sk-top .sk-full[aria-pressed="true"] { color: var(--sk-accent); border-color: var(--sk-accent); }
+.sk-top .sk-full[aria-pressed="true"] { color: var(--sk-highlight); border-color: var(--sk-highlight); }
 .sk-btn.sk-pass { color: var(--sk-muted); }
 .sk-btn.sk-option { min-height: 30px; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
 /* the keys that answer (beside the hand, .sk-keys), when the theme has frames of its own: the frame is the border of the key --
@@ -136,7 +150,7 @@
 /* cannot be used now (not this phase, or its condition is not met): dimmed, the kind still told */
 .sk-btn.sk-btn-skill:not(.is-spent):not(.is-locked):disabled { opacity: 0.62; background: transparent; }
 /* being used: the colour of action all over */
-.sk-btn.sk-btn-skill.is-on, .sk-btn.sk-btn-skill.is-on:hover { border-color: #ffd27a; background: rgba(198, 164, 96, 0.42); color: #fff3d6; }
+.sk-btn.sk-btn-skill.is-on, .sk-btn.sk-btn-skill.is-on:hover { border-color: #ffd27a; background: rgba(190, 153, 81, 0.42); color: #fff3d6; }
 .sk-btn.sk-btn-skill:hover:not(:disabled):not(.is-on) { color: #e0c58a; background: var(--sk-hover); }
 .sk-btn.sk-btn-skill:disabled { color: var(--sk-disabled); border-color: var(--sk-border); background: transparent; }
 /* the keys of the log's two levels and the two that shut and open it */
@@ -156,7 +170,7 @@
 }
 .sk-panel {
     width: 100%; max-width: 720px; padding: 26px 32px;
-    color: var(--sk-text); background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+    color: var(--sk-text); background: var(--sk-panel-picture); border: 1px solid var(--sk-border); border-radius: 8px;
     /* eight pixels between the rows, as the desktop page has them since the row of the packs was added (2026-12-15): at
        twelve, a hero of the longest text stood 12 px under the window at 1062 x 584 */
     display: flex; flex-direction: column; gap: 8px;
@@ -172,7 +186,7 @@
 }
 .sk-row-body > .sk-select, .sk-row-body > .sk-input { flex: 1 1 180px; }
 .sk-input { max-width: 260px; }
-.sk-select:hover:not(:disabled) { border-color: #5a7091; }
+.sk-select:hover:not(:disabled) { border-color: var(--sk-highlight); }
 .sk-select:disabled, .sk-input:disabled { color: var(--sk-disabled); }
 .sk-select:focus-visible, .sk-input:focus-visible { border-color: var(--sk-accent); outline: none; }
 .sk-setup-hero { min-height: 58px; padding-left: 52px; }
@@ -191,7 +205,7 @@
 .sk-codex { flex: 1 1 0; min-height: 0; padding: 12px; overflow: hidden; display: flex; }
 .sk-codex-panel {
     flex: 1 1 0; max-width: 960px; min-width: 0; min-height: 0; margin: 0 auto; padding: 14px 16px;
-    color: var(--sk-text); background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+    color: var(--sk-text); background: var(--sk-panel-picture); border: 1px solid var(--sk-border); border-radius: 8px;
     display: flex; flex-direction: column; gap: 10px;
 }
 /* a narrow page (the least window of the lobby, where its page is 720 wide): the column of the groups and the entries is narrower,
@@ -239,7 +253,7 @@
    made of (the line above it and the console under it are panels of their own, and the log) */
 .sk.has-table::before {
     content: ""; position: absolute; z-index: -1; inset: 0;
-    background-image: linear-gradient(rgba(18, 24, 31, 0.38), rgba(18, 24, 31, 0.38)), var(--sk-table-picture);
+    background-image: linear-gradient(rgba(10, 30, 26, 0.12), rgba(10, 30, 26, 0.12)), var(--sk-table-picture);
     background-position: center; background-size: cover;
 }
 
@@ -252,17 +266,18 @@
    (ui/panels.py, ``TopBar``) */
 .sk-top {
     flex: none; height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap;
-    background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+    background: #0e2823ed; border: 1px solid var(--sk-border); border-radius: 8px;
 }
 .sk-top-space { flex: 1; }
 .sk-top-mode, .sk-top-who { color: var(--sk-muted); font-size: 12px; }
 .sk-top-turn { color: var(--sk-accent); font-size: 14px; font-weight: 700; }
-.sk-phases { display: flex; gap: 4px; }
+/* the six phases in one pill of their own, close together; the one the game is in is the only one that stands out (the kit) */
+.sk-phases { display: flex; gap: 2px; padding: 3px; border: 1px solid rgba(110, 104, 70, 0.26); border-radius: 30px; }
 .sk-phase {
-    padding: 0 7px; border-radius: 9px; border: 1px solid var(--sk-border);
-    font-size: 11px; line-height: 16px; color: var(--sk-muted); background: var(--sk-card);
+    padding: 0 9px; border-radius: 24px; border: 1px solid transparent;
+    font-size: 11px; line-height: 16px; color: var(--sk-muted); background: transparent;
 }
-.sk-phase.is-on { color: var(--sk-on-primary); background: var(--sk-accent); border-color: var(--sk-accent); font-weight: 700; }
+.sk-phase.is-on { color: #1b251b; background: #d5ac61; border-color: #d5ac61; font-weight: 700; }
 .sk-phase.is-done { color: var(--sk-disabled); background: transparent; }
 .sk-phase.is-done::before { content: "\2713\a0"; }
 
@@ -302,19 +317,21 @@
 .sk-pile + .sk-pile { margin-left: 4px; }
 .sk-deck {
     position: absolute; left: 0; top: 4px; width: 52px; height: 74px; border-radius: 5px;
-    background: #223c60; border: 1.2px solid #6f8fc4;
-    box-shadow: 2px -2px 0 -0.2px #223c60, 2px -2px 0 0.8px #6f8fc4, 4px -4px 0 -0.2px #223c60, 4px -4px 0 0.8px #6f8fc4;
+    background: var(--sk-card); border: 1.2px solid var(--sk-border);
+    box-shadow: 2px -2px 0 -0.2px var(--sk-card), 2px -2px 0 0.8px var(--sk-border), 4px -4px 0 -0.2px var(--sk-card), 4px -4px 0 0.8px var(--sk-border);
 }
 .sk-deck::after { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--sk-accent); transform: rotate(45deg); }
 /* the theme has a picture of a card back: the pile is three of them, each a little aside and above the other
    (ui/table_view.py); the top one lies where the pile always lay */
 .sk-deck.has-back {
-    left: 4px; top: 0; border: 0; border-radius: 0; box-shadow: none;
+    left: 4px; top: 0; border: 0; box-shadow: none;
     background: var(--sk-card-back-picture) center / cover no-repeat;
+    border-radius: 7.54% / 5.4%;                 /* the pack's round (38 of 504): the picture keeps the dark of its corners */
+    box-shadow: 0 8px 14px rgba(0, 0, 0, 0.33);
 }
 .sk-deck.has-back::before, .sk-deck.has-back::after {
     content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; margin: 0;
-    background: inherit;
+    background: inherit; border-radius: inherit;
 }
 .sk-deck.has-back::before { transform: translate(-2px, 2px); }
 .sk-deck.has-back::after { transform: translate(-4px, 4px); }
@@ -329,7 +346,7 @@
 .sk-console {
     flex: none; min-height: 184px; padding: 0 10px;
     display: flex; align-items: center; gap: 10px;
-    background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 12px;
+    background: var(--sk-panel-picture); border: 1px solid var(--sk-border); border-radius: 8px;
 }
 .sk-mine { flex: none; width: 146px; }
 /* the region of my skills is as tall as my card (182, ui/skills.py): a skill has 28 px, four of them fit one under another (gap
@@ -366,16 +383,16 @@
    table says which it is and changes it) */
 .sk-log {
     flex: none; width: 224px; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 6px 8px;
-    background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+    background: var(--sk-panel-picture); border: 1px solid var(--sk-border); border-radius: 8px;
 }
 .sk-log-head { flex: none; display: flex; align-items: center; gap: 4px; }
-.sk-log-title { flex: 1; min-width: 0; color: var(--sk-muted); font-size: 12px; line-height: 20px; white-space: nowrap; }
+.sk-log-title { flex: 1; min-width: 0; color: var(--sk-text); font-size: 16px; font-weight: 700; line-height: 20px; white-space: nowrap; }
 .sk-log-view {
     flex: 1; min-height: 0; overflow: auto; contain: size; padding: 2px 4px 4px 2px;   /* size: its lines ask for no height */
-    color: var(--sk-text); font-size: 12px; scrollbar-width: thin; scrollbar-color: #42556c transparent;
+    color: var(--sk-text); font-size: 13px; line-height: 1.6; scrollbar-width: thin; scrollbar-color: #7e6a49 transparent;
 }
-.sk-log-head-line { margin-top: 7px; color: var(--sk-turn); font-size: 11px; }
-.sk-log-line { overflow-wrap: anywhere; }
+.sk-log-head-line { margin-top: 8px; padding-bottom: 2px; border-bottom: 1px solid rgba(138, 121, 81, 0.23); color: var(--sk-turn); font-size: 12px; }
+.sk-log-line { overflow-wrap: anywhere; margin-top: 5px; }
 /* a line by its kind (presenter.log_kind): damage, healing and skills bold */
 .sk-log-line.is-damage { color: var(--sk-danger); font-weight: 600; }
 .sk-log-line.is-heal { color: var(--sk-success); font-weight: 600; }
@@ -419,14 +436,14 @@
 }
 .sk-seat {
     position: absolute; inset: 3px; display: flex; flex-direction: column;
-    background: var(--sk-surface); border: 1px solid var(--sk-border); border-radius: 10px;
+    background: var(--sk-panel-picture); border: 1px solid var(--sk-border); border-radius: 8px;
 }
 /* the kingdom's colour along the left of the card */
 .sk-seat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 10px 0 0 10px; background: var(--kingdom, #9a9a9a); pointer-events: none; }
-.sk-plate.is-current .sk-seat { border-color: var(--sk-accent); box-shadow: 0 0 0 2px var(--sk-accent); }
-.sk-plate.is-current::before { content: ""; position: absolute; z-index: 2; left: 50%; top: 0; width: 9px; height: 9px; margin-left: -4.5px; background: var(--sk-accent); transform: rotate(45deg); border-radius: 1px; }
+.sk-plate.is-current .sk-seat { border-color: var(--sk-highlight); box-shadow: 0 0 0 1.5px var(--sk-highlight), 0 0 0 3.5px rgba(177, 139, 67, 0.14), 0 6px 18px rgba(0, 0, 0, 0.27); }
+.sk-plate.is-current::before { content: ""; position: absolute; z-index: 2; left: 50%; top: 0; width: 9px; height: 9px; margin-left: -4.5px; background: var(--sk-highlight); transform: rotate(45deg); border-radius: 1px; }
 .sk-plate.is-targeted .sk-seat { border-color: var(--sk-target); box-shadow: 0 0 0 2px var(--sk-target); }
-.sk-plate.is-current.is-targeted .sk-seat { box-shadow: 0 0 0 2px var(--sk-target), 0 0 0 4px var(--sk-accent); }
+.sk-plate.is-current.is-targeted .sk-seat { box-shadow: 0 0 0 2px var(--sk-target), 0 0 0 4px var(--sk-highlight); }
 .sk-plate.is-targetable .sk-seat { outline: 1.4px dashed var(--sk-target); outline-offset: 1px; }
 .sk-plate.is-dead { opacity: 0.55; }
 .sk-plate.is-targetable { cursor: pointer; }
@@ -439,13 +456,13 @@
     /* the window of the portrait over a ground in the colour of the kingdom -- its colour at a little over a third of its
        brightness, down to the colour of the card --, under a veil that deepens towards its foot and keeps the badges and the marks
        over it readable (ui/seat.py, ``paintEvent``).  Where the browser has no color-mix the ground is the colour of the card */
-    background-image: linear-gradient(rgba(37, 50, 64, 0) 55%, rgba(37, 50, 64, 0.16) 75%, rgba(37, 50, 64, 0.92)),
+    background-image: linear-gradient(rgba(17, 44, 38, 0) 55%, rgba(17, 44, 38, 0.16) 75%, rgba(17, 44, 38, 0.92)),
         linear-gradient(color-mix(in srgb, var(--kingdom, #9a9a9a) 38%, #000000), var(--sk-surface));
 }
 /* the theme has a portrait of the hero: it covers the window -- what it leaves transparent shows the ground --, under the veil */
 @supports (background-image: linear-gradient(color-mix(in srgb, red 40%, blue))) {
     .sk-plate.has-art .sk-portrait {
-        background-image: linear-gradient(rgba(37, 50, 64, 0) 55%, rgba(37, 50, 64, 0.16) 75%, rgba(37, 50, 64, 0.92)),
+        background-image: linear-gradient(rgba(17, 44, 38, 0) 55%, rgba(17, 44, 38, 0.16) 75%, rgba(17, 44, 38, 0.92)),
             var(--sk-portrait, none),
             linear-gradient(color-mix(in srgb, var(--kingdom, #9a9a9a) 38%, #000000), var(--sk-surface));
         background-position: center, center top, center; background-size: auto, cover, auto;
@@ -453,7 +470,7 @@
 }
 @supports not (background-image: linear-gradient(color-mix(in srgb, red 40%, blue))) {
     .sk-plate.has-art .sk-portrait {
-        background-image: linear-gradient(rgba(37, 50, 64, 0) 55%, rgba(37, 50, 64, 0.16) 75%, rgba(37, 50, 64, 0.92)),
+        background-image: linear-gradient(rgba(17, 44, 38, 0) 55%, rgba(17, 44, 38, 0.16) 75%, rgba(17, 44, 38, 0.92)),
             var(--sk-portrait, none);
         background-position: center, center top; background-size: auto, cover;
     }
@@ -464,14 +481,14 @@
     display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; color: #ffffff; background: var(--kingdom, #9a9a9a);
 }
 .sk-badge.sk-kingdom { left: 2px; }
-.sk-badge.sk-role { right: 2px; background: var(--role, #9aa7b9); opacity: 0.9; }
+.sk-badge.sk-role { right: 2px; background: var(--role, var(--sk-muted)); opacity: 0.9; }
 .sk-badge.sk-role.is-unknown { padding: 0 4px; color: var(--sk-muted); background: none; border: 1px solid var(--sk-muted); opacity: 1; }
 /* the mark of a seat that is chosen: a ring over the middle of its portrait */
-.sk-target-mark { position: absolute; z-index: 1; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2.4px solid var(--sk-target); border-radius: 50%; background: rgba(96, 179, 208, 0.16); pointer-events: none; }
+.sk-target-mark { position: absolute; z-index: 1; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2.4px solid var(--sk-target); border-radius: 50%; background: rgba(var(--sk-target-rgb), 0.16); pointer-events: none; }
 .sk-target-mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--sk-target); }
 .sk-fallen {
     position: absolute; z-index: 2; left: 50%; top: 50%; height: 26px; padding: 0 8px; transform: translate(-50%, -50%);
-    display: inline-flex; align-items: center; border-radius: 6px; background: rgba(12, 17, 25, 0.8);
+    display: inline-flex; align-items: center; border-radius: 6px; background: rgba(8, 26, 22, 0.8);
     color: var(--sk-danger); font-size: 20px; font-weight: 700;
 }
 .sk.has-font .sk-fallen { font-family: var(--sk-display); }
@@ -481,16 +498,16 @@
    seat lost stands over the portrait */
 .sk-plate-foot { position: absolute; z-index: 1; left: 3px; right: 3px; bottom: 3px; height: 13px; display: flex; align-items: center; gap: 3px; overflow: hidden; }
 .sk-plate.has-bubble .sk-plate-foot { visibility: hidden; }
-.sk-judge { flex: none; width: 14px; height: 14px; margin-right: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--sk-text); background: rgba(12, 17, 25, 0.6); border: 1px solid var(--sk-judgement); border-radius: 3px; }
+.sk-judge { flex: none; width: 14px; height: 14px; margin-right: 0; display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--sk-text); background: rgba(8, 26, 22, 0.6); border: 1px solid var(--sk-judgement); border-radius: 3px; }
 .sk-plate-marks { flex: 1 1 0; min-width: 0; display: flex; gap: 3px; height: 13px; overflow: hidden; }
 .sk-mark {
     flex: none; display: flex; align-items: center; justify-content: center; height: 13px; padding: 0 3px;
     border-radius: 7px; font-size: 9px; font-weight: 700; line-height: 13px; color: #ffffff;
-    background: rgba(154, 167, 185, 0.92);
+    background: rgba(170, 171, 141, 0.92);
 }
-.sk-mark.is-turned, .sk-mark.is-cut { background: rgba(209, 107, 101, 0.92); }
-.sk-mark.is-pile { background: rgba(198, 164, 96, 0.92); }
-.sk-mark.is-more { background: rgba(154, 167, 185, 0.59); }
+.sk-mark.is-turned, .sk-mark.is-cut { background: rgba(207, 118, 101, 0.92); }
+.sk-mark.is-pile { background: rgba(190, 153, 81, 0.92); }
+.sk-mark.is-more { background: rgba(170, 171, 141, 0.59); }
 .sk-plate-name {
     flex: none; height: 20px; margin: 0 6px;
     font-size: 16px; font-weight: 700; line-height: 20px; overflow: hidden; text-overflow: ellipsis;
@@ -498,10 +515,10 @@
 .sk.has-font .sk-plate-name { font-family: var(--sk-display); }
 .sk-plate-name.is-dying { color: var(--sk-danger); }
 .sk-plate-vigour { flex: none; height: 18px; margin: 0 6px; padding-right: 36px; display: flex; align-items: center; gap: 3px; }
-.sk-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #1a222c; border: 1.2px solid var(--sk-muted); }
-.sk-dot.is-on { background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.55) 0 18%, rgba(255, 255, 255, 0) 21%), var(--sk-success); border-color: var(--sk-success); }
+.sk-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #162c26; border: 1.2px solid #74735a; }
+.sk-dot.is-on { background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.55) 0 18%, rgba(255, 255, 255, 0) 21%), #85b176; border-color: #bdd2a2; }
 /* the armour (the draft's 护甲): a square pip of steel for every point, right of the dots of vigour (ui/seat.py draws squares) */
-.sk-armour { flex: none; width: 7px; height: 7px; margin-left: 2px; background: #7a9ebe; border: 1px solid var(--sk-muted); }
+.sk-armour { flex: none; width: 7px; height: 7px; margin-left: 2px; background: #94b4cb; border: 1px solid var(--sk-muted); }
 .sk-hp-count { display: inline-flex; align-items: baseline; white-space: nowrap; }
 .sk-hp-now { font-size: 13px; font-weight: 700; color: var(--sk-success); }
 .sk-hp-most { font-size: 12px; color: var(--sk-muted); }
@@ -524,7 +541,7 @@
    10 px, one of five in 9 and cut short */
 .sk-equip {
     min-width: 0; display: flex; align-items: center; margin: 1px 0; padding: 0 2px; visibility: hidden;
-    border-radius: 4px; background: rgba(12, 17, 25, 0.59); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+    border-radius: 4px; background: rgba(8, 26, 22, 0.59); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
     font-size: 11px; line-height: 1; color: var(--sk-text);
 }
 .sk-equip:nth-child(1) { grid-area: 1 / 1; }
@@ -543,14 +560,14 @@
 .sk-plate-bubble {
     position: absolute; z-index: 3; left: 11px; right: 11px; top: 53px; height: 42px;
     display: flex; align-items: center; justify-content: center; padding: 0 6px; border-radius: 6px;
-    background: rgba(12, 17, 25, 0.89); color: var(--sk-danger); font-size: 12px; font-weight: 700;
+    background: rgba(8, 26, 22, 0.89); color: var(--sk-danger); font-size: 12px; font-weight: 700;
 }
 .sk-plate-bubble-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* a seat whose card lies face down: its portrait is hatched with the colour of the accent, faint -- a line every 12 px, rising to
    the right (ui/seat.py) */
 .sk-plate.is-turned .sk-portrait::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: repeating-linear-gradient(45deg, rgba(198, 164, 96, 0.27) 0 1px, rgba(198, 164, 96, 0) 1px 12px);
+    background: repeating-linear-gradient(45deg, rgba(190, 153, 81, 0.27) 0 1px, rgba(190, 153, 81, 0) 1px 12px);
 }
 /* the compact card (ui/seat.py, ``SPECS``): 108 x 108, its portrait 52, its name 14 px, its chips of equipment the sign and the
    rank only, four in a row; a slot that holds nothing shows nothing there -- no room for its word */
@@ -616,7 +633,7 @@
 .sk-card.is-strip .sk-card-name { text-align: left; white-space: normal; word-break: break-all; }
 .sk-card-name.is-at-left { text-align: left; }
 /* a card nothing can be done with is greyed by a wash over its face: it stays paper, never see-through, and its name reads still */
-.sk-card.is-dim::after { content: ''; position: absolute; inset: calc(1.2px * var(--u)); border-radius: calc(7px * var(--u)); background: rgba(18, 24, 31, 0.43); pointer-events: none; }
+.sk-card.is-dim::after { content: ''; position: absolute; inset: calc(1.2px * var(--u)); border-radius: calc(7px * var(--u)); background: rgba(10, 30, 26, 0.43); pointer-events: none; }
 .sk-card.is-chosen .sk-card-face { border-color: var(--sk-accent); border-width: calc(2.6px * var(--u)); }
 /* one of the answers a prompt waits for: the colour of what can be chosen (it was green until 2026-12-11) */
 .sk-card.is-offered .sk-card-face { border-color: var(--sk-target); border-width: calc(2.6px * var(--u)); }
@@ -673,7 +690,7 @@
 .sk-hand .sk-card { transition: top 0.12s ease-out; }
 .sk-flight { position: fixed; left: 0; top: 0; z-index: 8; pointer-events: none; transform-origin: 0 0; }
 /* the back a drawn card flies under (shark.js, ``drawGhosts``): the theme's picture of one, a plain one without it */
-.sk-ghost-back { width: 100%; height: 100%; border-radius: 5px; background-color: #45362a;
+.sk-ghost-back { width: 100%; height: 100%; border-radius: 7.54% / 5.4%; background-color: var(--sk-card);
     background-image: var(--sk-card-back-picture, none); background-size: cover; background-position: center;
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
 /* the way from the card of the seat that played to the seat it is for (shark.js, ``drawTrail``): a box laid along the way,
@@ -684,9 +701,9 @@
    way that deals a blow is red (``is-danger``: the words of the blow are told with the stage's cue) */
 .sk-trail { position: fixed; left: 0; top: 0; height: 2px; z-index: 7; pointer-events: none; transform-origin: 0 0; }
 .sk-trail-beam { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 1px; transform-origin: 0 50%;
-    background: linear-gradient(90deg, rgba(96, 179, 208, 0.2), var(--sk-target)); box-shadow: 0 0 6px rgba(96, 179, 208, 0.6); }
+    background: linear-gradient(90deg, rgba(var(--sk-target-rgb), 0.2), var(--sk-target)); box-shadow: 0 0 6px rgba(var(--sk-target-rgb), 0.6); }
 .sk-trail.is-danger .sk-trail-beam {
-    background: linear-gradient(90deg, rgba(209, 107, 101, 0.2), var(--sk-danger)); box-shadow: 0 0 6px rgba(209, 107, 101, 0.65); }
+    background: linear-gradient(90deg, rgba(207, 118, 101, 0.2), var(--sk-danger)); box-shadow: 0 0 6px rgba(207, 118, 101, 0.65); }
 /* the comet: a white-hot tail of 26 px before a white heart that wears the colour of the way as its bloom */
 .sk-trail-head { position: absolute; left: 0; top: 1px; width: 26px; height: 3px; margin: -1.5px 0 0 -26px; border-radius: 2px;
     background: linear-gradient(90deg, rgba(255, 255, 255, 0), #ffffff); }
@@ -711,17 +728,17 @@
     animation: sk-struck var(--sk-struck-ms, 440ms) var(--sk-struck-from, 0s) ease-out both; }
 .sk-plate.is-struck.is-struck-danger::after { animation-name: sk-struck-danger; }
 @keyframes sk-struck {
-    0% { box-shadow: 0 0 0 0 rgba(96, 179, 208, 0.9), 0 0 20px 5px rgba(96, 179, 208, 0.65); }
-    100% { box-shadow: 0 0 0 3px rgba(96, 179, 208, 0), 0 0 0 7px rgba(96, 179, 208, 0); }
+    0% { box-shadow: 0 0 0 0 rgba(var(--sk-target-rgb), 0.9), 0 0 20px 5px rgba(var(--sk-target-rgb), 0.65); }
+    100% { box-shadow: 0 0 0 3px rgba(var(--sk-target-rgb), 0), 0 0 0 7px rgba(var(--sk-target-rgb), 0); }
 }
 @keyframes sk-struck-danger {
-    0% { box-shadow: 0 0 0 0 rgba(209, 107, 101, 0.9), 0 0 20px 5px rgba(209, 107, 101, 0.65); }
-    100% { box-shadow: 0 0 0 3px rgba(209, 107, 101, 0), 0 0 0 7px rgba(209, 107, 101, 0); }
+    0% { box-shadow: 0 0 0 0 rgba(207, 118, 101, 0.9), 0 0 20px 5px rgba(207, 118, 101, 0.65); }
+    100% { box-shadow: 0 0 0 3px rgba(207, 118, 101, 0), 0 0 0 7px rgba(207, 118, 101, 0); }
 }
 @media (prefers-reduced-motion: no-preference) {
     .sk-number {
         position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 8px; border-radius: 8px;
-        background: rgba(12, 17, 25, 0.75); font-size: 20px; font-weight: 700; line-height: 26px; pointer-events: none;
+        background: rgba(8, 26, 22, 0.75); font-size: 20px; font-weight: 700; line-height: 26px; pointer-events: none;
         animation: sk-rise 0.65s ease-out forwards;
     }
     .sk-number.is-lost { color: var(--sk-danger); }
@@ -747,7 +764,7 @@
 /* the end of the game, over all of the table */
 .sk-overlay {
     position: absolute; inset: 0; z-index: 2; padding: 40px; overflow: auto;
-    background: rgba(18, 24, 31, 0.84);
+    background: rgba(8, 26, 22, 0.86);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center;
 }
 .sk-overlay-title { font-size: 34px; font-weight: 700; }
@@ -778,7 +795,7 @@
 .sk-tray {
     position: absolute; z-index: 6; top: 0; left: 50%; transform: translateX(-50%); width: min(620px, 100%);
     box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 14px;
-    border: 1px solid var(--sk-accent-dim); border-radius: 12px; background: #151d27;
+    border: 1px solid var(--sk-accent-dim); border-radius: 12px; background: var(--sk-deep);
 }
 .sk-tray[hidden] { display: none; }
 .sk-tray-title { color: var(--sk-accent); font-size: 15px; font-weight: 600; }
@@ -819,17 +836,17 @@
 /* a hand seen from outside: the back of the cards and how many there are */
 .sk-tray-hidden {
     width: 104px; height: 146px; border-radius: 7px;       /* the room a mark needs, and the band of a caption, are the item's padding */
-    background: #223c60; border: 1.2px solid #6f8fc4;
+    background: var(--sk-card); border: 1.2px solid var(--sk-border);
 }
 .sk-tray-hidden::after {
     content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
     background: var(--sk-accent); transform: rotate(45deg);
 }
-.sk-tray-hidden.has-back { border: 0; background: var(--sk-card-back-picture) center / cover no-repeat; }
+.sk-tray-hidden.has-back { border: 0; background: var(--sk-card-back-picture) center / cover no-repeat; border-radius: 7.54% / 5.4%; }
 .sk-tray-hidden.has-back::after { content: none; }
 .sk-tray-count {
     position: absolute; right: 2px; bottom: 2px; z-index: 1; padding: 0 5px; border-radius: 5px;
-    background: rgba(18, 24, 31, 0.85); color: var(--sk-text); font-size: 12px; font-weight: 700; line-height: 18px;
+    background: rgba(8, 26, 22, 0.88); color: var(--sk-text); font-size: 12px; font-weight: 700; line-height: 18px;
 }
 
 /* the skills of a seat, shown by a tap on its plate (shark.js ``Page.peek``, 2026-12-17): a box over the table by the plate --
@@ -839,7 +856,7 @@
 .sk-peek {
     position: absolute; z-index: 5; width: min(340px, calc(100% - 8px));
     overflow-y: auto; padding: 8px 8px 10px 10px; cursor: pointer;
-    border: 1px solid var(--sk-border); border-radius: 10px; background: #151d27;
+    border: 1px solid var(--sk-border); border-radius: 10px; background: var(--sk-deep);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
     font-size: 12px; line-height: 1.5; color: var(--sk-text);
 }
@@ -1024,7 +1041,7 @@
     .sk-pile .sk-card { left: 2px; top: 0; cursor: default; transform: scale(0.79); transform-origin: left top; }
     .sk-pile-count {
         left: 0; right: 0; top: auto; bottom: 0; width: auto; z-index: 2;
-        padding: 0; text-align: center; border-radius: 4px; background: rgba(14, 20, 27, 0.86);
+        padding: 0; text-align: center; border-radius: 4px; background: rgba(8, 26, 22, 0.86);
         color: var(--sk-text); font-size: 10px; line-height: 14px; white-space: nowrap;
     }
 
@@ -1103,7 +1120,7 @@
        the landscape phone -- at the top right of my own card, over the console (the user's: 横屏模式…位置是
        合适的).  Orange, on a dark shadow, so that it reads on the table's picture and on the panels alike. */
     .sk-hint-line {
-        color: #ffb347; text-shadow: 0 1px 3px rgba(10, 14, 20, 0.95), 0 0 6px rgba(10, 14, 20, 0.8);
+        color: #ffb347; text-shadow: 0 1px 3px rgba(8, 26, 22, 0.95), 0 0 6px rgba(8, 26, 22, 0.8);
         font-size: 12px; line-height: 1.25; text-align: center; pointer-events: none;
     }
     /* the table of the tall phone is a column: what it holds, then the line of the hint in a row of its own at
@@ -1137,7 +1154,7 @@
     /* slide-over log drawer from the right (closed by default on phone; toggled by 战报 in top bar) */
     .sk-log-scrim {
         display: block; position: absolute; inset: 0; z-index: 11;
-        background: rgba(8, 12, 18, 0.56); cursor: pointer;
+        background: rgba(8, 26, 22, 0.56); cursor: pointer;
     }
     .sk-log {
         position: absolute; top: 0; right: 0; bottom: 0; z-index: 12;

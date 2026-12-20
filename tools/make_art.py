@@ -10,18 +10,21 @@ status for every file), and this tool refuses a picture that the manifest does n
 was changed; a page finds what is here by name (``pokeshark/presenter.py``, ``find_art``): a hero whose picture is
 not in this directory is drawn without one.
 
-The faces of the cards are not made here and none is taken from the upstream: since 2026-12-20 ``card/<id>.png`` is
-the whole front of a card out of the pack the user gave (``tools/make_faces.py`` writes them and ``faces.json``,
-which says where their blanks are).  Until that day this tool took the picture in the middle of 14 fronts the
-manifest declares -- 桃, 闪 and twelve tricks, 200 x 200, in a window of the page's own card --; those files are gone.
+Since 2026-12-20 only the portraits of the twenty-five standard heroes are made here.  The faces of the cards are not
+made and none is taken from the upstream: ``card/<id>.png`` is the whole front of a card out of the pack the user gave
+(``tools/make_faces.py`` writes them and ``faces.json``, which says where their blanks are); until that day this tool
+took the picture in the middle of 14 fronts the manifest declares -- 桃, 闪 and twelve tricks, 200 x 200, in a window of
+the page's own card --, and those files are gone.  The same day the user gave a UI kit (``tools/make_faces.py --ui``):
+its table (``table.png``) and its back of a card (``card_back.png``) are the theme's now, and with them the table, the
+back and the two frames of the keys this tool took from the upstream until then (``table.jpg``, ``card_back.png``,
+``key.png``, ``key_gold.png``) are gone: the keys are drawn by the stylesheets of the pages, as a theme without art
+draws them.  The heroes of the wild kingdom have no portrait here and none is looked for: the host keeps their
+sprites (``ui/art.py``, ``sprite:``).
 
-Needs Pillow; nothing else in this repository does.  What comes out is smaller than what went in:
+Needs Pillow; nothing else in this repository does but ``make_faces.py``.  What comes out is smaller than what went in:
 
 * ``hero/<id>.png``   the head and shoulders of a hero's half-body portrait, 232 x 320, as large as a seat's
                       plate shows it at twice the size
-* ``table.jpg``       the table under everything, 1136 wide
-* ``card_back.png``   the back of a card, 180 x 240
-* ``key.png``, ``key_gold.png``   the frames of the keys, cut in nine by the pages
 """
 
 from __future__ import annotations
@@ -45,8 +48,6 @@ LICENCE, STATUS = "CC-BY-4.0", "redistributable"
 """What a picture has to be declared in the manifest before it is taken."""
 
 HERO_SIZE = (232, 320)
-TABLE_WIDTH = 1136
-BACK_SIZE = (180, 240)
 
 
 def _digest(data: bytes) -> str:
@@ -93,33 +94,19 @@ def png(image: Image.Image) -> bytes:
     return smaller.getvalue() if smaller.tell() < plain.tell() else plain.getvalue()
 
 
-def jpg(image: Image.Image, quality: int = 86) -> bytes:
-    out = io.BytesIO()
-    image.convert("RGB").save(out, "JPEG", quality=quality, optimize=True)
-    return out.getvalue()
-
-
 def make(upstream: Path) -> dict[str, bytes]:
     """Every file of the theme's art, by its name under ``OUT``, from the checkout ``upstream``."""
     manifest = {entry["path"]: entry for entry in json.loads((upstream / MANIFEST).read_text(encoding="utf-8"))["files"]}
     made = {}
     # the heroes: the half-body portraits, under the word of their kingdom
     folders = sorted((upstream / "assets/references/武将牌").glob("*-半身"))
-    for hero in hero_data.HEROES:
+    for hero in hero_data.STANDARD_HEROES:            # the wild kingdom's heroes have no portrait here (the host's sprites)
         found = [folder / f"{hero.name}半身.png" for folder in folders if (folder / f"{hero.name}半身.png").is_file()]
         if len(found) != 1:
             raise SystemExit(f"the upstream has {len(found)} half-body portraits of {hero.name}")
         picture = head_crop(_source(upstream, manifest, str(found[0].relative_to(upstream))),
                             HERO_SIZE[0] / HERO_SIZE[1]).resize(HERO_SIZE, Image.LANCZOS)
         made[f"hero/{hero.hero_id}.png"] = png(picture)
-    # the table, the back of a card, and the frames of the keys
-    table = _source(upstream, manifest, "assets/runtime/shell/battle-tent-menu-v02.png").convert("RGB")
-    table = table.resize((TABLE_WIDTH, round(table.height * TABLE_WIDTH / table.width)), Image.LANCZOS)
-    made["table.jpg"] = jpg(table)
-    back = _source(upstream, manifest, "assets/references/卡背-设计参考.png")
-    made["card_back.png"] = png(back.resize(BACK_SIZE, Image.LANCZOS))
-    for name, source in (("key.png", "assets/references/按键框.png"), ("key_gold.png", "assets/references/按键框-选中.png")):
-        made[name] = png(_source(upstream, manifest, source))
     return made
 
 

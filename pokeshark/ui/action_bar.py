@@ -42,7 +42,7 @@ EDGE = 2                # from the console's edge to the words (the console has 
 LEAST_HEIGHT = 20
 """The least height of the hint: one line of words, nothing taller."""
 LIT = QColor(255, 255, 255, 44)
-OFF = QColor(18, 24, 31, 150)
+OFF = QColor(8, 26, 22, 150)
 HELD = QColor(0, 0, 0, 70)
 """What is laid over the frame of a key under the mouse, while its key does nothing, and while it is held down."""
 

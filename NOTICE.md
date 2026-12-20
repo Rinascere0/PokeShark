@@ -4,9 +4,10 @@
 
 Everything in this repository is under the MIT licence: the file `LICENSE` at the root carries it, with the
 copyright notice of PokeShark.  What was taken from pixel-sanguosha keeps that project's own notices, which
-follow: its MIT notice for the rules and the tests, its CC-BY-4.0 attribution for the pictures of the theme.  The
+follow: its MIT notice for the rules and the tests, its CC-BY-4.0 attribution for the portraits of the theme.  The
 font of the theme is under the SIL Open Font License.  The faces of the cards are a pack given to the project, whose
-licence its README does not name ("The faces of the cards", below).  Keep these notices when you redistribute.
+licence its README does not name ("The faces of the cards", below), and so are the table and the back of a card, two
+pictures of a UI kit ("The UI kit", below).  Keep these notices when you redistribute.
 
 ## pixel-sanguosha
 
@@ -24,23 +25,21 @@ does not put its pictures, music, recordings or fonts under it.
 
 ### The pictures of the theme (CC-BY-4.0)
 
-The pictures of the default theme, in `pokeshark/themes/sanguosha/art/` -- the portraits of the heroes
-(`hero/`), the table (`table.jpg`), the back of a card (`card_back.png`) and the frames of the keys
-(`key.png`, `key_gold.png`) -- come from the same project and the same commit, at the paths `tools/make_art.py`
-names.  (Until 2026-12-20 fourteen pictures of cards in `card/` came from there too; they are gone, replaced by the
-faces of the cards, and no picture of a card is taken from that project any more.)  They are not under the MIT
-licence: they are
+The portraits of the heroes of the default theme, in `pokeshark/themes/sanguosha/art/hero/`, come from the same
+project and the same commit, at the paths `tools/make_art.py` names.  (Until 2026-12-20 fourteen pictures of cards in
+`card/` came from there too, and so did the table (`table.jpg`), the back of a card and the frames of the keys
+(`key.png`, `key_gold.png`): the cards are the faces of the cards now, the table and the back are the UI kit's and the
+keys are drawn by the stylesheet, and no picture but the portraits is taken from that project any more.)  They are
+not under the MIT licence: they are
 declared CC-BY-4.0 and redistributable, file by file, in that project's manifest of its assets
 (`docs/release/runtime-assets.json`), and they keep that licence here.  The attribution it requires:
 
-> The portraits of the heroes, the table, the back of a card and the frames of the keys of the theme of PokeShark
-> (`pokeshark/themes/sanguosha/art/`) are by
+> The portraits of the heroes of the theme of PokeShark (`pokeshark/themes/sanguosha/art/hero/`) are by
 > **ZDY / 像素三国卡牌战；AI生成及项目组装** ([pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha),
 > commit `9caf964`), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-What was changed: the portraits are cut to the head and the shoulders and shrunk to 232 x 320; the table is
-shrunk to 1136 pixels wide; the back of a card to 180 x 240; the PNG files are reduced to 256 colours where that makes them
-smaller.  The pages scale and crop them further as they draw.  `tools/make_art.py` makes them and, with
+What was changed: the portraits are cut to the head and the shoulders and shrunk to 232 x 320; the PNG files are
+reduced to 256 colours where that makes them smaller.  The pages scale and crop them further as they draw.  `tools/make_art.py` makes them and, with
 `--check`, says whether what is here is what the manifest declares (by the hash it notes).
 
 The licence is the author's declaration in that manifest.  The manifest's own words are that it records
@@ -93,7 +92,21 @@ pictures: the program draws them.
 
 The pack's README names neither an author nor a licence, so this notice names none for these files.  Which licence
 they are under is for their owner to say; until it is written here, they are not under the MIT licence of the code
-nor under the CC-BY-4.0 of the other pictures of the theme.
+nor under the CC-BY-4.0 of the portraits of the theme.
+
+## The UI kit 翡翠秘境
+
+`pokeshark/themes/sanguosha/art/table.png` (1920 x 1080: what lies under the page) and `art/card_back.png` (504 x 704)
+are two pictures of a UI kit that the maintainer of this project gave on 2026-12-20 ("PokeShark UI Kit": the theme
+翡翠秘境 -- its colours, a demo page and its pictures).  The kit's 43 pictures of cards are the pack of the section
+above, file for file; its two portraits are placeholders and are not here.  The two pictures are here as they were
+given, byte for byte: `art/faces.json` notes the hash of each (under `ui`) and `tools/make_faces.py --check`
+compares.  The colours of the kit are the tokens of the two pages (`TOKENS` of `pokeshark/ui/theme.py`, `--sk-*` of
+`pokeshark/web/shark.css`), and its demo page is the model for what a key, a panel and a phase look like.
+
+The kit's README names neither an author nor a licence, so this notice names none for these two files.  Which licence
+they are under is for their owner to say; until it is written here, they are not under the MIT licence of the code nor
+under the CC-BY-4.0 of the portraits of the theme.
 
 ## sanguosha-zhongduanban
 

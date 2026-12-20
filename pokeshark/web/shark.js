@@ -2117,6 +2117,11 @@
     /* ... and with the cards of mine on loan in the row too: down to the mini card where they leave the hand no room even as
        narrow as HAND_LEAST (the least a card shows on a desk: --sk-hand-least of shark.css) -- save where that leaves the hand
        less than HAND_READABLE of its cards, where it goes down a size first (ui/hand.py, ``READABLE``) */
+    /* the widest card of the hand ('wide', 128 x 180) stands first among the whole sizes on a page at least ``WIDE_LEAST`` tall,
+     * in a row of ``WIDE_HEIGHT`` (ui/hand.py, ``WIDE`` and ``WIDE_LEAST``; 2026-12-20, the user's word: the suit and the rank of
+     * a card of the hand were too small to read): a card of the hand is a fifth of the page's height in the UI kit, 215 px at
+     * most, and the wide card is that on a page of 900.  Under it the hand is as it was, 104 x 146 at the largest */
+    var WIDE = 'wide', WIDE_LEAST = 900, WIDE_HEIGHT = CARD_SIZES.wide[1] + HAND_RAISED + HAND_BOTTOM, WIDE_ROW = WIDE_HEIGHT + 4;
     /* between the cards of the hand and the first of the cards of mine on loan at the right end of the row (ui/hand.py ``LOAN_GAP``) */
     var LOAN_GAP = 16;
     /* the sizes a card of the hand is drawn in while its cards stand side by side, the largest first (ui/hand.py, ``WHOLE``): the
@@ -2315,7 +2320,8 @@
      * over (ui/card.py); under it the name has two letters on a line */
     /* the measures of a card in hundredths of its height: ui/card.py, which says what each is */
 
-    var CARD_FACE_GLYPH = 0.64, CARD_FACE_RANK = 0.93, CARD_FACE_SIDE = 2.6, CARD_FACE_NAME = 1.8, CARD_FACE_RIM = 0.8,
+    var CARD_FACE_GLYPH = 0.72, CARD_FACE_RANK = 1.25, CARD_FACE_TAIL = 1.5, CARD_FACE_SIDE = 1.0, CARD_FACE_GAP = 1.0,
+        CARD_FACE_NAME = 1.8, CARD_FACE_RIM = 0.8,
         CARD_FACE_RANK_LEAST = 9, CARD_FACE_GLYPH_LEAST = 6.5, CARD_SEAL = 1.25, CARD_SEAL_LEAST = 8, CARD_SEAL_WIDE = 1.8,
         CARD_SEAL_SIGN = 0.52, CARD_SEAL_SIGN_GAP = 0.1;
     /* the same for a card whose picture is the whole front of it (ui/card.py: ``FACE_GLYPH`` ... ``SEAL_WIDE``, ``SEAL_SIGN``,
@@ -2440,6 +2446,13 @@
      * A 0.65, Q 0.75 (a little more is said of each, that nothing be cut off where the room is short).  ui/card.py measures the
      * strokes (``spread``). */
     var BOLD_WIDE = {J: 0.45, K: 0.66, A: 0.70, Q: 0.78};
+
+    /** How tall ``words`` paint at ``px`` pixels in bold: a digit about three quarters of its size, a J and a Q a fifth more -- their
+     * tail hangs under the line (ui/card.py measures it, ``painted``; ``CARD_FACE_TALL`` and ``CARD_FACE_TAILED``). */
+    var CARD_FACE_TALL = 0.78, CARD_FACE_TAILED = 1.2;
+    function boldTall(words, px) {
+        return (/[JQ]/.test(words) ? CARD_FACE_TAILED : CARD_FACE_TALL) * px;
+    }
     function boldWide(words, px) {
         var wide = 0;
         for (var index = 0; index < words.length; index++) {
@@ -2479,7 +2492,14 @@
         var pad = CARD_FACE_SIDE * unit, room = Math.max(0, across - 2 * pad), edge = Math.max(0, right - left - pad);
         var glyph = Math.max(CARD_FACE_GLYPH_LEAST, CARD_FACE_GLYPH * down);
         var least = Math.max(6, Math.min(CARD_FACE_RANK_LEAST, Math.round(CARD_FACE_RANK * down)));
-        var px = Math.max(least, Math.round(CARD_FACE_RANK * down)), rank = String(card.rank || ''), gap = CARD_GAP * unit;
+        // as large as the pill has it by its height -- the index fills the blank --, but no larger than leaves what the rank paints
+        // within the pill's height, the tail of a J and of a Q allowed ``CARD_FACE_TAIL`` out of it (ui/card.py, ``FACE_TAIL``,
+        // which measures what it paints: ``boldTall`` says it as near as a page can without measuring)
+        var most = Math.round(CARD_FACE_RANK * down), rank = String(card.rank || ''), gap = CARD_FACE_GAP * unit;
+        var px = Math.max(least, most);
+        var tail = /[JQ]/.test(rank) ? CARD_FACE_TAIL * unit : 0;       // any other rank stays within the pill to the pixel
+        // (on a mini card's pill the least that reads is taller than the pill: the pill wins, down to 6 pixels)
+        while (rank && px > 6 && boldTall(rank, px) > down + tail) px -= 1;
         var wide = rank ? boldWide(rank, px) : 0;
         while (rank && glyph + gap + wide > Math.min(room, edge) + 0.01 && px > least) {
             px -= 1;
@@ -4570,10 +4590,12 @@
 
     /** The size the cards of the hand are drawn at (``HandView._measure`` of ui/hand.py): side by side, whole, at the largest of
      * ``HAND_WHOLE`` whose cards all fit the room between two cards' side margins; where none does, the largest, overlapped.  On a
-     * phone the hand is a single compact row of ``phone`` (74 x 104) cards. */
-    Page.prototype.handSize = function (count, width, kept) {
+     * phone the hand is a single compact row of ``phone`` (74 x 104) cards.  ``tall`` is the height of the page: from ``WIDE_LEAST``
+     * on, the wide card stands first among the whole sizes. */
+    Page.prototype.handSize = function (count, width, kept, tall) {
         if (this.flows()) return 'phone';
         kept = kept || 0;
+        var sizes = tall >= WIDE_LEAST ? [WIDE].concat(HAND_WHOLE) : HAND_WHOLE;
         var room = Math.max(width, 200) - 2 * HAND_SIDE, plain = count - kept;
         // the cards kept whole (those of mine on loan, the last of the row) take their room first: a whole card each, the gap
         // before them included (``HandView._measure`` of ui/hand.py takes ``kept`` as its third number)
@@ -4592,10 +4614,10 @@
             var span = plain > 1 ? (plain - 1) * HAND_READABLE + CARD_SIZES[name][0] : (plain ? CARD_SIZES[name][0] : -LOAN_GAP);
             return span + side(name) <= room;
         }
-        var size = HAND_WHOLE.filter(whole)[0];
+        var size = sizes.filter(whole)[0];
         // the hand goes down a size for the cards on loan (``HandView._measure`` of ui/hand.py): as long as it can be read
         if (!size && kept) size = HAND_SHRUNK.filter(readable)[0];
-        if (!size) size = kept ? HAND_SHRUNK.filter(strips)[0] || HAND_SHRUNK[HAND_SHRUNK.length - 1] : HAND_WHOLE[0];
+        if (!size) size = kept ? HAND_SHRUNK.filter(strips)[0] || HAND_SHRUNK[HAND_SHRUNK.length - 1] : sizes[0];
         return size;
     };
 
@@ -4686,12 +4708,16 @@
             this.fitWords(holder);
             return;
         }
-        var rowHeight = parseFloat(style.getPropertyValue('--sk-hand-row')) || HAND_HEIGHT;
         // the last ``kept`` cards are those of mine on loan (``dataset.kept`` of the holder, said when it was drawn): on a desk
         // whole, a whole card apart, after a wider gap, at the right of the hand's row -- they take their room first
         var width = Math.max(holder.clientWidth, 200);
-        var size = this.handSize(count, width, kept);
+        var size = this.handSize(count, width, kept, this.element.clientHeight);
         var cardWidth = CARD_SIZES[size][0], cardHeight = CARD_SIZES[size][1];
+        // the row the cards stand in: 176 with a card of 146, the wide card's own where it stands (``WIDE_HEIGHT``), and how far
+        // the next row stands under it (``--sk-hand-row`` of shark.css, 4 more)
+        var wide = size === WIDE,
+            handHeight = wide ? WIDE_HEIGHT : HAND_HEIGHT,
+            rowHeight = wide ? WIDE_ROW : parseFloat(style.getPropertyValue('--sk-hand-row')) || HAND_HEIGHT;
         var side = kept ? kept * cardWidth + (kept - 1) * HAND_GAP + LOAN_GAP : 0, room = width - side;
         var step = plain <= 1 ? cardWidth + HAND_GAP
             : Math.min(cardWidth + HAND_GAP, Math.max(least, (room - 2 * HAND_SIDE - cardWidth) / (plain - 1)));
@@ -4704,12 +4730,12 @@
         }
         var perRow = Math.max(1, Math.floor((room - 2 * HAND_SIDE - cardWidth) / step) + 1);
         var rows = Math.ceil(Math.max(plain, 1) / perRow);
-        holder.style.height = ((rows - 1) * rowHeight + HAND_HEIGHT) + 'px';
+        holder.style.height = ((rows - 1) * rowHeight + handHeight) + 'px';
         for (var index = 0; index < plain; index += 1) {
             var row = Math.floor(index / perRow), inRow = index - row * perRow, inThis = Math.min(perRow, plain - row * perRow);
             var left = Math.round((room - (cardWidth + step * (inThis - 1))) / 2);
             cards[index].style.left = Math.max(HAND_SIDE, left + Math.round(inRow * step)) + 'px';
-            cards[index].style.top = (row * rowHeight + HAND_HEIGHT - HAND_BOTTOM - cardHeight
+            cards[index].style.top = (row * rowHeight + handHeight - HAND_BOTTOM - cardHeight
                                       - (cards[index].classList.contains('is-chosen') ? HAND_RAISED : 0)) + 'px';
             cards[index].style.marginRight = '';
             var over = inRow < inThis - 1 && step < cardWidth;   // the next card lies over this one (a whole one does not)
@@ -4727,7 +4753,7 @@
         for (var loan = 0; loan < kept; loan += 1) {
             var node = cards[plain + loan], loanLeft = end + Math.round(loan * loanStep);
             node.style.left = loanLeft + 'px';
-            node.style.top = (loanRow * rowHeight + HAND_HEIGHT - HAND_BOTTOM - cardHeight
+            node.style.top = (loanRow * rowHeight + handHeight - HAND_BOTTOM - cardHeight
                               - (node.classList.contains('is-chosen') ? HAND_RAISED : 0)) + 'px';
             node.style.marginRight = '';
             // a card on loan is laid over by the next only where more are on loan than the room holds whole; it is then drawn for

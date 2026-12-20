@@ -8,10 +8,10 @@
  "seed": 20261210,
  "identities": true,
  "art": {
-  "table": "art/table.jpg",
+  "table": "art/table.png",
   "card_back": "art/card_back.png",
-  "key": "art/key.png",
-  "key_gold": "art/key_gold.png",
+  "key": null,
+  "key_gold": null,
   "font": "art/display.ttf"
  },
  "turn": 45,

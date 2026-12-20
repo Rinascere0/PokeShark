@@ -275,16 +275,16 @@ class Piles(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         pictures = art.of(self)
-        back = pictures.scaled(pictures.address("card_back"), QSize(52, 74), self.devicePixelRatioF()) \
+        back = pictures.rounded(pictures.address("card_back"), QSize(52, 74), self.devicePixelRatioF()) \
             if pictures is not None else None
         if back is not None:
             # the theme has a picture of a card back: the pile is a stack of three
             for step in (4, 2, 0):
                 painter.drawPixmap(QPointF(step, 4 - step), back)       # whole pixels: a picture drawn smooth
         else:
-            edge = QColor("#6f8fc4")
+            edge = _colour("border")
             painter.setPen(QPen(edge, 1))
-            painter.setBrush(QColor("#223c60"))
+            painter.setBrush(_colour("card"))
             for step in (4, 2):
                 painter.drawRoundedRect(QRectF(0.5 + step, 4.5 - step, 52, 74), 5, 5)
             painter.setPen(QPen(edge, 1.2))
