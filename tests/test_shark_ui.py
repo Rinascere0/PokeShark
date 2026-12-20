@@ -103,7 +103,7 @@ def buttons(page: SharkPage) -> list[QPushButton]:
 
 def plates(page: SharkPage) -> list[tuple]:
     """The cards of the other seats, in the order of play: the seat, its order, its hero, where its card stands, and
-    which card it is (``ui.seat.STANDARD`` or ``ui.seat.COMPACT``)."""
+    which card it is (``ui.seat.BROAD``, ``ui.seat.STANDARD`` or ``ui.seat.COMPACT``)."""
     return [(plate.seat()["id"], plate.seat()["order"], plate.seat()["hero"]["name"], plate.x(), plate.y(), plate.kind())
             for plate in page.table_view.plates()]
 
@@ -746,22 +746,22 @@ class GameTests(PageCase):
         view = page.table_view
         # the table: under the top bar, beside the log, over the console -- laid out as soon as the model is on the page
         self.assertEqual(console_room(page), (0, 0, 0, 0, 0))
-        # ... and on it the other seats in a row of whole cards along the top, the first seat after mine at the right (the
-        # order of play reads counter-clockwise on the table, the rule of 2026-12-16), spread evenly over the width less
-        # what the piles take at its left end; the stage has the rest of the table under them (the user's UI review of
-        # 2026-12-11: bigger cards, an open table)
-        self.assertEqual(view.layout_name(), view_ui.ROW)
+        # ... and on it the other seats as broad cards round the stage (2026-12-20, the user's UI kit: the user's review of
+        # 2026-12-11 asked for bigger cards and an open table): the first seat after mine at the foot of the right side -- the
+        # order of play reads counter-clockwise on the table, the rule of 2026-12-16 --, the other three spread over the top
+        # row; the stage has the rest of the table; the piles stand in its corner.  (Until that day: a row of whole cards
+        # along the top, the piles at its left end.)
+        self.assertEqual(view.layout_name(), view_ui.AROUND)
         self.assertEqual([(plate.kind(), plate.width(), plate.height(), plate.y()) for plate in view.plates()],
-                         [(seat_ui.STANDARD, seat_ui.WIDTH, seat_ui.HEIGHT, 0)] * 4)
-        room = view.width() - view_ui.ROW_PILES
-        self.assertEqual([plate.x() for plate in view.plates()],
-                         [view.width() - seat_ui.WIDTH - round((index + 0.5) * room / 4 - seat_ui.WIDTH / 2) for index in range(4)])
-        self.assertEqual(plates(page), [("AI4", 1, "张飞", 772, 0, seat_ui.STANDARD), ("AI3", 2, "大乔", 567, 0, seat_ui.STANDARD),
-                                        ("AI1", 3, "孙权", 361, 0, seat_ui.STANDARD), ("AI2", 4, "周瑜", 156, 0, seat_ui.STANDARD)])
+                         [(seat_ui.BROAD, 310, 166, 303)] + [(seat_ui.BROAD, 310, 166, 0)] * 3)       # the card (304 x 160) and its room of 3
+        self.assertEqual([plate.spec().across for plate in view.plates()], [148] * 4)
+        self.assertEqual([plate.x() for plate in view.plates()], [638, 635, 319, 3])
+        self.assertEqual(plates(page), [("AI4", 1, "张飞", 638, 303, seat_ui.BROAD), ("AI3", 2, "大乔", 635, 0, seat_ui.BROAD),
+                                        ("AI1", 3, "孙权", 319, 0, seat_ui.BROAD), ("AI2", 4, "周瑜", 3, 0, seat_ui.BROAD)])
         stage, piles = view.stage(), view._piles
-        self.assertEqual(stage.geometry(), QRect(0, seat_ui.HEIGHT + 8, view.width(), view.height() - seat_ui.HEIGHT - 8))
+        self.assertEqual(stage.geometry(), QRect(0, 174, 630, view.height() - 174))
         self.assertFalse(any(plate.geometry().intersects(stage.geometry()) for plate in view.plates()))
-        self.assertEqual((piles.geometry(), piles.parentWidget() is view), (QRect(0, 0, 118, 94), True))
+        self.assertEqual((piles.geometry(), piles.parentWidget() is view), (QRect(8, 182, 118, 94), True))
         mine = page.my_plate
         self.assertEqual((mine.seat()["id"], mine.seat()["hero"]["name"], (mine.width(), mine.height()), mine.kind()),
                          ("P1", "甘宁", (seat_ui.WIDTH, seat_ui.HEIGHT), seat_ui.STANDARD))
@@ -1480,9 +1480,9 @@ class SampleTests(PageCase):
         1440 × 900 and at 1366 × 768, and the least size): the page stays as it was made and needs no more; the table
         takes the room between the top bar and the console, beside the log (``console_room``); the console is as it
         always is (``the_console``), with my card, the region of my skills and the keys standing in the middle of its
-        height; the log stands open from 1100 wide and shut to a strip under that; the cards of the seats are whole
-        cards of one of the two kinds (``ui.seat``: 140 × 176, or 108 × 108 where the table is low), inside the table
-        and off the stage; the piles are inside the table, and inside the stage or clear of it; the faces of my hand
+        height; the log stands open from 1100 wide and shut to a strip under that; the cards of the seats are broad cards
+        where the table has the room for them (``ui.seat.BROAD``, since 2026-12-20) and else whole cards of one of the two
+        kinds (``ui.seat``: 146 × 182, or 108 × 108 where the table is low), inside the table and off the stage; the piles are inside the table, and inside the stage or clear of it; the faces of my hand
         lie within the hand, as many as the model has -- side by side while they fit whole, overlapped at the full size
         where they do not.  (Until the user's review of 2026-12-11 the hand stood in a strip under the table, with a
         line under it that said how tall the page had to be.)"""
@@ -1504,8 +1504,8 @@ class SampleTests(PageCase):
                 self.assertEqual(page.log.width(), (panels_ui.LogPanel.WIDE if size[0] >= page_module.LOG_WIDE else panels_ui.LogPanel.WIDTH)
                                  if page.log.is_open() else panels_ui.LogPanel.SHUT, where)
                 plates = view.plates()
-                self.assertTrue(all(plate.kind() in (seat_ui.STANDARD, seat_ui.COMPACT) for plate in plates), where)
-                self.assertTrue(all((plate.width(), plate.height()) == (seat_ui.size_of(plate.kind()).width(), seat_ui.size_of(plate.kind()).height())
+                self.assertTrue(all(plate.kind() in (seat_ui.BROAD, seat_ui.STANDARD, seat_ui.COMPACT) for plate in plates), where)
+                self.assertTrue(all((plate.width(), plate.height()) == (plate.card_size().width(), plate.card_size().height())
                                     for plate in plates), where)
                 self.assertTrue(all(view.rect().contains(plate.geometry()) for plate in plates), (where, [plate.geometry() for plate in plates]))
                 self.assertTrue(stage.width() > 0 and stage.height() > 0, (where, stage.geometry()))
@@ -1530,22 +1530,25 @@ class SampleTests(PageCase):
         self.assertEqual(page.size(), QSize(900, 560))    # stays at its least size and the host scrolls
 
     def test_on_a_page_tall_enough_the_hand_is_drawn_at_the_widest_card_in_a_taller_row(self):
-        """2026-12-20, the user's word (牌面左上角的花色和点数字体加大，目前在手牌区看不清太小了): on a page at least ``hand.WIDE_LEAST``
-        (900) tall the cards of the hand are the wide card (128 x 180) where the whole hand fits at it, in a row of ``WIDE_HEIGHT``
-        -- the console is taller by what the row is and what stands beside the hand stands in the middle of it still --, and
-        the page needs no more than it shows.  Under that height (1366 × 768, and the room the lobby's page gives: 1136 × 772)
-        the hand is as it was, the ``hand`` card in the row of ``HEIGHT``; made tall again it is the wide card again.  Where the
-        hand is too long for the wide card the hand has the size it always had at that width, tall page or not.  ``row_height``
-        is the row of the hand for a size: the wide card's own, and ``HEIGHT`` for every other.  The script of the web page
-        says the same (``test_shark_client_js``, ``LayoutTests``)."""
+        """2026-12-20, the user's word (牌面左上角的花色和点数字体加大，目前在手牌区看不清太小了), and again that afternoon on the preview
+        (牌桌上的牌 … 大小合适，但己方手牌中的则明显偏小，和牌桌上的对齐): on a page at least ``hand.WIDE_LEAST`` (760) tall the cards of the
+        hand are the wide card (128 x 180) in a row of ``WIDE_HEIGHT`` -- the stage's card is the wide one there too (``ui/table_view.py``:
+        the table leaves the stage room for it), so on a page the cards of the table and those of the hand are one size --; the
+        console is taller by what the row is and what stands beside the hand stands in the middle of it still, and the page needs
+        no more than it shows.  The hand keeps that card where it is too long to stand side by side at it, one card under the
+        next while each shows ``WIDE_READABLE`` of itself; under that height it keeps the ``hand`` card in the row of ``HEIGHT`` the
+        same way (until that afternoon the wide card stood only from 900 on, and where the hand did not fit at a size it went down
+        a size, to a card smaller than the stage's).  ``row_height`` is the row of the hand for a size: the wide card's own, and
+        ``HEIGHT`` for every other.  The script of the web page says the same (``test_shark_client_js``, ``LayoutTests``)."""
         page, model = self.page, self.made["play"]
-        for size, name, row in (((1366, 768), "hand", hand_ui.HEIGHT), ((1920, 1080), "wide", hand_ui.WIDE_HEIGHT),
-                                ((1440, 960), "wide", hand_ui.WIDE_HEIGHT), ((1000, 900), "hand", hand_ui.HEIGHT),
-                                ((1000, 899), "hand", hand_ui.HEIGHT), ((1366, 768), "hand", hand_ui.HEIGHT)):
+        for size, name, row, whole in (((1366, 768), "wide", hand_ui.WIDE_HEIGHT, True), ((1920, 1080), "wide", hand_ui.WIDE_HEIGHT, True),
+                                       ((1440, 960), "wide", hand_ui.WIDE_HEIGHT, True), ((1000, 900), "wide", hand_ui.WIDE_HEIGHT, False),
+                                       ((1000, 760), "wide", hand_ui.WIDE_HEIGHT, False), ((1000, 759), "hand", hand_ui.HEIGHT, True),
+                                       ((1366, 768), "wide", hand_ui.WIDE_HEIGHT, True), ((1062, 640), "hand", hand_ui.HEIGHT, True)):
             self.shown(model, size)
             where = (size, name)
-            self.assertEqual((page.size(), page.hand.size_name(), page.hand.minimumHeight(), page.hand.maximumHeight()),
-                             (QSize(*size), name, row, row), where)
+            self.assertEqual((page.size(), page.hand.size_name(), page.hand.minimumHeight(), page.hand.maximumHeight(), page.hand.whole()),
+                             (QSize(*size), name, row, row, whole), where)
             self.assertEqual(page.console.height() - row, 208 - hand_ui.HEIGHT, where)      # the console grows by the row alone
             self.assertEqual(the_console(page), CONSOLE, where)
             self.assertTrue(all(abs(far) <= 1 for far in the_middle(page)), (where, the_middle(page)))
@@ -1553,20 +1556,28 @@ class SampleTests(PageCase):
             self.assertEqual(len(faces), len(model["hand"]), where)
             self.assertTrue(all((face.width(), face.height()) == card_ui.SIZES[name] and page.hand.rect().contains(face.geometry())
                                 for face in faces), where)
+            # and the stage's card is the hand's: the table leaves the stage the room for the card the hand draws
+            self.assertEqual(page.table_view.stage()._size(), card_ui.SIZES[name], where)
+            self.assertEqual(page.table_view._wide, name == hand_ui.WIDE, where)
             need = page.minimumSizeHint()
             self.assertLessEqual((need.width(), need.height()), size, where)
         measure = hand_ui.HandView._measure
-        self.assertEqual((hand_ui.WIDE, hand_ui.WIDE_LEAST, hand_ui.WIDE_HEIGHT, hand_ui.WHOLE), ("wide", 900, 210, ("hand", "small", "mid")))
+        self.assertEqual((hand_ui.WIDE, hand_ui.WIDE_LEAST, hand_ui.WIDE_HEIGHT, hand_ui.WHOLE, hand_ui.WIDE_READABLE),
+                         ("wide", 760, 210, ("hand", "small", "mid"), 37))
         self.assertEqual([hand_ui.row_height(name) for name in card_ui.SIZES], [176, 176, 176, 176, 176, 210])
-        # by the height of the page (the fourth number) and by the room: the wide card first among the whole sizes from 900 on
-        self.assertEqual([measure(5, 1230, 0, tall)[0] for tall in (0, 899, 900, 1080)], ["hand", "hand", "wide", "wide"])
-        self.assertEqual([measure(*hand)[0] for hand in ((9, 1230, 0, 1080), (10, 1230, 0, 1080), (12, 1230, 0, 1080),
-                                                         (5, 676, 0, 1080), (6, 676, 0, 1080), (0, 676, 0, 1080), (5, 676, 2, 1080),
-                                                         (3, 300, 5, 1080))],
-                         ["wide", "hand", "small", "wide", "hand", "wide", "wide", "mid"])
-        # too long for the room at any size: overlapped at the largest, the wide card on a tall page and the hand card under 900
+        # by the height of the page (the fourth number) and by the room: the wide card first among the whole sizes from 760 on
+        self.assertEqual([measure(5, 1230, 0, tall)[0] for tall in (0, 759, 760, 1080)], ["hand", "hand", "wide", "wide"])
+        self.assertEqual([measure(*hand)[0] for hand in ((5, 1230, 0, 759), (5, 1230, 0, 760), (9, 1230, 0, 1080), (10, 1230, 0, 1080),
+                                                         (12, 1230, 0, 1080), (5, 676, 0, 1080), (6, 676, 0, 1080), (0, 676, 0, 1080),
+                                                         (5, 676, 2, 1080), (3, 300, 5, 1080))],
+                         ["hand", "wide", "wide", "wide", "wide", "wide", "wide", "wide", "wide", "mid"])
+        # a hand too long for the card of its page keeps it, one card under the next: the wide card on a tall page, the hand card
+        # on any other -- only where even that leaves less than can be read has the hand the size it always had
         self.assertEqual(measure(20, 676, 0, 1080), ("wide", 28.210526315789473))
         self.assertEqual(measure(20, 676, 0), ("hand", 29.473684210526315))
+        self.assertEqual(measure(6, 666, 0, 768), ("wide", 105.2))
+        self.assertEqual([measure(count, width) for count, width in ((5, 436), (6, 550), (7, 680), (8, 550))],
+                         [("hand", 80.0), ("hand", 86.8), ("hand", 94.0), ("hand", 62.0)])
 
     def stacked_right(self, where: str) -> None:
         """The page is as tall as its least height, and at it the table and the console stand one over the other, the
@@ -1691,14 +1702,16 @@ class SampleTests(PageCase):
                                         ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("摸了3张牌", "", []))
-        # the table under the top bar, beside the log; the seats in a row along its top and the stage under them; how tall
-        # the table is, is what the console leaves (the hint over the hand is the font's)
+        # the table under the top bar, beside the log; the seats as broad cards round the stage (2026-12-20): three over the
+        # top row and the first after mine at the foot of the right side, the stage under the top row with the piles in its
+        # corner (until that day a row of whole cards along the top, the stage under them, the piles at the left end); how
+        # tall the table is, is what the console leaves (the hint over the hand is the font's)
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().y(), piles.geometry(), view.layout_name()),
-                         (0, 52, 880, 190, QRect(0, 0, 118, 94), "row"))
+                         (0, 52, 880, 152, QRect(8, 160, 118, 94), view_ui.AROUND))
         tall = view.height()
-        self.assertEqual(stage.geometry().height(), tall - 190)
-        self.assertEqual(row(), [("AI4", 713, 0, seat_ui.STANDARD), ("AI3", 524, 0, seat_ui.STANDARD),
-                                        ("AI1", 336, 0, seat_ui.STANDARD), ("AI2", 147, 0, seat_ui.STANDARD)])
+        self.assertEqual(stage.geometry().height(), tall - 152)
+        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+                                        ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"]) for card in made["opening"]["hand"]],
                          [("乐不思蜀", False, False), ("杀", False, False), ("闪", False, False), ("杀", False, False)])
         self.assertEqual((page.hand.size_name(), page.hand.whole()), ("hand", True))
@@ -1713,16 +1726,17 @@ class SampleTests(PageCase):
         # trick on the left (2026-12-19, the stage carries at most the exchange), the result's word beside it
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("甘宁击杀反贼，摸三张牌。", "", ["决斗"]))
-        self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (190, 880, QRect(0, 0, 118, 94)))
+        self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (152, 584, QRect(8, 160, 118, 94)))
         self.assertGreater(view.height(), tall)                             # no second line under the hint: the console a line shorter
-        self.assertEqual(stage.geometry().height(), view.height() - 190)
-        self.assertEqual(row(), [("AI4", 713, 0, seat_ui.STANDARD), ("AI3", 524, 0, seat_ui.STANDARD),
-                                        ("AI1", 336, 0, seat_ui.STANDARD), ("AI2", 147, 0, seat_ui.STANDARD)])
+        self.assertEqual(stage.geometry().height(), view.height() - 152)
+        self.assertEqual(row(), [("AI4", 592, 280, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+                                        ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # ... the table a line taller: the card lower
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["play"]["hand"]],
                          [("决斗", True, True, False), ("过河拆桥", True, True, False), ("青龙偃月刀", True, True, False),
                           ("闪", False, False, False), ("闪", False, False, False)])
-        self.assertEqual((page.hand.size_name(), page.hand.whole()), ("small", True))    # five cards, whole at the small size
+        self.assertEqual((page.hand.size_name(), page.hand.whole()), ("hand", False))    # five cards at the hand card, one under the next
+                                                                                                   # (until 2026-12-20: whole at the small size)
         mine = page.my_plate
         self.assertEqual((mine.seat()["hero"]["name"], [(slot["card"]["name"] if slot["card"] else slot["name"]) for slot in mine.seat()["slots"]],
                           painted(mine, seat_ui)),
@@ -1740,9 +1754,9 @@ class SampleTests(PageCase):
         self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 16 回合", "张飞"])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("张飞使用【杀】", "→ 甘宁", ["杀"]))
-        self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 190))
-        self.assertEqual(row(), [("AI4", 713, 0, seat_ui.STANDARD), ("AI3", 524, 0, seat_ui.STANDARD),
-                                        ("AI1", 336, 0, seat_ui.STANDARD), ("AI2", 147, 0, seat_ui.STANDARD)])
+        self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 152))
+        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+                                        ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         self.shown(made["discard"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page), keys_at()),
                          ("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", [], "弃置",
@@ -1764,26 +1778,29 @@ class SampleTests(PageCase):
         self.assertEqual((keys_at(), phases(page)), ([False] * 4, [(name, "Phase") for name in page.top_bar.phase_chips()]))
 
     def test_the_duel_and_the_one_against_two_put_their_seats_where_they_are(self):
-        """A duel and the game against two: the other seats in a row along the top of the table, spread over its width less
-        what the piles take at their left end, the stage under them over the whole width (until the user's review of
-        2026-12-11 the one other seat stood over the middle of the table and two stood one at each side; the seats turned
-        on 2026-12-16, the rule of the counter-clockwise order of play)."""
+        """A duel and the game against two at 1136 x 772: the other seats as broad cards on the top row of the horseshoe (2026-12-20, the
+        user's UI kit) -- the one of a duel in the middle of the table's width, the two of the other each in the middle of its half, the
+        first after mine at the right --, the stage under them over the whole width, with the piles in its corner.  (Until the user's
+        review of 2026-12-11 the one other seat stood over the middle of the table and two stood one at each side; in a row along the
+        top with the piles at its left end from that day to 2026-12-20; the seats turned on 2026-12-16, the rule of the counter-clockwise
+        order of play.)"""
         page = self.page
         view = page.table_view
         self.shown(self.duel, (1136, 772))
-        self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height())) for plate in view.plates()],
-                         [("AI1", 1, 430, 0, (seat_ui.WIDTH, seat_ui.HEIGHT))])     # 880 - WIDTH - round((0 + 0.5) * (880 - ROW_PILES) / 1 - 73)
+        self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height()), plate.spec().across)
+                          for plate in view.plates()],
+                         [("AI1", 1, 284, 0, (312, 168), 150)])       # the card (306 x 162) in the middle of 880, with its room of 3
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), view._stage.geometry().y(), view._stage.geometry().width(),
-                          view.layout_name()), (0, 52, 880, 190, 880, "row"))        # the stage: under the row of seats, the rest of the table
-        self.assertEqual(view._stage.geometry().height(), view.height() - 190)
+                          view.layout_name()), (0, 52, 880, 176, 880, view_ui.AROUND))     # the stage: under the top row, the rest of the table
+        self.assertEqual(view._stage.geometry().height(), view.height() - 176)
         self.assertEqual((page.action_bar.context(), page.action_bar.options()), (PLAYING, []))
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", True, False), ("jiuyuan", "tag", False, False)])
         self.assertEqual([card["name"] for card in page.model()["hand"]], ["决斗", "雌雄双股剑", "爪黄飞电", "决斗", "杀"])
         self.assertEqual([page.hand.face(card["id"])._last for card in page.model()["hand"]], [False, False, False, False, True])   # the last card lies under none
         self.shown(self.two, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
-                         [("AI1", 1, 618, 0), ("AI2", 2, 242, 0)])                    # 880 - WIDTH - round((index + 0.5) * 754 / 2 - 73)
-        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (seat_ui.HEIGHT + 8, view.width()))
+                         [("AI1", 1, 504, 0), ("AI2", 2, 64, 0)])                    # each in the middle of its half, the first after mine at the right
+        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (176, view.width()))
         self.assertEqual(len(page.model()["hand"]), 5)
         self.assertEqual([card["name"] for card in page.model()["hand"]],
                          ["决斗", "桃", "桃", "杀", "紫骍"])
@@ -1791,10 +1808,13 @@ class SampleTests(PageCase):
     def test_a_table_too_short_for_two_seats_over_each_other_has_them_in_a_row_along_the_top(self):
         """The icons sample (五谷丰登 answered with a card that is not in my hand: the card is in the tray) at the least size
         of the page: four seats as compact cards in two columns at the sides of the table, the stage between them and the
-        piles in its corner.  A long line in red under the hint makes the console taller and the table shorter than two
-        compact cards over each other: the seats then stand in a row along the top, the stage is short, and the piles stay
-        inside the table at the corner of the stage.  (Until the user's review of 2026-12-11 the seats stood in two rows
-        and the piles stood at the right end of the row.)"""
+        piles in its corner (the table has not the room for the least broad card, 2026-12-20).  A long line in red under
+        the hint makes the console taller -- the page with it -- and the table shorter than two compact cards over each
+        other: the seats then stand in a row along the top, the stage is short, and the piles stay inside the table at the
+        corner of the stage.  The line gone, the console is as it was and the page stays as tall as the line made it (a
+        window gives the room back): the table is tall enough then for the least broad cards, three over the top row and one
+        at the foot of the right side.  (Until the user's review of 2026-12-11 the seats stood in two rows and the piles
+        stood at the right end of the row.)"""
         page = self.page
         view, bar = page.table_view, page.action_bar
         shown = self.shown(self.icons, (900, 560))
@@ -1825,8 +1845,10 @@ class SampleTests(PageCase):
         self.assertIn("五谷丰登", painted(stage, view_ui)[0])
         bar.note("")
         settle()
-        self.assertEqual((view.layout_name(), sorted({plate.x() for plate in view.plates()})), ("columns", [0, 720]))
-        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (122, 590, QRect(130, 8, 118, 94)))
+        self.assertEqual((view.layout_name(), page.size().height(), view.height()), (view_ui.AROUND, 611, 294))
+        self.assertEqual([plate.spec().across for plate in view.plates()], [106] * 4)
+        self.assertEqual([plate.x() for plate in view.plates()], [566, 561, 283, 5])
+        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (0, 558, QRect(8, 140, 118, 94)))
 
     def test_the_buttons_stay_whole_after_a_click_and_on_the_next_prompt_with_more_of_them(self):
         """The box of buttons on the line is measured from the buttons themselves.  One that was just added under a
@@ -2215,8 +2237,9 @@ class FaceTests(PageCase):
         """The user's sixth list (2026-12-12), item 6: “当前装备区空时，会感觉角色卡有一块不自然的空白，可以想办法填补，但是削弱存在感。比如用与真实装备反差的灰色label”.
         On the whole card a slot that holds nothing has the word of the slot where its chip would be, in the colour of what
         is disabled, and no chip: in every state the card is shown in -- while what the seat lost stands over its portrait,
-        once it has fallen -- and nothing is said under the mouse there.  The compact card (the other seats at the least size
-        of the page) has not the room for it and paints nothing, as the whole card did from 2026-12-11 to that day."""
+        once it has fallen -- and nothing is said under the mouse there.  The compact card has not the room for it and paints
+        nothing, as the whole card did from 2026-12-11 to that day; the broad card (the other seats since 2026-12-20, the user's
+        UI kit) names its slots as the whole card does."""
         tokens = theme_ui.TOKENS
         made = sample_views.build(self.theme)
         page = self.page
@@ -2248,8 +2271,10 @@ class FaceTests(PageCase):
         settle()
         self.assertEqual((plate.kind(), painted(plate, seat_ui)), (seat_ui.STANDARD, dead))     # my card stays the whole one
         others = page.table_view.plates()
-        self.assertEqual([other.kind() for other in others], [seat_ui.COMPACT] * len(others))
-        self.assertTrue(all(not set(slots) & set(painted(other, seat_ui)) for other in others))
+        self.assertEqual([other.kind() for other in others], [seat_ui.BROAD] * len(others))
+        # ... and on the broad card: every slot that holds nothing has its word (one that holds a card has the chip of it)
+        self.assertTrue(all(slot["name"] in painted(other, seat_ui) for other in others for slot in other.seat()["slots"] if slot["card"] is None),
+                        [(other.seat()["hero"]["name"], painted(other, seat_ui)) for other in others])
 
     def test_the_vigour_is_a_row_of_dots_under_the_name_and_what_a_seat_lost_stands_for_a_moment_on_a_band(self):
         """The vigour of a seat is a row of dots under its name, the first as many filled as it has (the user's review of
@@ -3498,9 +3523,10 @@ class TrayTests(PageCase):
         that is equipped, a slot that holds nothing and the judgement card alike --, nothing in it is lifted, and what each
         of them shows is as tall as a card of the tray and begins where the band of its name ends: the back of the hand
         stands level with the cards beside it.  (Until that day only a slot that held nothing was named, and the three did
-        not all begin at one height.)"""
+        not all begin at one height.  Since 2026-12-20 the cards are mini at 1136 x 772 too: the table there leaves the stage
+        room for the wide card, 270, and the tray of six slots with its cards whole needs more.)"""
         page, tray = self.page, self.page.tray
-        for size, card in (((1136, 772), "hand"), ((1062, 640), "mini"), ((900, 560), "mini")):
+        for size, card in (((1136, 772), "mini"), ((1062, 640), "mini"), ((900, 560), "mini")):
             self.shown_tray(self.area, size)
             members = tray.items()
             self.assertEqual((tray.card_size, [member.caption for member in members], [member._lift for member in members],
@@ -3656,10 +3682,10 @@ class HandAnswerTests(PageCase):
         (a chip at its top right corner, inside the card) and clicked like a card of the hand; the answer goes down and the key
         that confirms sends it.  At real stops: 妖吻 asks for a card to give, 花舞 for a 花 to discard."""
         page, bar = self.page, self.page.action_bar
-        # three cards (one of the hand, two on loan) stay whole at every size; the four loans of the pile go small
-        # where the row of the least size of the page has no room for them whole
-        for model, held, word, size_name in ((self.give, [("闪电", None), ("闪", None)], "装备", ("hand", "hand", "hand")),
-                                             (self.flower, [], "花", ("hand", "hand", "hand"))):
+        # three cards (one of the hand, two on loan) stay whole at every size -- since 2026-12-20 at the wide card where the page is
+        # tall enough for it (the hand keeps it), at the hand card under it
+        for model, held, word, size_name in ((self.give, [("闪电", None), ("闪", None)], "装备", ("wide", "hand", "hand")),
+                                             (self.flower, [], "花", ("wide", "hand", "hand"))):
             for index, size in enumerate(self.ROOMS):
                 self.shown(model, size)
                 cards, where = page.hand.cards(), (model["request"]["prompt"], size)
@@ -3668,7 +3694,7 @@ class HandAnswerTests(PageCase):
                                  (False, [], True, held + [(card["name"], word) for card in loans]), where)
                 faces = [page.hand.face(card["id"]) for card in cards]
                 self.assertEqual((page.hand.size_name(), {face.size_name() for face in faces}, {face.geometry().bottom() for face in faces}),
-                                 (size_name[index], {size_name[index]}, {hand_ui.HEIGHT - hand_ui.BOTTOM - 1}), where)
+                                 (size_name[index], {size_name[index]}, {hand_ui.row_height(size_name[index]) - hand_ui.BOTTOM - 1}), where)
                 # a wider gap after the cards of the hand, a card's own gap between two on loan; all inside the hand
                 plain = [face for face, card in zip(faces, cards) if not card.get("from")]
                 borrowed = [face for face, card in zip(faces, cards) if card.get("from")]
@@ -4179,7 +4205,7 @@ class WildSampleTests(PageCase):
         self.assertEqual((page.my_plate.seat()["hero"]["name"], seat_ui.marks_of(page.my_plate.seat())), ("重泥挽马", [("pile", "泥")]))
         self.assertIn("泥", painted(page.my_plate, seat_ui))
         self.assertTrue(page.my_plate.toolTip().endswith("泥：【南蛮入侵】（♣7）"))
-        self.assertEqual((page.my_plate.width(), page.my_plate.height(), hidden.width(), hidden.height()), (146, 182, 146, 182))
+        self.assertEqual((page.my_plate.width(), page.my_plate.height(), hidden.width(), hidden.height()), (146, 182, 310, 166))   # the other seat: a broad card
 
     def test_the_region_of_my_skills_says_what_each_skill_is_and_the_skill_that_asks_is_the_button(self):
         page = self.page

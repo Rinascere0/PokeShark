@@ -159,7 +159,7 @@
 .sk-btn.sk-shut { min-height: 20px; min-width: 20px; padding: 2px 0; font-size: 14px; line-height: 14px; }
 .sk-hint { color: var(--sk-muted); font-size: 12px; }
 .sk-note { color: var(--sk-danger); font-size: 13px; white-space: pre-line; }
-.sk-title { font-size: 16px; font-weight: 600; }
+.sk-title { font-family: Georgia, "Times New Roman", serif; font-size: 22px; font-weight: 700; letter-spacing: -0.4px; color: #e5c27c; }
 .sk-subtitle { color: var(--sk-muted); font-size: 13px; }
 .sk-waiting { color: var(--sk-muted); padding: 24px; text-align: center; }
 
@@ -312,6 +312,13 @@
 .sk-stage.is-short { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; grid-template-areas: "text cards" "targets cards"; gap: 2px 8px; justify-items: stretch; }
 .sk-stage.is-short .sk-stage-text { align-self: end; max-height: none; font-size: 13px; }
 .sk-stage.is-short .sk-stage-targets { max-height: none; }
+/* the sentence of the stage on a desk is a pill (2026-12-20, the UI kit: 结算提示做成胶囊): as wide as its words and no wider than
+   the stage, the table's own green with a thin edge of gold -- the kit's own notice; the shadow stays under the words of a short
+   stage, where they stand at the left of the cards, and of a phone's column (the phone's rules take the pill off there) */
+.sk-stage:not(.is-short) .sk-stage-text {
+    justify-self: center; width: auto; max-width: 100%; padding: 5px 15px; border: 1px solid #987c4d95; border-radius: 20px;
+    background: #112e26de; font-size: 14px; line-height: 1.35; text-shadow: none;
+}
 .sk-piles { position: absolute; z-index: 1; display: flex; width: 118px; height: 94px; }
 .sk-pile { position: relative; width: 58px; height: 94px; }
 .sk-pile + .sk-pile { margin-left: 4px; }
@@ -475,7 +482,9 @@
         background-position: center, center top; background-size: auto, cover;
     }
 }
-.sk-sprite { position: absolute; left: 50%; top: 50%; height: 100%; max-width: 100%; transform: translate(-50%, -50%); pointer-events: none; }
+/* a sprite of the host stands in the middle of the window AT ITS OWN SIZE, and smaller only where it does not fit (2026-12-20, the user's
+   word: 对方角色卡中宝可梦的avatar gif，被放的太大了; until then it was drawn as tall as the window, whatever its own size: ui/art.py, ``fitted``) */
+.sk-sprite { position: absolute; left: 50%; top: 50%; width: auto; height: auto; max-width: 100%; max-height: 100%; transform: translate(-50%, -50%); pointer-events: none; }
 .sk-badge {
     position: absolute; top: 2px; z-index: 1; height: 18px; padding: 0 5px; border-radius: 9px;
     display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; color: #ffffff; background: var(--kingdom, #9a9a9a);
@@ -593,6 +602,45 @@
 .sk-plate.is-compact .sk-fallen { height: 22px; font-size: 15px; }
 .sk-plate.is-compact .sk-target-mark { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
 .sk-plate.is-compact .sk-plate-bubble { left: 9px; right: 9px; top: 33px; height: 24px; font-size: 10px; }
+/* the broad card (ui/seat.py, ``broad``, ``rows_of`` and ``across``; 2026-12-20, the user's UI kit, whose own cards are laid so: 角色区域
+   使用横向信息卡片).  On a table that has the room the seats stand as these (``Page.layoutTable``: ``is-broad``, and the plate's own
+   width and height said by the script) -- the portrait square at the left, as large as the table had room for (--broad: its side), and
+   the name, the vigour with the count of the hand, and the two rows of chips in a column 136 wide beside it, a lead of 8 from the
+   portrait.  The card is ONE GRID: the window of the portrait over the four rows at the left (it is a side long and reaches 8 under
+   the rows, into the card's foot), the rows cut a quarter, a fifth and the rest for the two of the equipment -- as the desktop page
+   cuts them.  What is written in them grows with the portrait, between what the compact card and a card twice the standard one
+   writes (the same numbers as ``broad`` of ui/seat.py: the points of vigour, the badges, the chips of the foot and the tiles of
+   judgement) */
+.sk-plate.is-broad {
+    --b-dot: clamp(9px, calc(var(--broad) * 0.11), 16px);
+    --b-badge: clamp(15px, calc(var(--broad) * 0.2), 22px);
+    --b-chip: clamp(11px, calc(var(--broad) * 0.14), 15px);
+    --b-judge: clamp(12px, calc(var(--broad) * 0.16), 18px);
+    --b-small: clamp(9px, calc(var(--broad) * 0.11), 11px);
+    --b-name: clamp(14px, calc(var(--broad) * 0.18), 22px);
+}
+.sk-plate.is-broad .sk-seat {
+    display: grid; padding: 5px 5px 13px;
+    grid-template-columns: var(--broad) 8px 136px;
+    grid-template-rows: calc((var(--broad) - 8px) * 0.25) calc((var(--broad) - 8px) * 0.2) minmax(0, 1fr) minmax(0, 1fr);
+}
+.sk-plate.is-broad .sk-portrait { grid-area: 1 / 1 / 5 / 2; align-self: start; width: var(--broad); height: var(--broad); margin: 0; }
+.sk-plate.is-broad .sk-badge { height: var(--b-badge); padding: 0 5px; border-radius: calc(var(--b-badge) / 2); font-size: clamp(10px, calc(var(--broad) * 0.125), 13px); }
+.sk-plate.is-broad .sk-plate-foot { height: var(--b-chip); }
+.sk-plate.is-broad .sk-plate-marks { height: var(--b-chip); }
+.sk-plate.is-broad .sk-mark { height: var(--b-chip); line-height: var(--b-chip); border-radius: calc(var(--b-chip) / 2); font-size: var(--b-small); }
+.sk-plate.is-broad .sk-judge { width: var(--b-judge); height: var(--b-judge); font-size: calc(var(--b-judge) - 3); }
+.sk-plate.is-broad .sk-plate-name { grid-area: 1 / 3; display: flex; align-items: center; height: auto; margin: 0; font-size: var(--b-name); line-height: 1.15; }
+.sk-plate.is-broad .sk-plate-vigour {
+    grid-area: 2 / 3; height: auto; margin: 0; padding-right: 0; min-width: 0;
+    gap: calc(clamp(12px, calc(var(--broad) * 0.145), 20px) - var(--b-dot));
+}
+.sk-plate.is-broad .sk-dot { width: var(--b-dot); height: var(--b-dot); }
+.sk-plate.is-broad .sk-armour { width: calc(var(--b-dot) * 0.58); height: calc(var(--b-dot) * 0.58); }
+.sk-plate.is-broad .sk-plate-hand { position: static; flex: none; margin-left: auto; height: auto; font-size: max(12px, var(--b-dot)); }
+.sk-plate.is-broad .sk-equips { grid-area: 3 / 3 / 5 / 4; margin: 0; column-gap: 4px; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+.sk-plate.is-broad .sk-equip { align-self: center; height: min(calc(100% - 2px), 30px); margin: 0; }   /* the chip stands no taller than 30 (ui/seat.py, ``BROAD_CHIP``) */
+.sk-plate.is-broad .sk-plate-bubble { left: 11px; right: auto; width: calc(var(--broad) - 4px); top: calc(var(--broad) / 2 + 9px); height: calc(var(--broad) / 2 - 2px); }
 
 /* a card: its measures are in hundredths of its height (--u) */
 .sk-card { position: relative; flex: none; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: initial; }
@@ -882,6 +930,7 @@
    and the full log slides over from the right with a backdrop and a clear 关闭 button.
    ============================================================================================ */
 @media (max-width: 959px), (max-height: 559px) {
+    .sk-title { font-family: inherit; font-size: 16px; font-weight: 600; letter-spacing: 0; color: inherit; }   /* the brand of the kit is a desk's */
     .sk-own > .sk { height: auto; min-height: 100vh; min-height: 100dvh; }
     .sk-own > .sk.is-playing { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
     .sk.sk-embedded { height: auto; min-height: 100%; min-width: 0; }
@@ -967,7 +1016,8 @@
        in a plate of a side column -- the lord's, on a 360 x 640 phone --, and a wide one, 53 x 30, both badges.)  A plate
        two columns wide has the room; the strip is what it is on the 123 px plates of the flanked table, in landscape, and
        least in a side column */
-    .sk-table .sk-plate .sk-sprite { left: calc(50% - 4.5px); max-width: calc(100% - 47px); object-fit: contain; }
+    .sk-table .sk-plate .sk-sprite { left: calc(50% - 4.5px); max-width: calc(100% - 47px); height: 100%; object-fit: contain; }
+    /* ... and on a phone as tall as its portrait, as it always was: the sprite of a desk's plate stands at its own size */
     .sk-table .sk-plate .sk-plate-foot { left: 2px; right: 2px; bottom: 1px; height: 11px; gap: 2px; }
     .sk-table .sk-plate .sk-judge { width: 11px; height: 11px; font-size: 9px; }
     .sk-table .sk-plate .sk-mark { height: 11px; line-height: 11px; font-size: 8px; padding: 0 2px; }
@@ -1026,6 +1076,7 @@
     .sk-stage-text { max-height: 44px; font-size: 12px; line-height: 1.25; }
     .sk-stage-targets { max-height: 36px; font-size: 11px; line-height: 1.2; }
     .sk-stage.is-short .sk-stage-text { font-size: 12px; max-height: 36px; }
+    .sk-stage:not(.is-short) .sk-stage-text { justify-self: stretch; width: 100%; padding: 0; border: 0; border-radius: 0; background: none; font-size: 12px; line-height: 1.25; }
     .sk-stage.is-short .sk-stage-targets { font-size: 11px; max-height: 32px; }
     .sk-piles {
         position: absolute; right: 2px; bottom: 2px; width: 110px; height: 74px;

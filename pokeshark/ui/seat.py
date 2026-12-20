@@ -20,6 +20,11 @@ card -- nothing in it moves -- and may be clicked (``set_choosing``, ``clicked``
 mark over the portrait.
 
 Two sizes, one drawing (``SPECS``): the standard card, and the compact one for a table that has not the room.
+
+A third shape, since 2026-12-20 (the user's UI kit, whose own cards are laid this way: 角色区域使用横向信息卡片): the broad
+card (``BROAD``, ``broad``) -- the portrait square at the left, as large as the table has room for, and the name, the vigour
+and the equipment in a column beside it, their rows as tall as the portrait less a lead (``rows_of``, ``across`` of
+``Spec``).  The drawing is the same for all three: it asks where the rows go.
 """
 
 from __future__ import annotations
@@ -38,6 +43,8 @@ from .card import draw_suit
 
 STANDARD = "standard"
 COMPACT = "compact"
+BROAD = "broad"
+"""How a broad card is named by ``SeatPlate.kind``; its measures are made for the room there is (``broad``)."""
 
 
 class Spec(NamedTuple):
@@ -61,6 +68,8 @@ class Spec(NamedTuple):
     chip_px: int
     judge: int            # the side of the tile of a judgement card
     radius: int
+    across: int = 0       # how wide the window of the portrait is where the rows stand beside it (a broad card); 0 where
+                          # they stand under it and the window is as wide as the card
 
 
 SPECS = {
@@ -77,10 +86,47 @@ seat whose turn it is."""
 WIDTH = SPECS[STANDARD].width + 2 * PAD
 HEIGHT = SPECS[STANDARD].height + 2 * PAD
 """The size of the card of a seat: the standard one, with its room."""
+BROAD_LEAD = 8
+"""Between the portrait of a broad card and the column of its rows."""
+BROAD_SIDE = 136
+"""How wide the column of the rows of a broad card is: two chips of equipment 66 wide beside each other, each with room for
+the sign, the rank and a name of four letters."""
+BROAD_FRAME = 2 * SPECS[STANDARD].edge + BROAD_LEAD + BROAD_SIDE
+"""What a broad card is wider than its portrait: its two edges, the lead and the column of its rows."""
+BROAD_CHIP = 30
+"""How tall the chip of an equipment card is at the most on a broad card: its rows grow with the portrait, the chip does
+not past this (the kit's own slot), and stands in the middle of its cell."""
+
+
+def _clamp(least: int, value: int, most: int) -> int:
+    return max(least, min(most, value))
+
+
+def broad(portrait: int) -> Spec:
+    """The measures of a broad card whose portrait is ``portrait`` pixels square (as large as the table has room for,
+    ``table_view.broad_portrait``): the card is ``BROAD_FRAME`` wider and 12 taller than that.  The rows fill the height of
+    the portrait less the lead -- a quarter for the name, a fifth for the vigour, the rest for the two rows of equipment --,
+    and what is written in them grows with the portrait, between what the compact card and a card twice the standard one
+    write."""
+    tall = portrait - BROAD_LEAD
+    name_row, vigour_row = round(tall * 0.25), round(tall * 0.2)
+    return Spec(width=portrait + BROAD_FRAME, height=portrait + 12, edge=6, portrait=portrait,
+                name=_clamp(14, round(portrait * 0.18), 22), name_row=name_row, vigour_row=vigour_row,
+                dot=_clamp(9, round(portrait * 0.11), 16), dot_step=_clamp(12, round(portrait * 0.145), 20),
+                equip_rows=2, equip_row=(tall - name_row - vigour_row) // 2, equip_named=True,
+                badge=_clamp(15, round(portrait * 0.2), 22), badge_px=_clamp(10, round(portrait * 0.125), 13),
+                chip=_clamp(11, round(portrait * 0.14), 15), chip_px=_clamp(9, round(portrait * 0.11), 11),
+                judge=_clamp(12, round(portrait * 0.16), 18), radius=10, across=portrait)
+
+
+def spec_of(kind) -> Spec:
+    """The measures of a card of the kind ``kind``: a name of ``SPECS`` (``STANDARD``, ``COMPACT``) or the measures of a
+    broad card themselves."""
+    return kind if isinstance(kind, Spec) else SPECS[kind]
 POINTS = 5
 """How many points of vigour are drawn as dots; more than that is written x/y."""
 JUDGE_SHOWN = 2          # how many judgement cards have a letter of their own
-JUDGE_COLOUR = "#9a6bbf"
+JUDGE_COLOUR = "#b9a0dc"
 MARK_FONT = 9            # the pixel size of a chip's word
 MARK_GAP = 3             # between two chips of a mark
 MARK_PAD = 6             # what a chip adds to the width of its word
@@ -121,23 +167,31 @@ def _rounded(box: QRectF, radius: float) -> QPainterPath:
     return path
 
 
-def size_of(kind: str) -> QSize:
-    """The size of the widget of a card of the kind ``kind``, with its room."""
-    spec = SPECS[kind]
+def size_of(kind) -> QSize:
+    """The size of the widget of a card of the kind ``kind`` (a name of ``SPECS``, or a broad card's measures), with its
+    room."""
+    spec = spec_of(kind)
     return QSize(spec.width + 2 * PAD, spec.height + 2 * PAD)
 
 
 def rows_of(spec: Spec) -> dict[str, QRectF]:
     """Where the rows of a card go, from its own top left corner: the window of the portrait, the name, the vigour and
-    the equipment."""
+    the equipment -- under the window, which is as wide as the card, or beside it on a broad card, from a lead past the
+    window to the card's edge."""
     inner = spec.width - 2 * spec.edge
-    portrait = QRectF(spec.edge, spec.edge, inner, spec.portrait)
-    top = portrait.bottom()
-    name = QRectF(spec.edge, top, inner, spec.name_row)
+    if spec.across:
+        portrait = QRectF(spec.edge, spec.edge, spec.across, spec.height - 2 * spec.edge)
+        left = portrait.right() + BROAD_LEAD
+        inner = spec.width - spec.edge - left
+    else:
+        portrait = QRectF(spec.edge, spec.edge, inner, spec.portrait)
+        left = spec.edge
+    top = portrait.top() if spec.across else portrait.bottom()
+    name = QRectF(left, top, inner, spec.name_row)
     top += spec.name_row
-    vigour = QRectF(spec.edge, top, inner, spec.vigour_row)
+    vigour = QRectF(left, top, inner, spec.vigour_row)
     top += spec.vigour_row
-    equip = QRectF(spec.edge, top, inner, spec.equip_row * spec.equip_rows)
+    equip = QRectF(left, top, inner, spec.equip_row * spec.equip_rows)
     return {"portrait": portrait, "name": name, "vigour": vigour, "equip": equip}
 
 
@@ -171,7 +225,8 @@ def equip_chip(cell: QRectF, spec: Spec) -> QRectF:
     bottom; as wide as the cell on a card whose chips name their cards (the name has need of the width), a pixel in
     from its sides on the compact one."""
     side = 0 if spec.equip_named else 1
-    return QRectF(cell.left() + side, cell.top() + 1, cell.width() - 2 * side, cell.height() - 2)
+    height = min(cell.height(), BROAD_CHIP) if spec.across else cell.height()
+    return QRectF(cell.left() + side, cell.top() + (cell.height() - height) / 2 + 1, cell.width() - 2 * side, height - 2)
 
 
 def equip_font(name: str) -> int:
@@ -267,9 +322,10 @@ class SeatPlate(QWidget):
 
     clicked = pyqtSignal(str)
 
-    def __init__(self, parent=None, kind: str = STANDARD) -> None:
+    def __init__(self, parent=None, kind=STANDARD) -> None:
         super().__init__(parent)
-        self._kind = kind
+        self._spec = spec_of(kind)
+        self._kind = BROAD if isinstance(kind, Spec) else kind
         self._seat: dict | None = None
         self._identities = True
         self._targetable = self._targeted = False
@@ -282,17 +338,24 @@ class SeatPlate(QWidget):
 
     def card_size(self) -> QSize:
         """The size of the widget: the card and its room (not ``size``: that is the widget's own)."""
-        return size_of(self._kind)
+        return size_of(self._spec)
 
     # -- what is shown ----------------------------------------------------------------------------------------
 
     def kind(self) -> str:
+        """``STANDARD``, ``COMPACT`` or ``BROAD``."""
         return self._kind
 
-    def set_kind(self, kind: str) -> None:
-        """Draw the seat as a card of the kind ``kind`` (``STANDARD`` or ``COMPACT``)."""
-        if kind != self._kind:
-            self._kind = kind
+    def spec(self) -> Spec:
+        """The measures of the card as it is drawn now (a broad card's are its own: ``across`` is its portrait's side)."""
+        return self._spec
+
+    def set_kind(self, kind) -> None:
+        """Draw the seat as a card of the kind ``kind`` (``STANDARD``, ``COMPACT``, or the measures of a broad card)."""
+        spec = spec_of(kind)
+        if spec != self._spec:
+            self._spec = spec
+            self._kind = BROAD if isinstance(kind, Spec) else kind
             self.setFixedSize(self.card_size())
             self.update()
 
@@ -334,11 +397,11 @@ class SeatPlate(QWidget):
 
     def rows(self) -> dict[str, QRectF]:
         """Where the rows of the card go, in the widget's own pixels."""
-        return {name: box.translated(PAD, PAD) for name, box in rows_of(SPECS[self._kind]).items()}
+        return {name: box.translated(PAD, PAD) for name, box in rows_of(self._spec).items()}
 
     def card_rect(self) -> QRectF:
         """The card itself, in the widget's own pixels (its room round it left out)."""
-        spec = SPECS[self._kind]
+        spec = self._spec
         return QRectF(PAD, PAD, spec.width, spec.height)
 
     # -- painting ---------------------------------------------------------------------------------------------
@@ -350,7 +413,7 @@ class SeatPlate(QWidget):
         painter.setRenderHint(QPainter.TextAntialiasing, True)
         if seat is None:
             return
-        spec = SPECS[self._kind]
+        spec = self._spec
         pictures = art.of(self)
         hero = seat["hero"]
         rows = self.rows()
@@ -490,7 +553,7 @@ class SeatPlate(QWidget):
         painter.setFont(named)
         painter.setPen(_colour("danger") if seat["alive"] and seat["hp"] <= 0 else _colour("text"))
         hand_font = QFont(font)
-        hand_font.setPixelSize(HAND_FONT)
+        hand_font.setPixelSize(max(HAND_FONT, spec.dot))      # on a broad card it grows with its points of vigour
         hand_font.setBold(True)
         hand = str(seat["hand"])
         count = HAND_ICON[0] + HAND_GAP + QFontMetrics(hand_font).horizontalAdvance(hand) + 2
@@ -716,7 +779,7 @@ class SeatPlate(QWidget):
         then the card), a card of the judgement area, or the seat's vigour.  A slot that holds nothing says
         nothing (the tool tip of the whole card says the rest)."""
         seat = self._seat
-        spec = SPECS[self._kind]
+        spec = self._spec
         rows = self.rows()
         for cell, slot in zip(equip_cells(spec), seat["slots"]):
             if cell.translated(PAD, PAD).contains(position) and slot["card"]:

@@ -103,14 +103,22 @@ class Art:
         return self._scaled[key]
 
     def fitted(self, address: str | None, size: QSize, ratio: float = 1.0) -> QPixmap | None:
-        """The picture at ``address`` scaled smooth to stand whole inside ``size`` (a sprite, not one to cover the
-        window: it is drawn in the middle of it).  It is kept, as ``scaled`` is."""
+        """The picture at ``address`` standing whole inside ``size``, in the middle of it (a sprite of the host, not a
+        picture to cover the window): AT ITS OWN SIZE where that fits, scaled smooth down to fit where it does not.  (Until
+        2026-12-20 every sprite was drawn as large as the window whatever its own size: the avatars of the Pokémon, most of
+        them 40 to 120 px, were blown up to the 88 px of a card's window and blurred -- and to the 176 of a broad card's.
+        The user's word: 对方角色卡中宝可梦的avatar gif，被放的太大了.)  A pixel of the picture is a pixel of the page: where
+        the device pixel ratio is not 1 the picture is scaled smooth to keep that size on the screen.  It is kept, as
+        ``scaled`` is."""
         key = (address, size.width(), size.height(), round(ratio, 3))
         if key not in self._fitted:
             picture = self.picture(address)
             if picture is not None:
-                wanted = QSize(max(1, round(size.width() * ratio)), max(1, round(size.height() * ratio)))
-                picture = picture.scaled(wanted, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                own = picture.size()
+                share = min(1.0, size.width() / own.width(), size.height() / own.height())
+                wanted = QSize(max(1, round(own.width() * share * ratio)), max(1, round(own.height() * share * ratio)))
+                if wanted != own:
+                    picture = picture.scaled(wanted, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
                 picture.setDevicePixelRatio(ratio)
             self._fitted[key] = picture
         return self._fitted[key]

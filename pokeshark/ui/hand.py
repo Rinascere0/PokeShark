@@ -20,7 +20,7 @@ sixth list).  Where more of them are offered than the room holds whole -- seven 
 the hand at the mini card (``_measure`` gives up there) -- they stand as close together as a long hand does, each telling
 how much of it is seen, as the cards of the hand do.
 
-On a page at least ``WIDE_LEAST`` tall the widest card of the hand stands first among the whole sizes (2026-12-20, the
+On a page at least ``WIDE_LEAST`` (760) tall the widest card of the hand stands first among the whole sizes (2026-12-20, the
 user's word: the suit and the rank of a card of the hand were too small to read; the UI kit draws a card of the hand a
 fifth of the page's height): the row is as tall as that card needs (``row_height``), and the page says its least size
 again when the row changes (``row_changed``).
@@ -37,10 +37,16 @@ from .card import SIZES, CardFace
 HEIGHT = 176
 """How tall the row of the hand is where its cards are drawn at the size ``hand`` (``row_height``)."""
 WIDE = "wide"
-WIDE_LEAST = 900
+WIDE_LEAST = 760
 """The widest card of the hand (``card.SIZES``: 128 x 180), first among the whole sizes on a page at least ``WIDE_LEAST``
-tall.  The UI kit draws a card of the hand a fifth of the page's height, 215 px at most: the wide card is that on a page
-of 900 (the script of the web page says the same, ``WIDE`` and ``WIDE_LEAST`` there)."""
+tall -- and the widest card of the stage too, which the page tells the table (``ui/table_view.py``, ``TableView.set_wide``):
+on a page the cards of the hand and those of the stage are one size, the wide card from this height on and the ``hand`` /
+``stage`` card under it.  (2026-12-20, the user's word on the preview -- 牌桌上的牌，花色和点数大小合适，但己方手牌中的则明显偏小，
+和牌桌上的对齐: until the afternoon the stage drew the wide card wherever it was 270 tall and the hand only from 900.)  The UI
+kit draws a card of the hand a fifth of the page's height, 215 px at most: the wide card is that on a page of 900, and from
+760 (1366 x 768, 1240 x 820 and the lobby's 1136 x 772) it leaves the table what the cards of the seats need -- under it the
+table has not the height for that card and the row at once.  The script of the web page says the same (``WIDE`` and
+``WIDE_LEAST`` there)."""
 RAISED = 24          # how far a chosen card stands out of the row
 HOIST = 8            # how far one the mouse rests on stands out of it
 BOTTOM = 6
@@ -53,9 +59,11 @@ for the hand to be drawn at a size -- each a strip one can read, the first lette
 least size of the page.  Where no size leaves them that much beside the cards on loan, they are drawn as a long hand is, down
 to ``LEAST``."""
 WHOLE = ("hand", "small", "mid")
-"""The sizes a card of the hand is drawn in while its cards stand side by side, the largest first (``card.SIZES``): the
-largest at which the whole hand fits the room is the one drawn -- the review of 2026-12-11 asked that the cards be scaled
-by the room and by how many there are --, and where none fits the hand is overlapped at the largest."""
+"""The sizes a card of the hand is drawn in while its cards stand side by side, the largest first (``card.SIZES``; ``WIDE``
+before them on a page at least ``WIDE_LEAST`` tall): the largest at which the whole hand fits the room is the one drawn --
+the review of 2026-12-11 asked that the cards be scaled by the room and by how many there are --, and where none fits the
+hand is overlapped at the largest; and since 2026-12-20 the hand keeps the first of them, overlapped, wherever a smaller
+one would have stood side by side, as long as each card can be read (``_measure``)."""
 SHRUNK = WHOLE + ("mini",)
 """With cards of mine on loan in the row too (``loans_of`` of the presenter): where they leave the hand no room even with its
 cards as narrow as ``LEAST``, the hand is drawn at the largest of these at which it fits -- down to the mini card."""
@@ -66,6 +74,9 @@ LOAN_GAP = 16
 WIDE_HEIGHT = SIZES[WIDE][1] + RAISED + BOTTOM
 """How tall the row of the hand is where its cards are the wide card: the card, how far a chosen one stands out of it
 and the margin at its foot, as ``HEIGHT`` is for the ``hand`` card."""
+WIDE_READABLE = round(READABLE * SIZES[WIDE][0] / SIZES["hand"][0])
+"""What each card of a hand that is too long for the wide card still shows of itself at the wide card, its cards one
+under the next (``READABLE`` of the ``hand`` card, as much of the wide one: 37)."""
 
 
 def row_height(name: str) -> int:
@@ -184,7 +195,11 @@ class HandView(QWidget):
         never less than ``LEAST``.  The cards kept whole take their room first; where they leave no room for the hand even so,
         the hand goes down to the next size (``SHRUNK``) -- as long as it would show less of its cards than ``READABLE``, and
         where no size leaves it that much, down to the least they can show.  ``tall`` is the height of the page the hand
-        is on: from ``WIDE_LEAST`` on, ``WIDE`` stands first among the whole sizes."""
+        is on: from ``WIDE_LEAST`` on, ``WIDE`` stands first among the whole sizes.  The hand keeps that first card where it
+        is too long to stand side by side at it, its cards one under the next, as long as each shows ``least`` of itself
+        (``WIDE_READABLE``, else ``READABLE``): on a page the largest card of the hand is the size of a card of the table
+        (2026-12-20, the user's word: 牌桌上的牌 … 大小合适，但己方手牌中的则明显偏小，和牌桌上的对齐; ``ui/table_view.py``,
+        ``stage_least``).  Only where even that leaves less, the hand has the size it always had at that width."""
         room = max(width, 200) - 2 * SIDE
         whole = (WIDE,) + WHOLE if tall >= WIDE_LEAST else WHOLE
 
@@ -198,12 +213,18 @@ class HandView(QWidget):
             span = (plain - 1) * LEAST + SIZES[size][0] if plain else -LOAN_GAP
             return span + side(size) <= room
 
-        def readable(size: str) -> bool:             # ... or each of the hand showing ``READABLE``, and the cards on loan after them
-            span = (plain - 1) * READABLE + SIZES[size][0] if plain > 1 else (-LOAN_GAP if not plain else SIZES[size][0])
+        def readable(size: str, least: int = READABLE) -> bool:   # ... or each of the hand showing ``least``, and the cards on loan after them
+            span = (plain - 1) * least + SIZES[size][0] if plain > 1 else (-LOAN_GAP if not plain else SIZES[size][0])
             return span + side(size) <= room
 
         plain = count - kept
         name = next((size for size in whole if side_by_side(size)), None)
+        keep, least = whole[0], WIDE_READABLE if whole[0] == WIDE else READABLE
+        if name != keep and readable(keep, least):
+            # the hand keeps the largest card of its page, one card under the next, where they do not all stand side by side
+            # at it: a card of the hand is as large as a card of the table (``ui/table_view.py``, ``stage_least``) -- the
+            # wide card on a page that has it, the hand card on any other
+            name = keep
         if name is None and kept:                    # the hand goes down a size for the cards on loan: as long as it can be read
             name = next((size for size in SHRUNK if readable(size)), None)
         if name is None:                             # overlapped at the largest -- save where cards on loan need the room

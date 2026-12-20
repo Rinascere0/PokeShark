@@ -288,6 +288,32 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn(".sk-top .sk-full { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 4px 9px; }", style)
         # the UI kit's colours since 2026-12-20 (pokeshark/ui/theme.py has the same): the bright gold is its own token
         self.assertIn('.sk-top .sk-full[aria-pressed="true"] { color: var(--sk-highlight); border-color: var(--sk-highlight); }', style)
+        # the layout of the kit (2026-12-20, 角色区域使用横向信息卡片 and 结算提示做成胶囊): a broad card is one grid, its portrait square at the
+        # left (as large as the table had room for: --broad, which the script says on the plate with the plate's own size) and the rows
+        # beside it; a sprite of the host stands at its own size; the sentence of the stage is a pill on a desk and bare words on a
+        # phone; the brand of the top bar is the kit's on a desk
+        self.assertIn(".sk-plate.is-broad .sk-seat {\n    display: grid; padding: 5px 5px 13px;\n"
+                     "    grid-template-columns: var(--broad) 8px 136px;", style)
+        self.assertIn(".sk-plate.is-broad .sk-portrait { grid-area: 1 / 1 / 5 / 2; align-self: start; width: var(--broad); height: var(--broad); margin: 0; }",
+                     style)
+        self.assertIn(".sk-plate.is-broad .sk-plate-name { grid-area: 1 / 3; display: flex; align-items: center; height: auto; margin: 0; font-size: var(--b-name); line-height: 1.15; }",
+                     style)
+        self.assertIn(".sk-plate.is-broad .sk-plate-hand { position: static; flex: none; margin-left: auto; height: auto; font-size: max(12px, var(--b-dot)); }",
+                     style)
+        self.assertIn(".sk-plate.is-broad .sk-equips { grid-area: 3 / 3 / 5 / 4; margin: 0; column-gap: 4px; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }",
+                     style)
+        self.assertIn(".sk-plate.is-broad .sk-equip { align-self: center; height: min(calc(100% - 2px), 30px); margin: 0; }", style)
+        self.assertIn(".sk-sprite { position: absolute; left: 50%; top: 50%; width: auto; height: auto; max-width: 100%; max-height: 100%; "
+                     "transform: translate(-50%, -50%); pointer-events: none; }", style)
+        self.assertIn(".sk-stage:not(.is-short) .sk-stage-text {\n    justify-self: center; width: auto; max-width: 100%; padding: 5px 15px; "
+                     "border: 1px solid #987c4d95; border-radius: 20px;", style)
+        self.assertIn("    .sk-stage:not(.is-short) .sk-stage-text { justify-self: stretch; width: 100%; padding: 0; border: 0; border-radius: 0; "
+                     "background: none; font-size: 12px; line-height: 1.25; }", style)
+        self.assertIn('.sk-title { font-family: Georgia, "Times New Roman", serif; font-size: 22px; font-weight: 700; letter-spacing: -0.4px; color: #e5c27c; }',
+                     style)
+        self.assertIn("    .sk-title { font-family: inherit; font-size: 16px; font-weight: 600; letter-spacing: 0; color: inherit; }", style)
+        self.assertIn("if (broad) plates[index].style.setProperty('--broad', kind + 'px');", script)
+        self.assertIn("node.style.removeProperty('--broad');", script)
 
 
 INSIDE = r"""
@@ -317,6 +343,10 @@ KEPT = {
     "HAND_SHRUNK": "HAND_SHRUNK", "HAND_LEAST": "HAND_LEAST", "HAND_READABLE": "HAND_READABLE", "LOAN_GAP": "LOAN_GAP",
     "PHONE_CARD": "PHONE_CARD", "phoneHandLayout": "phoneHandLayout", "SEAT_CELLS": "SEAT_CELLS",
     "SETTLED": "SETTLED", "WIDE": "WIDE", "WIDE_LEAST": "WIDE_LEAST", "WIDE_HEIGHT": "WIDE_HEIGHT", "WIDE_ROW": "WIDE_ROW",
+    "WIDE_READABLE": "WIDE_READABLE", "BROAD_FRAME": "BROAD_FRAME", "BROAD_ROOM": "BROAD_ROOM", "BROAD_DOWN": "BROAD_DOWN",
+    "BROAD_LEAST": "BROAD_LEAST", "BROAD_MOST": "BROAD_MOST", "BROAD_STEP": "BROAD_STEP", "PILL": "PILL", "STAGE_SIDE": "STAGE_SIDE",
+    "UP_SIDE": "UP_SIDE", "aroundSplit": "aroundSplit", "stageLeast": "stageLeast", "STAGE_ROOM": "STAGE_ROOM",
+    "STAGE_WIDE": "STAGE_WIDE", "STAGE_HAND": "STAGE_HAND",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -387,9 +417,10 @@ def _plate(widget, sprites=SPRITES):
     """One seat as it is drawn (ui/seat.py).  The painter's words are read in their order -- the kingdom and the role as
     badges over the corners of the portrait (the role only where the seat has one: named, or a question mark where the mode
     hides it and the seat is not mine); the hero's name; x/y once the seat has more points of vigour than the row holds as
-    dots; how many cards it holds; for each slot that holds a card the rank of the card and -- on the whole card -- its name,
-    and for a slot that holds nothing its word in the colour of what is disabled on the whole card (2026-12-12), nothing on
-    the compact one; the letters of the judgement area and the chips of the foot of the portrait;
+    dots; how many cards it holds; for each slot that holds a card the rank of the card and -- on the whole card and on the
+    broad one (2026-12-20) -- its name, and for a slot that holds nothing its word in the colour of what is disabled on the
+    whole card (2026-12-12) and on the broad one, nothing on the compact one; the letters of the judgement area and the chips
+    of the foot of the portrait;
     and last 阵亡 once the seat has fallen, or what the seat lost for a moment -- and each is held to what the seat says; a
     name too long for its room is elided by the painter, so there what it began as is taken.
     While what the seat lost stands over the portrait nothing else of the foot is painted (2026-12-11: it stood over the
@@ -399,7 +430,7 @@ def _plate(widget, sprites=SPRITES):
     What no word says is held by its colour: the name of a card marked 切裂 in a slot is written as what is disabled and
     has a line through it, and a seat whose card lies face down has its plate hatched."""
     seat = widget.seat()
-    spec = seat_ui.SPECS[widget.kind()]
+    spec = widget.spec()                # the measures of the card as it is drawn: the whole one's, the compact one's, or a broad card's own
     brush = {"colours": [], "lines": []}
     words = _painted(widget, seat_ui, brush)
     at = 0
@@ -502,7 +533,11 @@ def _reading(page, sprites=SPRITES):
     phases = model.get("phases") or []
     at = next((index for index, phase in enumerate(phases) if phase["id"] == model["phase"]), -1)
     painted = _painted(stage, view_ui)
-    assert painted[0::2] == painted[1::2], painted             # each word is drawn twice: a shadow, then the word
+    # each word is drawn twice, a shadow and then the word -- save the sentence of a stage that is not short: since 2026-12-20 it
+    # stands in a pill and is drawn once; the targets under the cards keep their shadow
+    paired = painted if stage.short() else painted[1:]
+    assert paired[0::2] == paired[1::2], painted
+    words = ([] if stage.short() else painted[:1]) + paired[1::2]
     log = page.log
     return {
         "top": {"title": top.lbl_title.text() if top.lbl_title.isVisible() else "", "mode": top.lbl_mode.text(),
@@ -521,7 +556,7 @@ def _reading(page, sprites=SPRITES):
         "art": page.model().get("art"),               # the table, the card back, the frames of the keys, the font
         "seats": [_plate(item, sprites) for item in view.plates()],
         "me": _plate(page.my_plate, sprites),
-        "stage": {"words": painted[0::2],
+        "stage": {"words": words,
                   "cards": [{"id": face.card()["id"], "name": face.card()["name"], "art": face.card().get("art"), "face": face.card().get("face")}
                             for face in stage._faces if face.isVisible()],
                   "text": stage._text, "targets": stage._targets, "damage": stage._damage,
@@ -2266,7 +2301,9 @@ class LayoutTests(unittest.TestCase):
     def test_the_measures_the_page_lays_itself_out_by_are_the_desktop_page_s(self):
         names = ["CARD_SIZES", "HAND_WHOLE", "SEAT", "PLATE", "SHORT", "TOP_ROW", "ROW_PILES", "LOG_FROM", "TRAY_LEAST",
                  "HAND_SIDE", "HAND_GAP", "HAND_HEIGHT", "HAND_RAISED", "HAND_BOTTOM", "LOG_ICONS", "LOG_MARK",
-                 "HINT_CARD_SEATS", "HINT_SKILL_SEATS", "HAND_SHRUNK", "HAND_LEAST", "HAND_READABLE", "LOAN_GAP"]
+                 "HINT_CARD_SEATS", "HINT_SKILL_SEATS", "HAND_SHRUNK", "HAND_LEAST", "HAND_READABLE", "LOAN_GAP",
+                 "WIDE_READABLE", "BROAD_FRAME", "BROAD_ROOM", "BROAD_DOWN", "BROAD_LEAST", "BROAD_MOST", "BROAD_STEP", "PILL",
+                 "STAGE_SIDE", "UP_SIDE", "STAGE_ROOM", "STAGE_WIDE", "STAGE_HAND"]
         kept = _inside(names)["kept"]
         self.assertEqual(kept["CARD_SIZES"], {name: list(size) for name, size in card_ui.SIZES.items()})
         self.assertEqual(kept["CARD_SIZES"], {"hand": [104, 146], "small": [92, 129], "mini": [52, 74], "mid": [84, 118],
@@ -2288,6 +2325,20 @@ class LayoutTests(unittest.TestCase):
                          (hand_ui.SIDE, hand_ui.GAP, hand_ui.HEIGHT, hand_ui.RAISED, hand_ui.BOTTOM))
         self.assertEqual((kept["HAND_SIDE"], kept["HAND_GAP"], kept["HAND_HEIGHT"], kept["HAND_RAISED"], kept["HAND_BOTTOM"]),
                          (6, 0, 176, 24, 6))       # no gap between two whole cards (2026-12-19, the user's word)
+        # what each card of a hand too long for the wide card still shows of itself; and the horseshoe of broad cards (ui/table_view.py,
+        # 2026-12-20): what a broad card is wider than its portrait, with its room and without; the least and the largest portrait; the
+        # step the ways of the horseshoe are compared in; what the pill of the stage's sentence takes; the least width of the stage
+        # between two sides; how many seats a side holds
+        horse = (hand_ui.WIDE_READABLE, seat_ui.BROAD_FRAME, view_ui.BROAD_ROOM, view_ui.BROAD_DOWN, view_ui.BROAD_LEAST, view_ui.BROAD_MOST,
+                 view_ui.BROAD_STEP, view_ui.PILL, view_ui.STAGE_SIDE, view_ui.UP_SIDE)
+        self.assertEqual((kept["WIDE_READABLE"], kept["BROAD_FRAME"], kept["BROAD_ROOM"], kept["BROAD_DOWN"], kept["BROAD_LEAST"],
+                          kept["BROAD_MOST"], kept["BROAD_STEP"], kept["PILL"], kept["STAGE_SIDE"], kept["UP_SIDE"]), horse)
+        self.assertEqual(horse, (37, 156, 162, 18, 64, 176, 16, 12, 300, 2))
+        # what the stage keeps over a card it draws and under it (its sentence and its targets), and how tall it has to be to draw
+        # the wide card and the hand's own (the horseshoe leaves it so much under the top row: ``stage_least``)
+        stage = (kept["STAGE_ROOM"], kept["STAGE_WIDE"], kept["STAGE_HAND"])
+        self.assertEqual(stage, (view_ui.STAGE_ROOM, view_ui.STAGE_WIDE, view_ui.STAGE_HAND))
+        self.assertEqual(stage, (90, 270, 236))
         # what stands before a line of the log by its kind, and the sentence that asks for the target of a card: the presenter's
         self.assertEqual((kept["LOG_ICONS"], kept["LOG_MARK"]), (presenter.LOG_ICONS, presenter.LOG_MARK))
         self.assertEqual((kept["HINT_CARD_SEATS"], kept["HINT_SKILL_SEATS"]), (presenter.HINT_CARD_SEATS, presenter.HINT_SKILL_SEATS))
@@ -2296,13 +2347,33 @@ class LayoutTests(unittest.TestCase):
     def test_the_seats_stand_by_the_room_there_is_as_the_desktop_page_puts_them(self):
         rooms = [(count, width, height) for count in range(0, 11) for width in range(80, 1800, 37) for height in range(20, 900, 53)]
         got = _inside(["choose"], [{"name": "choose", "args": list(room)} for room in rooms])["results"]
-        self.assertEqual(got, [list(view_ui.TableView._choose(*room)) for room in rooms])
+        # the desktop page's answer: on the horseshoe (2026-12-20) the size of the portrait of a broad card stands for the kind of
+        # the cards, as the page has it
+        desktop = [[how, kind.across] if how == view_ui.AROUND else [how, kind]
+                   for how, kind in (view_ui.TableView._choose(*room) for room in rooms)]
+        self.assertEqual(got, desktop)
         self.assertEqual(len(got), 8789)
-        # every way there is was come to: a row along the top with the piles; such a row with the piles in the stage; two
-        # columns of whole and of compact cards; rows of compact cards; one on each side; one at the left edge
-        self.assertEqual({tuple(one) for one in got}, {("row", "standard"), ("top", "standard"), ("columns", "standard"),
-                                                       ("columns", "compact"), ("top", "compact"), ("sides", "standard"),
-                                                       ("sides", "compact"), ("beside", "standard"), ("beside", "compact")})
+        # the same on a page tall enough for the wide card (the fourth number), where the stage under the top row keeps room for that card
+        tall = [list(room) + [True] for room in rooms]
+        got = _inside(["choose"], [{"name": "choose", "args": room} for room in tall])["results"]
+        self.assertEqual(len(got), 8789)
+        self.assertEqual(got, [[how, kind.across] if how == view_ui.AROUND else [how, kind]
+                               for how, kind in (view_ui.TableView._choose(*room) for room in tall)])
+        # and how much of the table the stage keeps under the top row is one number on the two pages, for every height and either kind
+        # of page
+        heights = sorted({height for _, _, height in rooms})
+        least = _inside(["stageLeast"], [{"name": "stageLeast", "args": [height, wide]} for height in heights for wide in (False, True)])["results"]
+        self.assertEqual(least, [view_ui.stage_least(height, wide) for height in heights for wide in (False, True)])
+        # every way there is was come to: the horseshoe of broad cards, with the portrait from the least to the largest; a row along
+        # the top with the piles; such a row with the piles in the stage; two columns of whole and of compact cards; rows of compact
+        # cards; one on each side; one at the left edge
+        self.assertEqual({one[0] for one in got}, {view_ui.AROUND, "row", "top", "columns", "sides", "beside"})
+        portraits = {one[1] for one in got if one[0] == view_ui.AROUND}
+        self.assertEqual((min(portraits), max(portraits)), (view_ui.BROAD_LEAST, view_ui.BROAD_MOST))
+        self.assertEqual(sorted({one[1] for one in got if one[0] != view_ui.AROUND}), ["compact", "standard"])
+        self.assertEqual({(how, what) for how, what in desktop if how != view_ui.AROUND},
+                         {("row", "standard"), ("top", "standard"), ("columns", "standard"), ("columns", "compact"), ("top", "compact"),
+                          ("sides", "standard"), ("sides", "compact"), ("beside", "standard"), ("beside", "compact")})
         tops = [(count, side, width) for count in range(0, 13) for side in (114, 146) for width in range(60, 1700, 53)]
         got = _inside(["rowsOf"], [{"name": "rowsOf", "args": list(top)} for top in tops])["results"]
         self.assertEqual(got, [{"rows": rows, "perRow": per_row} for rows, per_row in (view_ui.TableView._rows(*top) for top in tops)])
@@ -2390,16 +2461,73 @@ class LayoutTests(unittest.TestCase):
         self.assertIn("SETTLED.indexOf(stage.kind) >= 0 || playing", script)
         self.assertIn("(this.moves() ? this.ms(450) : 0) + 'ms'", script)
 
+    def test_the_seats_stand_round_the_stage_the_same_way_on_both_pages(self):
+        """Where the seats stand on a table that has the room for broad cards (2026-12-20, the user's UI kit: 角色区域使用横向信息卡片):
+        round the stage -- some on the top row, some down each side, at the most ``UP_SIDE`` on a side (``horseshoes``: the right side
+        never behind the left) -- and which way it is stood is said by the room there is (``around_split`` of ui/table_view.py,
+        ``aroundSplit`` here): the way that leaves the largest portrait for every card; where more than one way leaves the same (the
+        sizes compared no larger than ``BROAD_MOST`` and in steps of ``BROAD_STEP``), the tall phone's own way (``phone_split``: the
+        cells of ``SEAT_CELLS``), then the one whose sides hold as many as each other, then the one with the most on its top row.
+        The two pages say the same for every room, on a page tall enough for the wide card as on any other; how it looks is seen in
+        pictures of the round."""
+        self.assertEqual([view_ui.phone_split(count) for count in range(1, 9)],
+                         [(1, 0, 0), (2, 0, 0), (2, 1, 0), (3, 1, 0), (3, 1, 1), (3, 2, 1), (3, 2, 2), (4, 2, 2)])
+        self.assertEqual(view_ui.horseshoes(1), [(1, 0, 0)])
+        self.assertEqual(view_ui.horseshoes(5), [(5, 0, 0), (4, 1, 0), (3, 1, 1), (3, 2, 0), (2, 2, 1), (1, 2, 2)])
+        rooms = [(count, width, height) for count in range(1, 11) for width in range(80, 1800, 61) for height in range(20, 900, 89)]
+        got = _inside(["aroundSplit"], [{"name": "aroundSplit", "args": list(room)} for room in rooms])["results"]
+        self.assertEqual(len(got), 2900)
+        self.assertEqual(got, [list(view_ui.around_split(*room)) for room in rooms])
+        # ... and on a page tall enough for the wide card, where the stage under the top row keeps room for that card
+        got = _inside(["aroundSplit"], [{"name": "aroundSplit", "args": list(room) + [True]} for room in rooms])["results"]
+        self.assertEqual(got, [list(view_ui.around_split(*room, True)) for room in rooms])
+        # a table with room for anything (1920 x 1080: 1628 x 754) has the phone's own way, whatever the count and whatever the page;
+        # and one that has the room for no other way (996 x 348, the lobby's table at 1366 x 768 with the log shut, where the stage
+        # keeps room for the hand's card) has it at every count up to seven -- until the stage kept that room, three in a row up to five
+        for tall in (False, True):
+            self.assertEqual([view_ui.around_split(count, 1628, 754, tall) for count in range(1, 11)],
+                             [view_ui.phone_split(count) for count in range(1, 11)])
+        self.assertEqual([view_ui.around_split(count, 996, 348) for count in range(1, 8)], [view_ui.phone_split(count) for count in range(1, 8)])
+        # the portrait a table leaves, never more than the largest: the lobby's table (1136 x 772: 880 x 446) has the largest for
+        # three and 120 from five on, where the stage keeps room for the hand's card, and -- on a page tall enough for the wide card,
+        # where it keeps room for that card -- 150 for three, 126 and 120 from four on; 1366 x 768 (1074 x 442): 176 for five and 124
+        # from six, and on a tall page 146 for five; the short page of 1062 x 640 (996 x 348) leaves 86 at every count; a table with
+        # room for anything leaves more than the largest, a table that has not the room for the least leaves less than it (and its
+        # seats stand as they did before the kit)
+        self.assertEqual([view_ui.TableView._choose(count, 1628, 754)[1] for count in range(1, 8)], [view_ui.broad(176)] * 7)
+        self.assertEqual([view_ui.TableView._choose(count, 880, 446)[1].across for count in range(1, 8)], [176, 176, 176, 126, 120, 120, 120])
+        self.assertEqual([view_ui.TableView._choose(count, 880, 446, True)[1].across for count in range(1, 8)], [150, 150, 150, 126, 120, 120, 120])
+        self.assertEqual([view_ui.TableView._choose(count, 1074, 442, True)[1].across for count in range(1, 8)], [146, 146, 146, 146, 146, 124, 124])
+        self.assertEqual([view_ui.TableView._choose(count, 1074, 442)[1].across for count in range(1, 8)], [176, 176, 176, 176, 176, 124, 124])
+        self.assertEqual([view_ui.TableView._choose(count, 996, 348)[1].across for count in range(1, 8)], [86] * 7)
+        self.assertEqual([view_ui.broad_portrait(count, 1628, 754) for count in (1, 4, 7)], [492, 355, 228])
+        self.assertGreater(view_ui.broad_portrait(7, 996, 348), view_ui.BROAD_LEAST)
+        self.assertLess(view_ui.broad_portrait(7, 590, 243), view_ui.BROAD_LEAST)
+        self.assertEqual([list(view_ui.TableView._choose(count, 590, 243)) for count in (1, 4, 7)],
+                         [["beside", "standard"], ["columns", "compact"], ["columns", "compact"]])
+        # how much of the table the horseshoe leaves the stage under its top row (the user's word of 2026-12-20, 牌桌上的牌 … 大小合适，但
+        # 己方手牌中的则明显偏小，和牌桌上的对齐): room for the wide card on a page tall enough for it, else for the hand's own; where
+        # either would leave less than the least broad card, room for the middle card, and where even that would, the least a stage is
+        # drawn whole -- one number on the two pages, and a table one pixel taller turns from one to the next
+        ladder = [(268, False), (297, False), (298, False), (325, False), (326, False), (754, False), (359, True), (360, True), (754, True)]
+        self.assertEqual(_inside(["stageLeast"], [{"name": "stageLeast", "args": list(step)} for step in ladder])["results"],
+                         [view_ui.stage_least(*step) for step in ladder])
+        self.assertEqual([view_ui.stage_least(*step) for step in ladder], [162, 162, 208, 208, 236, 236, 236, 270, 270])
+
     def test_the_cards_of_the_hand_are_whole_at_the_largest_size_that_fits_and_overlapped_where_none_does(self):
-        """The cards of a hand stand side by side, whole, at the largest size at which they all fit the room (the user's UI review
-        of 2026-12-11) -- the whole one, or 92 or 84 wide --, and where none fits the hand is overlapped at the whole one."""
+        """The cards of a hand stand side by side, whole, while they fit the room (the user's UI review of 2026-12-11) -- and where they
+        do not, they stay at the hand card, one under the next, while each can be read (2026-12-20, the user's word: 己方手牌中的则明显偏小，
+        和牌桌上的对齐; until that day the hand went down to 92 or 84 wide, a card smaller than the stage's, and was overlapped at the
+        whole one only where none of them fit)."""
         hands = [(count, width) for count in range(0, 25) for width in range(60, 1500, 23)]
         got = _inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [count, width]} for count, width in hands])["results"]
         self.assertEqual(got, [hand_ui.HandView._measure(count, width)[0] for count, width in hands])
-        self.assertEqual((len(got), sorted(set(got))), (1575, ["hand", "mid", "small"]))
-        # five cards in the hand of the sample at the room the lobby's page has: whole at every size of the page
+        self.assertEqual((len(got), sorted(set(got))), (1575, ["hand"]))
+        # five cards in the hand of the sample at the room the lobby's page has: the hand card at every size of the page -- 80 and 91
+        # of each where they do not stand side by side, whole at the widest (until 2026-12-20 "mid", "small" and "hand")
         self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [5, width]}])["results"][0] for width in (436, 482, 550)],
-                         ["mid", "small", "hand"])
+                         ["hand", "hand", "hand"])
+        self.assertEqual([hand_ui.HandView._measure(5, width)[1] for width in (436, 482, 550)], [80.0, 91.5, 104.0])
         # on a phone the hand is a single compact row of 74 x 104 ``phone`` cards (2026-12-13 mobile layout redesign)
         self.assertEqual(_inside(["handSize"], [{"name": "handSize", "page": {"flows": True}, "args": [count, 300]} for count in (1, 9, 20)])["results"],
                          ["phone", "phone", "phone"])
@@ -2428,8 +2556,9 @@ class LayoutTests(unittest.TestCase):
 
     def test_with_cards_of_mine_on_loan_the_hand_is_measured_as_the_desktop_page_measures_it(self):
         """The last ``kept`` cards of a row are cards of mine on loan (2026-12-12, the user's sixth list): ``handSize`` says the size of
-        its cards as ``HandView._measure`` does -- whole side by side at the largest size that fits, the hand going down a size for the
-        cards on loan as long as it can be read --, the step of the hand's cards in ``layoutHand`` is the desktop's, and ``loanStep``
+        its cards as ``HandView._measure`` does -- whole side by side at the largest size that fits, the hand card kept, one card under
+        the next, as long as it can be read beside the cards on loan (until 2026-12-20 it went down a size then) --, the step of the hand's
+        cards in ``layoutHand`` is the desktop's, and ``loanStep``
         how far one of them stands from the next is ``HandView._loan_step``'s, over hands of none to twenty-four cards, at every width
         the hand of a page has, with none to ten on loan."""
         hands = [(count, width, kept) for count in range(0, 25) for width in range(200, 700, 37) for kept in range(0, min(count, 10) + 1)]
@@ -2446,40 +2575,60 @@ class LayoutTests(unittest.TestCase):
             rows.append({"name": "loanStep", "args": [kept, width, (plain - 1) * apart + card + hand_ui.LOAN_GAP if plain else 0, card]})
         self.assertEqual([round(step, 9) for step in _inside(["loanStep"], rows)["results"]],
                          [round(hand_ui.HandView._loan_step(*row["args"]), 9) for row in rows])
-        # five cards, two of them on loan, in the hands the page has on a desk: at the largest size that leaves the hand
-        # something to read -- since 2026-12-19 the cards stand with no air between them, so the whole card fits further up
+        # five cards, two of them on loan, in the hands the page has on a desk: the hand card, 48 and 71 of each where they do not
+        # stand side by side, whole at the widest -- since 2026-12-19 the cards stand with no air between them, so the whole card fits
+        # further up (until 2026-12-20: "hand", "mid", "hand")
         self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": [5, width, 2]}])["results"][0] for width in (436, 482, 550)],
-                         ["hand", "mid", "hand"])
-        self.assertEqual([hand_ui.HandView._measure(5, width, 2) for width in (436, 482, 550)], [("hand", 48.0), ("mid", 84.0), ("hand", 104.0)])
+                         ["hand", "hand", "hand"])
+        self.assertEqual([hand_ui.HandView._measure(5, width, 2) for width in (436, 482, 550)], [("hand", 48.0), ("hand", 71.0), ("hand", 104.0)])
 
     def test_on_a_page_tall_enough_the_widest_card_stands_first_among_the_whole_sizes(self):
-        """2026-12-20, the user's word (the suit and the rank of a card of the hand were too small to read in the hand): on a page at
-        least ``WIDE_LEAST`` (900) tall the cards of the hand are the wide card (128 x 180) where the whole hand fits at it, in a row
-        of ``WIDE_HEIGHT`` -- a card of the hand is a fifth of the page's height in the UI kit --, and where none fits overlapped at
-        it; under that height the hand is as it was.  ``handSize`` says what ``HandView._measure`` says, its fourth number the height
-        of the page (``HandView._page_height`` there, the page's element here); how tall the row is and how far the next stands under
-        it are the desktop's (``row_height``).  How it looks is seen in pictures of the round."""
-        kept = _inside(["WIDE", "WIDE_LEAST", "WIDE_HEIGHT", "WIDE_ROW"])["kept"]
+        """2026-12-20, the user's words (the suit and the rank of a card of the hand were too small to read in the hand; and on the
+        preview that afternoon: 牌桌上的牌 … 大小合适，但己方手牌中的则明显偏小，和牌桌上的对齐): on a page at least ``WIDE_LEAST`` (760) tall
+        the cards of the hand are the wide card (128 x 180) in a row of ``WIDE_HEIGHT`` -- the stage's card too from that height
+        (``stageSize``), so that on a page the cards of the table and those of the hand are one size --: side by side where they fit, and
+        where they do not, one under the next at the wide card as long as each shows ``WIDE_READABLE`` of itself (until the afternoon the
+        hand then had the size it always had, a card smaller than the stage's, and only from 900 on was wide at all).  Under that height
+        the hand keeps its own largest card, the hand card, the same way -- and the table leaves the stage room for the card the hand
+        draws (``stageLeast``: ``test_the_seats_stand_round_the_stage_the_same_way_on_both_pages``).  ``handSize`` says what ``HandView._measure`` says, its fourth number the height of the page
+        (``HandView._page_height`` there, the page's element here); how tall the row is and how far the next stands under it are the
+        desktop's (``row_height``).  How it looks is seen in pictures of the round."""
+        kept = _inside(["WIDE", "WIDE_LEAST", "WIDE_HEIGHT", "WIDE_ROW", "WIDE_READABLE"])["kept"]
         self.assertEqual(kept, {"WIDE": hand_ui.WIDE, "WIDE_LEAST": hand_ui.WIDE_LEAST, "WIDE_HEIGHT": hand_ui.WIDE_HEIGHT,
-                                "WIDE_ROW": hand_ui.WIDE_HEIGHT + 4})
-        self.assertEqual((kept["WIDE"], kept["WIDE_LEAST"], kept["WIDE_HEIGHT"], kept["WIDE_ROW"]), ("wide", 900, 210, 214))
+                                "WIDE_ROW": hand_ui.WIDE_HEIGHT + 4, "WIDE_READABLE": hand_ui.WIDE_READABLE})
+        self.assertEqual((kept["WIDE"], kept["WIDE_LEAST"], kept["WIDE_HEIGHT"], kept["WIDE_ROW"], kept["WIDE_READABLE"]),
+                         ("wide", 760, 210, 214, 37))
         hands = [(count, width, kept, tall) for count in range(0, 25) for width in range(200, 1500, 53) for kept in (0, 2)
-                 for tall in (0, 899, 900, 1080)]
+                 for tall in (0, 759, 760, 1080)]
         got = _inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": list(hand)} for hand in hands])["results"]
         self.assertEqual(len(got), 25 * 25 * 2 * 4)
         self.assertEqual(got, [hand_ui.HandView._measure(*hand)[0] for hand in hands])
         self.assertEqual(sorted(set(got)), ["hand", "mid", "mini", "small", "wide"])
-        # the wide card only from 900 on, and there only where the hand has it at that width (whole, or overlapped where no size fits)
+        # the wide card from 760 on, and there wherever the hand has it at that width (side by side, or one under the next while each
+        # card can be read)
         for (count, width, kept, tall), name in zip(hands, got):
-            on_tall = hand_ui.HandView._measure(count, width, kept, 900)[0] == "wide"
-            self.assertEqual(name == "wide", tall >= 900 and on_tall, (count, width, kept, tall))
+            on_tall = hand_ui.HandView._measure(count, width, kept, 760)[0] == "wide"
+            self.assertEqual(name == "wide", tall >= 760 and on_tall, (count, width, kept, tall))
         self.assertEqual([_inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": list(hand)}])["results"][0]
-                          for hand in ((5, 1230, 0, 899), (5, 1230, 0, 900), (9, 1230, 0, 1080), (10, 1230, 0, 1080), (12, 1230, 0, 1080),
+                          for hand in ((5, 1230, 0, 759), (5, 1230, 0, 760), (9, 1230, 0, 1080), (10, 1230, 0, 1080), (12, 1230, 0, 1080),
                                        (5, 676, 0, 1080), (6, 676, 0, 1080), (0, 676, 0, 1080), (5, 676, 2, 1080), (3, 300, 5, 1080))],
-                         ["hand", "wide", "wide", "hand", "small", "wide", "hand", "wide", "wide", "mid"])
+                         ["hand", "wide", "wide", "wide", "wide", "wide", "wide", "wide", "wide", "mid"])
+        # six cards that do not stand side by side at the wide card (666 of room: 1366 x 768 on the desktop) keep it, 105 px of each;
+        # cards on loan with a hand that cannot be read at it have the size they always had
+        steps = _inside(["handSize"], [{"name": "handSize", "page": {"flows": False}, "args": list(hand)} for hand in ((6, 666, 0, 768), (6, 666, 0, 768))])["results"]
+        self.assertEqual(steps, ["wide", "wide"])
         script = SCRIPT.read_text(encoding="utf-8")
-        # the page's own height decides, as the height of the page does on the desktop; the row is the wide card's where it stands
+        # the page's own height decides, as the height of the page does on the desktop; the row is the wide card's where it stands;
+        # the stage's widest card is asked of the same height
         self.assertIn("var size = this.handSize(count, width, kept, this.element.clientHeight);", script)
+        self.assertIn("var keep = sizes[0], keepLeast = keep === WIDE ? WIDE_READABLE : HAND_READABLE;", script)
+        self.assertIn("if (size !== keep && readableAt(keep, keepLeast)) size = keep;", script)
+        self.assertIn("var names = !short && height >= STAGE_WIDE && this.element.clientHeight >= WIDE_LEAST ? ['wide', 'stage', 'mid'] : ['stage', 'mid'];",
+                      script)
+        # the table asks whether the page is tall enough for the wide card, and leaves the stage room for the card the hand draws
+        self.assertIn("var tall = this.element.clientHeight >= WIDE_LEAST;", script)
+        self.assertIn("this.choose(count, width, height, tall)", script)
+        self.assertIn("aroundSplit(count, width, height, tall)", script)
         self.assertIn("handHeight = wide ? WIDE_HEIGHT : HAND_HEIGHT,", script)
         self.assertIn("rowHeight = wide ? WIDE_ROW : parseFloat(style.getPropertyValue('--sk-hand-row')) || HAND_HEIGHT;", script)
 

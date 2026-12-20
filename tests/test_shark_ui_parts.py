@@ -12,9 +12,11 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import struct
 import tempfile
 import time
 import unittest
+import zlib
 from pathlib import Path
 from unittest import mock
 
@@ -59,8 +61,20 @@ PNG = (b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x00\x02\x00\x00\x00
 """A picture two pixels wide and one high, green."""
 
 
+def solid_png(width: int, height: int, colour: tuple[int, int, int]) -> bytes:
+    """A picture of ``width`` by ``height`` pixels of one colour, made with the standard library: a PNG of 8 bits a channel, each
+    row told flat.  (The two pictures above are the bytes Pillow makes, written down by a script.)"""
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff)
+    rows = b"".join(b"\x00" + bytes(colour) * width for _ in range(height))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
 class HandMeasureTests(unittest.TestCase):
-    """The user's review of 2026-12-11 (牌少时整张，牌多时再叠): a hand is drawn with its cards whole wherever they fit."""
+    """The user's review of 2026-12-11 (牌少时整张，牌多时再叠): a hand is drawn with its cards whole wherever they fit -- and since
+    2026-12-20 always at the largest card of its page (the user's word: 己方手牌中的则明显偏小，和牌桌上的对齐), one under the next
+    where they do not: the ``hand`` card, the ``stage`` card's own, on a page that is not tall enough for the wide card."""
 
     def test_the_hand_is_whole_at_the_largest_size_whose_cards_fit_and_overlapped_where_none_does(self):
         measure = hand_ui.HandView._measure
@@ -68,26 +82,30 @@ class HandMeasureTests(unittest.TestCase):
         for count in (0, 1, 2, 3):                         # few cards: the full size, one against the next (2026-12-19: no gap)
             for width in (436, 482, 550, 680):
                 self.assertEqual(measure(count, width), ("hand", 104.0), (count, width))
+        # more cards than stand side by side whole: the hand card still, each showing a strip of itself (until 2026-12-20 the hand
+        # went down a size here: ('mid', 84.0), ('small', 92.0), ... -- a card smaller than the stage's)
         self.assertEqual([(name, round(step, 2)) for name, step in
                           (measure(count, width) for count, width in ((4, 436), (5, 436), (5, 482), (5, 550), (6, 436), (6, 482), (6, 550),
                                                                        (7, 680), (8, 550), (14, 436)))],
-                         [("hand", 104.0), ("mid", 84.0), ("small", 92.0), ("hand", 104.0), ("hand", 64.0), ("hand", 73.2),
-                          ("mid", 84.0), ("small", 92.0), ("hand", 62.0), ("hand", 24.62)])
-        for count in range(1, 21):                        # and always: the largest size whose cards fit side by side; a card and
-            for width in (300, 436, 482, 550, 680, 800):  # the room after it between two while they fit, never less than LEAST
-                name, step = measure(count, width)
-                room = max(width, 200) - 2 * hand_ui.SIDE
-                self.assertEqual(name, next((size for size in hand_ui.WHOLE if count <= 1 or count * card_ui.SIZES[size][0] <= room), "hand"), (count, width))
-                if count > 1:
-                    self.assertEqual(step, min(float(card_ui.SIZES[name][0] + hand_ui.GAP), max(float(hand_ui.LEAST), (room - card_ui.SIZES[name][0]) / (count - 1))),
-                                     (count, width))
+                         [("hand", 104.0), ("hand", 80.0), ("hand", 91.5), ("hand", 104.0), ("hand", 64.0), ("hand", 73.2),
+                          ("hand", 86.8), ("hand", 94.0), ("hand", 62.0), ("hand", 24.62)])
+        for tall, largest in ((0, "hand"), (760, hand_ui.WIDE)):   # and always the largest card of the page: whole; or a card and
+            for count in range(1, 21):                             # the room after it between two while they fit, never less
+                for width in (300, 436, 482, 550, 680, 800):       # than LEAST
+                    name, step = measure(count, width, 0, tall)
+                    room = max(width, 200) - 2 * hand_ui.SIDE
+                    self.assertEqual(name, largest, (count, width, tall))
+                    if count > 1:
+                        self.assertEqual(step, min(float(card_ui.SIZES[name][0] + hand_ui.GAP),
+                                                   max(float(hand_ui.LEAST), (room - card_ui.SIZES[name][0]) / (count - 1))), (count, width, tall))
 
 
     def test_with_cards_of_mine_on_loan_in_the_row_the_hand_goes_down_a_size_as_long_as_it_can_be_read(self):
         """The last ``kept`` cards of the row are cards of mine on loan (2026-12-12, the user's sixth list): whole each, after a
-        wider gap (``LOAN_GAP``).  They take their room first: the hand is drawn at the largest size at which it fits side by
-        side with them; where none does, at the largest at which it still shows ``READABLE`` of each of its cards; where no
-        size leaves it that much, as a long hand is drawn, down to ``LEAST`` -- at the least size only where nothing else fits.
+        wider gap (``LOAN_GAP``).  They take their room first: the hand is drawn at the hand card, side by side with them or one
+        card under the next, as long as it still shows ``READABLE`` of each of its cards beside them; where it does not, at
+        the largest size that does (since 2026-12-20 the hand card is not given up for a smaller whole one: 和牌桌上的对齐);
+        where no size leaves it that much, as a long hand is drawn, down to ``LEAST``.
         Where more are on loan than the row holds even then, they stand closer together (``_loan_step``), never nearer than
         ``LEAST``."""
         measure, apart = hand_ui.HandView._measure, hand_ui.HandView._loan_step
@@ -96,11 +114,11 @@ class HandMeasureTests(unittest.TestCase):
             ((count, width, kept), measure(count, width, kept)) for count, width, kept in (
                 (0, 482, 0), (1, 200, 0), (4, 482, 2), (4, 408, 2), (5, 408, 4), (4, 408, 4), (6, 408, 4), (8, 408, 0), (6, 550, 4), (4, 300, 4),
                 (1, 482, 1), (2, 200, 2), (12, 200, 0), (10, 200, 4), (6, 482, 4), (7, 482, 3), (7, 436, 3), (9, 436, 2), (6, 598, 4)))], [
-            (0, 482, 0, "hand", 104.0), (1, 200, 0, "hand", 104.0), (4, 482, 2, "hand", 104.0), (4, 408, 2, "small", 92.0),
+            (0, 482, 0, "hand", 104.0), (1, 200, 0, "hand", 104.0), (4, 482, 2, "hand", 104.0), (4, 408, 2, "hand", 68.0),
             (5, 408, 4, "mini", 52.0), (4, 408, 4, "small", 92.0), (6, 408, 4, "mini", 52.0), (8, 408, 0, "hand", 41.71),
             (6, 550, 4, "mid", 84.0), (4, 300, 4, "mini", 52.0), (1, 482, 1, "hand", 104.0), (2, 200, 2, "mid", 84.0),
             (12, 200, 0, "hand", 7.64), (10, 200, 4, "mini", 4.0), (6, 482, 4, "mid", 34.0), (7, 482, 3, "mid", 39.33),
-            (7, 436, 3, "mini", 52.0), (9, 436, 2, "mini", 42.0), (6, 598, 4, "small", 92.0)])
+            (7, 436, 3, "mini", 52.0), (9, 436, 2, "mini", 42.0), (6, 598, 4, "hand", 50.0)])
         self.assertEqual([(args, round(apart(*args), 6)) for args in (
             (0, 482, 0, 104), (2, 482, 224, 104), (4, 482, 224, 104), (2, 436, 204, 52), (8, 436, 0, 52), (8, 482, 0, 52), (9, 482, 68, 52),
             (9, 436, 68, 52), (7, 482, 0, 52), (1, 300, 0, 84))], [
@@ -127,25 +145,62 @@ class HandMeasureTests(unittest.TestCase):
 
 
 class TableChoiceTests(unittest.TestCase):
-    """How the table chooses where the seats stand (``ui/table_view.py``), for one to eight seats besides mine."""
+    """How the table chooses where the seats stand (``ui/table_view.py``), for one to eight seats besides mine: since 2026-12-20
+    as broad cards round the stage where the table has the room (the user's UI kit), else as before."""
 
-    ROOMS = ((880, 399), (880, 424), (752, 267), (590, 243), (834, 243), (948, 504), (636, 424), (704, 528))
-    """The table as it is at the sizes the lobby's main area has (1136 × 716 with the log open and shut, 1062 × 584, 900 × 560,
-    and with five to eight seats in two columns), as a probe found it."""
+    ROOMS = ((880, 446, True), (1070, 446, True), (996, 348, False), (806, 348, False), (834, 268, False), (948, 494, True),
+             (1174, 494, True), (1074, 358, False))
+    """The table as it is at the sizes the lobby's main area has -- in a game: 1136 × 772 with the log open and shut, 1062 × 640 with it
+    shut and open, 900 × 560, 1240 × 820 with it open and shut, and 1366 × 650 -- and whether the page is tall enough for the wide card
+    there (its third number: the stage keeps room for that card, ``stage_least``), as a probe found it (tmp/probe_rooms_c.py)."""
     S, C = seat_ui.STANDARD, seat_ui.COMPACT
-    CHOSEN = {1: [("row", S), ("row", S), ("beside", S), ("beside", S), ("beside", S), ("row", S), ("row", S), ("row", S)],
-              2: [("row", S), ("row", S), ("sides", S), ("sides", S), ("sides", S), ("row", S), ("row", S), ("row", S)],
-              3: [("row", S), ("row", S), ("columns", C), ("columns", C), ("columns", C), ("row", S), ("row", S), ("row", S)],
-              4: [("row", S), ("row", S), ("columns", C), ("columns", C), ("columns", C), ("row", S), ("top", S), ("top", S)],
-              5: [("top", S), ("top", S), ("top", C), ("columns", C), ("top", C), ("row", S), ("columns", C), ("columns", C)],
-              6: [("columns", C), ("columns", C), ("top", C), ("columns", C), ("top", C), ("top", S), ("columns", C), ("columns", C)],
-              7: [("top", C), ("top", C), ("columns", C), ("columns", C), ("columns", C), ("columns", C), ("top", C), ("columns", C)],
-              8: [("top", C), ("top", C), ("columns", C), ("columns", C), ("columns", C), ("columns", C), ("top", C), ("columns", C)]}
+    A, B = view_ui.AROUND, view_ui.broad
+    CHOSEN = {1: [(A, B(150)), (A, B(150)), (A, B(86)), (A, B(86)), (A, B(80)), (A, B(176)), (A, B(176)), (A, B(96))],
+              2: [(A, B(150)), (A, B(150)), (A, B(86)), (A, B(86)), (A, B(80)), (A, B(176)), (A, B(176)), (A, B(96))],
+              3: [(A, B(150)), (A, B(150)), (A, B(86)), (A, B(86)), (A, B(80)), (A, B(176)), (A, B(176)), (A, B(96))],
+              4: [(A, B(126)), (A, B(150)), (A, B(86)), (A, B(86)), (A, B(80)), (A, B(148)), (A, B(176)), (A, B(96))],
+              5: [(A, B(120)), (A, B(150)), (A, B(86)), (A, B(83)), (A, B(80)), (A, B(148)), (A, B(176)), (A, B(96))],
+              6: [(A, B(120)), (A, B(125)), (A, B(86)), (A, B(83)), (A, B(66)), (A, B(141)), (A, B(141)), (A, B(96))],
+              7: [(A, B(120)), (A, B(125)), (A, B(86)), (A, B(83)), (A, B(66)), (A, B(141)), (A, B(141)), (A, B(96))],
+              8: [("top", C), (A, B(99)), (A, B(81)), ("columns", C), ("columns", C), (A, B(69)), (A, B(125)), (A, B(96))]}
+    """What was found by a probe of 2026-12-20.  (``A``, ``B(n)``: the horseshoe of broad cards, with the portrait ``n`` -- the user's
+    UI kit of that day; the ways that came before it stay for the tables that have not the room for the least of those.  Since the
+    stage keeps room under the top row for the card the hand draws (``stage_least``, 2026-12-20) the portrait is the smaller
+    where the table is the shorter: 150, not 176, at 1136 × 772 on a page tall enough for the wide card, and 86 at 1062 × 640.)"""
 
     def test_the_layout_of_one_to_eight_seats_by_the_room_there_is(self):
         for count, chosen in self.CHOSEN.items():
             for room, (how, kind) in zip(self.ROOMS, chosen):
                 self.assertEqual(view_ui.TableView._choose(count, *room), (how, kind), (count, room))
+
+    def test_the_stage_keeps_room_under_the_top_row_for_the_card_the_hand_draws(self):
+        """How much of the table the horseshoe leaves the stage under the top row (``stage_least``; the user's word of 2026-12-20, 牌桌上的牌
+        … 大小合适，但己方手牌中的则明显偏小，和牌桌上的对齐): room for the wide card on a page tall enough for it, else for the hand's own
+        card; where either would leave less than the least broad card, room for the middle card, and where even that would, the least a
+        stage is drawn whole.  A table one pixel taller turns from one to the next; the stage's own rule (``Stage._size``) draws the card
+        that room was left for."""
+        self.assertEqual((view_ui.STAGE_ROOM, view_ui.STAGE_WIDE, view_ui.STAGE_HAND), (90, 270, 236))
+        self.assertEqual(view_ui.STAGE_HAND, card_ui.SIZES["stage"][1] + view_ui.STAGE_ROOM)
+        self.assertEqual([view_ui.stage_least(tall, False) for tall in (268, 308, 325, 326, 348, 446, 754)], [162, 208, 208, 236, 236, 236, 236])
+        self.assertEqual([view_ui.stage_least(tall, True) for tall in (268, 321, 325, 326, 358, 359, 360, 446, 754)],
+                         [162, 208, 208, 236, 236, 236, 270, 270, 270])
+        # so the stage's card is the hand's wherever the table has the room for the least broad card: the wide card on a page tall
+        # enough for it, the hand's own on any other
+        for tall, card, rooms in ((True, "wide", ((1628, 754), (1074, 442), (880, 446), (948, 494), (1000, 405))),
+                                  (False, "stage", ((1628, 754), (1074, 442), (880, 446), (948, 494), (996, 348), (1000, 428), (1074, 358),
+                                                    (1174, 326)))):
+            for count in range(1, 8):
+                for width, height in rooms:
+                    how, kind = view_ui.TableView._choose(count, width, height, tall)
+                    self.assertEqual((how, kind.across), (view_ui.AROUND, min(kind.across, view_ui.BROAD_MOST)), (count, width, height, tall))
+                    stage = height - kind.across - view_ui.BROAD_DOWN - view_ui.GAP
+                    self.assertGreaterEqual(stage, view_ui.SIZES[card][1] + view_ui.STAGE_ROOM, (count, width, height, tall))
+        # and on a table that has not the room for the hand's card beside the least broad card, the stage has room for the middle
+        # card; on one that has not the room for that either, the least a stage is drawn whole (what a probe printed: 162 up to
+        # 297, 208 from 298, 236 from 326)
+        self.assertEqual([view_ui.stage_least(tall, False) for tall in (289, 297, 298, 325, 326)], [162, 162, 208, 208, 236])
+        self.assertEqual([view_ui.TableView._choose(4, 1074, tall, False)[1].across for tall in (289, 298, 325, 326)],
+                         [tall - view_ui.GAP - view_ui.stage_least(tall, False) - view_ui.BROAD_DOWN for tall in (289, 298, 325, 326)])
 
 
 class ManySeatsTests(T.PageCase):
@@ -179,18 +234,67 @@ class ManySeatsTests(T.PageCase):
                 where = (others, size)
                 plates = view.plates()
                 self.assertEqual([plate.seat()["order"] for plate in plates], list(range(1, others + 1)), where)
-                how, kind = view_ui.TableView._choose(others, view.width(), view.height())
-                self.assertEqual((view.layout_name(), sorted({plate.kind() for plate in plates})), (how, [kind]), where)
+                how, kind = view_ui.TableView._choose(others, view.width(), view.height(), view._wide)
+                specs = ({plate.spec() for plate in plates} if how == view_ui.AROUND
+                         else {plate.spec() == seat_ui.spec_of(kind) for plate in plates})
+                self.assertEqual((view.layout_name(), specs, {plate.kind() for plate in plates}),
+                                 (how, {kind} if how == view_ui.AROUND else {True}, {seat_ui.BROAD if how == view_ui.AROUND else kind}), where)
                 self.assertTrue(all(view.rect().contains(plate.geometry()) for plate in plates), (where, [plate.geometry() for plate in plates]))
                 self.assertTrue(all(not plate.geometry().intersects(view._stage.geometry()) for plate in plates), (where, view._stage.geometry()))
                 self.assertTrue(view.rect().contains(view._piles.geometry()), (where, view._piles.geometry()))
                 self.assertGreater(view._stage.width(), 0)
-                self.assertGreaterEqual(min(plate.geometry().height() for plate in plates), seat_ui.size_of(seat_ui.COMPACT).height(), where)
+                # no card smaller than the least of its kind: the compact one (108 x 108) among the ways that came before
+                # 2026-12-20, a broad card with the least portrait on the horseshoe (ui/table_view.py, ``BROAD_LEAST``)
+                least = (seat_ui.size_of(view_ui.broad(view_ui.BROAD_LEAST)) if how == view_ui.AROUND
+                         else seat_ui.size_of(seat_ui.COMPACT))
+                self.assertGreaterEqual(min(plate.geometry().height() for plate in plates), least.height(), where)
+                self.assertGreaterEqual(min(plate.geometry().width() for plate in plates), least.width(), where)
 
 
 class SeatCardTests(unittest.TestCase):
     """A seat's card (``ui/seat.py``): two kinds -- the standard card 140 × 176 and the compact one 108 × 108 -- each with its
-    room of three pixels round it on the page."""
+    room of three pixels round it on the page; and, since 2026-12-20, the broad card, made for the room there is."""
+
+    def test_the_broad_card_has_its_portrait_at_the_left_and_its_rows_beside_it(self):
+        """The broad card (2026-12-20, the user's UI kit: 角色区域使用横向信息卡片): made for the room there is (``broad``) -- a square
+        portrait at the left and the name, the vigour and the equipment in a column 136 wide beside it, the whole card's drawing laid
+        another way (``rows_of``; ``across`` of the measures says it is a broad card).  The card is ``BROAD_FRAME`` wider and 12 taller
+        than its portrait; its rows fill the portrait's height less a lead of 8 -- a quarter for the name, a fifth for the vigour, the
+        rest for two rows of equipment --; what is written in them grows with the portrait, no smaller than on the compact card and no
+        larger than on a card twice the standard one; a chip of equipment stands a pixel within its cell and is never taller than 30.
+        A plate of a broad card is as large as its card and its room, says it is the broad one, and takes another kind after."""
+        least, whole, most = seat_ui.broad(64), seat_ui.broad(92), seat_ui.broad(176)
+        self.assertEqual((seat_ui.BROAD, seat_ui.BROAD_LEAD, seat_ui.BROAD_SIDE, seat_ui.BROAD_FRAME, seat_ui.BROAD_CHIP), ("broad", 8, 136, 156, 30))
+        self.assertEqual([(spec.width, spec.height, spec.portrait, spec.across, spec.edge, spec.equip_rows, spec.equip_named, spec.radius)
+                          for spec in (least, whole, most)],
+                         [(220, 76, 64, 64, 6, 2, True, 10), (248, 104, 92, 92, 6, 2, True, 10), (332, 188, 176, 176, 6, 2, True, 10)])
+        self.assertEqual([(spec.name, spec.name_row, spec.vigour_row, spec.dot, spec.dot_step, spec.equip_row, spec.badge, spec.badge_px,
+                           spec.chip, spec.chip_px, spec.judge) for spec in (least, whole, most)],
+                         [(14, 14, 11, 9, 12, 15, 15, 10, 11, 9, 12), (17, 21, 17, 10, 13, 23, 18, 12, 13, 10, 15), (22, 42, 34, 16, 20, 46, 22, 13, 15, 11, 18)])
+        # the cards that came before have no ``across``: their rows stand under the portrait, as wide as the card
+        self.assertEqual([spec.across for spec in seat_ui.SPECS.values()], [0, 0])
+        self.assertEqual({name: box.getRect() for name, box in seat_ui.rows_of(whole).items()},
+                         {"portrait": (6.0, 6.0, 92.0, 92.0), "name": (106.0, 6.0, 136.0, 21.0), "vigour": (106.0, 27.0, 136.0, 17.0),
+                          "equip": (106.0, 44.0, 136.0, 46.0)})
+        self.assertEqual([cell.getRect() for cell in seat_ui.equip_cells(whole)],
+                         [(106.0, 44.0, 66.0, 23.0), (176.0, 44.0, 66.0, 23.0), (106.0, 67.0, 66.0, 23.0), (176.0, 67.0, 66.0, 23.0)])
+        self.assertEqual([seat_ui.equip_chip(cell, least).getRect() for cell in seat_ui.equip_cells(least)[:1]], [(78.0, 32.0, 66.0, 13.0)])
+        # a cell 46 tall: the chip 28, in the middle of it, with 9 over and under
+        self.assertEqual([seat_ui.equip_chip(cell, most).getRect() for cell in seat_ui.equip_cells(most)],
+                         [(190.0, 91.0, 66.0, 28.0), (260.0, 91.0, 66.0, 28.0), (190.0, 137.0, 66.0, 28.0), (260.0, 137.0, 66.0, 28.0)])
+        self.assertEqual([(seat_ui.size_of(spec).width(), seat_ui.size_of(spec).height()) for spec in (least, whole, most)],
+                         [(226, 82), (254, 110), (338, 194)])
+        self.assertEqual((seat_ui.spec_of(seat_ui.COMPACT) is seat_ui.SPECS[seat_ui.COMPACT], seat_ui.spec_of(whole) is whole), (True, True))
+        plate = seat_ui.SeatPlate(kind=whole)
+        try:
+            self.assertEqual((plate.kind(), plate.spec() is whole, plate.card_size().width(), plate.card_size().height(),
+                              plate.rows()["name"].getRect()), (seat_ui.BROAD, True, 254, 110, (109.0, 9.0, 136.0, 21.0)))
+            plate.set_kind(seat_ui.COMPACT)
+            self.assertEqual((plate.kind(), plate.card_size().width(), plate.card_size().height()), (seat_ui.COMPACT, 114, 114))
+            plate.set_kind(most)
+            self.assertEqual((plate.kind(), plate.card_size().width(), plate.card_size().height()), (seat_ui.BROAD, 338, 194))
+        finally:
+            plate.deleteLater()
 
     def test_the_two_kinds_of_card_and_their_rows(self):
         standard, compact = seat_ui.SPECS[seat_ui.STANDARD], seat_ui.SPECS[seat_ui.COMPACT]
@@ -629,6 +733,7 @@ class SpriteArtTests(unittest.TestCase):
         self.sprites = self.room / "pkm"
         self.sprites.mkdir()
         for name, picture in (("pikachu.gif", GIF), ("porygon-z.png", PNG), ("both.gif", GIF), ("both.png", PNG), ("Pikachu.png", PNG),
+                              ("big.png", solid_png(100, 50, (0, 0, 255))), ("tall.png", solid_png(30, 90, (0, 255, 0))),
                               ("notes.txt", b"not a picture")):
             (self.sprites / name).write_bytes(picture)
         self.theme = presenter.Theme.load()
@@ -673,9 +778,23 @@ class SpriteArtTests(unittest.TestCase):
             self.assertEqual(image.pixelColor(x, y).name(), whole.pixelColor(x, y).name(), (x, y))
 
     def test_a_sprite_stands_whole_in_the_window_of_a_card_where_a_portrait_covers_it(self):
+        """A sprite stands whole in the window of a card where a portrait covers it, and at its own size (2026-12-20, the user's word
+        on the preview: 对方角色卡中 宝可梦的avatar gif，被放的太大了): a sprite
+        no larger than it is in its file where the window has the room for it -- until that day every one was drawn as large as the
+        window, and the avatars of the Pokémon, most of them 40 to 120 px, were blown up to the card's window and blurred --, scaled
+        smooth down to fit where it has not, and a pixel of it a pixel of the page at any device pixel ratio."""
         art = self.art
         fitted = art.fitted("sprite:porygon-z", QSize(64, 64))
-        self.assertEqual((fitted.width(), fitted.height(), self.described(fitted)[2]), (64, 32, "#00ff00"))
+        self.assertEqual((fitted.width(), fitted.height(), fitted.devicePixelRatioF(), self.described(fitted)[2]), (2, 1, 1.0, "#00ff00"))
+        self.assertIs(fitted, art.fitted("sprite:porygon-z", QSize(64, 64)))                      # kept, as the scaled ones are
+        big = art.fitted("sprite:big", QSize(200, 200))
+        self.assertEqual((fitted.width(), fitted.height(), big.width(), big.height()), (2, 1, 100, 50))   # their own size
+        for address, ratio, wanted in (("sprite:big", 1.0, (64, 32, 1.0)), ("sprite:big", 2.0, (128, 64, 2.0)),
+                                       ("sprite:tall", 1.0, (21, 64, 1.0)), ("sprite:pikachu", 2.0, (2, 2, 2.0)),
+                                       ("sprite:porygon-z", 1.0, (1, 1, 1.0))):
+            got = art.fitted(address, QSize(1, 1) if address == "sprite:porygon-z" else QSize(64, 64), ratio)
+            self.assertEqual((got.width(), got.height(), got.devicePixelRatioF()), wanted, (address, ratio))
+
         self.assertEqual(seat_ui.sprite_address({"id": "pikachu"}), "sprite:pikachu")
         self.assertEqual(seat_ui.sprite_address({"id": "mrmime"}), "sprite:mrmime")
         self.assertEqual(seat_ui.sprite_address({"id": "a_b-c9"}), "sprite:a_b-c9")
@@ -695,7 +814,7 @@ class SpriteArtTests(unittest.TestCase):
         self.assertEqual((covers, (picture.width(), picture.height())), (True, (128, 176)))     # the theme's portrait covers the window
         self.assertEqual(seat_ui.SeatPlate._portrait(hero, art, window), (None, False))       # no portrait, and the host has no sprite
         picture, covers = seat_ui.SeatPlate._portrait(dict(hero, hero=dict(hero["hero"], id="pikachu")), art, window)
-        self.assertEqual((covers, self.described(picture)), (False, (88, 88, "#ff0000")))     # the sprite stands whole in it
+        self.assertEqual((covers, self.described(picture)), (False, (1, 1, "#ff0000")))        # the sprite stands whole in it, 1 px
 
 
 if __name__ == "__main__":

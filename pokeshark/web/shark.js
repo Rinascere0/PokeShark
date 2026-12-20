@@ -2109,6 +2109,19 @@
     /* a stage shorter than ``SHORT`` has its sentence at the left of its cards; how tall the table has to be for a row of
      * whole cards along its top with such a stage under it (``TOP_ROW``); the room the piles take at the end of a row; from
      * what width of the page the log stands open where nothing was kept; how much of a stage the tray needs to stand in it */
+    /* the broad card (ui/seat.py, ``broad`` and ``BROAD_FRAME``; 2026-12-20, the user's UI kit, whose own cards are laid so: 角色区域使用横向
+     * 信息卡片): the portrait square at the left, as large as the table has room for, and the name, the vigour and the equipment in a
+     * column beside it.  What the card is wider than its portrait; how large the portrait is at the least (under it a table has not the
+     * room and the seats stand as they did) and at the most; what the pill of the stage's sentence takes over the bare words; the least
+     * width of the stage between the two sides of the horseshoe; how many seats one of its sides holds (ui/table_view.py,
+     * ``AROUND``); what the widget of a broad card is wider and taller than its portrait (its own frame and its room) */
+    var BROAD_FRAME = 156, BROAD_ROOM = BROAD_FRAME + 2 * SEAT_PAD, BROAD_DOWN = 12 + 2 * SEAT_PAD;
+    var BROAD_LEAST = 64, BROAD_MOST = 176, BROAD_STEP = 16, PILL = 12, STAGE_SIDE = 300, UP_SIDE = 2;
+    /* what the stage keeps over a card it draws and under it (its sentence and its targets; ``stageSize``), how tall it has to be to
+     * draw the wide card and to draw the hand's own (ui/table_view.py, ``STAGE_ROOM``, ``STAGE_WIDE`` and ``STAGE_HAND``), and what
+     * the horseshoe leaves it under the top row on a table so tall (``stageLeast``): room for the card the hand draws on that page,
+     * that the cards of the table and those of the hand are one size (2026-12-20, the user's word: 和牌桌上的对齐) */
+    var STAGE_ROOM = 90, STAGE_WIDE = CARD_SIZES.wide[1] + STAGE_ROOM, STAGE_HAND = CARD_SIZES.stage[1] + STAGE_ROOM;
     var HAND = [104, 146], HAND_HEIGHT = 176, HAND_RAISED = 24, HAND_BOTTOM = 6, HAND_SIDE = 6, HAND_GAP = 0;   // no gap between two whole cards (2026-12-19, the user's word), as on the phone
     var LOG_ICONS = {use: '\u2192', response: '\u25c7', damage: '\u25bc', heal: '\u25b2', equip: '\u25c6', skill: '\u2605',
                      judgement: '\u25a1', draw: '\u25b3', discard: '\u25bd', gain: '\u203b', result: '\u25a0'}, LOG_MARK = '\u00b7';
@@ -2120,8 +2133,14 @@
     /* the widest card of the hand ('wide', 128 x 180) stands first among the whole sizes on a page at least ``WIDE_LEAST`` tall,
      * in a row of ``WIDE_HEIGHT`` (ui/hand.py, ``WIDE`` and ``WIDE_LEAST``; 2026-12-20, the user's word: the suit and the rank of
      * a card of the hand were too small to read): a card of the hand is a fifth of the page's height in the UI kit, 215 px at
-     * most, and the wide card is that on a page of 900.  Under it the hand is as it was, 104 x 146 at the largest */
-    var WIDE = 'wide', WIDE_LEAST = 900, WIDE_HEIGHT = CARD_SIZES.wide[1] + HAND_RAISED + HAND_BOTTOM, WIDE_ROW = WIDE_HEIGHT + 4;
+     * most, and the wide card is that on a page of 900.  It is the stage's widest card from the same height (``stageSize``): on a
+     * page the cards of the table and those of the hand are one size (the user's word again that day: 和牌桌上的对齐).  Under
+     * it the hand is as it was, 104 x 146 at the largest -- and keeps that card as the wide one is kept: a hand too long for the
+     * largest card of its page keeps it, one card under the next, while each shows ``WIDE_READABLE`` (``HAND_READABLE``) of itself */
+    var WIDE = 'wide', WIDE_LEAST = 760, WIDE_HEIGHT = CARD_SIZES.wide[1] + HAND_RAISED + HAND_BOTTOM, WIDE_ROW = WIDE_HEIGHT + 4;
+    /* what each card of a hand too long for the wide card still shows of itself at the wide card, its cards one under the next (``READABLE``
+     * of the hand card, as much of the wide one: ui/hand.py, ``WIDE_READABLE``) */
+    var WIDE_READABLE = Math.round(HAND_READABLE * CARD_SIZES.wide[0] / CARD_SIZES.hand[0]);
     /* between the cards of the hand and the first of the cards of mine on loan at the right end of the row (ui/hand.py ``LOAN_GAP``) */
     var LOAN_GAP = 16;
     /* the sizes a card of the hand is drawn in while its cards stand side by side, the largest first (ui/hand.py, ``WHOLE``): the
@@ -2687,8 +2706,10 @@
      * area and its chips of marks -- the chips of what the skills of the wild kingdom left on it, all of them made here, and
      * ``fitMarks`` keeps those that fit.  A seat that has fallen says 阵亡 over its portrait; one whose card lies face down has
      * its portrait hatched; the name of a card marked 切裂 in its equipment is struck out; what the seat lost stands for a moment
-     * on a band over the lower half of its portrait.  Which card it is -- the whole one or the compact one (ui/seat.py, ``SPECS``) --
-     * is said by the layout, by the class ``is-compact`` (``Page.layoutTable``). */
+     * on a band over the lower half of its portrait.  Which card it is -- the whole one, the compact one (ui/seat.py, ``SPECS``) or,
+     * on a table that has the room since 2026-12-20, the broad one (ui/seat.py, ``broad``: the portrait square at the left and the rows
+     * beside it, in one grid; ``--broad`` on the plate is the portrait's side and the plate's own size is the script's) -- is said by
+     * the layout, by the classes ``is-compact`` and ``is-broad`` (``Page.layoutTable``). */
     function plateNode(plate, base) {
         var node = document.createElement(plate.targetable ? 'button' : 'div');
         node.className = 'sk-plate' + (plate.dead ? ' is-dead' : '') + (plate.current ? ' is-current' : '')
@@ -4332,10 +4353,12 @@
             return room >= need && height >= CARD_SIZES.mid[1] + 64 ? 'mid' : 'mini';
         }
         var room = short ? width : width - (this.pilesInside() ? 126 : 0);       // the corner the piles stand in is kept clear
-        var names = !short && height >= 270 ? ['wide', 'stage', 'mid'] : ['stage', 'mid'];
+        // the wide card only where the hand has it too (the page is ``WIDE_LEAST`` tall: 2026-12-20, the user's word, 牌桌上的牌 … 大小合适，但
+        // 己方手牌中的则明显偏小，和牌桌上的对齐) -- on a page the cards of the table and those of the hand are one size
+        var names = !short && height >= STAGE_WIDE && this.element.clientHeight >= WIDE_LEAST ? ['wide', 'stage', 'mid'] : ['stage', 'mid'];
         if (short) return 'mini';
         var found = names.find(function (name) {
-            return room >= CARD_SIZES[name][0] + 30 && height >= CARD_SIZES[name][1] + 90;
+            return room >= CARD_SIZES[name][0] + 30 && height >= CARD_SIZES[name][1] + STAGE_ROOM;
         });
         return found || 'mini';
     };
@@ -4353,12 +4376,86 @@
         return {rows: Math.ceil(count / perRow), perRow: Math.min(perRow, count)};
     }
 
+    /** Where ``count`` seats stand on the tall phone's table (``PHONE_SPLIT`` of ui/table_view.py; the cells of ``SEAT_CELLS``):
+     * the top row, the right side and the left.  From seven on the top row takes the rest, two on each side. */
+    var PHONE_SPLIT = {1: [1, 0, 0], 2: [2, 0, 0], 3: [2, 1, 0], 4: [3, 1, 0], 5: [3, 1, 1], 6: [3, 2, 1]};
+    function phoneSplit(count) {
+        return count > 6 ? [count - 2 * UP_SIDE, UP_SIDE, UP_SIDE] : PHONE_SPLIT[count];
+    }
+
+    /** Every way ``count`` seats can stand round the stage (``horseshoes`` of ui/table_view.py): how many on the top row, at the
+     * right and at the left -- up to ``UP_SIDE`` on a side, and the right side never behind the left. */
+    function horseshoes(count) {
+        var ways = [];
+        for (var right = 0; right <= UP_SIDE; right += 1) {
+            for (var left = 0; left <= right; left += 1) {
+                if (count - right - left >= 1) ways.push([count - right - left, right, left]);
+            }
+        }
+        return ways;
+    }
+
+    /** The portrait a broad card has on a table ``width`` by ``height`` with the seats standing ``top`` on the top row, ``right`` and
+     * ``left`` on its sides (``_room_of`` of ui/table_view.py, which says what each number is: the same numbers are computed
+     * here in the same order). */
+    /** How much of a table ``height`` tall the horseshoe leaves the stage under its top row (``stage_least`` of ui/table_view.py, which
+     * says what each number is): room for the wide card on a page tall enough for it, else for the hand's own; where that would leave
+     * less than the least broad card, room for the middle card, and where even that would, ``SHORT`` and ``PILL``. */
+    function stageLeast(height, wide) {
+        var names = wide ? ['wide', 'stage', 'mid'] : ['stage', 'mid'];
+        for (var i = 0; i < names.length; i += 1) {
+            var room = CARD_SIZES[names[i]][1] + STAGE_ROOM;
+            if (height - 8 - room - BROAD_DOWN >= BROAD_LEAST) return room;
+        }
+        return SHORT + PILL;
+    }
+
+    function roomOf(top, right, left, width, height, wide) {
+        var sides = Math.max(right, left);
+        var across = (width - (top - 1) * 8) / top - BROAD_ROOM;
+        var underTop = height - 8 - stageLeast(height, wide) - BROAD_DOWN;          // the top row, with the stage under it
+        var column = (height - sides * 8) / (sides + 1) - BROAD_DOWN;       // a side: its cards over each other, under the top row
+        var between = (width - STAGE_SIDE) / Math.max(1, (right ? 1 : 0) + (left ? 1 : 0)) - BROAD_ROOM - 8;
+        return Math.min(across, underTop, column, between);
+    }
+
+    /** Where ``count`` seats stand round the stage on a table ``width`` by ``height`` (``around_split`` of ui/table_view.py): the way
+     * that leaves the largest portrait for every card -- compared no larger than ``BROAD_MOST`` and in steps of ``BROAD_STEP``
+     * (ui/table_view.py says why) --; where more than one way leaves the same, the tall phone's own way, then the one whose
+     * sides hold as many as each other, then the one with the most on its top row. */
+    function aroundSplit(count, width, height, wide) {
+        var phone = phoneSplit(count), best = null, bestKey = null;
+        horseshoes(count).forEach(function (way) {
+            var key = [-Math.floor(Math.min(roomOf(way[0], way[1], way[2], width, height, wide), BROAD_MOST) / BROAD_STEP),
+                       way[0] === phone[0] && way[1] === phone[1] && way[2] === phone[2] ? 0 : 1, Math.abs(way[1] - way[2]), -way[0]];
+            var before = bestKey === null || key[0] < bestKey[0]
+                || (key[0] === bestKey[0] && (key[1] < bestKey[1]
+                || (key[1] === bestKey[1] && (key[2] < bestKey[2] || (key[2] === bestKey[2] && key[3] < bestKey[3])))));
+            if (before) { best = way; bestKey = key; }
+        });
+        return best;
+    }
+
+    /** How large the portrait of a broad card is for ``count`` seats on a table ``width`` by ``height`` (``broad_portrait`` of
+     * ui/table_view.py): the largest that the best horseshoe leaves whole.  What is left under ``BROAD_LEAST`` says that the
+     * table has not the room. */
+    function broadPortrait(count, width, height, wide) {
+        var way = aroundSplit(count, width, height, wide);
+        return Math.floor(roomOf(way[0], way[1], way[2], width, height, wide));
+    }
+
     /** How ``count`` seats stand on a table ``width`` by ``height``, and of which kind their cards are: that of the desktop page
-     * (``TableView._choose`` of ui/table_view.py) -- whole cards wherever they fit: ``row``: a row of whole cards along the top,
-     * the piles at its right end; ``top``: such a row with the piles in the stage, or rows of compact cards on a table too short
-     * for two over each other; ``columns``: two columns; ``sides``: one on each side of the stage; ``beside``: one at the left
-     * edge.  Where nothing fits (many seats on a small table) the columns are of compact cards, fanned. */
-    Page.prototype.choose = function (count, width, height) {
+     * (``TableView._choose`` of ui/table_view.py).  On a table that has the room for the least broad card (``broadPortrait``) the
+     * seats stand in the horseshoe -- ``around`` -- and what comes back for their kind is how large the portrait of a broad card is
+     * (the plates are ``is-broad``, and the script says their size; shark.css).  Else whole cards wherever they fit: ``row``: a row
+     * of whole cards along the top, the piles at its right end; ``top``: such a row with the piles in the stage, or rows of compact
+     * cards on a table too short for two over each other; ``columns``: two columns; ``sides``: one on each side of the stage;
+     * ``beside``: one at the left edge.  Where nothing fits (many seats on a small table) the columns are of compact cards, fanned. */
+    Page.prototype.choose = function (count, width, height, wide) {
+        if (count) {
+            var portrait = broadPortrait(count, width, height, wide);
+            if (portrait >= BROAD_LEAST) return ['around', Math.min(portrait, BROAD_MOST)];
+        }
         var big = SEAT.standard, small = SEAT.compact;
         var fits = count * big[0] + (count - 1) * 8 <= width;          // a row of whole cards fits the width
         if (height >= TOP_ROW && fits) {
@@ -4393,7 +4490,9 @@
      *  grid (``.sk-table.is-flank``; the count on the table as ``data-foes``), and a plate of a side column is narrow with
      *  its equipment one under the other (``is-flank``, ``SIDE_CELLS``).
      *  In landscape every plate stands in the one row, its right end being my right; on a desk the places are computed
-     *  (``choose``) and mirrored. */
+     *  (``choose``) -- mirrored for the layouts that came before 2026-12-20, which were computed as if the seat after mine stood
+     *  at the left; laid out from the first where they stand (the circle, as the phone's reads it) for the horseshoe of broad
+     *  cards (``around``), which every table that has the room has had since that day --. */
     var SEAT_CELLS = {
         1: ['tc'],
         2: ['tr', 'tl'],
@@ -4453,6 +4552,10 @@
                 // clear only desktop coordinates: clearing cssText would wipe --kingdom, --role and --sk-portrait
                 node.style.left = '';
                 node.style.top = '';
+                node.style.width = '';                                // a broad card's size was the script's (``is-broad``): the
+                node.style.height = '';                               // style sheet lays the phone's plates out again
+                node.style.removeProperty('--broad');
+                node.classList.remove('is-broad');
                 node.classList.add('is-compact');
                 var cell = tall ? (SEAT_CELLS[count] || [])[at] || '' : '';
                 node.dataset.cell = cell;
@@ -4479,10 +4582,34 @@
         });
         var width = table.clientWidth, height = table.clientHeight, count = plates.length;
         if (!width || !height) return;
-        var chosen = this.choose(count, width, height), how = chosen[0], kind = chosen[1];
-        var side = SEAT[kind][0], down = SEAT[kind][1];
-        var places = [], inside = true, gap = 8, room, rows = 1;
-        if (how === 'row' || how === 'top') {
+        var tall = this.element.clientHeight >= WIDE_LEAST;                 // the page is tall enough for the wide card
+        var chosen = this.choose(count, width, height, tall), how = chosen[0], kind = chosen[1];
+        var broad = how === 'around';                // the horseshoe: every plate a broad card (``is-broad``), ``kind`` its portrait's side
+        var side = broad ? kind + BROAD_FRAME + 2 * SEAT_PAD : SEAT[kind][0];
+        var down = broad ? kind + 12 + 2 * SEAT_PAD : SEAT[kind][1];
+        var places = [], inside = true, gap = 8, room, rows = 1, stageLeft = 0;
+        if (broad) {
+            // the horseshoe (ui/table_view.py, ``AROUND``), laid out in its places from the first -- the same rule the phone's table
+            // reads by: the first seat after mine at the bottom of my right, that side filling upwards, then over the top from the
+            // right to the left, then down my left.  How many stand on the top row and on each side is said by the room there is
+            // (``aroundSplit``); the top row is spread whole over the width, each card in the middle of its share (cut the way
+            // ui/table_view.py cuts it, that the two pages put a card on the same pixel); the piles stand in the stage's corner
+            var split = aroundSplit(count, width, height, tall), onTop = split[0], atRight = split[1], atLeft = split[2];
+            for (index = 0; index < count; index += 1) {
+                if (index < atRight) {
+                    places.push([width - side, height - down - index * (down + gap)]);
+                } else if (index < atRight + onTop) {
+                    places.push([Math.floor((2 * (onTop - 1 - (index - atRight)) + 1) * width / (2 * onTop) - side / 2 + 0.5), 0]);
+                } else {
+                    places.push([0, down + gap + (index - atRight - onTop) * (down + gap)]);
+                }
+            }
+            stageLeft = atLeft ? side + gap : 0;
+            stage.style.left = stageLeft + 'px';
+            stage.style.top = (down + gap) + 'px';
+            stage.style.width = (width - (side + gap) * ((atRight ? 1 : 0) + (atLeft ? 1 : 0))) + 'px';
+            stage.style.height = (height - down - gap) + 'px';
+        } else if (how === 'row' || how === 'top') {
             // rows along the top: in one row of whole cards the seats are spread over the width -- less what the piles take at
             // its left end when they stand there --, the first seat after mine at the right (the order of play reads
             // counter-clockwise on the table, the rule of 2026-12-16); the stage has the rest of the table under them.
@@ -4539,19 +4666,27 @@
         // The order of play reads counter-clockwise on the table (the rule of 2026-12-16: the seat after mine to my
         // right, as at a real table where play runs counter-clockwise): what the layouts above computed for the left
         // is mirrored here, the stage with them; the piles keep to the mirrored side (ui/table_view.py, ``_relayout``).
+        // The horseshoe was laid out in its places from the first: nothing of it is mirrored
         for (index = 0; index < count; index += 1) {
-            plates[index].style.left = (width - side - places[index][0]) + 'px';
+            plates[index].style.left = (broad ? places[index][0] : width - side - places[index][0]) + 'px';
             plates[index].style.top = places[index][1] + 'px';
             plates[index].classList.toggle('is-compact', kind === 'compact');
+            // a broad card is as large as the table had room for: the style sheet lays its rows out by --broad, the portrait's side
+            plates[index].classList.toggle('is-broad', broad);
+            plates[index].style.width = broad ? side + 'px' : '';
+            plates[index].style.height = broad ? down + 'px' : '';
+            if (broad) plates[index].style.setProperty('--broad', kind + 'px');
+            else plates[index].style.removeProperty('--broad');
         }
-        stage.style.left = (width - parseInt(stage.style.width, 10) - parseInt(stage.style.left, 10)) + 'px';
+        if (!broad) stage.style.left = (width - parseInt(stage.style.width, 10) - parseInt(stage.style.left, 10)) + 'px';
         var stageWidth = stage.clientWidth, stageHeight = stage.clientHeight, short = stageHeight < SHORT;
         stage.style.paddingLeft = (inside ? ROW_PILES : 6) + 'px';    // the piles' corner is kept clear (ui/table_view.py, ``content``)
         stage.style.paddingRight = 6 + 'px';
         stage.classList.toggle('is-short', short);
         piles.classList.toggle('is-inside', inside);
         if (inside) {                         // the top left corner of the stage (ui/table_view.py, ``_relayout``): eight columns
-            piles.style.left = Math.max(0, width - (stage.offsetLeft + stageWidth) + 9) + 'px';    // short of its last one -- the ninth
+            // (the horseshoe's stage stands where it was put: its corner is read off what was set, not off the mirroring)
+            piles.style.left = (broad ? stageLeft + 9 : Math.max(0, width - (stage.offsetLeft + stageWidth) + 9)) + 'px';    // short of its last one -- the ninth
             piles.style.top = Math.min(stage.offsetTop + 8, Math.max(0, height - PILES[1])) + 'px';  // is where that column is counted from
         } else {                                                   // the left end of the row, at the top
             piles.style.left = '0px';
@@ -4610,11 +4745,19 @@
             var span = plain ? (plain - 1) * HAND_LEAST + CARD_SIZES[name][0] : -LOAN_GAP;
             return span + side(name) <= room;
         }
-        function readable(name) {                    // ... or each showing HAND_READABLE, and the loans after them
-            var span = plain > 1 ? (plain - 1) * HAND_READABLE + CARD_SIZES[name][0] : (plain ? CARD_SIZES[name][0] : -LOAN_GAP);
+        function readableAt(name, least) {            // ... or each showing ``least``, and the loans after them
+            var span = plain > 1 ? (plain - 1) * least + CARD_SIZES[name][0] : (plain ? CARD_SIZES[name][0] : -LOAN_GAP);
             return span + side(name) <= room;
         }
+        function readable(name) {
+            return readableAt(name, HAND_READABLE);
+        }
         var size = sizes.filter(whole)[0];
+        // the hand keeps the largest card of its page, one card under the next, where they do not all stand side by side at it (2026-12-20,
+        // the user's word: 和牌桌上的对齐): a card of the hand is as large as a card of the table (``stageSize``, ``stageLeast``) -- the
+        // wide card on a page that has it, the hand card on any other
+        var keep = sizes[0], keepLeast = keep === WIDE ? WIDE_READABLE : HAND_READABLE;
+        if (size !== keep && readableAt(keep, keepLeast)) size = keep;
         // the hand goes down a size for the cards on loan (``HandView._measure`` of ui/hand.py): as long as it can be read
         if (!size && kept) size = HAND_SHRUNK.filter(readable)[0];
         if (!size) size = kept ? HAND_SHRUNK.filter(strips)[0] || HAND_SHRUNK[HAND_SHRUNK.length - 1] : sizes[0];

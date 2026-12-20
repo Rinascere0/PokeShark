@@ -42,6 +42,7 @@ from . import fx
 from . import theme as look
 from .action_bar import ActionBar, AnswerKeys
 from .codex import CodexPage
+from .hand import WIDE_LEAST as HAND_WIDE_LEAST
 from .hand import HandView
 from .panels import LogPanel, ResultOverlay, TopBar
 from .seat import SeatPlate
@@ -296,7 +297,10 @@ class SharkPage(QWidget):
         self.overlay.resize(self.size())
         self._fit_log()
         # the row of the hand follows the height of the page (the wide card from ``hand.WIDE_LEAST``, ui/hand.py): its
-        # height is said before the page is laid out, which takes the needs as they are now
+        # height is said before the page is laid out, which takes the needs as they are now.  The stage draws its widest
+        # card from the same height, that the cards of the table and those of the hand are one size (2026-12-20) -- and
+        # the table leaves the stage the room that card needs (``table_view.stage_least``)
+        self.table_view.set_wide(self.height() >= HAND_WIDE_LEAST)
         self.hand._relayout()
         self._lay_out()                                  # the log's new width changed the table's: laid out before the tray
         self._place_tray()
