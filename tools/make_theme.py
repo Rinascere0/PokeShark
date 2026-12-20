@@ -301,6 +301,18 @@ def tag_of(kind: card_data.CardKindDefinition) -> str:
     return {"delayed": "延时锦囊", "immediate": "锦囊"}.get(kind.subtype or "", "")
 
 
+HORSE = {"horse_plus_one": "+1", "horse_minus_one": "-1"}
+"""What a mount changes distance by, as its face's seal says it (the slot's word says the same with 马 after it)."""
+
+
+def seal_of(kind: card_data.CardKindDefinition) -> str:
+    """What is written in the seal at the bottom right of a card's face (where its face has one): how far a weapon
+    reaches, or by how much a mount changes distance; nothing for any other card."""
+    if kind.reach is not None:
+        return str(kind.reach)
+    return HORSE.get(kind.subtype or "", "")
+
+
 def short(skill_id: str) -> str:
     """The short name of a skill: the rules name a skill by it (``qixi``), the data by hero and skill (``ganning.qixi``)."""
     return skill_id.rsplit(".", 1)[-1]
@@ -334,6 +346,7 @@ def build() -> dict:
                 "subtype": kind.subtype,
                 "colour": CARD_COLOURS[kind.category.value],
                 "tag": tag_of(kind),
+                "seal": seal_of(kind),      # what the seal of the card's face says (a weapon's reach, a mount's +1 or -1)
                 "text": kind.display_summary,
             }
             for kind in card_data.CARD_KINDS

@@ -6,18 +6,19 @@
 Only pictures whose licence was declared are taken, and only under the terms it was declared on: the upstream
 repository keeps a manifest of its assets (``docs/release/runtime-assets.json``: a SHA-256, a licence and a
 status for every file), and this tool refuses a picture that the manifest does not give as ``CC-BY-4.0`` and
-``redistributable``, or whose hash is not the one the manifest notes.  The pictures whose licence is pending
-there -- 杀 and the equipment cards among them -- are never taken.  ``NOTICE.md`` says what was taken and how it
-was changed; a page finds what is here by name (``pokeshark/presenter.py``, ``find_art``): a card or a hero whose
-picture is not in this directory is drawn without one.
+``redistributable``, or whose hash is not the one the manifest notes.  ``NOTICE.md`` says what was taken and how it
+was changed; a page finds what is here by name (``pokeshark/presenter.py``, ``find_art``): a hero whose picture is
+not in this directory is drawn without one.
+
+The faces of the cards are not made here and none is taken from the upstream: since 2026-12-20 ``card/<id>.png`` is
+the whole front of a card out of the pack the user gave (``tools/make_faces.py`` writes them and ``faces.json``,
+which says where their blanks are).  Until that day this tool took the picture in the middle of 14 fronts the
+manifest declares -- 桃, 闪 and twelve tricks, 200 x 200, in a window of the page's own card --; those files are gone.
 
 Needs Pillow; nothing else in this repository does.  What comes out is smaller than what went in:
 
 * ``hero/<id>.png``   the head and shoulders of a hero's half-body portrait, 232 x 320, as large as a seat's
                       plate shows it at twice the size
-* ``card/<id>.png``   the picture in the middle of a card's front, 200 x 200 (its frame and its name are the
-                      page's own, so that another theme can use the same frame); 桃 and 闪 have their name plaque
-                      over the top left of the picture, so for them the picture is taken from further right
 * ``table.jpg``       the table under everything, 1136 wide
 * ``card_back.png``   the back of a card, 180 x 240
 * ``key.png``, ``key_gold.png``   the frames of the keys, cut in nine by the pages
@@ -36,7 +37,6 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pokeshark.data import cards as card_data  # noqa: E402
 from pokeshark.data import heroes as hero_data  # noqa: E402
 
 OUT = ROOT / "pokeshark" / "themes" / "sanguosha" / "art"
@@ -45,9 +45,6 @@ LICENCE, STATUS = "CC-BY-4.0", "redistributable"
 """What a picture has to be declared in the manifest before it is taken."""
 
 HERO_SIZE = (232, 320)
-CARD_SIZE = 200
-CARD_PORTRAIT = {"tao", "shan"}
-"""The cards whose name plaque stands over the top left of their picture."""
 TABLE_WIDTH = 1136
 BACK_SIZE = (180, 240)
 
@@ -115,18 +112,6 @@ def make(upstream: Path) -> dict[str, bytes]:
         picture = head_crop(_source(upstream, manifest, str(found[0].relative_to(upstream))),
                             HERO_SIZE[0] / HERO_SIZE[1]).resize(HERO_SIZE, Image.LANCZOS)
         made[f"hero/{hero.hero_id}.png"] = png(picture)
-    # the cards: the picture in the middle of a front
-    fronts = upstream / "assets/runtime/cards/v06/layers/底图"
-    kinds = {kind.kind_id for kind in card_data.CARD_KINDS}
-    for front in sorted(fronts.glob("*.png")):
-        relative = str(front.relative_to(upstream))
-        if front.stem not in kinds or relative not in manifest or manifest[relative].get("license") != LICENCE:
-            continue                                   # not a card of this game, or a picture not declared: not taken
-        image = _source(upstream, manifest, relative).convert("RGB")
-        left = 400 if front.stem in CARD_PORTRAIT else 108
-        side = min(985 - left, 895)
-        art = image.crop((left, 84, left + side, 84 + side)).resize((CARD_SIZE, CARD_SIZE), Image.LANCZOS)
-        made[f"card/{front.stem}.png"] = png(art)
     # the table, the back of a card, and the frames of the keys
     table = _source(upstream, manifest, "assets/runtime/shell/battle-tent-menu-v02.png").convert("RGB")
     table = table.resize((TABLE_WIDTH, round(table.height * TABLE_WIDTH / table.width)), Image.LANCZOS)

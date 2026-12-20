@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import copy
+import hashlib
 import importlib.util
 import json
 import re
@@ -2739,8 +2740,30 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(next(seat for seat in after["seats"] if seat["id"] == target)["slots"][0]["card"], None)
 
 
+WINDOWED = ("arrows", "barbarians", "borrow_sword", "dismantle", "draw_two", "duel", "harvest", "indulgence", "lightning",
+            "negate", "peach_garden", "shan", "steal", "tao")
+"""The kinds of card whose picture the theme had until 2026-12-19: the picture in the middle of a card, in a window of the page's
+own card (taken from pixel-sanguosha by ``tools/make_art.py``).  A model written by that theme says ``art`` for them and None for
+the rest; the page draws such a model as it did then, for a picture that is not described in ``faces.json`` is never a face."""
+NOT_YET = ("fire_attack", "fire_sha", "guding_blade", "hualiu", "iron_chain", "jiu", "silver_lion", "supply_shortage", "thunder_sha",
+           "vermilion_fan", "vine_armor")
+"""The faces of the pack that are of cards the rules do not have yet (军争): the theme keeps them for the day they have."""
+SEALED = {"crossbow": 1, "double_swords": 2, "qinggang_sword": 2, "frost_sword": 2, "qinglong_blade": 3, "serpent_spear": 3,
+          "axe": 3, "halberd": 4, "kirin_bow": 5}
+"""What the seal of a weapon's face says: how far it reaches."""
+
+
+def before_faces(view: dict) -> dict:
+    """A card as a model written before there were faces (2026-12-19) carries it: no ``face``, and a picture only where the
+    theme had one then -- the page draws it as it drew that day, the picture in a window."""
+    view = {key: value for key, value in view.items() if key != "face"}
+    view["art"] = view["art"] if view["kind"] in WINDOWED else None
+    return view
+
+
 class ArtTests(unittest.TestCase):
-    """The art of a theme (stage L1): what stands in its ``art`` directory, carried in the model as addresses."""
+    """The art of a theme (stage L1, and the faces of the cards since 2026-12-20): what stands in its ``art`` directory,
+    carried in the model as addresses and, for a face, as the places of its blanks."""
 
     @classmethod
     def setUpClass(cls):
@@ -2759,16 +2782,85 @@ class ArtTests(unittest.TestCase):
         self.assertEqual(art["hero"], {path.stem: f"art/hero/{path.name}" for path in sorted((root / "hero").iterdir())})
         self.assertEqual((art["table"], art["card_back"], art["key"], art["key_gold"], art["font"]),
                          ("art/table.jpg", "art/card_back.png", "art/key.png", "art/key_gold.png", "art/display.ttf"))
+        self.assertEqual(art["faces"], presenter._faces(json.loads((root / presenter.FACES).read_text(encoding="utf-8"))))
+        self.assertEqual(root / presenter.FACES, self.theme.directory / "art" / presenter.FACES)
 
-    def test_fourteen_cards_have_a_picture_and_杀_and_the_equipment_have_none(self):
-        """The pictures of 杀 and of the equipment cards are not one PokeShark may take (NOTICE.md): the theme has none,
-        and the model says so with None -- a page draws those cards as it did before there was art."""
-        with_art = sorted(kind.kind_id for kind in card_data.CARD_KINDS if self.card_of(kind)["art"])
-        self.assertEqual(with_art, ["arrows", "barbarians", "borrow_sword", "dismantle", "draw_two", "duel", "harvest",
-                                    "indulgence", "lightning", "negate", "peach_garden", "shan", "steal", "tao"])
+    def test_every_card_has_its_face_and_the_model_says_where_the_page_may_write_on_it(self):
+        """Since 2026-12-20 the theme has a face for every card of the rules -- the whole front of the card as one picture, out of
+        the pack the user gave -- and no longer a picture for some only (until 2026-12-19 fourteen kinds had one, in a window of the
+        page's own card, and 杀 and the equipment had none: NOTICE.md).  ``card_view`` says of each where the picture leaves room
+        for the page (``face``: the pill of the index, the seal, the corner of the card, in parts of the picture) and what the seal
+        is to say (``seal``: how far a weapon reaches, a mount's +1 or -1; nothing for any other card).  The eleven faces of cards
+        the rules do not have yet are the theme's too, and no model carries them."""
+        faces = self.theme.art["faces"]
+        kinds = [kind.kind_id for kind in card_data.CARD_KINDS]
+        self.assertEqual((len(kinds), len(faces), len(self.theme.art["card"])), (32, 43, 43))
+        self.assertEqual(sorted(set(faces) - set(kinds)), list(NOT_YET))
+        self.assertEqual(sorted(set(kinds) - set(faces)), [])
+        self.assertEqual(sorted(set(self.theme.art["card"]) - set(faces)), [])
         for kind in card_data.CARD_KINDS:
             with self.subTest(card=kind.kind_id):
-                self.assertEqual(self.card_of(kind)["art"], f"art/card/{kind.kind_id}.png" if kind.kind_id in with_art else None)
+                card = self.card_of(kind)
+                self.assertEqual(card["art"], f"art/card/{kind.kind_id}.png")
+                self.assertEqual(card["face"], faces[kind.kind_id])
+                self.assertEqual(sorted(card["face"]), ["corner", "round", "seal"])
+                self.assertEqual(card["seal"], str(kind.reach) if kind.reach is not None else
+                                 {"horse_plus_one": "+1", "horse_minus_one": "-1"}.get(kind.subtype or "", ""))
+                self.assertEqual(self.theme.data["cards"][kind.kind_id]["seal"], card["seal"])
+        # the numbers are those of the pictures (tools/make_faces.py measures them): as the model carries the first print of 杀
+        self.assertEqual(self.card_of(next(kind for kind in card_data.CARD_KINDS if kind.kind_id == "sha"))["face"],
+                         {"corner": [0.0496, 0.0369, 0.4147, 0.1264], "seal": None, "round": 0.0754})
+        self.assertEqual([faces[kind]["seal"] for kind in ("halberd", "chitu", "tao")],
+                         [[0.8452, 0.8523, 0.0972], [0.8581, 0.8878, 0.0833], None])
+        self.assertEqual([self.card_of(kind)["face"]["seal"] is not None for kind in card_data.CARD_KINDS
+                          if kind.subtype in ("weapon", "horse_plus_one", "horse_minus_one", "armor")], [True] * 9 + [False] * 2 + [True] * 6)
+        # a card of a kind is told the same wherever the model carries it: in a hand, worn, in a judgement area, in a slot
+        model = game_view(five_player(), self.theme)
+        carried = [card for seat in model["seats"] for card in [*seat["equips"], *seat["judge"], *(slot["card"] for slot in seat["slots"] if slot["card"])]] + model["hand"]
+        self.assertGreaterEqual(len(carried), 4)
+        self.assertTrue(all(card["face"] == faces[card["kind"]] and card["art"] == f"art/card/{card['kind']}.png"
+                            and card["seal"] == self.card_of(card_data.CARD_KIND_BY_ID[card["kind"]])["seal"] for card in carried),
+                        [(card["kind"], card["seal"]) for card in carried])
+
+    def test_the_faces_file_names_every_picture_of_the_cards_and_the_bytes_of_each(self):
+        """``faces.json`` (made by ``tools/make_faces.py``, which checks it with ``--check``) names every picture in ``card/`` and no
+        other file, with the SHA-256 of its bytes: a face is the picture of the pack as it was given, changed by nobody since.  The
+        places it measures lie where a page can write: the pill at the top left of the picture, the seal at the bottom right, and the
+        radius of the card's own corner a small part of its width."""
+        root = self.theme.directory / "art"
+        data = json.loads((root / presenter.FACES).read_text(encoding="utf-8"))
+        self.assertEqual((data["size"], data["round"]), ([504, 704], 38))
+        self.assertEqual(sorted(path.name for path in (root / "card").iterdir()),
+                         sorted(face["file"].split("/")[-1] for face in data["faces"].values()))
+        width, height = data["size"]
+        for kind_id, face in data["faces"].items():
+            with self.subTest(face=kind_id):
+                self.assertEqual(face["file"], f"card/{kind_id}.png")
+                self.assertEqual(hashlib.sha256((root / face["file"]).read_bytes()).hexdigest(), face["sha256"])
+                left, top, right, bottom = face["corner"]
+                self.assertTrue(0 < left < right < width / 2 and 0 < top < bottom < height / 4, face["corner"])
+                self.assertGreater(right - left, width / 4)
+                self.assertTrue(0 < data["round"] < width / 10)
+                if face["seal"] is not None:
+                    cx, cy, radius = face["seal"]
+                    self.assertTrue(width / 2 < cx - radius and cx + radius < width and height / 2 < cy - radius and cy + radius < height, face["seal"])
+
+    def test_what_the_seal_of_a_weapon_says_is_how_far_the_rules_let_its_wearer_reach(self):
+        """``reach`` is in the data for the page alone; the rules keep two tables of their own (``engine/gameplay.py``
+        ``attack_range`` and ``engine/ai_cards.py`` ``_WEAPON_RANGE``), and the three say the same of every weapon."""
+        from pokeshark.data.modes import Identity
+        from pokeshark.engine import ai_cards
+        from tests.test_stage2_rules import make_engine, put_equipment
+        self.assertEqual({kind.kind_id: kind.reach for kind in card_data.CARD_KINDS if kind.reach is not None}, SEALED)
+        self.assertTrue(all(kind.reach is None for kind in card_data.CARD_KINDS if kind.subtype != "weapon"))
+        self.assertEqual(ai_cards._WEAPON_RANGE, SEALED)
+        engine = make_engine("five_player_identity", identity=Identity.LORD)
+        for kind_id, reach in SEALED.items():
+            with self.subTest(weapon=kind_id):
+                card = put_equipment(engine, "P1", kind_id)
+                self.assertEqual(engine.attack_range("P1"), reach)
+                engine._discard_card(card)
+        self.assertEqual(engine.attack_range("P1"), 1)
 
     def test_every_hero_of_the_standard_game_has_its_portrait(self):
         """The fifty heroes of the wild kingdom (2026-12-11) have none yet (PENDING_ISSUES.md, 54): a hero the theme has
@@ -2793,7 +2885,7 @@ class ArtTests(unittest.TestCase):
                          [f"art/hero/{seat['hero']['id']}.png" for seat in model["seats"]])
 
     def test_an_address_names_a_picture_the_theme_has_and_no_other_file(self):
-        self.assertEqual(len(self.theme.addresses()), 44)      # the 25 heroes that have a portrait, 14 cards, 4 pictures, the font
+        self.assertEqual(len(self.theme.addresses()), 73)      # the 25 heroes that have a portrait, 43 faces, 4 pictures, the font
         for address in self.theme.addresses():
             with self.subTest(address=address):
                 self.assertEqual(self.theme.art_path(address), self.theme.directory / address)
@@ -2806,18 +2898,35 @@ class ArtTests(unittest.TestCase):
     def test_a_theme_of_words_alone_has_no_art_and_the_model_says_so(self):
         bare = Theme(copy.deepcopy(self.theme.data))
         none = {"table": None, "card_back": None, "key": None, "key_gold": None, "font": None}
-        self.assertEqual(bare.art, {"hero": {}, "card": {}, **none})
+        self.assertEqual(bare.art, {"hero": {}, "card": {}, "faces": {}, **none})
         self.assertIsNone(bare.art_path("art/table.jpg"))
         self.assertEqual(presenter.art_view(bare), none)
         self.assertEqual(setup_form(bare)["art"], none)
         model = game_view(five_player(), bare)
         self.assertEqual(model["art"], none)
         self.assertTrue(all(seat["hero"]["art"] is None for seat in model["seats"]))
-        self.assertTrue(all(card["art"] is None for card in model["hand"]))
+        self.assertTrue(all(card["art"] is None and card["face"] is None for card in model["hand"]))
+
+    def test_a_theme_whose_pictures_say_not_where_their_blanks_are_has_them_in_a_window(self):
+        """A picture that ``faces.json`` does not describe is not a face: the model gives its address and ``face`` None, and a page
+        draws it as every picture was drawn until 2026-12-20, in a window of its own card.  So a theme may have pictures without a
+        ``faces.json``, and a model written before that day is drawn as it was (``before_faces``)."""
+        windowed = Theme.load()
+        windowed.art = dict(windowed.art, faces={kind: face for kind, face in windowed.art["faces"].items() if kind in ("tao", "sha")})
+        self.assertEqual(sorted(windowed.art["faces"]), ["sha", "tao"])
+        for kind in card_data.CARD_KINDS:
+            with self.subTest(card=kind.kind_id):
+                card = self.card_of(kind)
+                old = before_faces(card)
+                self.assertEqual((old["art"], "face" in old), (f"art/card/{kind.kind_id}.png" if kind.kind_id in WINDOWED else None, False))
+                view = card_view(next(card_id for card_id, definition in card_data.CARD_BY_ID.items() if definition.kind_id == kind.kind_id), windowed)
+                self.assertEqual((view["art"], view["face"] is not None), (f"art/card/{kind.kind_id}.png", kind.kind_id in ("sha", "tao")))
 
     def test_a_card_the_data_does_not_have_has_no_picture_either(self):
         self.assertIsNone(card_view("card:nowhere", self.theme)["art"])
         self.assertIsNone(card_view("tao", self.theme)["art"])            # a kind is not a card: nothing is found for it
+        self.assertIsNone(card_view("card:nowhere", self.theme)["face"])
+        self.assertEqual(card_view("card:nowhere", self.theme)["seal"], "")
 
     def test_the_words_the_page_writes_in_the_font_of_the_theme(self):
         """``display_words``: the names of the cards, the names of the heroes and every word a key says -- and over whole

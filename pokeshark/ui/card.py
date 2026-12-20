@@ -6,23 +6,36 @@ the words; the shapes of the suits are the page's own.  A theme that has a pictu
 says of the card: ``presenter.find_art``) has it on the whole face under the name, and a theme that has none -- as
 the standard one has none for 杀 and for the equipment -- leaves the face as it is here.
 
-Nothing is written nearer to the edge of a card than ``SAFE`` (``place`` says where everything goes, and a test
-holds it to that): the name is made smaller to fit, and where it would be too small to read it goes on two lines.
+Since 2026-12-20 the standard theme has a face for every card: the whole front of the card as one picture -- its
+frame, its title and its illustration -- with two blanks the page fills (``face`` in what it says of the card:
+``presenter.FACES``, made by ``tools/make_faces.py``).  A face is drawn as it is, cut by its own round, and the page
+writes nothing of its own on it but what goes in the blanks: the sign of the suit and the rank in the pill at the top
+left (``_place_face``), and in the seal at the bottom right of a weapon or a mount the number it is played with.  The
+card's name is the title of the picture; where the next card of the hand covers that title, the name is written under
+the pill, as it is on a card without a face.  What is written over a picture takes a rim (``FACE_RIM``): the fill of
+a pill is any of the colours of the pack, and a stroke of ink alone would be lost on some.  A picture that is not a
+face (a theme that has not said where its blanks are) is the picture in the middle of a card, in a window of the
+page's own card, as every picture was until that day.
+
+On paper nothing is written nearer to the edge of a card than ``SAFE`` (``place`` says where everything goes, and a
+test holds it to that): the name is made smaller to fit, and where it would be too small to read it goes on two lines.
+On a face what goes in the pill keeps ``FACE_SIDE`` from the fill of the pill, and the name under the pill begins at
+the left edge of the pill -- inside the frame the picture draws.
 
 In the hand the cards stand side by side, whole, as long as there is the room; a hand too long for it is overlapped,
 each card under the next, and what shows of a card is told to it (``reveal``, ``hand.HandView``): where enough of
 it shows its face is as a whole one's, only its name standing at the left of what is seen; where little shows, it is
-drawn ``strip`` -- paper with words only, its suit and rank on the first line, its name under them, two letters on a
-line -- whatever picture the theme has for it.  (Until 2026-12-11 the hand was always overlapped: the user's UI review
-asked for whole cards while they fit.)  A card nothing can be done with is greyed, never see-through, and its name
-stays readable.
+drawn ``strip`` -- on paper: words only, its suit and rank on the first line, its name under them, two letters on a
+line, whatever picture the theme has for it; on a face: the picture as it is, with the sign of the suit in the pill
+and the name under it.  (Until 2026-12-11 the hand was always overlapped: the user's UI review asked for whole cards
+while they fit.)  A card nothing can be done with is greyed, never see-through, and its name stays readable.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PyQt5.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
+from PyQt5.QtCore import QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt5.QtWidgets import QApplication, QWidget
 
@@ -66,6 +79,39 @@ DIM = (18, 24, 31, 110)
 (the review of 2026-12-11 asked that)."""
 HOVER = (255, 255, 255, 34)
 
+# -- the face of a card: the picture that is the whole front of it (``_place_face``) ----------------------------------
+FACE_GLYPH = 0.64
+"""The side of the sign of the suit in the pill of a face, in hundredths of the height of the pill's fill."""
+FACE_RANK = 0.93
+"""The pixel size of the rank in the pill of a face at the most, in the same hundredths (a digit is about 0.72 of
+its size high)."""
+FACE_SIDE = 2.6
+"""Between the fill of the pill and the first and the last stroke of what is written in it, in hundredths of the card's
+height."""
+FACE_RIM = 0.8
+"""How wide the rim is round everything the page writes over the picture of a face, in hundredths of the card's height."""
+FACE_NAME = 1.8
+"""Between the pill of a face and the name written under it where the next card covers the title, in the same
+hundredths."""
+FACE_RANK_LEAST = 9
+"""The least pixel size the rank in the pill of a face is written at while what is seen of the card has room for it:
+the pill is a certain share of the card, and on a mini card that is under 7 pixels high."""
+FACE_GLYPH_LEAST = 6.5
+"""The least side of the sign of the suit there, in pixels, as ``FACE_RANK_LEAST``."""
+SEAL = 1.25
+"""The pixel size of what a seal says, in hundredths of the diameter of its disc."""
+SEAL_LEAST = 8
+"""The least pixel size a seal is written at; under it a seal is left as the picture has it (a mini card's)."""
+SEAL_WIDE = 1.8
+"""How much of the radius of a seal's disc what it says may take up, from side to side."""
+SEAL_SIGN = 0.52
+"""The side of the sign before what a seal says of a mount (+ or -), in hundredths of the size of the digit that follows
+it: the sign is drawn (``draw_sign``), for the sign of a font is nearly as wide as a digit and +1 would be too small to read."""
+SEAL_SIGN_GAP = 0.1
+"""Between that sign and the digit, in the same hundredths."""
+SEAL_BAR = 0.14
+"""How thick the bars of that sign are, in hundredths of the size of the digit beside it (never under a pixel)."""
+
 
 def suit_path(suit: str | None) -> QPainterPath:
     """The sign of a suit in a 12 by 12 box; an unknown suit is a small ring."""
@@ -96,15 +142,68 @@ def suit_path(suit: str | None) -> QPainterPath:
     return path
 
 
-def draw_suit(painter: QPainter, suit: str | None, x: float, y: float, side: float, colour: QColor) -> None:
-    """Draw the sign of ``suit`` with its top left corner at ``(x, y)``, ``side`` pixels wide."""
+def draw_suit(painter: QPainter, suit: str | None, x: float, y: float, side: float, colour: QColor,
+              rim: QColor | None = None, width: float = 0.0) -> None:
+    """Draw the sign of ``suit`` with its top left corner at ``(x, y)``, ``side`` pixels wide; with a ``rim`` of that
+    colour, ``width`` pixels wide, round it (the sign is drawn that much fatter in the rim first, then in its colour)."""
     painter.save()
     painter.translate(x, y)
     painter.scale(side / 12.0, side / 12.0)
+    path = suit_path(suit)
+    if rim is not None and width > 0:
+        # the pen is scaled with the painter: its width is said in the 12 by 12 box of the sign
+        painter.setPen(QPen(rim, width * 12.0 / side))
+        painter.setBrush(QBrush(rim))
+        painter.drawPath(path)
     painter.setPen(Qt.NoPen)
     painter.setBrush(QBrush(colour))
-    painter.drawPath(suit_path(suit))
+    painter.drawPath(path)
     painter.restore()
+
+
+def write(painter: QPainter, words: "Text", colour: QColor, rim: QColor | None = None, width: float = 0.0) -> None:
+    """Write ``words`` in ``colour`` where they are laid out to go; with a ``rim`` of that colour, ``width`` pixels wide,
+    round every stroke.  Qt writes a letter with the colour of its pen alone -- a brush fills a path, never a letter,
+    and the width of the pen is not looked at --, so where a rim is asked for the letters are drawn as a path: stroked
+    with a pen as wide as two rims first, then filled over it, which covers the half of the stroke that lies inside."""
+    font = words.qfont()
+    if rim is None or width <= 0:
+        painter.setFont(font)
+        painter.setPen(colour)
+        painter.drawText(words.box, (Qt.AlignHCenter if words.centre else Qt.AlignLeft) | Qt.AlignVCenter, words.words)
+        return
+    metrics = QFontMetricsF(font)
+    # where the pen is put down: as Qt puts it down for the box and its alignment (``ink_of`` reads the same)
+    pen_at = QPointF(words.box.center().x() - metrics.horizontalAdvance(words.words) / 2 if words.centre else words.box.left(),
+                     words.box.center().y() - metrics.height() / 2 + metrics.ascent())
+    path = QPainterPath()
+    path.addText(pen_at, font, words.words)
+    painter.setBrush(Qt.NoBrush)
+    painter.setPen(QPen(rim, 2 * width))
+    painter.strokePath(path, painter.pen())
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QBrush(colour))
+    painter.drawPath(path)
+
+
+def seal_spread(font: QFont, words: str, px: int) -> float:
+    """How much room ``words`` take across a seal at ``px``, from the first stroke to the last: with a sign before the digits
+    (a mount's +1 or -1) the sign is ``SEAL_SIGN`` and a ``SEAL_SIGN_GAP`` wide and the digits are measured by their strokes;
+    digits alone are measured as ``spread`` does about the middle."""
+    if words[:1] in ("+", "-"):
+        return (SEAL_SIGN + SEAL_SIGN_GAP) * px + spread(font, words[1:], px)
+    return spread(font, words, px, centre=True)
+
+
+def draw_sign(painter: QPainter, sign: str, box: QRectF, colour: QColor, px: int) -> None:
+    """A ``+`` or a ``-`` before what a seal says: a bar across ``box``, and for a plus one down it, each ``SEAL_BAR`` of the
+    size of the digit (``px``) thick, never under a pixel -- on whole pixels, that the bars stay sharp."""
+    bar = max(1, round(SEAL_BAR * px))
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QBrush(colour))
+    painter.drawRect(QRect(round(box.left()), round(box.center().y() - bar / 2), max(1, round(box.width())), bar))
+    if sign == "+":
+        painter.drawRect(QRect(round(box.center().x() - bar / 2), round(box.top()), bar, max(1, round(box.height()))))
 
 
 def tooltip_of(card: dict | None) -> str:
@@ -115,12 +214,15 @@ def tooltip_of(card: dict | None) -> str:
 @dataclass(frozen=True)
 class Text:
     """Words drawn on a card: where, in what size and in what font.  The box is where nothing else is written; the
-    words are aligned in it as ``centre`` says."""
+    words are aligned in it as ``centre`` says; over a picture they take a ``rim``."""
     words: str
     box: QRectF
     px: int
     font: QFont
     centre: bool = False
+    rim: float = 0.0
+    """How wide a rim the words take round their strokes: they stand over the picture of a card's face (``FACE_RIM``);
+    0 for words on paper."""
 
     def qfont(self) -> QFont:
         """The font the words are drawn in."""
@@ -189,6 +291,10 @@ def place(card: dict, size: str, reveal: float = 0.0, pictures: "art.Art | None"
     if reveal >= width:                      # as much of the card is seen as there is: a whole face
         reveal = 0.0
     unit = height / 110.0                    # every measure below is in hundredths of the card's height
+    face = card.get("face") if pictures is not None and pictures.has(card.get("art")) else None
+    if face:
+        # the picture is the whole front of the card: everything the page writes goes in its blanks
+        return _place_face(card, face, reveal, width, height, unit, font or QFont(), pictures)
     base = font or QFont()
     bold = QFont(base)
     bold.setBold(True)                       # the rank; the name on paper and in a strip
@@ -198,8 +304,8 @@ def place(card: dict, size: str, reveal: float = 0.0, pictures: "art.Art | None"
     room = right - left
     picture = pictures is not None and pictures.has(card.get("art"))
     lettering = art.font(pictures, base, max(6, round(NAME * unit)), bold=True) if picture else bold   # over a picture: the theme's font
-    placed: dict = {"glyph": None, "rank": None, "name": [], "tag": None, "chip": None, "window": None,
-                    "safe": (left, right), "unit": unit, "seen": 0.0}
+    placed: dict = {"glyph": None, "rank": None, "name": [], "tag": None, "chip": None, "window": None, "face": None,
+                    "seal": None, "safe": (left, right), "unit": unit, "seen": 0.0}
     # ``seen``: how much of a card of the hand the next one leaves seen, when that is enough for its name on one line
     rank_words = str(card.get("rank") or "")
     side, px = GLYPH * unit, max(6, round(RANK * unit))
@@ -303,6 +409,122 @@ def place(card: dict, size: str, reveal: float = 0.0, pictures: "art.Art | None"
             px = fitted(plain, words, max(6, round(TAG * unit)), room, centre=True)
             placed["tag"] = Text(words, upright(QRectF(left, height - 22 * unit, room, 14 * unit), plain, words, px), px,
                                  plain, centre=True)
+    return placed
+
+
+def _place_face(card: dict, face: dict, reveal: float, width: int, height: int, unit: float, base: QFont,
+                pictures: "art.Art") -> dict:
+    """Where everything the page writes goes on a card whose picture is the whole front of it (``place``; ``face`` is
+    what the model says of its blanks, ``presenter._faces``): ``face``, the rectangle the picture covers, and ``round``,
+    the radius of its own corner; ``corner``, the pill at the top left; ``glyph`` and ``rank``, the sign of the suit and
+    the rank inside the pill -- about its middle where the whole card is seen, kept clear of the card that lies over
+    this one where it is not, the rank made smaller and at last left out where the room is short; ``seal``, what the
+    seal at the bottom right says (``card["seal"]``), on a card that is seen whole and large enough to say it; ``name``,
+    lines under the pill where the next card covers the title of the picture.  What is written over the picture takes a
+    rim (``Text.rim``).  The rest -- ``tag``, ``chip`` and ``window`` -- a face has not: the picture says what the card
+    is.  ``safe`` is where the name may be written, from the left edge of the pill to the edge of what is seen.
+    Needs a ``QGuiApplication``."""
+    (x0, y0, x1, y1), round_ = face["corner"], face["round"] * width
+    corner = QRectF(x0 * width, y0 * height, (x1 - x0) * width, (y1 - y0) * height)
+    right = (reveal if reveal else width) - (2.5 * unit if reveal else SAFE * unit)
+    bold = QFont(base)
+    bold.setBold(True)                       # the rank, as on any card
+    placed: dict = {"glyph": None, "rank": None, "name": [], "tag": None, "chip": None, "window": None, "seal": None,
+                    "face": QRectF(0, 0, width, height), "round": round_, "corner": corner,
+                    "safe": (corner.left(), right), "unit": unit, "seen": 0.0}
+    # -- the sign of the suit and the rank in the pill: about its middle where the whole card is seen, and no further
+    # than the card that lies over this one where it is not.  Where the room is short the rank is made smaller, down to
+    # ``FACE_LEAST``; under that the two stand from the left of the pill and the rank runs on over the picture past
+    # the pill (with its rim) on a card small enough for that to happen, a mini card's -- the pill of the pack is a
+    # certain share of the card, and smaller than 9 pixels a number is not read.  What does not fit what is seen of
+    # the card is left out, the rank first, then the sign
+    rank_words = str(card.get("rank") or "")
+    pad = FACE_SIDE * unit
+    room = max(0.0, corner.width() - 2 * pad)                     # inside the pill
+    edge = max(0.0, right - corner.left() - pad)                  # what is seen of the card, past the pill's left side
+    side = max(FACE_GLYPH_LEAST, FACE_GLYPH * corner.height())
+    least = max(6, min(FACE_RANK_LEAST, round(FACE_RANK * corner.height())))
+    px = max(least, round(FACE_RANK * corner.height()))
+    wide = spread(bold, rank_words, px) if rank_words else 0.0
+    gap = GAP * unit
+    while rank_words and side + gap + wide > min(room, edge) + 0.01 and px > least:
+        px -= 1
+        wide = spread(bold, rank_words, px)
+    if rank_words and side + gap + wide > edge + 0.01:
+        rank_words, wide = "", 0.0            # too narrow for both: the sign says the suit, the tool tip has the rest
+    least_side = min(FACE_GLYPH_LEAST, FACE_GLYPH * corner.height())
+    while card.get("suit") and side > edge + 0.01 and side > least_side:
+        side = max(least_side, side - 0.25 * corner.height())
+    if card.get("suit") and side > edge + 0.01:
+        side = 0.0                            # too narrow for any: the picture alone
+    rim = FACE_RIM * unit
+    if side:
+        # about the middle of the room the pill leaves -- of what is seen of it, where the next card lies over part of the pill
+        shown = side + (gap + wide if rank_words else 0.0)
+        seen = min(room, edge)
+        x = corner.left() + pad + (max(0.0, (seen - shown) / 2) if shown <= seen + 0.01 else 0.0)
+        middle = corner.center().y()
+        placed["glyph"] = QRectF(x, middle - side / 2, side, side)
+        if rank_words:
+            # a letter whose strokes reach to the left of where the pen is put down starts with them a ``GAP`` after the sign
+            over = min(0.0, painted(bold, rank_words, px).left())
+            x_rank = x + side + gap - over
+            placed["rank"] = Text(rank_words, upright(QRectF(x_rank, middle - 10 * unit, max(0.0, right - x_rank), 20 * unit),
+                                                      bold, rank_words, px), px, bold, rim=rim)
+    # -- the name, where the next card covers the title of the picture: under the pill, from its left edge to the edge
+    # of what is seen -- as on a card with a picture in a window
+    name = card.get("name") or ""
+    left = corner.left()
+    room_name = right - left
+    if reveal and name:
+        lettering = art.font(pictures, base, max(6, round(NAME * unit)), bold=True)
+        one = fitted(lettering, name, max(6, round(NAME * unit)), room_name)
+        if one >= round(WHOLE_NAME * unit):
+            # enough shows for the name on one line at the left of what is seen, in the font of the theme
+            over = min(0.0, painted(lettering, name, one).left())
+            box = QRectF(left - over, corner.bottom() + FACE_NAME * unit, room_name + over, 17 * unit)
+            placed["name"].append(Text(name, upright(box, lettering, name, one), one, lettering, rim=rim))
+            placed["seen"] = reveal
+        else:
+            # the strip: two letters of the name on a line, in the page's own font; one on a line only where two would
+            # be too small to read; nothing where even that would be
+            lettering = bold
+            rows = [name[start:start + 2] for start in range(0, len(name), 2)]
+            px = min(fitted(lettering, line, max(6, round(STRIP_NAME * unit)), room_name) for line in rows)
+            if px < round(10 * unit):
+                rows = [name[start:start + 1] for start in range(0, min(len(name), 2))]
+                px = min(fitted(lettering, line, max(6, round(STRIP_NAME * unit)), room_name) for line in rows)
+            if px < round(8 * unit):
+                px = 0
+            top = corner.bottom() + 2.5 * unit
+            for line in rows if px else []:
+                step = max(ROW * unit, painted(lettering, line, px).height() + unit)
+                over = min(0.0, painted(lettering, line, px).left())
+                placed["name"].append(Text(line, upright(QRectF(left - over, top, room_name + over, step), lettering, line, px),
+                                           px, lettering, rim=rim))
+                top += step
+    # -- the seal: what the card is played with, on a card that is seen whole and large enough to say it.  Digits stand about
+    # the middle of the disc; the + or the - before a mount's digit is drawn beside them (``draw_sign``), the two about the
+    # middle together
+    seal, words = face.get("seal"), str(card.get("seal") or "")
+    if seal and words and not reveal:
+        radius = seal[2] * width
+        disc = QRectF(seal[0] * width - radius, seal[1] * height - radius, 2 * radius, 2 * radius)
+        px = max(6, round(SEAL * disc.height()))
+        while px > 6 and seal_spread(bold, words, px) > SEAL_WIDE * radius:
+            px -= 1
+        if px >= SEAL_LEAST:
+            sign, digits = (words[0], words[1:]) if words[:1] in ("+", "-") else ("", words)
+            if sign:
+                wide, ink = seal_spread(bold, words, px), painted(bold, digits, px)
+                left = disc.center().x() + wide / 2 - ink.right()           # the last stroke of the digits ends the whole
+                placed["seal"] = Text(digits, upright(QRectF(left, disc.top(), max(0.0, disc.right() - left), disc.height()),
+                                                      bold, digits, px), px, bold)
+                side = SEAL_SIGN * px
+                placed["seal_sign"] = (sign, QRectF(disc.center().x() - wide / 2, disc.center().y() - side / 2, side, side), px)
+            else:
+                placed["seal"] = Text(words, upright(disc, bold, words, px), px, bold, centre=True)
+            placed["disc"] = disc
     return placed
 
 
@@ -419,37 +641,47 @@ class CardFace(QWidget):
             self._paint_slot(painter, face, unit)
             return
         card = self._card
-        if self._chosen or self._offered:
-            # chosen: the colour of action; one of the answers a prompt waits for (selectable): blue -- the two are
-            # told apart, as the review of 2026-12-11 asked
-            edge = QColor(theme.TOKENS["accent"] if self._chosen else theme.TOKENS["target"])
-            painter.setPen(QPen(edge, 2.6 * unit))
-        else:
-            painter.setPen(QPen(QColor(theme.TOKENS["border"]), 1.2 * unit))
-        painter.setBrush(QBrush(QColor(theme.TOKENS["paper"])))
-        painter.drawRoundedRect(face, 7 * unit, 7 * unit)
-        painter.setPen(QPen(QColor(card.get("colour") or "#9a9a9a"), 1.1 * unit))
-        painter.setBrush(Qt.NoBrush)
-        painter.drawRoundedRect(face.adjusted(3.4 * unit, 3.4 * unit, -3.4 * unit, -3.4 * unit), 4.4 * unit, 4.4 * unit)
-
         pictures = art.of(self)
         placed = self.placed()
+        tokens = theme.TOKENS
+        if placed["face"] is None:
+            if self._chosen or self._offered:
+                # chosen: the colour of action; one of the answers a prompt waits for (selectable): blue -- the two are
+                # told apart, as the review of 2026-12-11 asked
+                edge = QColor(tokens["accent"] if self._chosen else tokens["target"])
+                painter.setPen(QPen(edge, 2.6 * unit))
+            else:
+                painter.setPen(QPen(QColor(tokens["border"]), 1.2 * unit))
+            painter.setBrush(QBrush(QColor(tokens["paper"])))
+            painter.drawRoundedRect(face, 7 * unit, 7 * unit)
+            painter.setPen(QPen(QColor(card.get("colour") or "#9a9a9a"), 1.1 * unit))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRoundedRect(face.adjusted(3.4 * unit, 3.4 * unit, -3.4 * unit, -3.4 * unit), 4.4 * unit, 4.4 * unit)
+            over = False
+            wash, round_ = face, 7 * unit
+        else:
+            # the picture is the whole front of the card: it is drawn as it is, and what the page writes takes a rim
+            self._paint_face(painter, card, placed, pictures, unit)
+            over = True
+            wash, round_ = placed["face"], placed["round"]
         if placed["window"] is not None:
             picture = pictures.scaled(card.get("art"), placed["window"].size().toSize(), self.devicePixelRatioF())
             art.in_window(painter, picture, placed["window"], 4 * unit)
         # the sign of the suit in the colour of the suit; every number and every name in ink
+        rim = QColor(tokens["face_rim"]) if over else None
+        width = FACE_RIM * unit
         if placed["glyph"] is not None:
+            red = bool(card.get("red"))
+            colour = QColor(tokens["face_red"] if over and red else tokens["red_suit"] if red
+                            else tokens["face_ink"] if over else tokens["black_suit"])
             draw_suit(painter, card.get("suit"), placed["glyph"].x(), placed["glyph"].y(), placed["glyph"].width(),
-                      QColor(theme.TOKENS["red_suit"] if card.get("red") else theme.TOKENS["black_suit"]))
-        ink = QColor(theme.TOKENS["ink"])
-        if placed["rank"] is not None:
-            painter.setFont(placed["rank"].qfont())
-            painter.setPen(ink)
-            painter.drawText(placed["rank"].box, Qt.AlignLeft | Qt.AlignVCenter, placed["rank"].words)
-        for line in placed["name"]:
-            painter.setFont(line.qfont())
-            painter.setPen(ink)
-            painter.drawText(line.box, (Qt.AlignHCenter if line.centre else Qt.AlignLeft) | Qt.AlignVCenter, line.words)
+                      colour, rim, width if over else 0.0)
+        ink = QColor(tokens["face_ink"] if over else tokens["ink"])
+        for words in (placed["rank"], *placed["name"], placed["seal"]):
+            if words is not None:
+                write(painter, words, ink, rim if words.rim else None, words.rim)
+        if placed.get("seal_sign") is not None:
+            draw_sign(painter, placed["seal_sign"][0], placed["seal_sign"][1], ink, placed["seal_sign"][2])
         if placed["tag"] is not None:
             painter.setFont(placed["tag"].qfont())
             if placed["chip"] is not None:
@@ -464,26 +696,61 @@ class CardFace(QWidget):
             # nothing can be done with the card: greyed, but paper still (never see-through)
             painter.setPen(Qt.NoPen)
             painter.setBrush(QBrush(QColor(*DIM)))
-            painter.drawRoundedRect(face, 7 * unit, 7 * unit)
+            painter.drawRoundedRect(wash, round_, round_)
         if self._under_mouse and self._clickable and not self._dim:
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(*HOVER))
-            painter.drawRoundedRect(face, 7 * unit, 7 * unit)
+            painter.drawRoundedRect(wash, round_, round_)
             if not self._chosen:
                 painter.setBrush(Qt.NoBrush)
-                painter.setPen(QPen(QColor(theme.TOKENS["target"]), 1.6 * unit))
-                painter.drawRoundedRect(face.adjusted(0.8 * unit, 0.8 * unit, -0.8 * unit, -0.8 * unit), 6.4 * unit, 6.4 * unit)
+                painter.setPen(QPen(QColor(tokens["target"]), 1.6 * unit))
+                painter.drawRoundedRect(wash.adjusted(0.8 * unit, 0.8 * unit, -0.8 * unit, -0.8 * unit),
+                                        max(0.0, round_ - 0.8 * unit), max(0.0, round_ - 0.8 * unit))
+
+    def _paint_face(self, painter: QPainter, card: dict, placed: dict, pictures: "art.Art", unit: float) -> None:
+        """The picture of the card's face over the whole card, cut by its own round (``_place_face``); where the picture
+        cannot be read after all, the card is paper as any other.  A card that is chosen, or one of the answers a prompt
+        waits for, has the edge of that drawn inside the picture's own frame."""
+        picture = pictures.stretched(card["art"], placed["face"].size().toSize(), self.devicePixelRatioF())
+        if picture is not None:
+            clip = QPainterPath()
+            clip.addRoundedRect(placed["face"], placed["round"], placed["round"])
+            painter.save()
+            painter.setClipPath(clip)
+            painter.drawPixmap(QPointF(0, 0), picture)
+            painter.restore()
+        else:
+            painter.setPen(QPen(QColor(theme.TOKENS["border"]), 1.2 * unit))
+            painter.setBrush(QBrush(QColor(theme.TOKENS["paper"])))
+            painter.drawRoundedRect(placed["face"].adjusted(1.2 * unit, 1.2 * unit, -1.2 * unit, -1.2 * unit), 7 * unit, 7 * unit)
+        if self._chosen or self._offered:
+            edge = QColor(theme.TOKENS["accent"] if self._chosen else theme.TOKENS["target"])
+            pen = 2.6 * unit
+            whole = placed["face"]
+            painter.setPen(QPen(edge, pen))
+            painter.setBrush(Qt.NoBrush)
+            inner = max(0.0, placed["round"] - pen / 2)
+            painter.drawRoundedRect(QRectF(pen / 2, pen / 2, whole.width() - pen, whole.height() - pen), inner, inner)
+
+    def has_face(self) -> bool:
+        """Whether the card shown is drawn with the picture that is the whole front of it (``presenter.FACES``)."""
+        pictures = art.of(self)
+        return bool(self._card and self._card.get("face") and pictures is not None and pictures.has(self._card.get("art")))
 
     def from_box(self) -> QRectF | None:
         """The chip over the top right corner of the card that says where it lies on loan, in the card's own pixels; None
         for a card of the hand or an empty slot.  It stands as far from the edges of the card as everything written on it
-        (``SAFE``) and is no taller than the first line of the card (the sign of its suit and its rank)."""
+        (``SAFE``) and is no taller than the first line of the card (the sign of its suit and its rank).  On a card whose
+        picture is the whole front of it the chip stands over the bottom left corner instead: the top right is where the
+        picture has the card's title."""
         if not self._card or not self._from or (self._strip and not self._last):
             return None
         unit, word = self.height() / 110.0, max(self.height() / 110.0, CHIP_LEAST)
         plain = QFont(self.font())
         plain.setPixelSize(max(6, round(TAG * word)))
         side = max(25 * word, spread(plain, self._from, max(6, round(TAG * word))) + 8 * word)
+        if self.has_face():
+            return QRectF(SAFE * unit, self.height() - SAFE * unit - 12 * word, side, 12 * word)
         right = self.width() - SAFE * unit
         return QRectF(right - side, SAFE * unit, side, 12 * word)
 
@@ -541,18 +808,21 @@ class CardFace(QWidget):
 
 def ink_of(words: Text) -> QRectF:
     """The rectangle the letters of ``words`` actually cover once they are drawn as the page draws them (their line
-    set upright in ``words.box``, at the left or about the middle of it, in their own font): tight around what is
-    painted.  ``tests/test_shark_ui.py`` holds it inside the card."""
+    set upright in ``words.box``, at the left or about the middle of it, in their own font, with their rim where they
+    take one): tight around what is painted.  ``tests/test_shark_ui.py`` holds it inside the card."""
     metrics = QFontMetricsF(words.qfont())
     baseline = words.box.center().y() - metrics.height() / 2 + metrics.ascent()
     x = words.box.center().x() - metrics.horizontalAdvance(words.words) / 2 if words.centre else words.box.left()
     # what the glyphs cover, tight (``boundingRect`` of a string would be a line's height, not the letters')
-    return metrics.tightBoundingRect(words.words).translated(x, baseline)
+    return metrics.tightBoundingRect(words.words).translated(x, baseline).adjusted(-words.rim, -words.rim, words.rim,
+                                                                                   words.rim)
 
 
-def card_pixmap(card: dict, width: int = 39, pictures: "art.Art | None" = None):
+def card_pixmap(card: dict, width: int = 39, pictures: "art.Art | None" = None, font: QFont | None = None):
     """A card's face as a pixmap to set on a button, ``width`` pixels wide on the screen.  ``pictures`` is the art
-    of the page the button is on: the face has the card's picture when the theme has one.
+    of the page the button is on: the face has the card's picture when the theme has one.  ``font`` is the font the
+    page gives its cards: the face is made on a widget of its own, off the page, and without it the words on it
+    -- the size of what a seal says, where the rank stands -- come out as the application's font has them.
 
     Needs a ``QApplication``.  Returns ``QPixmap``; declared without an annotation because PyQt5's type is not
     there when the package is read without Qt.
@@ -564,6 +834,8 @@ def card_pixmap(card: dict, width: int = 39, pictures: "art.Art | None" = None):
     width, height = round(width * ratio), round(height * ratio)     # the face is drawn at the size it is laid out for
     face = CardFace("hand")
     face.art = pictures                          # what ``art.of`` looks for on a page: the face is on none
+    if font is not None:
+        face.setFont(font)
     face.setFixedSize(width, height)
     face.set_card(card)
     pixmap = face.grab()

@@ -38,6 +38,9 @@
     --sk-red-suit: #c0392b;
     --sk-black-suit: #23272e;
     --sk-red-suit-lit: #ff9a92;     /* a red suit on a dark panel (a seat's card, the log): the dark red would not show */
+    --sk-face-ink: #241812;        /* what is written over the picture that is the whole front of a card (ui/card.py) */
+    --sk-face-red: #d81e2c;        /* the sign of a red suit there */
+    --sk-face-rim: #f7ecd2;        /* a rim under every letter and sign written over such a picture */
     --sk-private: #c6a460;
     --sk-turn: #7f8da3;
     --sk-skill: #b07fd6;            /* a line of the log that tells of a skill */
@@ -628,6 +631,40 @@
 .sk-hand .sk-card.is-hovered { z-index: 2; }
 .sk-card.is-clickable:focus-visible { outline: none; }
 .sk-card.is-clickable:focus-visible .sk-card-face { border-color: var(--sk-accent); }
+/* the picture of a card is the whole front of it (shark.js ``placeInFace``; ui/card.py ``_place_face``; since 2026-12-20): the
+   class has-face, and --sk-face-picture and --sk-face-round of the card's own.  The picture is the face -- no paper, no frame,
+   no tag, no name on a card seen whole: its title is in the picture --, and what the page writes goes into the blanks of the
+   picture: the sign of the suit and the rank in the pill at the top left, the name under the pill where the next card covers the
+   title, what a weapon or a mount is played with in the seal at the bottom right.  Every letter and sign takes a rim (a stroke
+   as wide as two rims under the fill), for the pill is any of the colours of the pack.  The edge of a card that is chosen, or one
+   of the answers a prompt waits for, is drawn inside the frame of the picture, as the washes are */
+.sk-card.has-face .sk-card-face {
+    inset: 0; border: 0; border-radius: var(--sk-face-round);
+    background: var(--sk-face-picture) 0 0 / 100% 100% no-repeat;
+}
+.sk-card.has-face .sk-card-frame { display: none; }
+.sk-card.has-face .sk-card-rank, .sk-card.has-face .sk-card-name {
+    color: var(--sk-face-ink); -webkit-text-stroke: calc(1.6px * var(--u)) var(--sk-face-rim); paint-order: stroke fill;
+}
+.sk-card-seal {
+    position: absolute; display: flex; align-items: center; justify-content: center; font-weight: 700; line-height: 1;
+    color: var(--sk-face-ink); pointer-events: none;
+}
+/* the + or the - before what the seal of a mount says: drawn, not set -- the sign of a font is nearly as wide as a digit */
+.sk-seal-sign { position: relative; flex: none; width: 0.52em; height: 0.52em; margin-right: 0.1em; }
+.sk-seal-sign::before, .sk-seal-sign::after { content: ''; position: absolute; background: currentColor; }
+.sk-seal-sign::before { left: 0; right: 0; top: calc(50% - 0.07em); height: 0.14em; }
+.sk-seal-sign.is-plus::after { top: 0; bottom: 0; left: calc(50% - 0.07em); width: 0.14em; }
+.sk-card.has-face.is-dim::after { inset: 0; border-radius: var(--sk-face-round); }
+.sk-card.has-face.is-chosen .sk-card-face { border: 0; box-shadow: inset 0 0 0 calc(2.6px * var(--u)) var(--sk-accent); }
+.sk-card.has-face.is-offered .sk-card-face { border: 0; box-shadow: inset 0 0 0 calc(2.6px * var(--u)) var(--sk-target); }
+.sk-card.has-face.is-clickable:hover:not(.is-dim) .sk-card-face {
+    box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.13), inset 0 0 0 calc(2.6px * var(--u)) var(--sk-accent);
+}
+.sk-card.has-face.is-clickable:hover:not(.is-dim):not(.is-chosen) .sk-card-face {
+    box-shadow: inset 0 0 0 999px rgba(255, 255, 255, 0.13), inset 0 0 0 calc(1.6px * var(--u)) var(--sk-target);
+}
+.sk-card.has-face.is-clickable:focus-visible .sk-card-face { border: 0; box-shadow: inset 0 0 0 calc(2.6px * var(--u)) var(--sk-accent); }
 
 /* the motion of the page (ui/fx.py; the user's UI review of 2026-12-11, its third part): a card of the hand glides to where it
    stands -- raised when it is chosen --, a number rises from the card of a seat that lost or gained vigour and the card of one

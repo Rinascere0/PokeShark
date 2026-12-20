@@ -33,6 +33,10 @@ class CardKindDefinition:
     display_summary: str
     asset_key: str
     subtype: str | None = None
+    reach: int | None = None
+    """How far a weapon reaches (its attack range, 1 to 5); None for a card that is not a weapon.  The rules keep their
+    own tables of it (``engine/gameplay.py`` ``attack_range``, ``engine/ai_cards.py`` ``_WEAPON_RANGE``); this one is
+    for a page to write on the card (since 2026-12-20)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +95,7 @@ def _kind(
     category: CardCategory,
     description: str,
     subtype: str | None = None,
+    reach: int | None = None,
 ) -> CardKindDefinition:
     return CardKindDefinition(
         kind_id=kind_id,
@@ -100,6 +105,7 @@ def _kind(
         display_summary=_CARD_FACE_SUMMARIES[kind_id],
         asset_key=f"cards.{kind_id}",
         subtype=subtype,
+        reach=reach,
     )
 
 
@@ -119,15 +125,15 @@ CARD_KINDS: tuple[CardKindDefinition, ...] = (
     _kind("peach_garden", "桃园结义", CardCategory.TRICK, "按行动顺序逐一结算所有角色；每名受伤角色回复1点体力，未受伤者不变化。", "immediate"),
     _kind("harvest", "五谷丰登", CardCategory.TRICK, "亮出等于存活角色数的牌，从使用者开始按行动顺序逐人结算。每名角色取得牌前单独开放此目标的无懈窗口；被无懈者跳过取牌，后续角色从剩余明牌中选择；效果未被抵消的角色不能主动放弃取牌；已取得的无懈可在后续目标的独立窗口中使用；最后弃置未取得的牌。", "immediate"),
     _kind("negate", "无懈可击", CardCategory.TRICK, "在一项锦囊效果生效前使用，抵消该锦囊对当前一名目标的效果；也可响应另一张无懈可击。群体锦囊逐目标询问与结算，一张无懈不取消整组目标。", "immediate"),
-    _kind("crossbow", "诸葛连弩", CardCategory.EQUIPMENT, "武器，攻击范围1：出牌阶段使用杀没有次数限制。", "weapon"),
-    _kind("double_swords", "雌雄双股剑", CardCategory.EQUIPMENT, "武器，攻击范围2：以杀指定异性角色后，使用者可发动；目标选择弃一张手牌，或令使用者摸一张牌。目标没有手牌时只能令使用者摸牌。", "weapon"),
-    _kind("qinggang_sword", "青釭剑", CardCategory.EQUIPMENT, "武器，攻击范围2：杀对目标结算期间忽略其防具效果。", "weapon"),
-    _kind("frost_sword", "寒冰剑", CardCategory.EQUIPMENT, "武器，攻击范围2：杀即将对目标造成伤害且目标有手牌或装备时，使用者可防止此伤害，改为依次弃置目标至多两张手牌或装备；隐藏手牌随机选择，不能弃判定区。目标没有合法牌时不能发动；只有一张时弃这一张；能弃两张时不得主动只弃一张。两次弃置间先结算失去牌触发的技能，再判断第二次可弃的牌。", "weapon"),
-    _kind("qinglong_blade", "青龙偃月刀", CardCategory.EQUIPMENT, "武器，攻击范围3：杀被目标以闪抵消后，可立即对刚刚抵消这张杀的实际目标再使用一张杀；若新杀再次被闪抵消，可继续重复，直至杀生效或使用者不愿再出杀。连续追杀期间不能插入普通出牌操作。若首杀经流离转移，追杀对象是流离后的实际目标；依C-06，即使该角色超出青龙刀通常范围，仍可进行这次连续追杀。此例外只适用于青龙刀追杀，不推广到普通杀或其他新杀。", "weapon"),
-    _kind("serpent_spear", "丈八蛇矛", CardCategory.EQUIPMENT, "武器，攻击范围3：需要使用或打出杀时，可将两张手牌作为一张杀；两张同色时杀继承该颜色，一红一黑时视为无色。", "weapon"),
-    _kind("axe", "贯石斧", CardCategory.EQUIPMENT, "武器，攻击范围3：杀被目标以闪抵消时，可同时弃置两张牌，使该杀仍对目标生效；可以弃手牌或其他装备，不能以正在发动的贯石斧本身支付。合法锁定目标后不因弃-1马重新检查距离。", "weapon"),
-    _kind("halberd", "方天画戟", CardCategory.EQUIPMENT, "武器，攻击范围4：从手牌使用的杀是使用者最后一张手牌时，可额外指定至多两名合法目标；全部目标按行动顺序结算。若杀是由激将等技能提供且使用者手中/装备区仍有牌，不符合“最后一张手牌”条件；不能把手牌以外的牌或仅视为杀的供牌误算成最后一张手牌。", "weapon"),
-    _kind("kirin_bow", "麒麟弓", CardCategory.EQUIPMENT, "武器，攻击范围5：杀对目标造成伤害时，使用者可弃置目标装备区的一匹坐骑；目标有两匹时由使用者选择。", "weapon"),
+    _kind("crossbow", "诸葛连弩", CardCategory.EQUIPMENT, "武器，攻击范围1：出牌阶段使用杀没有次数限制。", "weapon", reach=1),
+    _kind("double_swords", "雌雄双股剑", CardCategory.EQUIPMENT, "武器，攻击范围2：以杀指定异性角色后，使用者可发动；目标选择弃一张手牌，或令使用者摸一张牌。目标没有手牌时只能令使用者摸牌。", "weapon", reach=2),
+    _kind("qinggang_sword", "青釭剑", CardCategory.EQUIPMENT, "武器，攻击范围2：杀对目标结算期间忽略其防具效果。", "weapon", reach=2),
+    _kind("frost_sword", "寒冰剑", CardCategory.EQUIPMENT, "武器，攻击范围2：杀即将对目标造成伤害且目标有手牌或装备时，使用者可防止此伤害，改为依次弃置目标至多两张手牌或装备；隐藏手牌随机选择，不能弃判定区。目标没有合法牌时不能发动；只有一张时弃这一张；能弃两张时不得主动只弃一张。两次弃置间先结算失去牌触发的技能，再判断第二次可弃的牌。", "weapon", reach=2),
+    _kind("qinglong_blade", "青龙偃月刀", CardCategory.EQUIPMENT, "武器，攻击范围3：杀被目标以闪抵消后，可立即对刚刚抵消这张杀的实际目标再使用一张杀；若新杀再次被闪抵消，可继续重复，直至杀生效或使用者不愿再出杀。连续追杀期间不能插入普通出牌操作。若首杀经流离转移，追杀对象是流离后的实际目标；依C-06，即使该角色超出青龙刀通常范围，仍可进行这次连续追杀。此例外只适用于青龙刀追杀，不推广到普通杀或其他新杀。", "weapon", reach=3),
+    _kind("serpent_spear", "丈八蛇矛", CardCategory.EQUIPMENT, "武器，攻击范围3：需要使用或打出杀时，可将两张手牌作为一张杀；两张同色时杀继承该颜色，一红一黑时视为无色。", "weapon", reach=3),
+    _kind("axe", "贯石斧", CardCategory.EQUIPMENT, "武器，攻击范围3：杀被目标以闪抵消时，可同时弃置两张牌，使该杀仍对目标生效；可以弃手牌或其他装备，不能以正在发动的贯石斧本身支付。合法锁定目标后不因弃-1马重新检查距离。", "weapon", reach=3),
+    _kind("halberd", "方天画戟", CardCategory.EQUIPMENT, "武器，攻击范围4：从手牌使用的杀是使用者最后一张手牌时，可额外指定至多两名合法目标；全部目标按行动顺序结算。若杀是由激将等技能提供且使用者手中/装备区仍有牌，不符合“最后一张手牌”条件；不能把手牌以外的牌或仅视为杀的供牌误算成最后一张手牌。", "weapon", reach=4),
+    _kind("kirin_bow", "麒麟弓", CardCategory.EQUIPMENT, "武器，攻击范围5：杀对目标造成伤害时，使用者可弃置目标装备区的一匹坐骑；目标有两匹时由使用者选择。", "weapon", reach=5),
     _kind("bagua_formation", "八卦阵", CardCategory.EQUIPMENT, "防具：需要使用或打出闪时，可先判定；最终结果为红色则视为使用或打出一张无色闪，黑色则仍可从其他合法来源提供闪。", "armor"),
     _kind("renwang_shield", "仁王盾", CardCategory.EQUIPMENT, "防具：锁定效果；黑色杀对装备者无效。青釭剑忽略此防具。", "armor"),
     _kind("jueying", "绝影", CardCategory.EQUIPMENT, "坐骑，+1马：使其他角色到自己的距离+1。", "horse_plus_one"),
