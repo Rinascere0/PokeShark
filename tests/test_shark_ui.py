@@ -1063,7 +1063,8 @@ class SkillsTests(PageCase):
                          [("无懈可击", False, True), ("顺手牵羊", True, False), ("南蛮入侵", True, False), ("过河拆桥", True, False),
                           ("顺手牵羊", True, False), ("闪", False, True)])
 
-    def test_a_prompt_of_a_skill_is_answered_by_the_skill_button(self):
+    def asked_guanxing(self) -> None:
+        """A duel as 诸葛亮 up to the question of 观星: the yes is down from the first, and no button stands on the line."""
         page, bar = self.page, self.page.action_bar
         self.start(mode="duel", difficulty="medium", hero="zhugeliang", identity="", seed=BASE_SEED + 3)
         turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes first (2026-12-18)
@@ -1072,18 +1073,37 @@ class SkillsTests(PageCase):
         self.assertEqual((self.request()["prompt"], bar.options(), keys(page), page.keys.btn_use.text()),
                          ("guanxing", [], [("取消", True), ("确定", True)], "确定"))   # the yes is down; no button stands on the line
         self.assertEqual(page.skills.entries(), [("guanxing", "button", True, True), ("kongcheng", "tag", False, False)])
-        page.skills.button("guanxing").click()                           # the yes comes up
-        settle()
-        self.assertEqual((page.choice.chosen, page.choice.default, keys(page)), ([], None, [("取消", True), ("确定", False)]))
-        self.assertEqual(page.skills.entries(), [("guanxing", "button", True, True), ("kongcheng", "tag", False, False)])
-        page.skills.button("guanxing").click()                           # down again, now the player's own choice
-        settle()
-        self.assertEqual((page.choice.chosen, page.choice.default, keys(page)), (["yes"], None, [("取消", True), ("确定", True)]))
-        page.keys.btn_use.click()
+
+    def test_a_prompt_of_a_skill_is_answered_by_the_skill_button(self):
+        """The button of the skill says yes the moment it is clicked: a prompt that takes one answer is answered by the
+        click (2026-12-20, the user's word: 技能选项点击即生效，不应该有额外的点确定流程; until then the button took the yes up
+        and put it down, and 确定 sent it).  What 观星 goes on to ask follows."""
+        self.asked_guanxing()
+        page = self.page
+        page.skills.button("guanxing").click()                           # the click is the yes: answered at once
         settle()
         self.assertEqual((self.kind(), self.request()["prompt"], self.request()["id"], last_step(page)),
                          (PROMPT, "guanxing_order", 2, {"kind": "prompt", "answer": {"type": "choice", "ids": ["yes"]}}))
         self.assertEqual(page.skills.entries(), [("guanxing", "button", False, True), ("kongcheng", "tag", False, False)])   # what 观星 goes on to ask
+
+    def test_the_key_answers_the_yes_the_page_put_down_in_a_question(self):
+        """观星 asked: 确定 answers the yes that is down from the first, as it always did."""
+        self.asked_guanxing()
+        page = self.page
+        page.keys.btn_use.click()
+        settle()
+        self.assertEqual((self.kind(), self.request()["prompt"], self.request()["id"], last_step(page)),
+                         (PROMPT, "guanxing_order", 2, {"kind": "prompt", "answer": {"type": "choice", "ids": ["yes"]}}))
+
+    def test_取消_declines_a_question_of_a_skill(self):
+        """观星 asked: 取消 declines it -- the skill is not used, and the turn goes on to the draw and the play phase."""
+        self.asked_guanxing()
+        page = self.page
+        page.keys.btn_cancel.click()
+        settle()
+        self.assertEqual(last_step(page), {"kind": "prompt", "answer": {"type": "choice", "ids": ["pass"]}})
+        turn(lambda: presenter.waits_for_person(page.model()))   # the pause of the draw passes: my play phase
+        self.assertEqual(self.kind(), PLAY)
 
     def test_the_region_is_shown_on_the_set_up_page_nowhere_and_keeps_no_window_of_its_own(self):
         page = self.page
@@ -3041,8 +3061,9 @@ class HandAnswerTests(PageCase):
                 page._card_clicked(loan["id"])
                 settle()
                 self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False), where)
-        # the face itself answers a click of the mouse; a card of the hand goes down with one on loan (the prompt takes several);
-        # the key that confirms sends both
+        # the face itself answers a click of the mouse; the prompt asks for ONE card (2026-12-20: until then every card offered
+        # could be put down for 交给…一张牌), so a card of the hand takes the loan's place; where a prompt takes several -- the
+        # same request made up to take three -- a card of the hand goes down with one on loan, and the key that confirms sends both
         self.shown(self.give)
         loan = next(card for card in page.hand.cards() if card.get("from"))
         face = page.hand.face(loan["id"])
@@ -3050,6 +3071,11 @@ class HandAnswerTests(PageCase):
         settle()
         self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:spades_6_standard_2"], True, True))
         self.shown(self.give)
+        page._card_clicked(loan["id"])
+        page._card_clicked("card:hearts_Q_EX_1")
+        settle()
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()), (["give:card:hearts_Q_EX_1"], True, "闪电 ♥Q"))
+        self.shown(dict(self.give, request=dict(self.give["request"], max=3)))
         page._card_clicked("card:hearts_Q_EX_1")
         page._card_clicked(loan["id"])
         settle()
@@ -3085,33 +3111,33 @@ class HandAnswerTests(PageCase):
 
     def test_in_a_prompt_whose_answers_are_seats_the_person_s_own_plate_is_clicked_like_any_other(self):
         """The user's sixth list (2026-12-12), item 5: “选择角色统一用角色卡选，不需要出现按钮”.  In a prompt whose answers are seats
-        every plate can be clicked, the person's own included, and none of them is a button on the line; a click on the
-        person's own plate puts its answer down, a click again takes it up.  (Until that day the person's own seat alone was a
-        button on the line.)"""
+        every plate can be clicked, the person's own included, and none of them is a button on the line.  A click on the
+        person's own plate is the answer, sent at once (2026-12-20: a prompt that takes one answer is answered by the click;
+        until then it put the answer down, a click again took it up and 确定 sent it).  (Until 2026-12-12 the person's own
+        seat alone was a button on the line.)"""
         page = self.page
         for size in self.ROOMS:
             self.shown(self.wish, size)
             mine, other = page.my_plate, page.table_view.plate("AI1")
             self.assertEqual((page.tray.isVisible(), page.action_bar.options(), [button.text() for button in page.keys.shown()]), (False, [], ["确定", "取消"]), size)
             self.assertEqual((mine.targetable(), mine.targeted(), other.targetable(), page.keys.btn_use.isEnabled()), (True, False, True, False), size)
-            self.assertIsNone(page._seat_clicked("P1"))
+            # the click is the answer: given to the table at once -- there is no game behind the model, so it goes nowhere
+            # and what is chosen shows all the same
+            page._seat_clicked("P1")
             settle()
             self.assertEqual((page.choice.chosen, mine.targetable(), mine.targeted(), page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
                              (["target:P1"], True, True, True, "百变怪"), size)
-            page._seat_clicked("P1")                        # clicked again: it comes up
+            with mock.patch.object(page, "_answer", return_value=False) as answer:
+                page._seat_clicked("AI1")
             settle()
-            self.assertEqual((page.choice.chosen, mine.targetable(), mine.targeted(), page.keys.btn_use.isEnabled()), ([], True, False, False), size)
-            page._seat_clicked("AI1")
-            settle()
-            with mock.patch.object(page, "_answer") as answer:
-                page.keys.btn_use.click()
             answer.assert_called_once_with({"type": "choice", "ids": ["target:AI1"]}, queued=True)
-        # the plate itself answers a click of the mouse
+            self.assertEqual((page.choice.chosen, mine.targeted(), other.targeted()), (["target:AI1"], False, True), size)
+        # the plate itself answers a click of the mouse -- and that click is the answer
         self.shown(self.wish)
         mine = page.my_plate
-        QTest.mouseClick(mine, Qt.LeftButton, pos=QPoint(mine.width() // 2, mine.height() // 2))
-        settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), (["target:P1"], True))
+        with mock.patch.object(page, "_answer", return_value=False) as answer:
+            QTest.mouseClick(mine, Qt.LeftButton, pos=QPoint(mine.width() // 2, mine.height() // 2))
+        answer.assert_called_once_with({"type": "choice", "ids": ["target:P1"]}, queued=True)
 
 
 # ---- the art of the theme ----------------------------------------------------------------------------------------

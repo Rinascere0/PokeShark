@@ -24,6 +24,7 @@ from tests.skill_case import clear_hand, give
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
+JIANREN_SEED = 20261209             # 剑刃's three prompts in one game of the frozen computer (2026-12-20)
 GAME = dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED)
 
 
@@ -1344,6 +1345,14 @@ class ChoiceTests(unittest.TestCase):
         cls.qiyuan = first_stop(dict(DUEL, hero="ditto", seed=20261503, hero_pool="all"), PROMPT, "qiyuan:target",
                         where=lambda model: len([o for o in model["request"]["options"] if o.get("seat")]) >= 2
                         and any(o.get("seat") == "P1" for o in model["request"]["options"]))
+        # 剑刃 (2026-12-20): the cost is its question, then buttons that answer as they are clicked, then the target --
+        # the three prompts of one game (the computer playing mine too) where 纸御剑 comes to all of them and FIVE cards
+        # stand for the cost, a 桃 among them.  The seed was found by a probe under the frozen computer
+        # (`tmp/probe_page_models2.py` of the round's folder): the game at BASE_SEED offers one card and no 桃, and the
+        # same seed played by the computer of the tree is another game
+        jianren = dict(FIVE, seed=JIANREN_SEED, hero="kartana", hero_pool="all")
+        cls.jianren_cost, cls.jianren_what, cls.jianren_target = (first_stop(jianren, PROMPT, step) for step in (
+            "jianren:cost", "jianren:what", "jianren:target"))
 
     def walk(self, model: dict, steps, as_said=said) -> presenter.Choice:
         """Do each step on a choice in step with ``model``, and hold the plan to what it said when the test was
@@ -1695,58 +1704,50 @@ class ChoiceTests(unittest.TestCase):
         ])
 
     def test_a_prompt_that_asks_whether_to_use_a_skill_is_answered_by_the_skill_button(self):
-        """观星 asks whether it is used: the yes starts down, the skill's button takes it up and puts it
-            down, 使用 answers it and 取消 declines."""
+        """观星 asks whether it is used: the yes starts down, 使用 answers it and 取消 declines -- and the skill's own
+        button says yes the moment it is clicked, for a prompt that takes one answer is answered by the click
+        (2026-12-20, the user's word: 技能选项点击即生效，不应该有额外的点确定流程; until then the button took the yes
+        up and put it down, and the key sent it)."""
         self.walk(self.guanxing, [
             # nothing chosen on purpose: the yes is down, and no button stands on the line
             (lambda m, c: None,
              None,
              S("观星　可查看牌堆顶至多五张牌，并选择牌堆顶顺序。", active="guanxing", options=["yes"], default="yes", answer=K(["yes"]))),
+            # the button of 观星: yes, answered at once
+            (lambda m, c: presenter.click_skill(m, c, "guanxing"),
+             K(["yes"]),
+             SAME),
             # what 使用 answers
             (lambda m, c: presenter.use(m, c),
              K(["yes"]),
-             SAME),
-            # the button of 观星: the yes comes up
-            (lambda m, c: presenter.click_skill(m, c, "guanxing"),
-             None,
-             S("观星　可查看牌堆顶至多五张牌，并选择牌堆顶顺序。", active="guanxing")),
-            # 使用 now: nothing
-            (lambda m, c: presenter.use(m, c),
-             None,
              SAME),
             # 取消 declines
             (lambda m, c: presenter.cancel(m, c),
              K(["pass"]),
              SAME),
-            # the button again: the yes goes down, no longer the page's own choice
+            # the button again: yes at once, the page's own choice still
             (lambda m, c: presenter.click_skill(m, c, "guanxing"),
-             None,
-             S("观星　可查看牌堆顶至多五张牌，并选择牌堆顶顺序。", active="guanxing", options=["yes"], answer=K(["yes"]))),
-            # 使用 answers
-            (lambda m, c: presenter.use(m, c),
              K(["yes"]),
              SAME),
         ])
+        # a chip that is not on does nothing
+        self.assertIsNone(presenter.click_skill(self.guanxing, presenter.Choice(), "kongcheng"))
 
     def test_an_answer_of_a_prompt_that_is_a_skill_is_chosen_by_the_skill_button(self):
-        """曹操 is asked for 闪: 发动护驾 is an answer of the prompt, and the skill's button is the way to choose
-            it."""
+        """曹操 is asked for 闪: 发动护驾 is an answer of the prompt, the skill's button is the way to choose it, and
+        the click is the answer (2026-12-20: a prompt that takes one answer)."""
         self.walk(self.caocao_flash, [
             # asked for 闪: 护驾 is on and lit, and its answer is no button on the line
             (lambda m, c: None,
              None,
              S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", clickable=["闪♦J"], dim=["桃园结义♥A"])),
-            # the button of 护驾
+            # the button of 护驾: its answer, at once (no button on the line stands for it)
             (lambda m, c: presenter.click_skill(m, c, "hujia"),
-             None,
+             K(["hujia"]),
              S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", options=["hujia"], clickable=["闪♦J"], dim=["桃园结义♥A"],
                answer=K(["hujia"]))),
-            # what 使用 answers
-            (lambda m, c: presenter.use(m, c),
-             K(["hujia"]),
-             SAME),
-            # the button again: the answer comes up
-            (lambda m, c: presenter.click_skill(m, c, "hujia"),
+            # 取消 puts the answer back first: nothing is chosen and nothing is sent
+            (lambda m, c: presenter.cancel(m, c),
              None,
              S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", clickable=["闪♦J"], dim=["桃园结义♥A"])),
             # 奸雄 is off: its button does nothing
@@ -1947,18 +1948,31 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual((presenter.plan(discard, presenter.Choice())["word"], presenter.confirm_word(discard["request"])), ("弃置", "弃置"))
 
     def test_a_prompt_whose_answers_are_seats_is_answered_by_clicking_the_seats(self):
+        """A prompt whose answers are seats is answered on the plates -- and where it takes one answer, by the click
+        itself (2026-12-20, the user's word): the click is sent at once and nothing is confirmed after it.  One that
+        takes several keeps what is down until its key: crafted here on the same prompt with a second seat."""
         model, choice = self.tuxi_targets, presenter.Choice()
         choice.sync(model)
-        self.assertEqual([(option["id"], option["label"], option.get("seat")) for option in model["request"]["options"]], [("target:AI1", "黄盖", "AI1")])
+        self.assertEqual([(option["id"], option["label"], option.get("seat")) for option in model["request"]["options"]],
+                         [("target:AI1", "黄盖", "AI1")])
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["context"], plan["word"], shown(plan), plan["targetable"], plan["useOn"], plan["cancelOn"]),
                          ("突袭　先选择一至两名目标，再依次随机取得其手牌。", "确定", [], ["AI1"], False, False))
-        self.assertIsNone(presenter.click_seat(model, choice, "AI1"))
-        plan = presenter.plan(model, choice)
-        self.assertEqual((plan["targeted"], plan["answer"], plan["useTip"], plan["cancelOn"]), (["AI1"], {"type": "choice", "ids": ["target:AI1"]}, "黄盖", True))
-        self.assertIsNone(presenter.click_seat(model, choice, "AI1"))              # clicked again: it comes up
-        self.assertEqual(presenter.plan(model, choice)["answer"], None)
-        self.assertIsNone(presenter.cancel(model, choice))                         # nothing to put back and no way to decline
+        self.assertEqual(presenter.click_seat(model, choice, "AI1"), K(["target:AI1"]))     # the click is the answer
+        self.assertEqual(said(model, choice), S("突袭　先选择一至两名目标，再依次随机取得其手牌。", active="tuxi", options=["target:AI1"],
+                                                 targetable=["AI1"], targeted=["AI1"], answer=K(["target:AI1"])))
+        # the same prompt taking two (crafted): a click puts a seat down, the next one more, the first again lets it go
+        several = dict(model, request=dict(model["request"], max=2, options=[
+            model["request"]["options"][0], dict(model["request"]["options"][0], id="target:P1", label="诸葛亮", words="诸葛亮", seat="P1")]))
+        choice = presenter.Choice()
+        choice.sync(several)
+        self.assertEqual((presenter.click_seat(several, choice, "AI1"), choice.chosen, presenter.plan(several, choice)["useOn"]),
+                         (None, ["target:AI1"], True))
+        self.assertEqual((presenter.click_seat(several, choice, "P1"), choice.chosen, presenter.plan(several, choice)["answer"]),
+                         (None, ["target:AI1", "target:P1"], K(["target:AI1", "target:P1"])))
+        self.assertEqual((presenter.click_seat(several, choice, "AI1"), presenter.plan(several, choice)["answer"]), (None, K(["target:P1"])))
+        self.assertEqual(presenter.cancel(several, choice), None)                # nothing to put back and no way to decline: cleared
+        self.assertEqual((choice.chosen, presenter.plan(several, choice)["answer"]), ([], None))
         # a prompt whose answers are words has a button on the line; one whose answers are cards has them in the tray
         # and none on the line (2026-12-11)
         table = Table(TableSetup(mode="duel", difficulty="medium", hero="zhugeliang", seed=DUEL_SEED), presentation=True, pace=lambda kind: 1)
@@ -1976,10 +1990,10 @@ class ChoiceTests(unittest.TestCase):
         done = model["request"]["options"][0]
         self.assertEqual(shown(plan), [(done["id"], done["label"], False)])
         self.assertEqual([plan["tray"]["layout"], said_tray(plan["tray"])[5][0][2]], ["order", ((None, "杀♦6", ""), (None, "闪♥K", ""))])
-        # an answer goes down by its id wherever the page shows it (``click_button``), and the key that confirms answers it
+        # an answer goes down by its id wherever the page shows it (``click_button``) and the key that confirms answers it
         take = self.harvest["request"]["options"][0]["id"]
-        presenter.click_button(self.harvest, choice, take)
-        self.assertEqual((choice.chosen, presenter.use(self.harvest, choice), choice.default), ([take], {"type": "choice", "ids": [take]}, None))
+        self.assertEqual(presenter.click_button(self.harvest, choice, take), K([take]))      # one card is all it asks: the click is the answer
+        self.assertEqual((choice.chosen, presenter.use(self.harvest, choice), choice.default), ([take], K([take]), None))
         # more answers than the prompt takes: the one down longest gives way
         request = dict(self.made["discard"]["request"], max=2,
                        options=[dict(option, id=f"{index}") for index, option in enumerate(self.made["discard"]["request"]["options"][:3])])
@@ -1988,8 +2002,8 @@ class ChoiceTests(unittest.TestCase):
         choice.sync(model)
         self.assertEqual((choice.chosen, choice.asked), ([], model["request"]["id"]))   # nothing is put down: not a question
         for index in range(3):
-            presenter.click_button(model, choice, str(index))
-        self.assertEqual((choice.chosen, presenter.plan(model, choice)["answer"]), (["1", "2"], {"type": "choice", "ids": ["1", "2"]}))
+            self.assertIsNone(presenter.click_button(model, choice, str(index)))
+        self.assertEqual((choice.chosen, presenter.plan(model, choice)["answer"]), (["1", "2"], K(["1", "2"])))
 
     def test_what_the_key_that_confirms_says(self):
         play, flash, guanxing, tuxi = (self.guanyu["request"], self.made["prompt"]["request"], self.guanxing["request"], self.tuxi_targets["request"])
@@ -2336,8 +2350,10 @@ class ChoiceTests(unittest.TestCase):
         asks for a 花 to discard (a pile of three).  Nothing is on loan where the tray is shown, nor where no prompt is waited with."""
         made, give, flower = self.made, self.yaowen_give, self.huawu_draw
         mine = me(give)
-        self.assertEqual((give["request"]["prompt"], give["request"]["min"], give["request"]["max"], [label(item) for item in give["hand"]]),
-                         ("ask:yaowen:give", 1, 3, ["闪电♥Q", "闪♦4"]))
+        # one card: one is what each of the two prompts asks for (until 2026-12-20 a prompt for one card took every card offered)
+        self.assertEqual([(model["request"]["prompt"], model["request"]["min"], model["request"]["max"]) for model in (give, flower)],
+                         [("ask:yaowen:give", 1, 1), ("huawu:draw", 1, 1)])
+        self.assertEqual([label(item) for item in give["hand"]], ["闪电♥Q", "闪♦4"])
         self.assertEqual([(slot["id"], slot["card"]["id"] if slot["card"] else None) for slot in mine["slots"]],
                          [("weapon", "card:spades_6_standard_2"), ("armor", None), ("horse_plus_one", None), ("horse_minus_one", None)])
         self.assertEqual(lent(give), [("青釭剑♠6@装备", "give:card:spades_6_standard_2")])
@@ -2349,8 +2365,7 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual((presenter.LOAN_LABELS, presenter.plan(give, presenter.Choice())["loans"], presenter.plan(flower, presenter.Choice())["loans"]),
                          ({"equip": "装备", "judge": "判定"}, presenter.loans_of(give), presenter.loans_of(flower)))
         self.assertEqual(said(give, presenter.Choice()),
-                         S("妖吻　交给花疗环环一张牌。（可以多选：选好以后点「确定」）",
-                           clickable=["闪♦4", "闪电♥Q", "青釭剑♠6@装备"]))
+                         S("妖吻　交给花疗环环一张牌。", clickable=["闪♦4", "闪电♥Q", "青釭剑♠6@装备"]))
         choice = presenter.Choice()
         choice.sync(give)
         self.assertIsNone(presenter.click_card(give, choice, loan["id"]))
@@ -2359,11 +2374,22 @@ class ChoiceTests(unittest.TestCase):
                          (["give:card:spades_6_standard_2"], ["card:spades_6_standard_2"], True, "青釭剑 ♠6", K(["give:card:spades_6_standard_2"])))
         presenter.click_card(give, choice, loan["id"])                 # clicked again: it comes up
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.use(give, choice)), ([], [], None))
-        # a card of the hand goes down with one on loan: the prompt takes several
+        # the prompt takes one card: a card of the hand clicked after the loan takes its place, and the loan takes the card's
         hand = next(item for item in give["hand"] if item["id"] == "card:hearts_Q_EX_1")
-        presenter.click_card(give, choice, hand["id"])
-        presenter.click_card(give, choice, loan["id"])
-        self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.plan(give, choice)["useTip"]),
+        for first, second, down in ((loan["id"], hand["id"], (["give:card:hearts_Q_EX_1"], ["card:hearts_Q_EX_1"], "闪电 ♥Q")),
+                                    (hand["id"], loan["id"], (["give:card:spades_6_standard_2"], ["card:spades_6_standard_2"], "青釭剑 ♠6"))):
+            presenter.click_card(give, choice, first)
+            presenter.click_card(give, choice, second)
+            self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.plan(give, choice)["useTip"]), down)
+        # a card of the hand goes down WITH one on loan where the prompt takes several: the same request made up to take three
+        several = dict(give, request=dict(give["request"], max=3))
+        self.assertEqual(said(several, presenter.Choice()),
+                         S("妖吻　交给花疗环环一张牌。（可以多选：选好以后点「确定」）", clickable=["闪♦4", "闪电♥Q", "青釭剑♠6@装备"]))
+        choice = presenter.Choice()                                # another choice: the request keeps its number, so sync would keep what is down
+        choice.sync(several)
+        presenter.click_card(several, choice, hand["id"])
+        presenter.click_card(several, choice, loan["id"])
+        self.assertEqual((choice.chosen, presenter.cards_down(several, choice), presenter.plan(several, choice)["useTip"]),
                          (["give:card:hearts_Q_EX_1", "give:card:spades_6_standard_2"], ["card:hearts_Q_EX_1", "card:spades_6_standard_2"],
                           "闪电 ♥Q；青釭剑 ♠6"))
         # a pile of mine: every card of it that answers, named with the pile's word
@@ -2373,13 +2399,24 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(lent(flower), [("爪黄飞电♥K@花", "discard:card:hearts_K_standard_1"), ("万箭齐发♥A@花", "discard:card:hearts_A_standard_2"),
                                         ("雌雄双股剑♠2@花", "discard:card:spades_2_standard_2")])
         self.assertEqual(said(flower, presenter.Choice()),
-                         S("花舞　弃置一张【花】：摸一张牌。（可以多选：选好以后点「弃置」）", active="huawu",
+                         S("花舞　弃置一张【花】：摸一张牌。", active="huawu",
                            clickable=["爪黄飞电♥K@花", "万箭齐发♥A@花", "雌雄双股剑♠2@花"],
                            dim=["杀♣5", "闪♦J"]))
+        # one of the three: the first clicked goes down, the next takes its place
         choice.sync(flower)
-        for card in presenter.loans_of(flower):                       # all three go down, in the order they were clicked
-            presenter.click_card(flower, choice, card["id"])
-        self.assertEqual((choice.chosen, presenter.cards_down(flower, choice), presenter.plan(flower, choice)["useTip"], presenter.use(flower, choice)),
+        lent_flower = presenter.loans_of(flower)
+        presenter.click_card(flower, choice, lent_flower[0]["id"])
+        self.assertEqual((choice.chosen, presenter.use(flower, choice)), (["discard:card:hearts_K_standard_1"], K(["discard:card:hearts_K_standard_1"])))
+        presenter.click_card(flower, choice, lent_flower[1]["id"])
+        self.assertEqual((choice.chosen, presenter.cards_down(flower, choice), presenter.plan(flower, choice)["useTip"]),
+                         (["discard:card:hearts_A_standard_2"], ["card:hearts_A_standard_2"], "万箭齐发 ♥A"))
+        # where the prompt takes several (the same request made up to take three): all three go down, in the order they were clicked
+        plenty = dict(flower, request=dict(flower["request"], max=3))
+        choice = presenter.Choice()
+        choice.sync(plenty)
+        for card in presenter.loans_of(plenty):
+            presenter.click_card(plenty, choice, card["id"])
+        self.assertEqual((choice.chosen, presenter.cards_down(plenty, choice), presenter.plan(plenty, choice)["useTip"], presenter.use(plenty, choice)),
                          (["discard:card:hearts_K_standard_1", "discard:card:hearts_A_standard_2", "discard:card:spades_2_standard_2"],
                           ["card:hearts_K_standard_1", "card:hearts_A_standard_2", "card:spades_2_standard_2"],
                           "爪黄飞电 ♥K；万箭齐发 ♥A；雌雄双股剑 ♠2",
@@ -2418,7 +2455,8 @@ class ChoiceTests(unittest.TestCase):
     def test_a_prompt_whose_answer_is_the_person_s_own_seat_is_clicked_on_their_own_plate(self):
         """The user's sixth list (2026-12-12), item 5: “选择角色统一用角色卡选，不需要出现按钮”.  In a prompt whose answers are
         seats every seat is clicked on its plate, the person's own included -- until that day it alone was a button on the line
-        under the hand.  祈愿 of 百变怪 asks for a seat, and in a duel the person's own is one of the two."""
+        under the hand.  祈愿 of 百变怪 asks for a seat, and in a duel the person's own is one of the two.  The prompt takes
+        one answer, so the click is the answer, the person's own plate as any other (2026-12-20)."""
         model, choice = self.qiyuan, presenter.Choice()
         choice.sync(model)
         self.assertEqual([(option["id"], option["label"], option.get("seat")) for option in model["request"]["options"]],
@@ -2426,18 +2464,84 @@ class ChoiceTests(unittest.TestCase):
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["context"], plan["word"], shown(plan), plan["targetable"], plan["useOn"], plan["tray"]),
                          ("祈愿　令一名角色获得【愿】。", "确定", [], ["P1", "AI1"], False, None))
-        self.assertIsNone(presenter.click_seat(model, choice, "AI1"))
+        self.assertEqual(presenter.click_seat(model, choice, "AI1"), K(["target:AI1"]))
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["targeted"], plan["answer"], plan["useTip"], plan["useOn"], plan["cancelOn"]),
-                         (["AI1"], {"type": "choice", "ids": ["target:AI1"]}, "吉利蛋", True, True))
-        self.assertIsNone(presenter.click_seat(model, choice, "P1"))              # one answer: the person's own seat in place of it
-        plan = presenter.plan(model, choice)
-        self.assertEqual((plan["targeted"], plan["answer"], plan["useTip"], plan["useOn"], plan["cancelOn"]),
-                         (["P1"], {"type": "choice", "ids": ["target:P1"]}, "百变怪", True, True))
-        self.assertIsNone(presenter.click_seat(model, choice, "P1"))              # clicked again: it comes up
-        self.assertEqual((presenter.plan(model, choice)["answer"], presenter.plan(model, choice)["targeted"]), (None, []))
-        self.assertIsNone(presenter.cancel(model, choice))                         # nothing to put back and no way to decline
-        self.assertEqual((choice.chosen, choice.targets), ([], []))
+                         (["AI1"], K(["target:AI1"]), "吉利蛋", True, True))
+        own = presenter.Choice()
+        self.assertEqual(presenter.click_seat(model, own, "P1"), K(["target:P1"]))       # the person's own plate: the answer
+        self.assertEqual((presenter.plan(model, own)["targeted"], presenter.plan(model, own)["useTip"]), (["P1"], "百变怪"))
+        self.assertIsNone(presenter.cancel(model, own))                         # nothing to put back and no way to decline: cleared
+        self.assertEqual((own.chosen, own.targets, presenter.plan(model, own)["answer"]), ([], [], None))
+
+    def test_the_cost_of_a_skill_is_its_question_and_its_buttons_answer_as_they_are_clicked(self):
+        """剑刃 (2026-12-20, the user's words: 不需要发动技能和弃置牌的两次确定，而是直接可以选择弃置的牌然后点一次确定…
+        技能选项里不要出现"①""②"… 第三个背水选项按钮名字叫背水… 技能选项点击即生效).  The card to throw away is the first
+        prompt and the only one of the three that waits for the key: 弃置 is lit for a card that was chosen, 取消 says
+        不发动, and nothing is asked before it.  What the card bought is chosen among three buttons -- each answered by
+        its click, with no 确定 after it -- and the third is 背水, saying at length what it will cost where the mouse
+        rests.  The target of the boost is clicked on its plate and answered at once."""
+        cost, what, target = self.jianren_cost, self.jianren_what, self.jianren_target
+        choice = presenter.Choice()
+        choice.sync(cost)
+        self.assertEqual((cost["request"]["prompt"], cost["request"]["min"], cost["request"]["max"]),
+                         ("jianren:cost", 0, 1))                       # one card, or none: there is no 是否发动 before it
+        self.assertEqual([(option["id"], option["category"]) for option in cost["request"]["options"]],
+                         [("pass", "pass"), ("discard:card:hearts_5_standard_1", "discard"), ("discard:card:hearts_K_standard_1", "discard"),
+                          ("discard:card:hearts_7_standard_2", "discard"), ("discard:card:spades_7_standard_1", "discard"),
+                          ("discard:card:hearts_6_standard_1", "discard")])          # 麒麟弓, 爪黄飞电, 无中生有, 南蛮入侵, 桃
+        plan = presenter.plan(cost, choice)
+        self.assertEqual((plan["word"], plan["use"], plan["useOn"], plan["cancelOn"], plan["cancelTip"], plan["decline"], shown(plan), plan["tray"]),
+                         ("弃置", True, False, True, "不发动", K(["pass"]), [], None))
+        self.assertIsNone(presenter.use(cost, choice))                      # nothing chosen: the key sends no empty choice
+        self.assertEqual(said(cost, choice), S("剑刃　弃置一张其他牌，然后选择一项：此杀对其中一名目标伤害+1，或此杀不计次数（次数用尽亦可）。",
+                                               active="jianren", clickable=["麒麟弓♥5", "爪黄飞电♥K", "无中生有♥7", "南蛮入侵♠7", "桃♥6"]))
+        # a card of the hand goes down and the key says 弃置; clicked again it comes up; 取消 puts it back before it declines;
+        # the prompt takes ONE card (most=1: until 2026-12-20 it did not say, and the 弃置一张 could throw away the whole hand)
+        peach = next(card for card in cost["hand"] if card["name"] == "桃")
+        bow = next(card for card in cost["hand"] if card["name"] == "麒麟弓")
+        self.assertIsNone(presenter.click_card(cost, choice, peach["id"]))
+        self.assertEqual((choice.chosen, presenter.plan(cost, choice)["useOn"], presenter.use(cost, choice)),
+                         (["discard:card:hearts_6_standard_1"], True, K(["discard:card:hearts_6_standard_1"])))
+        self.assertIsNone(presenter.click_card(cost, choice, peach["id"]))
+        self.assertIsNone(presenter.use(cost, choice))
+        presenter.click_card(cost, choice, peach["id"])
+        presenter.click_card(cost, choice, bow["id"])
+        self.assertEqual((choice.chosen, presenter.use(cost, choice)), (["discard:card:hearts_5_standard_1"], K(["discard:card:hearts_5_standard_1"])))
+        presenter.cancel(cost, choice)
+        presenter.click_card(cost, choice, peach["id"])
+        self.assertIsNone(presenter.cancel(cost, choice))
+        self.assertEqual((choice.chosen, presenter.cancel(cost, choice)), ([], K(["pass"])))
+        # the three buttons: what each does and never ①; 背水 with its sentence in the tip (the only option that has one);
+        # nothing down, no way to decline, the key dark
+        choice = presenter.Choice()
+        choice.sync(what)
+        plan = presenter.plan(what, choice)
+        self.assertEqual((what["request"]["prompt"], what["request"]["min"], what["request"]["max"]), ("jianren:what", 1, 1))
+        self.assertEqual(shown(plan), [("boost", "此杀对其中一名目标伤害+1", False), ("uncounted", "此杀不计次数（次数用尽亦可）", False),
+                                       ("both", "背水", False)])
+        self.assertEqual([("tip" in option) for option in what["request"]["options"]], [False, False, True])
+        self.assertEqual([button["tip"] for button in plan["buttons"]],
+                         ["", "", "两项都执行。背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的【杀】。"])
+        self.assertEqual((plan["word"], plan["useOn"], plan["cancelOn"], plan["decline"], plan["answer"]), ("确定", False, False, None, None))
+        self.assertEqual(said(what, choice), S("剑刃　选择一项。背水则两项都执行。", active="jianren",
+                                               buttons=[("boost", "此杀对其中一名目标伤害+1", False),
+                                                        ("uncounted", "此杀不计次数（次数用尽亦可）", False), ("both", "背水", False)]))
+        for button in ("boost", "uncounted", "both"):
+            self.assertEqual(presenter.click_button(what, presenter.Choice(), button), K([button]), button)   # the click is the answer
+        self.assertIsNone(presenter.click_button(what, choice, "nope"))
+        self.assertIsNone(presenter.click_seat(what, choice, "AI4"))         # no seat is an answer here
+        self.assertIsNone(presenter.use(what, choice))
+        # the target of the boost: one seat, answered by the click on its plate
+        choice = presenter.Choice()
+        choice.sync(target)
+        plan = presenter.plan(target, choice)
+        self.assertEqual((target["request"]["prompt"], plan["word"], plan["targetable"], plan["useOn"], shown(plan), plan["queue"]),
+                         ("jianren:target", "确定", ["AI2"], False, [], []))
+        self.assertIsNone(presenter.click_seat(target, choice, "nobody"))
+        self.assertEqual(presenter.click_seat(target, choice, "AI2"), K(["target:AI2"]))
+        self.assertEqual(said(target, choice), S("剑刃　伤害+1的目标。", active="jianren", options=["target:AI2"], targetable=["AI2"],
+                                                  targeted=["AI2"], answer=K(["target:AI2"])))
 
     def test_a_borrowed_sword_is_played_with_both_its_seats_and_the_key_that_confirms_waits_for_the_second(self):
         """借刀杀人 (2026-12-11, the user: “期望是选完第一个目标后，‘确定’不应可以使能，必须继续选择第二个合法目标后才行；现在我测试效果是选择第一个目标后，可以直接点击确定”).

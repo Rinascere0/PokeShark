@@ -630,9 +630,13 @@
             }
             view.buttons.push({id: option.id, text: option.card ? optionWords(option.label, option.card) : option.label,
                                card: option.card || null, look: option.category === 'pass' ? 'Pass' : '',
-                               checked: down, tip: tooltipOfCard(option.card)});
+                               // what the option says at length where its label is a keyword (背水), else the card's
+                               checked: down, tip: option.tip || tooltipOfCard(option.card)});
         });
-        view.useOn = request.min <= choice.chosen.length && choice.chosen.length <= request.max;
+        // the key that confirms is on only where what is down is an answer -- and in a prompt that can be declined
+        // only once something is down (取消 is the way then: it sends no empty choice; presenter._planPrompt)
+        view.useOn = request.min <= choice.chosen.length && choice.chosen.length <= request.max
+            && (choice.chosen.length > 0 || decline === null);
         view.answer = view.useOn ? {type: 'choice', ids: choice.chosen.slice()} : null;
         view.useTip = view.useOn ? choice.chosen.map(function (optionId) { return labels[optionId]; }).join('；') : '';
         view.use = view.cancel = true;                                        // the two keys are always on the line in a prompt
@@ -949,6 +953,20 @@
             choice.chosen = [optionId];
         }
         if (choice.default !== null && choice.chosen.indexOf(choice.default) < 0) choice.default = null;
+    }
+
+    /** What a click on an answer that is a word comes to in a prompt that takes ONE answer: the answer itself
+     * (presenter.answeredNow; 2026-12-20, the user's word: a button on the line, a seat on its plate and a skill's own
+     * button are chosen as they are clicked and nothing is confirmed after them).  null where the prompt takes several
+     * answers, and where the click is not the whole answer (an arrangement of the tray). */
+    function answeredNow(model, choice, optionId) {
+        var request = model.request;
+        if (request.max !== 1) return null;
+        choice.chosen = [optionId];
+        if (choice.default !== null && choice.default !== optionId) choice.default = null;
+        var view = plan(model, choice);
+        if (view.answer === null || !sameList(view.answer.ids, [optionId])) return null;
+        return view.answer;
     }
 
     /** The cards of the hand that stand as down, from left to right -- and the cards of mine on loan in the row of the hand
@@ -1885,14 +1903,18 @@
     };
 
     /** A seat's plate was clicked: in the play phase the seat is chosen for what is down, or let go; in a prompt the
-     * option that names the seat goes down or comes up. */
+     * option that names the seat goes down or comes up -- and where the prompt takes one answer, the click is the
+     * answer (``answeredNow``). */
     Client.prototype.clickSeat = function (seatId) {
         var model = this.model;
         if (!model || !waitsForPerson(model)) return this.cameTo(null);
         var request = model.request, choice = this.choice;
         if (request.kind === PROMPT) {
             var option = request.options.find(function (item) { return item.seat === seatId; }) || null;
-            if (option) pick(request, choice, option.id);
+            if (option) {
+                if (request.max === 1) return this.cameToWord(answeredNow(model, choice, option.id));
+                pick(request, choice, option.id);
+            }
             return this.cameTo(null);
         }
         var view = plan(model, choice);                       // puts the choice right, and says which seats can be clicked
@@ -1914,12 +1936,23 @@
         return this.cameTo(null);
     };
 
-    /** One of the buttons on the line was clicked: the answer of a prompt it stands for goes down or comes up. */
+    /** One of the buttons on the line was clicked: the answer of a prompt it stands for goes down or comes up -- and
+     * where the prompt takes one answer, the click is the answer (``answeredNow``). */
     Client.prototype.clickButton = function (buttonId) {
         var model = this.model;
         if (!model || !waitsForPerson(model) || model.request.kind !== PROMPT) return this.cameTo(null);
+        if (!model.request.options.some(function (option) { return option.id === buttonId; })) return this.cameTo(null);
+        if (model.request.max === 1) return this.cameToWord(answeredNow(model, this.choice, buttonId));
         pick(model.request, this.choice, buttonId);
         return this.cameTo(null);
+    };
+
+    /** A click that may answer at once (``answeredNow``): the answer is given to the server with what an arrangement
+     * of the tray left to send, as ``clickTray`` gives it; a click that answered nothing is shown. */
+    Client.prototype.cameToWord = function (answer) {
+        if (answer === null) return this.cameTo(null);
+        this.queue = plan(this.model, this.choice).queue.slice();
+        return this.cameTo(answer, true);
     };
 
     /** An item of the tray was clicked (presenter.click_tray): in the tray that picks, its answer goes down or comes up;
@@ -1943,9 +1976,10 @@
         return this.cameTo(null);
     };
 
-    /** A button of the region of skills was clicked.  In a prompt the skill's answer goes down or comes up.  In the
-     * play phase the skill is chosen, and what it takes is clicked after it (a card of the hand, then the seats); one
-     * that takes nothing is played at once (苦肉), and one chosen already comes up. */
+    /** A button of the region of skills was clicked.  In a prompt the skill's answer goes down or comes up -- and
+     * where the prompt takes one answer, the click is the answer (``answeredNow``).  In the play phase the skill is
+     * chosen, and what it takes is clicked after it (a card of the hand, then the seats); one that takes nothing is
+     * played at once (苦肉), and one chosen already comes up. */
     Client.prototype.clickSkill = function (skillId) {
         var model = this.model;
         if (!model || !waitsForPerson(model)) return this.cameTo(null);
@@ -1953,6 +1987,7 @@
         var entry = skillsShown(model, choice).find(function (item) { return item.id === skillId; }) || null;
         if (entry === null || !entry.on) return this.cameTo(null);
         if (request.kind === PROMPT) {
+            if (request.max === 1) return this.cameToWord(answeredNow(model, choice, entry.option));
             pick(request, choice, entry.option);
             return this.cameTo(null);
         }

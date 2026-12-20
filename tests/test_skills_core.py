@@ -397,9 +397,26 @@ class AskingTests(SkillCase):
                                                 category="discard", pick="least"), route)
         self.assertEqual([self.name_of(engine.card_kind(card)) for card in chosen], ["闪"])
         request = route.asked[-1]
-        self.assertEqual((request.min_choices, request.max_choices), (1, 3))
+        self.assertEqual((request.min_choices, request.max_choices), (1, 1))          # one card: one is what was asked for
         self.assertEqual(dict(request.context)["ai"], {"pick": "least", "categories": ["discard"], "optional": False})
         self.assertEqual([(item.category, item.value) for item in request.options], [("discard", card) for card in self.cards(engine, "P1")])
+
+    def test_a_card_asked_for_alone_is_chosen_alone_unless_more_are_asked_for(self) -> None:
+        """``most`` not said is ``least`` (2026-12-20): until then a prompt for one card took every card offered, and
+        弃置一张牌 could throw away the whole hand -- in 59 of the 70 places a skill asks for cards.  The computer
+        chose one by its hint, so no recorded game showed it."""
+        engine = self.scene(("caocao", "guanyu"))
+        skill = SKILLS["zhencang"]
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "shan", "sha")
+        cards = self.cards(engine, "P1")
+        for least, most in ((1, None), (2, None), (1, 2), (2, 3)):
+            with self.subTest(least=least, most=most):
+                route = Router({"zhencang:discard": lambda request: tuple(item.choice_id for item in request.options[:request.min_choices])})
+                chosen = drive(engine, engine.ask_cards("P1", "zhencang:discard", skill.name, "弃牌。", cards, least=least, most=most,
+                                                        category="discard", pick="least"), route)
+                self.assertEqual((route.asked[-1].min_choices, route.asked[-1].max_choices), (least, least if most is None else most))
+                self.assertEqual(len(chosen), least)
 
     def test_one_of_several_things_is_chosen_or_the_first_is_taken(self) -> None:
         engine = self.scene(("caocao", "guanyu"))

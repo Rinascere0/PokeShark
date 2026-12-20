@@ -768,27 +768,33 @@ class SharkPage(QWidget):
 
     @guarded
     def _seat_clicked(self, seat_id: str) -> None:
-        self._came_to(presenter.click_seat(self._model, self.choice, seat_id) if self._model is not None else None)
+        # in a prompt that takes one answer a seat, a button on the line and a skill's own button answer as they are
+        # clicked (``presenter.answered_now``, 2026-12-20): what came of the click goes the way a click in the tray does
+        self._clicked(presenter.click_seat(self._model, self.choice, seat_id) if self._model is not None else None)
 
     @guarded
     def _button_clicked(self, button_id: str) -> None:
-        self._came_to(presenter.click_button(self._model, self.choice, button_id) if self._model is not None else None)
+        self._clicked(presenter.click_button(self._model, self.choice, button_id) if self._model is not None else None)
 
     @guarded
     def _skill_clicked(self, skill_id: str) -> None:
-        self._came_to(presenter.click_skill(self._model, self.choice, skill_id) if self._model is not None else None)
+        self._clicked(presenter.click_skill(self._model, self.choice, skill_id) if self._model is not None else None)
 
     @guarded
     def _tray_clicked(self, zone_id: str, index: int) -> None:
+        self._clicked(presenter.click_tray(self._model, self.choice, zone_id, index) if self._model is not None else None)
+
+    def _clicked(self, answer: Mapping[str, Any] | None) -> None:
+        """Go on with what a click came to when it may be one of several answers (a pick in the tray that is a whole
+        answer -- 2026-12-13, the user's seventh list --, a word clicked in a prompt that takes one answer): the
+        answer is given to the table and the rest of the arrangement is sent by the page as the requests come
+        (``_take``); nothing came of it, and what is chosen shows all the same."""
         if self._model is None:
             self._came_to(None)
             return
-        answer = presenter.click_tray(self._model, self.choice, zone_id, index)
         if answer is None:
             self._came_to(None)
             return
-        # a pick that is a whole answer answers at once (2026-12-13, the user's seventh list): what the key that
-        # confirms does -- the rest of the arrangement is sent by the page as the requests come (``_take``)
         plan = presenter.plan(self._model, self.choice)
         self._queue = list(plan["queue"])
         if not self._answer(answer, queued=True):

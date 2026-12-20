@@ -30,17 +30,19 @@ class Bufqu(Skill):
         used = g.used_any_card(ev.who)
         branches = []
         if not drew:
-            branches.append(("draw", "①未摸牌，摸两张牌", "branch"))
+            branches.append(("draw", "摸两张牌", "branch", "本回合未摸牌：摸两张牌"))
         if not used:
-            branches.append(("hurt", "②未使用牌，对一名其他角色造成1点伤害", "branch"))
+            branches.append(("hurt", "对一名其他角色造成1点伤害", "branch", "本回合未使用牌：对一名其他角色造成1点伤害"))
         if not branches:
             return
-        if not (yield from g.ask_yes(self, ev.who, "本回合" + "、".join(word for _, word, _ in branches) + "；可以执行对应效果。")):
+        # a button says what the option does and never the draft's ① (2026-12-20, the user's word); the condition it
+        # answers is the tip of the button
+        if not (yield from g.ask_yes(self, ev.who, "本回合" + "、".join(tip for _, _, _, tip in branches) + "；可以执行对应效果。")):
             return
         g.awaken(ev.who, self)
         taken = branches[0][0] if len(branches) == 1 else (yield from g.ask_one(
             ev.who, g.prompt_of(self, ev.who, step="what"), self.name, "执行哪一项？",
-            tuple((key, word, kind) for key, word, kind in branches), pick=branches[0][0]))
+            tuple((key, word, kind, tip) for key, word, kind, tip in branches), pick=branches[0][0]))
         if taken == "draw":
             yield from g.draw(ev.who, 2, self.name)
         else:

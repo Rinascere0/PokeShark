@@ -35,6 +35,9 @@ class ChoiceOption:
     label: str
     category: str
     value: Any = None
+    tip: str = ""
+    """What the option says at length where its label is short (a button named 背水: 2026-12-20, the user's word -- the
+    button says the keyword, what it does is shown when the mouse rests on it)."""
 
 
 @dataclass(frozen=True, slots=True)

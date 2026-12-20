@@ -737,8 +737,10 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
             "ms": request["ms"],
             # what the rules say with the request (the seat a prompt is about, what 观星 looked at): the tray reads it
             "context": dict(request["context"]),
-            # ``words``: the label as a page writes it where it cannot draw a sign in colour (a suit as its sign)
-            "options": [dict(option, card=card_view(option["card"], theme), words=in_signs(option["label"]))
+            # ``words``: the label as a page writes it where it cannot draw a sign in colour (a suit as its sign);
+            # ``tip``: what an option says at length where its label is a keyword (a button named 背水), where it has one
+            "options": [dict(option, card=card_view(option["card"], theme), words=in_signs(option["label"]),
+                             **({"tip": in_signs(option["tip"])} if option.get("tip") else {}))
                         for option in request["options"]],
             # everything the rules showed whole, as cards -- what 观星 looked at, what 五谷丰登 revealed --: the tray shows
             # the whole of it (``tray_of``)
@@ -1443,9 +1445,12 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
             continue
         view["buttons"].append({"id": option["id"], "text": option_words(option["label"], option["card"]) if option["card"] else option["label"],
                                 "card": option["card"], "look": "Pass" if option["category"] == "pass" else "",
-                                "checked": down, "tip": card_tip(option["card"])})
+                                "checked": down, "tip": option.get("tip") or card_tip(option["card"])})
     labels = {option["id"]: option["words"] for option in request["options"]}
-    view["useOn"] = request["min"] <= len(choice.chosen) <= request["max"]
+    # the key that confirms is on where what is down is an answer -- and in a prompt that has a way to decline only
+    # once something is down: with nothing chosen 取消 is the way, and the key does not send an empty choice (the
+    # cost of a skill is asked with 不发动 beside it: the key says 弃置 only for a card that was chosen, 2026-12-20)
+    view["useOn"] = request["min"] <= len(choice.chosen) <= request["max"] and bool(choice.chosen or decline is None)
     view["answer"] = {"type": "choice", "ids": list(choice.chosen)} if view["useOn"] else None
     view["useTip"] = "；".join(labels[option_id] for option_id in choice.chosen) if view["useOn"] else ""
     view["use"] = view["cancel"] = True                 # the two keys are always on the line in a prompt
@@ -1788,13 +1793,16 @@ def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict |
 
 def click_seat(model: Mapping[str, Any], choice: Choice, seat_id: str) -> dict | None:
     """A seat's plate was clicked: in the play phase the seat is chosen for what is down, or let go; in a prompt the
-    option that names the seat goes down or comes up."""
+    option that names the seat goes down or comes up -- and where the prompt takes one answer, the click is the
+    answer (``answered_now``)."""
     request = model.get("request")
     if request is None or not waits_for_person(model):
         return None
     if request["kind"] == PROMPT:
         option = next((item for item in request["options"] if item.get("seat") == seat_id), None)
         if option is not None:
+            if request["max"] == 1:
+                return answered_now(model, choice, option["id"])
             _pick(request, choice, option["id"])
         return None
     view = plan(model, choice)                         # puts the choice right, and says which seats can be clicked
@@ -1835,10 +1843,36 @@ def _pick(request: Mapping[str, Any], choice: Choice, option_id: str) -> None:
         choice.default = None
 
 
+def answered_now(model: Mapping[str, Any], choice: Choice, option_id: str) -> dict | None:
+    """What a click on an answer that is a word comes to in a prompt that takes ONE answer: the answer itself.  A
+    button on the line, a seat on its plate and a skill's own button are chosen the moment they are clicked and
+    nothing is confirmed after them (2026-12-20, the user's word: 技能选项点击即生效，不应该有额外的点确定流程; until
+    then the click only put the answer down and the key that confirmed sent it).
+
+    None where the prompt takes several answers -- what one click means is then the player's to say, and the key
+    sends them -- and where the click is not the whole answer: an arrangement of the tray (观星) goes down as
+    before and is sent as its steps say.  The rest of an arrangement the click does begin is left to the pages
+    (``queue`` of the plan, as the key that confirms leaves it).  A card of the hand is not a word: it goes down
+    and comes up, and the key sends it (the cost of a skill is a card chosen and confirmed once, the user's word).
+    A question (是否发动) has its yes down from the first: the key that confirms or a click on its button says yes,
+    取消 says no."""
+    request = model["request"]
+    if request["max"] != 1:
+        return None
+    choice.chosen = [option_id]
+    if choice.default is not None and choice.default != option_id:
+        choice.default = None
+    view = plan(model, choice)
+    if view["answer"] != {"type": "choice", "ids": [option_id]}:
+        return None
+    return view["answer"]
+
+
 def click_skill(model: Mapping[str, Any], choice: Choice, skill_id: str) -> dict | None:
-    """A button of the region of skills was clicked.  In a prompt the skill's answer goes down or comes up.  In the
-    play phase the skill is chosen, and what it takes is clicked after it (a card of the hand, then the seats); one
-    that takes nothing is played at once (苦肉), and one chosen already comes up."""
+    """A button of the region of skills was clicked.  In a prompt the skill's answer goes down or comes up -- and
+    where the prompt takes one answer, the click is the answer (``answered_now``).  In the play phase the skill is
+    chosen, and what it takes is clicked after it (a card of the hand, then the seats); one that takes nothing is
+    played at once (苦肉), and one chosen already comes up."""
     request = model.get("request")
     if request is None or not waits_for_person(model):
         return None
@@ -1846,6 +1880,8 @@ def click_skill(model: Mapping[str, Any], choice: Choice, skill_id: str) -> dict
     if entry is None or not entry["on"]:
         return None
     if request["kind"] == PROMPT:
+        if request["max"] == 1:
+            return answered_now(model, choice, entry["option"])
         _pick(request, choice, entry["option"])
         return None
     actions = [action for action in request["actions"]
@@ -1862,10 +1898,15 @@ def click_skill(model: Mapping[str, Any], choice: Choice, skill_id: str) -> dict
 
 
 def click_button(model: Mapping[str, Any], choice: Choice, button_id: str) -> dict | None:
-    """One of the buttons on the line was clicked: the answer of a prompt it stands for goes down or comes up."""
+    """One of the buttons on the line was clicked: the answer of a prompt it stands for goes down or comes up -- and
+    where the prompt takes one answer, the click is the answer (``answered_now``)."""
     request = model.get("request")
     if request is None or not waits_for_person(model) or request["kind"] != PROMPT:
         return None
+    if button_id not in {option["id"] for option in request["options"]}:
+        return None
+    if request["max"] == 1:
+        return answered_now(model, choice, button_id)
     _pick(request, choice, button_id)
     return None
 

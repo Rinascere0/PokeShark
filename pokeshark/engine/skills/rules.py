@@ -8,7 +8,9 @@ the engine and the skills meet.
   (``gain``, ``lose``), what is true of it (``flag``), whether its card is turned over, the piles over its card.
 - **Asking**: prompts by which a skill asks its owner -- and others -- for a card, a seat, a yes or one of several
   (``ask_yes``, ``ask_cards``, ``ask_seats``, ``ask_one``).  Each says in its context what the choice is for
-  (``ai``), so that the computer can make it without knowing the skill.
+  (``ai``), so that the computer can make it without knowing the skill.  A trigger whose using it is one choice of
+  its owner's asks that choice and no 是否发动 before it: the cost, the seat or the option is the question, and
+  choosing none of them is not using the skill (``optional`` with ``want``; 2026-12-20, the user's word).
 - **Doing**: draw, obtain, discard, lose vigour, heal, deal damage, judge, turn over, an extra turn or play phase
   (``draw``, ``obtain``, ``discard``, ``lose_hp``, ``heal``, ``damage``, ``judge``, ...).  A skill never moves a card
   or changes a number by itself: through these the other skills hear of it.
@@ -551,7 +553,13 @@ class SkillRules(SkillKit):
         """Whether the player uses the skill now: the prompt that carries the skill's own name, so that a page
         answers it by the skill's button.  ``want`` says what the computer thinks of it.  ``as_other``: the player
         is not the skill's owner (it chooses because of another's skill): the prompt is named so that no page takes
-        it for one of its own skills."""
+        it for one of its own skills.
+
+        For a question and nothing more: where yes leads straight to what the skill does.  A trigger whose using it
+        is one choice of the player's own -- a card to throw away, a seat, one of several things to do -- asks that
+        choice and nothing before it (``optional`` of ``ask_cards``, ``ask_seats`` and ``ask_one``): choosing is
+        using the skill and 取消 is not, one confirmation and not two (2026-12-20, the user's word: 先问是否发动、
+        再问弃哪张牌 is one confirmation too many, as the 贯石斧 never asked)."""
         if not self._player(player_id).alive:
             return False
         answer = yield from self.ask(player_id, self.prompt_of(skill, player_id, as_other), skill.name, message, (
@@ -566,34 +574,54 @@ class SkillRules(SkillKit):
         own = not as_other and skill.id in self.skills_of(player_id)
         return f"{'' if own else 'ask:'}{skill.id}{':' + step if step else ''}"
 
+    @staticmethod
+    def _hint(hint: dict[str, Any], want: bool | None, least: int = 1) -> dict[str, Any]:
+        """The hint of a prompt with what the computer thinks of using the skill (``want``): where it does not, the
+        way to choose nothing is taken; where it does, as many answers as the skill takes (``least``) are -- the
+        prompt being the skill's whole question, the computer says yes by paying."""
+        if want is None:
+            return hint
+        return dict(hint, want=want, count=least)
+
     def ask_cards(self, player_id: str, kind: str, title: str, message: str, cards: tuple[str, ...], *, least: int = 1,
                   most: int | None = None, category: str = "discard", pick: str = "least", optional: bool = False,
-                  word: str = "不选择", context: dict[str, Any] | None = None) -> AnyGenerator:
+                  word: str = "不选择", context: dict[str, Any] | None = None, want: bool | None = None) -> AnyGenerator:
         """Cards the player chooses from ``cards`` (their ids); few when the player is not there to choose.  The
         options carry the card, so a page shows them in its tray.  ``category`` is what is done with them (弃置,
         取得, ...), ``pick`` what the computer goes by: the cards of the least or the most worth.
+
+        ``optional``: a way to choose nothing comes first (``word``).  With ``want`` it is the skill's whole
+        question -- the cost is what is asked (``ask_yes``).
+
+        How many: ``least`` to ``most``, and ``most`` not said is ``least`` -- a card asked for alone is chosen
+        alone, as ``ask`` takes one answer where it says no more (2026-12-20).  Until then nothing said meant every
+        card offered: 弃置一张牌 let a player put down the whole hand and throw it away, in 59 of the 70 places a
+        skill asks for cards.  The computer chose one by its hint, so no recorded game and no test showed it; it
+        was seen in 剑刃, whose cost is the question (the user's word of that day).
 
         A card of the player's own marked 切裂 is not among them: it is kept while the holder lives and is not
         paid, thrown away or given.  Where taking it out leaves fewer than were needed, nothing is chosen (as
         where the player says no): the skill does not get its cards for fewer."""
         offered = tuple(cards)
         cards = tuple(card_id for card_id in offered if not self._is_cut(player_id, card_id))
-        wanted = min(least, most if most is not None else len(offered))
+        wanted = min(least, most if most is not None else least)
         if not cards or (len(cards) != len(offered) and len(cards) < wanted):
             return ()
-        most = min(most if most is not None else len(cards), len(cards))
+        most = min(most if most is not None else least, len(cards))
         options = tuple(ChoiceOption(f"{category}:{card_id}", self._card_label(card_id), category, card_id) for card_id in cards)
         if optional:
             options = (ChoiceOption("pass", word, "pass"),) + options
         answer = yield from self.ask(player_id, kind, title, message, options, least=0 if optional else min(least, most), most=most,
-                                     context=context, ai={"pick": pick, "categories": [category], "optional": optional})
+                                     context=context, ai=self._hint({"pick": pick, "categories": [category], "optional": optional},
+                                                                   want, min(least, most)))
         return _chosen(answer, category, [option.value for option in options if option.category == category])
 
     def ask_seats(self, player_id: str, kind: str, title: str, message: str, seats: tuple[str, ...], *, least: int = 1,
                   most: int = 1, pick: str = "enemy", optional: bool = False, word: str = "不选择",
-                  context: dict[str, Any] | None = None) -> AnyGenerator:
+                  context: dict[str, Any] | None = None, want: bool | None = None) -> AnyGenerator:
         """Seats the player chooses from ``seats`` (their ids); the options are seats, so a page answers by the
-        plates.  ``pick``: enemy (who the player is least likely to be with), ally, self."""
+        plates.  ``pick``: enemy (who the player is least likely to be with), ally, self.  ``optional`` and ``want``
+        as ``ask_cards`` says: the seats are the skill's whole question, and choosing none is not using it."""
         seats = tuple(seats)
         if not seats:
             return ()
@@ -601,19 +629,25 @@ class SkillRules(SkillKit):
         if optional:
             options = (ChoiceOption("pass", word, "pass"),) + options
         answer = yield from self.ask(player_id, kind, title, message, options, least=0 if optional else min(least, len(seats)),
-                                     most=min(most, len(seats)), context=context, ai={"pick": pick, "optional": optional})
+                                     most=min(most, len(seats)), context=context,
+                                     ai=self._hint({"pick": pick, "optional": optional}, want, min(least, len(seats))))
         return _chosen(answer, "target", seats)
 
     def ask_one(self, player_id: str, kind: str, title: str, message: str,
-                choices: tuple[tuple[str, str, str], ...], *, pick: str = "first",
-                context: dict[str, Any] | None = None) -> AnyGenerator:
-        """One of several things to do (each an id, what the option says and its category); the first when the
-        player is not there to choose."""
+                choices: tuple[tuple[str, str, str] | tuple[str, str, str, str], ...], *, pick: str = "first",
+                context: dict[str, Any] | None = None, want: bool | None = None) -> AnyGenerator:
+        """One of several things to do (each an id, what the option says and its category, and at the fourth place
+        what it says at length where the label is a keyword -- 背水); the first when the player is not there to
+        choose.  What an option says is the option itself: the draft's ① and ② are not written on a button (2026-12-20,
+        the user's word).  ``want`` as ``ask_cards`` says: where the choices are the skill's whole question and one
+        of them is the way to do nothing."""
         if not choices:
             return None
-        options = tuple(ChoiceOption(choice_id, label, category) for choice_id, label, category in choices)
-        answer = yield from self.ask(player_id, kind, title, message, options, context=context, ai={"pick": pick})
-        return answer if answer in {choice_id for choice_id, _, _ in choices} else choices[0][0]
+        options = tuple(ChoiceOption(*choice[:3], None, choice[3]) if len(choice) == 4 else ChoiceOption(*choice[:3])
+                        for choice in choices)
+        answer = yield from self.ask(player_id, kind, title, message, options, context=context,
+                                     ai=self._hint({"pick": pick}, want, 1))
+        return answer if answer in {choice[0] for choice in choices} else choices[0][0]
 
     # -- doing ---------------------------------------------------------------------------------------------------
 
