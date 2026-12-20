@@ -1,8 +1,9 @@
 """Take the faces of the theme's cards and measure the blanks in them: ``pokeshark/themes/sanguosha/art/faces.json``.
 
-    python tools/make_faces.py --from <the folder the faces were given in>      # takes them, measures them, writes the file
+    python tools/make_faces.py --from <the folder the faces were given in> [--ui <the folder of the UI kit>]
+                                                                              # takes them, measures them, writes the file
     python tools/make_faces.py --check                                         # says whether the file is what the pictures give
-    python tools/make_faces.py --from <the folder> --check                     # ... and whether the pictures are the files given
+    python tools/make_faces.py --from <the folder> --check [--ui <the folder>]  # ... and whether the pictures are the files given
 
 The faces of the cards -- the whole front of a card as the theme shows it, since 2026-12-20 -- are given, not made
 here: a folder of one PNG a card (504 x 704, 63:88), each with the picture, its title, and two blanks a page fills
@@ -17,6 +18,11 @@ with a darker ring round it -- and writes where each is, in the pixels of the pi
 measured.  ``find_art`` reads the file (``pokeshark/presenter.py``); a page draws the sign and the rank inside the
 pill and the number inside the seal (``ui/card.py``, ``shark.js``).
 
+The UI kit the user gave the day after (``--ui``: 2026-12-20, the 「翡翠秘境」 kit) gives two more pictures of the theme,
+taken the same way and noted in the same file under ``ui``: what lies under the page (``art/table.png``) and the back of a
+card (``art/card_back.png``: one of the pack's pictures, 63:88, keeping the dark of its corners in the pack's round, which
+the pages cut it by).
+
 Needs Pillow; nothing else in this repository does but ``make_art.py``.
 """
 
@@ -27,6 +33,7 @@ import json
 import math
 import sys
 from collections import deque
+from collections.abc import Mapping
 from pathlib import Path
 
 from PIL import Image
@@ -46,6 +53,11 @@ corners, and a page cuts a face by this round -- a little more than the corner t
 never shows."""
 PACK = "cards.json"
 """The file of the folder the faces were given in that names them: ``name``, ``file``, ``type``."""
+UI = {"table": ("assets/table_background.png", "table.png"), "card_back": ("assets/card_back.png", "card_back.png")}
+"""The pictures of the UI kit, by what the theme asks for (``presenter.ART_KINDS``): where the kit keeps each and the name
+the theme keeps it under."""
+UI_SIZE = {"table": (1920, 1080), "card_back": SIZE}
+"""The size of each, as the kit's README says of it."""
 GIVEN = {
     "火杀": ("fire_sha", False), "雷杀": ("thunder_sha", False), "酒": ("jiu", False),
     "火攻": ("fire_attack", False), "铁索连环": ("iron_chain", False), "兵粮寸断": ("supply_shortage", False),
@@ -235,10 +247,27 @@ def take(pack: Path) -> dict[str, tuple[str, bytes]]:
     return found
 
 
-def build(sources: dict[str, str] | None = None) -> tuple[dict, list[str]]:
+def take_ui(kit: Path) -> dict[str, tuple[str, bytes]]:
+    """The files of the UI kit ``kit`` by what the theme asks for (``UI``), read as they are; each is checked to be a
+    picture of the size the kit says of it."""
+    found = {}
+    for kind, (source, _) in UI.items():
+        path = kit / source
+        if not path.is_file():
+            raise SystemExit(f"the UI kit has no {source}")
+        with Image.open(path) as opened:
+            if opened.size != UI_SIZE[kind]:
+                raise SystemExit(f"{source} is {opened.size[0]} x {opened.size[1]}: the kit says {UI_SIZE[kind]}")
+        found[kind] = (source, path.read_bytes())
+    return found
+
+
+def build(sources: dict[str, str] | None = None, ui_sources: Mapping[str, str] | None = None) -> tuple[dict, list[str]]:
     """What ``faces.json`` holds, from the pictures in the theme's ``card`` directory: ``faces`` by id -- each the file
     it is, the file of the pack it was given as (``sources``; where that is known), its hash, and where its blanks are
-    --; and the pictures there that are not faces (not 63:88, or without a pill at the top left)."""
+    --; ``ui``, the pictures of the UI kit that are there (each its file, the file of the kit it was given as where
+    that is known, its hash and its size); and the pictures among the faces that are not faces (not 63:88, or without
+    a pill at the top left)."""
     faces, others = {}, []
     for path in sorted((OUT / "card").glob("*.png")):
         with Image.open(path) as opened:
@@ -253,14 +282,25 @@ def build(sources: dict[str, str] | None = None) -> tuple[dict, list[str]]:
             faces[path.stem]["source"] = sources[path.stem]
         faces[path.stem]["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
         faces[path.stem].update(blanks)
-    return {"size": list(SIZE), "round": ROUND, "faces": faces}, others
+    ui = {}
+    for kind, (_, name) in UI.items():
+        path = OUT / name
+        if not path.is_file():
+            continue                                   # a theme that has not taken the kit's picture: nothing is said of it
+        said = {"file": name}
+        if ui_sources and kind in ui_sources:
+            said["source"] = ui_sources[kind]
+        said["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+        said["size"] = list(UI_SIZE[kind])
+        ui[kind] = said
+    return {"size": list(SIZE), "round": ROUND, "ui": ui, "faces": faces}, others
 
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    where = argv[argv.index("--from") + 1] if "--from" in argv and argv.index("--from") + 1 < len(argv) else ""
+    where, kit = _after(argv, "--from"), _after(argv, "--ui")
     check = "--check" in argv
-    if not where and not check:
+    if not where and not kit and not check:
         print(__doc__)
         return 2
     taken = take(Path(where).expanduser().resolve()) if where else None      # the pack's files, by the id of each face
@@ -269,6 +309,12 @@ def main(argv: list[str] | None = None) -> int:
         (OUT / "card").mkdir(parents=True, exist_ok=True)
         for kind_id, (_, data) in taken.items():
             (OUT / "card" / f"{kind_id}.png").write_bytes(data)
+    ui_taken = take_ui(Path(kit).expanduser().resolve()) if kit else None    # the UI kit's pictures
+    if ui_taken is not None and not check:
+        for kind, (_, data) in ui_taken.items():
+            (OUT / UI[kind][1]).write_bytes(data)
+        for stale in ("table.jpg", "key.png", "key_gold.png"):               # taken from elsewhere until the day of the kit
+            (OUT / stale).unlink(missing_ok=True)
     current = json.loads(FILE.read_text(encoding="utf-8")) if check and FILE.is_file() else None
     if taken is not None:
         sources = {kind_id: source for kind_id, (source, _) in taken.items()}
@@ -276,7 +322,13 @@ def main(argv: list[str] | None = None) -> int:
         sources = {kind_id: face["source"] for kind_id, face in current["faces"].items() if "source" in face}
     else:
         sources = None
-    made, others = build(sources)
+    if ui_taken is not None:
+        ui_sources = {kind: source for kind, (source, _) in ui_taken.items()}
+    elif current is not None:
+        ui_sources = {kind: said["source"] for kind, said in current.get("ui", {}).items() if "source" in said}
+    else:
+        ui_sources = None
+    made, others = build(sources, ui_sources)
     if check:
         wrong = []
         if taken is not None:
@@ -284,15 +336,26 @@ def main(argv: list[str] | None = None) -> int:
                 path = OUT / "card" / f"{kind_id}.png"
                 if not path.is_file() or path.read_bytes() != data:
                     wrong.append(f"card/{kind_id}.png is not the pack's {source}")
+        if ui_taken is not None:
+            for kind, (source, data) in ui_taken.items():
+                path = OUT / UI[kind][1]
+                if not path.is_file() or path.read_bytes() != data:
+                    wrong.append(f"{UI[kind][1]} is not the kit's {source}")
         if current != made:
             wrong.append(f"{FILE.relative_to(ROOT)} is not what the pictures give")
-        print(f"{len(made['faces'])} faces in card/, {len(others)} picture(s) there that are not faces"
+        print(f"{len(made['faces'])} faces in card/, {len(others)} picture(s) there that are not faces, "
+              f"{len(made['ui'])} picture(s) of the UI kit"
               + (f"; differ or are missing: {', '.join(wrong)}" if wrong else ""))
         return 1 if wrong else 0
     FILE.write_text(json.dumps(made, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    print(f"wrote {FILE.relative_to(ROOT)}: {len(made['faces'])} faces"
+    print(f"wrote {FILE.relative_to(ROOT)}: {len(made['faces'])} faces, {len(made['ui'])} pictures of the UI kit"
           + (f"; not faces, left as they are: {', '.join(others)}" if others else ""))
     return 0
+
+
+def _after(argv: list[str], flag: str) -> str:
+    """What stands after ``flag`` in ``argv``, or nothing."""
+    return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else ""
 
 
 if __name__ == "__main__":

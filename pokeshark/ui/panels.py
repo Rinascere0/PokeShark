@@ -73,6 +73,7 @@ class TopBar(QFrame):
         self.lbl_who = QLabel()
         self.lbl_who.setObjectName("Context")
         self.phases = QWidget(self)
+        self.phases.setObjectName("Phases")         # a pill of their own (the UI kit: ``.phases``)
         chips = QHBoxLayout(self.phases)
         chips.setContentsMargins(0, 0, 0, 0)
         chips.setSpacing(4)
@@ -274,7 +275,7 @@ class LogPanel(QFrame):
         head = QHBoxLayout()
         head.setSpacing(4)
         self.lbl_title = QLabel(LOG_TITLE)
-        self.lbl_title.setObjectName("Hint")
+        self.lbl_title.setObjectName("LogTitle")        # the kit: the log's name in 16 px, in the colour of the page's words
         self.btn_battle = QPushButton(BATTLE)
         self.btn_all = QPushButton(EVERYTHING)
         self._levels = QButtonGroup(self)
@@ -471,9 +472,9 @@ def _head(turn: int, whose: str, first: bool) -> str:
     HTML and Qt's rich text alike fold plain spaces into one, and keep a no-break one (a full-width one is folded
     into a plain one).  What the view gives back as plain text has two plain spaces there, for it writes a no-break
     one as a plain one; the readings of the two pages are compared with that in mind."""
-    margin = 0 if first else 7
+    margin = 0 if first else 8
     whose = f"&nbsp; {escape(whose)}" if whose else ""
-    return (f'<div style="margin-top:{margin}px"><span style="color:{theme.TOKENS["turn"]};font-size:11px">'
+    return (f'<div style="margin-top:{margin}px;line-height:160%"><span style="color:{theme.TOKENS["turn"]};font-size:12px">'
             f'第 {turn} 回合{whose}</span></div>')
 
 
@@ -484,7 +485,8 @@ def _block(line: dict) -> str:
     words = theme.TOKENS["private"] if line.get("private") else theme.TOKENS.get(LINE_COLOURS.get(kind, "text"), theme.TOKENS["text"])
     weight = "font-weight:600;" if kind in STRONG and not line.get("private") else ""
     mark = presenter.LOG_ICONS.get(kind, presenter.LOG_MARK)
-    return f'<div style="margin:0;{weight}"><span style="color:{words}">{mark} {_words(line)}</span></div>'
+    return (f'<div style="margin-top:5px;line-height:160%;{weight}"><span style="color:{words}">'
+            f'{mark} {_words(line)}</span></div>')
 
 
 def _words(line: dict) -> str:

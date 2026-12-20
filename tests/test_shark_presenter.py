@@ -2780,8 +2780,10 @@ class ArtTests(unittest.TestCase):
         self.assertEqual(art, presenter.find_art(self.theme.directory))
         self.assertEqual(art["card"], {path.stem: f"art/card/{path.name}" for path in sorted((root / "card").iterdir())})
         self.assertEqual(art["hero"], {path.stem: f"art/hero/{path.name}" for path in sorted((root / "hero").iterdir())})
+        # the table and the back of a card are the UI kit's since 2026-12-20 (``art/table.png``); the frames of the keys are gone
+        # with it: the kit draws its keys by the stylesheet, and a theme that has none says so (None)
         self.assertEqual((art["table"], art["card_back"], art["key"], art["key_gold"], art["font"]),
-                         ("art/table.jpg", "art/card_back.png", "art/key.png", "art/key_gold.png", "art/display.ttf"))
+                         ("art/table.png", "art/card_back.png", None, None, "art/display.ttf"))
         self.assertEqual(art["faces"], presenter._faces(json.loads((root / presenter.FACES).read_text(encoding="utf-8"))))
         self.assertEqual(root / presenter.FACES, self.theme.directory / "art" / presenter.FACES)
 
@@ -2873,8 +2875,8 @@ class ArtTests(unittest.TestCase):
                 self.assertIsNone(hero_view(hero.hero_id, self.theme)["art"])
 
     def test_the_form_and_the_model_carry_what_the_theme_has_for_the_page_itself(self):
-        art = {"table": "art/table.jpg", "card_back": "art/card_back.png", "key": "art/key.png",
-               "key_gold": "art/key_gold.png", "font": "art/display.ttf"}
+        art = {"table": "art/table.png", "card_back": "art/card_back.png", "key": None,
+               "key_gold": None, "font": "art/display.ttf"}          # no frames of the keys since 2026-12-20 (the UI kit)
         self.assertEqual(presenter.art_view(self.theme), art)
         self.assertEqual(setup_form(self.theme)["art"], art)
         self.assertEqual([hero["art"] for hero in setup_form(self.theme)["heroes"]],
@@ -2885,7 +2887,7 @@ class ArtTests(unittest.TestCase):
                          [f"art/hero/{seat['hero']['id']}.png" for seat in model["seats"]])
 
     def test_an_address_names_a_picture_the_theme_has_and_no_other_file(self):
-        self.assertEqual(len(self.theme.addresses()), 73)      # the 25 heroes that have a portrait, 43 faces, 4 pictures, the font
+        self.assertEqual(len(self.theme.addresses()), 71)      # the 25 heroes that have a portrait, 43 faces, 2 pictures, the font
         for address in self.theme.addresses():
             with self.subTest(address=address):
                 self.assertEqual(self.theme.art_path(address), self.theme.directory / address)
