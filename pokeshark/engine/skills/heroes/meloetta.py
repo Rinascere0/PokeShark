@@ -78,14 +78,18 @@ class Jiepai(Skill):
         if (g.times_used(ev.who, f"jiepai:{category}", "turn") != 2 or ev.kind not in RE_RESOLVABLE
                 or g.times_used(ev.who, "jiepai:go", "turn")):
             return
-        if not (yield from g.ask_yes(self, ev.who, "第二次使用这一类别的牌；可令此牌对其中一名目标额外结算一次。")):
-            return
-        g.count_use(ev.who, "jiepai:go", "turn")
         if ev.kind == "tao":
-            seat = (ev.who,)                   # the 桃's target is its user; the extra settlement heals again
+            # the 桃's target is its user (the extra settlement heals again): nothing is left to choose -- yes or no
+            if not (yield from g.ask_yes(self, ev.who, "第二次使用这一类别的牌；可令此桃对目标额外结算一次。")):
+                return
+            seat = (ev.who,)
         else:
             seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                          "额外结算的目标。", ev.targets, least=1, most=1, pick="enemy")
+                                          "第二次使用这一类别的牌；可令此牌对其中一名目标额外结算一次。", ev.targets, least=1,
+                                          most=1, pick="enemy", optional=True, want=True)
+            if not seat:
+                return                                  # 不发动: the turn's extra settlement is not spent
+        g.count_use(ev.who, "jiepai:go", "turn")
         if seat:
             g.say(self, ev.who, f"节拍：对{g.name(seat[0])}额外结算一次")
             yield from g.re_resolve(ev.kind, ev.who, seat[0], cards=ev.cards, skill=self)

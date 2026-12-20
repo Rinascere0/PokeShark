@@ -25,24 +25,31 @@ class Yuzhi(Skill):
         g.say(self, player_id, f"声明{CARD_CATEGORY_LABELS[said]}，亮出{g.named(shown)}", shown)
         left = list(shown)
         matching = tuple(card_id for card_id in shown if g.card_category(card_id) == said)
-        if matching and (yield from g.ask_yes(self, player_id, "其中有牌类型与声明相符；可以将其中一张交给任意一名角色，且目标可以选择立即使用之。")):
+        said = "其中有牌类型与声明相符；可以将其中一张交给任意一名角色，且目标可以选择立即使用之。"
+        card_id, seat = None, ()
+        if len(matching) > 1:
+            # which of them: the question of this part of the skill, with 不发动 beside it (the third batch of 2026-12-20)
+            chosen = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="give"), self.name, said, matching,
+                                            category="give", pick="least", optional=True, want=True)
+            if chosen:
+                card_id = chosen[0]
+                seat = yield from g.ask_seats(player_id, g.prompt_of(self, player_id, step="to"), self.name, "交给一名角色。",
+                                              g.seats(), pick="ally")
+        elif matching:
+            # one card to give: whom is the question
             card_id = matching[0]
-            if len(matching) > 1:
-                chosen = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="give"), self.name,
-                                                "将其中一张交给一名角色。", matching, category="give", pick="least")
-                card_id = chosen[0] if chosen else None
-            seat = yield from g.ask_seats(player_id, g.prompt_of(self, player_id, step="to"), self.name, "交给一名角色。",
-                                          g.seats(), pick="ally")
-            if card_id is not None and seat and g.in_resolving(card_id) and g.alive(seat[0]):
-                left.remove(card_id)
-                g.say(self, player_id, f"将{g.card_word(card_id)}交给{g.name(seat[0])}", (card_id,))
-                yield from g.obtain(seat[0], (card_id,))
-                if card_id in g.hand(seat[0]) and (yield from g.ask_yes(
-                        self, seat[0], f"获得了{g.card_word(card_id)}；可以立即使用之。", as_other=True)):
-                    targets = yield from g.ask_card_targets(seat[0], g.prompt_of(self, seat[0], step="use"), self.name,
-                                                            f"将{g.card_word(card_id)}用于…", card_id)
-                    if targets is not None:
-                        yield from g.use_card(seat[0], card_id, targets, said=False)
+            seat = yield from g.ask_seats(player_id, g.prompt_of(self, player_id, step="to"), self.name, said,
+                                          g.seats(), pick="ally", optional=True, want=True)
+        if card_id is not None and seat and g.in_resolving(card_id) and g.alive(seat[0]):
+            left.remove(card_id)
+            g.say(self, player_id, f"将{g.card_word(card_id)}交给{g.name(seat[0])}", (card_id,))
+            yield from g.obtain(seat[0], (card_id,))
+            if card_id in g.hand(seat[0]) and (yield from g.ask_yes(
+                    self, seat[0], f"获得了{g.card_word(card_id)}；可以立即使用之。", as_other=True)):
+                targets = yield from g.ask_card_targets(seat[0], g.prompt_of(self, seat[0], step="use"), self.name,
+                                                        f"将{g.card_word(card_id)}用于…", card_id)
+                if targets is not None:
+                    yield from g.use_card(seat[0], card_id, targets, said=False)
         top: list[str] = []
         for card_id in tuple(left):
             if not g.in_resolving(card_id):

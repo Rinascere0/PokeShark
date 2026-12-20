@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import Router, SkillCase
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option
 
 DUEL = ("keldeo", "caocao")
 
@@ -13,9 +13,9 @@ class ShenjianTests(SkillCase):
         self.give(engine, "P1", "sha")
         self.give(engine, "AI1", "sha")
         mark = len(self.texts(engine))
-        route = Router({"shenjian": "yes", "shenjian:target": "first", "AI1:duel_kill": "first"})
+        route = Router({"shenjian:target": "first", "AI1:duel_kill": "first"})
         self.assertTrue(self.play(engine, "play:kill", route))
-        self.assertEqual(self.asked(route), [("P1", "shenjian"), ("P1", "shenjian:target"), ("AI1", "duel_kill")])
+        self.assertEqual(self.asked(route), [("P1", "shenjian:target"), ("AI1", "duel_kill")])
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (4, 4))
         self.assertEqual(self.lines(engine, mark)[-3:], [
             "【杀】已锁定曹操为实际目标。",
@@ -27,9 +27,9 @@ class ShenjianTests(SkillCase):
         engine = self.scene(DUEL)
         self.give(engine, "P1", "sha")
         mark = len(self.texts(engine))
-        route = Router({"shenjian": "yes", "shenjian:target": "first"})
+        route = Router({"shenjian:target": "first", "shenjian": YES})
         self.assertTrue(self.play(engine, "play:kill", route))
-        self.assertEqual(self.asked(route), [("P1", "shenjian"), ("P1", "shenjian:target"), ("AI1", "duel_kill"),
+        self.assertEqual(self.asked(route), [("P1", "shenjian:target"), ("AI1", "duel_kill"),
                                              ("P1", "shenjian"), ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertEqual(len(self.kinds(engine, "P1")), 5)     # the draw came
@@ -49,9 +49,9 @@ class ShenjianTests(SkillCase):
             first["said"] = True
             return "yes"
 
-        route = Router({"shenjian": decline_the_draw, "shenjian:target": "first"})
+        route = Router({"shenjian": "pass", "shenjian:target": "first"})
         self.assertTrue(self.play(engine, "play:kill", route))
-        self.assertEqual(self.asked(route), [("P1", "shenjian"), ("P1", "shenjian:target"), ("AI1", "duel_kill"),
+        self.assertEqual(self.asked(route), [("P1", "shenjian:target"), ("AI1", "duel_kill"),
                                              ("P1", "shenjian"), ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertEqual(len(self.kinds(engine, "P1")), 4)     # nothing drawn
@@ -59,18 +59,18 @@ class ShenjianTests(SkillCase):
     def test_where_the_skill_is_declined_the_kill_is_answered_with_a_flash(self) -> None:
         engine = self.scene(DUEL)
         self.give(engine, "P1", "sha")
-        route = Router({"shenjian": "pass"})
+        route = Router({"shenjian:target": "pass"})
         self.assertTrue(self.play(engine, "play:kill", route))
-        self.assertEqual(self.asked(route), [("P1", "shenjian"), ("AI1", "jianxiong")])
+        self.assertEqual(self.asked(route), [("P1", "shenjian:target"), ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
 
     def test_the_skill_is_asked_once_a_turn(self) -> None:
         engine = self.scene(DUEL)
         self.give(engine, "P1", "sha", "sha")
         self.give(engine, "AI1", "sha")
-        route = Router({"shenjian": "yes", "shenjian:target": "first", "AI1:duel_kill": "pass"})
+        route = Router({"shenjian:target": "first", "AI1:duel_kill": "pass"})
         self.assertTrue(self.play(engine, "play:kill", route))
         card_id = next(card for card in self.cards(engine, "P1") if engine.card_kind(card) == "sha")
         self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
-        self.assertEqual(sum(1 for request in route.asked if request.kind == "shenjian"), 2)   # mark + draw, the one kill's
+        self.assertEqual(sum(1 for request in route.asked if request.kind == "shenjian"), 1)   # the draw, the one kill's
         self.assertEqual(self.hp(engine, "AI1"), 2)            # the second kill is answered as any 杀 is

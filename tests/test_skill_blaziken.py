@@ -74,7 +74,7 @@ class JiasuTests(SkillCase):
     def test_the_end_phase_grows_one_number_for_a_payment_and_a_charge(self) -> None:
         engine = self.scene(DUEL)
         mark = len(self.texts(engine))
-        route = Router({"jiasu": "yes", "jiasu:pay": "max", "jiasu:which": "x"})
+        route = Router({"jiasu:pay": "max", "jiasu:which": "x"})
         self.finish_turn(engine, route)
         self.assertEqual((engine.charges("P1", "jiasu"), engine.parameter("P1", "shengquan_x")), (2, 2))
         self.assertEqual((engine._player("P1").max_hp, self.hp(engine, "P1")), (3, 3))
@@ -85,14 +85,14 @@ class JiasuTests(SkillCase):
 
     def test_the_payment_may_be_vigour(self) -> None:
         engine = self.scene(DUEL)
-        route = Router({"jiasu": "yes", "jiasu:pay": "hp", "jiasu:which": "z"})
+        route = Router({"jiasu:pay": "hp", "jiasu:which": "z"})
         self.finish_turn(engine, route)
         self.assertEqual((engine.charges("P1", "jiasu"), engine.parameter("P1", "shengquan_z")), (2, 2))
         self.assertEqual((engine._player("P1").max_hp, self.hp(engine, "P1")), (4, 3))
 
     def test_where_the_skill_is_declined_nothing_is_spent(self) -> None:
         engine = self.scene(DUEL)
-        route = Router({"jiasu": "pass"})
+        route = Router({"jiasu:pay": "pass"})
         self.finish_turn(engine, route)
         self.assertEqual((engine.charges("P1", "jiasu"), engine.parameter("P1", "shengquan_x"),
                           engine._player("P1").max_hp), (3, 1, 4))

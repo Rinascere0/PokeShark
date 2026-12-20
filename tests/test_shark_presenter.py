@@ -1364,6 +1364,11 @@ class ChoiceTests(unittest.TestCase):
         cls.shuangren_pindian = first_stop(dict(DUEL, seed=BASE_SEED + 22, hero="emboar", hero_pool="all"), PROMPT, "shuangren:pindian", three)
         cls.yaowen_cost = first_stop(dict(DUEL, seed=BASE_SEED + 1, hero="comfey", hero_pool="all"), PROMPT, "yaowen:cost", three)
         cls.mixuan_cards = first_stop(dict(DUEL, seed=BASE_SEED + 1, hero="bisharp", hero_pool="all"), PROMPT, "mixuan:cards", presenter.waits_for_person)
+        # the third batch of that day (the user's word: 所有游戏里类似的操作机制): 战姿's stance is the whole question --
+        # two buttons and the way out LAST, which no page draws (取消 is the way to decline).  The frozen computer's
+        # game at BASE_SEED asks it of the person (tmp/probe_page_models6.py of the round's folder)
+        cls.zhanzi_stance = first_stop(dict(DUEL, seed=BASE_SEED, hero="aegislash", hero_pool="all"), PROMPT, "zhanzi:stance",
+                                       presenter.waits_for_person)
 
     def walk(self, model: dict, steps, as_said=said) -> presenter.Choice:
         """Do each step on a choice in step with ``model``, and hold the plan to what it said when the test was
@@ -2657,6 +2662,32 @@ class ChoiceTests(unittest.TestCase):
         self.assertIsNone(presenter.cancel(bingpo, choice))
         self.assertEqual((choice.chosen, presenter.use(bingpo, choice)), ([], None))
         self.assertEqual(presenter.cancel(bingpo, choice), K(["pass"]))
+
+    def test_the_question_of_the_third_batch_answers_by_its_click_and_declines_by_取消(self):
+        """战姿 (2026-12-20, the third batch of the cost being the question): the stance is the skill's whole question --
+        two buttons, each answered by its click with no 确定 after it, and the way out LAST, which no page draws:
+        取消 says 不发动 and sends it.  The key that confirms stays dark: a stance not chosen is the skill not used.
+        Values from tmp/probe_page_models6.py."""
+        stance = self.zhanzi_stance
+        self.assertEqual((stance["request"]["prompt"], stance["request"]["min"], stance["request"]["max"]),
+                         ("zhanzi:stance", 0, 1))
+        self.assertEqual([(option["id"], option["label"], option["category"]) for option in stance["request"]["options"]],
+                         [("jianzi", "获得【剑姿】", "jianzi"), ("dunzi", "获得【盾姿】", "dunzi"), ("pass", "不发动", "pass")])
+        choice = presenter.Choice()
+        choice.sync(stance)
+        plan = presenter.plan(stance, choice)
+        self.assertEqual((plan["word"], plan["use"], plan["useOn"], plan["cancelOn"], plan["cancelTip"], plan["decline"],
+                          shown(plan), plan["tray"]),
+                         ("确定", True, False, True, "不发动", K(["pass"]),
+                          [("jianzi", "获得【剑姿】", False), ("dunzi", "获得【盾姿】", False)], None))
+        self.assertEqual(said(stance, choice),
+                         S("战姿　准备阶段，可选择剑姿或盾姿。", active="zhanzi",
+                           buttons=[("jianzi", "获得【剑姿】", False), ("dunzi", "获得【盾姿】", False)]))
+        self.assertIsNone(presenter.use(stance, choice))                # nothing chosen: no empty choice is sent
+        self.assertEqual(presenter.click_button(stance, presenter.Choice(), "jianzi"), K(["jianzi"]))
+        self.assertEqual(presenter.click_button(stance, presenter.Choice(), "dunzi"), K(["dunzi"]))
+        self.assertEqual(presenter.click_button(stance, presenter.Choice(), "pass"), K(["pass"]))   # offered, never drawn
+        self.assertEqual(presenter.cancel(stance, presenter.Choice()), K(["pass"]))
 
     def test_a_borrowed_sword_is_played_with_both_its_seats_and_the_key_that_confirms_waits_for_the_second(self):
         """借刀杀人 (2026-12-11, the user: “期望是选完第一个目标后，‘确定’不应可以使能，必须继续选择第二个合法目标后才行；现在我测试效果是选择第一个目标后，可以直接点击确定”).

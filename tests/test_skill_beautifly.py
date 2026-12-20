@@ -211,8 +211,8 @@ class DiewuTests(SkillCase):
                         "ask:tuipi:effect": "hand"})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual([(seat, kind) for seat, kind in self.asked(route) if seat == "P1"], [
-            ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi"),            # the feather's two questions stay
-            ("P1", "tuipi:give"), ("P1", "qingyu")])
+            ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi:give"),       # the 置羽 question is the seat ask now
+            ("P1", "qingyu")])
         self.assertEqual(self.asked(route)[-2], ("AI3", "ask:tuipi:effect"))   # the holder picks the gain
         self.assertEqual(len(self.pile(engine, "P1", "feather")), 2)           # the hero's own are as they were
         self.assertEqual(self.pile_kinds(engine, "AI3", "feather"), ["shan"])

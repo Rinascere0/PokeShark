@@ -25,10 +25,9 @@ class Weixia(Skill):
                         if g.alive(seat) and not g.in_state(seat, "scare"))
         if not targets:
             return
-        if not (yield from g.ask_yes(self, ev.who, "可令至多两名没有【吓】的角色获得【吓】。")):
-            return
         seats = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                       "至多两名没有【吓】的角色。", targets, least=0, most=2, pick="enemy")
+                                       "可令至多两名没有【吓】的角色获得【吓】。", targets, least=0, most=2, pick="enemy",
+                                       optional=True, want=True)
         for seat in seats:
             g.set_state(seat, "scare", True)
             g.say(self, ev.who, f"威吓：{g.name(seat)}获得【吓】")

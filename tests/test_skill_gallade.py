@@ -16,9 +16,9 @@ class BufquTests(SkillCase):
         engine = self.scene(FIVE)
         self.clear_hand(engine, "P1")
         mark = len(self.texts(engine))
-        route = Router({"buqu": YES, "buqu:what": "draw"})
+        route = Router({"buqu:what": "draw"})
         self.finish_turn(engine, route)
-        self.assertEqual(self.asked(route), [("P1", "buqu"), ("P1", "buqu:what")])
+        self.assertEqual(self.asked(route), [("P1", "buqu:what")])
         self.assertTrue(engine.spent("P1", "buqu"))
         self.assertEqual(self.hand_count(engine, "P1"), 4)      # the two of ① and the extra turn's draw phase
         self.told(engine, mark, "艾路雷朵摸2张牌。",
@@ -29,9 +29,9 @@ class BufquTests(SkillCase):
         engine = self.scene(FIVE)
         self.clear_hand(engine, "P1")
         mark = len(self.texts(engine))
-        route = Router({"buqu": YES, "buqu:what": "hurt", "buqu:target": "target:AI1"})
+        route = Router({"buqu:what": "hurt", "buqu:target": "target:AI1"})
         self.finish_turn(engine, route)
-        self.assertEqual(self.asked(route), [("P1", "buqu"), ("P1", "buqu:what"), ("P1", "buqu:target")])
+        self.assertEqual(self.asked(route), [("P1", "buqu:what"), ("P1", "buqu:target")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertEqual(self.hand_count(engine, "P1"), 2)      # the extra turn's draw phase alone
         self.assertTrue(engine.spent("P1", "buqu"))
@@ -43,13 +43,13 @@ class BufquTests(SkillCase):
         self.clear_hand(engine, "P1")
         route = Router()
         self.finish_turn(engine, route)
-        self.assertEqual(self.asked(route), [("P1", "buqu")])
+        self.assertEqual(self.asked(route), [("P1", "buqu:what")])
         self.assertFalse(engine.spent("P1", "buqu"))
 
     def test_the_extra_turn_asks_nothing_at_its_own_end(self) -> None:
         engine = self.scene(FIVE)
         self.clear_hand(engine, "P1")
-        route = Router({"buqu": YES, "buqu:what": "draw"})
+        route = Router({"buqu:what": "draw"})
         self.finish_turn(engine, route)
         self.assertTrue(engine.spent("P1", "buqu"))
         route = Router()

@@ -14,9 +14,9 @@ class BileiTests(SkillCase):
         self.clear_hand(engine)
         engine._player("P1").hp = 2
         mark = len(self.texts(engine))
-        route = Router({"bilei": YES, "bilei:choose": "cancel"})
+        route = Router({"bilei:choose": "cancel"})
         self.assertTrue(self.harm(engine, "AI1", "P1", 3, route, nature="thunder"))
-        self.assertEqual(self.asked(route), [("P1", "bilei"), ("P1", "bilei:choose")])
+        self.assertEqual(self.asked(route), [("P1", "bilei:choose")])
         self.assertEqual(self.hp(engine, "P1"), 3)                                   # nothing lost, one recovered
         self.assertEqual(self.lines(engine, mark), ["雷电兽发动避雷，取消这次伤害，回复一点体力。", "雷电兽回复1点体力，当前3/4。"])
 
@@ -25,10 +25,10 @@ class BileiTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
         mark = len(self.texts(engine))
-        route = Router({"bilei": YES, "bilei:choose": "move",
+        route = Router({"bilei:choose": "move",
                         "bilei:target": lambda request: option(request, value="AI2")})
         self.harm(engine, "AI1", "P1", 2, route, nature="thunder")
-        self.assertEqual(self.asked(route), [("P1", "bilei"), ("P1", "bilei:choose"), ("P1", "bilei:target")])
+        self.assertEqual(self.asked(route), [("P1", "bilei:choose"), ("P1", "bilei:target")])
         self.assertEqual(self.hp(engine, "P1"), 4)
         self.assertEqual(self.hp(engine, "AI2"), 2)
         self.told(engine, mark, "雷电兽发动避雷，将这次伤害转移给吕布。", "吕布受到关羽造成的2点雷属性技能伤害，体力降至2。")
@@ -37,14 +37,14 @@ class BileiTests(SkillCase):
         engine = self.scene(("manectric", "guanyu"))
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
-        route = Router({"bilei": PASS})
+        route = Router({"bilei:choose": PASS})
         mark = len(self.texts(engine))
         self.harm(engine, "AI1", "P1", 1, route)                                     # not thunder: not asked
         self.assertEqual(self.asked(route), [])
         self.assertEqual(self.lines(engine, mark), ["雷电兽受到关羽造成的1点技能伤害，体力降至3。"])
         mark = len(self.texts(engine))
         self.harm(engine, "AI1", "P1", 2, route, nature="thunder")                   # thunder: asked, refused
-        self.assertEqual(self.asked(route), [("P1", "bilei")])
+        self.assertEqual(self.asked(route), [("P1", "bilei:choose")])
         self.assertEqual(self.hp(engine, "P1"), 1)
         self.assertEqual(self.lines(engine, mark), ["雷电兽受到关羽造成的2点雷属性技能伤害，体力降至1。"])
         self.assertEqual(engine.times_used("P1", "bilei", "phase"), 0)              # a refusal does not spend it
@@ -52,12 +52,12 @@ class BileiTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
         engine._player("P1").hp = 2
-        route = Router({"bilei": YES, "bilei:choose": "cancel"})
+        route = Router({"bilei:choose": "cancel"})
         self.harm(engine, "AI1", "P1", 1, route, nature="thunder")
         self.assertEqual(self.hp(engine, "P1"), 3)
         mark = len(self.texts(engine))
         self.harm(engine, "AI1", "P1", 1, route, nature="thunder")        # the second thunder damage of the phase
-        self.assertEqual(self.asked(route), [("P1", "bilei"), ("P1", "bilei:choose")])
+        self.assertEqual(self.asked(route), [("P1", "bilei:choose")])
         self.assertEqual(self.hp(engine, "P1"), 2)
         self.assertEqual(self.lines(engine, mark), ["雷电兽受到关羽造成的1点雷属性技能伤害，体力降至2。"])
 
@@ -134,7 +134,7 @@ class XudianTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.acted(engine, "skill:jingdian", Router({"jingdian:cost": FIRST}))
         mark = len(self.texts(engine))
-        route = Router({"bilei": PASS})
+        route = Router({"bilei:choose": PASS})
         self.harm(engine, "P1", "AI1", 3, route)
         self.assertEqual((self.hp(engine, "P1"), engine._player("P1").max_hp), (3, 3))
         self.assertTrue(engine.spent("P1", "xudian"))
@@ -146,7 +146,7 @@ class XudianTests(SkillCase):
         engine._player("AI1").hp = 4
         self.finish_turn(engine, Router())                               # a play phase of its own, no button pressed
         mark = len(self.texts(engine))
-        route = Router({"bilei": PASS})
+        route = Router({"bilei:choose": PASS})
         self.harm(engine, "P1", "AI1", 1, route)
         self.assertEqual(self.lines(engine, mark), ["关羽受到雷电兽造成的1点雷属性技能伤害，体力降至3。"])
         self.assertEqual(self.said(engine, "发动蓄电"), 1)                            # once a game

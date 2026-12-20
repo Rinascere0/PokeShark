@@ -20,15 +20,17 @@ class Mali(Skill):
         mud = g.pile(ev.who, MUD)
         if not mud or g.spent(ev.who, self.id):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"准备阶段，可以弃置{len(mud)}张【泥】，对至多{len(mud)}名角色各造成1点伤害。")):
-            return
+        chosen = yield from g.ask_seats(ev.who, f"{self.id}:targets", self.name,
+                                        f"准备阶段，可以弃置{len(mud)}张【泥】，对至多{len(mud)}名其他角色各造成1点伤害。",
+                                        g.seats(others_of=ev.who), least=1, most=len(mud), pick="enemy",
+                                        optional=True, want=True)
+        if not chosen:
+            return                                      # 不发动: the mud stays and the skill is not spent
         g.awaken(ev.who, self)
         g.say(self, ev.who, f"弃置{len(mud)}张【泥】", mud)
         yield from g.discard(mud)
         if g.finished:
             return
-        chosen = yield from g.ask_seats(ev.who, f"{self.id}:targets", self.name, f"对至多{len(mud)}名其他角色各造成1点伤害。",
-                                        g.seats(others_of=ev.who), least=1, most=len(mud), pick="enemy")
         for seat in chosen:
             if g.finished or not g.alive(seat):
                 continue

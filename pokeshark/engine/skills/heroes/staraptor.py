@@ -39,14 +39,15 @@ class Huoming(Skill):
     def on_dying(self, g, ev) -> AnyGenerator:
         if g.spent(ev.who, self.id):
             return
-        if not (yield from g.ask_yes(self, ev.who, "濒死时，可以对一名其他角色造成2点伤害；若其因此死亡，你回复至1点体力，否则你立即死亡。")):
-            return
-        g.awaken(ev.who, self)
-        chosen = yield from g.ask_seats(ev.who, f"{self.id}:target", self.name, "对一名其他角色造成2点伤害。",
-                                        g.seats(others_of=ev.who), pick="enemy")
+        others = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
+        if not others:
+            return                      # nobody to strike: there is nothing to ask
+        chosen = yield from g.ask_seats(ev.who, f"{self.id}:target", self.name,
+                                        "濒死时，可以对一名其他角色造成2点伤害；若其因此死亡，你回复至1点体力，否则你立即死亡。",
+                                        others, pick="enemy", optional=True, want=True)
         if not chosen:
-            ev.doomed = True            # nobody to strike: the hero dies
-            return
+            return                      # 不发动: the dying goes on as it would, and the skill is not spent
+        g.awaken(ev.who, self)
         g.say(self, ev.who, "濒死时发动")
         yield from g.damage(ev.who, chosen[0], 2, skill=self)
         if g.finished:

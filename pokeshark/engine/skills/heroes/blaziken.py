@@ -108,10 +108,12 @@ class Jiasu(Skill):
                       if g.parameter(ev.who, f"shengquan_{key}") < CAP)
         if not grows:
             return
-        if not (yield from g.ask_yes(self, ev.who, f"可失去1点体力或减1点体力上限，并消耗1点蓄力点（{g.charges(ev.who, self.id)}点），令【升拳】的一项数值+1。")):
-            return
-        paid = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="pay"), self.name, "选择一项。",
-                                    (("hp", "失去1点体力", "pay"), ("max", "减1点体力上限", "pay")), pick="max")
+        paid = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="pay"), self.name,
+                                    f"可失去1点体力或减1点体力上限，并消耗1点蓄力点（{g.charges(ev.who, self.id)}点），令【升拳】的一项数值+1。",
+                                    (("hp", "失去1点体力", "pay"), ("max", "减1点体力上限", "pay")), pick="max",
+                                    optional=True, want=True)
+        if not paid:
+            return                                      # 不发动: the charge is kept
         g.spend_charges(ev.who, self.id, 1)
         if paid == "hp":
             yield from g.lose_hp(ev.who, 1, self.name)

@@ -16,11 +16,11 @@ class XiazaiTests(SkillCase):
         engine = self.scene(TABLE)
         self.clear_hand(engine)
         self.give(engine, "AI2", "tao", "duel")
-        route = Router({"xiazai": YES, "xiazai:target": lambda request: option(request, value="AI2"), "fenxi:card": PASS})
+        route = Router({"xiazai:target": lambda request: option(request, value="AI2"), "fenxi:card": PASS})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])                  # one of the two, at random
         self.assertEqual(self.kinds(engine, "AI2"), ["duel"])
-        self.assertEqual(self.asked(route), [("P1", "xiazai"), ("P1", "xiazai:target"), ("P1", "fenxi:card")])
+        self.assertEqual(self.asked(route), [("P1", "xiazai:target"), ("P1", "fenxi:card")])
         self.told(engine, 0, "3D龙Z发动下载，获得吕布一张手牌。")
 
     def test_a_hero_out_of_reach_with_no_more_hand_cards_than_equipment_loses_an_equipment_the_hero_picks(self) -> None:
@@ -28,12 +28,12 @@ class XiazaiTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "AI2", "duel")
         bagua = self.equip(engine, "AI2", "bagua_formation")[0]
-        route = Router({"xiazai": YES, "xiazai:target": lambda request: option(request, value="AI2"),
+        route = Router({"xiazai:target": lambda request: option(request, value="AI2"),
                         "xiazai:card": lambda request: option(request, value=bagua), "fenxi:card": PASS})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.kinds(engine, "P1", equipment=True), ["bagua_formation"])
         self.assertEqual(self.kinds(engine, "AI2", equipment=True), ["duel"])
-        self.assertEqual(self.asked(route), [("P1", "xiazai"), ("P1", "xiazai:target"), ("P1", "xiazai:card"),
+        self.assertEqual(self.asked(route), [("P1", "xiazai:target"), ("P1", "xiazai:card"),
                                              ("P1", "fenxi:card")])
         self.told(engine, 0, "3D龙Z发动下载，获得吕布的【八卦阵】（spades:2）。")
 
@@ -41,15 +41,15 @@ class XiazaiTests(SkillCase):
         engine = self.scene(TABLE)
         self.clear_hand(engine)
         self.give(engine, "AI2", "tao", "duel")
-        route = Router({"xiazai": PASS})
+        route = Router({"xiazai:target": PASS})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "xiazai")])
+        self.assertEqual(self.asked(route), [("P1", "xiazai:target")])
         self.assertEqual(self.hand_count(engine, "P1"), 0)
         self.assertEqual(self.kinds(engine, "AI2"), ["tao", "duel"])
         engine = self.scene(("porygonz", "guanyu"))                         # a duel: the other is a neighbour
         self.clear_hand(engine)
         self.give(engine, "AI1", "tao", "duel")
-        route = Router({"xiazai": YES})
+        route = Router({"xiazai:target": FIRST})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [])
         self.assertEqual(self.hand_count(engine, "P1"), 0)

@@ -58,12 +58,11 @@ class Huanying(Skill):
         offers = _copyable_of(g, ev.who)
         if not offers or g.flag(ev.who, "huanying_taken"):
             return
-        if not (yield from g.ask_yes(self, ev.who, "可复制伪装的一项可复制的非锁定技，至解除伪装。")):
-            g.set_flag(ev.who, "huanying_taken", True)
-            return
         skill_id = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="skill"), self.name,
-                                        "复制其一项可复制的非锁定技。",
-                                        tuple((item, f"复制【{SKILLS[item].name}】", item) for item in offers), pick="first")
+                                        "可复制伪装的一项可复制的非锁定技，至解除伪装。",
+                                        tuple((item, f"复制【{SKILLS[item].name}】", item) for item in offers), pick="first",
+                                        optional=True, want=True)
+        g.set_flag(ev.who, "huanying_taken", True)     # 不发动: the one offer of the game is spent all the same
         g.set_flag(ev.who, "huanying_taken", True)
         if skill_id not in offers:
             return

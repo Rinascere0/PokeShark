@@ -78,9 +78,9 @@ class FaguangTests(SkillCase):
         self.give(engine, "P1", "tao", "shan")
         self.top(engine, "sha")
         mark = len(self.texts(engine))
-        route = Router({"faguang": YES, "faguang:who": the_others, "ask:faguang:choose": "draw"})
+        route = Router({"faguang:who": the_others, "ask:faguang:choose": "draw"})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "faguang"), ("P1", "faguang:who"), ("AI1", "ask:faguang:choose")])
+        self.assertEqual(self.asked(route), [("P1", "faguang:who"), ("AI1", "ask:faguang:choose")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "shan", "sha"])
         self.assertEqual(self.lines(engine, mark), ["宝石海星展示所有手牌：【桃】（hearts:3）、【闪】（hearts:2）。", "宝石海星摸1张牌。"])
 
@@ -90,9 +90,9 @@ class FaguangTests(SkillCase):
         self.give(engine, "P1", "tao", "shan")
         self.give(engine, "AI1", "sha")
         mark = len(self.texts(engine))
-        route = Router({"faguang": YES, "faguang:who": the_others, "ask:faguang:choose": "sha"})
+        route = Router({"faguang:who": the_others, "ask:faguang:choose": "sha"})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "faguang"), ("P1", "faguang:who"), ("AI1", "ask:faguang:choose"),
+        self.assertEqual(self.asked(route), [("P1", "faguang:who"), ("AI1", "ask:faguang:choose"),
                                              ("AI1", "ask:faguang:sha"), ("P1", "flash")])
         self.assertEqual((self.hp(engine, "P1"), self.kinds(engine, "AI1")), (2, []))
         self.told(engine, mark, "展示所有手牌", "曹操使用【杀】", "宝石海星受到曹操造成的1点杀伤害")
@@ -112,10 +112,10 @@ class FaguangTests(SkillCase):
         # chooser.  Until 2026-12-16 the 杀 went the other way round (the chooser was deemed to use one at the hero)
         engine = self.preparing(DUEL, "tao", "shan")
         mark = len(self.texts(engine))
-        route = Router({"faguang": YES, "faguang:who": the_others, "ask:faguang:choose": "take",
+        route = Router({"faguang:who": the_others, "ask:faguang:choose": "take",
                         "ask:faguang:take": lambda request: option(request, words="桃")})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "faguang"), ("P1", "faguang:who"), ("AI1", "ask:faguang:choose"),
+        self.assertEqual(self.asked(route), [("P1", "faguang:who"), ("AI1", "ask:faguang:choose"),
                                              ("AI1", "ask:faguang:take")])          # no 闪 in its hand: it is not asked
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (3, 3))
         self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["shan"], ["tao"]))
@@ -129,11 +129,11 @@ class FaguangTests(SkillCase):
         engine = self.preparing(DUEL, "tao", "shan")
         self.give(engine, "AI1", "shan")
         mark = len(self.texts(engine))
-        route = Router({"faguang": YES, "faguang:who": the_others, "ask:faguang:choose": "take",
+        route = Router({"faguang:who": the_others, "ask:faguang:choose": "take",
                         "ask:faguang:take": lambda request: option(request, words="桃"),
                         "flash": lambda request: option(request, words="闪")})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "faguang"), ("P1", "faguang:who"), ("AI1", "ask:faguang:choose"),
+        self.assertEqual(self.asked(route), [("P1", "faguang:who"), ("AI1", "ask:faguang:choose"),
                                              ("AI1", "ask:faguang:take"), ("AI1", "flash")])
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (3, 4))
         self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["shan"], ["tao"]))
@@ -145,7 +145,7 @@ class FaguangTests(SkillCase):
         # nothing is exempt from the count where the skill does not say so -- and 发光's text does not.  So the 杀 it
         # deems in the preparation is the one 杀 of the hero's play phase that turn
         engine = self.preparing(DUEL, "tao", "shan")
-        route = Router({"faguang": YES, "faguang:who": the_others, "ask:faguang:choose": "take",
+        route = Router({"faguang:who": the_others, "ask:faguang:choose": "take",
                         "ask:faguang:take": lambda request: option(request, words="桃")})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(engine._kill_uses.get("P1", 0), 1)
@@ -159,7 +159,7 @@ class FaguangTests(SkillCase):
         engine = self.preparing(DUEL, "tao", "shan")
         engine._player("AI1").hp = 1
         mark = len(self.texts(engine))
-        route = Router({"faguang": YES, "faguang:who": the_others, "ask:faguang:choose": "take",
+        route = Router({"faguang:who": the_others, "ask:faguang:choose": "take",
                         "ask:faguang:take": lambda request: option(request, words="桃"),
                         "rescue": lambda request: "pass"})
         self.fired(engine, "preparation", "P1", route)
@@ -178,9 +178,9 @@ class FaguangTests(SkillCase):
             return "take" if any(item.choice_id == "take" for item in request.options) else "draw"
 
         mark = len(self.texts(engine))
-        route = Router({"faguang": YES, "faguang:who": the_others, "ask:faguang:choose": choose})
+        route = Router({"faguang:who": the_others, "ask:faguang:choose": choose})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "faguang"), ("P1", "faguang:who"), ("AI1", "ask:faguang:choose"),
+        self.assertEqual(self.asked(route), [("P1", "faguang:who"), ("AI1", "ask:faguang:choose"),
                                              ("AI1", "ask:faguang:take"), ("AI3", "ask:faguang:choose")])
         self.assertEqual(offered, {
             "AI1": [("draw", "令宝石海星摸一张牌"), ("take", "获得宝石海星一张手牌，然后其视为对你使用一张【杀】")],
@@ -198,7 +198,7 @@ class FaguangTests(SkillCase):
             offered.extend((item.choice_id, item.label) for item in request.options)
             return "draw"
 
-        route = Router({"faguang": YES, "faguang:who": the_others, "ask:faguang:choose": choose})
+        route = Router({"faguang:who": the_others, "ask:faguang:choose": choose})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(offered, [("sha", "对宝石海星使用一张【杀】"), ("draw", "令宝石海星摸一张牌"),
                                    ("take", "获得宝石海星一张手牌，然后其视为对你使用一张【杀】")])
@@ -208,13 +208,13 @@ class FaguangTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "tao", "shan")
         mark = len(self.texts(engine))
-        route = Router({"faguang": PASS})
+        route = Router({"faguang:who": PASS})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "faguang")])
+        self.assertEqual(self.asked(route), [("P1", "faguang:who")])
         self.assertEqual(self.lines(engine, mark), [])
         engine = self.scene(DUEL)
         self.clear_hand(engine)
-        route = Router({"faguang": YES})
+        route = Router({"faguang:who": PASS})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [])
 
@@ -222,7 +222,7 @@ class FaguangTests(SkillCase):
         engine = self.preparing(("starmie", "guanyu", "zhangfei", "zhaoyun", "lvbu"), "tao", "shan")
         self.give(engine, "AI3", "tao")
         mark = len(self.texts(engine))
-        route = Router({"faguang": YES, "faguang:who": the_others,
+        route = Router({"faguang:who": the_others,
                         "ask:faguang:choose": lambda request: "draw" if request.player_id == "AI1" else "take",
                         "ask:faguang:take": FIRST})
         self.fired(engine, "preparation", "P1", route)

@@ -21,27 +21,27 @@ class HuanyingTests(SkillCase):
         self.assertEqual((engine.name("P1"), engine._player("P1").hero_id), ("巨钳螳螂", "zoroark"))
         self.assertEqual((self.texts(engine), engine.in_state("P1", "disguised")),
                          (["正式对局已建立，使用108张标准牌组。"], True))          # nothing said of it
-        route = Router({"huanying": YES, "huanying:skill": FIRST})
+        route = Router({"huanying:skill": FIRST})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "huanying"), ("P1", "huanying:skill")])
+        self.assertEqual(self.asked(route), [("P1", "huanying:skill")])
         offered = [request for request in route.asked if request.kind == "huanying:skill"][0]
-        self.assertEqual([item.choice_id for item in offered.options], ["jishi"])  # the disguise's one copyable skill
+        self.assertEqual([item.choice_id for item in offered.options], ["jishi", "pass"])  # the disguise's one copyable skill
         self.assertEqual(engine.skills_of("P1"), ("huanying", "dahan", "jishi"))   # taken quietly
         self.assertEqual([line for line in self.texts(engine) if "技师" in line and "发动" in line], [])
-        self.fired(engine, "preparation", "P1", Router({"huanying": YES}))          # once: not offered again
-        self.assertEqual(self.asked(route), [("P1", "huanying"), ("P1", "huanying:skill")])
+        self.fired(engine, "preparation", "P1", Router({"huanying:skill": FIRST}))          # once: not offered again
+        self.assertEqual(self.asked(route), [("P1", "huanying:skill")])
 
     def test_saying_no_copies_nothing_and_a_disguise_without_a_copyable_skill_is_not_asked_of(self) -> None:
         engine = self.laid("zoroark", hero_pool="wild", seed=20261216)
-        route = Router({"huanying": PASS})
+        route = Router({"huanying:skill": PASS})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "huanying")])
+        self.assertEqual(self.asked(route), [("P1", "huanying:skill")])
         self.assertEqual(engine.skills_of("P1"), ("huanying", "dahan"))
-        self.fired(engine, "preparation", "P1", Router({"huanying": YES}))          # declined once: not offered again
+        self.fired(engine, "preparation", "P1", Router({"huanying:skill": FIRST}))          # declined once: not offered again
         self.assertEqual(engine.skills_of("P1"), ("huanying", "dahan"))
         engine = self.laid("zoroark", mode="five_player_identity", hero_pool="wild", seed=20261216)
         engine.set_flag("P1", "disguise", "donphan")               # 顿甲: two limited skills, none copyable
-        route = Router({"huanying": YES})
+        route = Router({"huanying:skill": FIRST})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual([kind for seat, kind in self.asked(route) if seat == "P1"],
                          [])                                       # nothing copyable: not even asked
@@ -49,7 +49,7 @@ class HuanyingTests(SkillCase):
     def test_after_its_first_damage_the_table_is_told_and_a_right_accusation_ends_the_disguise(self) -> None:
         engine = self.laid("zoroark", hero_pool="wild", seed=20261216)
         self.clear_hand(engine)
-        self.fired(engine, "preparation", "P1", Router({"huanying": YES, "huanying:skill": FIRST}))
+        self.fired(engine, "preparation", "P1", Router({"huanying:skill": FIRST}))
         mark = len(self.texts(engine))
         self.harm(engine, "AI1", "P1", 1, Router())
         self.assertEqual(self.lines(engine, mark), ["巨钳螳螂受到艾路雷朵造成的1点技能伤害，体力降至3。",
