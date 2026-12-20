@@ -2359,7 +2359,7 @@
      * over (ui/card.py); under it the name has two letters on a line */
     /* the measures of a card in hundredths of its height: ui/card.py, which says what each is */
 
-    var CARD_FACE_GLYPH = 0.72, CARD_FACE_RANK = 1.25, CARD_FACE_TAIL = 1.5, CARD_FACE_SIDE = 1.0, CARD_FACE_GAP = 1.0,
+    var CARD_FACE_GLYPH = 0.72, CARD_FACE_RANK = 1.1, CARD_FACE_TAIL = 1.5, CARD_FACE_SIDE = 1.0, CARD_FACE_GAP = 1.0,
         CARD_FACE_NAME = 1.8, CARD_FACE_RIM = 0.8,
         CARD_FACE_RANK_LEAST = 9, CARD_FACE_GLYPH_LEAST = 6.5, CARD_SEAL = 1.25, CARD_SEAL_LEAST = 8, CARD_SEAL_WIDE = 1.8,
         CARD_SEAL_SIGN = 0.52, CARD_SEAL_SIGN_GAP = 0.1;

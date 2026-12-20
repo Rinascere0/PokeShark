@@ -82,12 +82,13 @@ HOVER = (255, 255, 255, 34)
 # -- the face of a card: the picture that is the whole front of it (``_place_face``) ----------------------------------
 FACE_GLYPH = 0.72
 """The side of the sign of the suit in the pill of a face, in hundredths of the height of the pill's fill."""
-FACE_RANK = 1.25
-"""The pixel size of the rank in the pill of a face at the most, in the same hundredths -- as tall as the pill has it: the
-index fills the blank the picture leaves (until 2026-12-20 it was 0.93 of the pill's height, and the user found it too small
-to read in the hand).  No larger than leaves what the rank paints within the pill's height -- measured in the font it is
-written in, its tail under the line included (a J and a Q hang one), which may stand ``FACE_TAIL`` out of the pill: a rank
-with a tail stays at the size it had, about the pill's height, and a digit grows by a quarter (``_place_face``)."""
+FACE_RANK = 1.1
+"""The pixel size of the rank in the pill of a face at the most, in the same hundredths of the height of the pill's fill: a
+tenth more than the pill is tall, so that a digit (about three quarters of its size) stands in it with a little air over it
+and under it.  0.93 until 2026-12-20, when the user found the rank too small to read in the hand; 1.25 that day, as tall as
+the pill; and 1.1 the same evening, the user's word on the preview -- 将目前所有牌面的数字小一号.  No larger than leaves
+what the rank paints within the pill's height -- measured in the font it is written in, its tail under the line included (a
+J and a Q hang one), which may stand ``FACE_TAIL`` out of the pill (``_place_face``; ``shark.js`` estimates it)."""
 FACE_TAIL = 1.5
 """How far the tail of a J and of a Q may stand out of the pill of a face, over its height, in hundredths of the card's
 height: any other rank stays within the pill to the pixel."""

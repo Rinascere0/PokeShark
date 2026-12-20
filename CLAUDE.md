@@ -131,8 +131,9 @@ data/  <-  engine/  <-  table.py  <-  scripted.py, selfplay.py          (tests/ 
   half-body portraits of 龙头地鼠"; PENDING 98, fixed).  Its table, card back and key frames are not made by it any more:
   they are the UI kit's (`tools/make_faces.py --ui <the kit>`). (the loop over all heroes asks the upstream for a half-body portrait of the wild kingdom's heroes, 2026-12-20: "the upstream has 0 half-body portraits of 龙头地鼠"; `docs/PENDING_ISSUES.md`, the round of the faces): it is not a gate of this tree until that loop is narrowed to the standard heroes.
 - **The index of a face fills its pill** (2026-12-20, the user's word: 牌面左上角的花色和点数字体加大，目前在手牌区看不清太小了).
-  The rank is `FACE_RANK` (1.25) hundredths of the pill's height at the most -- 16 or 17 px in a card of the hand, it was
-  12 --, and no larger than leaves what it paints within the pill: measured in the font it is written in on the desktop
+  The rank is `FACE_RANK` (1.1) hundredths of the pill's height at the most -- 13 to 17 px in a card of the hand, 17 to 21 in
+  the wide one; it was 12, and for that day 1.25 (as tall as the pill) until the user asked for one size smaller in the
+  evening (将目前所有牌面的数字小一号) --, and no larger than leaves what it paints within the pill: measured in the font it is written in on the desktop
   (`card.painted`), estimated on the web (`boldTall` of `shark.js`: a digit 0.78 of its size, a J and a Q 1.2), the tail
   of a J and of a Q allowed `FACE_TAIL` out of the pill.  A mini card's pill is shorter than the least that reads
   (`FACE_RANK_LEAST`): there the pill wins, down to `FACE_FLOOR`.  `FacePictureTests` pins the rule by relations, not by

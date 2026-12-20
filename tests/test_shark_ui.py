@@ -2524,7 +2524,7 @@ class FacePictureTests(PageCase):
         than leaves what it paints within the pill's height (a J and a Q hang a tail under the line, which may stand ``FACE_TAIL``
         out of it) --, and smaller than that only for want of room across, down to the least that reads, or on a mini card's pill,
         which is shorter than that (2026-12-20: until that day the rank was 0.93 of the pill's height, and the user found it too
-        small to read in the hand).  On a weapon the seal says how far it reaches, about the middle of its disc, no wider than
+        small to read in the hand; 1.25 that day; 1.1 since the evening -- one size smaller, on the user's word).  On a weapon the seal says how far it reaches, about the middle of its disc, no wider than
         ``SEAL_WIDE`` radii and as tall as the disc; on a mount the digit of its +1 or -1 with the sign drawn beside it; on any
         other card nothing is written there; on a mini card a mount's seal is too small to read and is left as the picture has it."""
         self.assertEqual((len(self.cards), len(card_ui.SIZES)), (108, 6))
@@ -2619,9 +2619,10 @@ class FacePictureTests(PageCase):
         # the first print of 杀 at the size of the hand: what was measured off the picture (tools/make_faces.py) and what the page makes of it
         placed = card_ui.place(self.kind_of("sha"), "hand", 0.0, self.page.art, self.page.font())
         self.assertEqual([round(value, 4) for value in placed["corner"].getRect()], [5.1584, 5.3874, 37.9704, 13.067])
-        # its rank in 16 px (it was 12: the index fills the pill since 2026-12-20), the sign of the suit as large as the pill's fill
+        # its rank in 14 px (12 until 2026-12-20, 16 that day when the index filled the pill, and one size smaller since that evening on
+        # the user's word: 将目前所有牌面的数字小一号 -- what a probe printed), the sign of the suit as large as the pill's fill
         self.assertEqual((round(placed["round"], 4), placed["rank"].words, placed["rank"].px, round(placed["glyph"].width(), 4), round(placed["rank"].rim, 4)),
-                         (7.8416, "10", 16, 9.4082, 1.0618))
+                         (7.8416, "10", 14, 9.4082, 1.0618))
 
     def test_nothing_the_page_writes_on_a_face_crosses_what_is_seen_of_it(self):
         """Every card of the hand seen from 8 to 80 pixels, in the font the page gives its cards and in the default one: the sign of the
