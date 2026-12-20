@@ -45,7 +45,7 @@ PACKS = (
                    ("sableye", "kangaskhan", "froslass", "medicham", "absol", "pachirisu", "gallade", "meloetta", "zangoose")),
     # 18 3D龙Z, 26 狩猎凤蝶, 27 美丽花, 38 劈斩司令, 40 坚盾剑怪, 47 索罗亚克, 48 百变怪, 65 梦幻, 72 雪米
     PackDefinition("E05", "奇想无界", "扩展包五，9 名：使命、秘密同步选择、身份伪装、动态复制、复杂派生技能",
-                   ("porygonz", "beautifly", "bellossom", "kingler", "aegislash", "zoroark", "ditto", "mew", "shaymin")),
+                   ("porygonz", "beautifly", "bellossom", "bisharp", "aegislash", "zoroark", "ditto", "mew", "shaymin")),
 )
 """The packs, in the order the draft lists them: the base pack, then the expansions.  A hero is in one of them only,
 and a hero published in a pack stays there (a new pack of nine does not move it)."""

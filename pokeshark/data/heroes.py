@@ -360,7 +360,7 @@ _hero("gardevoir", "沙奈朵", Faction.WILD, Gender.NONE, 3, (
 _hero("comfey", "花疗环环", Faction.WILD, Gender.NONE, 4, (
     ("yaowen", "妖吻", "对其他角色造成伤害后，你可令其选择：交给你一张牌，或令你指定的一名已受伤角色回复1点体力。结束阶段，若本回合未造成伤害，你可弃置一张红色牌，令一名其他角色回复1点体力。", False),
 ))
-_hero("kingler", "劈斩司令", Faction.WILD, Gender.NONE, 4, (
+_hero("bisharp", "劈斩司令", Faction.WILD, Gender.NONE, 4, (
     ("mixuan", "突袭", "出牌阶段限一次，当你使用【杀】指定唯一目标时，你可选择其两张牌，双方各秘密选择其中至少一张。其弃置自己选择的牌。若双方共同选择的牌数为0，你可令此杀伤害+1或不可被响应；为1，你获得自己选择且未被其选择的牌（若有）；为2，此杀无效，你立即结束本阶段。", False),
 ))
 _hero("terrakion", "代拉基翁", Faction.WILD, Gender.NONE, 4, (

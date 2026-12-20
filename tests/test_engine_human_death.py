@@ -58,6 +58,12 @@ def answer_prompts_until(engine: GameEngine, kind: str):
 
 class DiesInOwnPlayPhaseTests(unittest.TestCase):
     def assert_table_moved_on(self, engine: GameEngine) -> None:
+        # the cues of the draw and the discard (2026-12-18) are pauses of their own: what is left of the turn stops
+        # at each of them until it is acknowledged
+        for _ in range(64):
+            if not engine.display_waiting:
+                break
+            engine.resume_display()
         player = engine._player("P1")
         self.assertFalse(player.alive)
         self.assertFalse(engine.finished, "a rebel's death does not end a five-player game")

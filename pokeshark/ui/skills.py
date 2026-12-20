@@ -40,7 +40,8 @@ class SkillsPanel(QWidget):
     def entries(self) -> list[tuple[str, str, bool, bool]]:
         """(id, kind, on, active) of each skill the region shows, from top to bottom, as its widgets have it."""
         found = []
-        for widget, skill_id, kind, _tag in self._shown:
+        for shown in self._shown:
+            widget, skill_id, kind = shown[0], shown[1], shown[2]
             button = widget if isinstance(widget, QPushButton) else None
             found.append((skill_id, kind, button is not None and button.isEnabled(),
                           button is not None and button.isChecked()))
@@ -48,27 +49,27 @@ class SkillsPanel(QWidget):
 
     def button(self, skill_id: str) -> QPushButton | None:
         """The button of the skill ``skill_id``; None when it is a tag or is not shown."""
-        for widget, shown, kind, _tag in self._shown:
-            if shown == skill_id and kind == "button":
-                return widget
+        for shown in self._shown:
+            if shown[1] == skill_id and shown[2] == "button":
+                return shown[0]
         return None
 
     def show_skills(self, skills: list[dict]) -> None:
         """Show ``plan["skills"]``."""
         if ([(entry["id"], entry["kind"], entry.get("tag", "")) for entry in skills]
-                != [(shown, kind, tag) for _, shown, kind, tag in self._shown]):
+                != [(shown[1], shown[2], shown[3]) for shown in self._shown]):
             self._clear()
             # a skill has its height by how many there are: four have ``ENTRY`` each, more share the region (down to
             # ``LEAST_ENTRY``), a hero having gained the skills of others
             height = max(LEAST_ENTRY, (self.height() - GAP * (len(skills) - 1)) // len(skills)) if len(skills) > 4 else ENTRY
             for entry in skills:
                 self._add(entry, height)
-        for widget, skill_id, _, _ in self._shown:
-            entry = next(item for item in skills if item["id"] == skill_id)
-            if isinstance(widget, QPushButton):
-                widget.setEnabled(entry["on"])
-                widget.setChecked(entry["active"])
-            widget.setToolTip(entry["tip"])
+        for shown in self._shown:
+            entry = next(item for item in skills if item["id"] == shown[1])
+            if isinstance(shown[0], QPushButton):
+                shown[0].setEnabled(entry["on"])
+                shown[0].setChecked(entry["active"])
+            shown[0].setToolTip(entry["tip"])
 
     @staticmethod
     def words(entry: dict) -> str:
@@ -90,7 +91,7 @@ class SkillsPanel(QWidget):
             widget.clicked.connect(lambda _checked=False, skill_id=entry["id"]: self.skill_clicked.emit(skill_id))
         widget.setFixedHeight(height)
         self._box.addWidget(widget)
-        self._shown.append((widget, entry["id"], entry["kind"], entry.get("tag", "")))
+        self._shown.append((widget, entry["id"], entry["kind"], entry.get("tag", ""), entry))
 
     def _clear(self) -> None:
         """Take the skills off the region now: a deferred delete alone would leave them drawn until the event loop

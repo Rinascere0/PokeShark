@@ -1,4 +1,4 @@
-"""The skills of 劈斩司令 (kingler): 突袭."""
+"""The skills of 劈斩司令 (bisharp): 突袭."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pokeshark.engine.state import GamePhase
 
 from tests.skill_case import PASS, YES, Router, SkillCase, option
 
-DUEL = ("kingler", "caocao")
+DUEL = ("bisharp", "caocao")
 """The scene of two: 劈斩司令 and 曹操."""
 
 

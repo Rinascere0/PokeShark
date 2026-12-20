@@ -47,9 +47,14 @@ def _equips(model: dict) -> int:
 def _wanted() -> dict:
     """What makes a stop the sample of its name: the name and what the model and the request are like there."""
     def is_play(model, request):
-        # my play phase once the table has something on it: a card is on the stage and equipment is out
+        # my play phase once the table has something on it: a card is on the stage and equipment is out.  (The cue of
+        # the draw, since 2026-12-18, keeps the cards of the action before -- the presenter's rule --, so the first
+        # play request of a turn still has them on the stage of the model.)
+        actions = model["request"]["actions"]
         return (request.kind == "play" and bool(model["stage"]["cards"]) and _equips(model) >= 3
-                and len(model["hand"]) >= 4)
+                and len(model["hand"]) >= 4
+                and any(item["card"] and item["targets"] for item in actions)
+                and any(item["card"] and not item["targets"] for item in actions))
 
     def is_prompt(model, request):
         # asked for a 闪 against a 杀 that was just used

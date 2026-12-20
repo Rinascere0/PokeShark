@@ -711,14 +711,31 @@
   "kind": "result",
   "text": "张飞装备【诸葛连弩】。",
   "actor": "P1",
-  "cards": [],
+  "cards": [
+   {
+    "id": "card:diamonds_A_standard_1",
+    "kind": "crossbow",
+    "name": "诸葛连弩",
+    "category": "equipment",
+    "subtype": "weapon",
+    "suit": "diamonds",
+    "rank": "A",
+    "point": 1,
+    "red": true,
+    "suit_name": "方块",
+    "colour": "#4f6fae",
+    "tag": "武器",
+    "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
+    "art": null
+   }
+  ],
   "targets": [],
   "damage": false,
   "name": null,
   "line": "张飞装备【诸葛连弩】。"
  },
  "request": {
-  "id": 345,
+  "id": 404,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "discard",
@@ -874,5 +891,5 @@
  "log": [],
  "sounds": [],
  "result": null,
- "seq": 698
+ "seq": 757
 }
