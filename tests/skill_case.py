@@ -60,7 +60,9 @@ class Router:
         if not request.options:
             return ()
         count = max(request.min_choices, 1)
-        ids = [option.choice_id for option in request.options[:count]]
+        # where more than one is asked for, what is taken is cards or seats, never the way to pass among them
+        offered = [option.choice_id for option in request.options if option.category != "pass"]
+        ids = offered[:count] if len(offered) >= count else [option.choice_id for option in request.options[:count]]
         return ids[0] if len(ids) == 1 and request.max_choices == 1 else tuple(ids)
 
 
@@ -68,6 +70,7 @@ FIRST = "first"
 YES = "yes"
 PASS = "pass"
 LAST = "last"
+LEAST = "least"
 
 
 def first(request: DecisionRequest) -> Answer:
@@ -84,8 +87,14 @@ def passed(request: DecisionRequest) -> Answer:
     return next((option.choice_id for option in request.options if option.category == "pass"), None)
 
 
-WORDS = {FIRST: first, YES: lambda _request: "yes", PASS: passed, LAST: last}
-"""What a rule may say in a word: the first or the last option, yes, or a pass."""
+def least_needed(request: DecisionRequest) -> Answer:
+    """As many as the prompt takes at the least, the first that are not a pass: a cost of exactly two (冰魄, 突袭)."""
+    found = [option.choice_id for option in request.options if option.category != "pass"]
+    return found[:max(request.min_choices, 1)] if found else None
+
+
+WORDS = {FIRST: first, YES: lambda _request: "yes", PASS: passed, LAST: last, LEAST: least_needed}
+"""What a rule may say in a word: the first or the last option, yes, a pass, or as many as the prompt takes at the least."""
 
 
 def option(request: DecisionRequest, category: str | None = None, value: Any = None, *, words: str | None = None,

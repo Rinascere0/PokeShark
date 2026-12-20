@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pokeshark.engine.kinds import DamageKind
 
-from tests.skill_case import Router, SkillCase, option
+from tests.skill_case import FIRST, Router, SkillCase, option
 
 DUEL = ("alakazam", "caocao")
 MOLE = ("alakazam", "excadrill")
@@ -40,9 +40,9 @@ class QiangnianTests(SkillCase):
         self.give(engine, "P1", "sha", "tao")
         self.give(engine, "AI1", "negate")
         mark = len(self.texts(engine))
-        route = Router({"qiangnian": "yes", "qiangnian:show": "first", "qiangnian:theirs": "first"})
+        route = Router({"qiangnian:show": "first", "qiangnian:theirs": "first"})
         self.assertTrue(self.play(engine, "play:kill", route))
-        self.assertEqual(self.asked(route), [("P1", "qiangnian"), ("P1", "qiangnian:show"), ("P1", "qiangnian:theirs"),
+        self.assertEqual(self.asked(route), [("P1", "qiangnian:show"), ("P1", "qiangnian:theirs"),
                                              ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 3)           # the 杀 alone, no boost
         self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["negate", "tao"], []))
@@ -61,10 +61,10 @@ class QiangnianTests(SkillCase):
         self.give(engine, "P1", "sha", "tao")
         self.give(engine, "AI1", "tao")
         mark = len(self.texts(engine))
-        route = Router({"qiangnian": "yes", "qiangnian:show": lambda r: option(r, words="桃"),
+        route = Router({"qiangnian:show": lambda r: option(r, words="桃"),
                         "qiangnian:theirs": lambda r: option(r, words="桃")})
         self.assertTrue(self.play(engine, "play:kill", route))
-        self.assertEqual(self.asked(route), [("P1", "qiangnian"), ("P1", "qiangnian:show"), ("P1", "qiangnian:theirs"),
+        self.assertEqual(self.asked(route), [("P1", "qiangnian:show"), ("P1", "qiangnian:theirs"),
                                              ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 2)           # one from the 杀, one the boost
         self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), ([], []))
@@ -84,9 +84,9 @@ class QiangnianTests(SkillCase):
         self.clear_hand(engine, "P1", "AI1")
         self.give(engine, "P1", "sha", "tao")
         self.give(engine, "AI1", "tao")
-        route = Router({"qiangnian": "pass"})
+        route = Router({"qiangnian:show": "pass"})
         self.assertTrue(self.play(engine, "play:kill", route))
-        self.assertEqual(self.asked(route), [("P1", "qiangnian"), ("AI1", "jianxiong")])
+        self.assertEqual(self.asked(route), [("P1", "qiangnian:show"), ("AI1", "jianxiong")])
         self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["tao"], ["tao"]))
 
     def test_the_skill_is_asked_once_a_turn(self) -> None:
@@ -94,17 +94,17 @@ class QiangnianTests(SkillCase):
         self.clear_hand(engine, "P1", "AI1")
         self.give(engine, "P1", "sha", "tao", "sha")
         self.give(engine, "AI1", "tao")
-        route = Router({"qiangnian": "yes", "qiangnian:show": lambda r: option(r, words="桃"),
+        route = Router({"qiangnian:show": lambda r: option(r, words="桃"),
                         "qiangnian:theirs": lambda r: option(r, words="桃")})
         self.assertTrue(self.play(engine, "play:kill", route))
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "sha"][0]
         self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
-        self.assertEqual(sum(1 for request in route.asked if request.kind == "qiangnian"), 1)
+        self.assertEqual(sum(1 for request in route.asked if request.kind == "qiangnian:show"), 1)   # asked once: no 是否发动 before it
 
     def test_where_a_hand_is_empty_the_skill_is_not_asked(self) -> None:
         engine = self.scene(DUEL)
         self.clear_hand(engine, "AI1")
         self.give(engine, "P1", "sha")
-        route = Router({"qiangnian": "yes"})
+        route = Router({"qiangnian:show": FIRST})
         self.assertTrue(self.play(engine, "play:kill", route))
-        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "qiangnian"], [])
+        self.assertEqual([seat for seat, kind in self.asked(route) if kind.startswith("qiangnian")], [])

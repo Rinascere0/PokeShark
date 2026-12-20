@@ -9,7 +9,7 @@ from pokeshark.data.heroes import HEROES
 from pokeshark.engine.state import snapshot_game_state
 from pokeshark.data.cards import CARD_BY_ID
 from pokeshark.engine.state import Visibility
-from pokeshark.table import PLAY, PRESENT, PROMPT, SPECTATE, Refused, Table, TableSetup, _check, fingerprint
+from pokeshark.table import PLAY, PRESENT, PROMPT, SPECTATE, Refused, Request, Table, TableSetup, _check, fingerprint
 from tests.scripted_player import ScriptedPlayer, drive
 
 MODES = ("duel", "two_heroes", "five_player_identity")
@@ -232,6 +232,24 @@ class TableTests(unittest.TestCase):
         self.assert_refused(table, request.id, {"type": "choice", "ids": [discards[0], discards[0]]}, "bad_count")
         self.assertEqual(state_of(table), before)
         table.step(request.id, {"type": "choice", "ids": discards[:2]})
+
+    def test_the_way_to_choose_nothing_is_a_whole_answer_however_many_are_asked_for(self) -> None:
+        """An optional prompt for exactly two (突袭 of 劈斩司令 and 冰魄 of 雪妖女; 2026-12-20, the second batch of the cost
+        being the question): its least is two and the pass stands beside the cards.  The pass ALONE is taken -- a page sends
+        it by 取消 with nothing down -- and one card, the pass beside a card, none and three are refused; nothing of the game
+        is read here.  The engine's own check says the same (tests/test_skills_core.py)."""
+        request = Request(1, PROMPT, "P1", "bingpo:pay", "冰魄", "弃置两张手牌。", options=(
+            {"id": "pass", "label": "不发动", "category": "pass"}, {"id": "discard:a", "label": "桃", "category": "discard", "card": None},
+            {"id": "discard:b", "label": "闪", "category": "discard", "card": None}, {"id": "discard:c", "label": "杀", "category": "discard", "card": None}),
+            min_choices=2, max_choices=2)
+        self.assertEqual(_check({"type": "choice", "ids": ["pass"]}, request), {"type": "choice", "ids": ["pass"]})
+        self.assertEqual(_check({"type": "choice", "ids": ["discard:a", "discard:c"]}, request), {"type": "choice", "ids": ["discard:a", "discard:c"]})
+        for ids, detail in ((["discard:a"], "1 chosen; between 2 and 2"), ([], "0 chosen; between 2 and 2"),
+                            (["discard:a", "discard:b", "discard:c"], "3 chosen; between 2 and 2"),
+                            (["pass", "discard:a"], "the way to choose nothing is chosen alone")):
+            with self.subTest(ids=ids), self.assertRaises(Refused) as raised:
+                _check({"type": "choice", "ids": ids}, request)
+            self.assertEqual((raised.exception.reason, raised.exception.detail), ("bad_count", detail))
 
     def test_the_seat_asked_is_the_one_that_answers(self) -> None:
         table, request = stop_at(PROMPT)

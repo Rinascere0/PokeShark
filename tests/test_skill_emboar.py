@@ -92,11 +92,11 @@ class ShuangrenTests(SkillCase):
         mine = self.give(engine, "P1", "sha", suit="spades")[0]             # seven points
         theirs = self.give(engine, "AI1", "tao")[0]                         # three
         mark = len(self.texts(engine))
-        route = Router({"shuangren": YES, "shuangren:pindian": lambda request: option(request, value=mine),
+        route = Router({"shuangren:pindian": lambda request: option(request, value=mine),
                         "ask:shuangren:pindian": lambda request: option(request, value=theirs)})
         self.acted(engine, "play:duel", route)
         self.assertEqual(self.asked(route), [
-            ("P1", "shuangren"), ("P1", "shuangren:pindian"), ("AI1", "ask:shuangren:pindian"), ("AI1", "jianxiong")])
+            ("P1", "shuangren:pindian"), ("AI1", "ask:shuangren:pindian"), ("AI1", "jianxiong")])
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (4, 2))
         self.assertEqual((self.hand_count(engine, "P1"), self.kinds(engine, "AI1")), (1, []))   # the win paid a card
         self.assertEqual((self.zone(engine, mine), self.zone(engine, theirs)), ("discard_pile", "discard_pile"))
@@ -121,12 +121,12 @@ class ShuangrenTests(SkillCase):
         theirs = self.give(engine, "AI1", "sha", suit="spades")[0]          # seven
         answer = self.give(engine, "AI1", "sha")[0]
         mark = len(self.texts(engine))
-        route = Router({"shuangren": YES, "shuangren:pindian": lambda request: option(request, value=mine),
+        route = Router({"shuangren:pindian": lambda request: option(request, value=mine),
                         "ask:shuangren:pindian": lambda request: option(request, value=theirs),
                         "duel_kill": lambda request: option(request, value=answer)})
         self.acted(engine, "play:duel", route)
         self.assertEqual(self.asked(route), [
-            ("P1", "shuangren"), ("P1", "shuangren:pindian"), ("AI1", "ask:shuangren:pindian"), ("AI1", "duel_kill")])
+            ("P1", "shuangren:pindian"), ("AI1", "ask:shuangren:pindian"), ("AI1", "duel_kill")])
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (2, 4))
         self.told(engine, mark, "炎武王拼点【桃】（hearts:3），曹操拼点【杀】（spades:7）：曹操胜",
                   "炎武王拼点较小，因此【决斗】受到的伤害+1", "炎武王未能打出【杀】，受到曹操造成的1点伤害",
@@ -137,21 +137,22 @@ class ShuangrenTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "duel", "tao")
         self.give(engine, "AI1", "tao")
-        route = Router({"shuangren": PASS})
+        route = Router({"shuangren:pindian": PASS})
         self.acted(engine, "play:duel", route)
-        self.assertEqual((self.asked(route), self.hp(engine, "AI1")), ([("P1", "shuangren"), ("AI1", "jianxiong")], 3))
+        self.assertEqual((self.asked(route), self.hp(engine, "AI1")),
+                         ([("P1", "shuangren:pindian"), ("AI1", "jianxiong")], 3))
         self.assertEqual(self.said(engine, "拼点"), 0)
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "duel")
-        route = Router({"shuangren": YES})
+        route = Router({"shuangren:pindian": FIRST})
         self.acted(engine, "play:duel", route)
         self.assertEqual(self.asked(route), [("AI1", "jianxiong")])         # no card to contend with
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")
         self.give(engine, "AI1", "tao", "shan")
-        route = Router({"shuangren": YES, "AI1:flash": PASS})
+        route = Router({"shuangren:pindian": FIRST, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])         # a 杀 is no 决斗
 
@@ -164,7 +165,7 @@ class ShuangrenTests(SkillCase):
         self.give(engine, "P1", "duel", "sha")
         cut = self.give(engine, "AI1", "tao")[0]
         engine.set_flag("AI1", "cut_card", cut)
-        route = Router({"shuangren": YES})
+        route = Router({"shuangren:pindian": FIRST})
         self.acted(engine, "play:duel", route)
         self.assertEqual(self.asked(route), [("AI1", "jianxiong")])         # no card to contend with
         self.assertEqual(self.said(engine, "拼点"), 0)
@@ -176,10 +177,10 @@ class ShuangrenTests(SkillCase):
         their_cut, theirs = self.give(engine, "AI1", "tao", "tao")
         engine.set_flag("P1", "cut_card", my_cut)
         engine.set_flag("AI1", "cut_card", their_cut)
-        route = Router({"shuangren": YES, "shuangren:pindian": lambda request: option(request, value=mine),
+        route = Router({"shuangren:pindian": lambda request: option(request, value=mine),
                         "ask:shuangren:pindian": lambda request: option(request, value=theirs)})
         self.acted(engine, "play:duel", route)
         self.assertEqual([(request.kind, [item.choice_id for item in request.options]) for request in route.asked], [
-            ("shuangren", ["yes", "pass"]), ("shuangren:pindian", ["pindian:" + mine]),
+            ("shuangren:pindian", ["pass", "pindian:" + mine]),          # 不拼点, then the card that can be named
             ("ask:shuangren:pindian", ["pindian:" + theirs]), ("jianxiong", ["take", "pass"])])
         self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["sha", "draw_two"], ["tao"]))

@@ -83,11 +83,12 @@ class Yingqiu(Skill):
         seats = tuple(seat for seat in ev.targets if seat != ev.who and g.alive(seat))
         if not black or not seats:
             return
-        if not (yield from g.ask_yes(self, ev.who, "伤害牌结算后，可弃置一张黑色牌，视为对其一名目标使用一张【杀】（不计次数）。")):
-            return
+        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                      "伤害牌结算后，可弃置一张黑色牌，视为对其一名目标使用一张【杀】（不计次数）。", black,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not lost:
+            return                                              # nothing paid: the turn's use is not spent
         g.count_use(ev.who, self.id, "turn")
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "丢弃一张黑色牌。", black,
-                                      category="discard", pick="least")
         seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "视为对其目标之一使用一张【杀】。",
                                       seats, pick="enemy")
         yield from g.discard_of(ev.who, lost, self)

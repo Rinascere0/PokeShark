@@ -70,11 +70,12 @@ class Feidan(Skill):
                         and g.hp_of(seat) <= g.hp_of(ev.who))
         if not targets:
             return
-        if not (yield from g.ask_yes(self, ev.who, "准备阶段，可以弃一张牌，对攻击范围内一名体力不大于你的角色造成1点伤害，然后立即结束回合。")):
-            return
+        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                      "准备阶段，可以弃一张牌，对攻击范围内一名体力不大于你的角色造成1点伤害，然后立即结束回合。", g.areas(ev.who),
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not lost:
+            return                                              # nothing paid: the awakening is not spent
         g.awaken(ev.who, self)
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃一张牌。", g.areas(ev.who),
-                                      category="discard", pick="least")
         seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                       "对一名体力不大于你的角色造成1点伤害。", targets, pick="enemy")
         yield from g.discard_of(ev.who, lost, self)

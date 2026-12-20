@@ -128,10 +128,12 @@ class JianrenTests(SkillCase):
                                  (["tao"], [("P1", self.COST), ("P1", self.WHAT)]))
                 request, view = seen[0]
                 hint = dict(request.context)["ai"]
-                self.assertEqual(hint, {"pick": "least", "categories": ["discard"], "optional": True, "want": True, "count": 1})
+                # said as ``use`` with the count, never as ``want``: a computer that knows no ``use`` (the frozen one the page
+                # tests play by) goes by ``pick`` and the count, and takes the card it took when the cost was a prompt of its own
+                self.assertEqual(hint, {"pick": "least", "categories": ["discard"], "optional": True, "use": True, "count": 1})
                 self.assertEqual(_by_hint(view, request, hint), "discard:card:hearts_2_standard_1")
-                self.assertEqual(_by_hint(view, request, dict(hint, want=False)), "pass")
-                before_today = {key: value for key, value in hint.items() if key not in ("want", "count")}
+                self.assertEqual(_by_hint(view, request, dict(hint, use=False)), "pass")
+                before_today = {key: value for key, value in hint.items() if key not in ("use", "count")}
                 self.assertEqual(_by_hint(view, request, before_today), ())
 
     def test_the_uncounted_kill_alone_stays_without_the_backwater(self) -> None:

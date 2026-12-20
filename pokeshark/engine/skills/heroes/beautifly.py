@@ -46,12 +46,13 @@ class Tuipi(Skill):
     def _peel(self, g, player_id: str) -> AnyGenerator:
         if not g.in_own_turn(player_id) or g.times_used(player_id, self.id, "turn") or not g.areas(player_id, judgement=True):
             return
-        if not (yield from g.ask_yes(self, player_id, "可弃置区域内一张牌，然后摸一张牌。")):
-            return
-        g.count_use(player_id, self.id, "turn")
         mine = g.areas(player_id, judgement=True)
-        lost = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="card"), self.name, "弃置区域内一张牌。", mine,
-                                      category="discard", pick="least")
+        lost = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="card"), self.name,
+                                      "可弃置区域内一张牌，然后摸一张牌。", mine,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not lost:
+            return                                              # nothing dropped: the turn's use is not spent
+        g.count_use(player_id, self.id, "turn")
         player = g._player(player_id)
         worn = g.where(lost[0]) in (player.equipment_zone_id, player.judgment_zone_id)
         yield from g.discard_of(player_id, lost, self)

@@ -20,12 +20,12 @@ class Moshu(Skill):
             return
         gear = tuple(g.equipment(ev.target))
         if gear:
-            if not (yield from g.ask_yes(self, ev.who, f"可获得{g.name(ev.target)}装备区的一张牌。")):
-                return
             lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="card"), self.name,
-                                          f"获得{g.name(ev.target)}装备区的一张牌。", gear, category="take", pick="most")
-            g.say(self, ev.who, f"魔术：获得{g.name(ev.target)}装备区的牌")
-            yield from g.obtain(ev.who, lost)
+                                          f"可获得{g.name(ev.target)}装备区的一张牌。", gear,
+                                          category="take", pick="most", optional=True, word="不发动", want=True)
+            if lost:
+                g.say(self, ev.who, f"魔术：获得{g.name(ev.target)}装备区的牌")
+                yield from g.obtain(ev.who, lost)
             return
         hand = tuple(g.hand(ev.target))
         if not hand:

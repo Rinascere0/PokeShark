@@ -51,10 +51,9 @@ class Yaowen(Skill):
         others = wounded(g, ev.who, others_of=ev.who)
         if not reds or not others:
             return
-        if not (yield from g.ask_yes(self, ev.who, "本回合没有造成过伤害；可以弃置一张红色牌，令一名其他角色回复1点体力。")):
-            return
         given = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                       "弃置一张红色牌。", reds, category="discard", pick="least")
+                                       "本回合没有造成过伤害；可以弃置一张红色牌，令一名其他角色回复1点体力。", reds,
+                                       category="discard", pick="least", optional=True, word="不发动", want=True)
         if not given:
             return
         seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="heal"), self.name,

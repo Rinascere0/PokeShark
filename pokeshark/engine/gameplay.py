@@ -208,7 +208,13 @@ class GameEngine(SkillRules):
         allowed = {option.choice_id for option in request.options}
         if any(item not in allowed for item in chosen):
             raise ValueError("choice is not available in the current prompt")
-        if not request.min_choices <= len(chosen) <= request.max_choices:
+        # the way to choose nothing is a whole answer whatever the least is, and is chosen alone (an optional prompt for
+        # exactly two, 2026-12-20: beside a card it would let one card pay for two)
+        passes = {option.choice_id for option in request.options if option.category == "pass"}
+        passing = len(chosen) == 1 and chosen[0] in passes
+        if set(chosen) & passes and not passing:
+            raise ValueError("the way to choose nothing is chosen alone")
+        if not passing and not request.min_choices <= len(chosen) <= request.max_choices:
             raise ValueError("incorrect number of choices")
         if request.kind in {"axe_payment", "ganglie"}:
             allowed_shape = chosen == ("pass",) or chosen == ("damage",) or (

@@ -98,11 +98,11 @@ class YaowenTests(SkillCase):
         (red,) = self.give(engine, "P1", "sha", suit="hearts")
         engine._player("AI1").hp = 3
         mark = len(self.texts(engine))
-        route = Router({"yaowen": YES, "yaowen:cost": lambda r: option(r, words="杀"),
+        route = Router({"yaowen:cost": lambda r: option(r, words="杀"),          # the card is the question at the turn's end
                         "yaowen:heal": lambda r: option(r, value="AI1")})
         self.finish_turn(engine, route)
         self.assertEqual([kind for _, kind in self.asked(route) if "yaowen" in kind],
-                         ["yaowen", "yaowen:cost", "yaowen:heal"])
+                         ["yaowen:cost", "yaowen:heal"])
         self.assertEqual((self.hp(engine, "AI1"), self.zone(engine, red)), (4, "discard_pile"))
         self.told(engine, mark, "花疗环环发动妖吻，弃置一张红色牌，令曹操回复1点体力", "曹操回复1点体力，当前4/4")
 

@@ -21,10 +21,11 @@ class Shensu(Skill):
         targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
         if not targets:
             return
-        if not (yield from g.ask_yes(self, ev.who, "每轮开始时，可弃置一张牌，视为使用无距离限制的普通【杀】。")):
-            return
         lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                      "弃置一张牌。", g.areas(ev.who), category="discard", pick="least")
+                                      "每轮开始时，可弃置一张牌，视为使用无距离限制的普通【杀】。", g.areas(ev.who),
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not lost:
+            return
         yield from g.discard_of(ev.who, lost, self)
         seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                       "此【杀】的目标。", targets, least=1, most=1, pick="enemy")

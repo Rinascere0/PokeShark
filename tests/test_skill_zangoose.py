@@ -17,7 +17,7 @@ DUEL = ("zangoose", "caocao")
 
 class SilieTests(SkillCase):
     def cut(self, engine, card_id: str, *, declined: bool = False) -> Router:
-        route = Router({"silie": PASS} if declined else {"silie": "yes", "silie:cut": lambda r: option(r, value=card_id)})
+        route = Router({"silie:cut": PASS} if declined else {"silie:cut": lambda r: option(r, value=card_id)})
         self.harm(engine, "P1", "AI1", 1, route, kind=DamageKind.KILL)
         return route
 
@@ -26,7 +26,7 @@ class SilieTests(SkillCase):
         tao = self.give(engine, "AI1", "tao")[0]
         mark = len(self.texts(engine))
         route = self.cut(engine, tao)
-        self.assertEqual(self.asked(route), [("P1", "silie"), ("P1", "silie:cut")])
+        self.assertEqual(self.asked(route), [("P1", "silie:cut")])
         self.assertEqual(self.lines(engine, mark), [
             "曹操受到猫鼬斩造成的1点杀伤害，体力降至3。",
             "猫鼬斩发动撕裂，【桃】（hearts:3）获得【切裂】。",
@@ -49,7 +49,7 @@ class SilieTests(SkillCase):
         engine = self.scene(DUEL)
         self.give(engine, "AI1", "tao")
         first = self.cut(engine, self.cards(engine, "AI1")[0])
-        self.assertEqual([kind for _, kind in self.asked(first)], ["silie", "silie:cut"])
+        self.assertEqual([kind for _, kind in self.asked(first)], ["silie:cut"])
         mark = len(self.texts(engine))
         second = Router()
         self.harm(engine, "P1", "AI1", 1, second, kind=DamageKind.KILL)
@@ -60,7 +60,7 @@ class SilieTests(SkillCase):
         engine = self.scene(DUEL)
         self.give(engine, "AI1", "tao")
         mark = len(self.texts(engine))
-        route = Router({"silie": "yes"})
+        route = Router({"silie:cut": FIRST})
         self.harm(engine, "P1", "AI1", 1, route)
         self.assertEqual(self.lines(engine, mark), ["曹操受到猫鼬斩造成的1点技能伤害，体力降至3。"])
         self.assertEqual(self.asked(route), [])
@@ -71,7 +71,7 @@ class SilieTests(SkillCase):
         self.give(engine, "AI1", "tao")
         mark = len(self.texts(engine))
         route = self.cut(engine, self.cards(engine, "AI1")[0], declined=True)
-        self.assertEqual(self.asked(route), [("P1", "silie")])
+        self.assertEqual(self.asked(route), [("P1", "silie:cut")])
         self.assertEqual(self.lines(engine, mark), ["曹操受到猫鼬斩造成的1点杀伤害，体力降至3。"])
         self.assertFalse(engine.flag("AI1", "cut_card"))
 

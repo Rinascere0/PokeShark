@@ -14,10 +14,9 @@ class Zhanhou(Skill):
     def on_play_started(self, g, ev) -> AnyGenerator:
         if not g.areas(ev.who):                # only= this one seat: ev.who is its owner already
             return
-        if not (yield from g.ask_yes(self, ev.who, "出牌阶段开始时，可以弃置一张牌，令本阶段下一次造成的伤害+1。")):
-            return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃置一张牌。", g.areas(ev.who),
-                                      category="discard", pick="least")
+        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                      "出牌阶段开始时，可以弃置一张牌，令本阶段下一次造成的伤害+1。", g.areas(ev.who),
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
         if not lost:
             return
         yield from g.discard_of(ev.who, lost, self)

@@ -83,10 +83,11 @@ class Yexi(Skill):
         reds = tuple(card_id for card_id in g.areas(ev.who) if g.color(card_id) == "red")
         if not reds:
             return
-        if not (yield from g.ask_yes(self, ev.who, "本回合未造成伤害；可以弃置一张红色牌，回复1点体力。")):
+        card = yield from g.ask_cards(ev.who, f"{self.id}:pay", self.name,
+                                      "本回合未造成伤害；可以弃置一张红色牌，回复1点体力。", reds,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not card:
             return
-        card = yield from g.ask_cards(ev.who, f"{self.id}:pay", self.name, "弃置一张红色牌，回复1点体力。",
-                                      reds, category="discard", pick="least")
         if not card or g.finished:
             return
         g.say(self, ev.who, "弃置一张红色牌，回复1点体力", (card[0],))

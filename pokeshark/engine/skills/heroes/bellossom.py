@@ -113,15 +113,15 @@ class Huawu(Skill):
         flowers = g.pile(ev.who, FLOWER)
         if not flowers or not self._left(g, ev.who):
             return
-        if (yield from g.ask_yes(self, ev.who, "判定前，可以弃置一张【花】，以之替换判定牌。")):
-            chosen = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="judge"), self.name, "以此【花】替换判定牌。",
-                                            flowers, category="judge", pick="least")
-            if chosen:
-                g.say(self, ev.who, f"以{g.card_word(chosen[0])}替换判定牌", chosen)
-                yield from g._move_with_loss_triggers(chosen[0], "resolving", owner_id=None, controller_id=None,
-                                                     visibility=Visibility.PUBLIC, how="moved")
-                ev.card = chosen[0]
-                self._spent(g, ev.who)
+        chosen = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="judge"), self.name,
+                                        "判定前，可以弃置一张【花】，以之替换判定牌。", flowers,
+                                        category="judge", pick="least", optional=True, word="不替换", want=True)
+        if chosen:
+            g.say(self, ev.who, f"以{g.card_word(chosen[0])}替换判定牌", chosen)
+            yield from g._move_with_loss_triggers(chosen[0], "resolving", owner_id=None, controller_id=None,
+                                                 visibility=Visibility.PUBLIC, how="moved")
+            ev.card = chosen[0]
+            self._spent(g, ev.who)
 
     def on_draw_phase(self, g, ev) -> AnyGenerator:
         if ev.count <= 0 or not g.pile(ev.who, FLOWER) or not self._left(g, ev.who):

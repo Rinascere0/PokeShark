@@ -195,9 +195,9 @@ class HuawuTests(SkillCase):
         hearts = next(card for card in self.pile(engine, "P1", "flower") if self.suit_of(engine, card) == "hearts")
         self.top(engine, "shan")
         mark = len(self.texts(engine))
-        route = Router({"huawu": YES, "huawu:judge": lambda request: option(request, value=hearts)})
+        route = Router({"huawu:judge": lambda request: option(request, value=hearts)})   # the flower is the question
         card = self.drive(engine, engine.judge("P1", "闪电"), route)
-        self.assertEqual(self.asked(route), [("P1", "huawu"), ("P1", "huawu:judge")])
+        self.assertEqual(self.asked(route), [("P1", "huawu:judge")])
         self.assertEqual(card, hearts)
         self.assertEqual(self.zone(engine, card), "resolving")
         self.assertEqual(len(self.pile(engine, "P1", "flower")), 3)

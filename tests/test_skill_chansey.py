@@ -9,7 +9,7 @@ DUEL = ("chansey", "caocao")
 
 
 def wish_for(seat: str) -> Router:
-    return Router({"qiyuan": YES, "qiyuan:cost": FIRST, "qiyuan:target": f"target:{seat}"})
+    return Router({"qiyuan:cost": FIRST, "qiyuan:target": f"target:{seat}"})
 
 
 class QiyuanTests(SkillCase):
@@ -21,9 +21,9 @@ class QiyuanTests(SkillCase):
         duel, = self.give(engine, "P1", "duel")                      # a red trick is a price now
         self.clear_hand(engine, "AI1")
         mark = len(self.texts(engine))
-        route = Router({"qiyuan": YES, "qiyuan:cost": FIRST, "qiyuan:target": "target:AI1"})
+        route = Router({"qiyuan:cost": FIRST, "qiyuan:target": "target:AI1"})
         self.fired(engine, "turn_ended", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "qiyuan"), ("P1", "qiyuan:cost"), ("P1", "qiyuan:target")])
+        self.assertEqual(self.asked(route), [("P1", "qiyuan:cost"), ("P1", "qiyuan:target")])
         self.assertEqual(self.kinds(engine, "P1"), ["sha", "duel"])              # every red card was offered
         self.assertEqual(self.zone(engine, tao), "discard_pile")
         self.assertEqual(engine.flag("AI1", "qiyuan"), ("P1", 4))
@@ -65,7 +65,7 @@ class QiyuanTests(SkillCase):
         self.fired(engine, "turn_ended", "P1", wish_for("AI1"))
         self.give(engine, "P1", "tao")
         mark = len(self.texts(engine))
-        route = Router({"qiyuan": YES, "qiyuan:cost": FIRST, "qiyuan:target": "target:P1"})
+        route = Router({"qiyuan:cost": FIRST, "qiyuan:target": "target:P1"})
         self.fired(engine, "turn_ended", "P1", route)
         seat_ask = next(request for request in route.asked if request.kind == "qiyuan:target")
         self.assertNotIn("target:AI1", [o.choice_id for o in seat_ask.options])   # 每人一枚: 曹操 holds one already

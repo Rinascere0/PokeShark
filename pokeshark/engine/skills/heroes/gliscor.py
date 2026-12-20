@@ -107,13 +107,14 @@ class Zhongdu(Skill):
             yield from g.draw(player_id, 1, self.name)
             return
         wears = tuple(card_id for seat in g.seats(others_of=player_id) for card_id in g.equipment(seat))
-        if wears and (yield from g.ask_yes(heal, player_id, "【中毒】（阴）：可获得其他角色的一张装备牌。")):
-            taken = yield from g.ask_cards(player_id, g.prompt_of(heal, player_id, step="take"), heal.name,
-                                           "获得其一张装备牌。", wears, category="take", pick="least")
-            if taken:
-                g.say(heal, player_id, f"获得{g.card_word(taken[0])}", (taken[0],))
-                yield from g.obtain(player_id, taken)
-                return
+        taken = () if not wears else (yield from g.ask_cards(
+            player_id, g.prompt_of(heal, player_id, step="take"), heal.name,
+            "【中毒】（阴）：可获得其他角色的一张装备牌。", wears, category="take", pick="least",
+            optional=True, word="不获得，失去1点体力", want=True))
+        if taken:
+            g.say(heal, player_id, f"获得{g.card_word(taken[0])}", (taken[0],))
+            yield from g.obtain(player_id, taken)
+            return
         g.say(heal, player_id, "【中毒】（阴）：无合法装备牌，失去1点体力")
         yield from g.lose_hp(player_id, 1, self.name)
 

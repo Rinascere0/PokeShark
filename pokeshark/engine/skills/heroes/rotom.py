@@ -75,10 +75,11 @@ class Guihuo(Skill):
     def on_turn_ended(self, g, ev) -> AnyGenerator:
         if ev.player != ev.who or not g.areas(ev.who):
             return
-        if not (yield from g.ask_yes(self, ev.who, "结束阶段，可以弃一张牌并进行一次判定：若花色相同，指定一名其他角色，其在你下个回合开始前首次造成的非火焰伤害-1；否则，获得判定牌。")):
+        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                      "结束阶段，可以弃一张牌并进行一次判定：若花色相同，指定一名其他角色，其在你下个回合开始前首次造成的非火焰伤害-1；否则，获得判定牌。", g.areas(ev.who),
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not lost:
             return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃一张牌。", g.areas(ev.who),
-                                      category="discard", pick="least")
         yield from g.discard_of(ev.who, lost, self)
         card_id = yield from g.judge(ev.who, self.name)
         if card_id is None or g.finished or not lost:

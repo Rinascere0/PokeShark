@@ -873,6 +873,10 @@ def _log_line(event: Mapping[str, Any], theme: "Theme") -> dict:
 
 
 SEVERAL = "（可以多选：选好以后点「{}」）"
+EXACTLY = ("（要选{0}张，选好以后点「{1}」）", "（要选{0}名角色，选好以后点「{1}」）", "（要选{0}项，选好以后点「{1}」）")
+"""What is said of how many a prompt takes: SEVERAL where it takes more than one, and EXACTLY -- cards, seats or things --
+where it takes exactly as many as its least AND may be declined (a cost of exactly two, 2026-12-20: 冰魄, 突袭): the key
+that confirms stays dark for fewer, and the way out is 取消."""
 OR_A_SEAT = "，或先点一个角色"
 ONE_SEAT_MORE = "：再点一名角色"
 WAITING = "等待中…"
@@ -938,6 +942,20 @@ def decline_of(request: Mapping[str, Any]) -> dict | None:
     """The one way a prompt can be declined -- its option of the category ``pass`` -- when there is exactly one."""
     passes = [option for option in request["options"] if option["category"] == "pass"]
     return passes[0] if len(passes) == 1 else None
+
+
+def how_many(request: Mapping[str, Any], word: str) -> str:
+    """The note at the end of what a prompt says about how it is answered (SEVERAL, EXACTLY); nothing for one answer."""
+    if request["max"] <= 1:
+        return ""
+    if request["min"] == request["max"] and decline_of(request) is not None:
+        answers = [option for option in request["options"] if option["category"] != "pass"]
+        if answers and all(option["card"] for option in answers):
+            return EXACTLY[0].format(request["min"], word)
+        if answers and all(option.get("seat") for option in answers):
+            return EXACTLY[1].format(request["min"], word)
+        return EXACTLY[2].format(request["min"], word)
+    return SEVERAL.format(word)
 
 
 def yes_of(request: Mapping[str, Any] | None) -> dict | None:
@@ -1406,11 +1424,10 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     held = {entry["option"] for entry in view["skills"] if entry["option"]}
     decline = decline_of(request)
     view["word"] = confirm_word(request)
-    view["context"] = "　".join(part for part in (request["title"], request["message"]) if part) \
-        + (SEVERAL.format(view["word"]) if request["max"] > 1 else "")
+    view["context"] = "　".join(part for part in (request["title"], request["message"]) if part) + how_many(request, view["word"])
     # the hint is what the prompt asks (its title), and under it what it says of it -- the rules' own words
     view["hint"] = request["title"] or request["message"]
-    view["detail"] = (request["message"] if request["title"] else "") + (SEVERAL.format(view["word"]) if request["max"] > 1 else "")
+    view["detail"] = (request["message"] if request["title"] else "") + how_many(request, view["word"])
     tray = view["tray"] = tray_of(model, choice)
     # a prompt whose cards are all the person's own has no tray: it is answered in the hand, where the cards that are no
     # answer are dimmed, and the cards of mine that are not in the hand stand in its row on loan (2026-12-12, the user's

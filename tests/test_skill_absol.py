@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pokeshark.engine.state import Visibility
 
-from tests.skill_case import PASS, YES, Router, SkillCase, option
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option
 
 HEROES = ("absol", "caocao", "simayi", "guanyu", "lvbu")
 """The table of the scenes: 阿勃梭鲁 with 曹操 next to it (the others ask nothing of their own)."""
@@ -23,9 +23,9 @@ class ZaiETests(SkillCase):
         doom = self.give(engine, "P1", "tao", suit="hearts")[0]
         self.give(engine, "AI1", "tao", "shan")
         mark = len(self.texts(engine))
-        route = Router({"zai_e": YES, "zai_e:card": lambda request: option(request, value=doom), "AI1:flash": PASS})
+        route = Router({"zai_e:card": lambda request: option(request, value=doom), "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("AI1", "flash"), ("P1", "zai_e"), ("P1", "zai_e:card"), ("AI1", "jianxiong")])
+        self.assertEqual(self.asked(route), [("AI1", "flash"), ("P1", "zai_e:card"), ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertEqual(self.pile(engine, "AI1", "doom"), (doom,))
         self.assertEqual(engine.state.cards[doom].visibility, Visibility.OWNER_ONLY)     # the hero's eyes only
@@ -39,16 +39,16 @@ class ZaiETests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "sha", "tao")
         self.give(engine, "AI1", "tao", "shan")
-        route = Router({"zai_e": PASS, "AI1:flash": PASS})
+        route = Router({"zai_e:card": PASS, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("AI1", "flash"), ("P1", "zai_e"), ("AI1", "jianxiong")])
+        self.assertEqual(self.asked(route), [("AI1", "flash"), ("P1", "zai_e:card"), ("AI1", "jianxiong")])
         self.assertEqual(engine.piles_of("AI1"), ())
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")                     # the 杀 was the hero's last card
         self.give(engine, "AI1", "tao", "shan")
-        route = Router({"zai_e": YES, "AI1:flash": PASS})
+        route = Router({"zai_e:card": FIRST, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])      # nothing to lay: not asked
         self.assertEqual(engine.piles_of("AI1"), ())
@@ -58,7 +58,7 @@ class ZaiETests(SkillCase):
         self.drive(engine, engine.to_pile("AI1", "doom", dooms, face_down=True), Router())
         self.give(engine, "P1", "sha")
         self.give(engine, "AI1", "tao")
-        route = Router({"zai_e": YES})
+        route = Router({"zai_e:card": FIRST})
         self.acted(engine, "play:kill", route)
         self.assertEqual([kind for _, kind in self.asked(route) if "zai_e" in kind], [])   # three already: not asked
         self.assertEqual(len(self.pile(engine, "AI1", "doom")), 3)
@@ -68,16 +68,16 @@ class ZaiETests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "sha", "tao")
         self.give(engine, "AI1", "tao", "shan")
-        route = Router({"zai_e": PASS, "AI1:flash": PASS})
+        route = Router({"zai_e:card": PASS, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("AI1", "flash"), ("P1", "zai_e"), ("AI1", "jianxiong")])
+        self.assertEqual(self.asked(route), [("AI1", "flash"), ("P1", "zai_e:card"), ("AI1", "jianxiong")])
         self.assertEqual(engine.piles_of("AI1"), ())
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")                     # the 杀 was the hero's last card
         self.give(engine, "AI1", "tao", "shan")
-        route = Router({"zai_e": YES, "AI1:flash": PASS})
+        route = Router({"zai_e:card": FIRST, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])      # nothing to lay: not asked
         self.assertEqual(engine.piles_of("AI1"), ())
@@ -96,10 +96,10 @@ class ZaiETests(SkillCase):
         def cost(request):                                  # the card of the suit of the top 【厄】 where there is one
             return option(request, value=same) or option(request, value=other)
 
-        route = Router({"ask:zai_e": YES, "ask:zai_e:cost": cost})
+        route = Router({"ask:zai_e:cost": cost})
         self.fired(engine, "turn_started", "AI1", route)
         self.assertEqual(self.asked(route), [
-            ("AI1", "ask:zai_e"), ("AI1", "ask:zai_e:cost"), ("AI1", "ask:zai_e"), ("AI1", "ask:zai_e:cost")])
+            ("AI1", "ask:zai_e:cost"), ("AI1", "ask:zai_e:cost")])
         self.assertEqual(self.cards(engine, "AI1"), [top])              # kept the one whose suit agreed
         self.assertEqual(self.pile(engine, "AI1", "doom"), (under,))    # the other stays, flipped for all to see
         self.assertEqual(engine.state.cards[under].visibility, Visibility.PUBLIC)
@@ -109,9 +109,9 @@ class ZaiETests(SkillCase):
             "曹操弃置：【桃】。",
             "阿勃梭鲁发动灾厄，曹操翻开【桃】（hearts:3），弃置【桃】（diamonds:Q）：花色不同。",
         ])
-        route = Router({"ask:zai_e": PASS})
+        route = Router({"ask:zai_e:cost": PASS})
         self.fired(engine, "turn_started", "AI1", route)                # what is left may be left alone
-        self.assertEqual(self.asked(route), [("AI1", "ask:zai_e")])
+        self.assertEqual(self.asked(route), [("AI1", "ask:zai_e:cost")])
         self.assertEqual(self.pile(engine, "AI1", "doom"), (under,))
 
     def test_with_three_cards_left_the_carrier_loses_three_vigour_and_takes_them_all(self) -> None:
@@ -122,9 +122,9 @@ class ZaiETests(SkillCase):
             self.drive(engine, engine.to_pile("AI1", "doom", card, face_down=True), Router())
         self.give(engine, "AI1", "tao")
         mark = len(self.texts(engine))
-        route = Router({"ask:zai_e": PASS})
+        route = Router({"ask:zai_e:cost": PASS})
         self.fired(engine, "turn_started", "AI1", route)                 # left alone, the reckoning follows
-        self.assertEqual(self.asked(route), [("AI1", "ask:zai_e")])
+        self.assertEqual(self.asked(route), [("AI1", "ask:zai_e:cost")])
         self.assertEqual(self.hp(engine, "AI1"), 1)
         self.assertEqual(self.kinds(engine, "AI1"), ["tao", "tao", "shan", "sha"])
         self.assertEqual([engine.state.cards[card].visibility for card in dooms], [Visibility.OWNER_ONLY] * 3)

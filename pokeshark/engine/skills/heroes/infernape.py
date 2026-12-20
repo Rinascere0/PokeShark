@@ -51,10 +51,11 @@ class Dianran(Skill):
         if (ev.source != ev.who or ev.nature != "fire" or ev.kind != "sha" or g.flag(ev.who, "dianran_locked")
                 or not g.flag(ev.who, "dianran_live") or not g.equipment(ev.target)):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"此【杀】对{g.name(ev.target)}造成了伤害；可以弃置其装备区内一张牌。")):
+        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="strip"), self.name,
+                                      f"此【杀】对{g.name(ev.target)}造成了伤害；可以弃置其装备区内一张牌。", g.equipment(ev.target),
+                                      category="discard", pick="most", optional=True, word="不发动", want=True)
+        if not lost:
             return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="strip"), self.name, "弃置其装备区内一张牌。",
-                                      g.equipment(ev.target), category="discard", pick="most")
         yield from g.discard(lost)
 
 

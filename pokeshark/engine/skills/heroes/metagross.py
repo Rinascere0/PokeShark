@@ -40,9 +40,10 @@ class Yingzhao(Skill):
         basic = g.basic_cards(ev.who)
         if not basic:
             return
-        if not (yield from g.ask_yes(self, ev.who, f"对{g.name(ev.target)}的【杀】命中了；可以弃一张基本牌，令此【杀】伤害+1。")):
+        lost = yield from g.ask_cards(ev.who, f"{self.id}:cost", self.name,
+                                      f"对{g.name(ev.target)}的【杀】命中了；可以弃一张基本牌，令此【杀】伤害+1。", basic,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not lost:
             return
-        lost = yield from g.ask_cards(ev.who, f"{self.id}:cost", self.name, "弃一张基本牌，令此【杀】伤害+1。", basic,
-                                      category="discard", pick="least")
         yield from g.discard_of(ev.who, lost, self)
         ev.bonus = int(ev.bonus) + 1

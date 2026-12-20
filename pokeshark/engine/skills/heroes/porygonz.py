@@ -55,11 +55,12 @@ class Fenxi(Skill):
         seats = tuple(seat for seat in g.seats(others_of=ev.who) if not g.pile(seat, ANALYSIS))
         if not seats:
             return
-        if not (yield from g.ask_yes(self, ev.who, "可将一张手牌背面置于一名其他角色处，称为【码】（每人一张，合计两张）。")):
-            return
+        card_id = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="card"), self.name,
+                                         "可将一张手牌背面置于一名其他角色处，称为【码】（每人一张，合计两张）。", g.hand(ev.who),
+                                         category="put", pick="least", optional=True, word="不发动", want=True)
+        if not card_id:
+            return                                              # nothing laid: the turn's use is not spent
         g.count_use(ev.who, self.id, "turn")
-        card_id = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="card"), self.name, "将一张手牌置于其他武将牌上方。",
-                                         g.hand(ev.who), category="put", pick="least")
         seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "置于一名其他武将牌上方。",
                                       seats, pick="enemy")
         if card_id and seat:

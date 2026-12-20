@@ -124,10 +124,10 @@ class YingqiuTests(SkillCase):
         self.give(engine, "P1", "sha", "sha")
         self.give(engine, "AI1", "tao", "shan")
         mark = len(self.texts(engine))
-        route = Router({"yingqiu": YES, "yingqiu:cost": FIRST, "yingqiu:target": FIRST, "AI1:flash": PASS})
+        route = Router({"yingqiu:cost": FIRST, "yingqiu:target": FIRST, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [
-            ("AI1", "flash"), ("AI1", "jianxiong"), ("P1", "yingqiu"), ("P1", "yingqiu:cost"),
+            ("AI1", "flash"), ("AI1", "jianxiong"), ("P1", "yingqiu:cost"),
             ("P1", "yingqiu:target"), ("AI1", "flash")])              # the deemed 杀 is answered too
         self.assertEqual(self.hp(engine, "AI1"), 2)                                   # the 杀, then the 杀 of 影球
         self.assertEqual(self.kinds(engine, "P1"), [])
@@ -142,9 +142,9 @@ class YingqiuTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "sha", "sha")
         self.give(engine, "AI1", "tao", "shan")
-        route = Router({"yingqiu": PASS, "AI1:flash": PASS})
+        route = Router({"yingqiu:cost": PASS, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong"), ("P1", "yingqiu")])
+        self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong"), ("P1", "yingqiu:cost")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertEqual(self.kinds(engine, "P1"), ["sha"])
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "dunzi"))
@@ -153,7 +153,7 @@ class YingqiuTests(SkillCase):
         self.give(engine, "P1", "sha", suit="hearts")
         self.give(engine, "P1", "tao", suit="diamonds")
         self.give(engine, "AI1", "tao", "shan")
-        route = Router({"yingqiu": YES, "AI1:flash": PASS})
+        route = Router({"yingqiu:cost": FIRST, "AI1:flash": PASS})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
@@ -164,7 +164,7 @@ class YingqiuTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "sha", "sha")
         self.give(engine, "AI1", "tao")
-        self.acted(engine, "play:kill", Router({"yingqiu": YES, "yingqiu:cost": FIRST, "yingqiu:target": FIRST}))
+        self.acted(engine, "play:kill", Router({"yingqiu:cost": FIRST, "yingqiu:target": FIRST}))
         self.assertIn("yingxi", engine.skills_of("P1"))
         mark = len(self.texts(engine))
         route = Router()
@@ -224,22 +224,22 @@ class TheDraftCapsTests(SkillCase):
         self.give(engine, "P1", "sha", suit="diamonds")
         self.give(engine, "P1", "dismantle", suit="clubs")            # the only black card: the cost of 影球
         self.clear_hand(engine, "AI1")
-        route = Router({"yingqiu": YES, "yingqiu:cost": FIRST, "yingqiu:target": FIRST})
+        route = Router({"yingqiu:cost": FIRST, "yingqiu:target": FIRST})
         self.acted(engine, "play:kill", route)
-        self.assertEqual([kind for _, kind in self.asked(route) if kind == "yingqiu"], ["yingqiu"])
+        self.assertEqual([kind for _, kind in self.asked(route) if kind.startswith("yingqiu")], ["yingqiu:cost", "yingqiu:target"])
         # the deemed 杀 was counted by nothing: the hero's own 杀 of the phase is still there
         self.assertTrue(any(action.startswith("play:kill") for action in self.action_ids(engine)))
-        route = Router({"yingqiu": YES})
+        route = Router({"yingqiu:cost": FIRST})
         self.acted(engine, "play:kill", route)
-        self.assertEqual([kind for _, kind in self.asked(route) if kind == "yingqiu"],
+        self.assertEqual([kind for _, kind in self.asked(route) if kind.startswith("yingqiu")],
                          [])                                           # once a turn: not asked of the second 杀
-        route = Router({"yingqiu": YES, "yingqiu:cost": FIRST, "yingqiu:target": FIRST})
+        route = Router({"yingqiu:cost": FIRST, "yingqiu:target": FIRST})
         engine.state.turn_number += 1
         engine._player("AI1").hp = 4                                  # the table is not to end here
         self.give(engine, "P1", "sha", suit="diamonds")
         self.give(engine, "P1", "dismantle", suit="clubs")
         self.acted(engine, "play:kill", route)                        # the next turn asks again
-        self.assertEqual([kind for _, kind in self.asked(route) if kind == "yingqiu"], ["yingqiu"])
+        self.assertEqual([kind for _, kind in self.asked(route) if kind.startswith("yingqiu")], ["yingqiu:cost", "yingqiu:target"])
 
     def test_yingxi_is_once_a_play_phase(self) -> None:
         engine = self.scene(("aegislash", "caocao"))

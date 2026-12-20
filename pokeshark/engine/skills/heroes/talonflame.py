@@ -27,10 +27,11 @@ class Jifeng(Skill):
                       if g.card_kind(card_id) == "sha" and g.is_kill_target(ev.who, seat, card_id))
         if not kills:
             return
-        if not (yield from g.ask_yes(self, ev.who, f"{g.name(seat)}的回合开始或结束；可以对其使用一张【杀】（每轮限两次，同一回合限一次）。")):
+        chosen = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="card"), self.name,
+                                        f"{g.name(seat)}的回合开始或结束；可以对其使用一张【杀】（每轮限两次，同一回合限一次）。", kills,
+                                        category="use", pick="least", optional=True, word="不发动", want=True)
+        if not chosen:
             return
-        chosen = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="card"), self.name, f"对{g.name(seat)}使用一张【杀】。",
-                                        kills, category="use", pick="least")
         if chosen and g.alive(seat) and g.alive(ev.who):
             g.count_use(ev.who, self.id, "round", "turn")
             yield from g.use_card(ev.who, chosen[0], (seat,), said=False)

@@ -75,7 +75,7 @@ class ZhongduTests(SkillCase):
     def test_the_heros_poison_heals_instead(self) -> None:
         engine = self.scene(DUEL)
         mark = len(self.texts(engine))
-        route = Router({"duliao": YES, "duliao:take": FIRST})
+        route = Router({"duliao:take": FIRST})
         self.fired(engine, "preparation", "P1", route)                  # the hero holds the 毒: 毒疗, no ask
         self.assertEqual(self.asked(route), [])
         self.assertEqual(self.lines(engine, mark), ["天蝎王发动毒疗，【中毒】（阳）：摸一张牌。", "天蝎王摸1张牌。"])

@@ -24,9 +24,9 @@ class DianranTests(SkillCase):
         self.assertEqual(self.kinds(engine, "P1"), ["sha", "shan"])                # the first red card went
         self.assertEqual(self.lines(engine, mark), ["烈焰猴发动点燃，弃置【桃】。"])
         mark = len(self.texts(engine))
-        route = Router({"dianran": YES, "dianran:strip": FIRST, "flash": PASS})
+        route = Router({"dianran:strip": FIRST, "flash": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("P1", "dianran"), ("P1", "dianran:strip")])
+        self.assertEqual(self.asked(route), [("P1", "dianran:strip")])
         self.assertEqual(self.kinds(engine, "AI1", equipment=True), [])           # the weapon stripped
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.told(engine, mark, "烈焰猴使用【杀】。", "关羽受到烈焰猴造成的1点火属性杀伤害，体力降至3。")
@@ -50,15 +50,15 @@ class DianranTests(SkillCase):
         self.equip(engine, "AI1", "crossbow")
         self.acted(engine, "skill:dianran", Router({"dianran:cost": lambda request: option(request, value=tao)}))
         mark = len(self.texts(engine))
-        route = Router({"dianran": PASS, "flash": PASS})
+        route = Router({"dianran:strip": PASS, "flash": PASS})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("P1", "dianran")])
+        self.assertEqual(self.asked(route), [("P1", "dianran:strip")])
         self.assertEqual(self.kinds(engine, "AI1", equipment=True), ["crossbow"])  # kept: the hero refused
         self.assertEqual(self.lines(engine, mark), ["烈焰猴使用【杀】。", "【杀】已锁定关羽为实际目标。",
                                                     "关羽受到烈焰猴造成的1点火属性杀伤害，体力降至3。"])
         mark = len(self.texts(engine))
         self.acted(engine, "play:kill", route)                                    # the 杀 after it is an ordinary one
-        self.assertEqual(self.asked(route), [("P1", "dianran")])
+        self.assertEqual(self.asked(route), [("P1", "dianran:strip")])
         self.assertEqual(self.lines(engine, mark), ["烈焰猴使用【杀】。", "【杀】已锁定关羽为实际目标。",
                                                     "关羽受到烈焰猴造成的1点杀伤害，体力降至2。"])
 
