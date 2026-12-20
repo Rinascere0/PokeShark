@@ -315,6 +315,63 @@ class PageFilesTests(unittest.TestCase):
         self.assertIn("if (broad) plates[index].style.setProperty('--broad', kind + 'px');", script)
         self.assertIn("node.style.removeProperty('--broad');", script)
 
+    def test_the_rim_of_what_a_face_writes_is_a_layer_under_the_words(self):
+        """手机端出现另一个问题：点数全部变成亮白色了 (2026-12-20, the user's word on their phone).  What is written over the picture of a
+        face -- its rank, the name under the pill -- takes a rim (ui/card.py, ``write``: a path stroked with the rim, then filled).  On
+        the web the rim was ``-webkit-text-stroke`` on the word with ``paint-order: stroke fill``, which not every browser honours on
+        text: one that paints the stroke OVER the fill drew the rank of every face white, its ink covered by the rim -- emulated in
+        headless Chromium with ``paint-order: normal``: dark 124 / light 1974 in the box of a rank of 12 px on a phone and 676 / 7425 in
+        one of 24 px on a desk, where the page as it was had 990 / 948 and 4119 / 3683.  So the size of the font was not the cause: the
+        order of the painting was.  Now the rim is a layer of its own UNDER the word (``rimmed`` of shark.js: the same lines once more,
+        absolutely over the whole of the word, ``.sk-rim``), and the word itself is filled above it: the same picture in either browser
+        (990 / 948 and 4119 / 3683 with and without the emulation).  How it looks is seen in pictures; the tests have no layout, so what
+        is pinned is that no rule of the page asks for ``paint-order`` on text again and that the three words of a face are made by
+        ``rimmed``."""
+        script = SCRIPT.read_text(encoding="utf-8")
+        style = (SCRIPT.parent / "shark.css").read_text(encoding="utf-8")
+        # no rule of the style sheet paints a stroke before a fill by ``paint-order``: on text not every browser honours it (the one
+        # place the script still asks for it is the sign of the suit, an SVG shape, where every browser does)
+        self.assertNotIn("paint-order", style)
+        self.assertEqual(re.findall(r"paintOrder", script), ["paintOrder"])
+        self.assertIn(".sk-card.has-face .sk-card-rank, .sk-card.has-face .sk-card-name { color: var(--sk-face-ink); isolation: isolate; }", style)
+        self.assertIn(".sk-card.has-face .sk-card-rank { position: relative; }", style)
+        self.assertIn("    position: absolute; inset: 0; z-index: -1; color: var(--sk-face-rim); pointer-events: none; user-select: none;\n"
+                      "    -webkit-text-stroke: calc(1.6px * var(--u)) var(--sk-face-rim);", style)
+        # the rank in the pill, the name on one line under it and the name two letters on a line: each in two layers
+        self.assertEqual(script.count("rimmed('"), 3)
+        for made in ("var number = rimmed('span', 'sk-card-rank', [rank]);",
+                     "var whole = rimmed('div', 'sk-card-name is-at-left', [name]);",
+                     "var lines = rimmed('div', 'sk-card-name is-at-left', rows);"):
+            self.assertIn(made, script)
+        # and nothing else makes them: the makers of the words of a PAPER card are where they were (one rank, one name; the other
+        # three ``'sk-card-name'`` are in the two lists of what is taken off a card before it is drawn again and in the list of what the
+        # fitting measures -- 4 is what a grep of the script counts)
+        self.assertEqual(script.count("el('span', 'sk-card-rank'"), 1)
+        self.assertEqual(script.count("'sk-card-name'"), 4)
+        self.assertEqual(script.count("'sk-card-name is-at-left'"), 2)          # both made by ``rimmed``
+
+    def test_what_a_face_writes_is_held_to_its_pill_and_not_to_a_box_from_the_edges(self):
+        """数字还是特别小，像上标一样 (2026-12-20, the user's word on the preview, the second time that day: 牌面左上角的花色和点数字体
+        加大，目前在手牌区看不清太小了 was the first).  After the hand is on the page ``Page.prototype.fitWords`` measures what each card
+        writes and makes a word smaller, a pixel at a time, until it is inside the card: ``CARD_SAFE`` hundredths of the card's height
+        from its edges, on paper.  A card whose picture is the whole front of it writes nothing in such a box: its rank stands IN the
+        pill of the picture, about the middle of it -- 15 hundredths of the card's height under its top, where the box begins at
+        8 -- and its name under the pill, from the pill's left edge (5 hundredths from the card's).  So neither was ever inside the box,
+        and the rank of every such card of the HAND came down to 6 px (the sign of the suit is a picture and kept its size): on the web
+        page alone, for the stage, the piles and the tray never come to that pass, and the desktop page has none.  For those cards the box
+        begins where the pill does, and the rank is held across only (the pill's height ``placeInFace`` has given it); a paper card is
+        held as before.  The page here is one of boxes that answer as the cards do, laid out as ``placeInFace`` and ``placeCorner``
+        lay a word on the wide card; what it prints is what a browser measured by the probes of the round."""
+        if _node() is None:
+            self.skipTest("node is not on the PATH")
+        got = _run({"line": "    root.PokeShark.inside = {fitWords: Page.prototype.fitWords};"}, "", FIT_WORDS)
+        self.assertEqual(got, {
+            "face_whole": ["sk-card-rank 21px", "sk-card-name 26px"],      # the rank in the pill and the name under it: as written
+            "face_strip": ["sk-card-rank 21px", "sk-card-name 23px"],      # under the next card too, as wide as what is seen of it
+            "face_over_pill": ["sk-card-name 6px"],                       # a name over the pill is held to stand under it
+            "paper": ["sk-card-rank 21px", "sk-card-tag 6px"],            # a paper card: the box from the edges, as before
+        })
+
 
 INSIDE_LOAD = r"""
 'use strict';
@@ -2513,28 +2570,6 @@ class LayoutTests(unittest.TestCase):
         script = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("SETTLED.indexOf(stage.kind) >= 0 || playing", script)
         self.assertIn("(this.moves() ? this.ms(450) : 0) + 'ms'", script)
-
-    def test_what_a_face_writes_is_held_to_its_pill_and_not_to_a_box_from_the_edges(self):
-        """数字还是特别小，像上标一样 (2026-12-20, the user's word on the preview, the second time that day: 牌面左上角的花色和点数字体
-        加大，目前在手牌区看不清太小了 was the first).  After the hand is on the page ``Page.prototype.fitWords`` measures what each card
-        writes and makes a word smaller, a pixel at a time, until it is inside the card: ``CARD_SAFE`` hundredths of the card's height
-        from its edges, on paper.  A card whose picture is the whole front of it writes nothing in such a box: its rank stands IN the
-        pill of the picture, about the middle of it -- 15 hundredths of the card's height under its top, where the box begins at
-        8 -- and its name under the pill, from the pill's left edge (5 hundredths from the card's).  So neither was ever inside the box,
-        and the rank of every such card of the HAND came down to 6 px (the sign of the suit is a picture and kept its size): on the web
-        page alone, for the stage, the piles and the tray never come to that pass, and the desktop page has none.  For those cards the box
-        begins where the pill does, and the rank is held across only (the pill's height ``placeInFace`` has given it); a paper card is
-        held as before.  The page here is one of boxes that answer as the cards do, laid out as ``placeInFace`` and ``placeCorner``
-        lay a word on the wide card; what it prints is what a browser measured by the probes of the round."""
-        if _node() is None:
-            self.skipTest("node is not on the PATH")
-        got = _run({"line": "    root.PokeShark.inside = {fitWords: Page.prototype.fitWords};"}, "", FIT_WORDS)
-        self.assertEqual(got, {
-            "face_whole": ["sk-card-rank 21px", "sk-card-name 26px"],      # the rank in the pill and the name under it: as written
-            "face_strip": ["sk-card-rank 21px", "sk-card-name 23px"],      # under the next card too, as wide as what is seen of it
-            "face_over_pill": ["sk-card-name 6px"],                       # a name over the pill is held to stand under it
-            "paper": ["sk-card-rank 21px", "sk-card-tag 6px"],            # a paper card: the box from the edges, as before
-        })
 
     def test_the_seats_stand_round_the_stage_the_same_way_on_both_pages(self):
         """Where the seats stand on a table that has the room for broad cards (2026-12-20, the user's UI kit: 角色区域使用横向信息卡片):

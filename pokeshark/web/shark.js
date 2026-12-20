@@ -2306,6 +2306,26 @@
         return svg;
     }
 
+    /** Words written over the picture of a face, with a rim round their strokes (ui/card.py, ``write``: a path stroked with the rim,
+     * then filled with the ink): the rim is a LAYER OF ITS OWN under the word -- the same lines once more, absolutely over the whole
+     * of the word, stroked with the colour of the rim (``.sk-rim`` of shark.css) --, and the word itself above it, filled.  ``lines``:
+     * one string a line.  (Until the evening of 2026-12-20 the rim was ``-webkit-text-stroke`` on the word itself with ``paint-order:
+     * stroke fill``, which not every browser honours on text: one that paints the stroke OVER the fill drew the rank of every face
+     * white, its ink covered by the rim -- at any size, the whole of it on the small cards of a phone.  The user's word, on a phone:
+     * 点数全部变成亮白色了.) */
+    function rimmed(tag, className, lines) {
+        var node = el(tag, className), rim = el(tag, 'sk-rim');
+        [node, rim].forEach(function (layer) {
+            lines.forEach(function (line, index) {
+                if (index) layer.appendChild(document.createElement('br'));
+                layer.appendChild(document.createTextNode(line));
+            });
+        });
+        rim.setAttribute('aria-hidden', 'true');
+        node.appendChild(rim);
+        return node;
+    }
+
     // -- the art of the theme ----------------------------------------------------------------------------------------
 
     var DISPLAY = 'PokeSharkDisplay';
@@ -2538,7 +2558,7 @@
             corner.style.gap = gap + 'px';
             corner.appendChild(suitNode(card.suit, glyph, card.red ? 'var(--sk-face-red)' : 'var(--sk-face-ink)', 'var(--sk-face-rim)', rim));
             if (rank) {
-                var number = el('span', 'sk-card-rank', rank);
+                var number = rimmed('span', 'sk-card-rank', [rank]);
                 number.style.fontSize = px + 'px';
                 corner.appendChild(number);
             }
@@ -2550,7 +2570,7 @@
         var roomName = right - left, strip = false;
         var one = name && reveal ? Math.max(6, Math.min(Math.round(CARD_NAME * unit), Math.floor(roomName / name.length))) : 0;
         if (one && one >= Math.round(CARD_WHOLE_NAME * unit)) {
-            var whole = el('div', 'sk-card-name is-at-left', name);
+            var whole = rimmed('div', 'sk-card-name is-at-left', [name]);
             whole.style.left = left + 'px';
             whole.style.top = (top + down + CARD_FACE_NAME * unit) + 'px';
             whole.style.width = Math.max(0, roomName) + 'px';
@@ -2564,11 +2584,9 @@
             if (px < Math.round(10 * unit)) per = 1;
             px = Math.max(6, Math.min(most, Math.floor(roomName / per)));
             if (px >= Math.round(8 * unit)) {
-                var lines = el('div', 'sk-card-name is-at-left');
-                for (var start = 0; start < Math.min(name.length, 2 * per); start += per) {
-                    if (start) lines.appendChild(document.createElement('br'));
-                    lines.appendChild(document.createTextNode(name.slice(start, start + per)));
-                }
+                var rows = [];
+                for (var start = 0; start < Math.min(name.length, 2 * per); start += per) rows.push(name.slice(start, start + per));
+                var lines = rimmed('div', 'sk-card-name is-at-left', rows);
                 lines.style.left = left + 'px';
                 lines.style.top = (top + down + 2.5 * unit) + 'px';
                 lines.style.width = Math.max(0, roomName) + 'px';

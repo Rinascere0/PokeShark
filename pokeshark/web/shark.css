@@ -708,8 +708,15 @@
     background: var(--sk-face-picture) 0 0 / 100% 100% no-repeat;
 }
 .sk-card.has-face .sk-card-frame { display: none; }
-.sk-card.has-face .sk-card-rank, .sk-card.has-face .sk-card-name {
-    color: var(--sk-face-ink); -webkit-text-stroke: calc(1.6px * var(--u)) var(--sk-face-rim); paint-order: stroke fill;
+/* the words of a face are filled with the ink; their rim is a layer of its own UNDER them (``rimmed`` of shark.js: the same lines again,
+   absolutely over the whole of the word).  Each word is a stacking context of its own, that the layer under it stands over the picture
+   of the card.  (Until 2026-12-20 the rim was a stroke on the word itself, meant to be painted before the fill: not every browser
+   honours that order on text, and one that paints the stroke over the fill drew every rank of a face white -- the user's phone.) */
+.sk-card.has-face .sk-card-rank, .sk-card.has-face .sk-card-name { color: var(--sk-face-ink); isolation: isolate; }
+.sk-card.has-face .sk-card-rank { position: relative; }
+.sk-card.has-face .sk-rim {
+    position: absolute; inset: 0; z-index: -1; color: var(--sk-face-rim); pointer-events: none; user-select: none;
+    -webkit-text-stroke: calc(1.6px * var(--u)) var(--sk-face-rim);
 }
 .sk-card-seal {
     position: absolute; display: flex; align-items: center; justify-content: center; font-weight: 700; line-height: 1;
