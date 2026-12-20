@@ -134,7 +134,9 @@ data/  <-  engine/  <-  table.py  <-  scripted.py, selfplay.py          (tests/ 
   The rank is `FACE_RANK` (1.1) hundredths of the pill's height at the most -- 13 to 17 px in a card of the hand, 17 to 21 in
   the wide one; it was 12, and for that day 1.25 (as tall as the pill) until the user asked for one size smaller in the
   evening (将目前所有牌面的数字小一号) --, and no larger than leaves what it paints within the pill: measured in the font it is written in on the desktop
-  (`card.painted`), estimated on the web (`boldTall` of `shark.js`: a digit 0.78 of its size, a J and a Q 1.2), the tail
+  (`card.painted`), estimated on the web (`boldTall` of `shark.js`: a digit 0.78 of its size, a J and a Q 1.0 -- 1.2 until the evening of
+  that day, which made them two to three pixels smaller than the desktop's; measure before changing it, `tmp/probe_ink_web.py`
+  of the round's folder), the tail
   of a J and of a Q allowed `FACE_TAIL` out of the pill.  A mini card's pill is shorter than the least that reads
   (`FACE_RANK_LEAST`): there the pill wins, down to `FACE_FLOOR`.  `FacePictureTests` pins the rule by relations, not by
   a font's numbers; its two literal pins are of the font of the gate.

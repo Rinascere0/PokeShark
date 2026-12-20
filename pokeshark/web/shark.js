@@ -2486,9 +2486,12 @@
      * strokes (``spread``). */
     var BOLD_WIDE = {J: 0.45, K: 0.66, A: 0.70, Q: 0.78};
 
-    /** How tall ``words`` paint at ``px`` pixels in bold: a digit about three quarters of its size, a J and a Q a fifth more -- their
-     * tail hangs under the line (ui/card.py measures it, ``painted``; ``CARD_FACE_TALL`` and ``CARD_FACE_TAILED``). */
-    var CARD_FACE_TALL = 0.78, CARD_FACE_TAILED = 1.2;
+    /** How tall ``words`` paint at ``px`` pixels in bold: a digit about three quarters of its size, a J and a Q about as tall as their
+     * size -- their tail hangs under the line (ui/card.py measures it in the font, ``painted``; ``CARD_FACE_TALL`` and
+     * ``CARD_FACE_TAILED``).  A fifth more was said of a J and of a Q until the evening of 2026-12-20, and it made them two to three
+     * pixels smaller than the desktop page's: measured in the font of this machine -- canvas in headless Chromium, and off a picture
+     * at eight pixels a pixel -- a J paints 0.88 to 1.0 of its size and a Q 0.88 to 1.06, as the desktop measures 0.93 to 1.08. */
+    var CARD_FACE_TALL = 0.78, CARD_FACE_TAILED = 1.0;
     function boldTall(words, px) {
         return (/[JQ]/.test(words) ? CARD_FACE_TAILED : CARD_FACE_TALL) * px;
     }
