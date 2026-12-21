@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 from pokeshark.data.words import EQUIPMENT_SLOT_LABELS
 from pokeshark.engine.state import Visibility
 
@@ -14,6 +14,7 @@ class Xifa(Skill):
 
     id = "xifa"
     limit = "play"
+    opens = True                             # the button opens it; its 段 asks whom, then which, then their card
     ai_value = 40
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
@@ -23,18 +24,35 @@ class Xifa(Skill):
         return True
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        """Whom, which and (where the two swap a slot) which of their cards, as the text says (2026-12-21, the
+        user's rule: 遵从技能的顺序逻辑): for the person all in one 段 -- 点「戏法」, a seat, the choice, their card
+        in that slot, 确定 -- and 取消 before that and nothing moved.  The swap or the trade happens once the 段
+        is confirmed; the hand card given for it is asked after, as the text says (交给一张手牌).  A computer
+        names the seat with the button, as it always did, and is asked the choice and the card."""
         seat = target_id
-        if seat is None or not g.alive(seat):
+        if seat is not None and not g.alive(seat):
             return
-        taken = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="choose"), self.name, "选择一项。",
-                                     (("swap", "交换与其装备区里相同位置的牌", "swap"),
-                                      ("trade", "获得其一张手牌，然后交给其一张手牌", "trade")), pick="swap")
-        if taken == "swap" and g.equipment(seat):
-            theirs = g.equipment(seat)
-            slot_of = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="slot"), self.name,
-                                             "交换相同位置的牌：选择其装备区的一张牌。", theirs, category="take", pick="most")
-            if not slot_of:
-                return
+        # the third place is on the swap way only: where nobody wears anything it is on no way, and the 段 has
+        # two places (what each place chose comes back for the places the 段 has, in their order)
+        places = yield from g.ask_segment(
+            self, player_id,
+            Slot.seats(f"{self.id}:seat", self.name, "指定一名其他角色。", lambda before, named: self.targets(g, player_id),
+                       holds=True),
+            Slot.one(f"{self.id}:choose", self.name, "选择一项。",
+                     (("swap", "交换与其装备区里相同位置的牌", "swap"),
+                      ("trade", "获得其一张手牌，然后交给其一张手牌", "trade")), pick="swap"),
+            Slot.cards(f"{self.id}:slot", self.name, "交换相同位置的牌：选择其装备区的一张牌。",
+                       lambda before, named: g.equipment(before[0][0]) if before and before[1] and before[1][0] == "swap"
+                       else None,
+                       category="take", pick="most"),
+            seats=(target_id,) if target_id else ())
+        named = places[0] if places else ()
+        taken = places[1] if len(places) > 1 else ()
+        slot_of = places[2] if len(places) > 2 else ()
+        if not named or not taken:
+            return
+        seat = named[0]
+        if taken[0] == "swap" and slot_of and g.alive(seat):
             their_card = slot_of[0]
             slot = g.card_subtype(their_card)
             mine = next((card_id for card_id in g.equipment(player_id) if g.card_subtype(card_id) == slot), None)
@@ -49,7 +67,7 @@ class Xifa(Skill):
                 if given:
                     g.say(self, player_id, f"交给{g.name(seat)}一张手牌", given, private=True)
                     yield from g.obtain(seat, given)
-        elif taken == "trade" and g.hand(seat):
+        elif taken[0] == "trade" and g.hand(seat):
             g.say(self, player_id, f"获得{g.name(seat)}一张手牌，然后交给其一张手牌")
             yield from g.obtain(player_id, (g.state.random_stream.choice(g.hand(seat)),))
             if g.hand(player_id):

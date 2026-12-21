@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 from pokeshark.data.cards import CARD_KIND_BY_ID
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 from pokeshark.engine.skills.kit import IMMEDIATE_TRICKS
+
+NAMED_BY_ONE = ("duel", "dismantle", "steal", "indulgence", "borrow_sword")
+"""The tricks of 恶作 that name somebody when they are used (the others name nobody: the place of their targets
+is not on that way of the 段)."""
 
 
 @register
@@ -14,6 +18,7 @@ class Ezuo(Skill):
 
     id = "ezuo"
     limit = "turn"
+    opens = True                             # the button opens it; its 段 asks for the card, the trick, whom, the aim
     offensive = True
     ai_value = 70
 
@@ -21,19 +26,54 @@ class Ezuo(Skill):
         return bool(g.cards_of(player_id, category="basic", color="red"))
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        """The card, which trick, and whom, as the text says (2026-12-21, the user's rule: 遵从技能的顺序逻辑):
+        for the person all in one 段 -- 点「恶作」, the card, the trick, whom it names, 确定 -- and 取消 before
+        that and nothing was used.  A trick that names nobody goes without the seats, and one whose targets are
+        empty is not offered; 借刀杀人 names the wielder and then whom its 【杀】 is for (two places, the second's
+        by the first)."""
         reds = g.cards_of(player_id, category="basic", color="red")
-        chosen = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="card"), self.name,
-                                        "将一张红色基本牌当非延时锦囊使用。", reds, category="use", pick="least")
-        if not chosen:
+        if not reds:
             return
-        card_id = chosen[0]
-        kind = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="kind"), self.name, "当哪种锦囊牌使用？",
-                                    tuple((item, f"当【{CARD_KIND_BY_ID[item].name}】使用", item)
-                                          for item in IMMEDIATE_TRICKS if item != "negate"), pick="duel")
-        targets = yield from g.ask_card_targets(player_id, g.prompt_of(self, player_id, step="target"), self.name,
-                                                f"将{g.card_word(card_id)}当【{CARD_KIND_BY_ID[kind].name}】用于…", card_id,
-                                                as_kind=kind)
-        if targets is None:
+
+        def whom(before, named):
+            if not before or len(before) < 2 or not before[1]:
+                return None
+            card_id, kind = before[0][0], before[1][0]
+            if kind == "borrow_sword":
+                return g._borrow_sword_wielders(player_id)
+            if kind in NAMED_BY_ONE:
+                return g.card_targets(player_id, kind, card_id)
+            return None                            # a trick that names nobody: the place is not on that way
+
+        places = yield from g.ask_segment(
+            self, player_id,
+            Slot.cards(f"{self.id}:card", self.name, "将一张红色基本牌当非延时锦囊使用。", reds, category="use", pick="least"),
+            Slot.one(f"{self.id}:kind", self.name, "当哪种锦囊牌使用？",
+                     tuple((item, f"当【{CARD_KIND_BY_ID[item].name}】使用", item)
+                           for item in IMMEDIATE_TRICKS if item != "negate"), pick="duel"),
+            Slot.seats(f"{self.id}:target", self.name,
+                       lambda before, named: f"将{g.card_word(before[0][0])}当【{CARD_KIND_BY_ID[before[1][0]].name}】用于…"
+                       if before and len(before) > 1 and before[1] else "将其用于…",
+                       whom, pick=lambda before, seats: "duel" if before and len(before) > 1 and before[1]
+                       and before[1][0] == "duel" else "enemy"),
+            Slot.seats(f"{self.id}:target:aim", self.name, "其【杀】用于…",
+                       lambda before, named: g._borrow_sword_targets(before[2][0], player_id)
+                       if len(before) > 2 and before[2] and before[1][0] == "borrow_sword" else None, pick="enemy",
+                       prefix="aim:"))
+        card_id = places[0][0] if places and places[0] else None
+        kind = places[1][0] if places and len(places) > 1 and places[1] else None
+        targets = places[2] if places and len(places) > 2 else ()
+        if kind == "borrow_sword":
+            # the trick names two seats, as the card does: who holds the weapon, then whom its 【杀】 is for (the second
+            # place, by the first).  Both go with the card -- until 2026-12-22 only the wielder did, and the engine
+            # came apart settling the trick (``IndexError``, one cue after the page had sent the whole 段: seen in a
+            # real game on the page; PENDING 72 is this crash of the flow before 段)
+            targets = (*targets, *(places[3] if len(places) > 3 else ()))
+            if len(targets) < 2:
+                return
+        if card_id is None or kind is None:
+            return
+        if kind in NAMED_BY_ONE and not targets:
             return
         g.set_flag(player_id, "ezuo_card", card_id, until="turn")
         g.set_flag(player_id, "ezuo_hurt", (), until="turn")

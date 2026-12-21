@@ -38,6 +38,10 @@
     var HINT_READY = '已选{}{}', HINT_MORE_CARDS = '已选{}：再点一张手牌和它一起用', HINT_USE = '点「使用」';
     var HINT_OR_SEAT = '，或先点一个角色', HINT_CHANGE_SEAT = '，或换一名角色', HINT_ANOTHER_SEAT = '再点一名角色';
     var HINT_CLICK_SEATS = '点{}', HINT_ONE_MORE_SEAT = '，或再点一名角色', HINT_WAITING = '{}的{}';
+    var HINT_CHANGE_CARD = '，或换一张牌', HINT_CHANGE_ITEM = '，或换一项', HINT_ONE_MORE_CARD = '，或再点一张牌';
+    // what a place of a 段 says of taking another, or one more, by what it chooses (presenter.CHANGE_OF_SORT / MORE_OF_SORT)
+    var CHANGE_OF_SORT = {seats: HINT_CHANGE_SEAT, cards: HINT_CHANGE_CARD, one: HINT_CHANGE_ITEM},
+        MORE_OF_SORT = {seats: HINT_ONE_MORE_SEAT, cards: HINT_ONE_MORE_CARD, one: ''};
     var LOG_TITLE = '对战记录', LOG_LEVELS = ['战斗', '全部'];
     /* the two levels of the log (the user's UI review of 2026-12-11): 0 the battle -- cards played, damage, healing,
        equipment, skills --, 1 everything the rules say; the rules have no third, more detailed level */
@@ -610,20 +614,27 @@
         return after[key] !== undefined ? after[key] : after['*'];
     }
 
-    /** Where a 段 stands for what is down (presenter.segment_where): ``picks`` what is chosen in each place, ``at`` the
-     * place chosen in now (null: every place is satisfied), ``open`` the options that can be clicked now and the place
-     * each is chosen in, ``left`` what is down that no place takes on the way the 段 went. */
+    /** Where a 段 stands for what is down (presenter.segment_where): ``picks`` what is chosen in each place -- an
+     * entry for every place, empty where the place is not on the way the 段 went --, ``at`` the place chosen in now
+     * (the first ON THE WAY with fewer than it takes; null: every place is satisfied), ``open`` the options that can
+     * be clicked now and the place each is chosen in, ``left`` what is down that no place takes on the way the 段
+     * went. */
     function segmentWhere(request, chosen) {
         var told = segmentOf(request) || [], picks = [], rest = chosen.slice(), at = null, open = {};
         told.forEach(function (place) {
             var offered = segmentOffered(place, picks), here;
-            if (at !== null || offered === null || offered === undefined) return;
+            if (offered === null || offered === undefined) {
+                picks.push([]);                       // the place is not on that way: nothing is chosen in it
+                return;
+            }
+            if (at !== null) return;
             here = rest.filter(function (optionId) { return offered.indexOf(optionId) >= 0; });
             picks.push(here);
             rest = rest.filter(function (optionId) { return here.indexOf(optionId) < 0; });
         });
-        picks.forEach(function (here, k) {
-            if (at === null && here.length < told[k].least) at = k;
+        told.forEach(function (place, k) {
+            var way = picks.slice(0, k);
+            if (at === null && segmentOffered(place, way) != null && picks[k].length < place.least) at = k;
         });
         picks.forEach(function (here, k) {
             if (at !== null && k > at) return;
@@ -659,40 +670,89 @@
         if (choice.default !== null && choice.chosen.indexOf(choice.default) < 0) choice.default = null;
     }
 
+    /** What a place of a 段 says on the way the places before it were filled (presenter.segment_says); ``message``
+     * where it says the same on every way. */
+    function segmentSays(place, picks) {
+        var says = place.says || {}, said = says[segmentKey(picks)];
+        return said !== undefined ? said : place.message;
+    }
+
     /** What the page says of a 段 and whether 确定 answers (presenter._segment_words). */
+    /** The options of a 段 that carry a card, on the way the 段 goes -- those chosen now; where none is, those its places
+     * may still offer after what was chosen (the ways of ``after`` whose picks include what is down).  The key that confirms
+     * says 使用 or 弃置 by them, and 确定 where the way takes no card (presenter.segment_cards). */
+    function segmentCards(request, told, where, choice) {
+        var chosen = request.options.filter(function (option) {
+            return !!option.card && choice.chosen.indexOf(option.id) >= 0;
+        });
+        if (chosen.length) return chosen;
+        var found = {};
+        told.forEach(function (place, k) {
+            var before = {};
+            where.picks.slice(0, k).forEach(function (here) {
+                here.forEach(function (optionId) { before[optionId] = true; });
+            });
+            Object.keys(place.after).forEach(function (way) {
+                var offered = place.after[way];
+                var onWay = way === '*' || Object.keys(before).every(function (optionId) {      // every way while nothing is down
+                    return way.split(' ').indexOf(optionId) >= 0;
+                });
+                if (offered && onWay) offered.forEach(function (optionId) { found[optionId] = true; });
+            });
+        });
+        return request.options.filter(function (option) { return !!option.card && found[option.id]; });
+    }
+
     function segmentWords(model, request, told, where, choice, view) {
         var byId = {}, names = {}, seats = namesOf(model);
-        var cards = '', whom = '', soFar, lead = '【' + request.title + '】', last, more;
-        function asks(place) {
-            return place.message + howMany({min: place.least, max: place.most, options: []}, view.word);
+        var soFar, lead = '【' + request.title + '】', last, more, parts = [];
+        function asks(place, before) {
+            return segmentSays(place, before) + howMany({min: place.least, max: place.most, options: []}, view.word);
+        }
+        function lastReal() {
+            var found = 0;
+            told.forEach(function (place, k) {
+                if (segmentOffered(place, where.picks.slice(0, k)) != null) found = k;
+            });
+            return found;
         }
         request.options.forEach(function (option) { byId[option.id] = option; });
         model.hand.concat(view.loans).forEach(function (card) { names[card.id] = card.name; });
-        choice.chosen.forEach(function (optionId) {
-            if (byId[optionId].card) cards += '【' + names[byId[optionId].card.id] + '】';
+        request.options.forEach(function (option) {             // a card neither in the hand nor on loan: 戏法's slot takes one of theirs
+            if (option.card) names[option.card.id] = option.card.name;
         });
-        choice.chosen.forEach(function (optionId) {
-            if (byId[optionId].seat != null) {
-                whom += (whom ? '、' : '') + (seats[byId[optionId].seat] !== undefined ? seats[byId[optionId].seat] : byId[optionId].seat);
-            }
+        where.picks.forEach(function (here, k) {
+            var bySeat = false, words = [];
+            if (!here.length || segmentOffered(told[k], where.picks.slice(0, k)) == null) return;
+            here.forEach(function (optionId) {
+                var entry = byId[optionId];
+                if (entry.card) words.push('【' + names[entry.card.id] + '】');
+                else if (entry.seat != null) {
+                    bySeat = true;
+                    words.push(seats[entry.seat] !== undefined ? seats[entry.seat] : entry.seat);
+                } else words.push(entry.words || entry.label);
+            });
+            parts.push(bySeat ? words.join('、') : words.join(''));
         });
-        soFar = cards + (whom ? (cards ? '→ ' : '') + whom : '');            // 【杀】→ 关羽, or 关羽 alone
+        soFar = parts.join('→ ');                                       // 【杀】→ 关羽, or 弃置一张牌→ 【杀】→ 关羽
         if (!choice.chosen.length) {
-            view.context = [request.title, asks(told[0])].filter(Boolean).join('　');
+            view.context = [request.title, asks(told[0], [])].filter(Boolean).join('　');
             view.hint = request.title;                        // what it asks is the skill's name; under it what the place says
-            view.detail = asks(told[0]);
+            view.detail = asks(told[0], []);
         } else if (where.at === null) {
             view.context = lead + '已选' + soFar;
             view.hint = '已选' + soFar;
-            last = where.picks.length - 1;
+            last = lastReal();
             more = Object.keys(where.open).filter(function (optionId) {
                 return where.open[optionId] === last && where.picks[last].indexOf(optionId) < 0;
             });
-            view.detail = '点「' + view['word'] + '」' + (!more.length ? '' : told[last].most === 1 ? HINT_CHANGE_SEAT : HINT_ONE_MORE_SEAT);
+            view.detail = '点「' + view['word'] + '」' + (!more.length ? '' :
+                (told[last].most === 1 ? CHANGE_OF_SORT[told[last].sort] || HINT_CHANGE_SEAT
+                                       : MORE_OF_SORT[told[last].sort] || HINT_ONE_MORE_SEAT));
         } else {
-            view.context = lead + '已选' + soFar + '：' + asks(told[where.at]);
+            view.context = lead + '已选' + soFar + '：' + asks(told[where.at], where.picks.slice(0, where.at));
             view.hint = '已选' + soFar;
-            view.detail = asks(told[where.at]);
+            view.detail = asks(told[where.at], where.picks.slice(0, where.at));
         }
         // the key that confirms answers once every place has what it takes; 取消 is the whole 段 not used, at any step
         view.useOn = where.at === null;
@@ -731,9 +791,9 @@
         request.options.forEach(function (option) { labels[option.id] = option.words; });   // a suit as its sign, never its word
         var decline = declineOf(request), inTray = {};
         if (told !== null) {
-            // what the key that confirms says by the cards the 段 uses (使用 where they are used, 弃置 where they are thrown
-            // away); the seats say nothing of it
-            var used = request.options.filter(function (option) { return !!option.card; });
+            // what the key that confirms says by the cards the 段 uses on the way it goes (使用 where they are used, 弃置
+            // where they are thrown away; segmentCards): the seats say nothing of it, and 确定 where the way takes no card
+            var used = segmentCards(request, told, where, choice);
             view.word = used.length ? confirmWord(Object.assign({}, request, {options: used})) : '确定';
         } else {
             view.word = confirmWord(request);
@@ -837,32 +897,45 @@
         var request = model.request || null;
         if (!request || request.kind !== PROMPT || !waitsForPerson(model)) return null;
         var layout, zones;
+        var told = segmentOf(request), where = told !== null ? segmentWhere(request, choice.chosen) : null;
+        var open = where ? where.open : null;
         if (ORDER_PROMPTS.indexOf(request.prompt) >= 0) {
             layout = 'order';
             zones = orderZones(model, choice);
         } else if (AREA_PROMPTS.indexOf(request.prompt) >= 0) {
             layout = 'areas';
             zones = [areasZone(model, choice)];
-        } else if (elsewhere(model)) {
+        } else if (elsewhere(model, open)) {
             layout = 'pick';
-            zones = pickZones(model, choice);
+            zones = pickZones(model, choice, open);
         } else {
             return null;                             // every card of it is the person's own: the hand answers (2026-12-12)
         }
-        return {layout: layout, title: request.title, message: request.message, min: request.min, max: request.max, zones: zones};
+        // a 段's tray says what the place it is asking in asks (a place of the 段 asked in the tray is answered there)
+        var message = request.message;
+        if (where) {
+            var at = where.at !== null ? where.at : told.reduce(function (found, place, k) {
+                return segmentOffered(place, where.picks.slice(0, k)) != null ? k : found;
+            }, 0);
+            message = segmentSays(told[at], where.picks.slice(0, at)) || message;
+        }
+        return {layout: layout, title: request.title, message: message, min: request.min, max: request.max, zones: zones};
     }
 
     /** Whether the prompt offers, or showed whole, a card that is not the person's own -- one that is neither in their hand,
      * nor their equipment, nor in their judgement area, nor in a pile of theirs: such a prompt is answered in the tray, which
-     * shows every card of it (presenter._elsewhere). */
-    function elsewhere(model) {
+     * shows every card of it (presenter._elsewhere).  ``open`` -- the options a 段 takes now -- narrows what is asked of:
+     * no tray where the cards that are not the person's own belong to a place the 段 is not asking in yet. */
+    function elsewhere(model, open) {
         var request = model.request, me = mine(model), own = {};
+        var options = open === null || open === undefined ? request.options
+            : request.options.filter(function (option) { return open[option.id] !== undefined; });
         model.hand.forEach(function (card) { own[card.id] = true; });
         me.slots.forEach(function (slot) { if (slot.card) own[slot.card.id] = true; });
         me.judge.forEach(function (card) { own[card.id] = true; });
         (me.piles || []).forEach(function (pile) { pile.cards.forEach(function (card) { own[card.id] = true; }); });
         if ((request.pool || []).some(function (card) { return !own[card.id]; })) return true;
-        return request.options.some(function (option) { return !!(option.card && !own[option.card.id]); });
+        return options.some(function (option) { return !!(option.card && !own[option.card.id]); });
     }
 
     /** The cards of mine a prompt offers that are not in my hand -- what I have equipped, what lies in my judgement area, what
@@ -906,8 +979,14 @@
         return item;
     }
 
-    function pickZones(model, choice) {
+    function pickZones(model, choice, open) {
         var request = model.request, hand = {}, equipped = {}, first = {}, zones = [], items = [], revealed = {};
+        if (open !== null && open !== undefined) {
+            // a 段: what a place the 段 is not asking in yet offers is not in the tray (presenter._pick_zones)
+            request = Object.assign({}, request, {options: request.options.filter(function (option) {
+                return open[option.id] !== undefined;
+            })});
+        }
         var me = model.seats.filter(function (seat) { return seat.me; })[0];
         model.hand.forEach(function (card) { hand[card.id] = card; });
         me.slots.forEach(function (slot) { if (slot.card) equipped[slot.card.id] = slot.card; });
@@ -1141,6 +1220,25 @@
         choice.chosen.forEach(function (optionId) { chosen[optionId] = true; });
         return model.hand.concat(loansOf(model)).filter(function (card) { return card.option && chosen[card.option]; })
             .map(function (card) { return card.id; });
+    }
+
+    /** The option a click on the plate of ``seatId`` answers (presenter.seat_option): the first that names the seat.
+     * In a 段 the place being asked in now comes first, then the deepest place that still takes the seat -- 借刀杀人's
+     * wielder and the aim of its 杀 can name the same seat (2026-12-21).  Where no place offers the seat the first
+     * option that names it comes back: the click is one the 段 does not take. */
+    function seatOption(request, choice, seatId) {
+        var options = request.options.filter(function (item) { return item.seat === seatId; });
+        if (!options.length) return null;
+        if (segmentOf(request) === null) return options[0];
+        var where = segmentWhere(request, choice.chosen);
+        var lit = options.filter(function (item) { return where.open[item.id] !== undefined; });
+        if (where.at !== null) {
+            var asked = lit.filter(function (item) { return where.open[item.id] === where.at; });
+            return asked.length ? asked[0] : (lit.length ? lit[0] : options[0]);
+        }
+        return lit.length ? lit.reduce(function (deep, item) {
+            return where.open[item.id] > where.open[deep.id] ? item : deep;
+        }) : options[0];
     }
 
     // -- what the page shows ----------------------------------------------------------------------------------------
@@ -2075,7 +2173,7 @@
         if (!model || !waitsForPerson(model)) return this.cameTo(null);
         var request = model.request, choice = this.choice;
         if (request.kind === PROMPT) {
-            var option = request.options.find(function (item) { return item.seat === seatId; }) || null;
+            var option = seatOption(request, choice, seatId);
             if (option) {
                 if (segmentOf(request) === null && request.max === 1) return this.cameToWord(answeredNow(model, choice, option.id));
                 pick(request, choice, option.id);
@@ -4066,9 +4164,14 @@
         nodes.tray.hidden = !tray;
         if (tray) this.fitTray(tray, client);
         this.placeTray();
-        var bar = reading.bar, barKey = JSON.stringify(bar);
+        var bar = reading.bar;
+        if (this.drawn.bar !== undefined && this.drawn.barPhone !== this.flows()) {
+            this.drawn.bar = undefined;                 // the page came onto a phone or left it: a 段's line is drawn anew (``folded``)
+        }
+        var barKey = JSON.stringify(bar);
         if (this.drawn.bar !== barKey) {
             this.drawn.bar = barKey;
+            this.drawn.barPhone = this.flows();
             // the hint says what to do next and the line under it what is chosen or what the prompt says of it; the whole
             // sentence that said where the player is (until 2026-12-11) is the tool tip of the hint
             nodes.hint.textContent = bar.hint || bar.context;
@@ -4076,7 +4179,10 @@
             nodes.detail.textContent = bar.detail || '';
             nodes.detail.hidden = !bar.detail;
             nodes.flow.replaceChildren();
+            var drawn = 0, page = this;
             bar.buttons.forEach(function (option) {
+                if (page.folded(option)) return;        // a 段 on a phone: the places before the one asked in now keep what is down alone
+                drawn += 1;
                 var node = button(option.look === 'Pass' ? 'sk-pass' : 'sk-option', 'button', '');
                 node.dataset.id = option.id;
                 node.title = option.tip;
@@ -4089,7 +4195,7 @@
                 node.setAttribute('aria-pressed', option.checked ? 'true' : 'false');
                 nodes.flow.appendChild(node);
             });
-            nodes.flow.hidden = !bar.buttons.length;
+            nodes.flow.hidden = !drawn;
             nodes.note.textContent = bar.note;
             nodes.note.hidden = !bar.note;
             nodes.end.hidden = !bar.end;
@@ -4126,7 +4232,8 @@
             nodes.overlayStatus.textContent = overlay.status;
             nodes.overlayStatus.hidden = !overlay.status;
         }
-        // last: the box of a seat's skills, where its plate stands now that everything has its size
+        // last: the line of the hint and the box of a seat's skills, where everything stands now that it has its size
+        this.placeHint();
         this.showPeek();
         this.drawnSize = this.layoutKey();
         this.inDraw = false;
@@ -4542,6 +4649,24 @@
         return getComputedStyle(this.nodes.centre).getPropertyValue('--sk-phone-mode').trim();
     };
 
+    /** Whether the button ``option`` (one of the reading's ``bar.buttons``) is not drawn: on a PHONE, in a 段, the line shows
+     *  the place asked in now -- the options of the places before it that are not down are left out, and what was chosen in
+     *  them stays as one lit button (a tap on it takes the choice up and its place is asked again, with all its options).
+     *  Eight buttons on the line of a low phone (恶作's tricks, 2026-12-22) left the table 115 px while the seat it asked
+     *  for was to be clicked there; so the table has its room again at that place.  A desk keeps every option (the reading
+     *  is the same on both: this is the drawing alone). */
+    Page.prototype.folded = function (option) {
+        var client = this.client, request = client.model && client.model.request;
+        if (!this.flows() || !request || request.kind !== PROMPT || segmentOf(request) === null) return false;
+        var told = segmentOf(request), where = segmentWhere(request, client.choice.chosen), asked = where.at, last = 0;
+        told.forEach(function (place, k) {
+            if (segmentOffered(place, where.picks.slice(0, k)) != null) last = k;
+        });
+        if (asked === null) asked = last;                // every place has what it takes: the last of them is the one to change
+        var mine = request.options.find(function (item) { return item.id === option.id; });
+        return !!mine && mine.slot !== undefined && mine.slot !== null && mine.slot < asked && !option.checked;
+    };
+
     /** Whether the style sheet lays the table out in phone mode; on a desk the page places everything. */
     Page.prototype.flows = function () {
         return !!root.getComputedStyle && getComputedStyle(this.nodes.centre).getPropertyValue('--sk-table-flow').trim() === '1';
@@ -4721,6 +4846,8 @@
     };
     /** The cells of the side columns of the flanked table: a narrow plate (``is-flank``). */
     var SIDE_CELLS = {ml: true, mr: true, bl: true, br: true};
+    /** How far the line of the hint keeps from a card of the stage on the landscape phone (``clearOfStage``). */
+    var CLEAR = 6;
 
     /** Where the line of the hint stands: in the tall phone on the table itself, along its foot (2026-12-18, the user's
      *  word: 竖屏下…在牌桌里明显更好) -- anywhere else in the bar over the hand, where the style sheet puts it.  The line
@@ -4732,6 +4859,35 @@
         var parent = onTable ? nodes.table : nodes.bar;
         if (hint.parentNode !== parent) parent.appendChild(hint);
         hint.classList.toggle('is-on-table', onTable);
+        this.clearOfStage(hint, onTable);
+    };
+
+    /** The landscape phone (``flows()`` and not ``tall``): the line stands over the console's top edge, off the layout, at the top
+     *  right of my own card (shark.css; the user's word of 2026-12-18: 横屏模式…位置是合适的).  A row of buttons on the
+     *  console's line makes the console taller and the table shorter, and the stage's cards come down to where the line stands:
+     *  on 2026-12-22 every 段 that has buttons on its line (飞盘, 热焰, 戏法, 恶作 -- the second step of the 段) wrote
+     *  「已选…」 over the foot of the card on the stage.  Where the line's box would stand on a card of the stage, it is set
+     *  with its right edge 6 px short of the leftmost of them and grows left from there (``is-clear``: nothing of it over a
+     *  card); anywhere else it stays where the style sheet puts it.  Measured when everything has its size (the end of a draw,
+     *  a resize). */
+    Page.prototype.clearOfStage = function (hint, onTable) {
+        hint.classList.remove('is-clear');
+        hint.style.right = '';
+        if (onTable || !this.flows() || !hint.textContent) return;
+        var left = Infinity, top = Infinity, bottom = -Infinity;
+        Array.prototype.forEach.call(this.nodes.stage.querySelectorAll('.sk-card'), function (card) {
+            if (!card.offsetParent) return;                 // hidden
+            var box = card.getBoundingClientRect();
+            left = Math.min(left, box.left);
+            top = Math.min(top, box.top);
+            bottom = Math.max(bottom, box.bottom);
+        });
+        if (!isFinite(left)) return;
+        var box = hint.getBoundingClientRect();
+        if (box.right <= left - CLEAR || box.bottom <= top || box.top >= bottom) return;   // clear of the cards
+        var bar = this.nodes.bar.getBoundingClientRect();
+        hint.style.right = Math.max(0, Math.round(bar.right - (left - CLEAR))) + 'px';
+        hint.classList.add('is-clear');
     };
 
     /** Place the seats' cards, the stage and the piles as the desktop page does (``TableView._relayout``), by the width and the

@@ -5,7 +5,8 @@ everything that is chosen between two effects is one 段.  In a 段 the choices 
 says (a card first where it says 弃一张牌，然后对一名角色…), nothing is done until ONE 确定, and 取消 is the
 whole 段 not used.  Until that day a skill asked each choice as a question of its own, with a 确定 after each.
 
-A skill writes a 段 as places (``Slot``): ``g.ask_segment(self, player, Slot.cards(...), Slot.seats(...))``.  What
+A skill writes a 段 as places (``Slot``): ``g.ask_segment(self, player, Slot.cards(...), Slot.seats(...))``.  A
+place is cards (``Slot.cards``), seats (``Slot.seats``) or one of several things (``Slot.one``).  What
 is done with them is in ``rules.ask_segment``:
 
 - for the person's seat the engine asks the whole 段 as ONE question, whose context (``segment``) tells the page
@@ -35,7 +36,9 @@ its skill: the place is then to offer the same whatever was chosen before."""
 PASS = ChoiceOption("pass", "取消", "pass")
 """The way out of a 段: it stands for 取消, which a page has as a key and never draws as an option."""
 
-CARDS, SEATS = "cards", "seats"
+CARDS, SEATS, ONE = "cards", "seats", "one"
+"""The sorts of place: cards chosen in the hand (and what stands in its row on loan), seats chosen on their
+plates, and one of several things chosen on its buttons (``ask_one``'s choices)."""
 
 
 class Declined(Exception):
@@ -74,12 +77,19 @@ class Question:
 
     def answered(self, answer: str | tuple[str, ...]) -> tuple[Any, ...]:
         """What the skill gets back for the answer: what the options it names stand for that are not the way out,
-        in the order they were offered; none where it names none."""
+        in the order they were offered; none where it names none.  An option that carries nothing stands for its
+        own id -- the id is what a place of one-of-several (``Slot.one``) gives back, as ``ask_one`` returned it."""
         said = (answer,) if isinstance(answer, str) else tuple(answer or ())
-        return tuple(option.value for option in self.options if option.category != "pass" and option.choice_id in said)
+        return tuple(self.standing(option) for option in self.options
+                     if option.category != "pass" and option.choice_id in said)
+
+    @staticmethod
+    def standing(option: ChoiceOption) -> Any:
+        """What an option stands for: what it carries, or its own id where it carries nothing."""
+        return option.value if option.value is not None else option.choice_id
 
     def stands_for(self, option_id: str) -> Any:
-        return next(option.value for option in self.options if option.choice_id == option_id)
+        return next(self.standing(option) for option in self.options if option.choice_id == option_id)
 
 
 @dataclass(frozen=True)
@@ -97,6 +107,12 @@ class Slot:
     what is left of the place is asked where the button named its first seat and more may be named -- the question
     the skill asked before there were 段 (升拳's 至多再指定几名).  The person is not asked it: the place is theirs
     whole, after the places the skill's text puts before it.
+
+    ``asked``: how the place is asked one after the other (a computer's way) where that differs from how the whole
+    段 offers it -- the way to choose nothing among its options (``ask_cards``'s ``optional``), which the whole 段
+    has as 取消.  ``out``: the same for a place of one-of-several whose question carried an option of declining
+    where it was asked alone (净化's 不再选择).  ``pick`` may be a function of ``(before, seats)`` where what the
+    computer goes by differs by the way (恶作: 决斗's targets are gone at by another word than the rest's).
     """
 
     sort: str
@@ -107,43 +123,82 @@ class Slot:
     least: int = 1
     most: int | None = None
     category: str = "discard"
-    pick: str = "least"
+    pick: Any = "least"
     holds: bool = False
     more: tuple[str, str, bool] | None = None
+    asked: dict[str, Any] | None = None
+    out: tuple[str, str, str] | None = None
+    prefix: str = "target:"
 
     @classmethod
     def cards(cls, kind: str, title: str, message: Any, cards: Any, *, least: int = 1, most: int | None = None,
-              category: str = "discard", pick: str = "least") -> Slot:
-        """A place where cards are chosen (``rules.ask_cards`` says what ``category`` and ``pick`` are)."""
-        return cls(CARDS, kind, title, message, cards, least, most, category, pick)
+              category: str = "discard", pick: str = "least",
+              asked: dict[str, Any] | None = None) -> Slot:
+        """A place where cards are chosen (``rules.ask_cards`` says what ``category`` and ``pick`` are).
+        ``asked``: how the place is asked where the places are asked one after the other -- a computer's way --,
+        where that differs from how the whole 段 offers it: ``optional`` and ``word`` put the way to choose
+        nothing FIRST (as ``ask_cards`` put it), ``want`` says what the computer thinks of it.  The whole 段 has
+        取消 in the place of such an option."""
+        return cls(CARDS, kind, title, message, cards, least, most, category, pick, asked=asked)
 
     @classmethod
     def seats(cls, kind: str, title: str, message: Any, seats: Any, *, least: int = 1, most: int = 1,
-              pick: str = "enemy", holds: bool = False, more: tuple[str, str, bool] | None = None) -> Slot:
-        """A place where seats are chosen."""
-        return cls(SEATS, kind, title, message, seats, least, most, "target", pick, holds, more)
+              pick: str = "enemy", holds: bool = False, more: tuple[str, str, bool] | None = None,
+              asked: dict[str, Any] | None = None, prefix: str = "target:") -> Slot:
+        """A place where seats are chosen.  ``prefix``: what its options are named by, where two places of one 段
+        both name seats (``rules.seats_question``)."""
+        return cls(SEATS, kind, title, message, seats, least, most, "target", pick, holds, more, asked, None, prefix)
+
+    @classmethod
+    def one(cls, kind: str, title: str, message: Any, choices: Any, *, pick: str = "first",
+            out: tuple[str, str, str] | None = None) -> Slot:
+        """A place where one of several things is chosen: ``ask_one``'s tuples of (id, what it says, its
+        category, and at the fourth place what it says at length).  ``out``: an option of declining that is
+        offered where the places are asked one after the other -- a computer's way, the question as the skill
+        asked it before there were 段 --, and stands for 取消 where the whole 段 is one question (the way out
+        of a 段 is its 取消, never a button of its own)."""
+        return cls(ONE, kind, title, message, choices, 1, 1, "choose", pick, out=out)
 
     def offered(self, before: tuple[Any, ...], seats: tuple[str, ...]) -> tuple | None:
         """What the place offers given what was chosen before it and the seats the button named."""
         items = self.items(before, seats) if callable(self.items) else self.items
         return None if items is None else tuple(items)
 
-    def question(self, g, player_id: str, before: tuple[Any, ...], seats: tuple[str, ...] = ()) -> Question | None:
+    def question(self, g, player_id: str, before: tuple[Any, ...], seats: tuple[str, ...] = (), *,
+                 one_by_one: bool = False) -> Question | None:
         """The question of the place as the rules ask it (``rules.cards_question``, ``rules.seats_question``):
         None where the place is not on that way of the 段, and where the rules make no question of what it offers
-        there (no seat, fewer cards than it takes once the cards marked 切裂 are left out)."""
+        there (no seat, fewer cards than it takes once the cards marked 切裂 are left out).  ``one_by_one``: the
+        question as the places are asked one after the other -- the way out of the place, where the place has one
+        (``asked``, ``out``), is among its options then, and is 取消 where the whole 段 is one question."""
         items = self.offered(before, seats)
-        return None if items is None else self.made(g, player_id, before, seats, items)
+        return None if items is None else self.made(g, player_id, before, seats, items, one_by_one=one_by_one)
 
-    def made(self, g, player_id: str, before: tuple[Any, ...], seats: tuple[str, ...], items: tuple) -> Question | None:
+    def made(self, g, player_id: str, before: tuple[Any, ...], seats: tuple[str, ...], items: tuple, *,
+             one_by_one: bool = False) -> Question | None:
         """The question of the place for ``items``, what it offers (``offered``; asked once, for asking the rules
         is not free: 破格 draws a card each time its question is put, PENDING 73)."""
         said = self.message(before, seats) if callable(self.message) else self.message
+        pick = self.pick(before, seats) if callable(self.pick) else self.pick
         most = self.most if self.most is not None else (self.least if self.sort == CARDS else 1)
+        if self.sort == ONE:
+            options = tuple(ChoiceOption(*choice[:3], None, choice[3]) if len(choice) == 4 else ChoiceOption(*choice[:3])
+                            for choice in items)
+            if not options:
+                return None
+            if one_by_one and self.out is not None:
+                options = (ChoiceOption(*self.out),) + options
+            return Question(self.kind, self.title, said, options, least=1, most=1,
+                            ai=g._hint({"pick": pick, "optional": False}, None, 1))
+        asked = self.asked or {}
+        extra = asked if one_by_one else {}
         if self.sort == CARDS:
             return g.cards_question(player_id, self.kind, self.title, said, items, least=self.least, most=most,
-                                    category=self.category, pick=self.pick)
-        return g.seats_question(self.kind, self.title, said, items, least=self.least, most=most, pick=self.pick)
+                                    category=self.category, pick=pick, optional=extra.get("optional", False),
+                                    word=extra.get("word", "不选择"), want=extra.get("want"))
+        return g.seats_question(self.kind, self.title, said, items, least=self.least, most=most, pick=pick,
+                                optional=extra.get("optional", False), word=extra.get("word", "不选择"),
+                                want=extra.get("want"), prefix=self.prefix)
 
 
 @dataclass
@@ -188,7 +243,9 @@ def _walk(g, player_id: str, slots: tuple[Slot, ...], at: int, before: tuple[Any
         return _ABSENT
     items = slots[at].offered(before, ())
     if items is None:
-        return _ABSENT                                   # the place is not on that way of the 段
+        # the place is not on that way of the 段: it is skipped, and the places after it are asked as if it
+        # were not there (a price of 弃置一张牌 whose card is asked between the price and the target)
+        return _walk(g, player_id, slots, at + 1, before)
     question = slots[at].made(g, player_id, before, (), items)
     if question is None or not question.options:
         # the place is on that way, but the rules make no question of it (no seat to name, fewer cards than it
@@ -245,14 +302,26 @@ def lay(g, player_id: str, slots: tuple[Slot, ...]) -> Laid | None:
 
     def tell(node: _Node, prefix: tuple[str, ...]) -> None:
         while len(told) <= node.at:
-            told.append({"kind": node.question.kind, "title": node.question.title, "message": node.question.message,
-                         "least": node.question.least, "most": node.question.most, "after": {}})
+            at = len(told)
+            if at == node.at:
+                told.append({"at": at, "kind": node.question.kind, "title": node.question.title,
+                             "message": node.question.message, "least": node.question.least,
+                             "most": node.question.most, "sort": slots[at].sort, "after": {}, "says": {}})
+            else:
+                # a place the walk skipped on every way that reaches this one: it is on no way here, and its
+                # entry only keeps the places in their order
+                slot = slots[at]
+                told.append({"at": at, "kind": slot.kind, "title": slot.title, "message": "", "least": slot.least,
+                             "most": slot.most if slot.most is not None else slot.least, "sort": slot.sort,
+                             "after": {}, "says": {}})
             stands.append({})
             ways.append([])
-        told[node.at]["after"][" ".join(sorted(prefix)) or "*"] = [option.choice_id for option in node.question.options]
+        key = " ".join(sorted(prefix)) or "*"
+        told[node.at]["after"][key] = [option.choice_id for option in node.question.options]
+        told[node.at]["says"][key] = node.question.message
         ways[node.at].append((prefix, node))
         for option in node.question.options:
-            stands[node.at][option.choice_id] = option.value
+            stands[node.at][option.choice_id] = Question.standing(option)
             if options.setdefault(option.choice_id, (node.at, option))[0] != node.at:
                 raise ValueError(f"{option.choice_id!r} is offered in two places of the 段")
         for ids, after in node.later.items():
@@ -269,6 +338,12 @@ def lay(g, player_id: str, slots: tuple[Slot, ...]) -> Laid | None:
         offered = list(place["after"].values())
         if offered and all(way == offered[0] for way in offered):
             place["after"] = {"*": offered[0]}
+        said = list(place["says"].values())
+        if not said or all(way == said[0] for way in said):
+            # what it says is the same however the places before were filled: the message carries it
+            if said:
+                place["message"] = said[0]
+            place["says"] = {}
     return Laid(told, (PASS, *(option for _, option in options.values())), stands)
 
 
@@ -290,7 +365,8 @@ def segment_split(chosen: tuple[str, ...], told: list[dict[str, Any]]) -> list[t
         key = " ".join(sorted(option_id for ids in taken for option_id in ids)) or "*"
         offered = place["after"].get(key, place["after"].get("*"))
         if offered is None:
-            break
+            taken.append(())            # the place is not on that way of the 段: nothing is chosen in it
+            continue
         here = tuple(option_id for option_id in rest if option_id in offered)
         if not place["least"] <= len(here) <= place["most"]:
             raise NotAnAnswer("bad_count", f"{len(here)} chosen for {place['kind']}; between {place['least']} and {place['most']}")

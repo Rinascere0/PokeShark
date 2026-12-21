@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 CHI = "chi"
 
@@ -47,6 +47,7 @@ class Feipan(Skill):
     """飞盘: 出牌阶段，你可移除任意数量的【齿】（至少一个），对一名其他角色造成等量伤害。"""
 
     id = "feipan"
+    opens = True                             # the button opens it; its 段 asks how many, then the seats
     offensive = True
     ai_value = 40
 
@@ -57,17 +58,26 @@ class Feipan(Skill):
         return g.seats(others_of=player_id) if teeth_of(g, player_id) >= 1 else ()
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        """How many teeth and whom, as the text says (2026-12-21, the user's rule: 遵从技能的顺序逻辑): for the
+        person both in one 段 -- 点「飞盘」, the teeth, a seat, 确定 -- and 取消 before that and nothing came off.
+        A computer names the seat with the button, as it always did, and is asked how many."""
         teeth = teeth_of(g, player_id)
-        if teeth < 1 or target_id is None or not g.alive(target_id):
+        if teeth < 1 or (target_id is not None and not g.alive(target_id)):
             return
-        taken = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="how"), self.name,
-                                     "移除几枚【齿】？", tuple((str(n), f"{n}枚【齿】", "how") for n in range(1, teeth + 1)),
-                                     pick=str(teeth))
-        count = int(taken) if str(taken).isdigit() else 1
+        taken, seats = yield from g.ask_segment(
+            self, player_id,
+            Slot.one(f"{self.id}:how", self.name, "移除几枚【齿】？",
+                     tuple((str(n), f"{n}枚【齿】", "how") for n in range(1, teeth + 1)), pick=str(teeth)),
+            Slot.seats(f"{self.id}:seat", self.name, "选择此伤害的目标。", lambda before, named: self.targets(g, player_id),
+                       holds=True),
+            seats=(target_id,) if target_id else ())
+        if not taken or not seats:
+            return
+        count = int(taken[0]) if str(taken[0]).isdigit() else 1
         if not 1 <= count <= teeth:
             count = 1
         g.set_flag(player_id, "chi", teeth - count)
         if teeth - count < 1:
             g.set_state(player_id, CHI, False)
-        g.say(self, player_id, f"移除{count}枚【齿】，对{g.name(target_id)}造成{count}点伤害")
-        yield from g.damage(player_id, target_id, count, skill=self)
+        g.say(self, player_id, f"移除{count}枚【齿】，对{g.name(seats[0])}造成{count}点伤害")
+        yield from g.damage(player_id, seats[0], count, skill=self)

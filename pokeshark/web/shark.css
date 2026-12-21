@@ -373,6 +373,9 @@
    ``Page.placeHint`` of shark.js moves it: in the tall phone into the table, anywhere else into the bar over the
    hand.  Absolute in both, so nothing moves when its words change; it never takes a click. */
 .sk-hint-line.is-on-table { position: absolute; z-index: 4; pointer-events: none; }
+/* the landscape phone, where the line's box would stand on a card of the stage (``Page.clearOfStage``): its right edge is
+   set by the script short of the card and it grows left from there, its lines hugging the card's side */
+.sk-bar .sk-hint-line.is-clear { left: auto; text-align: right; }
 .sk-detail { flex: 1 1 0; min-width: 0; color: var(--sk-muted); font-size: 12px; overflow-wrap: anywhere; }
 .sk-flow { flex: 0 1 auto; max-width: 75%; display: flex; flex-wrap: wrap; gap: 8px; }
 .sk-hand { flex: none; position: relative; height: 176px; --sk-hand-cap: 112; --sk-hand-least: 4; --sk-hand-row: 180; }

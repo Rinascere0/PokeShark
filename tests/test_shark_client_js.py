@@ -964,6 +964,12 @@ class ReadingsTests(unittest.TestCase):
         found["yingyong"] = _segment(SEGMENT_GAMES["yingyong"], "yingyong")
         found["zashua"] = _segment(SEGMENT_GAMES["zashua"], "zashua")
         found["shengquan"] = _segment(SEGMENT_GAMES["shengquan"], "shengquan")
+        # the second day's 段 (2026-12-21): a place that takes an option of its own (飞盘), one that is on a way only (热焰),
+        # one answered in the tray (戏法's slot), and 借刀杀人's wielder and the aim of its 杀 (恶作)
+        found["feipan"] = _segment(SEGMENT_GAMES["feipan"], "feipan")
+        found["reyan"] = _segment(SEGMENT_GAMES["reyan"], "reyan")
+        found["xifa"] = _segment(SEGMENT_GAMES["xifa"], "xifa")
+        found["ezuo"] = _segment(SEGMENT_GAMES["ezuo"], "ezuo")
         return found
 
     def cases(self):
@@ -1026,6 +1032,7 @@ class ReadingsTests(unittest.TestCase):
         # a 段 (2026-12-21): the one 杀 of 英勇's and the first 杀 of 杂耍's
         yingyong_kill = "card:" + next(card["id"] for card in live["yingyong"]["hand"] if card["name"] == "杀")
         zashua_kill = "card:" + next(card["id"] for card in live["zashua"]["hand"] if card["name"] == "杀")
+        ezuo_card = "card:" + next(card["id"] for card in live["ezuo"]["hand"] if card["name"] == "桃")
         # … and one that offers what is equipped, on loan in the row of the hand (the model made up as the presenter's tests make it)
         loaned, loaned_option = with_a_loan(live["shengquan"], self.theme)
         loaned_flash = "card:" + next(card["id"] for card in loaned["hand"] if card["name"] == "闪")
@@ -1062,6 +1069,17 @@ class ReadingsTests(unittest.TestCase):
             ("升拳: a 段 that offers what is equipped, on loan in the row of the hand",
              {"models": [loaned], "do": ["seat:AI3", "card:" + loaned_option["card"]["id"], "seat:AI3", loaned_flash,
                                        "card:" + loaned_option["card"]["id"], "cancel"]}),
+            # the second day's 段 (2026-12-21): a place that takes an option of its own is answered by the buttons on the
+            # line; the place of a cost on one of the ways only is skipped on the others; the slot is answered in the tray
+            # once its way is taken; 借刀杀人's wielder and the aim of its 杀 may name the same seat, and the plate of a seat
+            # both places take is the place the 段 asks in
+            ("飞盘: a place that takes an option of its own, answered by the buttons on the line",
+             {"models": [live["feipan"]], "do": ["button:1", "seat:AI4", "button:2", "seat:AI3", "use"]}),
+            ("热焰: the place of the cost is skipped on the way of 翻面", {"models": [live["reyan"]], "do": ["button:turn", "seat:AI4", "use"]}),
+            ("戏法: the tray holds the card of the seat chosen once its way is taken",
+             {"models": [live["xifa"]], "do": ["seat:AI3", "button:swap", "tray:shown:0", "use"]}),
+            ("恶作: the wielder, then whom its 杀 is for", {"models": [live["ezuo"]],
+                                                          "do": [ezuo_card, "button:borrow_sword", "seat:AI2", "seat:AI4", "use"]}),
             # answered in the hand, with no tray (2026-12-12; until that day the same clicks in a tray that showed the hand): a card
             # down, another in its place, the first again, and 取消 puts it back
             ("a prompt is answered in the hand", {"models": [made["prompt"]], "do": ["card:" + flash, "card:" + made["prompt"]["hand"][1]["id"], "card:" + flash, "cancel"]}),
@@ -2697,17 +2715,23 @@ class MirrorTests(unittest.TestCase):
 
     def test_a_段_is_read_and_answered_the_same_on_both_pages(self):
         """A 段 (2026-12-21): 英勇's -- the card, then the seat, another seat, 使用; and 取消 after a pick -- and 杂耍's, whose
-        place of the seats takes one to two; and 升拳's with a 青釭剑 worn, on loan.  The models are the stops
+        place of the seats takes one to two; and 升拳's with a 青釭剑 worn, on loan; and 热焰's two ways.  The models are the stops
         ``tmp/seg1/probe_scenes.py`` of the round's folder walked, the steps its walks, with what cannot be clicked among them.
         A walk ends with the answer: the page answers a request once."""
         yingyong = _segment(SEGMENT_GAMES["yingyong"], "yingyong")
         kill = "card:" + next(card["id"] for card in yingyong["hand"] if card["name"] == "杀")
         zashua = _segment(SEGMENT_GAMES["zashua"], "zashua")
+        reyan = _segment(SEGMENT_GAMES["reyan"], "reyan")
+        reyan_kill = "card:" + next(card["id"] for card in reyan["hand"] if card["name"] == "杀")
         loaned, loaned_option = with_a_loan(_segment(SEGMENT_GAMES["shengquan"], "shengquan"), presenter.Theme.load())
         loaned = dict(loaned, log=[], sounds=[])
         sword = "card:" + loaned_option["card"]["id"]
         loaned_flash = "card:" + next(card["id"] for card in loaned["hand"] if card["name"] == "闪")
         cases = [
+            # 热焰: the place of the cost on the way of the discard alone, skipped on the way of 翻面 -- and the key that
+            # confirms says 弃置 on the first way and 确定 on the second
+            {"model": reyan, "steps": ["button:turn", "seat:AI4", "cancel"]},
+            {"model": reyan, "steps": ["button:discard", reyan_kill, "seat:AI4", "cancel"]},
             {"model": yingyong, "steps": ["seat:AI4", "card:nope", kill, "use", "seat:AI4", "skill:yingyong", "seat:AI3", "seat:AI3",
                                            "seat:AI3", "use"]},
             {"model": yingyong, "steps": [kill, "seat:AI4", "cancel"]},
@@ -2724,9 +2748,17 @@ class MirrorTests(unittest.TestCase):
         their_card = next(option["id"] for option in zashua["request"]["options"]
                           if option["card"] and option["card"]["id"] == zashua["hand"][0]["id"])
         self.assertEqual([[answer for step in record for answer in step["answers"]] for record in want], [
+            [{"type": "choice", "ids": ["pass"]}], [{"type": "choice", "ids": ["pass"]}],
             [{"type": "choice", "ids": [card, "target:AI3"]}], [{"type": "choice", "ids": ["pass"]}], [{"type": "choice", "ids": ["pass"]}],
             [{"type": "choice", "ids": [their_card, "target:AI3", "target:AI1"]}], [{"type": "choice", "ids": ["pass"]}]])
         self.assertEqual([len(record) for record in have], [len(case["steps"]) for case in cases])
+        # what the key that confirms says on each step: 确定 on the way of 热焰's 翻面 (no card is thrown away there),
+        # 弃置 on the way of its discard -- the same on both pages
+        words = lambda record: [step["plan"]["word"] for step in record]      # noqa: E731
+        self.assertEqual((words(want[0]), words(have[0])), (["确定"] * 3, ["确定"] * 3))
+        self.assertEqual((words(want[1]), words(have[1])), (["弃置"] * 4, ["弃置"] * 4))
+        # … and 弃置 before anything is chosen: the way is open that throws a card away
+        self.assertEqual(words(_python_walk(reyan, ["button:nope"])), ["弃置"])
 
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]

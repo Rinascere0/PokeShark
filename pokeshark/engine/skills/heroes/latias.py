@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 FOG = "fog"
 
@@ -67,26 +67,37 @@ class Jinghua(Skill):
     id = "jinghua"
     kind = "limited"
 
+    WHAT = (("clear", "弃置其全部【雾】（至少三张则翻面，否则其弃置等量的牌）", "clear"),
+            ("take", "令其获得其全部【雾】", "take"))
+    """What is done to the holder chosen (the skill's own second place)."""
+
     def ready(self, g, player_id: str) -> bool:
         return bool(g.with_pile(FOG))
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        """Whom, then what is done to them, a pair at a time as the text says (2026-12-21, the user's rule: 遵从
+        技能的顺序逻辑): each pair is one 段 -- 点「净化」, a holder, what is done to them, 确定 -- done, then the
+        next pair, until 取消 or nobody is left.  取消 at the first 段 and the skill was not used; at a later one
+        the pairs before stand.  A computer is asked whom by the question that carried 不再选择 first -- its way
+        of ending the choosing (``Slot.one``'s ``out``) -- and what, where it chose somebody."""
         holders = [seat for seat, cards in g.with_pile(FOG)]
         while holders and not g.finished:
-            choices = tuple((seat, f"{g.name(seat)}（{fog_of(g, seat)}张【雾】）", "target") for seat in holders)
-            taken = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="who"), self.name,
-                                         "对任意名角色选择一项；不再选择则结束。",
-                                         (("stop", "不再选择", "stop"),) + choices, pick="first")
-            if taken == "stop" or taken not in holders:
+            who, what = yield from g.ask_segment(
+                self, player_id,
+                Slot.one(f"{self.id}:who", self.name, "对任意名角色选择一项；不再选择则结束。",
+                         tuple((seat, f"{g.name(seat)}（{fog_of(g, seat)}张【雾】）", "target") for seat in holders),
+                         pick="first", out=("stop", "不再选择", "stop")),
+                Slot.one(f"{self.id}:what", self.name,
+                         lambda before, seats: f"对{g.name(before[0][0])}选择一项。" if before and before[0]
+                         and before[0][0] != "stop" else "选择一项。",
+                         lambda before, seats: () if before and before[0] and before[0][0] == "stop" else self.WHAT,
+                         pick="first"))
+            if not who or who[0] == "stop":
                 break
-            seat = taken
+            seat = who[0]
             holders.remove(seat)
-            taken = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="what"), self.name,
-                                         f"对{g.name(seat)}选择一项。",
-                                         (("clear", "弃置其全部【雾】（至少三张则翻面，否则其弃置等量的牌）", "clear"),
-                                          ("take", "令其获得其全部【雾】", "take")), pick="first")
             fog = g.pile(seat, FOG)
-            if taken == "clear":
+            if what and what[0] == "clear":
                 g.say(self, player_id, f"弃置{g.name(seat)}的{len(fog)}张【雾】", fog)
                 yield from g.discard(fog)
                 if not g.alive(seat) or g.finished:
