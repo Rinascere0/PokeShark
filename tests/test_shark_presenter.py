@@ -1584,7 +1584,9 @@ class ChoiceTests(unittest.TestCase):
 
     def test_a_skill_that_takes_no_card_asks_for_its_seat(self):
         """仁德 takes no card: its button makes the seats it can be for clickable, and nothing else until
-            取消."""
+            取消.  The click that names the seat sends it at once (2026-12-21, the user's word: a skill that
+            takes no card of the play is started by naming its seats -- the skill's own ask, which follows, is
+            the one confirm)."""
         self.walk(self.liubei, [
             # nothing chosen yet
             (lambda m, c: None,
@@ -1598,9 +1600,9 @@ class ChoiceTests(unittest.TestCase):
             (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
              None,
              SAME),
-            # the seat
+            # the seat: the click is the whole answer, and it is sent (the engine asks for the cards itself)
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
-             None,
+             A("skill:rende:AI1"),
              S("【仁德】→ 黄盖", active="rende", skill="rende", by=True, targets=["AI1"], targetable=["AI1"],
                targeted=["AI1"], answer=A("skill:rende:AI1"))),
             # what 使用 answers
@@ -2140,13 +2142,13 @@ class ChoiceTests(unittest.TestCase):
              None,
              ("已选【决斗】→ 黄盖", "点「使用」，或换一名角色")),
         ], as_said=hinted)
-        # 仁德 takes a seat and no card
+        # 仁德 takes a seat and no card: the seat click sends it (its own ask follows)
         self.walk(self.liubei, [
             (lambda m, c: presenter.click_skill(m, c, "rende"),
              None,
              ("请选择【仁德】的目标", "")),
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
-             None,
+             A("skill:rende:AI1"),
              ("请选择【仁德】的目标", "已选 黄盖")),
         ], as_said=hinted)
         # 离间 takes a card and two seats

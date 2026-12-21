@@ -1954,6 +1954,17 @@
                 || (multi > 1 && choice.targets.length < multi)) choice.targets = more;
             else choice.targets = [seatId];
         }
+        // a skill that takes no card of the play (it asks for its own: 英勇 and its kind) is started by naming
+        // its seats: the click that completes the selection sends it at once (presenter.click_seat, 2026-12-21,
+        // the user's word) -- the play's own 确定 would be the extra 是否发动-confirm, and the skill's own ask,
+        // which follows, is the one confirm.
+        var asksOwn = choice.by_skill && request.actions.every(function (action) {
+            return action.skill !== choice.skill || !cardsOf(action).length;
+        });
+        if (asksOwn) {
+            var answer = plan(model, choice).answer;
+            if (answer !== null && answer.type === 'action') return this.cameTo(answer);
+        }
         return this.cameTo(null);
     };
 

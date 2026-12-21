@@ -1847,7 +1847,12 @@ def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict |
 def click_seat(model: Mapping[str, Any], choice: Choice, seat_id: str) -> dict | None:
     """A seat's plate was clicked: in the play phase the seat is chosen for what is down, or let go; in a prompt the
     option that names the seat goes down or comes up -- and where the prompt takes one answer, the click is the
-    answer (``answered_now``)."""
+    answer (``answered_now``).
+
+    In the play phase, where the skill that stands takes no card of the play (its actions carry none: the skill asks
+    for its own -- 英勇 and its kind), the click that completes the selection sends it at once (2026-12-21, the
+    user's word: 转化类出牌不要先确认发动再选牌点确定，被询问时直接选牌，选完只点一次确认): the play's own 确定
+    would be the extra 是否发动-confirm, and the skill's own ask, which follows, is the one confirm."""
     request = model.get("request")
     if request is None or not waits_for_person(model):
         return None
@@ -1875,6 +1880,11 @@ def click_seat(model: Mapping[str, Any], choice: Choice, seat_id: str) -> dict |
             choice.targets = more
         else:
             choice.targets = [seat_id]
+    if choice.by_skill and not any(cards_of(action) for action in request["actions"]
+                                   if action["skill"] == choice.skill):
+        answer = plan(model, choice)["answer"]
+        if answer is not None and answer.get("type") == "action":
+            return answer
     return None
 
 
