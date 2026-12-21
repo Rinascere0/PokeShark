@@ -36,13 +36,15 @@ class Zhadan(Skill):
         # the framework has counted the use already (run_skill counts before use): only what it takes is checked here
         if g.charges(player_id, self.id) < 1 or target_id is None or not g.alive(target_id):
             return
-        if not g.spend_charges(player_id, self.id, 1):
-            return
         left = self._kinds_left(g, player_id)
         kind = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="card"), self.name,
                                     "视为使用哪一张？",
                                     tuple((kind_id, f"【{CARD_NAME[kind_id]}】", "branch") for kind_id in left),
                                     pick="sha")
+        # the charge is spent once the kind is chosen, not before the question: 取消 at that question (the person's
+        # way out of a skill its button started, 2026-12-21) spends nothing
+        if not g.spend_charges(player_id, self.id, 1):
+            return
         g.say(self, player_id, f"炸蛋：视为使用无距离限制的【{CARD_NAME[kind]}】对{g.name(target_id)}")
         g.count_use(player_id, f"zhadan:{kind}", "play")
         yield from g.use_as(player_id, kind, (), (target_id,), skill=self)

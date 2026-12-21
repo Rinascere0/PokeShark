@@ -50,6 +50,7 @@ from pokeshark.engine.ai import make_ai_policies
 from pokeshark.engine.gameplay import GameEngine, PresentationEvent
 from pokeshark.engine.match import HERO_IDS, create_match, resolve_roster
 from pokeshark.engine.random_stream import FixedSeedRandom
+from pokeshark.engine.segments import NotAnAnswer, segment_split
 from pokeshark.engine.state import snapshot_game_state
 
 PLAY, PROMPT, PRESENT, SPECTATE = "play", "prompt", "present", "spectate"
@@ -67,6 +68,13 @@ ANSWERS: dict[str, dict[str, tuple[str, ...]]] = {
     PRESENT: {"presented": ("type",), "resign": ("type",)},
     SPECTATE: {"next": ("type",), "skip": ("type",), "leave": ("type",), "resign": ("type",)},
 }
+
+
+class Computed(dict):
+    """An answer the table's ``computer_answer`` made.  ``step`` knows it by this: the computer plays the person's
+    seat then (托管), and an active skill is started as a computer starts it -- no 段 is opened for a person to
+    choose by (``GameEngine.segments``).  The step it leaves in the record says so (``computed``), and ``replay``
+    makes it the computer's again: a record is played again to the same game, questions and all."""
 
 
 class Refused(Exception):
@@ -191,6 +199,7 @@ class Table:
         self._engine = GameEngine(
             state, ai_by_player=make_ai_policies(state.players, seed=seed, difficulty=difficulty),
             auto_turn_limit=TURN_LIMIT, display_pacing_enabled=presentation, presentation_enabled=presentation,
+            segments=True,
         )
         self.seats = tuple(player.player_id for player in sorted(state.players, key=lambda item: item.seat_index))
         self._started = False
@@ -244,6 +253,7 @@ class Table:
             if request.seat is not None and seat != request.seat:
                 raise Refused(request.id, "other_seat", f"request {request.id} is {request.seat}'s to answer")
         stored = _check(answer, request)
+        by_computer = isinstance(answer, Computed)
         passed = ()
         if stored["type"] == "resign" and request.kind == PRESENT:
             # a pause is not a place the rules know, so the record cannot name it: the pauses up to the next
@@ -253,34 +263,51 @@ class Table:
             request = reached.request
             if request is None:
                 return reached                 # the game had ended by itself: nothing was left to resign
-        self._apply(request, stored)
+        self._apply(request, stored, by_computer=by_computer)
         if stored["type"] != "presented":
-            self._steps.append({"kind": request.kind, "answer": stored})
+            step = {"kind": request.kind, "answer": stored}
+            if by_computer:
+                step["computed"] = True          # the computer answered for the person's seat: its replay does the same
+            self._steps.append(step)
         transition = self._settle()
         return transition if not passed else Transition(passed + transition.events, transition.request, transition.result)
 
     def computer_answer(self, request: Request | None = None) -> dict:
         """What the computer would answer in the seat asked, chosen from what the request offers and from what
         that seat can see: its policy of the game's difficulty for a play or a prompt, a pause acknowledged,
-        a spectator watching on.  It is an answer like any other: ``step`` checks it too."""
+        a spectator watching on.  It is an answer like any other: ``step`` checks it too -- and knows it for the
+        computer's (``Computed``): where it is the person's seat, nothing is opened for a person to choose by 段."""
         request = request if request is not None else self._request
         if request is None or request is not self._request:
             raise ValueError("the answer is for the request the table waits with")
         if request.kind == PRESENT:
-            return {"type": "presented"}
+            return Computed({"type": "presented"})
         if request.kind == SPECTATE:
-            return {"type": "next"}
+            return Computed({"type": "next"})
         engine = self._engine
         policy = engine.ai_by_player.get(request.seat, engine.ai)
         view = engine.observation_for(request.seat)
         if request.kind == PLAY:
-            actions = engine.available_actions(request.seat)
+            # what a computer weighs (a skill that names a seat when it is started: one action for each seat); the
+            # person's own list has the button alone for such a skill, whose 段 asks for the seats
+            actions = engine.available_actions(request.seat, person=False)
             action = policy.choose_action(view, actions)
-            return {"type": "action", "id": action.action_id} if action is not None and action in actions else {"type": "end"}
+            if action is None or action not in actions:
+                return Computed({"type": "end"})
+            offered = {item["id"] for item in request.actions}
+            if action.action_id in offered:
+                return Computed({"type": "action", "id": action.action_id})
+            # the seats are named with the button (as a page names them with an action): the engine takes that as
+            # a computer's way of starting the skill, and asks each choice as it always asked a computer
+            return Computed(_check({"type": "action", "id": f"skill:{action.intent.skill_id}",
+                                    "targets": list(action.intent.target_ids)}, request))
+        if engine.segment_pending:
+            # a 段 the person's seat was asked (``engine/segments.py``): each place of it as a computer is asked it
+            return Computed(_check({"type": "choice", "ids": list(engine.segment_choice())}, request))
         chosen = policy.choose_option(view, engine.pending_request)
         ids = [chosen] if isinstance(chosen, str) else list(chosen)
         try:
-            return _check({"type": "choice", "ids": ids}, request)
+            return Computed(_check({"type": "choice", "ids": ids}, request))
         except Refused:
             # the policy named what the request does not offer (it never did in the corpus): pass, or take what is first
             passing = [option["id"] for option in request.options if option["category"] == "pass"]
@@ -289,7 +316,7 @@ class Table:
             # where more than one is asked for, what is taken is cards or seats, never the way to pass among them
             ids = passing[:1] if passing and request.min_choices <= 1 else (
                 offered[:count] if len(offered) >= count else [option["id"] for option in request.options[:count]])
-            return _check({"type": "choice", "ids": ids}, request)
+            return Computed(_check({"type": "choice", "ids": ids}, request))
 
     # -- what a seat sees -------------------------------------------------------------------------------------
 
@@ -343,7 +370,9 @@ class Table:
 
     @property
     def record(self) -> dict:
-        """The game as seed, setup and the answers that decided something (not the acknowledgements of pauses)."""
+        """The game as seed, setup and the answers that decided something (not the acknowledgements of pauses).  A
+        step the computer made for the person's seat (托管) says so (``computed``); a record written before 2026-12-21
+        has no such step and plays as it did."""
         return {
             "version": RECORD_VERSION,
             "rules": pokeshark.RULES_VERSION,
@@ -354,7 +383,8 @@ class Table:
                       "hero": self.setup.hero, "identity": self.setup.identity,
                       # absent in a record written before there was more than one pool: standard
                       "pool": self.setup.hero_pool},
-            "steps": [{"kind": step["kind"], "answer": dict(step["answer"])} for step in self._steps],
+            "steps": [{"kind": step["kind"], "answer": dict(step["answer"]), **({"computed": True} if step.get("computed") else {})}
+                      for step in self._steps],
             "outcome": self._result.data() if self._result is not None else None,
         }
 
@@ -384,7 +414,7 @@ class Table:
                 raise ValueError(f"step {number}: an answer to a {step['kind']} request, "
                                  f"but the table asks {request.kind}")
             try:
-                table.step(request.id, step["answer"])
+                table.step(request.id, Computed(dict(step["answer"])) if step.get("computed") else step["answer"])
             except Refused as error:
                 raise ValueError(f"step {number}: {error}") from error
         outcome = table._result.data() if table._result is not None else None
@@ -430,6 +460,9 @@ class Table:
 
     def _prompt_request(self, pending: DecisionRequest) -> Request:
         cards = self._engine.state.cards
+        # a 段 (``engine/segments.py``): which place of it each option is chosen in (from 0); the way out is in none
+        places = {option_id: at for at, place in enumerate(dict(pending.context).get("segment", ()))
+                  for offered in place["after"].values() if offered for option_id in offered}
         return Request(
             self._ids, PROMPT, pending.player_id, prompt=pending.kind, title=pending.title, message=pending.message,
             options=tuple({"id": option.choice_id, "label": option.label, "category": option.category,
@@ -439,14 +472,15 @@ class Table:
                            "seat": option.value if option.category == "target" and option.value in self.seats else None,
                            # what a button says at length where its label is a keyword (背水); said only where it has one,
                            # that the model of every other prompt stay what it was
-                           **({"tip": option.tip} if option.tip else {})}
+                           **({"tip": option.tip} if option.tip else {}),
+                           **({"slot": places[option.choice_id]} if option.choice_id in places else {})}
                           for option in pending.options),
             min_choices=pending.min_choices, max_choices=pending.max_choices,
             context=_plain(dict(pending.context)),
         )
 
-    def _apply(self, request: Request, answer: Mapping[str, Any]) -> None:
-        """Hand a checked answer to the engine."""
+    def _apply(self, request: Request, answer: Mapping[str, Any], *, by_computer: bool = False) -> None:
+        """Hand a checked answer to the engine.  ``by_computer``: the computer made it for the person's seat."""
         engine = self._engine
         kind = answer["type"]
         mark = (snapshot_game_state(engine.state), len(engine.logs))
@@ -469,7 +503,7 @@ class Table:
                             or len(set(named)) != len(named)):
                         raise ValueError("the seats named with the action are not a list of seats")
                     intent = replace(intent, target_ids=tuple(named), named_targets=True)
-                engine.submit_action(intent)
+                engine.submit_action(intent, played=by_computer)
             elif kind == "choice":
                 ids = answer["ids"]
                 engine.answer_prompt(ids[0] if len(ids) == 1 else tuple(ids))
@@ -589,6 +623,14 @@ def _check(answer: Any, request: Request) -> dict[str, Any]:
         if not passing and not request.min_choices <= len(ids) <= request.max_choices:
             raise Refused(request.id, "bad_count",
                           f"{len(ids)} chosen; between {request.min_choices} and {request.max_choices}")
+        told = request.context.get("segment")
+        if not passing and told is not None:
+            # a 段 (``engine/segments.py``): each place gets what it takes, after the way the places before it was
+            # filled -- the same reading the engine makes of it (``answer_prompt``)
+            try:
+                segment_split(tuple(ids), told)
+            except NotAnAnswer as error:
+                raise Refused(request.id, error.reason, error.detail) from error
         return {"type": kind, "ids": list(ids)}
     return {"type": kind}
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 @register
@@ -12,6 +12,7 @@ class Yanggong(Skill):
     使用次数。若此【杀】为真，则按【杀】结算之。每阶段限一次。"""
 
     id = "yanggong"
+    opens = True                             # the button opens it; its 段 asks for the card, then the seats
     limit = "play"
     offensive = True
     ai_value = 70
@@ -27,14 +28,23 @@ class Yanggong(Skill):
         return own.hand_count >= 3
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        if target_id is None or not g.alive(target_id):
+        """The card first and the seat after it, as the text says, in one 段 for the person (2026-12-21, the user's
+        rule: 遵从技能的顺序逻辑); a computer names the seat with the button and is asked for the card."""
+        if target_id is not None and not g.alive(target_id):
             return
-        chosen = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="card"), self.name,
-                                        f"将一张牌背面朝上声明为【杀】对{g.name(target_id)}使用。", g.hand(player_id),
-                                        category="use", pick="least")
-        if not chosen:
+        card, seats = yield from g.ask_segment(
+            self, player_id,
+            Slot.cards(g.prompt_of(self, player_id, step="card"), self.name,
+                       lambda before, named: f"将一张牌背面朝上声明为【杀】对{g.name(named[0])}使用。" if named
+                       else "将一张牌背面朝上声明为【杀】使用。",
+                       g.hand(player_id), category="use", pick="least"),
+            Slot.seats(f"{self.id}:seat", self.name, "选择此【杀】的目标。", lambda before, named: g.card_targets(player_id, "sha"),
+                       holds=True),
+            seats=(target_id,) if target_id else ())
+        if not card or not seats:
             return
-        card_id = chosen[0]
+        target_id = seats[0]
+        card_id = card[0]
         g.say(self, player_id, f"将一张牌背面朝上声明为【杀】对{g.name(target_id)}使用")
         yield from g.present("play", player_id, target_ids=(target_id,), label=f"{g.name(player_id)}背面朝上声明使用【杀】")
         dodged = yield from g._ask_flash(target_id, player_id, None)

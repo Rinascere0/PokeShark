@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 @register
@@ -26,6 +26,7 @@ class Yingyong(Skill):
     每回合每名角色限一次，合计至多两次。"""
 
     id = "yingyong"
+    opens = True                             # the button opens it; its 段 asks for the card, then the seats
     ai_value = 70
     ai_feature = "duel"
     offensive = True
@@ -40,11 +41,22 @@ class Yingyong(Skill):
                      if g.distance(player_id, seat) <= 1 and self._left(g, player_id, seat))
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        """The card first and the seat after it, as the text says (2026-12-21, the user's rule: 遵从技能的顺序逻辑,
+        and their word on this very skill: 点技能触发选牌，选完牌选合法座位，然后点确定即发动): for the person both in
+        one 段 -- 点「英勇」, a 杀, a seat, 确定 -- and 取消 before that and nothing was used.  A computer names the seat with the button, as it always did, and
+        is asked for the card."""
         kills = g.cards_of(player_id, kinds=("sha",), equipment=False)
-        chosen = yield from g.ask_cards(player_id, f"{self.id}:card", self.name,
-                                        f"将一张【杀】当【决斗】对{g.name(target_id)}使用。", kills, category="use", pick="least")
-        if not chosen:
+        card, seats = yield from g.ask_segment(
+            self, player_id,
+            Slot.cards(f"{self.id}:card", self.name,
+                       lambda before, named: f"将一张【杀】当【决斗】对{g.name(named[0])}使用。" if named
+                       else "将一张【杀】当【决斗】使用。",
+                       kills, category="use", pick="least"),
+            Slot.seats(f"{self.id}:seat", self.name, "选择此【决斗】的目标。", lambda before, named: self.targets(g, player_id),
+                       holds=True),
+            seats=(target_id,) if target_id else ())
+        if not card or not seats:
             return
-        g.count_use(player_id, f"{self.id}:{target_id}", "turn")
+        g.count_use(player_id, f"{self.id}:{seats[0]}", "turn")
         g.count_use(player_id, f"{self.id}:all", "turn")
-        yield from g.use_as(player_id, "duel", chosen[0], (target_id,), skill=self)
+        yield from g.use_as(player_id, "duel", card[0], (seats[0],), skill=self)

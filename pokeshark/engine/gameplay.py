@@ -12,6 +12,7 @@ from pokeshark.engine.actions import ActionIntent, ChoiceOption, DecisionRequest
 from pokeshark.engine.ai import SimpleAI
 from pokeshark.engine.kinds import DamageKind, KillReason
 from pokeshark.engine.observation import ObservationView, PublicActionRecord, make_observation
+from pokeshark.engine.segments import NotAnAnswer, segment_split
 from pokeshark.engine.skills import CARD_OF_DAMAGE, NATURES, SKILLS, Skill, SkillRules, run_skill_method
 from pokeshark.engine.state import (
     ControlType, EventFrame, GamePhase, GameState, PlayerState, Visibility,
@@ -80,6 +81,7 @@ class GameEngine(SkillRules):
         auto_turn_limit: int | None = None,
         display_pacing_enabled: bool = False,
         presentation_enabled: bool = False,
+        segments: bool = False,
     ) -> None:
         self.state = state
         self.ai = ai or SimpleAI()
@@ -124,6 +126,11 @@ class GameEngine(SkillRules):
         self._played_flash: str | None = None      # the card the last 闪 answered with was (none: 八卦阵 or 护驾 gave it)
         self._answer_to: str | None = None         # the card a player is answering now (for a skill that plays by its suit)
         self._play_ending = False                  # a skill (突袭) ends the play phase where it is: the discard still comes
+        # 段 are asked of the person's seat (``engine/segments.py``): the button of an active skill of the wild kingdom
+        # opens it, its choices come in ONE question, and nothing is done until 确定.  Off, every seat is asked each
+        # choice as it always was
+        self.segments = segments
+        self._played = False                       # the action being resolved was the computer's for the person's seat
         self._init_skills()
         self._used_any: set[str] = set()            # who used or played a card in the turn going on (蓄气)
         self._append_log(
@@ -216,6 +223,13 @@ class GameEngine(SkillRules):
             raise ValueError("the way to choose nothing is chosen alone")
         if not passing and not request.min_choices <= len(chosen) <= request.max_choices:
             raise ValueError("incorrect number of choices")
+        told = dict(request.context).get("segment")
+        if not passing and told is not None:
+            # a 段: each place gets what it takes, after the way the places before it were filled
+            try:
+                segment_split(chosen, told)
+            except NotAnAnswer as error:
+                raise ValueError(error.detail) from error
         if request.kind in {"axe_payment", "ganglie"}:
             allowed_shape = chosen == ("pass",) or chosen == ("damage",) or (
                 len(chosen) == 2 and all(item.startswith("discard:") for item in chosen)
@@ -227,13 +241,23 @@ class GameEngine(SkillRules):
         self._drive(self._generator, chosen[0] if len(chosen) == 1 else chosen)
         self._resume_after_dead_actor()
 
-    def submit_action(self, intent: ActionIntent) -> None:
+    def submit_action(self, intent: ActionIntent, *, played: bool = False) -> None:
+        """The person plays ``intent``.  ``played``: the answer was the computer's for the person's seat (托管: the
+        table's ``computer_answer``) -- an active skill is then started as a computer starts it, by its seats, and
+        no 段 is opened for a person to choose by."""
         if not self.is_human_turn or intent.actor_id != self.state.current_player_id:
             raise ValueError("the actor cannot act now")
         if not self.is_legal_intent(intent):
             raise ValueError("this action is not legal in the current state")
+        self._played = played
         self._drive(self._event("player_action", intent.actor_id, self._resolve_intent(intent)))
         self._resume_after_dead_actor()
+
+    @property
+    def segment_pending(self) -> bool:
+        """Whether the person's seat is asked a 段 (``engine/segments.py``); what the computer answers in its place
+        is ``rules.segment_choice``."""
+        return self._segment is not None
 
     def end_play_phase(self) -> None:
         if not self.is_human_turn:
@@ -364,7 +388,10 @@ class GameEngine(SkillRules):
                 card=cost_card_ids[0] if len(cost_card_ids) == 1 else None) is None]
         return tuple(targets)
 
-    def available_actions(self, actor_id: str) -> tuple[GameAction, ...]:
+    def available_actions(self, actor_id: str, *, person: bool | None = None) -> tuple[GameAction, ...]:
+        """What the player may do in its play phase.  ``person``: whether the list is the person's to click in,
+        where 段 are asked (the default says so for a seat of the person's control; ``False``: what a computer
+        weighs, as the table's ``computer_answer`` asks for)."""
         if self.finished or actor_id != self.state.current_player_id or self.state.phase is not GamePhase.PLAY:
             return ()
         player = self._player(actor_id)
@@ -451,7 +478,7 @@ class GameEngine(SkillRules):
                 and (actor_id, "jijiang") not in self._used_skill_this_play):
             for target_id in self.kill_targets(actor_id):
                 actions.append(self._action(f"skill:jijiang:{target_id}", "激将：请蜀将提供杀", ActionIntent(actor_id, skill_id="jijiang", target_ids=(target_id,))))
-        actions.extend(self.skill_actions(actor_id))
+        actions.extend(self.skill_actions(actor_id, person=self._opens_for(actor_id) if person is None else person))
         return tuple(actions)
 
     def action_most(self, actor_id: str, action: GameAction) -> int:
@@ -1357,16 +1384,23 @@ class GameEngine(SkillRules):
         if not self.is_legal_intent(intent):
             self._append_log("所选操作在确认时已不合法，未支付代价。")
             return
-        self._record_public_action(intent)
+        played, self._played = self._played, False
         actor = self._player(intent.actor_id)
         skill = intent.skill_id
         named = self.skill_named(skill)
+        # the person's button started a skill of the wild kingdom (a 段 is to be asked, or the skill's own first
+        # question): it counts and it is among the public actions when it is first answered something or its first 段
+        # is confirmed, not before -- 取消, and it was not used (``rules.run_skill``).  The computer's answer for the
+        # person's seat starts it as any computer's does
+        opened = named is not None and intent.card_id is None and not played
+        if not opened:
+            self._record_public_action(intent)
         if named is not None and intent.card_id is None:
             # a skill of the wild kingdom: it asks for what it needs itself (``engine/skills``)
-            yield from self.run_skill(named, actor.player_id,
-                                      intent.target_ids[0] if intent.target_ids else None,
-                                      target_ids=intent.target_ids or None)
-            if not self.finished:
+            used = yield from self.run_skill(named, actor.player_id,
+                                             intent.target_ids[0] if intent.target_ids else None,
+                                             target_ids=intent.target_ids or None, intent=intent if opened else None)
+            if used and not self.finished:
                 final_log = next((log.text for log in reversed(self.logs) if not log.private_to), "")
                 yield from self._present_action("result", actor.player_id, label=final_log)
             return
