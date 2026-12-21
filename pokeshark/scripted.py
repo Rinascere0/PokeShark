@@ -46,6 +46,9 @@ class ScriptedPlayer:
 
     def _prompt(self, request) -> dict:
         options = request.options
+        told = (request.context or {}).get("segment")
+        if told is not None:
+            return self._segment(request, told)
         if request.prompt in SHAPE_PROMPTS:
             shapes = [[option["id"] for option in options if option["category"] == category][:1]
                       for category in ("pass", "damage")]
@@ -61,6 +64,26 @@ class ScriptedPlayer:
         if count == 1 and passing and self.random.random() < 0.6:
             return {"type": "choice", "ids": passing[:1]}
         return {"type": "choice", "ids": self.random.sample([option["id"] for option in options], count)}
+
+    def _segment(self, request, told: list) -> dict:
+        """A 段 (``engine/segments.py``, 2026-12-21): what a person chooses between two effects of a skill is ONE
+        question, answered place by place -- each place takes as many of what it offers after the places before it as
+        it takes, and a place that offers nothing on that way is skipped; 取消 now and then, the whole not used.  What
+        the request says of it is what the page is told (``context["segment"]``).  Until 2026-12-22 the script chose
+        at random among all the options of the 段, and the table refused it: nine games of 齿轮怪 in sixteen ended on
+        「0 chosen for feipan:how; between 1 and 1」."""
+        passing = [option["id"] for option in request.options if option["category"] == "pass"]
+        if passing and self.random.random() < 0.15:
+            return {"type": "choice", "ids": passing[:1]}
+        chosen: list[str] = []
+        for place in told:
+            after = place["after"]
+            offered = after.get(" ".join(sorted(chosen)) or "*", after.get("*"))
+            if not offered:
+                continue                                    # the place is not on the way the places before went
+            count = max(place["least"], min(self.random.randint(place["least"], place["most"]), len(offered)))
+            chosen += self.random.sample(offered, count)
+        return {"type": "choice", "ids": chosen}
 
 
 def drive(table, player: ScriptedPlayer, until=lambda request: False, limit: int = 20000):

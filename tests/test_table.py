@@ -315,6 +315,33 @@ class TableTests(unittest.TestCase):
 
     # -- the record -------------------------------------------------------------------------------------------
 
+    def test_the_scripted_player_answers_a_段_and_plays_whole_games_of_a_hero_that_opens_by_one(self) -> None:
+        """A 段 (``engine/segments.py``, 2026-12-21): what a person chooses between two effects of a skill is ONE question,
+        put to the seat the script plays here.  The script answers it place by place from what the request says of it:
+        取消 now and then, else each place as many of what it offers after the places before as it takes, a place that
+        offers nothing on that way skipped.  Until 2026-12-22 it chose at random among all the options of the 段 and the
+        table refused nine games of 齿轮怪 in sixteen (「0 chosen for feipan:how; between 1 and 1」); no test and no
+        command of the tree played the person's seat by it with a hero of the wild kingdom, so nothing saw it.  The games
+        are fixed, and the script's own: how many 段 each hero's eight duels put to it is what a probe printed
+        (代拉基翁 and 火焰鸡 open by a 段 since the first step, the other three since the second)."""
+        for hero, met in (("terrakion", 12), ("blaziken", 29), ("klinklang", 5), ("sableye", 7), ("rotom", 26)):
+            seen = 0
+            for seed in range(20261300, 20261308):
+                table = Table(TableSetup(mode="duel", difficulty="medium", hero=hero, hero_pool="all", seed=seed))
+                player = ScriptedPlayer(style="active")
+                transition = table.start()
+                with self.subTest(hero=hero, seed=seed):
+                    for _ in range(20000):
+                        request = transition.request
+                        if request is None:
+                            break                                             # the game is over
+                        seen += int(request.kind == PROMPT and (request.context or {}).get("segment") is not None)
+                        transition = table.step(request.id, player.decide(request, table.view(request.seat or "P1")))
+                    else:
+                        self.fail("the game does not end")
+            with self.subTest(hero=hero):
+                self.assertEqual(seen, met)
+
     def test_the_record_plays_the_same_game_again(self) -> None:
         for mode in MODES:
             with self.subTest(mode=mode):
