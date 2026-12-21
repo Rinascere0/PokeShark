@@ -120,6 +120,7 @@
    "subtype": null,
    "colour": "#b5553f",
    "tag": "",
+   "seal": "",
    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。"
   },
   "shan": {
@@ -128,6 +129,7 @@
    "subtype": null,
    "colour": "#b5553f",
    "tag": "",
+   "seal": "",
    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。"
   },
   "tao": {
@@ -136,6 +138,7 @@
    "subtype": null,
    "colour": "#b5553f",
    "tag": "",
+   "seal": "",
    "text": "受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。"
   },
   "lightning": {
@@ -144,6 +147,7 @@
    "subtype": "delayed",
    "colour": "#4c8a5c",
    "tag": "延时锦囊",
+   "seal": "",
    "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。"
   },
   "indulgence": {
@@ -152,6 +156,7 @@
    "subtype": "delayed",
    "colour": "#4c8a5c",
    "tag": "延时锦囊",
+   "seal": "",
    "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。"
   },
   "duel": {
@@ -160,6 +165,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。"
   },
   "dismantle": {
@@ -168,6 +174,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "弃置一名其他角色区域内的一张牌。"
   },
   "steal": {
@@ -176,6 +183,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "获得距离1且有牌的一名其他角色的一张牌。"
   },
   "draw_two": {
@@ -184,6 +192,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "对自己使用，摸两张牌。"
   },
   "borrow_sword": {
@@ -192,6 +201,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。"
   },
   "barbarians": {
@@ -200,6 +210,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "其他角色依次打出【杀】；未打出者受到此牌使用者造成的1点伤害。"
   },
   "arrows": {
@@ -208,6 +219,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "其他角色依次打出【闪】；未打出者受到此牌使用者造成的1点伤害。"
   },
   "peach_garden": {
@@ -216,6 +228,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "所有受伤角色依次回复1点体力。"
   },
   "harvest": {
@@ -224,6 +237,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "亮出与存活人数相同的牌，所有角色依次选择一张。"
   },
   "negate": {
@@ -232,6 +246,7 @@
    "subtype": "immediate",
    "colour": "#4c8a5c",
    "tag": "锦囊",
+   "seal": "",
    "text": "锦囊效果生效前使用，抵消它对一名目标的效果。"
   },
   "crossbow": {
@@ -240,6 +255,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "1",
    "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。"
   },
   "double_swords": {
@@ -248,6 +264,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "2",
    "text": "范围2；杀指定异性角色后，目标可弃1张手牌，或让你摸1张牌。"
   },
   "qinggang_sword": {
@@ -256,6 +273,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "2",
    "text": "范围2；你使用【杀】时，忽略目标的防具。"
   },
   "frost_sword": {
@@ -264,6 +282,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "2",
    "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。"
   },
   "qinglong_blade": {
@@ -272,6 +291,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "3",
    "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。"
   },
   "serpent_spear": {
@@ -280,6 +300,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "3",
    "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。"
   },
   "axe": {
@@ -288,6 +309,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "3",
    "text": "范围3；杀被【闪】抵消后，同时弃两张牌，使该杀仍生效。"
   },
   "halberd": {
@@ -296,6 +318,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "4",
    "text": "范围4；最后一张手牌当【杀】使用时，可额外指定至多两名合法目标。"
   },
   "kirin_bow": {
@@ -304,6 +327,7 @@
    "subtype": "weapon",
    "colour": "#4f6fae",
    "tag": "武器",
+   "seal": "5",
    "text": "范围5；【杀】造成伤害时，可弃置目标装备区的一匹坐骑。"
   },
   "bagua_formation": {
@@ -312,6 +336,7 @@
    "subtype": "armor",
    "colour": "#4f6fae",
    "tag": "防具",
+   "seal": "",
    "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。"
   },
   "renwang_shield": {
@@ -320,6 +345,7 @@
    "subtype": "armor",
    "colour": "#4f6fae",
    "tag": "防具",
+   "seal": "",
    "text": "防具；黑色【杀】对装备者无效。"
   },
   "jueying": {
@@ -328,6 +354,7 @@
    "subtype": "horse_plus_one",
    "colour": "#4f6fae",
    "tag": "+1 马",
+   "seal": "+1",
    "text": "+1马；其他角色到你的距离+1。"
   },
   "dilu": {
@@ -336,6 +363,7 @@
    "subtype": "horse_plus_one",
    "colour": "#4f6fae",
    "tag": "+1 马",
+   "seal": "+1",
    "text": "+1马；其他角色到你的距离+1。"
   },
   "zhuahuangfeidian": {
@@ -344,6 +372,7 @@
    "subtype": "horse_plus_one",
    "colour": "#4f6fae",
    "tag": "+1 马",
+   "seal": "+1",
    "text": "+1马；其他角色到你的距离+1。"
   },
   "chitu": {
@@ -352,6 +381,7 @@
    "subtype": "horse_minus_one",
    "colour": "#4f6fae",
    "tag": "-1 马",
+   "seal": "-1",
    "text": "-1马；你到其他角色的距离−1。"
   },
   "dayuan": {
@@ -360,6 +390,7 @@
    "subtype": "horse_minus_one",
    "colour": "#4f6fae",
    "tag": "-1 马",
+   "seal": "-1",
    "text": "-1马；你到其他角色的距离−1。"
   },
   "zixing": {
@@ -368,6 +399,7 @@
    "subtype": "horse_minus_one",
    "colour": "#4f6fae",
    "tag": "-1 马",
+   "seal": "-1",
    "text": "-1马；你到其他角色的距离−1。"
   }
  },

@@ -22,7 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
     from PyQt5.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QUrl
-    from PyQt5.QtGui import QColor, QFont, QFontInfo, QFontMetrics, QPainter, QPixmap, QRawFont
+    from PyQt5.QtGui import QColor, QFont, QFontInfo, QFontMetrics, QImage, QPainter, QPixmap, QRawFont
     from PyQt5.QtTest import QTest
     from PyQt5.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QScrollArea, QWidget
 except ImportError:                                       # pragma: no cover
@@ -36,6 +36,7 @@ from pokeshark.ui import action_bar as bar_ui
 from pokeshark.ui import art as art_ui
 from pokeshark.ui import theme as theme_ui
 from pokeshark.ui import card as card_ui
+from pokeshark.ui import fx as fx_ui
 from pokeshark.ui import hand as hand_ui
 from pokeshark.ui import page as page_module
 from pokeshark.ui import panels as panels_ui
@@ -46,6 +47,7 @@ from pokeshark.ui import tray as tray_ui
 from pokeshark.ui.page import MARGIN, MINIMUM_SIZE, SharkPage
 
 from tests import frozen_ai, sample_views
+from tests.test_shark_presenter import before_faces
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
@@ -101,7 +103,7 @@ def buttons(page: SharkPage) -> list[QPushButton]:
 
 def plates(page: SharkPage) -> list[tuple]:
     """The cards of the other seats, in the order of play: the seat, its order, its hero, where its card stands, and
-    which card it is (``ui.seat.STANDARD`` or ``ui.seat.COMPACT``)."""
+    which card it is (``ui.seat.BROAD``, ``ui.seat.STANDARD`` or ``ui.seat.COMPACT``)."""
     return [(plate.seat()["id"], plate.seat()["order"], plate.seat()["hero"]["name"], plate.x(), plate.y(), plate.kind())
             for plate in page.table_view.plates()]
 
@@ -744,22 +746,22 @@ class GameTests(PageCase):
         view = page.table_view
         # the table: under the top bar, beside the log, over the console -- laid out as soon as the model is on the page
         self.assertEqual(console_room(page), (0, 0, 0, 0, 0))
-        # ... and on it the other seats in a row of whole cards along the top, the first seat after mine at the right (the
-        # order of play reads counter-clockwise on the table, the rule of 2026-12-16), spread evenly over the width less
-        # what the piles take at its left end; the stage has the rest of the table under them (the user's UI review of
-        # 2026-12-11: bigger cards, an open table)
-        self.assertEqual(view.layout_name(), view_ui.ROW)
+        # ... and on it the other seats as broad cards round the stage (2026-12-20, the user's UI kit: the user's review of
+        # 2026-12-11 asked for bigger cards and an open table): the first seat after mine at the foot of the right side -- the
+        # order of play reads counter-clockwise on the table, the rule of 2026-12-16 --, the other three spread over the top
+        # row; the stage has the rest of the table; the piles stand in its corner.  (Until that day: a row of whole cards
+        # along the top, the piles at its left end.)
+        self.assertEqual(view.layout_name(), view_ui.AROUND)
         self.assertEqual([(plate.kind(), plate.width(), plate.height(), plate.y()) for plate in view.plates()],
-                         [(seat_ui.STANDARD, seat_ui.WIDTH, seat_ui.HEIGHT, 0)] * 4)
-        room = view.width() - view_ui.ROW_PILES
-        self.assertEqual([plate.x() for plate in view.plates()],
-                         [view.width() - seat_ui.WIDTH - round((index + 0.5) * room / 4 - seat_ui.WIDTH / 2) for index in range(4)])
-        self.assertEqual(plates(page), [("AI4", 1, "张飞", 772, 0, seat_ui.STANDARD), ("AI3", 2, "大乔", 567, 0, seat_ui.STANDARD),
-                                        ("AI1", 3, "孙权", 361, 0, seat_ui.STANDARD), ("AI2", 4, "周瑜", 156, 0, seat_ui.STANDARD)])
+                         [(seat_ui.BROAD, 310, 166, 303)] + [(seat_ui.BROAD, 310, 166, 0)] * 3)       # the card (304 x 160) and its room of 3
+        self.assertEqual([plate.spec().across for plate in view.plates()], [148] * 4)
+        self.assertEqual([plate.x() for plate in view.plates()], [638, 635, 319, 3])
+        self.assertEqual(plates(page), [("AI4", 1, "张飞", 638, 303, seat_ui.BROAD), ("AI3", 2, "大乔", 635, 0, seat_ui.BROAD),
+                                        ("AI1", 3, "孙权", 319, 0, seat_ui.BROAD), ("AI2", 4, "周瑜", 3, 0, seat_ui.BROAD)])
         stage, piles = view.stage(), view._piles
-        self.assertEqual(stage.geometry(), QRect(0, seat_ui.HEIGHT + 8, view.width(), view.height() - seat_ui.HEIGHT - 8))
+        self.assertEqual(stage.geometry(), QRect(0, 174, 630, view.height() - 174))
         self.assertFalse(any(plate.geometry().intersects(stage.geometry()) for plate in view.plates()))
-        self.assertEqual((piles.geometry(), piles.parentWidget() is view), (QRect(0, 0, 118, 94), True))
+        self.assertEqual((piles.geometry(), piles.parentWidget() is view), (QRect(8, 182, 118, 94), True))
         mine = page.my_plate
         self.assertEqual((mine.seat()["id"], mine.seat()["hero"]["name"], (mine.width(), mine.height()), mine.kind()),
                          ("P1", "甘宁", (seat_ui.WIDTH, seat_ui.HEIGHT), seat_ui.STANDARD))
@@ -1498,9 +1500,9 @@ class SampleTests(PageCase):
         1440 × 900 and at 1366 × 768, and the least size): the page stays as it was made and needs no more; the table
         takes the room between the top bar and the console, beside the log (``console_room``); the console is as it
         always is (``the_console``), with my card, the region of my skills and the keys standing in the middle of its
-        height; the log stands open from 1100 wide and shut to a strip under that; the cards of the seats are whole
-        cards of one of the two kinds (``ui.seat``: 140 × 176, or 108 × 108 where the table is low), inside the table
-        and off the stage; the piles are inside the table, and inside the stage or clear of it; the faces of my hand
+        height; the log stands open from 1100 wide and shut to a strip under that; the cards of the seats are broad cards
+        where the table has the room for them (``ui.seat.BROAD``, since 2026-12-20) and else whole cards of one of the two
+        kinds (``ui.seat``: 146 × 182, or 108 × 108 where the table is low), inside the table and off the stage; the piles are inside the table, and inside the stage or clear of it; the faces of my hand
         lie within the hand, as many as the model has -- side by side while they fit whole, overlapped at the full size
         where they do not.  (Until the user's review of 2026-12-11 the hand stood in a strip under the table, with a
         line under it that said how tall the page had to be.)"""
@@ -1522,8 +1524,8 @@ class SampleTests(PageCase):
                 self.assertEqual(page.log.width(), (panels_ui.LogPanel.WIDE if size[0] >= page_module.LOG_WIDE else panels_ui.LogPanel.WIDTH)
                                  if page.log.is_open() else panels_ui.LogPanel.SHUT, where)
                 plates = view.plates()
-                self.assertTrue(all(plate.kind() in (seat_ui.STANDARD, seat_ui.COMPACT) for plate in plates), where)
-                self.assertTrue(all((plate.width(), plate.height()) == (seat_ui.size_of(plate.kind()).width(), seat_ui.size_of(plate.kind()).height())
+                self.assertTrue(all(plate.kind() in (seat_ui.BROAD, seat_ui.STANDARD, seat_ui.COMPACT) for plate in plates), where)
+                self.assertTrue(all((plate.width(), plate.height()) == (plate.card_size().width(), plate.card_size().height())
                                     for plate in plates), where)
                 self.assertTrue(all(view.rect().contains(plate.geometry()) for plate in plates), (where, [plate.geometry() for plate in plates]))
                 self.assertTrue(stage.width() > 0 and stage.height() > 0, (where, stage.geometry()))
@@ -1546,6 +1548,56 @@ class SampleTests(PageCase):
         page.resize(720, 456)                               # the least main area of the lobby (1024 × 640): the page
         APP.processEvents()
         self.assertEqual(page.size(), QSize(900, 560))    # stays at its least size and the host scrolls
+
+    def test_on_a_page_tall_enough_the_hand_is_drawn_at_the_widest_card_in_a_taller_row(self):
+        """2026-12-20, the user's word (牌面左上角的花色和点数字体加大，目前在手牌区看不清太小了), and again that afternoon on the preview
+        (牌桌上的牌 … 大小合适，但己方手牌中的则明显偏小，和牌桌上的对齐): on a page at least ``hand.WIDE_LEAST`` (760) tall the cards of the
+        hand are the wide card (128 x 180) in a row of ``WIDE_HEIGHT`` -- the stage's card is the wide one there too (``ui/table_view.py``:
+        the table leaves the stage room for it), so on a page the cards of the table and those of the hand are one size --; the
+        console is taller by what the row is and what stands beside the hand stands in the middle of it still, and the page needs
+        no more than it shows.  The hand keeps that card where it is too long to stand side by side at it, one card under the
+        next while each shows ``WIDE_READABLE`` of itself; under that height it keeps the ``hand`` card in the row of ``HEIGHT`` the
+        same way (until that afternoon the wide card stood only from 900 on, and where the hand did not fit at a size it went down
+        a size, to a card smaller than the stage's).  ``row_height`` is the row of the hand for a size: the wide card's own, and
+        ``HEIGHT`` for every other.  The script of the web page says the same (``test_shark_client_js``, ``LayoutTests``)."""
+        page, model = self.page, self.made["play"]
+        for size, name, row, whole in (((1366, 768), "wide", hand_ui.WIDE_HEIGHT, True), ((1920, 1080), "wide", hand_ui.WIDE_HEIGHT, True),
+                                       ((1440, 960), "wide", hand_ui.WIDE_HEIGHT, True), ((1000, 900), "wide", hand_ui.WIDE_HEIGHT, False),
+                                       ((1000, 760), "wide", hand_ui.WIDE_HEIGHT, False), ((1000, 759), "hand", hand_ui.HEIGHT, True),
+                                       ((1366, 768), "wide", hand_ui.WIDE_HEIGHT, True), ((1062, 640), "hand", hand_ui.HEIGHT, True)):
+            self.shown(model, size)
+            where = (size, name)
+            self.assertEqual((page.size(), page.hand.size_name(), page.hand.minimumHeight(), page.hand.maximumHeight(), page.hand.whole()),
+                             (QSize(*size), name, row, row, whole), where)
+            self.assertEqual(page.console.height() - row, 208 - hand_ui.HEIGHT, where)      # the console grows by the row alone
+            self.assertEqual(the_console(page), CONSOLE, where)
+            self.assertTrue(all(abs(far) <= 1 for far in the_middle(page)), (where, the_middle(page)))
+            faces = [face for face in page.hand._faces.values() if not face.isHidden()]
+            self.assertEqual(len(faces), len(model["hand"]), where)
+            self.assertTrue(all((face.width(), face.height()) == card_ui.SIZES[name] and page.hand.rect().contains(face.geometry())
+                                for face in faces), where)
+            # and the stage's card is the hand's: the table leaves the stage the room for the card the hand draws
+            self.assertEqual(page.table_view.stage()._size(), card_ui.SIZES[name], where)
+            self.assertEqual(page.table_view._wide, name == hand_ui.WIDE, where)
+            need = page.minimumSizeHint()
+            self.assertLessEqual((need.width(), need.height()), size, where)
+        measure = hand_ui.HandView._measure
+        self.assertEqual((hand_ui.WIDE, hand_ui.WIDE_LEAST, hand_ui.WIDE_HEIGHT, hand_ui.WHOLE, hand_ui.WIDE_READABLE),
+                         ("wide", 760, 210, ("hand", "small", "mid"), 37))
+        self.assertEqual([hand_ui.row_height(name) for name in card_ui.SIZES], [176, 176, 176, 176, 176, 210])
+        # by the height of the page (the fourth number) and by the room: the wide card first among the whole sizes from 760 on
+        self.assertEqual([measure(5, 1230, 0, tall)[0] for tall in (0, 759, 760, 1080)], ["hand", "hand", "wide", "wide"])
+        self.assertEqual([measure(*hand)[0] for hand in ((5, 1230, 0, 759), (5, 1230, 0, 760), (9, 1230, 0, 1080), (10, 1230, 0, 1080),
+                                                         (12, 1230, 0, 1080), (5, 676, 0, 1080), (6, 676, 0, 1080), (0, 676, 0, 1080),
+                                                         (5, 676, 2, 1080), (3, 300, 5, 1080))],
+                         ["hand", "wide", "wide", "wide", "wide", "wide", "wide", "wide", "wide", "mid"])
+        # a hand too long for the card of its page keeps it, one card under the next: the wide card on a tall page, the hand card
+        # on any other -- only where even that leaves less than can be read has the hand the size it always had
+        self.assertEqual(measure(20, 676, 0, 1080), ("wide", 28.210526315789473))
+        self.assertEqual(measure(20, 676, 0), ("hand", 29.473684210526315))
+        self.assertEqual(measure(6, 666, 0, 768), ("wide", 105.2))
+        self.assertEqual([measure(count, width) for count, width in ((5, 436), (6, 550), (7, 680), (8, 550))],
+                         [("hand", 80.0), ("hand", 86.8), ("hand", 94.0), ("hand", 62.0)])
 
     def stacked_right(self, where: str) -> None:
         """The page is as tall as its least height, and at it the table and the console stand one over the other, the
@@ -1670,14 +1722,16 @@ class SampleTests(PageCase):
                                         ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("摸了3张牌", "", []))
-        # the table under the top bar, beside the log; the seats in a row along its top and the stage under them; how tall
-        # the table is, is what the console leaves (the hint over the hand is the font's)
+        # the table under the top bar, beside the log; the seats as broad cards round the stage (2026-12-20): three over the
+        # top row and the first after mine at the foot of the right side, the stage under the top row with the piles in its
+        # corner (until that day a row of whole cards along the top, the stage under them, the piles at the left end); how
+        # tall the table is, is what the console leaves (the hint over the hand is the font's)
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), stage.geometry().y(), piles.geometry(), view.layout_name()),
-                         (0, 52, 880, 190, QRect(0, 0, 118, 94), "row"))
+                         (0, 52, 880, 152, QRect(8, 160, 118, 94), view_ui.AROUND))
         tall = view.height()
-        self.assertEqual(stage.geometry().height(), tall - 190)
-        self.assertEqual(row(), [("AI4", 713, 0, seat_ui.STANDARD), ("AI3", 524, 0, seat_ui.STANDARD),
-                                        ("AI1", 336, 0, seat_ui.STANDARD), ("AI2", 147, 0, seat_ui.STANDARD)])
+        self.assertEqual(stage.geometry().height(), tall - 152)
+        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+                                        ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"]) for card in made["opening"]["hand"]],
                          [("乐不思蜀", False, False), ("杀", False, False), ("闪", False, False), ("杀", False, False)])
         self.assertEqual((page.hand.size_name(), page.hand.whole()), ("hand", True))
@@ -1692,16 +1746,17 @@ class SampleTests(PageCase):
         # trick on the left (2026-12-19, the stage carries at most the exchange), the result's word beside it
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("甘宁击杀反贼，摸三张牌。", "", ["决斗"]))
-        self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (190, 880, QRect(0, 0, 118, 94)))
+        self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (152, 584, QRect(8, 160, 118, 94)))
         self.assertGreater(view.height(), tall)                             # no second line under the hint: the console a line shorter
-        self.assertEqual(stage.geometry().height(), view.height() - 190)
-        self.assertEqual(row(), [("AI4", 713, 0, seat_ui.STANDARD), ("AI3", 524, 0, seat_ui.STANDARD),
-                                        ("AI1", 336, 0, seat_ui.STANDARD), ("AI2", 147, 0, seat_ui.STANDARD)])
+        self.assertEqual(stage.geometry().height(), view.height() - 152)
+        self.assertEqual(row(), [("AI4", 592, 280, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+                                        ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # ... the table a line taller: the card lower
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["play"]["hand"]],
                          [("决斗", True, True, False), ("过河拆桥", True, True, False), ("青龙偃月刀", True, True, False),
                           ("闪", False, False, False), ("闪", False, False, False)])
-        self.assertEqual((page.hand.size_name(), page.hand.whole()), ("small", True))    # five cards, whole at the small size
+        self.assertEqual((page.hand.size_name(), page.hand.whole()), ("hand", False))    # five cards at the hand card, one under the next
+                                                                                                   # (until 2026-12-20: whole at the small size)
         mine = page.my_plate
         self.assertEqual((mine.seat()["hero"]["name"], [(slot["card"]["name"] if slot["card"] else slot["name"]) for slot in mine.seat()["slots"]],
                           painted(mine, seat_ui)),
@@ -1719,9 +1774,9 @@ class SampleTests(PageCase):
         self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 16 回合", "张飞"])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("张飞使用【杀】", "→ 甘宁", ["杀"]))
-        self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 190))
-        self.assertEqual(row(), [("AI4", 713, 0, seat_ui.STANDARD), ("AI3", 524, 0, seat_ui.STANDARD),
-                                        ("AI1", 336, 0, seat_ui.STANDARD), ("AI2", 147, 0, seat_ui.STANDARD)])
+        self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 152))
+        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+                                        ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         self.shown(made["discard"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page), keys_at()),
                          ("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", [], "弃置",
@@ -1743,26 +1798,29 @@ class SampleTests(PageCase):
         self.assertEqual((keys_at(), phases(page)), ([False] * 4, [(name, "Phase") for name in page.top_bar.phase_chips()]))
 
     def test_the_duel_and_the_one_against_two_put_their_seats_where_they_are(self):
-        """A duel and the game against two: the other seats in a row along the top of the table, spread over its width less
-        what the piles take at their left end, the stage under them over the whole width (until the user's review of
-        2026-12-11 the one other seat stood over the middle of the table and two stood one at each side; the seats turned
-        on 2026-12-16, the rule of the counter-clockwise order of play)."""
+        """A duel and the game against two at 1136 x 772: the other seats as broad cards on the top row of the horseshoe (2026-12-20, the
+        user's UI kit) -- the one of a duel in the middle of the table's width, the two of the other each in the middle of its half, the
+        first after mine at the right --, the stage under them over the whole width, with the piles in its corner.  (Until the user's
+        review of 2026-12-11 the one other seat stood over the middle of the table and two stood one at each side; in a row along the
+        top with the piles at its left end from that day to 2026-12-20; the seats turned on 2026-12-16, the rule of the counter-clockwise
+        order of play.)"""
         page = self.page
         view = page.table_view
         self.shown(self.duel, (1136, 772))
-        self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height())) for plate in view.plates()],
-                         [("AI1", 1, 430, 0, (seat_ui.WIDTH, seat_ui.HEIGHT))])     # 880 - WIDTH - round((0 + 0.5) * (880 - ROW_PILES) / 1 - 73)
+        self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height()), plate.spec().across)
+                          for plate in view.plates()],
+                         [("AI1", 1, 284, 0, (312, 168), 150)])       # the card (306 x 162) in the middle of 880, with its room of 3
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), view._stage.geometry().y(), view._stage.geometry().width(),
-                          view.layout_name()), (0, 52, 880, 190, 880, "row"))        # the stage: under the row of seats, the rest of the table
-        self.assertEqual(view._stage.geometry().height(), view.height() - 190)
+                          view.layout_name()), (0, 52, 880, 176, 880, view_ui.AROUND))     # the stage: under the top row, the rest of the table
+        self.assertEqual(view._stage.geometry().height(), view.height() - 176)
         self.assertEqual((page.action_bar.context(), page.action_bar.options()), (PLAYING, []))
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", True, False), ("jiuyuan", "tag", False, False)])
         self.assertEqual([card["name"] for card in page.model()["hand"]], ["决斗", "雌雄双股剑", "爪黄飞电", "决斗", "杀"])
         self.assertEqual([page.hand.face(card["id"])._last for card in page.model()["hand"]], [False, False, False, False, True])   # the last card lies under none
         self.shown(self.two, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
-                         [("AI1", 1, 618, 0), ("AI2", 2, 242, 0)])                    # 880 - WIDTH - round((index + 0.5) * 754 / 2 - 73)
-        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (seat_ui.HEIGHT + 8, view.width()))
+                         [("AI1", 1, 504, 0), ("AI2", 2, 64, 0)])                    # each in the middle of its half, the first after mine at the right
+        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (176, view.width()))
         self.assertEqual(len(page.model()["hand"]), 5)
         self.assertEqual([card["name"] for card in page.model()["hand"]],
                          ["决斗", "桃", "桃", "杀", "紫骍"])
@@ -1770,10 +1828,13 @@ class SampleTests(PageCase):
     def test_a_table_too_short_for_two_seats_over_each_other_has_them_in_a_row_along_the_top(self):
         """The icons sample (五谷丰登 answered with a card that is not in my hand: the card is in the tray) at the least size
         of the page: four seats as compact cards in two columns at the sides of the table, the stage between them and the
-        piles in its corner.  A long line in red under the hint makes the console taller and the table shorter than two
-        compact cards over each other: the seats then stand in a row along the top, the stage is short, and the piles stay
-        inside the table at the corner of the stage.  (Until the user's review of 2026-12-11 the seats stood in two rows
-        and the piles stood at the right end of the row.)"""
+        piles in its corner (the table has not the room for the least broad card, 2026-12-20).  A long line in red under
+        the hint makes the console taller -- the page with it -- and the table shorter than two compact cards over each
+        other: the seats then stand in a row along the top, the stage is short, and the piles stay inside the table at the
+        corner of the stage.  The line gone, the console is as it was and the page stays as tall as the line made it (a
+        window gives the room back): the table is tall enough then for the least broad cards, three over the top row and one
+        at the foot of the right side.  (Until the user's review of 2026-12-11 the seats stood in two rows and the piles
+        stood at the right end of the row.)"""
         page = self.page
         view, bar = page.table_view, page.action_bar
         shown = self.shown(self.icons, (900, 560))
@@ -1804,8 +1865,10 @@ class SampleTests(PageCase):
         self.assertIn("五谷丰登", painted(stage, view_ui)[0])
         bar.note("")
         settle()
-        self.assertEqual((view.layout_name(), sorted({plate.x() for plate in view.plates()})), ("columns", [0, 720]))
-        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (122, 590, QRect(130, 8, 118, 94)))
+        self.assertEqual((view.layout_name(), page.size().height(), view.height()), (view_ui.AROUND, 611, 294))
+        self.assertEqual([plate.spec().across for plate in view.plates()], [106] * 4)
+        self.assertEqual([plate.x() for plate in view.plates()], [566, 561, 283, 5])
+        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (0, 558, QRect(8, 140, 118, 94)))
 
     def test_the_buttons_stay_whole_after_a_click_and_on_the_next_prompt_with_more_of_them(self):
         """The box of buttons on the line is measured from the buttons themselves.  One that was just added under a
@@ -1953,12 +2016,17 @@ class FaceTests(PageCase):
     rank is written in ink and the sign of the suit in the colour of the suit; a card shows the picture the theme has
     as far as it is seen; a card nothing can be done with is greyed and still paper; a seat's card writes what it has
     equipped on a chip for each card, the word of a slot that holds nothing in grey where its chip would be, and its vigour
-    as a row of dots; the log shows the sign of a suit, never its word."""
+    as a row of dots; the log shows the sign of a suit, never its word.
+
+    These are cards without a face -- paper, with the picture of the theme in a window where it has one --: what a model says
+    that was written before 2026-12-20, when fourteen kinds of card had a picture and the rest none (``before_faces``), and what
+    a model of a theme without a ``faces.json`` says still.  A card whose picture is the whole front of it, as every card of the
+    default theme is since that day, is ``FacePictureTests``'s."""
 
     @classmethod
     def setUpClass(cls):
         cls.theme = presenter.Theme.load()
-        cls.cards = [view for view in (presenter.card_view(card_id, cls.theme) for card_id in sorted(card_data.CARD_BY_ID))
+        cls.cards = [before_faces(view) for view in (presenter.card_view(card_id, cls.theme) for card_id in sorted(card_data.CARD_BY_ID))
                      if view is not None]
 
     def card_of(self, name: str, suit: str) -> dict:
@@ -2091,13 +2159,14 @@ class FaceTests(PageCase):
         fit, and under one another as far as they must where they do not.  A card shows the picture the theme has for it
         in as far as it is seen -- the last card, that lies under none, on its whole face, and one that lies under the
         next wherever its name is read (a window for the picture; nothing less is a strip); a strip seen too little for
-        that is paper with its words on it, whatever picture the theme has; and a card the theme has no picture it may
-        use (杀, the equipment, the horses) is paper in every case.  Nothing is see-through: on a ground of magenta
-        every pixel under the words is paper or the picture."""
+        that is paper with its words on it, whatever picture the theme has; and a card the theme has no picture for is paper
+        in every case (until 2026-12-19: 杀, the equipment and the horses; here as a model of that day says them).  Nothing is
+        see-through: on a ground of magenta every pixel under the words is paper or the picture."""
         holder = self.holder("#ff00ff")                # nothing a card has: a pixel that were see-through would show it
         paper = QColor(theme_ui.TOKENS["paper"])
         with_picture = [view for view in self.cards if self.page.art.has(view["art"])]
         self.assertEqual((len(with_picture), len(self.cards) - len(with_picture)), (59, 49))
+        self.assertTrue(all("face" not in view for view in self.cards))
         for view in self.cards:
             for last, reveal, under_words in ((True, 0.0, ((10, 110), (52, 116), (94, 110), (94, 124))), (False, 40, ((30, 110), (60, 120), (20, 132), (90, 110))),
                                               (False, 24, ((30, 110), (60, 120), (20, 132), (90, 110))), (False, 20, ((30, 110), (60, 120), (20, 132), (90, 110)))):
@@ -2188,8 +2257,9 @@ class FaceTests(PageCase):
         """The user's sixth list (2026-12-12), item 6: “当前装备区空时，会感觉角色卡有一块不自然的空白，可以想办法填补，但是削弱存在感。比如用与真实装备反差的灰色label”.
         On the whole card a slot that holds nothing has the word of the slot where its chip would be, in the colour of what
         is disabled, and no chip: in every state the card is shown in -- while what the seat lost stands over its portrait,
-        once it has fallen -- and nothing is said under the mouse there.  The compact card (the other seats at the least size
-        of the page) has not the room for it and paints nothing, as the whole card did from 2026-12-11 to that day."""
+        once it has fallen -- and nothing is said under the mouse there.  The compact card has not the room for it and paints
+        nothing, as the whole card did from 2026-12-11 to that day; the broad card (the other seats since 2026-12-20, the user's
+        UI kit) names its slots as the whole card does."""
         tokens = theme_ui.TOKENS
         made = sample_views.build(self.theme)
         page = self.page
@@ -2221,8 +2291,10 @@ class FaceTests(PageCase):
         settle()
         self.assertEqual((plate.kind(), painted(plate, seat_ui)), (seat_ui.STANDARD, dead))     # my card stays the whole one
         others = page.table_view.plates()
-        self.assertEqual([other.kind() for other in others], [seat_ui.COMPACT] * len(others))
-        self.assertTrue(all(not set(slots) & set(painted(other, seat_ui)) for other in others))
+        self.assertEqual([other.kind() for other in others], [seat_ui.BROAD] * len(others))
+        # ... and on the broad card: every slot that holds nothing has its word (one that holds a card has the chip of it)
+        self.assertTrue(all(slot["name"] in painted(other, seat_ui) for other in others for slot in other.seat()["slots"] if slot["card"] is None),
+                        [(other.seat()["hero"]["name"], painted(other, seat_ui)) for other in others])
 
     def test_the_vigour_is_a_row_of_dots_under_the_name_and_what_a_seat_lost_stands_for_a_moment_on_a_band(self):
         """The vigour of a seat is a row of dots under its name, the first as many filled as it has (the user's review of
@@ -2346,6 +2418,599 @@ class FaceTests(PageCase):
                          ["第 3 回合", "· 甘宁进行乐不思蜀判定，翻开【杀】（♣4）。", "· 五谷丰登展示：杀 ♠3、丈八蛇矛 ♠K。",
                           "· 周瑜反间展示【闪】（♦）。", "· 张飞使用【杀】（♣3）。"])
         self.assertEqual((self.page.log.count(), self.page.log.level()), (4, 1))
+
+
+# ---- the face of a card whose picture is the whole front of it ----------------------------------------------------
+
+
+def close_later(case, face):
+    """The card ``face``, to be closed when ``case`` is done with its cards (they are closed and deleted one by one in the tests
+    that keep many)."""
+    case.addCleanup(face.deleteLater)
+    case.addCleanup(face.close)                     # run the other way round: closed, then gone
+    return face
+
+
+def face_shows_picture(face, dim: bool = False, edge: int = 1, hover: bool = False) -> tuple[bool, str]:
+    """Whether ``face`` (a ``CardFace`` on a page with the art of the theme) paints the picture that is the whole front of its card,
+    as the page stretches it to the card: every second pixel is the picture's own where the page writes nothing -- off the pill of
+    the index, off the seal and its sign, off the name, off the chip of a card on loan, and off the rim round all of them --, the
+    the same under the wash of a card nothing can be done with where ``dim`` is set and under the wash of the mouse where ``hover``
+    is, and nothing at all in the four corners of the card, outside the round of the picture.  ``edge`` pixels round the card are left out of it: 1 is the row where the round of the picture
+    is cut (blended with what lies behind); the ring of a card that is chosen, offered or under the mouse is 3 and more.  Says the
+    first pixel that is not the picture's."""
+    placed = face.placed()
+    if placed is None or placed.get("face") is None:
+        return False, "not a face"
+    pictures, card = art_ui.of(face), face.card()
+    image, ratio = face.grab().toImage(), face.devicePixelRatioF()
+    under = pictures.stretched(card["art"], face.size(), ratio).toImage()
+    unit, round_ = placed["unit"], placed["round"]
+    width, height = face.width(), face.height()
+    keep_out = [placed["corner"].adjusted(-3 * unit, -3 * unit, 3 * unit, 3 * unit)]
+    if placed.get("disc") is not None:
+        keep_out.append(placed["disc"].adjusted(-2 * unit, -2 * unit, 2 * unit, 2 * unit))
+    keep_out += [card_ui.ink_of(words).adjusted(-1.5 * unit, -1.5 * unit, 1.5 * unit, 1.5 * unit)
+                 for words in (placed["rank"], *placed["name"]) if words is not None]
+    if face.from_box() is not None:
+        keep_out.append(face.from_box().adjusted(-unit, -unit, unit, unit))
+    for y in range(edge, height - edge, 2):
+        for x in range(edge, width - edge, 2):
+            if ((x < round_ or x > width - round_) and (y < round_ or y > height - round_)):
+                continue                                   # the corner, where the round cuts the picture
+            if any(box.contains(QPointF(x, y)) for box in keep_out):
+                continue
+            want = under.pixelColor(round(x * ratio), round(y * ratio))
+            for wash, on in ((card_ui.HOVER, hover), (card_ui.DIM, dim)):
+                if on:
+                    want = washed(want, wash)
+            have = image.pixelColor(round(x * ratio), round(y * ratio))
+            if not within(have, want, 4):
+                return False, f"pixel ({x}, {y}) is {have.name()}, the picture has {want.name()}"
+    return True, ""
+
+
+SEALED_KINDS = ("crossbow", "double_swords", "qinggang_sword", "frost_sword", "qinglong_blade", "serpent_spear", "axe", "halberd",
+                "kirin_bow", "jueying", "dilu", "zhuahuangfeidian", "chitu", "dayuan", "zixing")
+"""The kinds of card whose face has a seal: the nine weapons and the six mounts."""
+MOUNTS = ("jueying", "dilu", "zhuahuangfeidian", "chitu", "dayuan", "zixing")
+
+
+class FacePictureTests(PageCase):
+    """A card whose picture is the whole front of it (2026-12-20, on the user's word: the pack they gave is the art of the cards
+    now, and the blank at the top left of each picture holds the suit and the rank).  The picture is the card -- drawn as it is, cut
+    by its own round -- and on a whole face the page writes nothing but what goes into the blanks of the picture: the sign of the
+    suit and the rank in its pill, what a weapon or a mount is played with in its seal.  Everything written over a picture takes a
+    rim and stays inside the blank it goes in and inside what is seen of the card (``card._place_face``).  A card chosen, offered,
+    dimmed or under the mouse is marked as any card is, inside the frame of its picture; the chip of a card on loan stands over
+    its bottom left corner, where the picture has nothing (its title is at the top right)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.theme = presenter.Theme.load()
+        cls.cards = [view for view in (presenter.card_view(card_id, cls.theme) for card_id in sorted(card_data.CARD_BY_ID))
+                     if view is not None]
+
+    def card_of(self, name: str, suit: str) -> dict:
+        return next(view for view in self.cards if view["name"] == name and view["suit"] == suit)
+
+    def kind_of(self, kind_id: str) -> dict:
+        """The first card in the data of the kind ``kind_id``."""
+        return next(view for view in self.cards if view["kind"] == kind_id)
+
+    def holder(self, colour: str = "") -> QWidget:
+        """A shown widget for the faces of cards to lie on, with the art and the font of the page; its background is ``colour``.  A card
+        is laid out in the font of its holder (``CardFace.placed``): a holder that is not styled as the page is has the application's
+        font, and what a card of the page writes comes out at other sizes there."""
+        holder = QWidget()
+        holder.art = self.page.art                    # what ``art.of`` looks for: the holder stands for a page
+        holder.setFont(self.page.font())
+        holder.setStyleSheet(f"background: {colour};" if colour else "")
+        holder.resize(800, 800)
+        holder.show()
+        settle()
+        self.addCleanup(holder.deleteLater)
+        self.addCleanup(holder.close)
+        self.made = [0]
+        return holder
+
+    def place(self) -> tuple[int, int]:
+        """Where the next card made on the holder stands: one after another, none on another."""
+        self.made[0] += 1
+        return 10 + (self.made[0] % 6) * 130, 10 + (self.made[0] // 6 % 4) * 190
+
+    def face(self, holder: QWidget, view: dict, size: str = "hand", *, strip: bool = False, reveal: float = 0.0, last: bool = False,
+             word: str | None = None, at: tuple[int, int] | None = None, **state) -> card_ui.CardFace:
+        """``view`` drawn at ``size`` on ``holder``, told ``reveal`` and (``word``) where it lies on loan; ``state`` as
+        ``CardFace.set_state`` has it."""
+        face = card_ui.CardFace(size, holder, strip=strip)
+        face.set_card(dict(view))
+        face.set_from(word)
+        face.set_reveal(reveal)
+        face.set_last(last)
+        face.set_state(**state)
+        face.move(*(at or self.place()))
+        face.show()
+        APP.processEvents()
+        return close_later(self, face)
+
+    def test_a_whole_face_is_its_picture_with_the_index_in_its_pill_and_its_seal_saying_what_the_card_is_played_with(self):
+        """Every card of the data, in the sizes a page draws it in, as a whole face -- laid out in the font the page gives its cards and in
+        the application's --: the picture covers the card from corner to corner and is cut by the round the picture says of itself; the
+        page writes no name (the title is in the picture), no tag and no picture in a window; the sign of the suit and the rank stand
+        in the pill, the rim round them counted, about its middle, and no further to the right than the pill leaves -- save where the
+        rank is kept at ``FACE_RANK_LEAST`` to be read and runs on over the picture past the pill, never near the edge of the card;
+        the rank is as large as the pill has it -- ``FACE_RANK`` hundredths of the height of its fill at the most, and no larger
+        than leaves what it paints within the pill's height (a J and a Q hang a tail under the line, which may stand ``FACE_TAIL``
+        out of it) --, and smaller than that only for want of room across, down to the least that reads, or on a mini card's pill,
+        which is shorter than that (2026-12-20: until that day the rank was 0.93 of the pill's height, and the user found it too
+        small to read in the hand; 1.25 that day; 1.1 since the evening -- one size smaller, on the user's word).  On a weapon the seal says how far it reaches, about the middle of its disc, no wider than
+        ``SEAL_WIDE`` radii and as tall as the disc; on a mount the digit of its +1 or -1 with the sign drawn beside it; on any
+        other card nothing is written there; on a mini card a mount's seal is too small to read and is left as the picture has it."""
+        self.assertEqual((len(self.cards), len(card_ui.SIZES)), (108, 6))
+        self.assertTrue(all(view["face"] and self.page.art.has(view["art"]) for view in self.cards))
+        self.assertEqual(sorted({view["kind"] for view in self.cards if view["face"]["seal"] is not None}), sorted(SEALED_KINDS))
+        self.assertEqual(sorted({view["kind"] for view in self.cards if view["seal"]}), sorted(SEALED_KINDS))
+        for size, (width, height) in card_ui.SIZES.items():
+            unit = height / 110
+            self.assertLess(abs(width / height - 504 / 704), 0.02)          # the shape of the pictures: not pulled out of shape to the eye
+            for font in (self.page.font(), APP.font()):
+                for view in self.cards:
+                    where = (size, view["name"], view["suit"], view["rank"], font.family())
+                    with self.subTest(card=where):
+                        placed = card_ui.place(view, size, 0.0, self.page.art, font)
+                        self.assertEqual((placed["face"], placed["round"]), (QRectF(0, 0, width, height), view["face"]["round"] * width))
+                        self.assertEqual((placed["window"], placed["tag"], placed["chip"], placed["name"], placed["seen"]),
+                                         (None, None, None, [], 0.0))
+                        (x0, y0, x1, y1) = view["face"]["corner"]
+                        pill, pad, rim = placed["corner"], card_ui.FACE_SIDE * unit, card_ui.FACE_RIM * unit
+                        self.assertEqual(pill, QRectF(x0 * width, y0 * height, (x1 - x0) * width, (y1 - y0) * height))
+                        self.assertEqual((placed["glyph"] is None, placed["rank"] is None), (False, False), "the index is not written")
+                        sign, rank = placed["glyph"], card_ui.ink_of(placed["rank"])
+                        # the sign is a path in a 12 by 12 box that reaches from 0.3 to 11.7 of it: what it paints is the box less a
+                        # forty-eighth of its side on each side -- at the least size it is a hair taller than a mini card's pill
+                        inside = sign.width() / 24
+                        self.assertTrue(lies_in(sign.adjusted(inside - rim, inside - rim, -inside + rim, -inside + rim),
+                                                 pill.left() + pad - rim, pill.top() - rim, pill.right() - pad + rim, pill.bottom() + rim),
+                                        (where, "the sign", sign.getRect()))
+                        # after the sign, no nearer than the rim to the top and the bottom of the pill -- J and Q hang a tail under
+                        # the line, and stand a pixel and a half out of the pill by it -- and never near the edge of the card
+                        tail = 1.5 if view["rank"] in ("J", "Q") else 0.0
+                        self.assertTrue(rank.left() >= sign.right() - rim - 0.01 and rank.right() <= width - card_ui.SAFE * unit + rim + 0.01,
+                                        (where, "the rank", rank.getRect()))
+                        self.assertTrue(pill.top() - tail <= rank.top() + rim and rank.bottom() - rim <= pill.bottom() + tail, (where, "the rank in the pill", rank.getRect(), pill.getRect()))
+                        self.assertAlmostEqual(rank.center().y(), pill.center().y(), 0)     # about the pill's middle
+                        most = round(card_ui.FACE_RANK * pill.height())
+                        least = max(card_ui.FACE_FLOOR, min(card_ui.FACE_RANK_LEAST, most))
+                        room_across, edge = max(0.0, pill.width() - 2 * pad), max(0.0, width - card_ui.SAFE * unit - pill.left() - pad)
+                        self.assertTrue(card_ui.FACE_FLOOR <= placed["rank"].px <= most, (where, placed["rank"].px, most))
+                        # as large as the pill has it by its height: no larger than leaves what the rank paints within the pill, its tail
+                        # allowed out of it; and where it is less than that, it is for want of room across (down to the least that
+                        # reads) -- or one pixel more would be too tall
+                        bold = QFont(font)
+                        bold.setBold(True)
+                        room = pill.height() + (card_ui.FACE_TAIL * unit if tail else 0.0)
+                        paints = card_ui.painted(bold, view["rank"], placed["rank"].px).height()
+                        self.assertLessEqual(paints, room, (where, "taller than the pill", paints, room))
+                        # ... or one pixel more would be too wide for the room the pill leaves and for what is seen of the card
+                        def wide_enough(size: int) -> bool:
+                            return sign.width() + card_ui.FACE_GAP * unit + card_ui.spread(bold, view["rank"], size) <= min(room_across, edge) + 0.01
+
+                        more = card_ui.painted(bold, view["rank"], placed["rank"].px + 1).height()
+                        self.assertTrue(placed["rank"].px in (most, least) or more > room or not wide_enough(placed["rank"].px + 1),
+                                        (where, "smaller than the pill has it", placed["rank"].px, most, room, more))
+                        self.assertEqual(placed["rank"].rim, rim)
+                        in_pill = rank.right() - rim <= pill.right() - pad + 0.01
+                        self.assertTrue(in_pill or placed["rank"].px <= least, (where, "the rank past the pill, no larger than its least"))
+                        if in_pill:                              # about the middle of the room the pill leaves
+                            slack = (sign.left() - (pill.left() + pad), (pill.right() - pad) - (rank.right() - rim))
+                            self.assertAlmostEqual(slack[0], slack[1], 1)       # a tenth of a pixel: a letter's ink is not set square to its pen
+                        # the seal
+                        self.assertEqual(view["face"]["seal"] is not None, view["kind"] in SEALED_KINDS)
+                        self.assertEqual(placed.get("disc") is None, placed["seal"] is None)
+                        # on a mini card the seal of a mount -- two signs -- would be under ``SEAL_LEAST``: it is left as the picture has it
+                        self.assertEqual(placed["seal"] is not None, view["kind"] in SEALED_KINDS and not (view["kind"] in MOUNTS and size == "mini"),
+                                         (where, "the seal"))
+                        if placed["seal"] is not None:
+                            cx, cy, radius = view["face"]["seal"]
+                            disc = QRectF(cx * width - radius * width, cy * height - radius * width, 2 * radius * width, 2 * radius * width)
+                            self.assertEqual((placed["disc"], placed["seal"].rim), (disc, 0.0))
+                            self.assertTrue(card_ui.SEAL_LEAST <= placed["seal"].px <= round(card_ui.SEAL * disc.height()), (where, placed["seal"].px))
+                            # no wider than SEAL_WIDE radii, and as tall as the disc -- give or take a pixel: the digit fills the
+                            # blank (SEAL of the disc's height is a little more than its glyphs cover in most fonts, and in one
+                            # whose digits are tall the ink stands a third of a pixel over the disc's top and bottom)
+                            ink = card_ui.ink_of(placed["seal"])
+                            self.assertTrue(lies_in(ink, disc.center().x() - card_ui.SEAL_WIDE * radius * width, disc.top() - 1,
+                                                     disc.center().x() + card_ui.SEAL_WIDE * radius * width, disc.bottom() + 1), (where, "what the seal says"))
+                            if view["kind"] in MOUNTS:
+                                drawn, (sign, box, px) = placed["seal_sign"], placed["seal_sign"]
+                                self.assertEqual((view["seal"][0], view["seal"][1:], placed["seal"].words, sign, px),
+                                                 ("+" if view["kind"] in ("jueying", "dilu", "zhuahuangfeidian") else "-", "1", "1", view["seal"][0], placed["seal"].px))
+                                # a square of SEAL_SIGN of the digit, left of the digit with SEAL_SIGN_GAP between, level with it; the sign and
+                                # the digit together about the middle of the disc and both inside it -- the two together are as wide as
+                                # the disc is at its middle, so there is no pixel to spare round them
+                                self.assertEqual((round(box.width(), 6), round(box.height(), 6)), (round(card_ui.SEAL_SIGN * px, 6), round(card_ui.SEAL_SIGN * px, 6)))
+                                self.assertAlmostEqual(box.center().y(), disc.center().y(), 6)
+                                self.assertAlmostEqual((box.left() + ink.right()) / 2, disc.center().x(), 6)
+                                self.assertTrue(0 <= ink.left() - box.right() <= card_ui.SEAL_SIGN_GAP * px + 2.5, (where, "the gap between the sign and the digit"))
+                                self.assertTrue(lies_in(box, disc.left(), disc.top(), disc.right(), disc.bottom()), (where, "the sign of the seal"))
+                            else:
+                                self.assertEqual((placed["seal"].words, placed["seal"].centre, placed.get("seal_sign")), (view["seal"], True, None))
+        # the first print of 杀 at the size of the hand: what was measured off the picture (tools/make_faces.py) and what the page makes of it
+        placed = card_ui.place(self.kind_of("sha"), "hand", 0.0, self.page.art, self.page.font())
+        self.assertEqual([round(value, 4) for value in placed["corner"].getRect()], [5.1584, 5.3874, 37.9704, 13.067])
+        # its rank in 14 px (12 until 2026-12-20, 16 that day when the index filled the pill, and one size smaller since that evening on
+        # the user's word: 将目前所有牌面的数字小一号 -- what a probe printed), the sign of the suit as large as the pill's fill
+        self.assertEqual((round(placed["round"], 4), placed["rank"].words, placed["rank"].px, round(placed["glyph"].width(), 4), round(placed["rank"].rim, 4)),
+                         (7.8416, "10", 14, 9.4082, 1.0618))
+
+    def test_nothing_the_page_writes_on_a_face_crosses_what_is_seen_of_it(self):
+        """Every card of the hand seen from 8 to 80 pixels, in the font the page gives its cards and in the default one: the sign of the
+        suit and the rank stay in the pill, and the name -- on one line where enough shows for it (``seen``), else as a strip's: the
+        first letters of the name, two on a line, one where two would be too small to read, nothing where even one would be -- under
+        the pill.  All of it, the rim round it counted, begins at the left edge of the pill and ends well short of the card that lies
+        over this one; a strip has no seal, for the seal is at the bottom right of the card, where that card lies."""
+        hand_height = card_ui.SIZES["hand"][1]
+        reveals = (80, 64, 60, 56, 52, 48, 44, 40, 36, 32, 30, 28, 24, 20, 16, 12, 8)
+        for font in (self.page.font(), APP.font()):
+            for view in self.cards:
+                for reveal in reveals:
+                    where = ("strip", reveal, view["name"], view["rank"])
+                    placed = card_ui.place(view, "hand", reveal, self.page.art, font)
+                    unit, pill = placed["unit"], placed["corner"]
+                    rim, pad = card_ui.FACE_RIM * unit, card_ui.FACE_SIDE * unit
+                    written = {key: placed[key].adjusted(-rim, -rim, rim, rim) for key in ("glyph",) if placed[key] is not None}
+                    written.update({key: card_ui.ink_of(placed[key]) for key in ("rank",) if placed[key] is not None})
+                    self.assertEqual(placed["glyph"] is not None or reveal < 24, True, (where, "the sign of the suit is written where 24 pixels or more are seen"))
+                    written.update({f"name{index}": card_ui.ink_of(line) for index, line in enumerate(placed["name"])})
+                    for what, box in written.items():
+                        self.assertTrue(box.left() >= pill.left() - rim - 0.01 and box.right() <= reveal - 1.5 * unit + 0.01
+                                        and box.top() >= -0.01 and box.bottom() <= hand_height + 0.01, (where, what, box.getRect()))
+                    for what in ("glyph", "rank"):
+                        if placed[what] is not None:
+                            box = written[what]
+                            tail = 1.5 if what == "rank" and view["rank"] in ("J", "Q") else 0.0
+                            self.assertTrue(box.top() >= pill.top() - rim - tail - 0.01 and box.bottom() <= pill.bottom() + rim + tail + 0.01,
+                                            (where, what, "in the pill"))
+                    if placed["glyph"] is not None:
+                        self.assertTrue(placed["glyph"].left() >= pill.left() + pad - rim - 0.01, (where, "the sign in the pill"))
+                    if placed["rank"] is not None:
+                        rank = written["rank"]
+                        self.assertTrue(rank.left() >= placed["glyph"].right() - rim - 0.01, (where, "the rank after the sign"))
+                        self.assertTrue(rank.right() - rim <= pill.right() - pad + 0.01 or rank.right() - rim <= placed["safe"][1] + 0.01,
+                                        (where, "the rank past the pill", rank.getRect()))
+                    self.assertEqual((placed["seal"], placed["tag"], placed["window"]), (None, None, None), where)
+                    lines = [line.words for line in placed["name"]]
+                    name = view["name"]
+                    under = pill.bottom() - rim
+                    for index, line in enumerate(placed["name"]):
+                        box = written[f"name{index}"]
+                        self.assertTrue(box.top() + rim >= under - 0.01, (where, "a line of the name on what is above it", box.top(), under))
+                        under = max(under, box.bottom() - rim)
+                    if placed["seen"]:
+                        self.assertEqual(lines, [name], where)
+                        continue
+                    self.assertEqual(placed["seen"], 0.0, where)
+                    self.assertTrue(name.startswith("".join(lines)) and all(len(line) <= 2 for line in lines), (where, lines))
+        # how that comes out, card by card, in the font of the page: a name of five letters is three lines of two where 40 pixels or
+        # more are seen (it is too long for one line at a size that reads: 80 pixels seen is not ``seen``), two lines of one letter
+        # down to 24, nothing under that; a rank of two digits goes before the name of one letter does (闪 10: the rank down to 32
+        # pixels seen, the name alone down to 20); a name of one letter is seen on one line down to 24 pixels
+        blade = self.kind_of("qinglong_blade")
+        reveals = (80, 64, 60, 56, 52, 48, 44, 40, 36, 32, 30, 28, 24, 20, 16, 12, 8)
+        strips = [([line.words for line in card_ui.place(blade, "hand", reveal, self.page.art, self.page.font())["name"]],
+                   bool(card_ui.place(blade, "hand", reveal, self.page.art, self.page.font())["seen"])) for reveal in reveals]
+        self.assertEqual(strips, [(["青龙", "偃月", "刀"], False)] * 8 + [(["青", "龙"], False)] * 5 + [([], False)] * 4)
+        flash = next(view for view in self.cards if view["name"] == "闪" and view["rank"] == "10")
+        self.assertEqual([(card_ui.place(flash, "hand", reveal, self.page.art, self.page.font())["rank"] is not None,
+                           [line.words for line in card_ui.place(flash, "hand", reveal, self.page.art, self.page.font())["name"]])
+                          for reveal in reveals],
+                         [(True, ["闪"])] * 10 + [(False, ["闪"])] * 4 + [(False, [])] * 3)
+        peach = self.kind_of("tao")
+        self.assertEqual([([line.words for line in card_ui.place(peach, "hand", reveal, self.page.art, self.page.font())["name"]],
+                           bool(card_ui.place(peach, "hand", reveal, self.page.art, self.page.font())["seen"])) for reveal in (80, 40, 30, 24, 20, 16)],
+                         [(["桃"], True)] * 4 + [(["桃"], False), ([], False)])
+        # seen as much as a whole card: a whole face, as on paper
+        placed = card_ui.place(blade, "hand", card_ui.SIZES["hand"][0] + 8, self.page.art, self.page.font())
+        self.assertEqual((placed["name"], placed["seal"] is not None), ([], True))
+
+    def test_the_picture_is_drawn_as_it_is_and_cut_by_its_own_round(self):
+        """Offscreen, on a ground of magenta: where the page writes nothing, every pixel of a card is the one of its picture stretched
+        to the card (so a whole hand of cards is the pack as it was given, at the size of the page), and the four corners, outside
+        the round of the picture, are not painted at all."""
+        holder = self.holder("#ff00ff")                # nothing a card has: a pixel that were see-through would show it
+        self.assertEqual(len(self.cards[::3]), 36)
+        for size, (width, height) in card_ui.SIZES.items():
+            for view in self.cards[::3]:
+                with self.subTest(size=size, card=view["id"]):
+                    face = card_ui.CardFace(size, holder)     # not ``self.face``: closed and gone at once, that they do not pile up
+                    face.set_card(dict(view))
+                    face.move(*self.place())
+                    face.show()
+                    APP.processEvents()
+                    ratio, shown = face.devicePixelRatioF(), holder.grab().toImage()
+                    for x, y in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)):
+                        found = shown.pixelColor(round((face.x() + x) * ratio), round((face.y() + y) * ratio))
+                        self.assertTrue(within(found, QColor("#ff00ff"), 0), (x, y, found.name()))
+                    self.assertEqual(face_shows_picture(face), (True, ""), (size, view["name"]))
+                    self.assertTrue(face.has_face())
+                    face.close()
+                    face.deleteLater()
+                    QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+    def test_what_the_page_writes_over_a_face_takes_ink_and_a_rim_and_the_seal_its_sign(self):
+        """``write`` and ``draw_suit`` write in one colour with a rim of another round the strokes -- and only round the strokes: the rim
+        is drawn first, as an outline, and the letter over it.  A face has its own ink, red and rim (``theme.TOKENS``); on a face the
+        rank, the sign of the suit and the name of a strip are written so, the seal without a rim and its sign in bars; on paper as
+        before (the ink of paper, the colours of the suits, no rim).  Read off the calls the page makes and off pictures: over the
+        picture the rank is the ink of a face, the sign the red of a face or that ink, the seal and its sign the ink of a face."""
+        tokens = theme_ui.TOKENS
+        self.assertEqual((tokens["face_ink"], tokens["face_red"], tokens["face_rim"]), ("#241812", "#d81e2c", "#f7ecd2"))
+        self.assertLess(QColor(tokens["face_ink"]).lightness(), QColor(tokens["ink"]).lightness())
+        night, red, green, blue = QColor("#000010"), QColor("#ff0000"), QColor("#00ff00"), QColor("#0000ff")
+        def mostly(colour: QColor, red: bool) -> bool:
+            """Whether a pixel of ``image`` in ``box`` is ``red`` for the most part (the rim is antialiased into what lies round it)."""
+            return colour.red() >= 150 and colour.green() <= 110 and colour.blue() <= 110 if red else colour.blue() >= 150 and colour.red() <= 110
+
+        def red_in(image: QImage, box: QRectF) -> bool:
+            return any(mostly(image.pixelColor(x, y), True) for x in range(max(0, round(box.left())), min(image.width(), round(box.right()) + 1))
+                       for y in range(max(0, round(box.top())), min(image.height(), round(box.bottom()) + 1)))
+
+        for with_rim in (False, True):
+            image = QImage(90, 60, QImage.Format_ARGB32)
+            image.fill(night)
+            painter = QPainter(image)
+            painter.setRenderHint(QPainter.Antialiasing, True)
+            bold = QFont(self.page.font())
+            bold.setBold(True)
+            words = card_ui.Text("10", card_ui.upright(QRectF(8, 8, 50, 40), bold, "10", 24), 24, bold)
+            card_ui.write(painter, words, green, red if with_rim else None, 2.5)
+            card_ui.draw_suit(painter, "hearts", 58, 18, 24, blue, red if with_rim else None, 2.5)
+            painter.end()
+            ink = card_ui.ink_of(words)
+            self.assertTrue(has_colour(image, ink, green, 30) and has_colour(image, QRectF(58, 18, 24, 24), blue, 30))
+            self.assertEqual((red_in(image, ink.adjusted(-3, -3, 3, 3)), red_in(image, QRectF(54, 14, 32, 32))),
+                             (with_rim, with_rim), "the rim round the strokes where one is asked for, and nowhere else")
+            # ... and none above the words or under them, further than the rim reaches
+            self.assertFalse(red_in(image, QRectF(0, 0, 90, 6)) or red_in(image, ink.adjusted(0, ink.height() + 3, 0, 20)))
+        self.assertEqual((card_ui.SEAL, card_ui.SEAL_LEAST, card_ui.SEAL_WIDE, card_ui.SEAL_SIGN, card_ui.SEAL_SIGN_GAP, card_ui.SEAL_BAR),
+                         (1.25, 8, 1.8, 0.52, 0.1, 0.14))
+        bold = QFont(self.page.font())
+        bold.setBold(True)
+        self.assertEqual(card_ui.seal_spread(bold, "3", 20), card_ui.spread(bold, "3", 20, centre=True))
+        self.assertEqual(card_ui.seal_spread(bold, "+1", 20), (card_ui.SEAL_SIGN + card_ui.SEAL_SIGN_GAP) * 20 + card_ui.spread(bold, "1", 20))
+        self.assertEqual(card_ui.seal_spread(bold, "-1", 20), card_ui.seal_spread(bold, "+1", 20))
+        # the seal of 绝影 (+1) at three sizes: the digit SEAL times the diameter of its disc, no smaller; what "+1" set in the font
+        # would have had to come down to for the same room is the same in this font's page -- in another the sign of the font is
+        # as wide as a digit or thin as a hair: drawn, it is the same on every machine
+        horse = self.kind_of("jueying")
+        for size, disc, px, side in (("hand", 16.0992, 13, 6.76), ("small", 14.2416, 11, 5.72), ("mid", 13.0032, 10, 5.2)):
+            with self.subTest(size=size):
+                placed = card_ui.place(horse, size, 0.0, self.page.art, self.page.font())
+                self.assertEqual((round(placed["disc"].width(), 4), placed["seal"].px, round(placed["seal_sign"][1].width(), 4)), (disc, px, side))
+                self.assertEqual((placed["seal"].words, placed["seal_sign"][0], placed["seal"].rim), ("1", "+", 0.0))
+        # a sign drawn: a bar across the box, and for a plus one down it, on whole pixels -- never past the ends of the box -- each
+        # SEAL_BAR of the digit thick, never under a pixel: two for a digit of 13, one for 9, three for 22, about the middle of the box
+        for px, thick in ((13, 2), (9, 1), (22, 3)):
+            image = QImage(40, 20, QImage.Format_ARGB32)
+            image.fill(night)
+            painter = QPainter(image)
+            card_ui.draw_sign(painter, "+", QRectF(2, 2, 16, 16), green, px)
+            card_ui.draw_sign(painter, "-", QRectF(22, 2, 16, 16), green, px)
+            painter.end()
+            rows = [y for y in range(20) if image.pixelColor(5, y) == green]              # through the bar across the plus
+            down = [x for x in range(20) if image.pixelColor(x, 4) == green]              # through the bar down the plus
+            self.assertEqual([y for y in range(20) if image.pixelColor(30, y) == green], rows, px)         # the minus: the bar across, as thick
+            self.assertEqual((len(rows), len(down), abs(rows[0] + thick / 2 - 10) <= 1, abs(down[0] + thick / 2 - 10) <= 1),
+                             (thick, thick, True, True), (px, rows, down))               # each as thick as the other, about the middle
+            self.assertEqual([x for x in range(40) if image.pixelColor(x, 10) == green], [*range(2, 18), *range(22, 38)], px)     # across the box, never past its ends
+            self.assertEqual([image.pixelColor(x, y) == green for x, y in ((4, 4), (16, 16), (1, 1), (18, 18), (30, 4), (30, 16))],
+                             [False] * 6, px)                                            # off the bars, and no bar down the minus
+        # what the page is asked to write on cards
+        holder = self.holder()
+        ink, face_rim = QColor(tokens["face_ink"]), QColor(tokens["face_rim"])
+        calls: list = []
+
+        def write_noted(painter, words, colour, rim=None, width=0.0):
+            calls.append(("write", words.words, colour.name(), rim.name() if rim is not None else None, round(width, 4)))
+
+        def suit_noted(painter, suit, x, y, side, colour, rim=None, width=0.0):
+            calls.append(("suit", suit, colour.name(), rim.name() if rim is not None else None, round(width, 4)))
+
+        def sign_noted(painter, sign, box, colour, px=0):
+            calls.append(("sign", sign, box.width(), colour.name(), None, px))
+
+        blade, horse = self.kind_of("qinglong_blade"), self.kind_of("jueying")
+        self.assertEqual(((blade["suit"], blade["rank"], blade["seal"]), (horse["suit"], horse["rank"], horse["seal"])),
+                         (("spades", "5", "3"), ("spades", "5", "+1")))
+
+        def painted_of(view: dict, **state) -> list:
+            """What the page asks to write on a card of ``view`` made on ``holder`` -- by that card alone."""
+            face = card_ui.CardFace("hand", holder, strip=state.get("strip", False))
+            face.set_card(dict(view))
+            face.set_from(state.get("word"))
+            face.set_reveal(state.get("reveal", 0.0))
+            face.show()
+            APP.processEvents()
+            calls.clear()
+            face.grab()
+            face.close()
+            face.deleteLater()
+            QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+            return calls[:]
+
+        with mock.patch.object(card_ui, "write", write_noted), mock.patch.object(card_ui, "draw_suit", suit_noted), \
+                mock.patch.object(card_ui, "draw_sign", sign_noted):
+            width = round(card_ui.FACE_RIM * 146 / 110, 4)
+            self.assertEqual(width, 1.0618)
+            whole = painted_of(blade)
+            mount = painted_of(horse)
+            strip = painted_of(blade, strip=True, reveal=44)
+            loan = painted_of(horse, word="+1 马")
+            paper = painted_of(before_faces(dict(blade)) | {"art": "art/card/tao.png"})
+        self.assertEqual(whole, [("suit", "spades", tokens["face_ink"], tokens["face_rim"], width),
+                                 ("write", "5", tokens["face_ink"], tokens["face_rim"], width), ("write", "3", tokens["face_ink"], None, 0.0)])
+        self.assertEqual(mount, [("suit", "spades", tokens["face_ink"], tokens["face_rim"], width),
+                                 ("write", "5", tokens["face_ink"], tokens["face_rim"], width), ("write", "1", tokens["face_ink"], None, 0.0),
+                                 ("sign", "+", 6.76, tokens["face_ink"], None, 13)])
+        self.assertEqual(strip, [("suit", "spades", tokens["face_ink"], tokens["face_rim"], width),
+                                 ("write", "5", tokens["face_ink"], tokens["face_rim"], width), ("write", "青龙", tokens["face_ink"], tokens["face_rim"], width),
+                                 ("write", "偃月", tokens["face_ink"], tokens["face_rim"], width), ("write", "刀", tokens["face_ink"], tokens["face_rim"], width)])
+        self.assertEqual(loan, mount)
+        self.assertEqual(paper, [("suit", "spades", tokens["black_suit"], None, 0.0), ("write", "5", tokens["ink"], None, 0.0),
+                                 ("write", "青龙偃月刀", tokens["ink"], None, 0.0)])
+        self.assertEqual((tokens["black_suit"], tokens["ink"]), ("#23272e", "#22262e"))
+        # and what is seen offscreen: the ink of a face where the index and the seal are
+        for view in (self.card_of("杀", "spades"), self.card_of("桃", "hearts")):
+            face = self.face(holder, view)
+            image, placed, ratio = face.grab().toImage(), face.placed(), face.devicePixelRatioF()
+            box = card_ui.ink_of(placed["rank"])
+            self.assertLessEqual(darkest(image, box, ratio).lightness(), ink.lightness() + 25)
+            self.assertTrue(has_colour(image, placed["glyph"], QColor(tokens["face_red"] if view["red"] else tokens["face_ink"]), 8, ratio))
+        for view in (self.kind_of("axe"), self.kind_of("jueying")):
+            face = self.face(holder, view)
+            image, placed, ratio = face.grab().toImage(), face.placed(), face.devicePixelRatioF()
+            self.assertTrue(has_colour(image, card_ui.ink_of(placed["seal"]), ink, 8, ratio))
+            if placed.get("seal_sign") is not None:
+                self.assertTrue(has_colour(image, placed["seal_sign"][1].adjusted(1, 1, -1, -1), ink, 8, ratio))
+
+    def test_a_face_that_is_chosen_offered_dimmed_or_under_the_mouse_is_marked_inside_the_frame_of_its_picture(self):
+        """As any card, drawn where the picture's own frame is: a chosen card has the colour of action round it, inside the frame; one
+        of the answers a prompt waits for the colour of what can be chosen; a card nothing can be done with is its picture under the
+        grey wash, never see-through; under the mouse the wash of a hover lies over it and, where it is not chosen, the outline of
+        what can be chosen inside the frame.  Where the mark is not, the picture is the picture (under the washes)."""
+        holder = self.holder("#ff00ff")
+        tokens = theme_ui.TOKENS
+        view = self.card_of("杀", "spades")
+        under = self.page.art.stretched(view["art"], QSize(*card_ui.SIZES["hand"]), 1.0).toImage()
+        middle = card_ui.SIZES["hand"][1] // 2
+        accent, target = QColor(tokens["accent"]), QColor(tokens["target"])
+        for chosen, offered, dim, hover in ((False, False, False, False), (True, False, False, False), (False, True, False, False),
+                                            (False, False, True, False), (False, False, False, True), (True, False, False, True)):
+            with self.subTest(state=(chosen, offered, dim, hover)):
+                face = self.face(holder, view, chosen=chosen, offered=offered, dim=dim)
+                face.set_clickable(not dim)
+                face._under_mouse = hover
+                APP.processEvents()
+                image = face.grab().toImage()
+                washes = [over for over, on in ((card_ui.HOVER, hover and not dim), (card_ui.DIM, dim)) if on]
+
+                def over(colour: QColor) -> QColor:
+                    for wash in washes:
+                        colour = washed(colour, wash)
+                    return colour
+
+                column = [image.pixelColor(x, middle) for x in range(0, 9)]     # along the left edge of the card, over its middle
+                picture = [over(under.pixelColor(x, middle)) for x in range(0, 9)]
+                if chosen or offered:
+                    ring = over(accent if chosen else target)
+                    self.assertTrue(all(within(column[x], ring, 3) for x in (0, 1, 2)), [colour.name() for colour in column])
+                    self.assertTrue(all(within(column[x], picture[x], 3) for x in (5, 6, 7, 8)), [colour.name() for colour in column])
+                    self.assertTrue(face_shows_picture(face, edge=5, hover=hover)[0], face_shows_picture(face, edge=5, hover=hover)[1])
+                elif hover:
+                    # the outline of what can be chosen is drawn over the wash of the mouse, inside the frame
+                    self.assertTrue(any(within(column[x], target, 20) for x in (1, 2)), [colour.name() for colour in column])
+                    self.assertTrue(all(within(column[x], picture[x], 3) for x in (5, 6, 7, 8)), [colour.name() for colour in column])
+                    self.assertTrue(face_shows_picture(face, edge=5, hover=True)[0], face_shows_picture(face, edge=5, hover=True)[1])
+                else:
+                    self.assertTrue(all(within(column[x], picture[x], 3) for x in range(0, 9)), [colour.name() for colour in column])
+                    self.assertFalse(within(column[0], accent, 30) or within(column[0], target, 30) or within(column[0], over(accent), 30))
+                    self.assertTrue(face_shows_picture(face, dim=dim)[0], face_shows_picture(face, dim=dim)[1])
+                self.assertTrue(within(image.pixelColor(70, 100), over(under.pixelColor(70, 100)), 3))
+                self.assertFalse(within(image.pixelColor(70, 100), QColor("#ff00ff"), 60))            # never see-through
+
+    def test_the_chip_of_a_card_on_loan_stands_over_the_bottom_left_corner_of_its_face(self):
+        """A card of mine on loan (what I have equipped, what lies in my judgement area): the word that says where it lies is a chip over
+        the bottom left corner of its face -- the top right is where the picture has the card's title --, as far from the edges as
+        everything written on a card, under the pill and clear of the seal.  On a card without a face the chip is where it always was,
+        over the top right corner; a strip has none."""
+        holder = self.holder()
+        for kind_id, word in (("qinglong_blade", "武器"), ("bagua_formation", "防具"), ("jueying", "+1 马"), ("lightning", "判定区")):
+            with self.subTest(card=kind_id):
+                view = self.kind_of(kind_id)
+                face = self.face(holder, view, word=word)
+                placed, box = face.placed(), face.from_box()
+                width, height, unit = face.width(), face.height(), placed["unit"]
+                self.assertEqual((box.left(), box.bottom(), round(box.height(), 4)), (card_ui.SAFE * unit, height - card_ui.SAFE * unit, round(12 * unit, 4)))
+                self.assertTrue(lies_in(box, 0, 0, width, height))
+                self.assertGreaterEqual(box.top(), placed["corner"].bottom())
+                if placed.get("disc") is not None:
+                    self.assertLessEqual(box.right() + unit, placed["disc"].left())
+                image, ratio = face.grab().toImage(), face.devicePixelRatioF()
+                self.assertTrue(has_colour(image, box.adjusted(2, 2, -2, -2), QColor("#6d717c"), 12, ratio), "the word of the chip")
+                old = self.face(holder, before_faces(dict(view)) | {"art": "art/card/tao.png", "kind": "tao"}, word=word)
+                self.assertEqual((old.from_box().top(), old.from_box().right()), (card_ui.SAFE * old.placed()["unit"], old.width() - card_ui.SAFE * old.placed()["unit"]))
+                self.assertFalse(old.has_face())
+                strip = self.face(holder, view, strip=True, reveal=40, word=word)
+                self.assertIsNone(strip.from_box())
+                self.assertTrue(all(face.from_() == word for face in (face, old, strip)))
+
+    def test_the_picture_of_a_face_is_scaled_to_the_whole_card_and_kept(self):
+        """``Art.stretched``: the picture scaled smooth to exactly the size asked for, at the ratio of the device, and kept; None where
+        the theme has none.  A card as the picture of a button (``card_pixmap``) is its face too, at twice the pixels; without a face
+        it is paper, as before."""
+        art, view = self.page.art, self.card_of("杀", "spades")
+        first = art.stretched(view["art"], QSize(104, 146), 2.0)
+        self.assertEqual((first.width(), first.height(), first.devicePixelRatioF()), (208, 292, 2.0))
+        self.assertIs(first, art.stretched(view["art"], QSize(104, 146), 2.0))
+        self.assertIsNot(first, art.stretched(view["art"], QSize(104, 146), 1.0))
+        self.assertEqual((art.stretched("art/nope.png", QSize(10, 10)), art.stretched(None, QSize(10, 10))), (None, None))
+        self.assertEqual((art.stretched(view["art"], QSize(39, 55)).width(), art.stretched(view["art"], QSize(39, 55), 2.0).width()), (39, 78))
+        picture = card_ui.card_pixmap(view, pictures=art)
+        self.assertEqual((picture.width(), picture.height(), picture.devicePixelRatio()), (78, 110, 2.0))
+        under = art.stretched(view["art"], QSize(39, 55), 2.0).toImage()
+        self.assertTrue(all(within(picture.toImage().pixelColor(x, y), under.pixelColor(x, y), 3) for x, y in ((8, 100), (70, 64), (40, 104), (60, 30))))
+        self.assertTrue(has_colour(picture.toImage(), QRectF(4, 4, 28, 10), QColor(theme_ui.TOKENS["face_ink"]), 30))    # its index too
+        self.assertEqual(card_ui.card_pixmap(dict(view, art=None), pictures=art).toImage().pixelColor(20, 20).name(), theme_ui.TOKENS["paper"])
+
+    def test_a_card_made_into_a_picture_off_the_page_is_laid_out_in_the_font_of_the_page(self):
+        """The copy of a card that flies to the stage (``fx.Fx.face_of``) and a card as the picture of a key of the action bar
+        (``card.card_pixmap``) are made on a widget of their own, off the page.  A card is laid out in the font of its holder,
+        so they are given the font of the page: in the application's font the seal of a mount comes out two sizes smaller than
+        on the card it is a copy of.  The seal of each is the seal of the card as the page draws it."""
+        holder = self.holder()
+        made = []
+
+        class Noted(card_ui.CardFace):
+            def grab(self, *args, **flags):
+                made.append((self.font().family(), self.font().pointSizeF(), self.font().pixelSize(), self.font().weight()))
+                return super().grab(*args, **flags)
+
+        page_font = self.page.font()
+        want = (page_font.family(), page_font.pointSizeF(), page_font.pixelSize(), page_font.weight())
+        self.assertNotEqual(want, (APP.font().family(), APP.font().pointSizeF(), APP.font().pixelSize(), APP.font().weight()))
+
+        def differing(a: QImage, b: QImage, box) -> int:
+            return sum(a.pixelColor(x, y) != b.pixelColor(x, y) for x in range(max(0, round(box.left())), min(a.width(), round(box.right()) + 1))
+                       for y in range(max(0, round(box.top())), min(a.height(), round(box.bottom()) + 1)))
+
+        with mock.patch.object(fx_ui, "CardFace", Noted), mock.patch.object(card_ui, "CardFace", Noted):
+            for kind in ("jueying", "chitu", "qinglong_blade"):
+                view = self.kind_of(kind)
+                face = self.face(holder, view)
+                disc = face.placed()["disc"].adjusted(-3, -3, 3, 3)
+                made.clear()                           # only the card the copy is made from
+                copy = self.page.fx.face_of(dict(view), face.size()).toImage()
+                self.assertEqual(made, [want], (kind, "the copy that flies"))
+                self.assertEqual(differing(copy, face.grab().toImage(), disc), 0, (kind, "the seal of the copy that flies"))
+                # a card as the picture of a key is 39 pixels wide on the screen, drawn at twice the pixels
+                made.clear()
+                icon = card_ui.card_pixmap(view, pictures=self.page.art, font=self.page.font())
+                self.assertEqual(made, [want], (kind, "the picture of a key"))
+                small = card_ui.CardFace("hand", holder)
+                small.setFixedSize(icon.width(), icon.height())
+                small.set_card(dict(view))
+                small.move(*self.place())
+                small.show()
+                APP.processEvents()
+                self.assertEqual(differing(icon.toImage(), small.grab().toImage(), small.placed()["disc"].adjusted(-3, -3, 3, 3)), 0, (kind, "the seal of the picture of a key"))
+        # what the font makes: in the application's the seal of a mount is smaller, and not the picture of the card's
+        horse = self.kind_of("jueying")
+        face = self.face(holder, horse)
+        other = card_ui.card_pixmap(horse, width=52, pictures=self.page.art, font=APP.font()).toImage()
+        self.assertGreater(differing(other, face.grab().toImage(), face.placed()["disc"]), 40)
+        self.assertEqual((card_ui.place(horse, "hand", 0.0, self.page.art, APP.font())["seal"].px,
+                          card_ui.place(horse, "hand", 0.0, self.page.art, page_font)["seal"].px), (11, 13))
 
 
 # ---- the window --------------------------------------------------------------------------------------------------
@@ -2779,28 +3444,37 @@ class TrayTests(PageCase):
         before), a card nothing can be done with washed grey, a marked card of the tray that arranges raised."""
         page = self.page
 
-        def edge(member) -> list:
-            """The colours along the left edge of the card an item shows, over the middle of its height."""
+        def edge(member, x: float = 0.4) -> list:
+            """The colours of one pixel column ``x`` along the left edge of the card an item shows, over the middle third of its
+            height (clear of its round corners)."""
             image, ratio = member.face.grab().toImage(), member.face.devicePixelRatioF()
-            return [image.pixelColor(round(x * ratio), round(y * ratio)) for y in range(35, 75) for x in (0.4, 0.9)]      # the two pixel columns the edge is drawn in
+            height = member.face.height()
+            return [image.pixelColor(round(x * ratio), round(y * ratio)) for y in range(height // 3, 2 * height // 3)]   # the column the edge is drawn in
 
         def has(colours, colour, far=30) -> bool:
             return any(within(one, colour, far) for one in colours)
 
         self.shown_tray(self.area)
         weapon = page.tray.items()[1]
-        self.assertTrue(has(edge(weapon), QColor(theme_ui.TOKENS["border"])) and not has(edge(weapon), QColor(theme_ui.TOKENS["accent"])), edge(weapon)[:4])
+        # a face (the picture is the whole front of the card, 2026-12-20): along its edge is the frame of its own picture, no
+        # border of the page's and no colour of action -- until 2026-12-19 it was paper in a border of the theme's
+        accent = QColor(theme_ui.TOKENS["accent"])
+        self.assertTrue(face_shows_picture(weapon.face)[0], face_shows_picture(weapon.face)[1])
+        before = edge(weapon)
+        self.assertFalse(all(within(colour, accent, 3) for colour in before), before[:4])
         page._tray_clicked("areas", 1)
         settle()
-        self.assertTrue(has(edge(weapon), QColor(theme_ui.TOKENS["accent"])) and not has(edge(weapon), QColor(theme_ui.TOKENS["border"])), edge(weapon)[:4])
+        after = edge(weapon)
+        self.assertTrue(all(within(colour, accent, 3) for colour in after), after[:4])       # the ring of action, the whole height
+        self.assertFalse(face_shows_picture(weapon.face)[0])          # drawn inside the frame of its picture
+        self.assertTrue(face_shows_picture(weapon.face, edge=5)[0], face_shows_picture(weapon.face, edge=5)[1])
         self.shown_tray(self.harvest)
         dim, lit = page.tray.items()                       # the card of 五谷丰登 taken already, and the one left
-        # the paper of the cards between the first line and the picture: the brightest pixel of it, on both cards
-        def brightest(member) -> int:
-            image = member.face.grab().toImage()
-            return max(image.pixelColor(x, y).lightness() for y in range(33, 39) for x in range(30, 49))
-        self.assertGreater(brightest(lit), 200)              # paper still
-        self.assertLess(brightest(dim), brightest(lit) - 80)  # washed grey all over
+        # the one left is its picture as it is; the one taken is the same under the grey wash.  (Until 2026-12-20 both were
+        # paper, and it was read off the brightness of a patch between the first line and the picture.)
+        self.assertTrue(face_shows_picture(lit.face)[0], face_shows_picture(lit.face)[1])
+        self.assertTrue(face_shows_picture(dim.face, dim=True)[0], face_shows_picture(dim.face, dim=True)[1])
+        self.assertFalse(face_shows_picture(dim.face)[0] or face_shows_picture(lit.face, dim=True)[0])
         self.shown_tray(self.order)
         first, second = page.tray.items()
         self.assertEqual(first.face.y(), second.face.y())
@@ -2870,9 +3544,10 @@ class TrayTests(PageCase):
         that is equipped, a slot that holds nothing and the judgement card alike --, nothing in it is lifted, and what each
         of them shows is as tall as a card of the tray and begins where the band of its name ends: the back of the hand
         stands level with the cards beside it.  (Until that day only a slot that held nothing was named, and the three did
-        not all begin at one height.)"""
+        not all begin at one height.  Since 2026-12-20 the cards are mini at 1136 x 772 too: the table there leaves the stage
+        room for the wide card, 270, and the tray of six slots with its cards whole needs more.)"""
         page, tray = self.page, self.page.tray
-        for size, card in (((1136, 772), "hand"), ((1062, 640), "mini"), ((900, 560), "mini")):
+        for size, card in (((1136, 772), "mini"), ((1062, 640), "mini"), ((900, 560), "mini")):
             self.shown_tray(self.area, size)
             members = tray.items()
             self.assertEqual((tray.card_size, [member.caption for member in members], [member._lift for member in members],
@@ -3011,13 +3686,16 @@ class HandAnswerTests(PageCase):
         settle()
         self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False))
 
-        def brightest(card_id) -> int:
-            """The paper of a card between its first line and its picture: the brightest pixel of it."""
-            image = page.hand.face(card_id).grab().toImage()
-            return max(image.pixelColor(x, y).lightness() for y in range(33, 39) for x in range(30, 49))
-
-        self.assertGreater(brightest(lit), 200)                # paper still
-        self.assertLess(brightest(dim), brightest(lit) - 80)   # washed grey all over
+        # both are faces (their picture is the whole front of them): the 闪 that can answer is its picture as it is, the 桃园结义
+        # that cannot is the same under the wash.  (Until 2026-12-20 both were paper, and it was read off the brightness of a patch
+        # between the first line and the picture.)
+        lit_face, dim_face = page.hand.face(lit), page.hand.face(dim)
+        # the 闪 is one of the answers the prompt waits for: the outline of what can be chosen runs inside the frame of its picture
+        self.assertTrue(face_shows_picture(lit_face, edge=5)[0], face_shows_picture(lit_face, edge=5)[1])
+        self.assertTrue(has_colour(lit_face.grab().toImage(), QRectF(0, 0, 4, lit_face.height()), QColor(theme_ui.TOKENS["target"]), 3))
+        self.assertTrue(face_shows_picture(dim_face, dim=True)[0], face_shows_picture(dim_face, dim=True)[1])
+        self.assertFalse(face_shows_picture(dim_face)[0] or face_shows_picture(lit_face, dim=True, edge=5)[0])
+        self.assertEqual((dim_face._dim, lit_face._dim, lit_face._offered, dim_face._offered), (True, False, True, False))
 
     def test_the_cards_of_mine_a_prompt_offers_that_are_not_in_the_hand_stand_in_the_row_of_the_hand_on_loan(self):
         """The cards of mine the prompt offers that are not in the hand -- equipped, in a pile -- are the last cards of the row:
@@ -3025,10 +3703,10 @@ class HandAnswerTests(PageCase):
         (a chip at its top right corner, inside the card) and clicked like a card of the hand; the answer goes down and the key
         that confirms sends it.  At real stops: 妖吻 asks for a card to give, 花舞 for a 花 to discard."""
         page, bar = self.page, self.page.action_bar
-        # three cards (one of the hand, two on loan) stay whole at every size; the four loans of the pile go small
-        # where the row of the least size of the page has no room for them whole
-        for model, held, word, size_name in ((self.give, [("闪电", None), ("闪", None)], "装备", ("hand", "hand", "hand")),
-                                             (self.flower, [], "花", ("hand", "hand", "hand"))):
+        # three cards (one of the hand, two on loan) stay whole at every size -- since 2026-12-20 at the wide card where the page is
+        # tall enough for it (the hand keeps it), at the hand card under it
+        for model, held, word, size_name in ((self.give, [("闪电", None), ("闪", None)], "装备", ("wide", "hand", "hand")),
+                                             (self.flower, [], "花", ("wide", "hand", "hand"))):
             for index, size in enumerate(self.ROOMS):
                 self.shown(model, size)
                 cards, where = page.hand.cards(), (model["request"]["prompt"], size)
@@ -3037,7 +3715,7 @@ class HandAnswerTests(PageCase):
                                  (False, [], True, held + [(card["name"], word) for card in loans]), where)
                 faces = [page.hand.face(card["id"]) for card in cards]
                 self.assertEqual((page.hand.size_name(), {face.size_name() for face in faces}, {face.geometry().bottom() for face in faces}),
-                                 (size_name[index], {size_name[index]}, {hand_ui.HEIGHT - hand_ui.BOTTOM - 1}), where)
+                                 (size_name[index], {size_name[index]}, {hand_ui.row_height(size_name[index]) - hand_ui.BOTTOM - 1}), where)
                 # a wider gap after the cards of the hand, a card's own gap between two on loan; all inside the hand
                 plain = [face for face, card in zip(faces, cards) if not card.get("from")]
                 borrowed = [face for face, card in zip(faces, cards) if card.get("from")]
@@ -3177,8 +3855,11 @@ class ArtTests(PageCase):
         page = self.page
         self.start()
         theme = page._theme
-        for kind in presenter.ART_KINDS:
+        for kind in ("table", "card_back"):
             self.assertTrue(page.art.has(theme.art[kind]), kind)
+        # the frames of the keys are gone with the UI kit (2026-12-20): its keys are the stylesheet's; a theme that has frames
+        # still has them painted (``test_a_theme_that_has_frames_for_its_keys_has_them_painted``)
+        self.assertEqual((theme.art["key"], theme.art["key_gold"]), (None, None))
         for address in theme.addresses():
             if address != theme.art["font"]:
                 self.assertFalse(page.art.picture(address).isNull(), address)
@@ -3216,32 +3897,69 @@ class ArtTests(PageCase):
                 t = (y - window.top()) / window.height()
                 alpha = next(a0 + (a1 - a0) * (t - t0) / (t1 - t0) for (t0, a0), (t1, a1) in zip(stops, stops[1:]) if t <= t1)
                 veiled = QColor(*[round(part * alpha / 255 + value * (255 - alpha) / 255)
-                                  for part, value in zip((37, 50, 64), (base.red(), base.green(), base.blue()))])
+                                  for part, value in zip((17, 44, 38), (base.red(), base.green(), base.blue()))])
                 have = shown.pixelColor(round(x * ratio), round(y * ratio))
                 self.assertTrue(within(have, veiled, 4), ((x, y), have.name(), veiled.name()))
                 self.assertFalse(within(have, QColor(theme_ui.TOKENS["surface"]), 6), (x, y))
         self.assertGreaterEqual(whole, 20)
-        # each key is one of the page's keys and takes the frame of the theme: the stylesheet leaves its background to it
+        # each key that answers is one of the page's keys (``Key``, which paints a frame where the theme has one): this theme
+        # has none, so the stylesheet draws the keys as it draws every key -- the one that confirms as the primary button
         self.assertEqual([button.property("key") for button in (page.keys.btn_end, page.keys.btn_cancel, page.keys.btn_use, page.keys.btn_skip)],
                          ["key", "key", "key_gold", "key"])
         self.assertTrue(all(isinstance(button, bar_ui.Key) for button in (page.keys.btn_end, page.keys.btn_cancel, page.keys.btn_use, page.keys.btn_skip)))
-        self.assertTrue(page._framed())
-        self.assertIn("QPushButton[key] { background: transparent;", page.styleSheet())
+        self.assertFalse(page._framed())
+        self.assertNotIn("QPushButton[key] { background: transparent;", page.styleSheet())     # the words of the keys still go in the font of the theme
+        self.assertIn("QPushButton#Primary { background: qlineargradient(", page.styleSheet())
         self.assertIn('"PokeShark Display"', page.styleSheet())
 
+    def test_a_theme_that_has_frames_for_its_keys_has_them_painted(self):
+        """A theme with ``art/key.png`` and ``art/key_gold.png`` (as this one had until 2026-12-20): each key that answers is
+        painted with its frame first, the stylesheet writes the words over it and no background of the key's own
+        (``theme.FRAMED``).  One frame without the other leaves the keys to the stylesheet alone: the key that confirms
+        would have no frame and no background."""
+        room = tempfile.TemporaryDirectory()
+        self.addCleanup(room.cleanup)
+        made = []
+        for names in (("key", "key_gold"), ("key",)):
+            where = Path(room.name) / "-".join(names)
+            (where / "art").mkdir(parents=True)
+            for name in names:
+                picture = QImage(60, 30, QImage.Format_ARGB32)
+                picture.fill(QColor("#204060" if name == "key" else "#c0a040"))
+                self.assertTrue(picture.save(str(where / "art" / f"{name}.png")))
+            theme = presenter.Theme(json.loads(json.dumps(self.page._theme.data)), directory=where)
+            self.assertEqual((theme.art["key"], theme.art["key_gold"]),
+                             ("art/key.png", "art/key_gold.png") if len(names) == 2 else ("art/key.png", None))
+            page = self.new_page(words=theme)
+            self.show(page)
+            made.append(page)
+        self.more = made
+        # both frames: every key that answers is painted with its own, a pixel of its corner says so
+        page = made[0]
+        self.assertTrue(page._framed())
+        self.assertIn("QPushButton[key] { background: transparent;", page.styleSheet())
+        # (no game is on the page: the keys that answer a play are disabled, and a disabled key wears the wash of one over its frame)
+        self.assertEqual((pixel(page.keys.btn_end, 3, 2).name(), pixel(page.keys.btn_cancel, 3, 2).name(), pixel(page.keys.btn_use, 3, 2).name()),
+                         ("#204060", "#122935", "#545127"))
+        # one frame alone: no frame is painted and the stylesheet draws the keys, as on a theme with none
+        page = made[1]
+        self.assertFalse(page._framed())
+        self.assertNotIn("QPushButton[key] { background: transparent;", page.styleSheet())
+
     def test_a_card_the_theme_has_a_picture_for_has_it_on_its_whole_face_and_not_on_a_strip_seen_too_little(self):
-        """A card the theme has a picture for: on its whole face the picture lies in its window under the name; a card of the
-        hand seen 28 pixels, too little for its name of four letters to be read on one line, is paper with its words only;
-        杀, whose picture the theme may not use, is paper on its whole face."""
+        """A picture the theme does not describe as a face (a theme without a ``faces.json``, a model written before 2026-12-20: here
+        cards as ``before_faces`` carries them): on a whole face it lies in its window under the name; a card of the hand seen 28
+        pixels, too little for its name to be read on one line, is paper with its words only; a card the theme has no picture for
+        is paper on its whole face.  (Until 2026-12-19 the theme had pictures for fourteen kinds and none for 杀 and the
+        equipment; since 2026-12-20 every picture is a whole face: ``FacePictureTests``.)"""
         theme = self.page._theme
-        with_art = sorted(theme.art["card"])[0]
+        with_art = "tao"
         holder = QWidget()
         holder.art = self.page.art                    # what ``art.of`` looks for: the holder stands for a page
         whole, strip, plain = (card_ui.CardFace("hand", holder), card_ui.CardFace("hand", holder, strip=True),
                                card_ui.CardFace("hand", holder))
-        for face, card_id, reveal, at in ((whole, self.card_of(with_art), 0.0, (10, 8)), (strip, self.card_of(with_art), 28, (130, 8)),
-                                          (plain, self.card_of("sha"), 0.0, (250, 8))):
-            face.set_card(presenter.card_view(card_id, theme))
+        for face, kind_id, reveal, at in ((whole, "tao", 0.0, (10, 8)), (strip, "tao", 28, (130, 8)), (plain, "sha", 0.0, (250, 8))):
+            face.set_card(before_faces(presenter.card_view(self.card_of(kind_id), theme)))
             face.set_reveal(reveal)
             face.move(*at)
             face.show()
@@ -3257,8 +3975,10 @@ class ArtTests(PageCase):
         self.assertIsNone(strip.placed()["window"])
         for x, y in ((30, 110), (60, 120), (90, 110)):                       # the strip shows its words only
             self.assertTrue(within(pixel(strip, x, y), paper, 0), (x, y))
-        self.assertTrue(within(pixel(plain, 24, 98), paper, 0))                        # 杀 has no picture the theme may use
+        self.assertTrue(within(pixel(plain, 24, 98), paper, 0))                        # no picture for it: paper
         self.assertIsNone(plain.placed()["window"])
+        self.assertIsNone(plain.placed()["face"])
+        self.assertFalse(plain.has_face())
         self.assertIs(art_ui.of(whole), self.page.art)
         self.assertIsNone(art_ui.of(card_ui.CardFace("hand")))                       # a piece of the page on its own draws without
         picture = card_ui.card_pixmap(presenter.card_view(self.card_of(with_art), theme))
@@ -3273,14 +3993,15 @@ class ArtTests(PageCase):
         self.assertFalse(bare._framed())
         self.assertNotIn("QPushButton[key]", bare.styleSheet())
         self.assertNotIn("PokeShark Display", bare.styleSheet())
-        self.assertIsNone(bare.art.picture("art/table.jpg"))
+        self.assertIsNone(bare.art.picture("art/table.png"))
         bare.setup_panel.select(FIVE)
         bare.setup_panel.seed.setText(str(FIVE["seed"]))
         bare.setup_panel.btn_start.click()
         self.assertEqual(bare.model()["art"], {kind: None for kind in (*presenter.ART_KINDS, "font")})
         self.assertTrue(all(card["art"] is None for card in bare.model()["hand"]))
         self.assertEqual(pixel(bare, 4, 300).name(), theme_ui.TOKENS["background"])        # the flat colour again
-        self.assertTrue(within(pixel(bare.table_view._piles, 10, 60), QColor("#223c60"), 0))      # the pile as it was
+        # the pile as it was drawn without a picture of the back: the colour of a key and its edge (the navy they were until the UI kit)
+        self.assertTrue(within(pixel(bare.table_view._piles, 10, 60), QColor(theme_ui.TOKENS["card"]), 0))
         self.assertTrue(within(pixel(bare.my_plate, 23, 150), QColor(theme_ui.TOKENS["surface"]), 0))   # a plate as it was: its surface where nothing is written
         self.assertEqual(bare.keys.btn_use.property("key"), "key_gold")              # still one of the page's keys
 
@@ -3511,7 +4232,7 @@ class WildSampleTests(PageCase):
         self.assertEqual((page.my_plate.seat()["hero"]["name"], seat_ui.marks_of(page.my_plate.seat())), ("重泥挽马", [("pile", "泥")]))
         self.assertIn("泥", painted(page.my_plate, seat_ui))
         self.assertTrue(page.my_plate.toolTip().endswith("泥：【南蛮入侵】（♣7）"))
-        self.assertEqual((page.my_plate.width(), page.my_plate.height(), hidden.width(), hidden.height()), (146, 182, 146, 182))
+        self.assertEqual((page.my_plate.width(), page.my_plate.height(), hidden.width(), hidden.height()), (146, 182, 310, 166))   # the other seat: a broad card
 
     def test_the_region_of_my_skills_says_what_each_skill_is_and_the_skill_that_asks_is_the_button(self):
         page = self.page

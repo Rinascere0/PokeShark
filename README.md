@@ -113,7 +113,8 @@ python -m unittest tests.test_skills_registry tests.test_skills_core   # the ski
 python -m unittest tests.test_skill_weavile tests.test_skill_absol    # one module for each hero of the wild kingdom
 python -m tests.sample_views                                    # says whether the stored samples are what the code gives
 python tools/make_theme.py --check                              # says whether the theme file is what the data gives
-python tools/make_art.py --from <a checkout of pixel-sanguosha> --check   # whether the pictures of the theme are the ones it may use (Pillow)
+python tools/make_art.py --from <a checkout of pixel-sanguosha> --check   # whether the portraits of the heroes are the ones it may use (Pillow)
+python tools/make_faces.py --check                                # whether the faces of the cards and the UI kit's table and card back are what their file says, and with --from / --ui the files given, byte for byte (Pillow)
 python tools/make_font.py --check                                # whether the font of the theme has every letter the page writes in it (fontTools)
 python tools/ai_arena.py league --tree . --games 500             # whether the computer plays better: the difficulties against each other on paired games
 python tools/ai_arena.py report --tree . --games 100             # what the computer was offered, took and asked, and what it never plays
@@ -133,9 +134,9 @@ alone.
 | `pokeshark/table.py` | `Table`: the game as the pages and the server talk to it — numbered requests, answers checked as a whole, a view per seat, and the record that plays a game again |
 | `pokeshark/presenter.py` | The model a page draws, made from what the table shows: names and words from the theme, everything as data a JSON file can carry -- and the rules of a click (`Choice`, `plan`), which both pages follow |
 | `pokeshark/pacing.py` | How long each action is held at which speed; the pauses change nothing in the game |
-| `pokeshark/themes/` | The theme packs: `sanguosha.json`, the standard game, written from the data by `tools/make_theme.py`; and `sanguosha/art/`, what the theme has to show -- the portraits of the heroes, the pictures of the cards, the table, the back of a card, the frames of the keys and a font for names, found by their names (`presenter.find_art`) |
+| `pokeshark/themes/` | The theme packs: `sanguosha.json`, the standard game, written from the data by `tools/make_theme.py`; and `sanguosha/art/`, what the theme has to show -- the portraits of the heroes, the faces of the cards (`card/`, each the whole front of a card, with `faces.json` saying where the page writes on it: the suit and the rank at the top left, what a weapon reaches or a mount adds in its seal), the table and the back of a card (the UI kit 翡翠秘境, since 2026-12-20) and a font for names, found by their names (`presenter.find_art`) |
 | `pokeshark/records.py` | The games that ended, kept as JSON lines |
-| `pokeshark/ui/` | The desktop page: one control, `SharkPage`, that runs in a window of its own and on a page of the lobby: the set-up, the table with the plates, the stage and the piles, the region of skills, the top bar with the turn and the phases of it, the hand (whole cards side by side while they fit; where they do not, overlapped -- strips of paper with the sign of the suit, the rank in black and the name --, and only the last card showing its whole picture), the console under the table (your card, the region of skills, the hint over the hand and the keys that answer), the log by turns (each card it names with its suit's sign and rank), the motion (`fx.py`: a card flies to the stage and a line shows its target, a number rises from a card that lost vigour), and the tray over the table in which a prompt about cards is answered (`tray.py`); `art.py` holds the pictures and the font of the theme and gives them to whatever part of the page asks |
+| `pokeshark/ui/` | The desktop page: one control, `SharkPage`, that runs in a window of its own and on a page of the lobby: the set-up, the table with the plates, the stage and the piles, the region of skills, the top bar with the turn and the phases of it, the hand (whole cards side by side while they fit; where they do not, overlapped -- each strip shows the left of its card's face with the suit, the rank and the name where there is room for them --, and only the last card shows its whole face), the console under the table (your card, the region of skills, the hint over the hand and the keys that answer), the log by turns (each card it names with its suit's sign and rank), the motion (`fx.py`: a card flies to the stage and a line shows its target, a number rises from a card that lost vigour), and the tray over the table in which a prompt about cards is answered (`tray.py`); `art.py` holds the pictures and the font of the theme and gives them to whatever part of the page asks |
 | `pokeshark/server.py` | `SharkLink`: what a page and the server say to each other -- it takes the messages of one page, checks them, hands them to a `Table` and sends the page the model to draw.  The small server of this repository and the lobby of Pokemon Battle Env both use this one copy |
 | `pokeshark/web/` | The web page: `shark.js` (what it shows, what a click answers, how it is drawn) and `shark.css`; `index.html` is the page on its own |
 | `serve.py` | The small server for the page on its own: the page's three files, the pictures of the theme (under `/art/`) and one WebSocket, the standard library alone |
@@ -147,7 +148,8 @@ alone.
 | `tools/corpus.py` | Records and compares the games the computer plays against itself from fixed seeds |
 | `tools/ai_arena.py` | Says whether the computer plays better: leagues between the difficulties on paired games (or against another tree), a report of what the computer was offered, took and asked, and the time its decisions take (`docs/plans/AI_OPTIMIZATION.md`, Chinese) |
 | `tools/make_theme.py` | Writes the default theme from the data |
-| `tools/make_art.py` | Makes the pictures of the default theme from pictures whose licence was declared, and checks them |
+| `tools/make_art.py` | Makes the portraits of the heroes of the default theme from pictures whose licence was declared, and checks them |
+| `tools/make_faces.py` | Takes the faces of the cards from the folder they are given in, finds the blanks in each (the pill, the seal) and writes `faces.json`; takes the table and the card back from the folder of the UI kit (`--ui`); with `--check` says whether what is here is what was given |
 | `tools/make_font.py` | Cuts the font of the default theme down to the letters the page writes with it, and checks it |
 
 The rules read identifiers (`sha`, `guanyu`, `lord`), never the words of a language.  Every word a page
@@ -157,9 +159,10 @@ noticing.  A card or a hero the theme has no picture for is drawn without one.
 ## Licence
 
 MIT (`LICENSE`) for the code.  The rules and the tests that come from
-[pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) keep its MIT notice too; the pictures of the
-theme come from the same project under CC-BY-4.0 and need its attribution; the font of the theme is under
-the SIL Open Font License.  `NOTICE.md` says which files those are and what to keep.
+[pixel-sanguosha](https://github.com/Zody-4/pixel-sanguosha) keep its MIT notice too; the portraits of the heroes
+come from the same project under CC-BY-4.0 and need its attribution; the font of the theme is under the SIL Open Font
+License.  The faces of the cards are a pack given to the project whose licence its README does not name; so are the
+table and the back of a card, two pictures of a UI kit.  `NOTICE.md` says which files those are and what to keep.
 
 ## Where the rules come from
 

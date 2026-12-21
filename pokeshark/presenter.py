@@ -42,8 +42,17 @@ FONTS = (".ttf", ".otf")
 """What a page loads on both ends for what it is given (the desktop page has Qt, which reads no webp everywhere
 and no woff)."""
 ART_KINDS = ("table", "card_back", "key", "key_gold")
-"""The art that is one picture of the theme each: what lies under the page, the back of a card, and the frames of
-the keys (the one that confirms is ``key_gold``)."""
+"""The art that is one picture of the theme each: what lies under the page, the back of a card, and the frames of the
+keys (the one that confirms is ``key_gold``)."""
+FACES = "faces.json"
+"""The file of a theme's ``art`` directory that says where the blanks are in the faces of its cards (made by
+``tools/make_faces.py``).  A card whose picture it describes is the whole front of the card -- its picture, its frame
+and its title -- with a pill at the top left that the page fills with the sign of the suit and the rank and, on a
+weapon and on a mount, a seal at the bottom right for a number (``card_view``: ``face``, ``seal``).  A picture it does
+not describe is the picture in the middle of a card, in a window of the page's own card, as every picture was until
+2026-12-20."""
+FACE_PARTS = 10000
+"""To how many parts of the picture the places in a face are brought, for the model to carry."""
 
 
 def find_art(directory: Path | None) -> dict:
@@ -52,10 +61,11 @@ def find_art(directory: Path | None) -> dict:
     hero, ``card/<id>.png`` the picture of that card, ``table`` what lies under the page, ``card_back`` the back of
     a card, ``key`` and ``key_gold`` the frames of the keys, ``display.ttf`` a font for names.  An address is the
     file's name under the theme's directory (``art/card/tao.png``); a page asks the theme for the file it names
-    (``Theme.art_path``).  A theme without such a directory, and a theme without this or that picture, is missing
-    nothing it needs: ``hero`` and ``card`` say which ones there are, the rest is None, and a page draws without
-    what is not there."""
-    art: dict = {"hero": {}, "card": {}, "font": None, **{kind: None for kind in ART_KINDS}}
+    (``Theme.art_path``).  ``faces.json`` says of the pictures in ``card/`` that are the whole front of a card where
+    their blanks are (``faces``, by kind: ``_faces``).  A theme without such a directory, and a theme without this or
+    that picture, is missing nothing it needs: ``hero``, ``card`` and ``faces`` say which ones there are, the rest is
+    None, and a page draws without what is not there."""
+    art: dict = {"hero": {}, "card": {}, "faces": {}, "font": None, **{kind: None for kind in ART_KINDS}}
     root = directory / ART if directory is not None else None
     if root is None or not root.is_dir():
         return art
@@ -77,7 +87,27 @@ def find_art(directory: Path | None) -> dict:
     for suffix in FONTS:
         if (root / f"display{suffix}").is_file():
             art["font"] = f"{ART}/display{suffix}"
+    faces = root / FACES
+    if faces.is_file():
+        art["faces"] = _faces(json.loads(faces.read_text(encoding="utf-8")))
     return art
+
+
+def _faces(data: Mapping[str, Any]) -> dict[str, dict]:
+    """What ``FACES`` says of each face of the theme, as a page draws by it: everything in parts of the picture's own
+    sides -- ``corner``, ``[left, top, right, bottom]`` of the pill at the top left (its fill, inside its outline);
+    ``seal``, ``[cx, cy, radius]`` of the disc at the bottom right, or None where the face has none; ``round``, the
+    radius of the face's own rounded corner, in parts of the picture's width."""
+    width, height = data["size"]
+
+    def part(value: float, whole: float) -> float:
+        return round(value * FACE_PARTS / whole) / FACE_PARTS
+
+    return {kind_id: {"corner": [part(face["corner"][0], width), part(face["corner"][1], height),
+                                 part(face["corner"][2], width), part(face["corner"][3], height)],
+                      "seal": [part(seal[0], width), part(seal[1], height), part(seal[2], width)] if seal else None,
+                      "round": part(data["round"], width)}
+            for kind_id, face in data["faces"].items() for seal in [face.get("seal")]}
 
 
 def art_view(theme: "Theme") -> dict:
@@ -172,7 +202,11 @@ def card_view(card_id: str | None, theme: Theme) -> dict | None:
 
     A card the data does not have passes with its id for a name, so that nothing is lost on the way to a page.
     ``text`` is what the card does, for a tool tip; ``art`` is the address of its picture in the theme, or None
-    when the theme has none for it (the page draws the card without one).
+    when the theme has none for it (the page draws the card without one).  ``face`` says, where the theme describes
+    the picture (``FACES``), where the blanks of that face are: the page draws the picture as the whole card, the
+    sign of the suit and the rank in its pill and ``seal`` -- how far a weapon reaches, or a mount's ``+1`` or
+    ``-1``, the theme's word -- in its seal; None where the picture is not so described.  ``name`` and ``tag`` stay:
+    a page writes them itself where the card is overlapped or has no face, and what reads the model has them.
     """
     if not card_id:
         return None
@@ -194,6 +228,8 @@ def card_view(card_id: str | None, theme: Theme) -> dict | None:
         "tag": word.get("tag", ""),           # the slot an equipment goes into, or what kind of trick it is
         "text": word.get("text", ""),
         "art": theme.art["card"].get(definition.kind_id) if definition is not None else None,
+        "face": theme.art["faces"].get(definition.kind_id) if definition is not None else None,
+        "seal": word.get("seal", ""),           # what the seal of the face says: a weapon's reach, a mount's +1 or -1
     }
 
 
