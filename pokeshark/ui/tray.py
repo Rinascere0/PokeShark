@@ -52,7 +52,7 @@ SMALL_PAD = 4
 """The same where the cards are mini: the tray has to fit the table then."""
 BAR = 10
 """Room left at the right for the scrollbar of the tray."""
-PANEL = QColor(18, 24, 31, 252)
+PANEL = QColor(8, 26, 22, 252)
 STRIP = QColor(255, 255, 255, 16)
 
 
@@ -144,7 +144,7 @@ class TrayItem(QWidget):
         if self._hidden:
             # the back of the theme's cards, and how many there are
             pictures = art.of(self)
-            picture = pictures.scaled(self._theme.art["card_back"], QSize(width, height), self.devicePixelRatioF()) if pictures else None
+            picture = pictures.rounded(self._theme.art["card_back"], QSize(width, height), self.devicePixelRatioF()) if pictures else None
             if picture is not None:
                 painter.drawPixmap(QPoint(0, top), picture)
             else:
@@ -157,7 +157,7 @@ class TrayItem(QWidget):
                 painter.drawRoundedRect(box.adjusted(1.3, 1.3, -1.3, -1.3), 6, 6)
             badge = QRectF(width - 34, top + height - 20, 32, 18)      # how many cards: small enough for the least size of a card
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(18, 24, 31, 215))
+            painter.setBrush(QColor(8, 26, 22, 215))
             painter.drawRoundedRect(badge, 5, 5)
             count = QFont(self.font())
             count.setPixelSize(12)
