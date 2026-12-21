@@ -101,10 +101,12 @@ class Bingpo(Skill):
         areas = g.areas(ev.who)
         if len(areas) < 2:
             return
-        if not (yield from g.ask_yes(self, ev.who, f"将受到{ev.amount}点不小于你体力值的非火焰伤害，可以弃置两张牌防止之。")):
+        # exactly two, or 不发动: an optional prompt for more than one keeps its least
+        cards = yield from g.ask_cards(ev.who, f"{self.id}:pay", self.name,
+                                       f"将受到{ev.amount}点不小于你体力值的非火焰伤害，可以弃置两张牌防止之。", areas,
+                                       category="discard", pick="least", most=2, least=2, optional=True, word="不发动", want=True)
+        if len(cards) < 2:
             return
-        cards = yield from g.ask_cards(ev.who, f"{self.id}:pay", self.name, "弃置两张牌，防止这次伤害。", areas,
-                                       category="discard", pick="least", most=2, least=2)
         g.count_use(ev.who, self.id, "round")
         g.say(self, ev.who, "弃置两张牌，防止这次伤害", cards)
         yield from g.discard(cards)

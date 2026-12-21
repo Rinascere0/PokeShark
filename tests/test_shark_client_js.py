@@ -946,6 +946,16 @@ class ReadingsTests(unittest.TestCase):
         found["jianren_cost"] = _stop(jianren, PROMPT, "jianren:cost")
         found["jianren_what"] = _stop(jianren, PROMPT, "jianren:what")
         found["jianren_target"] = _stop(jianren, PROMPT, "jianren:target")
+        # the second batch of that day (26 skills more whose cost is their whole question): 祈愿 and 妖吻 (a red card thrown
+        # away, what is equipped on loan in 妖吻), 双刃 (the card of a contest, or 不拼点) -- each at the first stop where
+        # three cards answer -- and 突袭, exactly two of the cards shown, in the tray (the stops of the presenter's tests)
+        def three(model):                            # the person's stop where three cards answer at least
+            return presenter.waits_for_person(model) and len([card for card in model["hand"] if card.get("option")]) >= 3
+
+        found["qiyuan_cost"] = _stop(dict(duel, seed=BASE_SEED + 4, hero="chansey", hero_pool="all"), PROMPT, "qiyuan:cost", three)
+        found["shuangren_pindian"] = _stop(dict(duel, seed=BASE_SEED + 22, hero="emboar", hero_pool="all"), PROMPT, "shuangren:pindian", three)
+        found["yaowen_cost"] = _stop(dict(duel, seed=BASE_SEED + 1, hero="comfey", hero_pool="all"), PROMPT, "yaowen:cost", three)
+        found["mixuan_cards"] = _stop(dict(duel, seed=BASE_SEED + 1, hero="bisharp", hero_pool="all"), PROMPT, "mixuan:cards")
         return found
 
     def cases(self):
@@ -999,6 +1009,15 @@ class ReadingsTests(unittest.TestCase):
         aimed = "seat:" + next(option["seat"] for option in live["jianren_target"]["request"]["options"] if option.get("seat"))
         theirs = dict(live["guanxing"], request=dict(live["guanxing"]["request"], prompt="ask:jianren", title="剑刃",
                                                      message="可视为对纸御剑使用无距离限制且不计次数的【杀】。"))
+        # the second batch of that day (the user's word: 检查并优化…所有游戏里类似的操作机制): one red card (祈愿) -- down,
+        # 取消 puts it back, down again and 弃置 sends it; the card of a contest (双刃) and its way out; what is equipped
+        # on loan (妖吻); exactly two of the cards shown (突袭), the key dark for one and lit for two; and 冰魄 -- two of the
+        # hand, or 不发动 -- crafted on 祈愿's model (no game of forty seeds offered the person the skill)
+        red = "card:" + next(card["id"] for card in live["qiyuan_cost"]["hand"] if card.get("option"))
+        contest = "card:" + next(card["id"] for card in live["shuangren_pindian"]["hand"] if card.get("option"))
+        pair = ["card:" + card["id"] for card in live["qiyuan_cost"]["hand"] if card.get("option")][:2]
+        bingpo = dict(live["qiyuan_cost"], request=dict(live["qiyuan_cost"]["request"], prompt="bingpo:pay", min=2, max=2, title="冰魄",
+                                                        message="你可以弃置两张手牌，防止此伤害。"))
         form = {"form": made["setup"], "codex": presenter.codex_view(self.theme), "stats": STATS, "name": self.theme.name}
         return [
             ("opening", {"models": [made["opening"]]}),
@@ -1079,6 +1098,16 @@ class ReadingsTests(unittest.TestCase):
             ("剑刃: 取消 with nothing chosen says 不发动", {"models": [live["jianren_cost"]], "do": ["cancel"]}),
             ("剑刃: three buttons, 背水 among them, answered by the click", {"models": [live["jianren_what"]], "do": ["button:both"]}),
             ("剑刃: the target of the boost is answered by the click on its plate", {"models": [live["jianren_target"]], "do": [aimed]}),
+            ("祈愿: the red card is the question", {"models": [live["qiyuan_cost"]], "do": [red, "cancel", red, "use"]}),
+            ("双刃: the card of the contest is sent by 确定", {"models": [live["shuangren_pindian"]], "do": [contest, "use"]}),
+            ("双刃: 取消 says 不拼点", {"models": [live["shuangren_pindian"]], "do": ["cancel"]}),
+            ("妖吻: what is equipped is on loan among the answers",
+             {"models": [live["yaowen_cost"]], "do": ["card:" + lent(live["yaowen_cost"]), "use"]}),
+            ("突袭: exactly two of the cards shown, the key dark for one and lit for two",
+             {"models": [live["mixuan_cards"]], "do": ["tray:shown:0", "use", "tray:shown:1", "use"]}),
+            ("突袭: 取消 puts the card back, then says 不发动", {"models": [live["mixuan_cards"]], "do": ["tray:shown:0", "cancel", "cancel"]}),
+            ("冰魄: two of the hand, the key dark for one and lit for two", {"models": [bingpo], "do": [pair[0], "use", pair[1], "use"]}),
+            ("冰魄: 取消 with nothing chosen says 不发动", {"models": [bingpo], "do": ["cancel"]}),
             ("a question of another's skill: its yes is a button on the line, answered by the click", {"models": [theirs], "do": ["button:yes"]}),
             # a prompt whose answers are all to use: the key that confirms says 使用
             ("杂耍: a card to use, and the key says 使用", {"models": [live["use"]], "do": ["card:" + live["use"]["request"]["options"][0]["card"]["id"], "cancel"]}),
@@ -1957,6 +1986,56 @@ class ClientTests(unittest.TestCase):
                           first["reading"]["bar"]["useOn"], first["reading"]["bar"]["buttons"]), (True, False, []))
         self.assertEqual((aimed["state"]["choice"]["chosen"], aimed["sent"]),
                          (["target:" + seat], self.answer_to(target["request"]["id"], {"type": "choice", "ids": ["target:" + seat]})))
+
+    def test_the_costs_of_the_second_batch_are_sent_by_the_key_or_declined_and_a_cost_of_two_takes_two(self):
+        """The second batch of that day (the user's word: 检查并优化当前案例里提到的，所有游戏里类似的操作机制): 祈愿 and 双刃
+        ask their cost as the skill's whole question -- the key sends a card that is down and 取消 says 不发动 / 不拼点;
+        突袭 takes exactly two of the cards shown (the key sends nothing for one) and 冰魄 two of the hand -- 冰魄 is
+        crafted on 祈愿's model -- and the pass alone is sent by 取消 with nothing down."""
+        def three(model):
+            return presenter.waits_for_person(model) and len([card for card in model["hand"] if card.get("option")]) >= 3
+
+        qiyuan = _stop(dict(mode="duel", difficulty="medium", seed=BASE_SEED + 4, hero="chansey", hero_pool="all"), PROMPT, "qiyuan:cost", three)
+        number = qiyuan["request"]["id"]
+        card = next(card for card in qiyuan["hand"] if card["id"] == "card:hearts_2_standard_1")
+        words = next(option["words"] for option in qiyuan["request"]["options"] if option["id"] == card["option"])
+        first, down, played = self.play(models=[qiyuan], do=["card:" + card["id"], "use"])
+        self.assertEqual((first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelOn"],
+                          first["reading"]["bar"]["cancelTip"], first["sent"]), ("弃置", False, True, "不发动", []))
+        self.assertEqual((down["sent"], down["reading"]["bar"]["useOn"], down["reading"]["bar"]["useTip"]), ([], True, words))
+        self.assertEqual(played["sent"], self.answer_to(number, {"type": "choice", "ids": [card["option"]]}))
+        shuangren = _stop(dict(mode="duel", difficulty="medium", seed=BASE_SEED + 22, hero="emboar", hero_pool="all"), PROMPT, "shuangren:pindian", three)
+        first, declined = self.play(models=[shuangren], do=["cancel"])
+        self.assertEqual((first["reading"]["bar"]["word"], first["reading"]["bar"]["cancelTip"], declined["sent"]),
+                         ("确定", "不拼点", self.answer_to(shuangren["request"]["id"], {"type": "choice", "ids": ["pass"]})))
+        # 突袭: exactly two of the cards shown, in the tray
+        mixuan = _stop(dict(mode="duel", difficulty="medium", seed=BASE_SEED + 1, hero="bisharp", hero_pool="all"), PROMPT, "mixuan:cards")
+        number = mixuan["request"]["id"]
+        names = [option["id"] for option in mixuan["request"]["options"] if option["category"] == "name"]
+        self.assertEqual((len(names), mixuan["request"]["min"], mixuan["request"]["max"]), (4, 2, 2))
+        first, one, dark, two = self.play(models=[mixuan], do=["tray:shown:0", "use", "tray:shown:1"])
+        self.assertEqual((first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelTip"], first["sent"]),
+                         ("确定", False, "不发动", []))
+        self.assertEqual((one["state"]["choice"]["chosen"], dark["sent"]), ([names[0]], []))          # one of two: nothing is sent
+        self.assertEqual((two["state"]["choice"]["chosen"], two["reading"]["bar"]["useOn"]), (names[:2], True))
+        self.assertEqual(self.play(models=[mixuan], do=["tray:shown:0", "tray:shown:1", "use"])[3]["sent"],
+                         self.answer_to(number, {"type": "choice", "ids": names[:2]}))
+        _, one, cleared, declined, again = self.play(models=[mixuan], do=["tray:shown:0", "cancel", "cancel", "cancel"])
+        self.assertEqual((cleared["sent"], cleared["state"]["choice"]["chosen"]), ([], []))        # 取消 puts the card back first
+        self.assertEqual((declined["sent"], again["sent"]),
+                         (self.answer_to(number, {"type": "choice", "ids": ["pass"]}), []))
+        # 冰魄: two cards of the hand, or 不发动
+        bingpo = dict(qiyuan, request=dict(qiyuan["request"], prompt="bingpo:pay", min=2, max=2, title="冰魄", message="你可以弃置两张手牌，防止此伤害。"))
+        cards = [card for card in bingpo["hand"] if card.get("option")][:3]
+        first, one, dark, two = self.play(models=[bingpo], do=["card:" + cards[0]["id"], "use", "card:" + cards[1]["id"]])
+        self.assertEqual((first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelTip"], first["sent"]),
+                         ("弃置", False, "不发动", []))
+        self.assertEqual((one["state"]["choice"]["chosen"], dark["sent"]), ([cards[0]["option"]], []))
+        self.assertEqual((two["state"]["choice"]["chosen"], two["reading"]["bar"]["useOn"]), ([cards[0]["option"], cards[1]["option"]], True))
+        _, _, _, third = self.play(models=[bingpo], do=["card:" + cards[0]["id"], "card:" + cards[1]["id"], "card:" + cards[2]["id"]])
+        self.assertEqual(third["state"]["choice"]["chosen"], [cards[1]["option"], cards[2]["option"]])      # a third takes the first's place
+        first, declined, again = self.play(models=[bingpo], do=["cancel", "cancel"])
+        self.assertEqual((declined["sent"], again["sent"]), (self.answer_to(bingpo["request"]["id"], {"type": "choice", "ids": ["pass"]}), []))
 
     def test_the_host_is_told_when_a_game_comes_onto_the_page_and_again_when_it_leaves(self):
         """``playing`` (the user's sixth list, 2026-12-12, item 4): the lobby of the host hides the head of its page while a game is on

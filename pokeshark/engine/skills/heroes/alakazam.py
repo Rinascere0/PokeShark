@@ -37,11 +37,12 @@ class Qiangnian(Skill):
                 or g.times_used(ev.who, "qiangnian:used", "turn") or not g.alive(ev.who)
                 or not g.hand(ev.who) or not g.hand(ev.target)):
             return
-        if not (yield from g.ask_yes(self, ev.who, "可以各展示你与其一张手牌：同色则弃置且此杀伤害+1，异色则获得其展示的牌。")):
-            return
-        g.count_use(ev.who, "qiangnian:used", "turn")
         mine = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="show"), self.name,
-                                      "展示你的一张手牌。", g.hand(ev.who), category="show", pick="least")
+                                      "可以各展示你与其一张手牌：同色则弃置且此杀伤害+1，异色则获得其展示的牌。", g.hand(ev.who),
+                                      category="show", pick="least", optional=True, word="不发动", want=True)
+        if not mine:
+            return                                              # nothing shown: the turn's use is not spent
+        g.count_use(ev.who, "qiangnian:used", "turn")
         theirs = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="theirs"), self.name,
                                         "展示其一张手牌。", g.hand(ev.target), category="show", pick="most")
         yield from g.reveal(ev.who, mine[0])

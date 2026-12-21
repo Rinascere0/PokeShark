@@ -18,11 +18,11 @@ class Silie(Skill):
         if (ev.source != ev.who or ev.kind != "sha" or not g.alive(ev.target)
                 or g.flag(ev.target, "cut_card") or not (g.hand(ev.target) or g.equipment(ev.target))):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"可令{g.name(ev.target)}的一张手牌或装备牌获得【切裂】。")):
-            return
         cards = tuple(g.hand(ev.target)) + tuple(g.equipment(ev.target))
         picked = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cut"), self.name,
-                                        "令其一张牌获得【切裂】。", cards, category="cut", pick="least")
-        if picked:
-            g.cut(ev.target, picked[0])
-            g.say(self, ev.who, f"{g.card_word(picked[0])}获得【切裂】", (picked[0],))
+                                        f"可令{g.name(ev.target)}的一张手牌或装备牌获得【切裂】。", cards,
+                                        category="cut", pick="least", optional=True, word="不发动", want=True)
+        if not picked:
+            return
+        g.cut(ev.target, picked[0])
+        g.say(self, ev.who, f"{g.card_word(picked[0])}获得【切裂】", (picked[0],))

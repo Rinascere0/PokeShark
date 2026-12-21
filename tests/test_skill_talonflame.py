@@ -16,29 +16,29 @@ class JifengTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
-        route = Router({"jifeng": YES, "jifeng:card": FIRST})
+        route = Router({"jifeng:card": FIRST})
         self.fired(engine, "turn_started", "AI1", route)
-        self.assertEqual(self.asked(route), [("P1", "jifeng"), ("P1", "jifeng:card")])
+        self.assertEqual(self.asked(route), [("P1", "jifeng:card")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.told(engine, mark, "烈箭隼使用【杀】。", "【杀】已锁定关羽为实际目标。", "关羽受到烈箭隼造成的1点杀伤害，体力降至3。")
         # 同一回合限一次: the same turn's end is not asked even with a 杀 in hand
         self.give(engine, "P1", "sha")
-        route = Router({"jifeng": YES})
+        route = Router({"jifeng:card": FIRST})
         self.fired(engine, "turn_ended", "AI1", route)
         self.assertEqual(self.asked(route), [])
         # the end of ANOTHER turn is: the second use of the round
         mark = len(self.texts(engine))
         self.give(engine, "AI1", "shan")
         engine.state.turn_number += 1
-        route = Router({"jifeng": YES, "jifeng:card": FIRST, "AI1:flash": FIRST})
+        route = Router({"jifeng:card": FIRST, "AI1:flash": FIRST})
         self.fired(engine, "turn_ended", "AI1", route)
-        self.assertEqual(self.asked(route), [("P1", "jifeng"), ("P1", "jifeng:card"), ("AI1", "flash")])
+        self.assertEqual(self.asked(route), [("P1", "jifeng:card"), ("AI1", "flash")])
         self.told(engine, mark, "烈箭隼使用【杀】。", "【杀】已锁定关羽为实际目标。", "关羽打出或视为打出【闪】。")
         # 每轮限两次: a fresh turn is not asked any more
         self.give(engine, "P1", "sha")
         engine.state.turn_number += 1
-        route = Router({"jifeng": YES})
+        route = Router({"jifeng:card": FIRST})
         self.fired(engine, "turn_started", "AI1", route)
         self.assertEqual(self.asked(route), [])                        # twice a round, and it was twice
 
@@ -47,7 +47,7 @@ class JifengTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "tao", "sha")
         self.clear_hand(engine, "AI1")
-        route = Router({"jifeng": YES})
+        route = Router({"jifeng:card": FIRST})
         self.fired(engine, "turn_started", "P1", route)                # its own turn
         self.assertEqual(self.asked(route), [])
         engine = self.scene(TABLE)
@@ -72,9 +72,9 @@ class JifengTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
-        route = Router({"jifeng": PASS})
+        route = Router({"jifeng:card": PASS})
         self.fired(engine, "turn_ended", "AI1", route)
-        self.assertEqual(self.asked(route), [("P1", "jifeng")])
+        self.assertEqual(self.asked(route), [("P1", "jifeng:card")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "sha"])
         self.assertEqual(self.hp(engine, "AI1"), 4)
         self.assertEqual(self.lines(engine, mark), [])

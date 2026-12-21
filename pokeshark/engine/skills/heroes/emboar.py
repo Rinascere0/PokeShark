@@ -34,9 +34,9 @@ class Shuangren(Skill):
     def on_card_targeted(self, g, ev) -> AnyGenerator:
         if ev.source != ev.who or ev.kind != "duel" or not ev.cards or not g.hand(ev.target):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"可以与{g.name(ev.target)}拼点，点数较小者因此【决斗】受到的伤害+1。")):
-            return
-        mine, theirs = yield from g.pindian(ev.who, ev.target, self, self.name, "选择一张手牌进行拼点。")
+        mine, theirs = yield from g.pindian(ev.who, ev.target, self, self.name,
+                                            f"可以与{g.name(ev.target)}拼点，点数较小者因此【决斗】受到的伤害+1。",
+                                            optional=True, word="不拼点")
         if not mine or not theirs:
             return
         points = (g.card_point(mine), g.card_point(theirs))

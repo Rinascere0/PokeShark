@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pokeshark.engine.state import GamePhase
 
-from tests.skill_case import PASS, YES, Router, SkillCase, option
+from tests.skill_case import LEAST, PASS, Router, SkillCase, option
 
 DUEL = ("bisharp", "caocao")
 """The scene of two: 劈斩司令 and 曹操."""
@@ -18,12 +18,12 @@ class TuxiTests(SkillCase):
         theirs = self.give(engine, "AI1", "sha", "tao")
         engine._player("AI1").hp = 4
         mark = len(self.texts(engine))
-        route = Router({"mixuan": YES, "mixuan:theirs": lambda request: option(request, value=theirs[1]),
+        route = Router({"mixuan:cards": LEAST, "mixuan:theirs": lambda request: option(request, value=theirs[1]),
                         "mixuan:free": "raise"})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.hp(engine, "AI1"), 2)                  # the 杀 was not answered and came in raised
-        self.assertEqual([(r.player_id, r.kind) for r in route.asked], [
-            ("P1", "mixuan"), ("P1", "mixuan:cards"), ("P1", "mixuan:mine"),
+        self.assertEqual([(r.player_id, r.kind) for r in route.asked], [    # the two cards are the question: no 是否发动 before it
+            ("P1", "mixuan:cards"), ("P1", "mixuan:mine"),
             ("AI1", "mixuan:theirs"), ("P1", "mixuan:free"), ("AI1", "jianxiong")])
         self.assertEqual(self.hand_count(engine, "AI1"), 1)          # the target discarded the card it picked
         self.told(engine, mark, "劈斩司令发动突袭，与曹操各秘密选择了牌。", "劈斩司令发动突袭，此杀伤害+1。")
@@ -35,7 +35,7 @@ class TuxiTests(SkillCase):
         theirs = self.give(engine, "AI1", "sha", "tao")
         engine._player("AI1").hp = 4
         mark = len(self.texts(engine))
-        route = Router({"mixuan": YES, "mixuan:mine": lambda request: tuple(o.choice_id for o in request.options),
+        route = Router({"mixuan:cards": LEAST, "mixuan:mine": lambda request: tuple(o.choice_id for o in request.options),
                         "mixuan:theirs": lambda request: option(request, value=theirs[0])})
         self.acted(engine, "play:kill", route)
         # both picked on the hero's side, the target one: one card in common, the other of the two comes over
@@ -50,7 +50,7 @@ class TuxiTests(SkillCase):
         self.give(engine, "AI1", "sha", "tao")
         engine._player("AI1").hp = 4
         mark = len(self.texts(engine))
-        route = Router({"mixuan": YES, "mixuan:mine": lambda request: tuple(o.choice_id for o in request.options),
+        route = Router({"mixuan:cards": LEAST, "mixuan:mine": lambda request: tuple(o.choice_id for o in request.options),
                         "mixuan:theirs": lambda request: tuple(o.choice_id for o in request.options)})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.hp(engine, "AI1"), 4)                  # the 杀 was void: nothing came of it
@@ -62,16 +62,16 @@ class TuxiTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")
         self.give(engine, "AI1", "tao", "shan")                      # two cards: the ask comes
-        self.acted(engine, "play:kill", Router({"mixuan": YES, "mixuan:free": "pass"}))
+        self.acted(engine, "play:kill", Router({"mixuan:cards": LEAST, "mixuan:free": "pass"}))
         self.assertEqual(engine.times_used("P1", "mixuan", "play"), 1)   # used once in the play phase
         self.assertFalse([item for item in self.action_ids(engine) if item.startswith("play:kill")])
         engine = self.scene(DUEL)                                     # one card on the target: not offered
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")
         self.give(engine, "AI1", "tao")
-        route = Router({"mixuan": YES})
+        route = Router({"mixuan:cards": LEAST})
         self.acted(engine, "play:kill", route)
-        self.assertEqual([r.kind for r in route.asked if r.kind == "mixuan"], [])
+        self.assertEqual([r.kind for r in route.asked if r.kind == "mixuan:cards"], [])
 
     def test_saying_no_leaves_the_kill_ordinary(self) -> None:
         engine = self.scene(DUEL)
@@ -79,10 +79,11 @@ class TuxiTests(SkillCase):
         self.give(engine, "P1", "sha")
         self.give(engine, "AI1", "tao", "shan")
         mark = len(self.texts(engine))
-        route = Router({"mixuan": PASS, "flash": lambda request: option(request, words="闪")})
+        route = Router({"mixuan:cards": PASS, "flash": lambda request: option(request, words="闪")})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.hp(engine, "AI1"), 4)                  # the 闪 answered as ever
-        self.assertEqual([(r.player_id, r.kind) for r in route.asked if r.kind == "mixuan"], [("P1", "mixuan")])
+        self.assertEqual([(r.player_id, r.kind) for r in route.asked if r.kind == "mixuan:cards"], [("P1", "mixuan:cards")])
+        self.assertEqual(engine.times_used("P1", "mixuan", "play"), 0)    # 不发动: the use of the phase is not spent
         self.assertEqual(self.lines(engine, mark),
                            ["劈斩司令使用【杀】。", "【杀】已锁定曹操为实际目标。", "曹操打出或视为打出【闪】。"])
 

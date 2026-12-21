@@ -576,12 +576,14 @@ class SkillRules(SkillKit):
 
     @staticmethod
     def _hint(hint: dict[str, Any], want: bool | None, least: int = 1) -> dict[str, Any]:
-        """The hint of a prompt with what the computer thinks of using the skill (``want``): where it does not, the
-        way to choose nothing is taken; where it does, as many answers as the skill takes (``least``) are -- the
-        prompt being the skill's whole question, the computer says yes by paying."""
+        """The hint of a prompt with what the computer thinks of using the skill (``want``), said as ``use`` -- never as
+        ``want``, which alone is a question -- and with ``count``, how many answers using it takes.  A computer that
+        knows no ``use`` (the frozen one the page tests play their games by) still goes by ``pick`` and by that count,
+        and chooses what it chose when the cost was a prompt of its own; one that knows it chooses nothing where
+        ``use`` is False."""
         if want is None:
             return hint
-        return dict(hint, want=want, count=least)
+        return dict(hint, use=want, count=max(least, 1))
 
     def ask_cards(self, player_id: str, kind: str, title: str, message: str, cards: tuple[str, ...], *, least: int = 1,
                   most: int | None = None, category: str = "discard", pick: str = "least", optional: bool = False,
@@ -591,10 +593,13 @@ class SkillRules(SkillKit):
         取得, ...), ``pick`` what the computer goes by: the cards of the least or the most worth.
 
         ``optional``: a way to choose nothing comes first (``word``).  With ``want`` it is the skill's whole
-        question -- the cost is what is asked (``ask_yes``).
+        question -- the cost is what is asked (``ask_yes``); the hint says it as ``use`` (``_hint``).
 
         How many: ``least`` to ``most``, and ``most`` not said is ``least`` -- a card asked for alone is chosen
-        alone, as ``ask`` takes one answer where it says no more (2026-12-20).  Until then nothing said meant every
+        alone, as ``ask`` takes one answer where it says no more (2026-12-20).  ``optional`` for one card asks for
+        none or one; for more than one it keeps its least: exactly that many, or the way to choose nothing (a lone
+        option of the category ``pass`` is a whole answer whatever the least is -- the table and the engine take it),
+        so that the key that confirms is dark for one card of two.  Until then nothing said meant every
         card offered: 弃置一张牌 let a player put down the whole hand and throw it away, in 59 of the 70 places a
         skill asks for cards.  The computer chose one by its hint, so no recorded game and no test showed it; it
         was seen in 剑刃, whose cost is the question (the user's word of that day).
@@ -611,7 +616,8 @@ class SkillRules(SkillKit):
         options = tuple(ChoiceOption(f"{category}:{card_id}", self._card_label(card_id), category, card_id) for card_id in cards)
         if optional:
             options = (ChoiceOption("pass", word, "pass"),) + options
-        answer = yield from self.ask(player_id, kind, title, message, options, least=0 if optional else min(least, most), most=most,
+        answer = yield from self.ask(player_id, kind, title, message, options,
+                                     least=0 if optional and least <= 1 else min(least, most), most=most,
                                      context=context, ai=self._hint({"pick": pick, "categories": [category], "optional": optional},
                                                                    want, min(least, most)))
         return _chosen(answer, category, [option.value for option in options if option.category == category])
@@ -628,8 +634,8 @@ class SkillRules(SkillKit):
         options = tuple(ChoiceOption(f"target:{seat}", self._hero_name(self._player(seat)), "target", seat) for seat in seats)
         if optional:
             options = (ChoiceOption("pass", word, "pass"),) + options
-        answer = yield from self.ask(player_id, kind, title, message, options, least=0 if optional else min(least, len(seats)),
-                                     most=min(most, len(seats)), context=context,
+        answer = yield from self.ask(player_id, kind, title, message, options,
+                                     least=0 if optional and least <= 1 else min(least, len(seats)), most=min(most, len(seats)), context=context,
                                      ai=self._hint({"pick": pick, "optional": optional}, want, min(least, len(seats))))
         return _chosen(answer, "target", seats)
 

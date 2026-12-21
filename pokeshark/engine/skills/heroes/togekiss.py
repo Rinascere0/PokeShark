@@ -16,9 +16,11 @@ class Tianen(Skill):
         mine = g.areas(ev.who)
         if not mine:
             return
-        if not (yield from g.ask_yes(self, ev.who, "判定前，可以弃一张牌并改为亮出牌堆顶两张牌，将其中一张牌作为判定牌并获得另一张。")):
+        lost = yield from g.ask_cards(ev.who, f"{self.id}:cost", self.name,
+                                      "判定前，可以弃一张牌并改为亮出牌堆顶两张牌，将其中一张牌作为判定牌并获得另一张。", mine,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not lost:
             return
-        lost = yield from g.ask_cards(ev.who, f"{self.id}:cost", self.name, "弃一张牌。", mine, category="discard", pick="least")
         yield from g.discard_of(ev.who, lost, self)
         shown = g._draw_cards(2, "天恩", judgment=True)
         if shown is None:

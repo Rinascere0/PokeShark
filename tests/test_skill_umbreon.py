@@ -113,9 +113,9 @@ class YexiTests(SkillCase):
         self.harm(engine, "AI1", "P1", 1, Router())                   # damage taken is not damage dealt
         self.assertEqual(self.hp(engine, "P1"), 3)
         mark = len(self.texts(engine))
-        route = Router({"yexi": YES, "yexi:pay": FIRST})
+        route = Router({"yexi:pay": FIRST})
         self.fired(engine, "turn_ended", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "yexi"), ("P1", "yexi:pay")])
+        self.assertEqual(self.asked(route), [("P1", "yexi:pay")])
         self.assertEqual((self.hp(engine, "P1"), self.hand_count(engine, "P1")), (4, 0))
         self.told(engine, mark, "月精灵发动夜息，弃置一张红色牌，回复1点体力。")
 
@@ -126,7 +126,7 @@ class YexiTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.acted(engine, "play:kill", Router())                     # the hero dealt damage this turn
         mark = len(self.texts(engine))
-        route = Router({"yexi": YES})
+        route = Router({"yexi:pay": FIRST})
         self.fired(engine, "turn_ended", "P1", route)
         self.assertEqual(self.asked(route), [])
         self.assertEqual(self.lines(engine, mark), [])
@@ -136,12 +136,12 @@ class YexiTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "sha")                                # a black card only
         self.harm(engine, "AI1", "P1", 1, Router())
-        route = Router({"yexi": YES})
+        route = Router({"yexi:pay": FIRST})
         self.fired(engine, "turn_ended", "P1", route)
         self.assertEqual(self.asked(route), [])
         engine = self.scene(HEROES)
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")                                # whole vigour: nothing to heal
-        route = Router({"yexi": YES})
+        route = Router({"yexi:pay": FIRST})
         self.fired(engine, "turn_ended", "P1", route)
         self.assertEqual(self.asked(route), [])

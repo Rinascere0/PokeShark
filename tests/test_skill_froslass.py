@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import PASS, YES, Router, SkillCase, clear_hand, harm, option, scene
+from tests.skill_case import FIRST, LEAST, PASS, YES, Router, SkillCase, clear_hand, harm, option, scene
 
 HEROES = ("froslass", "caocao", "simayi", "guanyu", "lvbu")
 """The table of the scenes: 雪妖女 with 曹操 next to it (the others ask nothing of their own)."""
@@ -192,17 +192,20 @@ class BingpoTests(SkillCase):
         engine._player("P1").hp = 3
         self.give(engine, "P1", "tao", "tao")
         mark = len(self.texts(engine))
-        route = Router({"bingpo": YES})
+        route = Router({"bingpo:pay": LEAST})                                # the two cards are the question: no 是否发动 before it
         self.harm(engine, "AI1", "P1", 3, route)                             # as much as its vigour
         self.assertEqual((self.hp(engine, "P1"), self.hand_count(engine, "P1")), (3, 0))
-        self.assertEqual(self.asked(route), [("P1", "bingpo"), ("P1", "bingpo:pay")])
+        self.assertEqual(self.asked(route), [("P1", "bingpo:pay")])
+        request = route.asked[0]
+        self.assertEqual(((request.min_choices, request.max_choices), request.options[0].choice_id, request.options[0].label),
+                         ((2, 2), "pass", "不发动"))                           # exactly two, or 不发动
         self.assertEqual(self.lines(engine, mark), [
             "雪妖女发动冰魄，弃置两张牌，防止这次伤害。",
             "雪妖女弃置：【桃】、【桃】。",
         ])
         engine._player("P1").hp = 4
         mark = len(self.texts(engine))
-        route = Router({"bingpo": YES})
+        route = Router({"bingpo:pay": LEAST})
         self.harm(engine, "AI1", "P1", 3, route)                             # once a round: not asked again
         self.assertEqual((self.hp(engine, "P1"), self.asked(route)), (1, []))
         self.assertEqual(self.lines(engine, mark), ["雪妖女受到曹操造成的3点技能伤害，体力降至1。"])
@@ -211,15 +214,33 @@ class BingpoTests(SkillCase):
         engine = with_bingpo()
         engine._player("P1").hp = 3
         self.give(engine, "P1", "tao", "tao", "tao", "tao")
-        self.harm(engine, "AI1", "P1", 3, Router({"bingpo": YES}))
+        self.harm(engine, "AI1", "P1", 3, Router({"bingpo:pay": LEAST}))
         self.assertEqual(self.hp(engine, "P1"), 3)
         engine.state.round_number += 1                                       # the next round
         mark = len(self.texts(engine))
-        route = Router({"bingpo": YES})
+        route = Router({"bingpo:pay": LEAST})
         self.harm(engine, "AI1", "P1", 3, route)
-        self.assertEqual((self.hp(engine, "P1"), self.asked(route)),
-                         (3, [("P1", "bingpo"), ("P1", "bingpo:pay")]))
+        self.assertEqual((self.hp(engine, "P1"), self.asked(route)), (3, [("P1", "bingpo:pay")]))
         self.told(engine, mark, "雪妖女发动冰魄，弃置两张牌，防止这次伤害。")
+
+    def test_不发动_lets_the_damage_land_and_keeps_the_round_s_use(self) -> None:
+        """The cost is the question (2026-12-20): 不发动 at the two cards is the skill not used -- the damage lands, no
+        card is thrown away and the round's use is not spent.  One card is not a whole answer: the engine refuses it
+        before anything moves, and the request still stands."""
+        engine = with_bingpo()
+        engine._player("P1").hp = 3
+        cards = self.give(engine, "P1", "tao", "tao", "shan")
+        mark = len(self.texts(engine))
+        route = Router({"bingpo:pay": PASS})
+        self.harm(engine, "AI1", "P1", 3, route)
+        self.assertEqual((route.asked[0].kind, engine.times_used("P1", "bingpo", "round")), ("bingpo:pay", 0))
+        self.assertEqual([line for line in self.lines(engine, mark) if "冰魄" in line], [])
+        engine = with_bingpo()
+        engine._player("P1").hp = 3
+        cards = self.give(engine, "P1", "tao", "tao", "shan")
+        with self.assertRaisesRegex(ValueError, "incorrect number of choices"):
+            self.harm(engine, "AI1", "P1", 3, Router({"bingpo:pay": lambda request: option(request, value=cards[0])}))
+        self.assertEqual((self.hand_count(engine, "P1"), engine.pending_request.kind), (3, "bingpo:pay"))
 
     def test_fire_damage_and_a_smaller_one_are_not_asked(self) -> None:
         engine = with_bingpo()
@@ -231,6 +252,10 @@ class BingpoTests(SkillCase):
         self.assertEqual(self.asked(route), [])                              # and nothing of the hero's is asked
         self.assertEqual((self.hp(engine, "P1"), self.lines(engine, mark)),
                          (1, ["雪妖女受到曹操造成的3点火属性技能伤害，体力降至1。"]))
+        engine._player("P1").hp = 2
         mark = len(self.texts(engine))
-        self.harm(engine, "AI1", "P1", 1, Router())                          # less than its vigour now
-        self.assertEqual(self.hp(engine, "P1"), 0)                           # dying, no 冰魄 to ask
+        route = Router({"bingpo:pay": FIRST})
+        self.harm(engine, "AI1", "P1", 1, route)                             # less than its vigour now: not asked
+        self.assertEqual((self.hp(engine, "P1"), self.asked(route), self.lines(engine, mark)),
+                         (1, [], ["雪妖女受到曹操造成的1点技能伤害，体力降至1。"]))
+        self.assertEqual(self.hand_count(engine, "P1"), 2)                   # and nothing was thrown away

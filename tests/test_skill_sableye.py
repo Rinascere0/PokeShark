@@ -69,12 +69,12 @@ class MozhuangTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "duel", suit="clubs")
         mark = len(self.texts(engine))
-        route = Router({"dismantle_area": "hand", "mozhuang": YES, "mozhuang:cost": FIRST})
+        route = Router({"dismantle_area": "hand", "mozhuang:cost": FIRST})
         self.acted(engine, "play:dismantle", route)
         self.assertEqual(self.kinds(engine, "P1"), [])                    # its own last card was thrown away
         self.assertEqual(self.kinds(engine, "AI1"), [])                   # the 决斗 went for the cost
         self.assertEqual([kind for _, kind in self.asked(route)],
-                         ["mozhuang", "mozhuang:cost", "dismantle_area"])
+                         ["mozhuang:cost", "dismantle_area"])
         self.told(engine, mark, "关羽使用【过河拆桥】。", "勾魂眼发动魔装，弃置【决斗】。",
                   "勾魂眼发动魔装，将目标转移为关羽。", "过河拆桥弃置关羽的【桃】。")
 
@@ -86,9 +86,9 @@ class MozhuangTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "duel", suit="clubs")
         mark = len(self.texts(engine))
-        route = Router({"dismantle_area": "hand", "mozhuang": YES, "mozhuang:cost": FIRST})
+        route = Router({"dismantle_area": "hand", "mozhuang:cost": FIRST})
         self.acted(engine, "play:dismantle", route)
-        self.assertEqual([kind for _, kind in self.asked(route)], ["mozhuang", "mozhuang:cost", "dismantle_area"])
+        self.assertEqual([kind for _, kind in self.asked(route)], ["mozhuang:cost", "dismantle_area"])
         self.assertEqual(self.kinds(engine, "AI1"), [])                   # the 决斗 paid for the turn's 魔装
         self.assertEqual(self.kinds(engine, "P1"), [])                    # the turned trick threw the hero's own card
         self.give(engine, "P1", "steal", suit="spades")

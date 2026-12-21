@@ -16,11 +16,11 @@ class XiazaiTests(SkillCase):
         engine = self.scene(TABLE)
         self.clear_hand(engine)
         self.give(engine, "AI2", "tao", "duel")
-        route = Router({"xiazai": YES, "xiazai:target": lambda request: option(request, value="AI2"), "fenxi": PASS})
+        route = Router({"xiazai": YES, "xiazai:target": lambda request: option(request, value="AI2"), "fenxi:card": PASS})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])                  # one of the two, at random
         self.assertEqual(self.kinds(engine, "AI2"), ["duel"])
-        self.assertEqual(self.asked(route), [("P1", "xiazai"), ("P1", "xiazai:target"), ("P1", "fenxi")])
+        self.assertEqual(self.asked(route), [("P1", "xiazai"), ("P1", "xiazai:target"), ("P1", "fenxi:card")])
         self.told(engine, 0, "3D龙Z发动下载，获得吕布一张手牌。")
 
     def test_a_hero_out_of_reach_with_no_more_hand_cards_than_equipment_loses_an_equipment_the_hero_picks(self) -> None:
@@ -29,12 +29,12 @@ class XiazaiTests(SkillCase):
         self.give(engine, "AI2", "duel")
         bagua = self.equip(engine, "AI2", "bagua_formation")[0]
         route = Router({"xiazai": YES, "xiazai:target": lambda request: option(request, value="AI2"),
-                        "xiazai:card": lambda request: option(request, value=bagua), "fenxi": PASS})
+                        "xiazai:card": lambda request: option(request, value=bagua), "fenxi:card": PASS})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.kinds(engine, "P1", equipment=True), ["bagua_formation"])
         self.assertEqual(self.kinds(engine, "AI2", equipment=True), ["duel"])
         self.assertEqual(self.asked(route), [("P1", "xiazai"), ("P1", "xiazai:target"), ("P1", "xiazai:card"),
-                                             ("P1", "fenxi")])
+                                             ("P1", "fenxi:card")])
         self.told(engine, 0, "3D龙Z发动下载，获得吕布的【八卦阵】（spades:2）。")
 
     def test_saying_no_takes_nothing_and_nobody_is_named_where_the_others_are_in_reach(self) -> None:
@@ -63,7 +63,7 @@ class FenxiTests(SkillCase):
         spade = self.give(engine, "P1", "sha", suit="spades")[0]
         self.give(engine, "P1", "draw_two", "draw_two")
         self.clear_hand(engine, "AI1")
-        route = Router({"fenxi": YES, "fenxi:card": lambda request: option(request, value=spade),
+        route = Router({"fenxi:card": lambda request: option(request, value=spade),
                         "fenxi:target": lambda request: option(request, value="AI1")})
         self.acted(engine, "play:draw_two", route)
         return engine, route
@@ -71,13 +71,13 @@ class FenxiTests(SkillCase):
     def test_a_card_obtained_outside_the_draw_phase_is_laid_face_down_over_another_hero_one_a_hero(self) -> None:
         engine, route = self.marked()
         self.assertEqual(self.kinds(engine, "P1"), ["draw_two", "steal", "duel"])    # the two drawn; the 杀 was laid
-        self.assertEqual(self.asked(route), [("P1", "fenxi"), ("P1", "fenxi:card"), ("P1", "fenxi:target")])
+        self.assertEqual(self.asked(route), [("P1", "fenxi:card"), ("P1", "fenxi:target")])
         mark = self.pile(engine, "AI1", "analysis")[0]
         self.assertEqual(self.suit_of(engine, mark), "spades")
         self.assertEqual(engine.state.cards[mark].owner_id, "P1")          # seen by 3D龙Z alone
         self.assertEqual(engine.state.cards[mark].visibility, Visibility.OWNER_ONLY)
         self.told(engine, 0, "3D龙Z使用【无中生有】。", "3D龙Z发动分析，将一张手牌背面朝上置于关羽的武将牌上方。")
-        route = Router({"fenxi": YES})
+        route = Router({"fenxi:card": FIRST})
         self.acted(engine, "play:draw_two", route)                         # the only other hero carries a mark already
         self.assertEqual(self.asked(route), [])                            # one mark a hero: not asked
         self.assertEqual(self.kinds(engine, "P1"), ["steal", "duel", "sha", "sha"])
@@ -128,25 +128,25 @@ class FenxiTests(SkillCase):
         second = self.give(engine, "P1", "shan", suit="hearts")[0]
         self.give(engine, "P1", "draw_two", "draw_two")
         self.clear_hand(engine, "AI1")
-        route = Router({"fenxi": YES, "fenxi:card": lambda request: option(request, value=first),
+        route = Router({"fenxi:card": lambda request: option(request, value=first),
                         "fenxi:target": lambda request: option(request, value="AI1")})
         self.acted(engine, "play:draw_two", route)
         self.assertEqual(len(self.pile(engine, "AI1", "analysis")), 1)
         # once a turn: the same turn's next gain lays no mark
-        route = Router({"fenxi": YES, "fenxi:card": lambda request: option(request, value=second),
+        route = Router({"fenxi:card": lambda request: option(request, value=second),
                         "fenxi:target": lambda request: option(request, value="AI2")})
         self.drive(engine, engine.obtain("P1", self.give(engine, "AI3", "tao")), route)
         self.assertEqual(self.asked(route), [])
         self.assertEqual(len(self.pile(engine, "AI2", "analysis")), 0)
         # the next turn lays the second and last mark
         engine.state.turn_number += 1
-        route = Router({"fenxi": YES, "fenxi:card": lambda request: option(request, value=second),
+        route = Router({"fenxi:card": lambda request: option(request, value=second),
                         "fenxi:target": lambda request: option(request, value="AI2")})
         self.drive(engine, engine.obtain("P1", self.give(engine, "AI3", "tao")), route)
         self.assertEqual(len(self.pile(engine, "AI2", "analysis")), 1)
         # 合计两张: no third mark however many cards are gained
         engine.state.turn_number += 1
-        route = Router({"fenxi": YES})
+        route = Router({"fenxi:card": FIRST})
         self.drive(engine, engine.obtain("P1", self.give(engine, "AI3", "tao")), route)
         self.assertEqual(self.asked(route), [])
         self.assertEqual(len(self.pile(engine, "AI3", "analysis")), 0)

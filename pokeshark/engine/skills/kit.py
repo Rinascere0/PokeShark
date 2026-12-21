@@ -330,17 +330,25 @@ class SkillKit:
             return self.state.random_stream.choice(self.hand(holder_id))
         return answer.split(":", 1)[1] if isinstance(answer, str) and answer.startswith("take:") else None
 
-    def pindian(self, player_id: str, other_id: str, skill: Skill, title: str, message: str) -> AnyGen:
+    def pindian(self, player_id: str, other_id: str, skill: Skill, title: str, message: str, *, optional: bool = False,
+                word: str = "不发动") -> AnyGen:
         """A contest of cards (拼点): each names a card of its hand, both are shown, and the one of more points wins
         (neither where they are equal).  Returns the two cards -- the player's first -- or two Nones where one of
-        them had no card to name.  Both cards go where a card used goes."""
+        them had no card to name.  Both cards go where a card used goes.
+
+        ``optional`` (2026-12-20, the cost is the question): the player's card is asked with the way to choose
+        nothing first (``word``), and two Nones come back without the other being asked -- no 是否发动 before it,
+        and the contest is not said to have begun."""
         mine = self.hand(player_id)
         theirs = self.hand(other_id)
         if not mine or not theirs or not self.alive(player_id) or not self.alive(other_id):
             return None, None
-        self.say(skill, player_id, f"与{self.name(other_id)}拼点")
         first = yield from self.ask_cards(player_id, self.prompt_of(skill, player_id, step="pindian"), title, message, mine,
-                                          category="pindian", pick="most")
+                                          category="pindian", pick="most", optional=optional, word=word,
+                                          want=True if optional else None)
+        if optional and not first:
+            return None, None                          # 不拼点: the other is not asked, and no contest is announced
+        self.say(skill, player_id, f"与{self.name(other_id)}拼点")
         second = yield from self.ask_cards(other_id, self.prompt_of(skill, other_id, step="pindian"), title, message, theirs,
                                            category="pindian", pick="most")
         if not first or not second:

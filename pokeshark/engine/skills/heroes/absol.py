@@ -21,26 +21,28 @@ class ZaiE(Skill):
         if not g.hand(ev.who) or not g.alive(ev.target) or len(g.pile(ev.target, DOOM)) >= 3:
             return
         first = not g.pile(ev.target, DOOM)
-        if not (yield from g.ask_yes(self, ev.who, f"对{g.name(ev.target)}造成了伤害；可以将一张手牌背面置于其处，称为【厄】（每人至多三张）。")):
-            return
         card_id = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="card"), self.name,
-                                         "将一张手牌背面置于其处，称为【厄】。", g.hand(ev.who), category="put", pick="least")
-        if card_id:
-            g.say(self, ev.who, f"将一张手牌背面置于{g.name(ev.target)}处，称为【厄】")
-            yield from g.to_pile(ev.target, DOOM, card_id, face_down=True, seen_by=ev.who)
-            if first:
-                g.say(self, ev.who, "其此前没有【厄】，摸一张牌")
-                yield from g.draw(ev.who, 1, self.name)
+                                         f"对{g.name(ev.target)}造成了伤害；可以将一张手牌背面置于其处，称为【厄】（每人至多三张）。", g.hand(ev.who),
+                                         category="put", pick="least", optional=True, word="不发动", want=True)
+        if not card_id:
+            return
+        g.say(self, ev.who, f"将一张手牌背面置于{g.name(ev.target)}处，称为【厄】")
+        yield from g.to_pile(ev.target, DOOM, card_id, face_down=True, seen_by=ev.who)
+        if first:
+            g.say(self, ev.who, "其此前没有【厄】，摸一张牌")
+            yield from g.draw(ev.who, 1, self.name)
 
     def on_turn_started(self, g, ev) -> AnyGenerator:
         seat = ev.player                                # the carrier's turn: preparation is only= its owner's skills
         if seat is None or seat == ev.who:
             return
         while g.pile(seat, DOOM) and g.hand(seat) and g.alive(seat):
-            if not (yield from g.ask_yes(self, seat, "可以弃置一张手牌并翻开最上方【厄】：花色相同则获得之并可重复，否则盖回并停止。", as_other=True)):
+            # the carrier is asked for the card or for 不翻开: one question a time, asked again while the suits agree
+            lost = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="cost"), self.name,
+                                          "可以弃置一张手牌并翻开最上方【厄】：花色相同则获得之并可重复，否则盖回并停止。", g.hand(seat),
+                                          category="discard", pick="least", optional=True, word="不翻开", want=True)
+            if not lost:
                 break
-            lost = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="cost"), self.name, "弃置一张手牌。", g.hand(seat),
-                                          category="discard", pick="least")
             top = g.pile(seat, DOOM)[-1]
             g.state.cards[top].visibility = Visibility.PUBLIC
             yield from g.present("show", seat, card_ids=(top,), label=f"翻开{g.name(seat)}处的【厄】")

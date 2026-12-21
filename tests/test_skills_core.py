@@ -14,7 +14,7 @@ from pokeshark.engine.gameplay import GameEngine
 from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.state import GamePhase, Visibility, ZoneKind
 
-from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, asked, drive, option
+from tests.skill_case import FIRST, LEAST, PASS, YES, Router, SkillCase, asked, drive, option
 
 
 class SkillsHadTests(SkillCase):
@@ -435,6 +435,98 @@ class AskingTests(SkillCase):
         self.assertEqual([(item.category, item.value) for item in route.asked[-1].options][1:2], [("target", "AI1")])
         route = Router({"ask:zhencang:seat": PASS})
         self.assertEqual(drive(engine, engine.ask_seats("P1", f"ask:{skill.id}:seat", skill.name, "选一名。", seats, optional=True, word="不选"), route), ())
+
+    def test_an_optional_prompt_for_exactly_two_keeps_its_least_and_the_pass_alone_is_a_whole_answer(self) -> None:
+        """``optional`` for more than one (突袭 of 劈斩司令 and 冰魄 of 雪妖女 take exactly two; 2026-12-20, the second
+        batch of the cost being the question): until that day ``optional`` made the least zero, so one card of two
+        could be sent for a cost of two, and the key that confirms was lit for one.  The least stays what was asked
+        for and the way to choose nothing stands beside the cards: exactly that many, or the pass ALONE -- which the
+        engine takes whatever the least is; one card it refuses, and the pass beside a card.  The hint says what the
+        computer thinks of using the skill as ``use`` with ``count``, never as ``want`` (a question on its own)."""
+        engine = self.scene(("caocao", "guanyu"))
+        skill = SKILLS["zhencang"]
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "shan", "sha")
+        cards = self.cards(engine, "P1")
+        for wanted in (True, False):
+            with self.subTest(want=wanted):
+                route = Router({"ask:zhencang:two": LEAST})
+                chosen = drive(engine, engine.ask_cards("P1", "ask:zhencang:two", skill.name, "弃两张。", cards, least=2, category="discard",
+                                                        pick="least", optional=True, word="不发动", want=wanted), route)
+                request = route.asked[-1]
+                self.assertEqual((request.min_choices, request.max_choices), (2, 2))
+                self.assertEqual([(item.choice_id, item.category) for item in request.options],
+                                 [("pass", "pass")] + [("discard:" + card, "discard") for card in cards])
+                self.assertEqual(dict(request.context)["ai"],
+                                 {"pick": "least", "categories": ["discard"], "optional": True, "use": wanted, "count": 2})
+                self.assertEqual(chosen, tuple(cards[:2]))
+        route = Router({"ask:zhencang:two": PASS})
+        self.assertEqual(drive(engine, engine.ask_cards("P1", "ask:zhencang:two", skill.name, "弃两张。", cards, least=2, optional=True,
+                                                        word="不发动", want=True), route), ())
+        self.assertEqual([(request.player_id, request.kind) for request in route.asked], [("P1", "ask:zhencang:two")])
+        route = Router({"ask:zhencang:two": lambda request: (request.options[1].choice_id,)})
+        with self.assertRaises(ValueError) as raised:                     # one card of two
+            drive(engine, engine.ask_cards("P1", "ask:zhencang:two", skill.name, "弃两张。", cards, least=2, optional=True, word="不发动",
+                                           want=True), route)
+        self.assertEqual(str(raised.exception), "incorrect number of choices")
+        route = Router({"ask:zhencang:two": lambda request: ("pass", request.options[1].choice_id)})
+        with self.assertRaises(ValueError) as raised:                     # the pass beside a card
+            drive(engine, engine.ask_cards("P1", "ask:zhencang:two", skill.name, "弃两张。", cards, least=2, optional=True, word="不发动",
+                                           want=True), route)
+        self.assertEqual(str(raised.exception), "the way to choose nothing is chosen alone")
+        # a card asked for alone is none or one, as before; and without ``want`` the hint says nothing of using the skill
+        route = Router({"ask:zhencang:one": PASS})
+        self.assertEqual(drive(engine, engine.ask_cards("P1", "ask:zhencang:one", skill.name, "弃一张。", cards, optional=True, word="不发动"), route), ())
+        self.assertEqual((route.asked[-1].min_choices, route.asked[-1].max_choices, dict(route.asked[-1].context)["ai"]),
+                         (0, 1, {"pick": "least", "categories": ["discard"], "optional": True}))
+        # seats the same way
+        engine = self.scene(("caocao", "guanyu", "zhangfei", "lvbu", "zhaoyun"))
+        seats = engine.seats(others_of="P1")
+        route = Router({"ask:zhencang:two": LEAST})
+        chosen = drive(engine, engine.ask_seats("P1", "ask:zhencang:two", skill.name, "选两名。", seats, least=2, most=2, optional=True,
+                                                word="不选", want=True), route)
+        request = route.asked[-1]
+        self.assertEqual((request.min_choices, request.max_choices), (2, 2))
+        self.assertEqual([(item.choice_id, item.category) for item in request.options][:2], [("pass", "pass"), ("target:" + seats[0], "target")])
+        self.assertEqual(dict(request.context)["ai"], {"pick": "enemy", "optional": True, "use": True, "count": 2})
+        self.assertEqual(chosen, tuple(seats[:2]))
+        route = Router({"ask:zhencang:two": PASS})
+        self.assertEqual(drive(engine, engine.ask_seats("P1", "ask:zhencang:two", skill.name, "选两名。", seats, least=2, most=2, optional=True,
+                                                        word="不选", want=True), route), ())
+
+    def test_a_contest_is_asked_as_its_own_question_and_may_be_declined_by_it(self) -> None:
+        """``pindian(..., optional=True)`` (双刃; 2026-12-20, the second batch): the player's card is asked with the way to
+        choose nothing first, and two Nones come back without the other being asked and without the contest being said to
+        have begun -- it is said once a card is named.  Where the player has no card to name nothing is asked at all."""
+        engine = self.scene(("bisharp", "guanyu"))
+        self.clear_hand(engine, "P1", "AI1")
+        mark = len(self.texts(engine))
+        route = Router()
+        self.assertEqual(drive(engine, engine.pindian("P1", "AI1", SKILLS["shuangren"], "拼点", "各命名一张手牌。", optional=True), route),
+                         (None, None))
+        self.assertEqual((self.asked(route), self.lines(engine, mark)), ([], []))
+        mine = self.give(engine, "P1", "tao")[0]
+        theirs = self.give(engine, "AI1", "shan")[0]
+        mark = len(self.texts(engine))
+        route = Router({"ask:shuangren:pindian": PASS})
+        self.assertEqual(drive(engine, engine.pindian("P1", "AI1", SKILLS["shuangren"], "拼点", "可以与曹操拼点。", optional=True,
+                                                      word="不拼点"), route), (None, None))
+        request = route.asked[0]
+        self.assertEqual((request.player_id, request.kind, request.min_choices, request.max_choices), ("P1", "ask:shuangren:pindian", 0, 1))
+        self.assertEqual([(item.choice_id, item.label, item.category) for item in request.options],
+                         [("pass", "不拼点", "pass"), ("pindian:" + mine, "桃 hearts:3", "pindian")])
+        self.assertEqual(dict(request.context)["ai"],
+                         {"pick": "most", "categories": ["pindian"], "optional": True, "use": True, "count": 1})
+        self.assertEqual((self.asked(route), self.lines(engine, mark)), ([("P1", "ask:shuangren:pindian")], []))
+        self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["tao"], ["shan"]))
+        mark = len(self.texts(engine))
+        route = Router({"P1:ask:shuangren:pindian": lambda request: option(request, value=mine),
+                        "AI1:ask:shuangren:pindian": lambda request: option(request, value=theirs)})
+        self.assertEqual(drive(engine, engine.pindian("P1", "AI1", SKILLS["shuangren"], "拼点", "可以与曹操拼点。", optional=True,
+                                                      word="不拼点"), route), (mine, theirs))
+        self.assertEqual([(request.player_id, request.kind) for request in route.asked], [("P1", "ask:shuangren:pindian"), ("AI1", "ask:shuangren:pindian")])
+        self.assertEqual(self.lines(engine, mark)[:1], ["劈斩司令发动双刃，与关羽拼点。"])
+        self.assertEqual((self.zone(engine, mine), self.zone(engine, theirs)), ("discard_pile", "discard_pile"))
 
     def test_the_name_of_a_prompt_says_whose_skill_it_is_and_what_step(self) -> None:
         engine = self.scene(("caocao", "guanyu"))

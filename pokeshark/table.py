@@ -284,8 +284,11 @@ class Table:
         except Refused:
             # the policy named what the request does not offer (it never did in the corpus): pass, or take what is first
             passing = [option["id"] for option in request.options if option["category"] == "pass"]
+            offered = [option["id"] for option in request.options if option["category"] != "pass"]
             count = max(request.min_choices, 0 if not request.options else 1)
-            ids = passing[:1] if passing and request.min_choices <= 1 else [option["id"] for option in request.options[:count]]
+            # where more than one is asked for, what is taken is cards or seats, never the way to pass among them
+            ids = passing[:1] if passing and request.min_choices <= 1 else (
+                offered[:count] if len(offered) >= count else [option["id"] for option in request.options[:count]])
             return _check({"type": "choice", "ids": ids}, request)
 
     # -- what a seat sees -------------------------------------------------------------------------------------
@@ -577,7 +580,13 @@ def _check(answer: Any, request: Request) -> dict[str, Any]:
             raise Refused(request.id, "not_offered", f"{next(item for item in ids if item not in offered)!r} is not offered")
         if len(set(ids)) != len(ids):
             raise Refused(request.id, "bad_count", "an option is not chosen twice")
-        if not request.min_choices <= len(ids) <= request.max_choices:
+        # the way to choose nothing is a whole answer whatever the least is, and is chosen alone (an optional prompt for
+        # exactly two, 2026-12-20: beside a card it would let one card pay for two)
+        passes = {option["id"] for option in request.options if option.get("category") == "pass"}
+        passing = len(ids) == 1 and ids[0] in passes
+        if set(ids) & passes and not passing:
+            raise Refused(request.id, "bad_count", "the way to choose nothing is chosen alone")
+        if not passing and not request.min_choices <= len(ids) <= request.max_choices:
             raise Refused(request.id, "bad_count",
                           f"{len(ids)} chosen; between {request.min_choices} and {request.max_choices}")
         return {"type": kind, "ids": list(ids)}

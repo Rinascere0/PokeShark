@@ -26,9 +26,9 @@ class TuipiTests(SkillCase):
         self.give(engine, "P1", "tao")
         self.top(engine, "sha")
         mark = len(self.texts(engine))
-        route = Router({"tuipi": YES, "tuipi:card": FIRST})
+        route = Router({"tuipi:card": FIRST})                         # the card is the question: no 是否发动 before it
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "tuipi"), ("P1", "tuipi:card")])
+        self.assertEqual(self.asked(route), [("P1", "tuipi:card")])
         self.assertEqual(self.kinds(engine, "P1"), ["sha"])
         self.assertEqual(engine.piles_of("P1"), ())                            # a hand card gives no 【羽】
         self.told(engine, mark, "发动蜕皮，弃置【桃】", "摸1张牌")
@@ -36,15 +36,15 @@ class TuipiTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
         mark = len(self.texts(engine))
-        route = Router({"tuipi": PASS})
+        route = Router({"tuipi:card": PASS})                            # 不发动: the use of the turn is not spent
         self.fired(engine, "preparation", "P1", route)
         self.fired(engine, "turn_ended", "P1", route)                          # it is offered again at the end
-        self.assertEqual(self.asked(route), [("P1", "tuipi"), ("P1", "tuipi")])
+        self.assertEqual(self.asked(route), [("P1", "tuipi:card"), ("P1", "tuipi:card")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
         self.assertEqual(self.lines(engine, mark), [])
         engine = self.scene(HEROES)
         self.clear_hand(engine)
-        route = Router({"tuipi": YES})
+        route = Router({"tuipi:card": FIRST})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [])                               # nothing to drop: not asked
 
@@ -52,7 +52,7 @@ class TuipiTests(SkillCase):
         """A card marked 切裂 (猫鼬斩's 撕裂) stays with its holder: it is not among the cards the hero may drop.  Where
         it is the only one the hero has, the hero is not asked at all and its use of the turn is not spent (until
         2026-12-16 the card was asked for, nothing was chosen, and the skill came apart on the empty answer)."""
-        for cards, asked in ((1, []), (2, [("P1", "tuipi"), ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi:effect")])):
+        for cards, asked in ((1, []), (2, [("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi:effect")])):
             with self.subTest(cards=cards):
                 engine = self.scene(HEROES)
                 self.clear_hand(engine)
@@ -68,7 +68,7 @@ class TuipiTests(SkillCase):
                                      ([], 0, [cut]))
                 else:
                     self.assertEqual([item.choice_id for request in route.asked if request.kind == "tuipi:card" for item in request.options],
-                                     ["discard:" + rest[0]])
+                                     ["pass", "discard:" + rest[0]])           # 不发动, then the cards that may be dropped
                     self.told(engine, mark, "发动蜕皮，弃置【诸葛连弩】", "将【闪】（hearts:2）置于武将牌上方，称为【羽】")
                     self.assertEqual(self.cards(engine, "P1", equipment=True)[-1], cut)          # the marked one stays equipped
                     self.assertEqual(self.pile_kinds(engine, "P1", "feather"), ["shan"])
@@ -90,7 +90,7 @@ class TuipiTests(SkillCase):
                                 "tuipi:effect": effect})
                 self.fired(engine, "preparation", "P1", route)
                 self.assertEqual(self.asked(route), [
-                    ("P1", "tuipi"), ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi:effect")])
+                    ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi:effect")])
                 self.assertEqual(len(self.pile(engine, "P1", "feather")), 1)
                 self.assertEqual(self.pile_kinds(engine, "P1", "feather"), ["shan"])       # the card drawn, laid
                 self.assertEqual(self.kinds(engine, "P1"), ["tao", "draw_two"])            # the first 【羽】 drew one more
@@ -211,7 +211,7 @@ class DiewuTests(SkillCase):
                         "ask:tuipi:effect": "hand"})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual([(seat, kind) for seat, kind in self.asked(route) if seat == "P1"], [
-            ("P1", "tuipi"), ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi"),
+            ("P1", "tuipi:card"), ("P1", "tuipi"), ("P1", "tuipi"),            # the feather's two questions stay
             ("P1", "tuipi:give"), ("P1", "qingyu")])
         self.assertEqual(self.asked(route)[-2], ("AI3", "ask:tuipi:effect"))   # the holder picks the gain
         self.assertEqual(len(self.pile(engine, "P1", "feather")), 2)           # the hero's own are as they were

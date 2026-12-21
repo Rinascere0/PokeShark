@@ -19,10 +19,11 @@ class Qiyuan(Skill):
         targets = tuple(seat for seat in g.seats() if not g.in_state(seat, "wish"))
         if not red or not targets:
             return
-        if not (yield from g.ask_yes(self, ev.who, "结束阶段，可以弃置一张红色牌，令一名角色获得【愿】：其下个准备阶段移除之，期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。")):
-            return
         card = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                      "弃置一张红色牌。", red, category="discard", pick="least")
+                                      "结束阶段，可以弃置一张红色牌，令一名角色获得【愿】：其下个准备阶段移除之，期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。", red,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not card:
+            return
         seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                       "令一名角色获得【愿】。", targets, pick="ally")
         if not card or not seat or g.finished:

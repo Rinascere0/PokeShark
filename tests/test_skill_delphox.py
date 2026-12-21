@@ -20,9 +20,9 @@ class MoshuTests(SkillCase):
         self.equip(engine, "AI1", "dilu")
         self.give(engine, "AI1", "tao")
         mark = len(self.texts(engine))
-        route = Router({"moshu": YES, "moshu:card": FIRST})
+        route = Router({"moshu:card": FIRST})                           # the gear is the question; without any the hand is asked
         self.harm(engine, "P1", "AI1", 1, route)
-        self.assertEqual(self.asked(route), [("P1", "moshu"), ("P1", "moshu:card")])
+        self.assertEqual(self.asked(route), [("P1", "moshu:card")])
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1"), self.kinds(engine, "AI1", equipment=True)),
                          (3, ["dilu"], ["tao"]))
         self.told(engine, mark, "关羽受到妖火红狐造成的1点技能伤害，体力降至3。",
@@ -47,5 +47,5 @@ class MoshuTests(SkillCase):
         self.equip(engine, "AI1", "dilu")
         route = Router()
         self.harm(engine, "P1", "AI1", 1, route)
-        self.assertEqual(self.asked(route), [("P1", "moshu")])
+        self.assertEqual(self.asked(route), [("P1", "moshu:card")])
         self.assertEqual((self.kinds(engine, "AI1", equipment=True), self.kinds(engine, "P1")), (["dilu"], []))

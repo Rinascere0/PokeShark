@@ -15,10 +15,10 @@ class ShensuTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.give(engine, "P1", "tao")
         mark = len(self.texts(engine))
-        route = Router({"shensu": "yes", "shensu:cost": lambda request: option(request, words="桃"),
+        route = Router({"shensu:cost": lambda request: option(request, words="桃"),
                         "shensu:target": "target:AI1"})
         self.fired(engine, "round_started", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "shensu"), ("P1", "shensu:cost"), ("P1", "shensu:target")])
+        self.assertEqual(self.asked(route), [("P1", "shensu:cost"), ("P1", "shensu:target")])
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1")), (3, []))
         self.assertFalse(engine.spent("P1", "duolin"))
         self.told(engine, mark, "快龙发动神速，弃置【桃】。", "快龙发动神速，视为使用【杀】对关羽。",
@@ -32,9 +32,9 @@ class ShensuTests(SkillCase):
         self.clear_hand(engine, "AI2")
         self.give(engine, "P1", "sha")
         mark = len(self.texts(engine))
-        route = Router({"shensu": "yes", "shensu:cost": FIRST, "shensu:target": "target:AI2"})
+        route = Router({"shensu:cost": FIRST, "shensu:target": "target:AI2"})
         self.fired(engine, "round_started", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "shensu"), ("P1", "shensu:cost"), ("P1", "shensu:target")])
+        self.assertEqual(self.asked(route), [("P1", "shensu:cost"), ("P1", "shensu:target")])
         self.assertEqual((self.hp(engine, "AI2"), engine.spent("P1", "duolin")), (3, False))
         self.told(engine, mark, "快龙重置多鳞。", "快龙发动神速，神速：此杀造成过伤害，重置多鳞。")
 
@@ -46,10 +46,10 @@ class ShensuTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "shan")
         mark = len(self.texts(engine))
-        route = Router({"shensu": "yes", "shensu:cost": lambda request: option(request, words="桃"),
+        route = Router({"shensu:cost": lambda request: option(request, words="桃"),
                         "shensu:target": "target:AI1", "AI1:flash": FIRST})
         self.fired(engine, "round_started", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "shensu"), ("P1", "shensu:cost"), ("P1", "shensu:target"),
+        self.assertEqual(self.asked(route), [("P1", "shensu:cost"), ("P1", "shensu:target"),
                                              ("AI1", "flash")])
         self.assertEqual((self.hp(engine, "AI1"), engine.spent("P1", "duolin")), (4, True))
         self.told(engine, mark, "关羽打出或视为打出【闪】。")
@@ -71,7 +71,7 @@ class DuolinTests(SkillCase):
         self.harm(engine, "AI1", "P1", 1, Router())                     # the hero is hurt now, at 3 of 4
         self.clear_hand(engine, "AI2")
         self.give(engine, "P1", "sha")
-        route = Router({"shensu": "yes", "shensu:cost": FIRST, "shensu:target": "target:AI2"})
+        route = Router({"shensu:cost": FIRST, "shensu:target": "target:AI2"})
         self.fired(engine, "round_started", "P1", route)                # the hit resets 多鳞
         self.assertFalse(engine.spent("P1", "duolin"))
         mark = len(self.texts(engine))

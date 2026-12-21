@@ -61,19 +61,19 @@ class YingzhaoTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "sha", "tao", "shan")
         mark = len(self.texts(engine))
-        route = Router({"yingzhao": YES, "yingzhao:cost": lambda request: option(request, words="桃")})
+        route = Router({"yingzhao:cost": lambda request: option(request, words="桃")})
         self.play(engine, "play:kill", route)
         self.assertEqual(self.hp(engine, "AI1"), 2)
         self.assertEqual(self.kinds(engine, "P1"), ["shan"])
-        self.assertEqual(self.asked(route), [("P1", "yingzhao"), ("P1", "yingzhao:cost")])
+        self.assertEqual(self.asked(route), [("P1", "yingzhao:cost")])
         self.told(engine, mark, "【杀】已锁定关羽为实际目标。", "巨金怪发动硬爪，弃置【桃】。", "关羽受到巨金怪造成的2点杀伤害，体力降至2。")
         engine = self.scene(("metagross", "guanyu"))                          # saying no: the 杀 stays at one
         self.clear_hand(engine)
         self.give(engine, "P1", "sha", "tao")
-        route = Router({"yingzhao": PASS})
+        route = Router({"yingzhao:cost": PASS})
         self.play(engine, "play:kill", route)
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1")), (3, ["tao"]))
-        self.assertEqual(self.asked(route), [("P1", "yingzhao")])
+        self.assertEqual(self.asked(route), [("P1", "yingzhao:cost")])
 
     def test_not_asked_at_distance_two(self) -> None:
         engine = self.scene(FIVE)

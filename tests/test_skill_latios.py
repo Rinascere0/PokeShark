@@ -19,10 +19,10 @@ class LiuxingTests(SkillCase):
         self.clear_hand(engine, "AI1")
         judged = self.top(engine, "negate", suit="spades")[0]
         mark = len(self.texts(engine))
-        route = Router({"liuxing": YES, "liuxing:show": lambda request: option(request, value=tao),
+        route = Router({"liuxing:show": lambda request: option(request, value=tao),
                         "liuxing:keep": FIRST})                                 # the first offered: the card shown
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("P1", "liuxing"), ("P1", "liuxing:show"), ("P1", "liuxing:keep")])
+        self.assertEqual(self.asked(route), [("P1", "liuxing:show"), ("P1", "liuxing:keep")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])                     # the card shown is kept
         self.assertEqual(self.pile(engine, "AI1", "star"), (judged,))
         self.told(engine, mark, "关羽受到拉帝欧斯造成的1点杀伤害，体力降至3。", "拉帝欧斯展示【桃】（hearts:3）。",
@@ -35,7 +35,7 @@ class LiuxingTests(SkillCase):
         self.give(engine, "P1", "sha", "tao")
         self.clear_hand(engine, "AI1")
         judged = self.top(engine, "negate", suit="spades")[0]
-        route = Router({"liuxing": YES, "liuxing:keep": judged})                # the answer names the card to keep
+        route = Router({"liuxing:show": FIRST, "liuxing:keep": judged})                # the answer names the card to keep
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.kinds(engine, "P1"), ["negate"])                  # the judgement card, kept
         self.assertEqual(self.pile_kinds(engine, "AI1", "star"), ["tao"])       # the card shown, laid
@@ -47,9 +47,9 @@ class LiuxingTests(SkillCase):
         self.clear_hand(engine, "AI1")
         judged = self.top(engine, "tao")[0]                  # a 桃 again: suit and sort both the same
         mark = len(self.texts(engine))
-        route = Router({"liuxing": YES})
+        route = Router({"liuxing:show": FIRST})
         self.acted(engine, "play:kill", route)
-        self.assertEqual(self.asked(route), [("P1", "liuxing"), ("P1", "liuxing:show")])  # nothing to choose
+        self.assertEqual(self.asked(route), [("P1", "liuxing:show")])           # the choice made, nothing to choose
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])                     # the card shown is back, nothing laid
         self.assertEqual(self.zone(engine, judged), "discard_pile")
         self.assertEqual(self.pile(engine, "AI1", "star"), ())
@@ -65,7 +65,7 @@ class LiuxingTests(SkillCase):
         self.assertEqual(engine.distance("P1", "AI2"), 1)                       # the hero reckons the holder nearer ...
         self.assertEqual(engine.kill_targets("P1"), ("AI1", "AI2", "AI3"))
         self.assertEqual(engine.distance("AI2", "P1"), 2)                       # ... the holder does not
-        route = Router({"liuxing": YES})
+        route = Router({"liuxing:show": FIRST})
         self.harm(engine, "P1", "AI1", 1, route)                                # not a 杀's damage
         self.assertEqual(self.asked(route), [])
         self.clear_hand(engine, "P1")
@@ -82,7 +82,7 @@ class LiuxingTests(SkillCase):
         self.clear_hand(engine, "AI1")
         judged = self.top(engine, "tao", suit="diamonds")[0]          # a 桃 again: the same sort, another suit
         mark = len(self.texts(engine))
-        route = Router({"liuxing": YES, "liuxing:keep": FIRST})                 # the card shown is kept
+        route = Router({"liuxing:show": FIRST, "liuxing:keep": FIRST})                 # the card shown is kept
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.pile(engine, "AI1", "star"), (judged,))           # the sort alone being the same is not enough
         self.told(engine, mark, "拉帝欧斯发动流星，将【桃】（diamonds:Q）置于关羽的武将牌上方，称为【星】。")
@@ -94,7 +94,7 @@ class LiuxingTests(SkillCase):
         self.drive(engine, engine.to_pile("AI1", "star", stars), Router())
         self.give(engine, "P1", "sha", "tao")
         self.clear_hand(engine, "AI1")
-        route = Router({"liuxing": YES, "liuxing:show": FIRST})
+        route = Router({"liuxing:show": FIRST})
         self.harm(engine, "P1", "AI1", 1, route)
         self.assertEqual(self.asked(route), [])                              # at three the hero is not asked again
         self.assertEqual(len(self.pile(engine, "AI1", "star")), 3)

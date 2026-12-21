@@ -22,14 +22,13 @@ class Tuxi(Skill):
         cards = tuple(g.hand(ev.target)) + tuple(g.equipment(ev.target))
         if len(cards) < 2:
             return
-        if not (yield from g.ask_yes(self, ev.who, f"可以使用突袭：选择{g.name(ev.target)}的两张牌，双方各秘密选择其中至少一张。")):
-            return
-        g.count_use(ev.who, self.id, "play")
+        # the two cards are the question (exactly two, or 不发动: an optional prompt for more than one keeps its least)
         chosen = yield from g.ask_cards(ev.who, f"{self.id}:cards", self.name,
-                                        f"选择{g.name(ev.target)}的两张牌。", cards, category="name",
-                                        least=2, most=2)
+                                        f"可以使用突袭：选择{g.name(ev.target)}的两张牌，双方各秘密选择其中至少一张。", cards,
+                                        category="name", least=2, most=2, optional=True, word="不发动", want=True)
         if g.finished or len(chosen) < 2:
             return
+        g.count_use(ev.who, self.id, "play")
         mine = yield from g.ask_cards(ev.who, f"{self.id}:mine", self.name, "秘密选择其中至少一张。",
                                       tuple(chosen), category="pick", least=1, most=2)
         if g.finished:

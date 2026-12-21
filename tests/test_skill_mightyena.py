@@ -11,7 +11,7 @@ class ZhanhouTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "shan", "sha", "sha", "duel")
         mark = len(self.texts(engine))
-        self.fired(engine, "play_started", "P1", Router({"zhanhou": YES, "zhanhou:cost": FIRST}))
+        self.fired(engine, "play_started", "P1", Router({"zhanhou:cost": FIRST}))
         self.assertEqual((self.hand_count(engine, "P1"), engine.flag("P1", "zhanhou")), (3, True))
         self.equip(engine, "P1", "crossbow")
         route = Router({"duel_kill": PASS})
@@ -29,7 +29,7 @@ class ZhanhouTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "shan", "sha")
         mark = len(self.texts(engine))
-        self.fired(engine, "play_started", "P1", Router({"zhanhou": PASS}))
+        self.fired(engine, "play_started", "P1", Router({"zhanhou:cost": PASS}))
         self.assertEqual((self.hand_count(engine, "P1"), engine.flag("P1", "zhanhou")), (2, None))
         self.assertEqual(self.lines(engine, mark), [])
         self.play(engine, "play:kill", Router())
@@ -40,7 +40,7 @@ class ZhanhouTests(SkillCase):
         engine = self.scene(("mightyena", "guanyu"))
         self.clear_hand(engine)
         self.give(engine, "P1", "shan")
-        self.fired(engine, "play_started", "P1", Router({"zhanhou": YES, "zhanhou:cost": FIRST}))
+        self.fired(engine, "play_started", "P1", Router({"zhanhou:cost": FIRST}))
         self.assertEqual(engine.flag("P1", "zhanhou"), True)
         self.finish_turn(engine, Router())
         self.assertEqual(engine.flag("P1", "zhanhou"), None)                # an unused bonus is gone with the turn
@@ -52,7 +52,7 @@ class ZhanhouTests(SkillCase):
     def test_nothing_is_asked_without_a_card_to_pay(self) -> None:
         engine = self.scene(("mightyena", "guanyu"))
         self.clear_hand(engine)
-        route = Router({"zhanhou": YES})
+        route = Router({"zhanhou:cost": FIRST})
         self.fired(engine, "play_started", "P1", route)
         self.assertEqual(self.asked(route), [])
 

@@ -79,10 +79,9 @@ class Mozhuang(Skill):
         same = g.cards_of(ev.who, color=g.color(ev.cards[0]), hand=True, equipment=False)
         if not same:
             return
-        if not (yield from g.ask_yes(self, ev.who, f"成为{g.name(ev.source)}【{g.kind_name(ev.kind)}】的目标；可以弃置一张同色手牌，将目标改为其。")):
-            return
-        given = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name, "弃置一张同色手牌。", same,
-                                       category="discard", pick="least")
+        given = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                       f"成为{g.name(ev.source)}【{g.kind_name(ev.kind)}】的目标；可以弃置一张同色手牌，将目标改为其。", same,
+                                       category="discard", pick="least", optional=True, word="不发动", want=True)
         if not given:
             return
         g.count_use(ev.who, self.id, "turn")

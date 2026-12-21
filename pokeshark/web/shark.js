@@ -26,6 +26,7 @@
     var PLAYED = ['flash', 'kill', 'negate', 'peach'];
     var PLAYING = '出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。';
     var SEVERAL = '（可以多选：选好以后点「{}」）';
+    var EXACTLY = ['（要选{0}张，选好以后点「{1}」）', '（要选{0}名角色，选好以后点「{1}」）', '（要选{0}项，选好以后点「{1}」）'];
     var OR_A_SEAT = '，或先点一个角色';
     var ONE_SEAT_MORE = '：再点一名角色';
     var WAITING = '等待中…';
@@ -232,6 +233,20 @@
     }
 
     /** The yes of a prompt that asks a question (是否发动观星, 是否发动八卦阵). */
+    function howMany(request, word) {
+        // the note at the end of what a prompt says about how it is answered (how_many of presenter.py): nothing for one
+        // answer; SEVERAL; or, where it takes exactly as many as its least AND may be declined (a cost of exactly two:
+        // 冰魄, 突袭), EXACTLY -- the key that confirms stays dark for fewer, and the way out is 取消
+        if (request.max <= 1) return '';
+        if (request.min === request.max && declineOf(request) !== null) {
+            var answers = request.options.filter(function (option) { return option.category !== 'pass'; });
+            var kind = answers.length && answers.every(function (option) { return !!option.card; }) ? 0
+                : answers.length && answers.every(function (option) { return !!option.seat; }) ? 1 : 2;
+            return EXACTLY[kind].replace('{0}', request.min).replace('{1}', word);
+        }
+        return SEVERAL.replace('{}', word);
+    }
+
     function yesOf(request) {
         if (!request || request.kind !== PROMPT || request.options.length !== 2) return null;
         var first = request.options[0], second = request.options[1];
@@ -589,11 +604,10 @@
         request.options.forEach(function (option) { labels[option.id] = option.words; });   // a suit as its sign, never its word
         var decline = declineOf(request), inTray = {};
         view.word = confirmWord(request);
-        view.context = [request.title, request.message].filter(Boolean).join('　')
-            + (request.max > 1 ? SEVERAL.replace('{}', view.word) : '');
+        view.context = [request.title, request.message].filter(Boolean).join('　') + howMany(request, view.word);
         // the hint is what the prompt asks (its title), and under it what it says of it -- the rules' own words
         view.hint = request.title || request.message;
-        view.detail = (request.title ? request.message : '') + (request.max > 1 ? SEVERAL.replace('{}', view.word) : '');
+        view.detail = (request.title ? request.message : '') + howMany(request, view.word);
         view.tray = trayOf(model, choice);
         // a prompt whose cards are all the person's own has no tray: it is answered in the hand, where the cards that are no
         // answer are dimmed, and the cards of mine that are not in the hand stand in its row on loan (2026-12-12, the user's

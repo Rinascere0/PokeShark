@@ -66,14 +66,14 @@ class GuihuoTests(SkillCase):
         self.give(engine, "P1", "tao")
         self.clear_hand(engine, "AI1")
         self.top(engine, "duel", suit="spades")
-        route = Router({"guihuo": YES, "guihuo:cost": lambda request: option(request, value=cost),
+        route = Router({"guihuo:cost": lambda request: option(request, value=cost),
                         "guihuo:target": lambda request: option(request, value="AI1")})
         self.fired(engine, "turn_ended", "P1", route)
         return engine, route
 
     def test_the_same_suit_names_a_player_whose_damage_is_less_by_one_until_the_next_turn_starts(self) -> None:
         engine, route = self.ghost_fire("spades")
-        self.assertEqual(self.asked(route), [("P1", "guihuo"), ("P1", "guihuo:cost"), ("P1", "guihuo:target")])
+        self.assertEqual(self.asked(route), [("P1", "guihuo:cost"), ("P1", "guihuo:target")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
         self.assertEqual(engine.flag("AI1", "guihuo"), ("P1", 3))
         self.told(engine, 0, "洛托姆发动鬼火，弃置【杀】。", "洛托姆进行鬼火判定，翻开【决斗】（spades:A）。",
@@ -102,14 +102,14 @@ class GuihuoTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "tao", "shan")
         self.clear_hand(engine, "AI1")
-        route = Router({"guihuo": PASS})
+        route = Router({"guihuo:cost": PASS})
         self.fired(engine, "turn_ended", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "guihuo")])
+        self.assertEqual(self.asked(route), [("P1", "guihuo:cost")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "shan"])
         self.assertEqual(self.said(engine, "发动鬼火"), 0)
         engine, route = self.ghost_fire("hearts")
         self.assertIsNone(engine.flag("AI1", "guihuo"))
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "duel"])       # the judgement card, for the 桃 discarded
-        self.assertEqual(self.asked(route)[1:], [("P1", "guihuo:cost")])
+        self.assertEqual(self.asked(route), [("P1", "guihuo:cost")])
         self.told(engine, 0, "洛托姆发动鬼火，弃置【桃】。", "洛托姆进行鬼火判定，翻开【决斗】（spades:A）。",
                   "洛托姆发动鬼火，获得判定牌【决斗】（spades:A）。")

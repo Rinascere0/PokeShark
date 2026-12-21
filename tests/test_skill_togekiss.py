@@ -24,10 +24,10 @@ class TianenTests(SkillCase):
         self.equip(engine, "P1", "bagua_formation")
         self.give(engine, "P1", "tao")
         mark = len(self.texts(engine))
-        route = the_kill_of_the_other_seat(engine, {"tianen": YES, "tianen:cost": FIRST, "tianen:judge": FIRST})
+        route = the_kill_of_the_other_seat(engine, {"tianen:cost": FIRST, "tianen:judge": FIRST})
         self.assertEqual(self.hp(engine, "P1"), 3)                          # the hearts card was judged: a 闪
         self.assertEqual((self.kinds(engine, "P1"), self.suit_of(engine, self.cards(engine, "P1")[0])), (["sha"], "spades"))
-        self.assertEqual(self.asked(route), [("P1", "flash"), ("P1", "tianen"), ("P1", "tianen:cost"), ("P1", "tianen:judge")])
+        self.assertEqual(self.asked(route), [("P1", "flash"), ("P1", "tianen:cost"), ("P1", "tianen:judge")])
         self.told(engine, mark, "波克基斯发动天恩，弃置【桃】。", "波克基斯发动天恩，亮出牌堆顶两张牌：【桃】", "【杀】",
                    "波克基斯发动天恩，获得【杀】", "波克基斯进行八卦阵判定，翻开【桃】", "八卦阵判定为红色，视为打出一张无色闪。")
 
@@ -37,7 +37,7 @@ class TianenTests(SkillCase):
         self.equip(engine, "P1", "bagua_formation")
         self.give(engine, "P1", "tao", "duel")
         mark = len(self.texts(engine))
-        route = the_kill_of_the_other_seat(engine, {"tianen": YES, "tianen:cost": lambda request: option(request, words="决斗"),
+        route = the_kill_of_the_other_seat(engine, {"tianen:cost": lambda request: option(request, words="决斗"),
                                                     "tianen:judge": LAST})
         self.assertEqual(self.hp(engine, "P1"), 2)                          # black: no 闪
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "tao"])         # its 桃 and the hearts card it obtained
@@ -50,8 +50,8 @@ class TianenTests(SkillCase):
         self.equip(engine, "P1", "bagua_formation")
         self.give(engine, "P1", "tao")
         mark = len(self.texts(engine))
-        route = the_kill_of_the_other_seat(engine, {"tianen": PASS})
-        self.assertEqual(self.asked(route), [("P1", "flash"), ("P1", "tianen")])
+        route = the_kill_of_the_other_seat(engine, {"tianen:cost": PASS})
+        self.assertEqual(self.asked(route), [("P1", "flash"), ("P1", "tianen:cost")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao"])
         self.told(engine, mark, "波克基斯进行八卦阵判定，翻开【桃】", "八卦阵判定为红色，视为打出一张无色闪。")
         engine = self.scene(("togekiss", "guanyu"))

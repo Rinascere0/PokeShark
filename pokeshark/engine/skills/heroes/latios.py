@@ -22,10 +22,9 @@ class Liuxing(Skill):
         if (ev.kind != "sha" or not g.hand(ev.who) or not g.alive(ev.target)
                 or len(g.pile(ev.target, STAR)) >= CAP_PER_HOLDER):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"对{g.name(ev.target)}的【杀】造成了伤害；可展示一张手牌并进行一次判定。")):
-            return
-        shown = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="show"), self.name, "展示一张手牌。", g.hand(ev.who),
-                                       category="show", pick="least")
+        shown = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="show"), self.name,
+                                       f"对{g.name(ev.target)}的【杀】造成了伤害；可展示一张手牌并进行一次判定。", g.hand(ev.who),
+                                       category="show", pick="least", optional=True, word="不发动", want=True)
         if not shown:
             return
         first = shown[0]
