@@ -5,6 +5,13 @@ table with no panel round it (the user's UI review of 2026-12-11 asked for the f
 left of it, at the top.  Where a seat is put follows the order of play, seen from my seat under the table
 (``TableView._choose`` says which way by the room there is):
 
+* since 2026-12-20 (the user's UI kit, whose own cards are laid so: 角色区域使用横向信息卡片), on a table that has the
+  room for the least of them, the other seats stand as BROAD cards -- the portrait square and as large as the table has
+  room for, the name, the vigour and the equipment in a column beside it (``ui/seat.py``, ``broad``) -- in a horseshoe
+  round the stage (``AROUND``): with the seats a game has, up to three along the top and up to two down each side, the
+  first seat after mine at the bottom of the right side and the circle running counter-clockwise from there, as on the
+  phone's own table -- and the stage keeps room under the top row for the card the hand draws (``stage_least``), so that
+  the cards of the table and those of the hand are one size;
 * on a table tall enough for a row of whole cards with the stage under it (``TOP_ROW``) the other seats stand in a row
   along the top, the first seat after mine at the right (the order of play reads counter-clockwise on the table, the rule
   of 2026-12-16: my next seat is the one to my right, as at a real table where play runs counter-clockwise), and the
@@ -25,6 +32,7 @@ any game of the rules has, on a small table) the columns are fanned, each card a
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 
 from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QVariantAnimation, pyqtSignal
@@ -34,7 +42,7 @@ from PyQt5.QtWidgets import QGraphicsOpacityEffect, QWidget
 from . import art, theme
 from .card import SIZES, CardFace
 from .fx import SETTLED, SETTLED_OPACITY, SETTLE_MS
-from .seat import COMPACT, STANDARD, SeatPlate, size_of
+from .seat import BROAD_FRAME, COMPACT, PAD, STANDARD, SeatPlate, broad, size_of
 
 GAP = 8
 PILES = QSize(118, 94)
@@ -53,6 +61,110 @@ ROOM_FOR_PILES = PILES.width() + GAP
 """How much of the left of the stage the piles take when they stand in it."""
 PILES_AT = 8
 """How far the piles stand from the corner of the stage."""
+AROUND = "around"
+"""How the seats stand on a table that has the room (since 2026-12-20, the user's UI kit, whose reference lays its cards so:
+角色区域使用横向信息卡片): each as a broad card -- its portrait square and as large as the table has room for, its name,
+vigour and equipment in a column beside it (``ui.seat.broad``) -- round the stage, as the tall phone's own table has stood
+since 2026-12-18: a row along the top, a column at the right and one at the left (``around_split``).  The order of play
+reads counter-clockwise, from my right hand: the first seat after mine at the bottom of the right side, that side filling
+upwards, then the top row from the right to the left, then the left side from the top down.  The piles stand in the stage's
+corner, at the top left (where the kit's own reference puts them)."""
+BROAD_LEAST = 64
+"""The least portrait a broad card is drawn with: on a table that has not the room for that, the seats stand as they stood
+before (a row, columns, rows of compact cards)."""
+BROAD_MOST = 176
+"""The largest portrait a broad card is drawn with (a card 332 x 188): a third of a table 1044 wide, and more than the kit's
+own demo draws (its opponent's portrait is 85 to 122)."""
+BROAD_ROOM, BROAD_DOWN = BROAD_FRAME + 2 * PAD, 12 + 2 * PAD
+"""What the widget of a broad card is wider and taller than its portrait: the card's own frame (``ui.seat.BROAD_FRAME``)
+and its room round it."""
+STAGE_SIDE = 300
+"""The least width of the stage between the two sides of the horseshoe: the piles stand in its corner (126) and what it
+shows has the rest -- a card of the stage (104) with room round it."""
+BROAD_STEP = 16
+"""By how much the portrait of a broad card has to grow for the horseshoe to give up the tall phone's own way for another
+(``around_split``): the sizes are compared in steps of this, so that a card a few pixels larger does not put the seats
+another way on one table than on the next."""
+PILL = 12
+"""What the pill of the stage's sentence (``Stage.paintEvent``) takes over its bare words: the least the horseshoe leaves
+the stage under its cards is ``SHORT`` and this (``stage_least``)."""
+PILL_SIDE, PILL_TOP = 16, PILL // 2
+"""From the words to the edge of the pill: at its sides, and over and under them (the kit's own notice)."""
+STAGE_ROOM = 90
+"""What the stage keeps over a card it draws and under it: its sentence over the cards and the targets under them (the
+rule of ``Stage._size``)."""
+STAGE_WIDE = SIZES["wide"][1] + STAGE_ROOM
+"""How tall the stage has to be to draw the wide card (270).  On a page tall enough for the wide card (``hand.WIDE_LEAST``)
+the horseshoe leaves the stage this much (``stage_least``), so that the stage's card and the hand's are one size wherever
+the hand's is the wide card (2026-12-20, the user's word: 和牌桌上的对齐)."""
+STAGE_HAND = SIZES["stage"][1] + STAGE_ROOM
+"""How tall it has to be to draw the hand's own card (104 x 146): on any other page the horseshoe leaves the stage this
+much, for the same reason; where that would leave less than the least broad card, ``SIZES["mid"]`` and ``STAGE_ROOM`` (the
+stage's middle card, 84 x 118); where even that would (the least size of the page), ``SHORT`` and ``PILL`` -- there the
+stage draws the mini card (``stage_least``)."""
+UP_SIDE = 2
+"""How many seats a side of the horseshoe holds at the most."""
+PHONE_SPLIT = {1: (1, 0, 0), 2: (2, 0, 0), 3: (2, 1, 0), 4: (3, 1, 0), 5: (3, 1, 1), 6: (3, 2, 1)}
+"""Where the tall phone's table puts the seats, by the count of foes (``SEAT_CELLS`` of shark.js): the top row, the right
+side and the left.  From seven on the top row takes the rest, two on each side."""
+
+
+def phone_split(count: int) -> tuple[int, int, int]:
+    """Where ``count`` seats stand on the tall phone's table (``PHONE_SPLIT``): the top row, the right side and the left."""
+    return (count - 2 * UP_SIDE, UP_SIDE, UP_SIDE) if count > 6 else PHONE_SPLIT[count]
+
+
+def horseshoes(count: int) -> list[tuple[int, int, int]]:
+    """Every way ``count`` seats can stand round the stage: how many on the top row, at the right and at the left -- up to
+    ``UP_SIDE`` on a side, and the right side never behind the left (a way and its mirror are one)."""
+    return [(count - right - left, right, left)
+            for right in range(UP_SIDE + 1) for left in range(right + 1) if count - right - left >= 1]
+
+
+def stage_least(height: int, wide: bool) -> int:
+    """How much of a table ``height`` tall the horseshoe leaves the stage under its top row: room for the card the hand
+    draws on that page -- the wide one on a page tall enough for it (``wide``: ``STAGE_WIDE``), else the hand's own
+    (``STAGE_HAND``) --, so that the cards of the table and those of the hand are one size (2026-12-20, the user's word:
+    和牌桌上的对齐); where that would leave less than the least broad card, room for the middle card, and where even that
+    would, ``SHORT`` and ``PILL`` (the least size of the page).  (``stageLeast`` of shark.js.)"""
+    for name in (("wide",) if wide else ()) + ("stage", "mid"):
+        room = SIZES[name][1] + STAGE_ROOM
+        if height - GAP - room - BROAD_DOWN >= BROAD_LEAST:
+            return room
+    return SHORT + PILL
+
+
+def _room_of(top: int, right: int, left: int, width: int, height: int, wide: bool = False) -> float:
+    """The portrait a broad card has on a table ``width`` by ``height`` with the seats standing ``top`` on the top row,
+    ``right`` and ``left`` on its sides: the largest that leaves every card on its place -- the top row across the width,
+    with a stage of ``stage_least`` under it; a side's cards over each other from under the top row to the foot of the
+    table, the taller side saying how many rows that is; and a stage of ``STAGE_SIDE`` between the sides.  (``shark.js``
+    computes the same numbers in the same order: the tests compare what the two say for every room.)"""
+    sides = max(right, left)
+    across = (width - (top - 1) * GAP) / top - BROAD_ROOM
+    under_top = height - GAP - stage_least(height, wide) - BROAD_DOWN              # the top row, with the stage under it
+    column = (height - sides * GAP) / (sides + 1) - BROAD_DOWN      # a side: its cards over each other, under the top row
+    between = (width - STAGE_SIDE) / max(1, bool(right) + bool(left)) - BROAD_ROOM - GAP
+    return min(across, under_top, column, between)
+
+
+def around_split(count: int, width: int, height: int, wide: bool = False) -> tuple[int, int, int]:
+    """Where ``count`` seats stand round the stage on a table ``width`` by ``height`` (one of ``horseshoes``): the way that
+    leaves the largest portrait for every card (``_room_of``); where more than one way leaves the same, the tall phone's
+    own way (``phone_split``), then the one whose sides hold as many as each other, then the one with the most on its top
+    row, and the sizes are compared no larger than ``BROAD_MOST`` and in steps of ``BROAD_STEP``.  So the seats stand as on
+    the phone wherever that leaves a card as large as any other way would within a step, and three in a row, or two over
+    one, only where the table is too wide and short, or too narrow, for that."""
+    phone = phone_split(count)
+    return min(horseshoes(count), key=lambda way: (-math.floor(min(_room_of(*way, width, height, wide), BROAD_MOST) / BROAD_STEP),
+                                                  way != phone, abs(way[1] - way[2]), -way[0]))
+
+
+def broad_portrait(count: int, width: int, height: int, wide: bool = False) -> int:
+    """How large the portrait of a broad card is for ``count`` seats on a table ``width`` by ``height``: the largest that
+    the best horseshoe (``around_split``) leaves whole.  What is left under ``BROAD_LEAST`` says that the table has not
+    the room (the caller compares)."""
+    return math.floor(_room_of(*around_split(count, width, height, wide), width, height, wide))
 
 
 def _colour(name: str) -> QColor:
@@ -85,6 +197,7 @@ class Stage(QWidget):
         self._fading = None                 # the clock of their going half-seen, while they do
         self._live, self._ms = None, None   # whether anything moves on the page, and how long a motion lasts (``set_live``)
         self._inside = False                 # whether the piles stand in the stage (``set_piles_inside``)
+        self._wide = False                   # whether the page is tall enough for the wide card (``set_wide``)
         self._faces = [CardFace("stage", self) for _ in range(3)]
         for face in self._faces:
             face.hide()
@@ -174,6 +287,15 @@ class Stage(QWidget):
         and the targets stand at its left, the cards at its right."""
         return self.height() < SHORT
 
+    def set_wide(self, wide: bool) -> None:
+        """Whether the page is tall enough for the wide card (``hand.WIDE_LEAST``: the page says so): then the stage
+        draws it where it has the room, as the hand does -- on a page the cards of the table and those of the hand are
+        one size (2026-12-20, the user's word: 和牌桌上的对齐).  Under it the stage's largest card is the hand's."""
+        if wide != self._wide:
+            self._wide = wide
+            self._place()
+            self.update()
+
     def content(self) -> QRect:
         """Where the sentence, the cards and the targets go: the stage, less the corner the piles stand in (its top
         left, since the seats turned -- the rule of 2026-12-16)."""
@@ -183,11 +305,11 @@ class Stage(QWidget):
     def _size(self) -> tuple[int, int]:
         """The size of a card on the stage, by the room there is."""
         zone = self.content()
-        names = ("wide", "stage", "mid") if zone.height() >= 270 else ("stage", "mid")
+        names = ("wide", "stage", "mid") if self._wide and zone.height() >= STAGE_WIDE else ("stage", "mid")
         if self.short():
             names = ("mini",)
         for name in names:
-            if zone.width() >= SIZES[name][0] + 30 and zone.height() >= SIZES[name][1] + (4 if self.short() else 90):
+            if zone.width() >= SIZES[name][0] + 30 and zone.height() >= SIZES[name][1] + (4 if self.short() else STAGE_ROOM):
                 return SIZES[name]
         return SIZES["mini"]
 
@@ -213,6 +335,20 @@ class Stage(QWidget):
     def resizeEvent(self, _event) -> None:
         self._place()
 
+    def _pill(self, painter: QPainter, sentence: QRect) -> QRect:
+        """The pill round the sentence of the stage, as it is drawn in ``sentence`` with the painter's font: the words'
+        own box with ``PILL_SIDE`` to either side of it and ``PILL_TOP`` over and under it, kept within the stage's
+        content.  The sentence stands in it as it stood (``paintEvent``): centred over the cards, its last line as far
+        from them as before, less the pill's foot."""
+        ink = painter.boundingRect(sentence, Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap, self._text or NO_CUE)
+        pill = ink.adjusted(-PILL_SIDE, -PILL_TOP, PILL_SIDE, PILL_TOP)
+        zone = self.content()
+        if pill.left() < zone.left():
+            pill.moveLeft(zone.left())
+        if pill.right() > zone.right():
+            pill.moveRight(zone.right())
+        return pill
+
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
@@ -227,14 +363,26 @@ class Stage(QWidget):
             sentence = QRect(zone.left() + 6, max(8, cards.top() - 96), zone.width() - 12, max(20, min(90, cards.top() - 14)))
             targets = QRect(zone.left() + 6, cards.bottom() + 9, zone.width() - 12, 96)
         font = QFont(self.font())
-        font.setPixelSize(13 if sentence.width() < 150 else 15)
+        font.setPixelSize(13 if sentence.width() < 150 else 14)
         font.setBold(True)
         painter.setFont(font)
-        # the words stand on the table itself: a soft shadow under each keeps them readable over its picture
-        painter.setPen(QColor(0, 0, 0, 170))
-        painter.drawText(sentence.translated(0, 1), Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap, self._text or NO_CUE)
-        painter.setPen(_colour("text"))
-        painter.drawText(sentence, Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap, self._text or NO_CUE)
+        said = self._text or NO_CUE
+        pill = None if self.short() else self._pill(painter, sentence)
+        if pill is not None:
+            # the sentence in a pill (2026-12-20, the user's UI kit: 结算提示做成胶囊): as wide as the words, the table's own
+            # green with a thin edge of gold over its picture -- as the kit's own notice; the web page draws the same
+            # (``.sk-stage-text`` of shark.css)
+            painter.setPen(QPen(QColor(0x98, 0x7c, 0x4d, 0x95), 1))
+            painter.setBrush(QColor(0x11, 0x2e, 0x26, 0xde))
+            painter.drawRoundedRect(QRectF(pill), 20, 20)
+            painter.setPen(_colour("text"))
+            painter.drawText(sentence, Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap, said)
+        else:
+            # the words stand on the table itself: a soft shadow under each keeps them readable over its picture
+            painter.setPen(QColor(0, 0, 0, 170))
+            painter.drawText(sentence.translated(0, 1), Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap, said)
+            painter.setPen(_colour("text"))
+            painter.drawText(sentence, Qt.AlignHCenter | Qt.AlignBottom | Qt.TextWordWrap, said)
         if self._targets:
             font.setPixelSize(14)
             font.setBold(self._damage)
@@ -275,16 +423,16 @@ class Piles(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         pictures = art.of(self)
-        back = pictures.scaled(pictures.address("card_back"), QSize(52, 74), self.devicePixelRatioF()) \
+        back = pictures.rounded(pictures.address("card_back"), QSize(52, 74), self.devicePixelRatioF()) \
             if pictures is not None else None
         if back is not None:
             # the theme has a picture of a card back: the pile is a stack of three
             for step in (4, 2, 0):
                 painter.drawPixmap(QPointF(step, 4 - step), back)       # whole pixels: a picture drawn smooth
         else:
-            edge = QColor("#6f8fc4")
+            edge = _colour("border")
             painter.setPen(QPen(edge, 1))
-            painter.setBrush(QColor("#223c60"))
+            painter.setBrush(_colour("card"))
             for step in (4, 2):
                 painter.drawRoundedRect(QRectF(0.5 + step, 4.5 - step, 52, 74), 5, 5)
             painter.setPen(QPen(edge, 1.2))
@@ -315,6 +463,7 @@ class TableView(QWidget):
         self._stage = Stage(self)
         self._piles = Piles(self)
         self._how = ROW
+        self._wide = False                   # whether the page is tall enough for the wide card (``set_wide``)
         self.setMinimumSize(240, 220)
 
     def plates(self) -> list[SeatPlate]:
@@ -337,11 +486,20 @@ class TableView(QWidget):
         return self._piles.discard_rect(host)
 
     def layout_name(self) -> str:
-        """How the seats stand: ``ROW``, ``COLUMNS``, ``SIDES``, ``BESIDE`` or ``TOP``."""
+        """How the seats stand: ``AROUND``, ``ROW``, ``COLUMNS``, ``SIDES``, ``BESIDE`` or ``TOP``."""
         return self._how
 
     def stage(self) -> Stage:
         return self._stage
+
+    def set_wide(self, wide: bool) -> None:
+        """Whether the page is tall enough for the wide card (``hand.WIDE_LEAST``: the page says so).  Then the stage draws
+        it where it has the room (``Stage.set_wide``) and the horseshoe leaves the stage that room (``stage_least``): on a
+        page the cards of the table and those of the hand are one size (2026-12-20, the user's word: 和牌桌上的对齐)."""
+        self._stage.set_wide(wide)
+        if wide != self._wide:
+            self._wide = wide
+            self._relayout()
 
     def set_choosing(self, targetable: list[str], targeted: list[str] = ()) -> None:
         """``targetable``: the seats that can be clicked for what is chosen now; ``targeted``: those that are chosen."""
@@ -383,13 +541,25 @@ class TableView(QWidget):
         return -(-count // per_row), min(per_row, count)
 
     @classmethod
-    def _choose(cls, count: int, width: int, height: int) -> tuple[str, str]:
-        """How ``count`` seats stand on a table ``width`` by ``height``, and of which kind their cards are (``ROW`` ...
-        ``TOP``; ``ui.seat.STANDARD`` or ``ui.seat.COMPACT``).  Whole cards wherever they fit: in a row along the top
-        (with the piles) on a table tall enough for the stage under them, else in two columns where two or more of them go
-        over each other; a table that has not the room for those has compact cards -- in two columns, or in rows along
-        the top, as few as leave a stage --; and where even those do not fit (many seats on a small table: no game of
-        the rules has more than four seats besides mine) two columns of compact cards, fanned so that each is seen."""
+    def _choose(cls, count: int, width: int, height: int, wide: bool = False) -> tuple[str, object]:
+        """How ``count`` seats stand on a table ``width`` by ``height``, and of which kind their cards are.  On a table
+        that has the room for the least broad card (``broad_portrait``) the seats stand in the horseshoe (``AROUND``), each
+        as a broad card as large as the table has room for (the measures of the card are what comes back for its kind).
+        Else as before the UI kit: whole cards wherever they fit -- in a row along the top (with the piles) on a table
+        tall enough for the stage under them, else in two columns where two or more of them go over each other; a table
+        that has not the room for those has compact cards -- in two columns, or in rows along the top, as few as leave a
+        stage --; and where even those do not fit (many seats on a small table: no game of the rules has more than four
+        seats besides mine) two columns of compact cards, fanned so that each is seen."""
+        if count:
+            portrait = broad_portrait(count, width, height, wide)
+            if portrait >= BROAD_LEAST:
+                return AROUND, broad(min(portrait, BROAD_MOST))
+        return cls._choose_small(count, width, height)
+
+    @classmethod
+    def _choose_small(cls, count: int, width: int, height: int) -> tuple[str, str]:
+        """How the seats stand on a table that has not the room for broad cards (``ROW`` ... ``TOP``; ``ui.seat.STANDARD``
+        or ``ui.seat.COMPACT``)."""
         big, small = size_of(STANDARD), size_of(COMPACT)
         row_fits = count * big.width() + (count - 1) * GAP <= width          # a row of whole cards fits the width
         if height >= TOP_ROW and row_fits:
@@ -419,12 +589,28 @@ class TableView(QWidget):
             return                                     # not laid out yet: resizeEvent will come
         plates = self.plates()
         count = len(plates)
-        how, kind = self._choose(count, width, height)
+        how, kind = self._choose(count, width, height, self._wide)
         card = size_of(kind)
         across, down = card.width(), card.height()
         places: list[QPoint] = []
         inside = True                                  # whether the piles stand in the stage
-        if how in (ROW, TOP):
+        if how == AROUND:
+            # the horseshoe (the module says): in its final place from the first, for it is the same rule the phone's
+            # table reads by -- the first seat after mine at the bottom of my right, up that side, over the top from the
+            # right to the left, and down my left.  The top row is spread whole over the width, each card in the middle of
+            # its share (the place is cut the same way by shark.js, that the two pages put a card on the same pixel)
+            top, right, left = around_split(count, width, height, self._wide)
+            for index in range(count):
+                if index < right:
+                    places.append(QPoint(width - across, height - down - index * (down + GAP)))
+                elif index < right + top:
+                    place = top - 1 - (index - right)            # on the row, counted from the left
+                    places.append(QPoint(math.floor((2 * place + 1) * width / (2 * top) - across / 2 + 0.5), 0))
+                else:
+                    places.append(QPoint(0, down + GAP + (index - right - top) * (down + GAP)))
+            side = (across + GAP) * (bool(left) + bool(right))
+            stage = QRect((across + GAP) if left else 0, down + GAP, width - side, height - down - GAP)
+        elif how in (ROW, TOP):
             # rows along the top -- in one row of whole cards the seats are spread over the width, less what the piles
             # take at its left end when they stand there --, the first seat after mine at the right (the order of play
             # reads counter-clockwise on the table, the rule of 2026-12-16); the stage has the rest of the table under
@@ -471,8 +657,9 @@ class TableView(QWidget):
         # right, as at a real table where play runs counter-clockwise): what the layouts above computed for the left
         # is mirrored here, the stage with them; the piles keep to the mirrored side (their corner in the stage is
         # its top left).
-        places = [QPoint(width - across - place.x(), place.y()) for place in places]
-        stage = QRect(width - (stage.x() + stage.width()), stage.y(), stage.width(), stage.height())
+        if how != AROUND:                             # the horseshoe was laid out in its places from the first
+            places = [QPoint(width - across - place.x(), place.y()) for place in places]
+            stage = QRect(width - (stage.x() + stage.width()), stage.y(), stage.width(), stage.height())
         for plate, place in zip(plates, places):
             plate.set_kind(kind)
             plate.move(place)

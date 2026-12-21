@@ -82,7 +82,7 @@ CAP = 32
 pauses of ``pacing``, 160 milliseconds at the least -- had at most eleven going at once (2026-12-12, measured over twelve
 whole games at 1×, 2× and 4×); a page made to go on with every pause at zero, as a test's does, had sixty, and under them
 a glide of the hand outlived its card (PENDING 76)."""
-NUMBER = ("color: {colour}; background: rgba(12, 17, 25, 190); border-radius: 8px; padding: 0 8px; "
+NUMBER = ("color: {colour}; background: rgba(8, 26, 22, 190); border-radius: 8px; padding: 0 8px; "
           "font-size: 20px; font-weight: 700")
 
 
@@ -567,6 +567,7 @@ class Fx(QObject):
         """The face of ``card`` at the size of a card on the stage, as a picture to fly (``card.card_pixmap``'s way)."""
         face = CardFace("hand")
         face.art = art.of(self._page)
+        face.setFont(self._page.font())            # laid out as the card it is a copy of: a card off the page would have the application's font
         face.setFixedSize(size)
         face.set_card(card)
         picture = face.grab()
@@ -580,15 +581,15 @@ class Fx(QObject):
         ``SharkPage._draw_phase_motion``).  A painted one where the theme has no picture of a back, as the piles draw."""
         pictures = art.of(self._page)
         if pictures is not None:
-            back = pictures.scaled(pictures.address("card_back"), size, self._page.devicePixelRatioF())
+            back = pictures.rounded(pictures.address("card_back"), size, self._page.devicePixelRatioF())
             if back is not None:
                 return back
         picture = QPixmap(size)
         picture.fill(Qt.transparent)
         painter = QPainter(picture)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setPen(QPen(QColor("#6f8fc4"), 1.2))
-        painter.setBrush(QColor("#223c60"))
+        painter.setPen(QPen(QColor(theme.TOKENS["border"]), 1.2))
+        painter.setBrush(QColor(theme.TOKENS["card"]))
         painter.drawRoundedRect(QRectF(0.5, 0.5, size.width() - 1, size.height() - 1), 5, 5)
         painter.end()
         return picture

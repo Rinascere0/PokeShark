@@ -34,6 +34,9 @@ SPRITE_FILES = (".gif", ".png", ".jpg", ".webp")
 CORNER = 0.2
 """The share of the height of a key's frame that each corner takes: the corners are drawn as they are, the edges
 and the middle are stretched to the key (``frame``)."""
+BACK_ROUND = 38 / 504
+"""The round of the corners of the back of a card, as a share of its width (the picture of the back keeps the dark of
+the corners of the card it was cut out of: ``rounded``)."""
 _families: dict[str, str | None] = {}
 """The font files loaded into this application, by their path, and the family Qt gives each (the lobby may make more
 than one page; a file is loaded once)."""
@@ -48,7 +51,9 @@ class Art:
         self._pictures: dict[str | None, QPixmap | None] = {}
         self._scaled: dict[tuple, QPixmap | None] = {}
         self._fitted: dict[tuple, QPixmap | None] = {}
+        self._stretched: dict[tuple, QPixmap | None] = {}
         self._tinted: dict[tuple, QPixmap | None] = {}
+        self._rounded: dict[tuple, QPixmap | None] = {}
         self._family: str | None = None
         self._asked = False                 # whether the font of the theme was asked for already
 
@@ -98,17 +103,65 @@ class Art:
         return self._scaled[key]
 
     def fitted(self, address: str | None, size: QSize, ratio: float = 1.0) -> QPixmap | None:
-        """The picture at ``address`` scaled smooth to stand whole inside ``size`` (a sprite, not one to cover the
-        window: it is drawn in the middle of it).  It is kept, as ``scaled`` is."""
+        """The picture at ``address`` standing whole inside ``size``, in the middle of it (a sprite of the host, not a
+        picture to cover the window): AT ITS OWN SIZE where that fits, scaled smooth down to fit where it does not.  (Until
+        2026-12-20 every sprite was drawn as large as the window whatever its own size: the avatars of the Pokémon, most of
+        them 40 to 120 px, were blown up to the 88 px of a card's window and blurred -- and to the 176 of a broad card's.
+        The user's word: 对方角色卡中宝可梦的avatar gif，被放的太大了.)  A pixel of the picture is a pixel of the page: where
+        the device pixel ratio is not 1 the picture is scaled smooth to keep that size on the screen.  It is kept, as
+        ``scaled`` is."""
         key = (address, size.width(), size.height(), round(ratio, 3))
         if key not in self._fitted:
             picture = self.picture(address)
             if picture is not None:
-                wanted = QSize(max(1, round(size.width() * ratio)), max(1, round(size.height() * ratio)))
-                picture = picture.scaled(wanted, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                own = picture.size()
+                share = min(1.0, size.width() / own.width(), size.height() / own.height())
+                wanted = QSize(max(1, round(own.width() * share * ratio)), max(1, round(own.height() * share * ratio)))
+                if wanted != own:
+                    picture = picture.scaled(wanted, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
                 picture.setDevicePixelRatio(ratio)
             self._fitted[key] = picture
         return self._fitted[key]
+
+    def stretched(self, address: str | None, size: QSize, ratio: float = 1.0) -> QPixmap | None:
+        """The picture at ``address`` scaled smooth to exactly ``size`` -- nothing of it cut away and no room left, for
+        a picture that is the whole front of a card and has its blanks (the pill of the index, the seal) where the page
+        writes into them (``ui.card``, ``presenter.FACES``).  The face pictures are of one shape, that of the cards, so
+        it is nowhere pulled out of shape.  It is kept, as ``scaled`` is."""
+        key = (address, size.width(), size.height(), round(ratio, 3))
+        if key not in self._stretched:
+            picture = self.picture(address)
+            if picture is not None:
+                wanted = QSize(max(1, round(size.width() * ratio)), max(1, round(size.height() * ratio)))
+                picture = picture.scaled(wanted, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+                picture.setDevicePixelRatio(ratio)
+            self._stretched[key] = picture
+        return self._stretched[key]
+
+    def rounded(self, address: str | None, size: QSize, ratio: float = 1.0) -> QPixmap | None:
+        """The picture at ``address`` scaled smooth to cover ``size``, as ``scaled`` does, with its corners cut by the
+        round of the back of a card (``BACK_ROUND`` of its width).  The theme's picture of the back was cut out of a
+        card and keeps the dark of that card's corners (``tools/make_faces.py``): drawn as it is, four dark corners
+        would stand on the table (the web page cuts them by ``border-radius``).  It is kept, as ``scaled`` is."""
+        key = (address, size.width(), size.height(), round(ratio, 3))
+        if key not in self._rounded:
+            picture = self.scaled(address, size, ratio)
+            if picture is not None:
+                cut = QPixmap(picture.size())
+                cut.setDevicePixelRatio(picture.devicePixelRatio())
+                cut.fill(Qt.transparent)
+                painter = QPainter(cut)
+                painter.setRenderHint(QPainter.Antialiasing, True)
+                wide, high = size.width(), size.height()
+                radius = BACK_ROUND * wide
+                path = QPainterPath()
+                path.addRoundedRect(QRectF(0, 0, wide, high), radius, radius)
+                painter.setClipPath(path)
+                painter.drawPixmap(0, 0, picture)
+                painter.end()
+                picture = cut
+            self._rounded[key] = picture
+        return self._rounded[key]
 
     def _sprite(self, name: str) -> QPixmap | None:
         """The file ``name`` among the sprites the host keeps, as it is in the file (the first frame of an animated

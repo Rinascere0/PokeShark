@@ -24,6 +24,7 @@ import unittest
 from pathlib import Path
 
 from pokeshark import presenter, server as game_server
+from pokeshark.data import cards as card_data
 from pokeshark.data import heroes as hero_data
 from pokeshark.server import VERSION
 
@@ -140,12 +141,13 @@ class ServeTests(unittest.TestCase):
         """``/art/``: the pictures of the theme, by the addresses the model gives them in and in their types -- and
         nothing else: not a picture the theme does not have, not a way out of its directory, not another sort of file."""
         theme = presenter.Theme.load()
-        self.assertEqual(sorted(theme.art["card"]), ["arrows", "barbarians", "borrow_sword", "dismantle", "draw_two", "duel",
-                                                     "harvest", "indulgence", "lightning", "negate", "peach_garden", "shan",
-                                                     "steal", "tao"])
+        self.assertEqual(len(theme.art["card"]), 43)          # a face for every card of the rules, and for eleven the rules do not have yet
+        self.assertEqual(sorted(theme.art["card"])[:4], ["arrows", "axe", "bagua_formation", "barbarians"])
+        self.assertEqual(sorted(kind.kind_id for kind in card_data.CARD_KINDS if kind.kind_id in theme.art["card"]),
+                         sorted(kind.kind_id for kind in card_data.CARD_KINDS))
         self.assertEqual(len(theme.art["hero"]), len(hero_data.STANDARD_HEROES))     # the wild kingdom has no portraits yet
-        for address in ("art/table.jpg", "art/card/tao.png", "art/hero/guanyu.png", "art/card_back.png", "art/key.png",
-                        "art/key_gold.png", "art/display.ttf"):
+        # the table is the UI kit's picture since 2026-12-20 (``art/table.png``), and the frames of the keys are gone with the kit
+        for address in ("art/table.png", "art/card/tao.png", "art/hero/guanyu.png", "art/card_back.png", "art/display.ttf"):
             with self.subTest(address=address):
                 self.assertEqual(theme.art_path(address), ROOT / "pokeshark" / "themes" / "sanguosha" / address)
                 path, kind = server.art_file(address)
@@ -153,13 +155,14 @@ class ServeTests(unittest.TestCase):
                 self.assertEqual((status, head["content-type"], body), (200, kind, path.read_bytes()))
                 self.assertEqual((head["cache-control"], head["x-content-type-options"]), ("no-cache", "nosniff"))
                 self.assertNotIn("x-frame-options", head)              # a picture is not a page
-        self.assertEqual(get(self.port, "HEAD", serve.ART + "art/table.jpg")[::2], (200, b""))
+        self.assertEqual(get(self.port, "HEAD", serve.ART + "art/table.png")[::2], (200, b""))
         for address in ("art/nope.png", "art/../serve.py", "art/card/../../serve.py", "art/%2e%2e/serve.py", "art/presenter.py",
-                        "art", "art/", "ART/table.jpg", "art//table.jpg", "art/card/tao.png;x"):
+                        "art", "art/", "ART/table.png", "art//table.png", "art/card/tao.png;x", "art/table.jpg",
+                        "art/faces.json"):                   # what it says of the faces the model carries: not a file a page asks for
             with self.subTest(address=address):
                 self.assertEqual(get(self.port, "GET", serve.ART + address)[0], 404)
-        self.assertEqual((server.art_file("art/table.jpg", presenter.Theme({"id": "x", "name": "x"})),
-                          server.art_file(None), server.art_file(["art/table.jpg"])), (None, None, None))
+        self.assertEqual((server.art_file("art/table.png", presenter.Theme({"id": "x", "name": "x"})),
+                          server.art_file(None), server.art_file(["art/table.png"])), (None, None, None))
 
     def test_the_page_may_load_itself_and_talk_to_its_own_host_only(self):
         status, head, body = get(self.port, "GET", "/")

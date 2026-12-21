@@ -8,10 +8,10 @@
  "seed": 20261207,
  "identities": true,
  "art": {
-  "table": "art/table.jpg",
+  "table": "art/table.png",
   "card_back": "art/card_back.png",
-  "key": "art/key.png",
-  "key_gold": "art/key_gold.png",
+  "key": null,
+  "key_gold": null,
   "font": "art/display.ttf"
  },
  "turn": 16,
@@ -97,7 +97,22 @@
      "colour": "#4f6fae",
      "tag": "-1 马",
      "text": "-1马；你到其他角色的距离−1。",
-     "art": null
+     "art": "art/card/zixing.png",
+     "face": {
+      "corner": [
+       0.0516,
+       0.0355,
+       0.375,
+       0.1193
+      ],
+      "seal": [
+       0.8522,
+       0.8885,
+       0.0843
+      ],
+      "round": 0.0754
+     },
+     "seal": "-1"
     }
    ],
    "slots": [
@@ -133,7 +148,22 @@
       "colour": "#4f6fae",
       "tag": "-1 马",
       "text": "-1马；你到其他角色的距离−1。",
-      "art": null
+      "art": "art/card/zixing.png",
+      "face": {
+       "corner": [
+        0.0516,
+        0.0355,
+        0.375,
+        0.1193
+       ],
+       "seal": [
+        0.8522,
+        0.8885,
+        0.0843
+       ],
+       "round": 0.0754
+      },
+      "seal": "-1"
      }
     }
    ],
@@ -198,7 +228,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-     "art": null
+     "art": "art/card/crossbow.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0398,
+       0.371,
+       0.1378
+      ],
+      "seal": [
+       0.8681,
+       0.8906,
+       0.0794
+      ],
+      "round": 0.0754
+     },
+     "seal": "1"
     }
    ],
    "slots": [
@@ -219,7 +264,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-      "art": null
+      "art": "art/card/crossbow.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0398,
+        0.371,
+        0.1378
+       ],
+       "seal": [
+        0.8681,
+        0.8906,
+        0.0794
+       ],
+       "round": 0.0754
+      },
+      "seal": "1"
      }
     },
     {
@@ -390,7 +450,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-     "art": null
+     "art": "art/card/serpent_spear.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.377,
+       0.1364
+      ],
+      "seal": [
+       0.8522,
+       0.8722,
+       0.0923
+      ],
+      "round": 0.0754
+     },
+     "seal": "3"
     }
    ],
    "slots": [
@@ -411,7 +486,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-      "art": null
+      "art": "art/card/serpent_spear.png",
+      "face": {
+       "corner": [
+        0.0476,
+        0.0384,
+        0.377,
+        0.1364
+       ],
+       "seal": [
+        0.8522,
+        0.8722,
+        0.0923
+       ],
+       "round": 0.0754
+      },
+      "seal": "3"
      }
     },
     {
@@ -502,7 +592,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
-     "art": null
+     "art": "art/card/frost_sword.png",
+     "face": {
+      "corner": [
+       0.0536,
+       0.0426,
+       0.4067,
+       0.1477
+      ],
+      "seal": [
+       0.8373,
+       0.8764,
+       0.0952
+      ],
+      "round": 0.0754
+     },
+     "seal": "2"
     },
     {
      "id": "card:spades_2_standard_1",
@@ -518,7 +623,18 @@
      "colour": "#4f6fae",
      "tag": "防具",
      "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-     "art": null
+     "art": "art/card/bagua_formation.png",
+     "face": {
+      "corner": [
+       0.0417,
+       0.0341,
+       0.375,
+       0.1364
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     {
      "id": "card:spades_K_standard_1",
@@ -534,7 +650,22 @@
      "colour": "#4f6fae",
      "tag": "-1 马",
      "text": "-1马；你到其他角色的距离−1。",
-     "art": null
+     "art": "art/card/dayuan.png",
+     "face": {
+      "corner": [
+       0.0516,
+       0.0298,
+       0.375,
+       0.1207
+      ],
+      "seal": [
+       0.8601,
+       0.8878,
+       0.0833
+      ],
+      "round": 0.0754
+     },
+     "seal": "-1"
     }
    ],
    "slots": [
@@ -555,7 +686,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
-      "art": null
+      "art": "art/card/frost_sword.png",
+      "face": {
+       "corner": [
+        0.0536,
+        0.0426,
+        0.4067,
+        0.1477
+       ],
+       "seal": [
+        0.8373,
+        0.8764,
+        0.0952
+       ],
+       "round": 0.0754
+      },
+      "seal": "2"
      }
     },
     {
@@ -575,7 +721,18 @@
       "colour": "#4f6fae",
       "tag": "防具",
       "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-      "art": null
+      "art": "art/card/bagua_formation.png",
+      "face": {
+       "corner": [
+        0.0417,
+        0.0341,
+        0.375,
+        0.1364
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
      }
     },
     {
@@ -600,7 +757,22 @@
       "colour": "#4f6fae",
       "tag": "-1 马",
       "text": "-1马；你到其他角色的距离−1。",
-      "art": null
+      "art": "art/card/dayuan.png",
+      "face": {
+       "corner": [
+        0.0516,
+        0.0298,
+        0.375,
+        0.1207
+       ],
+       "seal": [
+        0.8601,
+        0.8878,
+        0.0833
+       ],
+       "round": 0.0754
+      },
+      "seal": "-1"
      }
     }
    ],
@@ -631,6 +803,17 @@
    "tag": "",
    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
    "art": "art/card/shan.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0384,
+     0.3591,
+     0.1321
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
    "usable": false,
    "n_actions": 0,
    "option": "flash:card:hearts_K_standard_2"
@@ -650,6 +833,17 @@
    "tag": "",
    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
    "art": "art/card/shan.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0384,
+     0.3591,
+     0.1321
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
    "usable": false,
    "n_actions": 0,
    "option": "flash:card:diamonds_2_standard_2"
@@ -672,7 +866,18 @@
    "colour": "#b5553f",
    "tag": "",
    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-   "art": null
+   "art": "art/card/sha.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0369,
+     0.4147,
+     0.1264
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": ""
   }
  },
  "stage": {
@@ -694,7 +899,18 @@
     "colour": "#b5553f",
     "tag": "",
     "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-    "art": null
+    "art": "art/card/sha.png",
+    "face": {
+     "corner": [
+      0.0496,
+      0.0369,
+      0.4147,
+      0.1264
+     ],
+     "seal": null,
+     "round": 0.0754
+    },
+    "seal": ""
    }
   ],
   "targets": [
@@ -745,7 +961,18 @@
      "colour": "#b5553f",
      "tag": "",
      "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
-     "art": "art/card/shan.png"
+     "art": "art/card/shan.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0384,
+       0.3591,
+       0.1321
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "seat": null,
     "words": "打出【闪】（♦2）"
@@ -768,7 +995,18 @@
      "colour": "#b5553f",
      "tag": "",
      "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
-     "art": "art/card/shan.png"
+     "art": "art/card/shan.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0384,
+       0.3591,
+       0.1321
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "seat": null,
     "words": "打出【闪】（♥K）"
