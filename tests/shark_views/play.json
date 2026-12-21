@@ -8,10 +8,10 @@
  "seed": 20261207,
  "identities": true,
  "art": {
-  "table": "art/table.jpg",
+  "table": "art/table.png",
   "card_back": "art/card_back.png",
-  "key": "art/key.png",
-  "key_gold": "art/key_gold.png",
+  "key": null,
+  "key_gold": null,
   "font": "art/display.ttf"
  },
  "turn": 7,
@@ -166,7 +166,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-     "art": null
+     "art": "art/card/crossbow.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0398,
+       0.371,
+       0.1378
+      ],
+      "seal": [
+       0.8681,
+       0.8906,
+       0.0794
+      ],
+      "round": 0.0754
+     },
+     "seal": "1"
     }
    ],
    "slots": [
@@ -187,7 +202,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-      "art": null
+      "art": "art/card/crossbow.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0398,
+        0.371,
+        0.1378
+       ],
+       "seal": [
+        0.8681,
+        0.8906,
+        0.0794
+       ],
+       "round": 0.0754
+      },
+      "seal": "1"
      }
     },
     {
@@ -358,7 +388,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-     "art": null
+     "art": "art/card/serpent_spear.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.377,
+       0.1364
+      ],
+      "seal": [
+       0.8522,
+       0.8722,
+       0.0923
+      ],
+      "round": 0.0754
+     },
+     "seal": "3"
     }
    ],
    "slots": [
@@ -379,7 +424,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-      "art": null
+      "art": "art/card/serpent_spear.png",
+      "face": {
+       "corner": [
+        0.0476,
+        0.0384,
+        0.377,
+        0.1364
+       ],
+       "seal": [
+        0.8522,
+        0.8722,
+        0.0923
+       ],
+       "round": 0.0754
+      },
+      "seal": "3"
      }
     },
     {
@@ -470,7 +530,18 @@
      "colour": "#4f6fae",
      "tag": "防具",
      "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-     "art": null
+     "art": "art/card/bagua_formation.png",
+     "face": {
+      "corner": [
+       0.0417,
+       0.0341,
+       0.375,
+       0.1364
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     {
      "id": "card:hearts_5_standard_2",
@@ -486,7 +557,22 @@
      "colour": "#4f6fae",
      "tag": "-1 马",
      "text": "-1马；你到其他角色的距离−1。",
-     "art": null
+     "art": "art/card/chitu.png",
+     "face": {
+      "corner": [
+       0.0516,
+       0.0355,
+       0.377,
+       0.1193
+      ],
+      "seal": [
+       0.8581,
+       0.8878,
+       0.0833
+      ],
+      "round": 0.0754
+     },
+     "seal": "-1"
     }
    ],
    "slots": [
@@ -512,7 +598,18 @@
       "colour": "#4f6fae",
       "tag": "防具",
       "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-      "art": null
+      "art": "art/card/bagua_formation.png",
+      "face": {
+       "corner": [
+        0.0417,
+        0.0341,
+        0.375,
+        0.1364
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
      }
     },
     {
@@ -537,7 +634,22 @@
       "colour": "#4f6fae",
       "tag": "-1 马",
       "text": "-1马；你到其他角色的距离−1。",
-      "art": null
+      "art": "art/card/chitu.png",
+      "face": {
+       "corner": [
+        0.0516,
+        0.0355,
+        0.377,
+        0.1193
+       ],
+       "seal": [
+        0.8581,
+        0.8878,
+        0.0833
+       ],
+       "round": 0.0754
+      },
+      "seal": "-1"
      }
     }
    ],
@@ -568,6 +680,17 @@
    "tag": "锦囊",
    "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
    "art": "art/card/duel.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0384,
+     0.3591,
+     0.1293
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
    "usable": true,
    "n_actions": 6,
    "option": null
@@ -587,6 +710,17 @@
    "tag": "锦囊",
    "text": "弃置一名其他角色区域内的一张牌。",
    "art": "art/card/dismantle.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0384,
+     0.369,
+     0.1307
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
    "usable": true,
    "n_actions": 6,
    "option": null
@@ -605,7 +739,22 @@
    "colour": "#4f6fae",
    "tag": "武器",
    "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-   "art": null,
+   "art": "art/card/qinglong_blade.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0412,
+     0.3651,
+     0.1364
+    ],
+    "seal": [
+     0.8641,
+     0.8629,
+     0.0833
+    ],
+    "round": 0.0754
+   },
+   "seal": "3",
    "usable": true,
    "n_actions": 4,
    "option": null
@@ -625,6 +774,17 @@
    "tag": "",
    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
    "art": "art/card/shan.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0384,
+     0.3591,
+     0.1321
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
    "usable": false,
    "n_actions": 0,
    "option": null
@@ -644,6 +804,17 @@
    "tag": "",
    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
    "art": "art/card/shan.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0384,
+     0.3591,
+     0.1321
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
    "usable": false,
    "n_actions": 0,
    "option": null
@@ -666,7 +837,18 @@
    "colour": "#4c8a5c",
    "tag": "锦囊",
    "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-   "art": "art/card/duel.png"
+   "art": "art/card/duel.png",
+   "face": {
+    "corner": [
+     0.0496,
+     0.0384,
+     0.3591,
+     0.1293
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": ""
   }
  },
  "stage": {
@@ -688,7 +870,18 @@
     "colour": "#4c8a5c",
     "tag": "锦囊",
     "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-    "art": "art/card/duel.png"
+    "art": "art/card/duel.png",
+    "face": {
+     "corner": [
+      0.0496,
+      0.0384,
+      0.3591,
+      0.1293
+     ],
+     "seal": null,
+     "round": 0.0754
+    },
+    "seal": ""
    }
   ],
   "targets": [],
@@ -727,7 +920,22 @@
      "colour": "#4f6fae",
      "tag": "武器",
      "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-     "art": null
+     "art": "art/card/qinglong_blade.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0412,
+       0.3651,
+       0.1364
+      ],
+      "seal": [
+       0.8641,
+       0.8629,
+       0.0833
+      ],
+      "round": 0.0754
+     },
+     "seal": "3"
     },
     "skill": null,
     "skill_name": null,
@@ -755,7 +963,18 @@
      "colour": "#4c8a5c",
      "tag": "锦囊",
      "text": "弃置一名其他角色区域内的一张牌。",
-     "art": "art/card/dismantle.png"
+     "art": "art/card/dismantle.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0384,
+       0.369,
+       0.1307
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "skill": null,
     "skill_name": null,
@@ -787,7 +1006,18 @@
      "colour": "#4c8a5c",
      "tag": "锦囊",
      "text": "弃置一名其他角色区域内的一张牌。",
-     "art": "art/card/dismantle.png"
+     "art": "art/card/dismantle.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0384,
+       0.369,
+       0.1307
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "skill": null,
     "skill_name": null,
@@ -819,7 +1049,18 @@
      "colour": "#4c8a5c",
      "tag": "锦囊",
      "text": "弃置一名其他角色区域内的一张牌。",
-     "art": "art/card/dismantle.png"
+     "art": "art/card/dismantle.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0384,
+       0.369,
+       0.1307
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "skill": null,
     "skill_name": null,
@@ -851,7 +1092,18 @@
      "colour": "#4c8a5c",
      "tag": "锦囊",
      "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-     "art": "art/card/duel.png"
+     "art": "art/card/duel.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0384,
+       0.3591,
+       0.1293
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "skill": null,
     "skill_name": null,
@@ -883,7 +1135,18 @@
      "colour": "#4c8a5c",
      "tag": "锦囊",
      "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-     "art": "art/card/duel.png"
+     "art": "art/card/duel.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0384,
+       0.3591,
+       0.1293
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "skill": null,
     "skill_name": null,
@@ -915,7 +1178,18 @@
      "colour": "#4c8a5c",
      "tag": "锦囊",
      "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-     "art": "art/card/duel.png"
+     "art": "art/card/duel.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0384,
+       0.3591,
+       0.1293
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "skill": null,
     "skill_name": null,
@@ -958,7 +1232,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-      "art": null
+      "art": "art/card/qinglong_blade.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0412,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8641,
+        0.8629,
+        0.0833
+       ],
+       "round": 0.0754
+      },
+      "seal": "3"
      }
     ],
     "choice": null,
@@ -992,7 +1281,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-      "art": null
+      "art": "art/card/qinglong_blade.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0412,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8641,
+        0.8629,
+        0.0833
+       ],
+       "round": 0.0754
+      },
+      "seal": "3"
      }
     ],
     "choice": null,
@@ -1026,7 +1330,22 @@
       "colour": "#4f6fae",
       "tag": "武器",
       "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-      "art": null
+      "art": "art/card/qinglong_blade.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0412,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8641,
+        0.8629,
+        0.0833
+       ],
+       "round": 0.0754
+      },
+      "seal": "3"
      }
     ],
     "choice": null,
@@ -1060,7 +1379,18 @@
       "colour": "#4c8a5c",
       "tag": "锦囊",
       "text": "弃置一名其他角色区域内的一张牌。",
-      "art": "art/card/dismantle.png"
+      "art": "art/card/dismantle.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0384,
+        0.369,
+        0.1307
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
      }
     ],
     "choice": null,
@@ -1094,7 +1424,18 @@
       "colour": "#4c8a5c",
       "tag": "锦囊",
       "text": "弃置一名其他角色区域内的一张牌。",
-      "art": "art/card/dismantle.png"
+      "art": "art/card/dismantle.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0384,
+        0.369,
+        0.1307
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
      }
     ],
     "choice": null,
@@ -1128,7 +1469,18 @@
       "colour": "#4c8a5c",
       "tag": "锦囊",
       "text": "弃置一名其他角色区域内的一张牌。",
-      "art": "art/card/dismantle.png"
+      "art": "art/card/dismantle.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0384,
+        0.369,
+        0.1307
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
      }
     ],
     "choice": null,
@@ -1162,7 +1514,18 @@
       "colour": "#4c8a5c",
       "tag": "锦囊",
       "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-      "art": "art/card/duel.png"
+      "art": "art/card/duel.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0384,
+        0.3591,
+        0.1293
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
      }
     ],
     "choice": null,
@@ -1196,7 +1559,18 @@
       "colour": "#4c8a5c",
       "tag": "锦囊",
       "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-      "art": "art/card/duel.png"
+      "art": "art/card/duel.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0384,
+        0.3591,
+        0.1293
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
      }
     ],
     "choice": null,
@@ -1230,7 +1604,18 @@
       "colour": "#4c8a5c",
       "tag": "锦囊",
       "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-      "art": "art/card/duel.png"
+      "art": "art/card/duel.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0384,
+        0.3591,
+        0.1293
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
      }
     ],
     "choice": null,
