@@ -25,13 +25,22 @@ class Baolie(Skill):
             areas.append(("judge", "判定区", "area"))
         if not areas:
             return
-        if not (yield from g.ask_yes(self, ev.who, "可弃置其一个区域内至多两张牌（手牌随机）。")):
-            return
-        g.count_use(ev.who, f"{self.id}:used", "turn")
-        area = areas[0][0] if len(areas) == 1 else (yield from g.ask_one(
-            ev.who, g.prompt_of(self, ev.who, step="area"), self.name, "弃置哪个区域？",
-            tuple(areas), pick="hand"))
+        said = "可弃置其一个区域内至多两张牌（手牌随机）。"
+        if len(areas) > 1:
+            # which area: the question of the skill itself, with 不发动 beside it (the third batch of that day)
+            area = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="area"), self.name, said, tuple(areas),
+                                        pick="hand", optional=True, want=True)
+            if not area:
+                return                                  # 不发动: the turn's use is not spent
+            g.count_use(ev.who, f"{self.id}:used", "turn")
+        else:
+            area = areas[0][0]
         if area == "hand":
+            if len(areas) == 1:
+                # hand cards alone: nothing is left to choose -- the question is yes or no
+                if not (yield from g.ask_yes(self, ev.who, said)):
+                    return
+                g.count_use(ev.who, f"{self.id}:used", "turn")
             cards = tuple(g.hand(ev.target))
             stream = g.state.random_stream
             pool = list(cards)
@@ -42,8 +51,12 @@ class Baolie(Skill):
         else:
             cards = g.equipment(ev.target) if area == "equip" else g.judgement_cards(ev.target)
             lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="which"), self.name,
-                                          "弃置其中至多两张牌。", cards, category="discard", least=1, most=min(2, len(cards)),
-                                          pick="most")
+                                          "弃置其中至多两张牌。" if len(areas) > 1 else said, cards, category="discard",
+                                          least=1, most=min(2, len(cards)), pick="most", optional=len(areas) == 1, want=True)
+            if not lost:
+                return                                  # 不发动: the turn's use is not spent
+            if len(areas) == 1:
+                g.count_use(ev.who, f"{self.id}:used", "turn")
             g.say(self, ev.who, f"爆裂：弃置{g.name(ev.target)}的{len(lost)}张牌")
         if lost:
             yield from g.discard_of(ev.who, lost, self)

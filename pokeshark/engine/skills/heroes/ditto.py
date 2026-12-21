@@ -31,11 +31,12 @@ class Bianshen(Skill):
         offers = copyable(g, ev.who)
         if not offers:
             return
-        if not (yield from g.ask_yes(self, ev.who, "准备阶段，可复制一名其他角色的一项可复制技能，至下个回合开始。")):
-            return
         seats = tuple(dict.fromkeys(seat for seat, _ in offers))
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="hero"), self.name, "选择一名武将。",
-                                      seats, pick="ally")
+        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="hero"), self.name,
+                                      "准备阶段，可复制一名其他角色的一项可复制技能，至下个回合开始。", seats, pick="ally",
+                                      optional=True, want=True)
+        if not seat:
+            return                                      # 不发动
         if not seat:
             return
         skill_id = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="skill"), self.name, "复制其一项技能。",
@@ -64,10 +65,10 @@ class Tidai(Skill):
                        if item in COPYABLE_SKILLS and item not in g.skills_of(ev.who))
         if not offers:
             return
-        if not (yield from g.ask_yes(self, ev.who, f"成为了{g.name(ev.source)}的目标；可复制其一项可复制技能，直至结算完成。")):
-            return
-        g.count_use(ev.who, self.id, "turn")
-        skill_id = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="skill"), self.name, "复制其一项技能。",
-                                        tuple((item, f"复制【{SKILLS[item].name}】", item) for item in offers), pick="first")
+        skill_id = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="skill"), self.name,
+                                        f"成为了{g.name(ev.source)}的目标；可复制其一项可复制技能，直至结算完成。",
+                                        tuple((item, f"复制【{SKILLS[item].name}】", item) for item in offers), pick="first",
+                                        optional=True, want=True)
         if skill_id in offers:
+            g.count_use(ev.who, self.id, "turn")         # 不发动: the turn's use is not spent
             g.gain(ev.who, skill_id, until=("resolution",))

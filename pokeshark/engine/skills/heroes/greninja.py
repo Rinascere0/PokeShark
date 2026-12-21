@@ -68,24 +68,22 @@ class Bianhuan(Skill):
         for key in ("bianhuan_pending", "bianhuan_kind", "bianhuan_card"):
             g.set_flag(ev.who, key, None)
         if category == "trick":
-            if not (yield from g.ask_yes(self, ev.who, "结算后可视为使用无距离限制的【顺手牵羊】。")):
-                return
             targets = tuple(seat for seat in g.seats(others_of=ev.who)
                             if g.alive(seat) and (g.hand(seat) or g.equipment(seat)))
             if not targets:
                 return
             seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                          "视为使用【顺手牵羊】的目标。", targets, least=1, most=1, pick="enemy")
+                                          "结算后可视为使用无距离限制的【顺手牵羊】。", targets, least=1, most=1, pick="enemy",
+                                          optional=True, want=True)
             if seat:
                 yield from g.use_as(ev.who, "steal", (), (seat[0],), skill=self)
         else:
-            if not (yield from g.ask_yes(self, ev.who, "结算后可视为使用无距离限制且不计次数的【杀】。")):
-                return
             targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
             if not targets:
                 return
             seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                          "视为使用【杀】的目标。", targets, least=1, most=1, pick="enemy")
+                                          "结算后可视为使用无距离限制且不计次数的【杀】。", targets, least=1, most=1, pick="enemy",
+                                          optional=True, want=True)
             if seat:
                 yield from g.use_as(ev.who, "sha", (), (seat[0],), skill=self, counted=False)
 

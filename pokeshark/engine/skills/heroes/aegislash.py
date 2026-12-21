@@ -17,10 +17,11 @@ class Zhanzi(Skill):
         g.gain(ev.who, "dunzi")                  # the game begins with 盾姿
 
     def on_preparation(self, g, ev) -> AnyGenerator:
-        if not (yield from g.ask_yes(self, ev.who, "准备阶段，可选择剑姿或盾姿。")):
-            return
-        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="stance"), self.name, "选择一个姿态。",
-                                     (("jianzi", "获得【剑姿】", "jianzi"), ("dunzi", "获得【盾姿】", "dunzi")), pick="dunzi")
+        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="stance"), self.name, "准备阶段，可选择剑姿或盾姿。",
+                                     (("jianzi", "获得【剑姿】", "jianzi"), ("dunzi", "获得【盾姿】", "dunzi")), pick="dunzi",
+                                     optional=True, want=True)            # the stance is the question: no 是否发动 before it
+        if not taken:
+            return                                      # 不发动: the stance stays as it is
         for skill_id in STANCES:
             if skill_id != taken:
                 g.lose(ev.who, skill_id)

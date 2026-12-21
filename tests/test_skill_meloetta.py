@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import Router, SkillCase
+from tests.skill_case import FIRST, Router, SkillCase
 
 DUEL = ("meloetta", "caocao")
 
@@ -40,12 +40,12 @@ class JiepaiTests(SkillCase):
         self.give(engine, "P1", "sha", "sha")
         self.give(engine, "AI1", "shan")
         mark = len(self.texts(engine))
-        route = Router({"jiepai": "yes", "jiepai:target": "first"})
+        route = Router({"jiepai:target": FIRST})
         self.assertTrue(self.play(engine, "play:kill", route))
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "sha"][0]
         self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
         self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong"), ("AI1", "flash"),
-                                             ("AI1", "jianxiong"), ("P1", "jiepai"), ("P1", "jiepai:target"),
+                                             ("AI1", "jianxiong"), ("P1", "jiepai:target"),
                                              ("AI1", "flash"), ("AI1", "jianxiong")])
         self.assertEqual(self.hp(engine, "AI1"), 1)
         self.assertEqual(self.lines(engine, mark)[-4:], [
@@ -60,7 +60,7 @@ class JiepaiTests(SkillCase):
         self.clear_hand(engine, "P1", "AI1")
         self.give(engine, "P1", "steal", "steal")
         self.give(engine, "AI1", "tao", "shan", "negate")
-        route = Router({"jiepai": "yes", "jiepai:target": "first"})
+        route = Router({"jiepai:target": FIRST})
         self.assertTrue(self.play(engine, "play:steal", route))
         acts = [a.action_id for a in engine.available_actions("P1") if a.action_id.startswith("play:steal")]
         self.assertTrue(self.play(engine, acts[0], route))
@@ -71,24 +71,24 @@ class JiepaiTests(SkillCase):
         engine = self.scene(DUEL)
         self.clear_hand(engine, "P1", "AI1")
         self.give(engine, "P1", "sha", "sha")
-        route = Router({"jiepai": "pass"})
+        route = Router({"jiepai:target": "pass"})
         self.assertTrue(self.play(engine, "play:kill", route))
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "sha"][0]
         self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
-        self.assertEqual(sum(1 for request in route.asked if request.kind == "jiepai"), 1)
+        self.assertEqual(sum(1 for request in route.asked if request.kind == "jiepai:target"), 1)
         self.assertEqual(self.hp(engine, "AI1"), 2)
 
     def test_it_is_asked_once_a_turn(self) -> None:
         engine = self.scene(DUEL)
         self.clear_hand(engine, "P1", "AI1")
         self.give(engine, "P1", "sha", "sha", "sha")
-        route = Router({"jiepai": "yes", "jiepai:target": "first"})
+        route = Router({"jiepai:target": FIRST})
         self.assertTrue(self.play(engine, "play:kill", route))
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "sha"][0]
         self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "sha"][0]
         self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
-        self.assertEqual(sum(1 for request in route.asked if request.kind == "jiepai"), 1)
+        self.assertEqual(sum(1 for request in route.asked if request.kind == "jiepai:target"), 1)
 
     def test_a_peach_as_the_second_basic_settles_once_more_on_its_user(self) -> None:
         engine = self.scene(DUEL)
@@ -99,7 +99,7 @@ class JiepaiTests(SkillCase):
         mark = len(self.texts(engine))
         self.play(engine, "play:kill", Router())
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "tao"][0]
-        route = Router({"jiepai": "yes"})
+        route = Router({"jiepai": FIRST})                                # the 桃's own yes: it settles on its user
         self.drive(engine, engine.use_card("P1", card_id), route)
         self.assertEqual(self.asked(route), [("P1", "jiepai")])
         self.assertEqual(self.hp(engine, "P1"), 3)
@@ -116,7 +116,7 @@ class JiepaiTests(SkillCase):
         mark = len(self.texts(engine))
         self.play(engine, "play:kill", Router({"AI1:flash": "pass"}))
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "tao"][0]
-        route = Router({"jiepai": "yes"})
+        route = Router({"jiepai": FIRST})
         self.drive(engine, engine.use_card("P1", card_id), route)
         self.assertEqual(self.asked(route), [("P1", "jiepai")])
         self.told(engine, mark, "美洛耶塔发动舞步，使用【杀】。", "美洛耶塔发动节拍，节拍：对美洛耶塔额外结算一次。",

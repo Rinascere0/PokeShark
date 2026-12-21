@@ -48,8 +48,8 @@ def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tup
     ``want`` alone is a question (yes or pass).  A prompt that is a skill's whole question -- its cost, its seats,
     one of several things (2026-12-20, the user's word: no 是否发动 before it) -- carries ``use`` with its ``pick``
     and its ``count``: where the computer does not want the skill it chooses nothing (the way to pass), and where
-    it does it answers as ``pick`` says, as many as ``count`` names.  A hint without ``use`` is read as it always
-    was."""
+    it does it answers as ``pick`` says, as many as ``count`` names -- or, where ``pick`` is a word of the skill's
+    own that ranks nothing, the first of the things offered.  A hint without ``use`` is read as it always was."""
     options = request.options
     if not options:
         return ()
@@ -100,6 +100,11 @@ def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tup
         count = max(count, request.min_choices)
         taken = tuple(option.choice_id for option in ranked[:min(count, len(ranked))])
         return taken[0] if len(taken) == 1 and request.max_choices == 1 else taken
+    # the merged question of a skill (``use``) that names its answer by a word of its own (战姿's dunzi, 加速's max,
+    # 悲雷's cancel): using it is the first of the things offered -- what the first_legal_option of the choice prompt
+    # took while the yes stood before it (2026-12-20, the third batch)
+    if hint.get("use") is True:
+        return pool[0].choice_id
     return None
 
 

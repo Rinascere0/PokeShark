@@ -14,10 +14,10 @@ class YuzhiTests(SkillCase):
         self.give(engine, "P1", "tao")
         tao, sha = self.top(engine, "tao", "sha")
         mark = len(self.texts(engine))
-        route = Router({"yuzhi:say": "basic", "yuzhi": YES, "yuzhi:give": lambda request: option(request, words="桃"),
+        route = Router({"yuzhi:say": "basic", "yuzhi:give": lambda request: option(request, words="桃"),
                         "yuzhi:to": "target:AI1", "ask:yuzhi": PASS, "yuzhi:rest": "discard"})
         self.acted(engine, "skill:yuzhi", route)
-        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi"), ("P1", "yuzhi:give"),
+        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:give"),
                                              ("P1", "yuzhi:to"), ("AI1", "ask:yuzhi"), ("P1", "yuzhi:rest")])
         self.assertEqual(self.kinds(engine, "AI1"), ["tao"])                      # of two that match, the 桃 was given
         self.assertEqual((self.zone(engine, tao), self.zone(engine, sha)), ("AI1.hand", "discard_pile"))
@@ -30,10 +30,10 @@ class YuzhiTests(SkillCase):
         self.give(engine, "P1", "tao")
         duel, tao = self.top(engine, "duel", "tao")
         mark = len(self.texts(engine))
-        route = Router({"yuzhi:say": "trick", "yuzhi": YES, "yuzhi:to": "target:AI1", "ask:yuzhi": YES,
+        route = Router({"yuzhi:say": "trick", "yuzhi:to": "target:AI1", "ask:yuzhi": YES,
                         "ask:yuzhi:use": "target:P1", "yuzhi:rest": "top"})
         self.acted(engine, "skill:yuzhi", route)
-        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi"), ("P1", "yuzhi:to"),
+        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"),
                                              ("AI1", "ask:yuzhi"), ("AI1", "ask:yuzhi:use"), ("P1", "yuzhi:rest")])
         self.assertEqual((self.hp(engine, "P1"), self.hand_count(engine, "AI1")), (3, 0))     # the 决斗 was used at it
         self.assertEqual((self.zone(engine, duel), self.zone(engine, tao)), ("discard_pile", "draw_pile"))
@@ -45,10 +45,10 @@ class YuzhiTests(SkillCase):
         self.give(engine, "P1", "tao")
         draw_two, tao = self.top(engine, "draw_two", "tao")
         mark = len(self.texts(engine))
-        route = Router({"yuzhi:say": "trick", "yuzhi": YES, "yuzhi:to": "target:P1", "ask:yuzhi": YES,
+        route = Router({"yuzhi:say": "trick", "yuzhi:to": "target:P1", "ask:yuzhi": YES,
                         "yuzhi:rest": "top"})
         self.acted(engine, "skill:yuzhi", route)
-        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi"), ("P1", "yuzhi:to"),
+        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"),
                                              ("P1", "ask:yuzhi"), ("P1", "yuzhi:rest")])
         # it drew two for the card it used on the spot
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "steal", "duel"])
@@ -75,9 +75,9 @@ class YuzhiTests(SkillCase):
         self.give(engine, "P1", "tao")
         tao, sha = self.top(engine, "tao", "sha")
         mark = len(self.texts(engine))
-        route = Router({"yuzhi:say": "basic", "yuzhi": PASS, "yuzhi:rest": "top"})
+        route = Router({"yuzhi:say": "basic", "yuzhi:to": PASS, "yuzhi:rest": "top"})
         self.acted(engine, "skill:yuzhi", route)
-        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi"),
+        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:give"),
                                              ("P1", "yuzhi:rest"), ("P1", "yuzhi:rest")])
         self.assertEqual((self.zone(engine, tao), self.zone(engine, sha)), ("draw_pile", "draw_pile"))
         self.assertEqual(self.hand_count(engine, "AI1"), 0)

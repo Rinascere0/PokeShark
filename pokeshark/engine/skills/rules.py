@@ -577,13 +577,15 @@ class SkillRules(SkillKit):
     @staticmethod
     def _hint(hint: dict[str, Any], want: bool | None, least: int = 1) -> dict[str, Any]:
         """The hint of a prompt with what the computer thinks of using the skill (``want``), said as ``use`` -- never as
-        ``want``, which alone is a question -- and with ``count``, how many answers using it takes.  A computer that
-        knows no ``use`` (the frozen one the page tests play their games by) still goes by ``pick`` and by that count,
-        and chooses what it chose when the cost was a prompt of its own; one that knows it chooses nothing where
-        ``use`` is False."""
+        ``want``, which alone is a question -- and with ``count``, how many answers using it takes (the least as the
+        prompt carries it; zero where the skill asked for none).  A computer that knows no ``use`` (the frozen one the
+        page tests play their games by) still goes by ``pick`` and by that count, and chooses what it chose when the
+        cost was a prompt of its own; one that knows it chooses nothing where ``use`` is False."""
         if want is None:
             return hint
-        return dict(hint, use=want, count=max(least, 1))
+        # ``count`` is the least as the prompt carries it -- zero where the skill asked for none (威吓's seats: the
+        # computer named none while its yes stood before it, and names none now)
+        return dict(hint, use=want, count=least)
 
     def ask_cards(self, player_id: str, kind: str, title: str, message: str, cards: tuple[str, ...], *, least: int = 1,
                   most: int | None = None, category: str = "discard", pick: str = "least", optional: bool = False,
@@ -593,7 +595,10 @@ class SkillRules(SkillKit):
         取得, ...), ``pick`` what the computer goes by: the cards of the least or the most worth.
 
         ``optional``: a way to choose nothing comes first (``word``).  With ``want`` it is the skill's whole
-        question -- the cost is what is asked (``ask_yes``); the hint says it as ``use`` (``_hint``).
+        question -- the cost is what is asked (``ask_yes``); the hint says it as ``use`` (``_hint``).  A seat or
+        a card the skill acts on is asked the same way (the third batch of 2026-12-20: 战姿, 置羽, 加速, 变身, 替代,
+        不屈, 变幻, 神剑, 威吓, 爆裂, 悲雷, 节拍, 聚宝, 磨砺, 下载, 豁命, 发光, 预知, 幻影), and one of several things by
+        ``ask_one`` with ``optional``.
 
         How many: ``least`` to ``most``, and ``most`` not said is ``least`` -- a card asked for alone is chosen
         alone, as ``ask`` takes one answer where it says no more (2026-12-20).  ``optional`` for one card asks for
@@ -641,19 +646,29 @@ class SkillRules(SkillKit):
 
     def ask_one(self, player_id: str, kind: str, title: str, message: str,
                 choices: tuple[tuple[str, str, str] | tuple[str, str, str, str], ...], *, pick: str = "first",
-                context: dict[str, Any] | None = None, want: bool | None = None) -> AnyGenerator:
+                optional: bool = False, word: str = "不发动", context: dict[str, Any] | None = None,
+                want: bool | None = None) -> AnyGenerator:
         """One of several things to do (each an id, what the option says and its category, and at the fourth place
         what it says at length where the label is a keyword -- 背水); the first when the player is not there to
         choose.  What an option says is the option itself: the draft's ① and ② are not written on a button (2026-12-20,
-        the user's word).  ``want`` as ``ask_cards`` says: where the choices are the skill's whole question and one
-        of them is the way to do nothing."""
+        the user's word).
+
+        ``optional`` (2026-12-20, the third batch of the cost being the question): the way to choose nothing
+        (``word``) comes LAST and None comes back where it was taken -- the choices are then the skill's whole
+        question, and ``want`` says what the computer thinks of using it, as ``ask_cards`` does.  Last and not first:
+        a computer that goes by ``pick="first"`` takes the first of the choices as it did after its yes, and a page
+        never draws that option (取消 is the way to decline, wherever it stands)."""
         if not choices:
             return None
         options = tuple(ChoiceOption(*choice[:3], None, choice[3]) if len(choice) == 4 else ChoiceOption(*choice[:3])
                         for choice in choices)
-        answer = yield from self.ask(player_id, kind, title, message, options, context=context,
-                                     ai=self._hint({"pick": pick}, want, 1))
-        return answer if answer in {choice[0] for choice in choices} else choices[0][0]
+        if optional:
+            options += (ChoiceOption("pass", word, "pass"),)
+        answer = yield from self.ask(player_id, kind, title, message, options, least=0 if optional else 1, most=1,
+                                     context=context, ai=self._hint({"pick": pick, "optional": optional}, want, 1))
+        if answer in {choice[0] for choice in choices}:
+            return answer
+        return None if optional else choices[0][0]
 
     # -- doing ---------------------------------------------------------------------------------------------------
 

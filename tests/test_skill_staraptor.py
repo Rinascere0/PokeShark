@@ -38,11 +38,11 @@ class SheshenTests(SkillCase):
         self.give(engine, "P1", "sha")
         engine._player("P1").hp = 1
         mark = len(self.texts(engine))
-        route = Router({"huoming": PASS})
+        route = Router({"huoming:target": PASS})
         self.play(engine, "play:kill", route)
         self.assertEqual(self.hp(engine, "AI1"), 2)
         self.assertFalse(engine._player("P1").alive)
-        self.assertEqual(self.asked(route), [("P1", "huoming")])           # dying all the same: 豁命 is offered
+        self.assertEqual(self.asked(route), [("P1", "huoming:target")])           # dying all the same: 豁命 is offered
         self.told(engine, mark, "姆克鹰失去1点体力（当前0）。", "姆克鹰阵亡，身份公开。", "对局结束：对方胜利。")
 
 
@@ -52,13 +52,13 @@ class HuomingTests(SkillCase):
         self.clear_hand(engine)
         engine._player("AI3").hp = 2
         mark = len(self.texts(engine))
-        route = Router({"huoming": YES, "huoming:target": "target:AI3"})
+        route = Router({"huoming:target": "target:AI3"})
         self.harm(engine, "AI3", "P1", 4, route)
         self.assertEqual(self.hp(engine, "AI3"), 0)                         # two: 关羽 died of it
         self.assertTrue(engine._player("P1").alive)                         # and the hero stands again
         self.assertEqual(self.hp(engine, "P1"), 1)
         self.assertTrue(engine.spent("P1", "huoming"))
-        self.assertEqual(self.asked(route), [("P1", "huoming"), ("P1", "huoming:target")])
+        self.assertEqual(self.asked(route), [("P1", "huoming:target")])
         self.told(engine, mark, "姆克鹰受到关羽造成的4点技能伤害，体力降至0。", "姆克鹰发动豁命，濒死时发动。",
                   "关羽受到姆克鹰造成的2点技能伤害，体力降至0。", "姆克鹰发动豁命，其因此死亡，回复至1点体力",
                   "姆克鹰的体力变为1。", "姆克鹰脱离濒死。")
@@ -67,7 +67,7 @@ class HuomingTests(SkillCase):
         engine = self.scene(("staraptor", "guanyu"))
         self.clear_hand(engine)
         mark = len(self.texts(engine))
-        route = Router({"huoming": YES, "huoming:target": "target:AI1"})
+        route = Router({"huoming:target": "target:AI1"})
         self.harm(engine, "AI1", "P1", 4, route)
         self.assertEqual(self.hp(engine, "AI1"), 2)                         # two, but 关羽 lives
         self.assertFalse(engine._player("P1").alive)
@@ -78,7 +78,7 @@ class HuomingTests(SkillCase):
         engine = self.scene(("staraptor", "guanyu"))
         self.clear_hand(engine)
         mark = len(self.texts(engine))
-        self.harm(engine, "AI1", "P1", 4, Router({"huoming": PASS}))
+        self.harm(engine, "AI1", "P1", 4, Router({"huoming:target": PASS}))
         self.assertEqual(self.hp(engine, "AI1"), 4)
         self.assertFalse(engine._player("P1").alive)
         self.assertFalse(engine.spent("P1", "huoming"))

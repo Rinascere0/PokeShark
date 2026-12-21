@@ -15,6 +15,7 @@ from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.state import GamePhase, Visibility, ZoneKind
 
 from tests.skill_case import FIRST, LEAST, PASS, YES, Router, SkillCase, asked, drive, option
+from pokeshark.engine.ai import _by_hint
 
 
 class SkillsHadTests(SkillCase):
@@ -493,6 +494,39 @@ class AskingTests(SkillCase):
         route = Router({"ask:zhencang:two": PASS})
         self.assertEqual(drive(engine, engine.ask_seats("P1", "ask:zhencang:two", skill.name, "选两名。", seats, least=2, most=2, optional=True,
                                                         word="不选", want=True), route), ())
+
+    def test_one_of_several_things_is_the_question_of_the_skill_and_is_answered_by_its_own_word(self) -> None:
+        """``ask_one(..., optional=True, want=…)`` (the third batch of 2026-12-20): the way out comes LAST -- a
+        computer that goes by ``pick="first"`` takes the first of the choices as it did after its yes, and one that
+        names its answer by a word of its own (战姿's ``dunzi``, 加速's ``max``) takes the first choice too, where
+        the pipeline's ``first_legal_option`` took it while the yes stood before it; ``use=False`` takes the way
+        out.  None comes back where it was taken."""
+        engine = self.scene(("caocao", "guanyu"))
+        skill = SKILLS["zhencang"]
+        choices = (("a", "甲", "x"), ("b", "乙", "y"))
+        for want, hint_use in ((True, True), (False, False)):
+            with self.subTest(want=want):
+                route = Router({"ask:zhencang:one": "pass" if not want else FIRST})
+                got = drive(engine, engine.ask_one("P1", "ask:zhencang:one", skill.name, "选一项。", choices, pick="dunzi",
+                                                   optional=True, want=want), route)
+                request = route.asked[-1]
+                self.assertEqual((request.min_choices, request.max_choices), (0, 1))
+                self.assertEqual([item.choice_id for item in request.options], ["a", "b", "pass"])
+                self.assertEqual(dict(request.context)["ai"], {"pick": "dunzi", "optional": True, "use": hint_use, "count": 1})
+        # what the COMPUTER answers (the frozen one the page tests play by has no ``use`` and takes the first choice
+        # by ``pick``; the one of today takes it by ``use``): a question whose pick is a word of the skill's own
+        view = engine.observation_for("P1")
+        hint = {"pick": "dunzi", "optional": True, "use": True, "count": 1}
+        self.assertEqual(_by_hint(view, request, hint), "a")
+        self.assertEqual(_by_hint(view, request, dict(hint, use=False)), "pass")
+        route = Router({"ask:zhencang:one": "b"})
+        self.assertEqual(drive(engine, engine.ask_one("P1", "ask:zhencang:one", skill.name, "选一项。", choices, optional=True,
+                                                      want=True), route), "b")
+        route = Router({"ask:zhencang:one": "pass"})
+        self.assertIsNone(drive(engine, engine.ask_one("P1", "ask:zhencang:one", skill.name, "选一项。", choices, optional=True,
+                                                       want=True), route))
+        # not optional: the first when the player is not there to choose, as it always was
+        self.assertEqual(drive(engine, engine.ask_one("P1", "ask:zhencang:one", skill.name, "选一项。", choices), Router()), "a")
 
     def test_a_contest_is_asked_as_its_own_question_and_may_be_declined_by_it(self) -> None:
         """``pindian(..., optional=True)`` (双刃; 2026-12-20, the second batch): the player's card is asked with the way to

@@ -77,11 +77,12 @@ class Tuipi(Skill):
         if not put:
             return
         holder = player_id
-        if g.flag(player_id, "diewu") and (yield from g.ask_yes(skill, player_id, "可将【羽】置于任意角色处。")):
-            seat = yield from g.ask_seats(player_id, g.prompt_of(skill, player_id, step="give"), skill.name, "将【羽】置于一名角色处。",
-                                          g.seats(), pick="ally")
+        if g.flag(player_id, "diewu"):
+            seat = yield from g.ask_seats(player_id, g.prompt_of(skill, player_id, step="give"), skill.name,
+                                          "可将【羽】置于任意角色处。", g.seats(), pick="ally",
+                                          optional=True, word="置于自己武将牌上", want=True)
             if seat:
-                holder = seat[0]
+                holder = seat[0]                        # 不发动: the feather is laid over the hero's own card, as before
         yield from g.put(skill, player_id, FEATHER, put, over=holder)
         yield from choose_effect(g, skill, holder)
 

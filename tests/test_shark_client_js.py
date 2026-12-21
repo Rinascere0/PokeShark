@@ -2037,6 +2037,25 @@ class ClientTests(unittest.TestCase):
         first, declined, again = self.play(models=[bingpo], do=["cancel", "cancel"])
         self.assertEqual((declined["sent"], again["sent"]), (self.answer_to(bingpo["request"]["id"], {"type": "choice", "ids": ["pass"]}), []))
 
+    def test_the_question_of_the_third_batch_is_answered_by_its_click_and_declined_by_取消(self):
+        """战姿 (the third batch of that day): the stance is the skill's whole question -- each button sends its answer,
+        the way out is never drawn (取消 sends it), and the key that confirms stays dark.  The frozen computer's game
+        at BASE_SEED asks it of the person."""
+        stance = _stop(dict(mode="duel", difficulty="medium", seed=BASE_SEED, hero="aegislash", hero_pool="all"), PROMPT, "zhanzi:stance")
+        number = stance["request"]["id"]
+        first, taken = self.play(models=[stance], do=["button:jianzi"])
+        self.assertEqual((first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelOn"],
+                          first["reading"]["bar"]["cancelTip"], first["reading"]["bar"]["buttons"], first["sent"]),
+                         ("确定", False, True, "不发动",
+                          [{"id": "jianzi", "text": "获得【剑姿】", "card": False, "look": "", "checked": False, "tip": ""},
+                           {"id": "dunzi", "text": "获得【盾姿】", "card": False, "look": "", "checked": False, "tip": ""}], []))
+        self.assertEqual(taken["sent"], self.answer_to(number, {"type": "choice", "ids": ["jianzi"]}))
+        self.assertEqual(self.play(models=[stance], do=["button:dunzi"])[1]["sent"],
+                         self.answer_to(number, {"type": "choice", "ids": ["dunzi"]}))
+        _, declined, again = self.play(models=[stance], do=["cancel", "cancel"])
+        self.assertEqual((declined["sent"], again["sent"]),
+                         (self.answer_to(number, {"type": "choice", "ids": ["pass"]}), []))
+
     def test_the_host_is_told_when_a_game_comes_onto_the_page_and_again_when_it_leaves(self):
         """``playing`` (the user's sixth list, 2026-12-12, item 4): the lobby of the host hides the head of its page while a game is on
         show, as it does for a battle, and is told by the page -- true when the table comes onto the page, false when the set-up is

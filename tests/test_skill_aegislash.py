@@ -9,7 +9,7 @@ from tests.skill_case import FIRST, PASS, YES, Router, SkillCase
 HEROES = ("aegislash", "caocao", "simayi", "guanyu", "lvbu")
 """The table of the scenes: 坚盾剑怪 with 曹操 next to it (the others ask nothing of their own)."""
 
-SWORD = {"zhanzi": YES, "zhanzi:stance": "jianzi"}
+SWORD = {"zhanzi:stance": "jianzi"}
 """What the hero answers at the start of its turn to take the stance 剑姿."""
 
 
@@ -22,22 +22,22 @@ class ZhanziTests(SkillCase):
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "dunzi"))
         self.assertEqual(self.texts(engine), ["正式对局已建立，使用108张标准牌组。", "坚盾剑怪获得【盾姿】。"])
         mark = len(self.texts(engine))
-        route = Router({"zhanzi": PASS})
+        route = Router({"zhanzi:stance": PASS})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "zhanzi")])
+        self.assertEqual(self.asked(route), [("P1", "zhanzi:stance")])
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "dunzi"))       # nothing changes
         self.assertEqual(self.lines(engine, mark), [])
 
     def test_at_the_turns_start_the_hero_may_take_the_sword_stance_and_change_back(self) -> None:
         engine = self.scene(HEROES)
         mark = len(self.texts(engine))
-        route = Router({"zhanzi": YES, "zhanzi:stance": "jianzi"})
+        route = Router({"zhanzi:stance": "jianzi"})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "zhanzi"), ("P1", "zhanzi:stance")])
+        self.assertEqual(self.asked(route), [("P1", "zhanzi:stance")])
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "jianzi"))      # the shield is given up
         self.told(engine, mark, "坚盾剑怪失去【盾姿】", "坚盾剑怪获得【剑姿】")
         mark = len(self.texts(engine))
-        self.fired(engine, "preparation", "P1", Router({"zhanzi": YES, "zhanzi:stance": "dunzi"}))
+        self.fired(engine, "preparation", "P1", Router({"zhanzi:stance": "dunzi"}))
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "dunzi"))
         self.told(engine, mark, "坚盾剑怪失去【剑姿】", "坚盾剑怪获得【盾姿】")
 
@@ -169,7 +169,7 @@ class YingqiuTests(SkillCase):
         mark = len(self.texts(engine))
         route = Router()
         self.finish_turn(engine, route)
-        self.assertEqual(self.asked(route), [("P1", "zhanzi")])                       # the next turn: 战姿 again
+        self.assertEqual(self.asked(route), [("P1", "zhanzi:stance")])                       # the next turn: 战姿 again
         self.assertNotIn("yingxi", engine.skills_of("P1"))
         self.assertEqual(self.lines(engine, mark)[0], "坚盾剑怪不再拥有【影袭】。")
         self.assertEqual(engine.state.current_player_id, "P1")                        # its next play phase

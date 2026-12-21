@@ -37,21 +37,39 @@ class Bufqu(Skill):
             return
         # a button says what the option does and never the draft's ① (2026-12-20, the user's word); the condition it
         # answers is the tip of the button
-        if not (yield from g.ask_yes(self, ev.who, "本回合" + "、".join(tip for _, _, _, tip in branches) + "；可以执行对应效果。")):
-            return
+        said = "本回合" + "、".join(tip for _, _, _, tip in branches) + "；可以执行对应效果。"
+        targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
+        struck = ()
+        if len(branches) == 2:
+            # which of the two: the question of the skill itself, with 不发动 beside it (the third batch of that day)
+            taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="what"), self.name, said,
+                                         tuple((key, word, kind, tip) for key, word, kind, tip in branches),
+                                         pick=branches[0][0], optional=True, want=True)
+            if not taken:
+                return                                  # 不发动: the one use of the skill is kept
+        elif branches[0][0] == "hurt":
+            # one thing to do and a seat to name: the seat is the question
+            if not targets:
+                return
+            taken = "hurt"
+            struck = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, said, targets,
+                                            least=1, most=1, pick="enemy", optional=True, want=True)
+            if not struck:
+                return                                  # 不发动: the one use of the skill is kept
+        else:
+            # one thing to do and nothing left to choose: yes or no, and yes goes straight to it
+            if not (yield from g.ask_yes(self, ev.who, said)):
+                return
+            taken = "draw"
         g.awaken(ev.who, self)
-        taken = branches[0][0] if len(branches) == 1 else (yield from g.ask_one(
-            ev.who, g.prompt_of(self, ev.who, step="what"), self.name, "执行哪一项？",
-            tuple((key, word, kind, tip) for key, word, kind, tip in branches), pick=branches[0][0]))
         if taken == "draw":
             yield from g.draw(ev.who, 2, self.name)
         else:
-            targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
-            if targets:
-                seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                              "对一名其他角色造成1点伤害。", targets, least=1, most=1, pick="enemy")
-                if seat:
-                    yield from g.damage(ev.who, seat[0], 1, skill=self)
+            if targets and not struck:
+                struck = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
+                                                "对一名其他角色造成1点伤害。", targets, least=1, most=1, pick="enemy")
+            if struck:
+                yield from g.damage(ev.who, struck[0], 1, skill=self)
         if g.alive(ev.who) and not g.finished:
             g.extra_turn(ev.who)
             g.say(self, ev.who, "乘势：当前回合结束后，执行一个额外回合")

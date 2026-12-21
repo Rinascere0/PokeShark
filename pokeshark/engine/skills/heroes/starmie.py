@@ -30,12 +30,15 @@ class Faguang(Skill):
     id = "faguang"
 
     def on_preparation(self, g, ev) -> AnyGenerator:
-        if not g.hand(ev.who) or not (yield from g.ask_yes(self, ev.who, "准备阶段，可以展示所有手牌，令攻击范围内至多三名其他角色依次选择。")):
+        if not g.hand(ev.who):
             return
-        yield from g.show_hand(ev.who)
         reach = tuple(seat for seat in g.seats(others_of=ev.who) if g.in_attack_range(ev.who, seat))
         named = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="who"), self.name,
-                                       "令哪些角色依次选择？", reach, optional=True, most=3, pick="most")
+                                       "准备阶段，可以展示所有手牌，令攻击范围内至多三名其他角色依次选择。", reach,
+                                       optional=True, most=3, pick="most", want=True)
+        if not named:
+            return                                      # 不发动: the hand is not shown
+        yield from g.show_hand(ev.who)
         for seat in named:
             if not g.alive(seat) or not g.alive(ev.who):
                 continue

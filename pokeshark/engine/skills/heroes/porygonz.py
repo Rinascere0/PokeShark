@@ -20,10 +20,9 @@ class Xiazai(Skill):
                     and (g.hand(seat) or g.equipment(seat)))
         if not far:
             return
-        if not (yield from g.ask_yes(self, ev.who, "回合开始阶段，可以指定一名攻击距离以外的角色：其手牌数大于装备区牌数则获得其一张手牌，否则获得其装备区一张牌。")):
-            return
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "指定一名攻击距离以外的角色。",
-                                      far, pick="enemy")
+        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
+                                      "回合开始阶段，可以指定一名攻击距离以外的角色：其手牌数大于装备区牌数则获得其一张手牌，否则获得其装备区一张牌。",
+                                      far, pick="enemy", optional=True, want=True)
         if not seat:
             return
         holder = seat[0]

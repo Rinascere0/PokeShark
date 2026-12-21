@@ -17,12 +17,13 @@ class Shenjian(Skill):
         if (ev.player != ev.who or ev.kind != "sha" or ev.how != "use" or not ev.targets
                 or g.times_used(ev.who, "shenjian:mark", "turn") or not g.alive(ev.who)):
             return
-        if not (yield from g.ask_yes(self, ev.who, "可以令其中任意名目标改以【杀】而非【闪】响应此【杀】。")):
-            return
+        chosen = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
+                                        "可以令其中任意名目标改以【杀】而非【闪】响应此【杀】。", ev.targets, least=1,
+                                        most=len(ev.targets), pick="enemy", optional=True, want=True)
+        if not chosen:
+            return                                      # 不发动: the turn's use is not spent
         g.count_use(ev.who, "shenjian:mark", "turn")
         g.set_flag(ev.who, "shenjian_armed", True, until="resolution")
-        chosen = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                        "改以【杀】响应的目标。", ev.targets, least=1, most=len(ev.targets), pick="enemy")
         for seat in chosen:
             g.set_flag(seat, "shenjian_mark", True, until="resolution")
             g.say(self, ev.who, f"神剑：{g.name(seat)}改以【杀】响应")

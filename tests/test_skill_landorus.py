@@ -19,9 +19,9 @@ class WeixiaTests(SkillCase):
         engine = self.scene(FIVE)
         self.assertEqual(self.hp(engine, "P1"), 4)
         mark = len(self.texts(engine))
-        route = Router({"weixia": YES, "weixia:target": ("target:AI1", "target:AI2")})
+        route = Router({"weixia:target": ("target:AI1", "target:AI2")})
         self.fired(engine, "play_started", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "weixia"), ("P1", "weixia:target")])
+        self.assertEqual(self.asked(route), [("P1", "weixia:target")])
         self.assertEqual([engine.in_state(seat, "scare") for seat in ("AI1", "AI2", "AI3")], [True, True, False])
         self.assertEqual([("shoujing" in engine.skills_of(seat)) for seat in ("AI1", "AI2", "AI3")],
                          [True, True, False])
@@ -35,13 +35,10 @@ class WeixiaTests(SkillCase):
         engine._generator = gen
         engine._drive(gen)
         request = engine.pending_request
-        self.assertEqual(request.kind, "weixia")
-        engine.answer_prompt("yes")
-        request = engine.pending_request
-        self.assertEqual(request.kind, "weixia:target")
-        # the hero's own seat is among the seats without the mark (2026-12-17, the user's word)
+        self.assertEqual(request.kind, "weixia:target")          # the seats are the whole question (2026-12-20)
+        # the hero's own seat is among the seats without the mark (2026-12-17, the user's word), 不发动 first
         self.assertEqual([(item.category, item.value) for item in request.options],
-                         [("target", "P1"), ("target", "AI2"), ("target", "AI4")])
+                         [("pass", None), ("target", "P1"), ("target", "AI2"), ("target", "AI4")])
         self.assertEqual((request.min_choices, request.max_choices), (0, 2))
         engine.answer_prompt(("target:P1", "target:AI2"))
         self.assertEqual([engine.in_state(seat, "scare") for seat in ("P1", "AI1", "AI2", "AI3", "AI4")],
@@ -52,7 +49,7 @@ class WeixiaTests(SkillCase):
         engine = self.scene(FIVE)
         route = Router()
         self.fired(engine, "play_started", "P1", route)
-        self.assertEqual(self.asked(route), [("P1", "weixia")])
+        self.assertEqual(self.asked(route), [("P1", "weixia:target")])
         self.assertEqual([engine.in_state(seat, "scare") for seat in ("AI1", "AI2", "AI3", "AI4")],
                          [False, False, False, False])
 
@@ -60,7 +57,7 @@ class WeixiaTests(SkillCase):
 class ShoujingTests(SkillCase):
     def test_a_marked_seat_blow_is_softened_by_one_and_the_mark_is_spent(self) -> None:
         engine = self.scene(FIVE)
-        route = Router({"weixia": YES, "weixia:target": ("target:AI1", "target:AI2")})
+        route = Router({"weixia:target": ("target:AI1", "target:AI2")})
         self.fired(engine, "play_started", "P1", route)
         mark = len(self.texts(engine))
         self.harm(engine, "AI1", "P1", 2, Router())
@@ -71,7 +68,7 @@ class ShoujingTests(SkillCase):
 
     def test_the_mark_ends_at_the_end_phase_with_a_card_drawn(self) -> None:
         engine = self.scene(FIVE)
-        route = Router({"weixia": YES, "weixia:target": ("target:AI1", "target:AI2")})
+        route = Router({"weixia:target": ("target:AI1", "target:AI2")})
         self.fired(engine, "play_started", "P1", route)
         before = self.hand_count(engine, "AI2")
         mark = len(self.texts(engine))

@@ -22,11 +22,13 @@ class Bilei(Skill):
         if (ev.nature != "thunder" or g.times_used(ev.who, self.id, "phase") or not g.alive(ev.who)
                 or ev.source == ev.who):
             return
-        if not (yield from g.ask_yes(self, ev.who, f"一次雷属性伤害即将生效（对{g.name(ev.target)}）；可以取消之并回复一点体力，或转移之。")):
-            return
+        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="choose"), self.name,
+                                     f"一次雷属性伤害即将生效（对{g.name(ev.target)}）；可以取消之并回复一点体力，或转移之。",
+                                     (("cancel", "取消之并回复一点体力", "cancel"), ("move", "转移之", "move")), pick="cancel",
+                                     optional=True, want=True)
+        if not taken:
+            return                                      # 不发动: the damage lands as it was
         g.count_use(ev.who, self.id, "phase")
-        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="choose"), self.name, "选择一项。",
-                                     (("cancel", "取消之并回复一点体力", "cancel"), ("move", "转移之", "move")), pick="cancel")
         if taken == "cancel":
             g.say(self, ev.who, "取消这次伤害，回复一点体力")
             ev.prevented = True

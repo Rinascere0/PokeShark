@@ -41,10 +41,9 @@ class Jubao(Skill):
         richer = tuple(seat for seat in g.seats(others_of=ev.who) if g.hp_of(seat) > g.hp_of(ev.who))
         if not richer:
             return
-        if not (yield from g.ask_yes(self, ev.who, "使用了装备牌；可以从至多两名体力比你多的角色处各获得一张手牌。")):
-            return
         chosen = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="who"), self.name,
-                                        "从哪些体力比你多的角色处获得手牌？", richer, optional=True, most=2, pick="most")
+                                        "使用了装备牌；可以从至多两名体力比你多的角色处各获得一张手牌。", richer,
+                                        optional=True, most=2, pick="most", want=True)
         for seat in chosen:
             if g.hand(seat):
                 yield from g.obtain(ev.who, (g.state.random_stream.choice(g.hand(seat)),))
