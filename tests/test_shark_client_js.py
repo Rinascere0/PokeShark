@@ -72,6 +72,8 @@ PAGE = ROOT / "pokeshark" / "web" / "index.html"
 BASE_SEED = 20261207
 GAP = chr(0x3000)                  # the full-width space the page writes between two things
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning", "identity": "rebel", "seed": BASE_SEED}
+JIANREN_SEED = 20261209             # 剑刃's three prompts in one game of the frozen computer (2026-12-20)
+JIANREN = {"mode": "five_player_identity", "difficulty": "medium", "seed": JIANREN_SEED, "hero": "kartana", "hero_pool": "all"}
 THE_END = {"outcome": "loss", "result": "turncoat_side_win", "end_reason": "normal", "turns": 65}
 STATS = {"games": 3, "win": 1, "loss": 1, "draw": 1, "unfinished": 0}
 ZHENG = "skill:zhiheng:choose"
@@ -937,6 +939,13 @@ class ReadingsTests(unittest.TestCase):
         found["wish"] = _stop(dict(duel, hero="ditto", seed=20261503, hero_pool="all"), PROMPT, "qiyuan:target",
                       where=lambda model: len([o for o in model["request"]["options"] if o.get("seat")]) >= 2
                       and any(o.get("seat") == "P1" for o in model["request"]["options"]))
+        # 剑刃 (2026-12-20): the card to throw away is its question, then buttons that answer as they are clicked, then the
+        # target -- the three prompts of one game (the computer playing mine too)
+        # (JIANREN_SEED: the game the frozen computer plays has the three, five cards for the cost and a 桃 among them)
+        jianren = dict(JIANREN)
+        found["jianren_cost"] = _stop(jianren, PROMPT, "jianren:cost")
+        found["jianren_what"] = _stop(jianren, PROMPT, "jianren:what")
+        found["jianren_target"] = _stop(jianren, PROMPT, "jianren:target")
         return found
 
     def cases(self):
@@ -983,6 +992,13 @@ class ReadingsTests(unittest.TestCase):
         unnamed = _hero_of(aliased, dict(presenter.hero_view("porygonz", self.theme), id="Porygon-Z"))
         # the skill of mine whose button is the answer of the prompt the sample waits with
         asked = next(entry["id"] for entry in presenter.plan(made["wild"], presenter.Choice())["skills"] if entry["on"])
+        # 剑刃 (2026-12-20): a 桃 to throw away and the seat the boost is aimed at; and the question of another's 纸御剑's
+        # backwater, crafted on the question of 观星 (a computer's 纸御剑 turns its backwater only on a seat it believes
+        # against it: no game of the samples comes to it)
+        peach = "card:" + next(card["id"] for card in live["jianren_cost"]["hand"] if card["name"] == "桃")
+        aimed = "seat:" + next(option["seat"] for option in live["jianren_target"]["request"]["options"] if option.get("seat"))
+        theirs = dict(live["guanxing"], request=dict(live["guanxing"]["request"], prompt="ask:jianren", title="剑刃",
+                                                     message="可视为对纸御剑使用无距离限制且不计次数的【杀】。"))
         form = {"form": made["setup"], "codex": presenter.codex_view(self.theme), "stats": STATS, "name": self.theme.name}
         return [
             ("opening", {"models": [made["opening"]]}),
@@ -995,7 +1011,12 @@ class ReadingsTests(unittest.TestCase):
             ("what 制衡 goes on to ask", {"models": [live["zhiheng"]], "do": ["card:" + cards[0], "card:" + cards[1], "cancel", "use"]}),
             ("奇袭 by its button, a card, and a seat", {"models": [ganning], "do": ["skill:qixi", "card:" + club, "seat:" + other, "cancel"]}),
             ("仁德 and 激将 of the lord", {"models": [live["liubei"]]}),
-            ("观星 is asked: its button is the yes", {"models": [live["guanxing"]], "do": ["skill:guanxing", "skill:guanxing"]}),
+            # 观星 asks whether it is used: the yes starts down -- 确定 answers it, 取消 declines, and the skill's own button
+            # says yes the moment it is clicked (2026-12-20: a prompt that takes one answer is answered by the click; until
+            # then the button took the yes up and the key sent it, and a request was answered once all the same)
+            ("观星 is asked: its button is the yes, answered by the click", {"models": [live["guanxing"]], "do": ["skill:guanxing"]}),
+            ("观星 is asked: 确定 answers the yes the page put down", {"models": [live["guanxing"]], "do": ["use"]}),
+            ("观星 is asked: 取消 declines", {"models": [live["guanxing"]], "do": ["cancel"]}),
             # answered in the hand, with no tray (2026-12-12; until that day the same clicks in a tray that showed the hand): a card
             # down, another in its place, the first again, and 取消 puts it back
             ("a prompt is answered in the hand", {"models": [made["prompt"]], "do": ["card:" + flash, "card:" + made["prompt"]["hand"][1]["id"], "card:" + flash, "cancel"]}),
@@ -1037,7 +1058,7 @@ class ReadingsTests(unittest.TestCase):
                                          "identity": "loyalist", "pool": "standard"}, "do": ["mode:duel", "difficulty:simple"]}),
             # the wild kingdom: its sample (my own skill asks me, a pile on my plate, a state on another seat, my skills tagged);
             # every chip a plate can draw (a card turned over among them)
-            ("the wild kingdom: my own skill asks me", {"models": [made["wild"]], "do": ["skill:" + asked, "skill:" + asked, "cancel"]}),
+            ("the wild kingdom: my own skill asks me", {"models": [made["wild"]], "do": ["skill:" + asked]}),
             ("chips on the plates: a card turned over, one marked 切裂, states and piles", {"models": [chipped]}),
             # cards of a pile of mine on loan in the row of the hand, chosen there (2026-12-12; until that day a zone of the tray)
             ("花舞: a 花 of my pile stands in the hand on loan and is chosen there", {"models": [live["flower"]], "do": ["card:" + lent(live["flower"]), "cancel"]}),
@@ -1049,7 +1070,16 @@ class ReadingsTests(unittest.TestCase):
             ("妖吻: a card that is equipped stands in the hand on loan",
              {"models": [live["give"]], "do": ["card:" + lent(live["give"]), "cancel"]}),
             ("a card of the hand that cannot answer is dimmed", {"models": [live["off"]], "do": ["card:" + live["off"]["hand"][0]["id"], "card:" + live["off"]["hand"][1]["id"], "cancel"]}),
-            ("祈愿: the person's own seat is an answer, clicked on their own plate", {"models": [live["wish"]], "do": ["seat:P1", "seat:P1", "seat:AI1"]}),
+            ("祈愿: the person's own seat is an answer, clicked on their own plate", {"models": [live["wish"]], "do": ["seat:P1"]}),
+            # 剑刃 (2026-12-20, the user's words: 不需要发动技能和弃置牌的两次确定… 技能选项点击即生效): the card to throw away is
+            # the question -- a card down, 取消 puts it back, the card again and 弃置 sends it -- and 取消 with nothing chosen
+            # says 不发动; then three buttons, each answered by its click (the third 背水, its sentence in the tool tip); then
+            # the target, answered by the click on its plate
+            ("剑刃: the card to throw away is the question", {"models": [live["jianren_cost"]], "do": [peach, "cancel", peach, "use"]}),
+            ("剑刃: 取消 with nothing chosen says 不发动", {"models": [live["jianren_cost"]], "do": ["cancel"]}),
+            ("剑刃: three buttons, 背水 among them, answered by the click", {"models": [live["jianren_what"]], "do": ["button:both"]}),
+            ("剑刃: the target of the boost is answered by the click on its plate", {"models": [live["jianren_target"]], "do": [aimed]}),
+            ("a question of another's skill: its yes is a button on the line, answered by the click", {"models": [theirs], "do": ["button:yes"]}),
             # a prompt whose answers are all to use: the key that confirms says 使用
             ("杂耍: a card to use, and the key says 使用", {"models": [live["use"]], "do": ["card:" + live["use"]["request"]["options"][0]["card"]["id"], "cancel"]}),
             # the pools of heroes: the list is the pool's, a hero of another pool gives way to a drawn one
@@ -1728,7 +1758,7 @@ class ClientTests(unittest.TestCase):
         self.assertTrue(mine["chips"], "the sample has a pile on my plate")
         self.assertTrue(any(chip["tip"] and chip["tip"] != chip["name"] for chip in mine["chips"]), "and its cards are told")
         asked = next(entry["id"] for entry in presenter.plan(wild, presenter.Choice())["skills"] if entry["on"])
-        first, up, down, cleared, declined = self.play(models=[wild], do=["skill:" + asked, "skill:" + asked, "cancel", "cancel"])
+        first, clicked, up = self.play(models=[wild], do=["skill:" + asked, "skill:" + asked])
         seats = {seat["id"]: seat for seat in first["reading"]["seats"] + [first["reading"]["me"]]}
         for seat in wild["seats"]:
             shown = seats[seat["id"]]
@@ -1741,13 +1771,16 @@ class ClientTests(unittest.TestCase):
         self.assertEqual([skill["text"] for skill in first["reading"]["skills"]],
                          [skill["name"] + (" " + skill["tag"] if skill["tag"] else "") for skill in mine["hero"]["skills"]])
         self.assertTrue({"限定技"} <= {skill["tag"] for skill in mine["hero"]["skills"]}, "my skills carry the tags")
-        # its button is the yes of the prompt, which the page put down itself: a click takes it up, another puts it down by
-        # hand -- 取消 then puts that back first, and the next 取消 declines the prompt
+        # its button is the yes of the prompt, which the page put down itself: a click on it is the yes, answered at once
+        # (2026-12-20: a prompt that takes one answer is answered by the click; until then the click took the yes up and
+        # the key sent it) -- each request once; and without a click 取消 declines the question
         yes = presenter.yes_of(wild["request"])
         self.assertIsNotNone(yes, "my own skill asks me a question")
-        self.assertEqual((first["state"]["choice"]["chosen"], up["state"]["choice"]["chosen"], down["state"]["choice"]["chosen"],
-                          down["state"]["choice"]["default"]), ([yes["id"]], [], [yes["id"]], None))
-        self.assertEqual((cleared["sent"], cleared["state"]["choice"]["chosen"]), ([], []))
+        self.assertEqual((first["state"]["choice"]["chosen"], first["sent"]), ([yes["id"]], []))     # down, not sent
+        self.assertEqual((clicked["state"]["choice"]["chosen"], clicked["sent"]),
+                         ([yes["id"]], self.answer_to(wild["request"]["id"], {"type": "choice", "ids": [yes["id"]]})))
+        self.assertEqual(up["sent"], [])
+        declined = self.play(models=[wild], do=["cancel"])[1]
         self.assertEqual(declined["sent"], self.answer_to(wild["request"]["id"], {"type": "choice", "ids": ["pass"]}))
         # what the model says of a seat: a card turned over hatches its plate, a card marked 切裂 is struck out in its slot
         chipped = _every_chip(wild, self.theme)
@@ -1832,14 +1865,22 @@ class ClientTests(unittest.TestCase):
                      where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
         loans = presenter.loans_of(give)
         self.assertEqual([(card["name"], card["from"]) for card in loans], [("青釭剑", "装备")])
-        first, chosen, up, held, both, played = self.play(models=[give], do=["card:" + loans[0]["id"], "card:" + loans[0]["id"], "card:" + give["hand"][0]["id"],
-                                                                        "card:" + loans[0]["id"], "use"])
+        first, chosen, up, held, instead, played = self.play(models=[give], do=["card:" + loans[0]["id"], "card:" + loans[0]["id"], "card:" + give["hand"][0]["id"],
+                                                                           "card:" + loans[0]["id"], "use"])
         self.assertEqual((first["reading"]["tray"], [(item["name"], item["from"], item["clickable"]) for item in first["reading"]["hand"]], first["reading"]["bar"]["word"]),
                          (None, [("闪电", None, True), ("闪", None, True), ("青釭剑", "装备", True)], "确定"))
         self.assertEqual((chosen["state"]["choice"]["chosen"], [item["chosen"] for item in chosen["reading"]["hand"]], chosen["reading"]["bar"]["useTip"]),
                          ([loans[0]["option"]], [False, False, True], "青釭剑 ♠6"))
         self.assertEqual((up["state"]["choice"]["chosen"], up["reading"]["bar"]["useOn"]), ([], False))
         self.assertEqual((held["state"]["choice"]["chosen"], [item["chosen"] for item in held["reading"]["hand"]]), ([give["hand"][0]["option"]], [True, False, False]))
+        # the prompt asks for ONE card (2026-12-20: until then every card offered could be put down): the loan takes the card's place
+        self.assertEqual((instead["state"]["choice"]["chosen"], instead["reading"]["bar"]["useTip"]), ([loans[0]["option"]], "青釭剑 ♠6"))
+        self.assertEqual(played["sent"], self.answer_to(give["request"]["id"], {"type": "choice", "ids": [loans[0]["option"]]}))
+        # where the prompt takes several (the same request made up to take three): a card of the hand goes down with one on loan,
+        # and the key that confirms sends both
+        several = dict(give, request=dict(give["request"], max=3))
+        first, held, both, played = self.play(models=[several], do=["card:" + give["hand"][0]["id"], "card:" + loans[0]["id"], "use"])
+        self.assertEqual((first["reading"]["bar"]["word"], held["state"]["choice"]["chosen"]), ("确定", [give["hand"][0]["option"]]))
         self.assertEqual((both["state"]["choice"]["chosen"], both["reading"]["bar"]["useTip"]), ([give["hand"][0]["option"], loans[0]["option"]], "闪电 ♥Q；青釭剑 ♠6"))
         self.assertEqual(played["sent"], self.answer_to(give["request"]["id"], {"type": "choice", "ids": [give["hand"][0]["option"], loans[0]["option"]]}))
 
@@ -1850,17 +1891,72 @@ class ClientTests(unittest.TestCase):
         wish = _stop(dict(mode="duel", difficulty="medium", hero="ditto", seed=20261503, hero_pool="all"), PROMPT, "qiyuan:target",
                      where=lambda model: len([o for o in model["request"]["options"] if o.get("seat")]) >= 2
                      and any(o.get("seat") == "P1" for o in model["request"]["options"]))
-        first, mine, up, other = self.play(models=[wish], do=["seat:P1", "seat:P1", "seat:AI1"])
+        first, mine = self.play(models=[wish], do=["seat:P1"])
         self.assertEqual(((first["reading"]["me"]["you"], first["reading"]["me"]["targetable"], first["reading"]["me"]["targeted"]),
                           [(seat["id"], seat["targetable"]) for seat in first["reading"]["seats"]], first["reading"]["bar"]["buttons"]),
                          ((True, True, False), [("AI1", True)], []))
         option = next(option for option in wish["request"]["options"] if option["id"] == "target:P1")
+        # the click on the person's own plate is the answer (2026-12-20: a prompt that takes one answer is answered by the
+        # click; until then it put the answer down and the key sent it): sent at once, and each request once
         self.assertEqual((mine["state"]["choice"]["chosen"], mine["reading"]["me"]["targeted"], mine["reading"]["bar"]["useTip"], mine["reading"]["bar"]["useOn"]),
                          (["target:P1"], True, option["words"], True))
-        self.assertEqual((up["state"]["choice"]["chosen"], up["reading"]["me"]["targeted"]), ([], False))
+        self.assertEqual(mine["sent"], self.answer_to(wish["request"]["id"], {"type": "choice", "ids": ["target:P1"]}))
+        other, again = self.play(models=[wish], do=["seat:AI1", "seat:P1"])[1:]
         self.assertEqual((other["state"]["choice"]["chosen"], other["reading"]["me"]["targeted"], other["reading"]["seats"][0]["targeted"]),
                          (["target:AI1"], False, True))
-        self.assertEqual([step["sent"] for step in (mine, up, other)], [[], [], []])
+        self.assertEqual(other["sent"], self.answer_to(wish["request"]["id"], {"type": "choice", "ids": ["target:AI1"]}))
+        self.assertEqual(again["sent"], [])
+        # a seat that is no answer: nothing
+        self.assertEqual(self.play(models=[wish], do=["seat:nope"])[1]["sent"], [])
+
+    def test_the_cost_of_a_skill_is_its_question_and_a_button_and_a_seat_answer_as_they_are_clicked(self):
+        """剑刃 (2026-12-20, the user's words: 不需要发动技能和弃置牌的两次确定… 技能选项点击即生效… 第三个背水选项按钮名字叫
+        背水).  The card to throw away is the first prompt: nothing is confirmed before it, the key says 弃置 only for a card
+        that was chosen and 取消 says 不发动 -- it puts a chosen card back first.  What the card bought is chosen among three
+        buttons, each sent by its click with no 确定 after it; the third is 背水, with its sentence in the tool tip.  The target
+        is sent by the click on its plate."""
+        cost = _stop(JIANREN, PROMPT, "jianren:cost")
+        number = cost["request"]["id"]
+        peach = next(card for card in cost["hand"] if card["name"] == "桃")
+        words = next(option["words"] for option in cost["request"]["options"] if option["id"] == peach["option"])
+        first, down, up, down_again, played = self.play(models=[cost], do=["card:" + peach["id"], "card:" + peach["id"], "card:" + peach["id"], "use"])
+        self.assertEqual((first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelOn"],
+                          first["reading"]["bar"]["cancelTip"], first["reading"]["bar"]["buttons"], first["sent"]),
+                         ("弃置", False, True, "不发动", [], []))
+        self.assertEqual((down["sent"], down["state"]["choice"]["chosen"], down["reading"]["bar"]["useOn"], down["reading"]["bar"]["useTip"]),
+                         ([], [peach["option"]], True, words))
+        self.assertEqual((up["state"]["choice"]["chosen"], up["reading"]["bar"]["useOn"]), ([], False))
+        self.assertEqual((down_again["state"]["choice"]["chosen"], played["sent"]),
+                         ([peach["option"]], self.answer_to(number, {"type": "choice", "ids": [peach["option"]]})))
+        # 取消 with a card down puts it back; with nothing down it says 不发动; and a click after the answer sends nothing
+        _, chosen, cleared, declined, again = self.play(models=[cost], do=["card:" + peach["id"], "cancel", "cancel", "cancel"])
+        self.assertEqual((chosen["sent"], cleared["sent"], cleared["state"]["choice"]["chosen"]), ([], [], []))
+        self.assertEqual(declined["sent"], self.answer_to(number, {"type": "choice", "ids": ["pass"]}))
+        self.assertEqual(again["sent"], [])
+        what = _stop(JIANREN, PROMPT, "jianren:what")
+        number = what["request"]["id"]
+        tip = next(option["tip"] for option in what["request"]["options"] if option["id"] == "both")
+        self.assertEqual([(option["id"], option["label"]) for option in what["request"]["options"]],
+                         [("boost", "此杀对其中一名目标伤害+1"), ("uncounted", "此杀不计次数（次数用尽亦可）"), ("both", "背水")])
+        self.assertTrue(tip.startswith("两项都执行。背水（每回合限一次）"), tip)
+        self.assertEqual([("tip" in option) for option in what["request"]["options"]], [False, False, True])
+        first, both = self.play(models=[what], do=["button:both"])
+        self.assertEqual((first["reading"]["bar"]["buttons"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelOn"], first["sent"]), (
+            [{"id": "boost", "text": "此杀对其中一名目标伤害+1", "card": False, "look": "", "checked": False, "tip": ""},
+             {"id": "uncounted", "text": "此杀不计次数（次数用尽亦可）", "card": False, "look": "", "checked": False, "tip": ""},
+             {"id": "both", "text": "背水", "card": False, "look": "", "checked": False, "tip": tip}], False, False, []))
+        self.assertEqual(both["sent"], self.answer_to(number, {"type": "choice", "ids": ["both"]}))
+        for button in ("boost", "uncounted"):
+            self.assertEqual(self.play(models=[what], do=["button:" + button])[1]["sent"], self.answer_to(number, {"type": "choice", "ids": [button]}))
+        self.assertEqual([step["sent"] for step in self.play(models=[what], do=["button:both", "button:boost", "use", "button:nope"])[2:]], [[], [], []])
+        target = _stop(JIANREN, PROMPT, "jianren:target")
+        seat = next(option["seat"] for option in target["request"]["options"] if option.get("seat"))
+        self.assertEqual(seat, "AI2")                                      # what tmp/probe_page_models2.py printed
+        first, aimed = self.play(models=[target], do=["seat:" + seat])
+        self.assertEqual((next(entry["targetable"] for entry in first["reading"]["seats"] + [first["reading"]["me"]] if entry["id"] == seat),
+                          first["reading"]["bar"]["useOn"], first["reading"]["bar"]["buttons"]), (True, False, []))
+        self.assertEqual((aimed["state"]["choice"]["chosen"], aimed["sent"]),
+                         (["target:" + seat], self.answer_to(target["request"]["id"], {"type": "choice", "ids": ["target:" + seat]})))
 
     def test_the_host_is_told_when_a_game_comes_onto_the_page_and_again_when_it_leaves(self):
         """``playing`` (the user's sixth list, 2026-12-12, item 4): the lobby of the host hides the head of its page while a game is on

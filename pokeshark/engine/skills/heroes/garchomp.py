@@ -82,10 +82,12 @@ class Nilin(Skill):
                                           category="discard", pick="least")
             yield from g.discard_of(target_id, lost)
         option = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="what"), self.name,
-                                      "选择一项：对其造成1点伤害然后翻面；或再移至多两名有【鳞】角色的鳞。弃此技则两样都做。",
+                                      "选择一项；背水则两样都做，并失去【逆鳞】。",
                                       (("hurt", "造成1点伤害，然后翻面", "hurt"),
                                        ("more", "额外移至多两名有【鳞】角色的【鳞】并弃牌", "more"),
-                                       ("both", "背水：失去【逆鳞】，两样都做", "both")), pick="hurt")
+                                       # the third is the 背水: the button says the keyword, its sentence is the tip
+                                       # (2026-12-20, the user's word)
+                                       ("both", "背水", "both", "两样都做；失去【逆鳞】。")), pick="hurt")
         if option == "both":
             g.lose(player_id, self.id)
             g.say(self, player_id, "背水：失去【逆鳞】")

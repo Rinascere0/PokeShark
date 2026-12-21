@@ -43,15 +43,23 @@ def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tup
     """What the computer chooses in a prompt of a skill of the wild kingdom, by what the skill said the choice is
     for (``ai`` in the context of the request): whether it wants what is asked (``want``), and by what it goes among
     the cards or the seats offered (``pick``: the cards of the least or the most worth; an enemy, an ally, itself).
-    None where the hint says nothing it can go by: the rules of the other prompts apply then."""
+    None where the hint says nothing it can go by: the rules of the other prompts apply then.
+
+    ``want`` alone is a question (yes or pass).  With ``pick`` it is the skill's whole question that is asked -- its
+    cost, its seats, one of several things (2026-12-20, the user's word: no 是否发动 before it): where the computer
+    does not want the skill it chooses nothing (the way to pass), and where it does it answers as ``pick`` says, as
+    many as ``count`` names."""
     options = request.options
     if not options:
         return ()
     wanted = hint.get("want")
-    if wanted is not None:
+    if wanted is not None and "pick" not in hint:
         taken = next((option.choice_id for option in options if option.category != "pass"), None)
         if wanted:
             return taken if taken is not None else options[0].choice_id
+        passed = next((option.choice_id for option in options if option.category == "pass"), None)
+        return passed if passed is not None else ()
+    if wanted is False:
         passed = next((option.choice_id for option in options if option.category == "pass"), None)
         return passed if passed is not None else ()
     pick = hint.get("pick")

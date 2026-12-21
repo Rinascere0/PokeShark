@@ -27,6 +27,10 @@ class Paper(Skill):
         return ev.value + 1
 
 
+BACKWATER = "背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的【杀】。"
+"""What 背水 will cost, as the draft words it: the tip of the button named 背水."""
+
+
 @register
 class Jianren(Skill):
     """剑刃: 出牌阶段每回合限两次，声明使用【杀】时，可弃置一张其他牌并选择一项或两项：①对其中一名
@@ -34,10 +38,15 @@ class Jianren(Skill):
     视为对你使用无距离限制且不计次数的普通【杀】。
 
     The skill hears the 杀 at ``card_committed``, before the engine counts it: ② leaves the flag the count
-    reads.  The two branches are one ask of three answers -- ①, ②, or both (2026-12-17, the user's word:
-    the two may be chosen together, and the 背水 stays its own question after them).  The 背水 is reached only
-    where both branches were declared (2026-12-18, the user's word: 应该两项都选才会触发); it runs at the
-    杀's ``card_resolved``, its surviving targets asked in seat order."""
+    reads.  The card thrown away is the question (2026-12-20, the user's word: 先问是否发动、再问弃哪张 is
+    one confirmation too many): it is chosen and confirmed once, and 取消 leaves the skill alone, as the 贯石斧
+    asks -- nothing is asked before it.  What is chosen then is one of three buttons, each answering as it is
+    clicked: ①, ② or **背水** -- the two together, whose price comes with them and is asked of nobody (the draft's
+    背水: 支付所列代价，改为依次执行两个选项; until 2026-12-20 ①和② was an answer of its own and 背水 a question
+    after it).  背水 is among the buttons only while the turn's one is not spent, and then both can no longer be
+    chosen: choosing the two *is* 背水.  A button says what it does and never the draft's ① (the user's word of the
+    same day); the word 背水 says at length what it will cost in its tip.  The backwater runs at the 杀's
+    ``card_resolved``, its surviving targets asked in seat order."""
 
     id = "jianren"
     offensive = True
@@ -47,17 +56,21 @@ class Jianren(Skill):
                 or g.times_used(ev.who, "jianren:uses", "turn") >= 2 or not g.alive(ev.who) or g.finished
                 or not g.areas(ev.who)):
             return
-        if not (yield from g.ask_yes(self, ev.who, "可弃置一张其他牌：①对其中一名目标伤害+1；②此杀不计次数（次数用尽亦可）。")):
+        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                      "弃置一张其他牌，然后选择一项：此杀对其中一名目标伤害+1，或此杀不计次数（次数用尽亦可）。",
+                                      g.areas(ev.who), most=1, category="discard", pick="least", optional=True, word="不发动",
+                                      want=True)
+        if not lost:
             return
         g.count_use(ev.who, "jianren:uses", "turn")
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                      "弃置一张其他牌。", g.areas(ev.who), category="discard", pick="least")
         yield from g.discard_of(ev.who, lost, self)
-        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="what"), self.name, "选择一项或两项。",
-                                     (("boost", "①对其中一名目标伤害+1", "branch"),
-                                      ("uncounted", "②此杀不计次数（次数用尽亦可）", "branch"),
-                                      ("both", "①和②", "branch")),
-                                     pick="boost")
+        choices = [("boost", "此杀对其中一名目标伤害+1", "branch"),
+                   ("uncounted", "此杀不计次数（次数用尽亦可）", "branch")]
+        backwater = not g.times_used(ev.who, "jianren:beishui", "turn") and g.alive(ev.who)
+        if backwater:
+            choices.append(("both", "背水", "branch", "两项都执行。" + BACKWATER))
+        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="what"), self.name,
+                                     "选择一项。" + ("背水则两项都执行。" if backwater else ""), tuple(choices), pick="boost")
         if taken in ("boost", "both"):
             seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                           "伤害+1的目标。", ev.targets, least=1, most=1, pick="enemy")
@@ -67,14 +80,12 @@ class Jianren(Skill):
         if taken in ("uncounted", "both"):
             g.spare_kill(ev.who)
             g.say(self, ev.who, "剑刃：此杀不计次数")
-        # 背水 only where BOTH branches were declared (2026-12-18, the user's word: 应该两项都选才会触发 -- one
-        # item alone, ① or ②, never reaches it; until today the question came after any declaration)
-        if taken != "both" or g.times_used(ev.who, "jianren:beishui", "turn") or not g.alive(ev.who):
+        if taken != "both" or not backwater or not g.alive(ev.who):
             return
-        if not (yield from g.ask_yes(self, ev.who, "背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的【杀】。")):
-            return
+        # 背水 was chosen among the buttons: its price is paid with no question (2026-12-20, the user's word)
         g.count_use(ev.who, "jianren:beishui", "turn")
         g.set_flag(ev.who, "jianren_back", True, until="resolution")
+        g.say(self, ev.who, "背水：此杀结算后，其存活目标可依次视为对其使用【杀】")
 
     def mod_damage_amount(self, g, ev) -> int:
         if ev.source != ev.who or ev.kind != "sha" or g.flag(ev.who, "jianren_boost") != ev.target:

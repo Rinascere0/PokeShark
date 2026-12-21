@@ -27,7 +27,7 @@ class Reyan(Skill):
             return
         taken = tuple(g.flag(player_id, "reyan_taken") or ())
         options = tuple((key, word, "pay") for key, word in
-                        (("discard", "①弃置一张牌"), ("vigour", "②失去1点体力"), ("turn", "③翻面"))
+                        (("discard", "弃置一张牌"), ("vigour", "失去1点体力"), ("turn", "翻面"))
                         if key not in taken)
         if not options:
             return

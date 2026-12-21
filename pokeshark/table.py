@@ -433,7 +433,10 @@ class Table:
                            "card": option.value if isinstance(option.value, str) and option.value in cards else None,
                            # an answer that is a seat (突袭: 一至两名角色; 遗计: 交给一名角色): the seat it names,
                            # for a page on which the player clicks the seat's plate
-                           "seat": option.value if option.category == "target" and option.value in self.seats else None}
+                           "seat": option.value if option.category == "target" and option.value in self.seats else None,
+                           # what a button says at length where its label is a keyword (背水); said only where it has one,
+                           # that the model of every other prompt stay what it was
+                           **({"tip": option.tip} if option.tip else {})}
                           for option in pending.options),
             min_choices=pending.min_choices, max_choices=pending.max_choices,
             context=_plain(dict(pending.context)),
