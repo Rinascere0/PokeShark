@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 from pokeshark.engine.state import GamePhase
 
@@ -41,9 +42,15 @@ class Jubao(Skill):
         richer = tuple(seat for seat in g.seats(others_of=ev.who) if g.hp_of(seat) > g.hp_of(ev.who))
         if not richer:
             return
-        chosen = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="who"), self.name,
-                                        "使用了装备牌；可以从至多两名体力比你多的角色处各获得一张手牌。", richer,
-                                        optional=True, most=2, pick="most", want=True)
+        try:
+            (chosen,) = yield from g.ask_segment(
+                self, ev.who,
+                Slot.seats(g.prompt_of(self, ev.who, step="who"), self.name,
+                           "使用了装备牌；可以从至多两名体力比你多的角色处各获得一张手牌。", richer,
+                           least=1, most=2, pick="most", asked={"optional": True, "want": True}),
+            )
+        except Declined:
+            return
         for seat in chosen:
             if g.hand(seat):
                 yield from g.obtain(ev.who, (g.state.random_stream.choice(g.hand(seat)),))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 ZHONG = "zhong"
@@ -55,8 +56,12 @@ class Jisheng(Skill):
             seats = g.seats(others_of=ev.who)
             if not seats:
                 return
-            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="give"), self.name,
-                                          "场上没有你的【种】；令一名其他角色获得【种】。", seats, pick="enemy")
+            (seat,) = yield from g.ask_segment(
+                self, ev.who,
+                Slot.seats(g.prompt_of(self, ev.who, step="give"), self.name,
+                           "场上没有你的【种】；令一名其他角色获得【种】。", seats, least=1, most=1, pick="enemy"),
+                cancel=False,
+            )
             if seat:
                 g.set_state(seat[0], ZHONG, True)
                 g.say(self, ev.who, f"{g.name(seat[0])}获得【种】")

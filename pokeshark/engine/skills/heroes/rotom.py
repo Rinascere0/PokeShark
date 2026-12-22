@@ -103,8 +103,7 @@ class Guihuo(Skill):
         if card_id is None or g.finished or not lost:
             return
         if g.card_suit(card_id) == g.card_suit(lost[0]):
-            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "指定一名其他角色。",
-                                          g.seats(others_of=ev.who), pick="enemy")
+            seat = yield from self._guihuo_target(g, ev)
             if seat:
                 g.set_flag(seat[0], "guihuo", (ev.who, g.state.turn_number))
                 g.say(self, ev.who, f"令{g.name(seat[0])}在你下个回合开始前首次造成的非火焰伤害-1")
@@ -128,3 +127,15 @@ class Guihuo(Skill):
             return ev.value
         g.set_flag(ev.source, "guihuo", None)          # the first such damage is the one: the ghost fire is spent
         return max(0, int(ev.value) - 1)
+
+    def _guihuo_target(self, g, ev) -> AnyGenerator:
+        """Whom the matched judgement marks, as one 段 of its own (2026-12-22, the user's rule: the choice after
+        the judge is the 段 the 分水岭 leaves, asked 点名牌 → 确定; the cost and the judge have happened, so the
+        段 has no 取消).  A computer seat is asked the seat as it always was."""
+        (seat,) = yield from g.ask_segment(
+            self, ev.who,
+            Slot.seats(g.prompt_of(self, ev.who, step="target"), self.name, "指定一名其他角色。",
+                       g.seats(others_of=ev.who), least=1, most=1, pick="enemy"),
+            cancel=False,
+        )
+        return seat

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 RE_RESOLVABLE = ("sha", "duel", "dismantle", "steal", "barbarians", "arrows", "tao")
@@ -84,12 +85,26 @@ class Jiepai(Skill):
                 return
             seat = (ev.who,)
         else:
-            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                          "第二次使用这一类别的牌；可令此牌对其中一名目标额外结算一次。", ev.targets, least=1,
-                                          most=1, pick="enemy", optional=True, want=True)
+            seat = yield from self._re_seat(g, ev)
             if not seat:
                 return                                  # 不发动: the turn's extra settlement is not spent
         g.count_use(ev.who, "jiepai:go", "turn")
         if seat:
             g.say(self, ev.who, f"节拍：对{g.name(seat[0])}额外结算一次")
             yield from g.re_resolve(ev.kind, ev.who, seat[0], cards=ev.cards, skill=self)
+
+    def _re_seat(self, g, ev) -> AnyGenerator:
+        """Whom the second card of the turn's category settles on again, as one 段 of its own (2026-12-22, the
+        user's rule: the choices between two effects are asked in one question, 点名牌 → 确定): the 桃 names its
+        user and is asked yes or no, this one is a seat of its own.  A computer seat is asked the seat as it
+        always was (its way to choose nothing among its options in the place's ``asked``)."""
+        try:
+            (seat,) = yield from g.ask_segment(
+                self, ev.who,
+                Slot.seats(g.prompt_of(self, ev.who, step="target"), self.name,
+                           "第二次使用这一类别的牌；可令此牌对其中一名目标额外结算一次。", ev.targets, least=1,
+                           most=1, pick="enemy", asked={"optional": True, "want": True}),
+            )
+        except Declined:
+            return ()
+        return seat
