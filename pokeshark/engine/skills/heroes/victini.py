@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 @register
@@ -11,6 +11,7 @@ class Reyan(Skill):
     然后对一名其他角色造成1点火焰伤害。若其因此死亡，你摸两张牌。"""
 
     id = "reyan"
+    opens = True                             # the button opens it; its 段 asks the price, the card, the seats
     offensive = True
     ai_value = 46
 
@@ -23,7 +24,12 @@ class Reyan(Skill):
         return tuple(seat for seat in g.seats(others_of=player_id) if g.alive(seat))
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        if target_id is None or not g.alive(target_id) or g.times_used(player_id, "reyan:use", "play"):
+        """The price, the card where the price is 弃置一张牌, and whom, as the text says (2026-12-21, the user's
+        rule: 遵从技能的顺序逻辑): for the person all in one 段 -- 点「热焰」, the price, the card, a seat, 确定 --
+        and 取消 before that and nothing was paid.  A computer names the seat with the button, as it always did,
+        and is asked the price and the card; the use is counted once the price is chosen (取消 spends no use,
+        2026-12-21)."""
+        if g.times_used(player_id, "reyan:use", "play") or (target_id is not None and not g.alive(target_id)):
             return
         taken = tuple(g.flag(player_id, "reyan_taken") or ())
         options = tuple((key, word, "pay") for key, word in
@@ -31,26 +37,30 @@ class Reyan(Skill):
                         if key not in taken)
         if not options:
             return
-        price = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="price"), self.name,
-                                     "选择本局未选择过的一项。", options, pick=options[0][0])
-        # counted once the price is chosen, not before the question: 取消 at it (the person's way out of a skill its
-        # button started, 2026-12-21) spends no use
+        (price, lost, seats) = yield from g.ask_segment(
+            self, player_id,
+            Slot.one(f"{self.id}:price", self.name, "选择本局未选择过的一项。", options, pick=options[0][0]),
+            Slot.cards(f"{self.id}:cost", self.name, "弃置一张牌。",
+                       lambda before, named: g.areas(player_id) if before and before[0] == ("discard",) else None,
+                       category="discard", pick="least"),
+            Slot.seats(f"{self.id}:seat", self.name, "选择此火焰伤害的目标。",
+                       lambda before, named: self.targets(g, player_id), holds=True),
+            seats=(target_id,) if target_id else ())
+        if not price or not seats:
+            return
         g.count_use(player_id, "reyan:use", "play")
-        g.set_flag(player_id, "reyan_taken", taken + (price,))
-        if price == "discard":
-            mine = g.areas(player_id)
-            if mine:
-                lost = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="cost"), self.name,
-                                              "弃置一张牌。", mine, category="discard", pick="least")
+        g.set_flag(player_id, "reyan_taken", taken + (price[0],))
+        if price[0] == "discard":
+            if lost:
                 yield from g.discard_of(player_id, lost, self)
-        elif price == "vigour":
+        elif price[0] == "vigour":
             yield from g.lose_hp(player_id, 1, self.name)
             if g.finished or not g.alive(player_id):
                 return
         else:
             g.turn_over(player_id)
-        g.say(self, player_id, f"热焰：对{g.name(target_id)}造成1点火焰伤害")
-        died = not (yield from g.damage(player_id, target_id, 1, skill=self, nature="fire"))
+        g.say(self, player_id, f"热焰：对{g.name(seats[0])}造成1点火焰伤害")
+        died = not (yield from g.damage(player_id, seats[0], 1, skill=self, nature="fire"))
         if died and not g.finished and g.alive(player_id):
             yield from g.draw(player_id, 2, self.name)
 

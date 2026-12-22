@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 @register
@@ -16,6 +16,7 @@ class Zhadan(Skill):
     where the charge moves: the heal at the spend of 炸蛋, the draw at the gain of 收获."""
 
     id = "zhadan"
+    opens = True                             # the button opens it; its 段 asks which kind, then the seats
     offensive = True
 
     def on_game_started(self, g, ev) -> None:
@@ -33,21 +34,31 @@ class Zhadan(Skill):
         return tuple(seat for seat in g.seats(others_of=player_id) if g.alive(seat))
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        # the framework has counted the use already (run_skill counts before use): only what it takes is checked here
-        if g.charges(player_id, self.id) < 1 or target_id is None or not g.alive(target_id):
+        """Which kind and whom, as the text says (2026-12-21, the user's rule: 遵从技能的顺序逻辑): for the person
+        both in one 段 -- 点「炸蛋」, the kind, a seat, 确定 -- and 取消 before that and no charge was spent.  A
+        computer names the seat with the button, as it always did, and is asked which kind; the charge is spent
+        once the kind is chosen (取消 at that question spends nothing, 2026-12-21)."""
+        if g.charges(player_id, self.id) < 1 or (target_id is not None and not g.alive(target_id)):
             return
         left = self._kinds_left(g, player_id)
-        kind = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="card"), self.name,
-                                    "视为使用哪一张？",
-                                    tuple((kind_id, f"【{CARD_NAME[kind_id]}】", "branch") for kind_id in left),
-                                    pick="sha")
-        # the charge is spent once the kind is chosen, not before the question: 取消 at that question (the person's
-        # way out of a skill its button started, 2026-12-21) spends nothing
+        if not left:
+            return
+        kind, seats = yield from g.ask_segment(
+            self, player_id,
+            Slot.one(f"{self.id}:card", self.name, "视为使用哪一张？",
+                     tuple((kind_id, f"【{CARD_NAME[kind_id]}】", "branch") for kind_id in left), pick="sha"),
+            Slot.seats(f"{self.id}:seat", self.name,
+                       lambda before, named: f"选择此【{CARD_NAME[before[0][0]]}】的目标。" if before and before[0]
+                       else "选择此牌的目标。",
+                       lambda before, named: self.targets(g, player_id), holds=True),
+            seats=(target_id,) if target_id else ())
+        if not kind or not seats:
+            return
         if not g.spend_charges(player_id, self.id, 1):
             return
-        g.say(self, player_id, f"炸蛋：视为使用无距离限制的【{CARD_NAME[kind]}】对{g.name(target_id)}")
-        g.count_use(player_id, f"zhadan:{kind}", "play")
-        yield from g.use_as(player_id, kind, (), (target_id,), skill=self)
+        g.say(self, player_id, f"炸蛋：视为使用无距离限制的【{CARD_NAME[kind[0]]}】对{g.name(seats[0])}")
+        g.count_use(player_id, f"zhadan:{kind[0]}", "play")
+        yield from g.use_as(player_id, kind[0], (), (seats[0],), skill=self)
         if g.charges(player_id, self.id) == 0 and g.alive(player_id) and not g.finished:
             g.say(self, player_id, "炸蛋：蓄力降至0，回复1点体力")
             yield from g.heal(player_id, 1)

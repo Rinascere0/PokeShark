@@ -5,8 +5,9 @@ skill's text puts them, ONE 确定, and 取消 for the whole (the user's rule of
 Here is the mechanism as it works for any skill: how a 段 is laid out and read, that a computer is asked each
 choice as it always was, that the person's button opens a skill and nothing is done of it before 确定, that a skill
 got out of by 取消 before anything is done is not used, and what the table takes.  The skills written with a 段 are
-英勇, 佯攻, 杂耍 and 升拳 (2026-12-21); what they do is tested in their heroes' modules, where every seat is asked as a
-computer is.  What the pages read of a 段 is in ``tests/test_shark_presenter.py`` and ``tests/test_shark_client_js.py``.
+英勇, 佯攻, 杂耍 and 升拳 (2026-12-21) and 飞盘, 炸蛋, 热焰, 戏法, 恶作, 净化 and 预知 (the same day and the next, the second
+step); what they do is tested in their heroes' modules, where every seat is asked as a computer is.  That the scripted
+player (``pokeshark/scripted.py``) answers a 段 is in ``tests/test_table.py``.  What the pages read of a 段 is in ``tests/test_shark_presenter.py`` and ``tests/test_shark_client_js.py``.
 """
 from __future__ import annotations
 
@@ -27,8 +28,11 @@ from tests.skill_case import FIRST, PASS, Router, SkillCase, asked, clear_hand, 
 
 FIVE = ("terrakion", "guanyu", "zhangfei", "zhaoyun", "lvbu")
 """代拉基翁 with 关羽 and 赵云 next to it, 张飞 and 吕布 across: every other seat is at distance 1 (近战)."""
-OPENING = ("shengquan", "yanggong", "yingyong", "zashua")
-"""The skills whose button opens them, sorted: a card first, then the seat(s), as their text says."""
+OPENING = ("ezuo", "feipan", "reyan", "shengquan", "xifa", "yanggong", "yingyong", "zhadan", "zashua")
+"""The skills whose button opens them, sorted: what the skill's text puts first is asked where its button was
+pressed -- a card, or a choice of several things, then the seat(s) (the 分水岭's 第 1 步 and 第 2 步).  恶作 names
+no seat with its button and never did (it has no ``targets``): it is one of them since its 段 was written, so that
+the pages' tests find it by the same mark (``Skill.opens``, 2026-12-22)."""
 HEROES = Path(__file__).resolve().parent.parent / "pokeshark" / "engine" / "skills" / "heroes"
 
 
@@ -132,8 +136,24 @@ class LaidTests(SkillCase):
         seats = Slot.seats("yingyong:seat", "英勇", "…", lambda before, named: ("AI1",) if before[0][0] == second else None)
         laid = lay(self.engine, "P1", (self.first, seats))
         self.assertEqual(laid.told[1]["after"], {f"use:{first}": None, f"use:{second}": ["target:AI1"]})
-        self.assertEqual(segment_split((f"use:{first}",), laid.told), [(f"use:{first}",)])           # the 段 ends after the card
+        self.assertEqual(segment_split((f"use:{first}",), laid.told), [(f"use:{first}",), ()])       # the place after is not on that way
         self.assertEqual(segment_split((f"use:{second}", "target:AI1"), laid.told), [(f"use:{second}",), ("target:AI1",)])
+
+    def test_a_place_that_is_not_on_a_way_is_skipped_and_the_places_after_it_are_still_asked(self) -> None:
+        # a price of 翻面 that asks for no card between the price and the target: the card place is not on that
+        # way, and the target is still chosen after it
+        price = Slot.one("a:price", "热焰", "…", (("discard", "弃置一张牌", "pay"), ("turn", "翻面", "pay")))
+        cards = Slot.cards("a:cost", "热焰", "…",
+                           lambda before, named: (self.kills[0],) if before[0] == ("discard",) else None,
+                           category="discard")
+        seats = Slot.seats("a:seat", "热焰", "…", ("AI1",))
+        laid = lay(self.engine, "P1", (price, cards, seats))
+        self.assertEqual(laid.told[1]["after"], {"discard": [f"discard:{self.kills[0]}"], "turn": None})
+        self.assertEqual(segment_split(("turn", "target:AI1"), laid.told), [("turn",), (), ("target:AI1",)])
+        self.assertEqual(segment_split(("discard", f"discard:{self.kills[0]}", "target:AI1"), laid.told),
+                         [("discard",), (f"discard:{self.kills[0]}",), ("target:AI1",)])
+        with self.assertRaises(NotAnAnswer):
+            segment_split(("turn", f"discard:{self.kills[0]}"), laid.told)  # a card where the price asks for none
 
     def test_a_place_that_takes_several_before_another_is_told_apart_by_each_way_of_filling_it(self) -> None:
         # one or two of 关羽 and 张飞, then 赵云 -- and 吕布 too where 张飞 alone was named
@@ -169,7 +189,7 @@ class LaidTests(SkillCase):
                          [("use:x",), ("target:Q", "target:P"), ("opt:3",)])         # as chosen, each in its place
         self.assertEqual(segment_split(("use:x", "target:P", "opt:1"), told), [("use:x",), ("target:P",), ("opt:1",)])
         self.assertEqual(segment_split(("use:x", "target:P"), told), [("use:x",), ("target:P",), ()])     # the last takes none
-        self.assertEqual(segment_split(("use:y",), told), [("use:y",)])                              # the 段 ends after that card
+        self.assertEqual(segment_split(("use:y",), told), [("use:y",), (), ()])                      # the way that has no seats: none there
         for chosen, reason in ((("use:x",), "bad_count"),                              # no seat after a card that asks for one
                                (("target:P",), "bad_count"),                          # a seat before the card
                                (("use:x", "target:P", "target:Q", "target:Q"), "bad_count"),     # the same seat twice
@@ -223,7 +243,11 @@ class OpensTests(unittest.TestCase):
                     and node.value.func.attr == "ask_segment" for node in ast.walk(method))]
                 if says or asking:
                     with self.subTest(skill=cls.name):
-                        self.assertTrue(says and asking, f"{cls.name} opens: {says}; asks a 段: {bool(asking)}")
+                        # opens says so where the button would name a seat: a skill with targets() has to say it
+                        # (净化, 恶作 and 预知 name nobody with their button, so theirs is the skill alone anyway)
+                        named = any(isinstance(node, ast.FunctionDef) and node.name == "targets" for node in cls.body)
+                        self.assertTrue((says or not named) and asking,
+                                        f"{cls.name} opens: {says}; asks a 段: {bool(asking)}; names a seat: {named}")
                 for method in asking:
                     # a 段 is asked first of all where it is asked: nothing is chosen or done before it
                     yields = [node for node in ast.walk(method) if isinstance(node, (ast.Yield, ast.YieldFrom))]
@@ -247,13 +271,14 @@ class PersonTests(SkillCase):
         self.assertFalse(engine.is_legal_intent(ActionIntent("P1", skill_id="yingyong", target_ids=("AI1", "AI2"))))
 
     def test_a_skill_that_names_its_seat_with_the_button_keeps_it_there_for_the_person(self) -> None:
-        # 炸蛋 is not written with a 段 yet: its seat stays on its button for the person too, named in the play
-        # phase and followed by 确定 -- then its own question, with the way out of it (``WayOutTests``)
-        engine = seated(self.scene(("exeggutor", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
-        self.assertFalse(SKILLS["zhadan"].opens)
-        self.assertEqual(sorted(item.action_id for item in engine.available_actions("P1") if item.action_id.startswith("skill:zhadan")),
-                         ["skill:zhadan:AI1", "skill:zhadan:AI2", "skill:zhadan:AI3", "skill:zhadan:AI4"])
-        self.assertFalse(engine.is_legal_intent(ActionIntent("P1", skill_id="zhadan")))
+        # 猛攻 asks for one seat and nothing else: its seat stays on its button for the person too, named in the
+        # play phase and followed by 确定 -- then its own question, with the way out of it (``WayOutTests``)
+        engine = seated(self.scene(("talonflame", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        self.assertFalse(SKILLS["menggong"].opens)
+        self.assertEqual(sorted(item.action_id for item in engine.available_actions("P1") if item.action_id.startswith("skill:menggong")),
+                         ["skill:menggong:AI1", "skill:menggong:AI3"])          # whom its 杀 reaches in this scene
+        self.assertFalse(engine.is_legal_intent(ActionIntent("P1", skill_id="menggong")))
 
     def test_the_段_is_one_question_with_the_way_out_and_nothing_is_done_before_it_is_answered(self) -> None:
         engine, kills = terrakion(self)
@@ -369,6 +394,312 @@ class PersonTests(SkillCase):
         self.assertGreater(walks[0][0], 0)
         self.assertEqual(walks[1], [2 * per_question[0], 2 * per_question[1]])
         self.assertEqual((len(engine._pending), len(engine.logs)), tuple(walks[0]))
+
+
+class SecondStepTests(SkillCase):
+    """The second step of the 分水岭 (2026-12-21): the other skills of the play phase written with a 段 -- 飞盘,
+    炸蛋, 热焰, 戏法, 恶作, 净化 and the gift of 预知.  Their buttons open them; what each 段 asks, that 确定
+    alone does it, and that 取消 leaves everything as it was."""
+
+    def test_飞盘_asks_how_many_teeth_and_then_whom_and_确定_strikes_for_them(self) -> None:
+        engine = seated(self.scene(("klinklang", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        before = standing(engine)
+        request = pressed(engine, "feipan")
+        self.assertEqual((request.kind, request.title, request.min_choices, request.max_choices), ("feipan:how", "飞盘", 0, 2))
+        self.assertEqual([(place["kind"], place["message"], place["least"], place["most"]) for place in dict(request.context)["segment"]],
+                         [("feipan:how", "移除几枚【齿】？", 1, 1), ("feipan:seat", "选择此伤害的目标。", 1, 1)])
+        self.assertEqual([option.choice_id for option in request.options],
+                         ["pass", "1", "2", "target:AI1", "target:AI2", "target:AI4", "target:AI3"])
+        self.assertEqual((standing(engine), engine.segment_pending), (before, True))
+        vigour = self.hp(engine, "AI1")
+        mark = len(self.texts(engine))
+        engine.answer_prompt(("2", "target:AI1"))
+        route = Router(default=PASS)
+        while engine.pending_request is not None:
+            engine.answer_prompt(route(engine.pending_request))
+        self.assertEqual((self.hp(engine, "AI1"), engine.flag("P1", "chi"), engine.in_state("P1", "chi")),
+                         (vigour - 2, None, False))                             # the flag of 0 is no flag at all
+        self.assertEqual(engine.public_action_history[-1].target_ids, ("AI1",))
+        self.told(engine, mark, "齿轮怪发动飞盘，移除2枚【齿】，对关羽造成2点伤害。")
+
+    def test_取消_at_飞盘_s_段_takes_no_tooth(self) -> None:
+        engine = seated(self.scene(("klinklang", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        before = standing(engine)
+        pressed(engine, "feipan")
+        engine.answer_prompt("pass")
+        self.assertEqual((standing(engine), engine.pending_request, engine.segment_pending), (before, None, False))
+        self.assertEqual((engine.flag("P1", "chi"), engine.in_state("P1", "chi")), (2, True))
+        pressed(engine, "feipan")                                             # … and it may be opened again
+
+    def test_炸蛋_asks_which_kind_and_then_whom_and_确定_spends_the_charge(self) -> None:
+        engine = seated(self.scene(("exeggutor", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        pressed(engine, "zhadan")
+        request = engine.pending_request
+        self.assertEqual((request.kind, request.title), ("zhadan:card", "炸蛋"))
+        self.assertEqual([option.choice_id for option in request.options],
+                         ["pass", "sha", "duel", "target:AI1", "target:AI2", "target:AI4", "target:AI3"])
+        engine.answer_prompt(("duel", "target:AI1"))
+        route = Router(default=PASS)
+        while engine.pending_request is not None:
+            engine.answer_prompt(route(engine.pending_request))
+        self.assertEqual((engine.charges("P1", "zhadan"), engine.times_used("P1", "zhadan:duel", "play")), (1, 1))
+        self.assertEqual(engine.public_action_history[-1].target_ids, ("AI1",))
+
+    def test_取消_at_炸蛋_s_段_spends_no_charge(self) -> None:
+        engine = seated(self.scene(("exeggutor", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        pressed(engine, "zhadan")
+        engine.answer_prompt("pass")
+        self.assertEqual((engine.pending_request, engine.segment_pending, engine.charges("P1", "zhadan")), (None, False, 2))
+        self.assertEqual(engine.times_used("P1", "zhadan:sha", "play"), 0)
+
+    def test_热焰_asks_the_price_the_card_and_whom_and_确定_pays_and_burns(self) -> None:
+        engine = seated(self.scene(("victini", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        mine = give(engine, "P1", "tao")
+        pressed(engine, "reyan")
+        request = engine.pending_request
+        self.assertEqual((request.kind, request.title), ("reyan:price", "热焰"))
+        self.assertEqual([option.choice_id for option in request.options],
+                         ["pass", "discard", "vigour", "turn", f"discard:{mine[0]}",
+                          "target:AI1", "target:AI2", "target:AI4", "target:AI3"])
+        self.assertEqual(dict(request.context)["segment"][1]["after"],
+                         {"discard": [f"discard:{mine[0]}"], "vigour": None, "turn": None})
+        vigour = self.hp(engine, "AI1")
+        mark = len(self.texts(engine))
+        engine.answer_prompt(("discard", f"discard:{mine[0]}", "target:AI1"))
+        route = Router(default=PASS)
+        while engine.pending_request is not None:
+            engine.answer_prompt(route(engine.pending_request))
+        self.assertEqual((self.hp(engine, "AI1"), self.zone(engine, mine[0]), engine.flag("P1", "reyan_taken")),
+                         (vigour - 1, "discard_pile", ("discard",)))
+        self.assertEqual(engine.times_used("P1", "reyan:use", "play"), 1)
+        self.told(engine, mark, "比克提尼发动热焰，热焰：对关羽造成1点火焰伤害。")
+
+    def test_热焰_s_price_of_翻面_asks_no_card_and_still_whom(self) -> None:
+        engine = seated(self.scene(("victini", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        pressed(engine, "reyan")
+        request = engine.pending_request
+        self.assertEqual(dict(request.context)["segment"][1]["after"], {"discard": None, "vigour": None, "turn": None}
+                         if not engine.areas("P1") else dict(request.context)["segment"][1]["after"])
+        vigour = self.hp(engine, "AI1")
+        engine.answer_prompt(("turn", "target:AI1"))
+        route = Router(default=PASS)
+        while engine.pending_request is not None:
+            engine.answer_prompt(route(engine.pending_request))
+        self.assertEqual((engine.is_turned_over("P1"), self.hp(engine, "AI1"), engine.flag("P1", "reyan_taken")),
+                         (True, vigour - 1, ("turn",)))
+
+    def test_取消_at_热焰_s_段_pays_nothing(self) -> None:
+        engine = seated(self.scene(("victini", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        before = standing(engine)
+        pressed(engine, "reyan")
+        engine.answer_prompt("pass")
+        self.assertEqual((standing(engine), engine.pending_request, engine.segment_pending), (before, None, False))
+        self.assertEqual((self.hp(engine, "P1"), engine.times_used("P1", "reyan:use", "play"), engine.flag("P1", "reyan_taken")),
+                         (4, 0, None))
+        self.assertEqual(engine.is_turned_over("P1"), False)
+
+    def test_戏法_s_trade_asks_whom_and_which_and_确定_trades_a_card(self) -> None:
+        engine = seated(self.scene(("rotom", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        pressed(engine, "xifa")
+        request = engine.pending_request
+        self.assertEqual((request.kind, request.title), ("xifa:seat", "戏法"))
+        self.assertEqual([option.choice_id for option in request.options],
+                         ["pass", "target:AI1", "target:AI2", "target:AI4", "target:AI3", "trade"])
+        told = dict(request.context)["segment"]
+        self.assertEqual([(place["kind"], place["least"], place["most"]) for place in told],
+                         [("xifa:seat", 1, 1), ("xifa:choose", 1, 1)])          # nobody wears anything: no third place
+        mine = self.cards(engine, "P1")
+        theirs = self.hand_count(engine, "AI1")
+        mark = len(self.texts(engine))
+        engine.answer_prompt(("target:AI1", "trade"))
+        give_question = engine.pending_request
+        self.assertEqual(give_question.kind, "xifa:give")
+        engine.answer_prompt(f"give:{mine[0]}")
+        self.assertEqual((self.hand_count(engine, "P1"), self.hand_count(engine, "AI1")), (len(mine), theirs))
+        self.told(engine, mark, "洛托姆发动戏法，获得关羽一张手牌，然后交给其一张手牌。")
+
+    def test_戏法_s_swap_asks_whom_which_and_their_card_and_确定_swaps_the_slot(self) -> None:
+        engine = seated(self.scene(("rotom", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        give(engine, "P1", "tao")
+        theirs = equip(engine, "AI1", "bagua_formation")
+        pressed(engine, "xifa")
+        request = engine.pending_request
+        told = dict(request.context)["segment"]
+        self.assertEqual(told[2]["after"], {"swap target:AI1": [f"take:{theirs[0]}"], "target:AI1 trade": None,
+                                            "target:AI2 trade": None, "target:AI4 trade": None, "target:AI3 trade": None})
+        self.assertEqual((told[2]["sort"], told[2]["says"]), ("cards", {}))   # what it says is the same however it was filled
+        mark = len(self.texts(engine))
+        engine.answer_prompt(("target:AI1", "swap", f"take:{theirs[0]}"))
+        give_question = engine.pending_request
+        self.assertEqual((give_question.kind, give_question.message), ("xifa:give", "你在此位置没有牌；交给关羽一张手牌。"))
+        engine.answer_prompt(f"give:{self.cards(engine, 'P1')[0]}")
+        self.assertEqual(self.cards(engine, "P1", equipment=True), theirs)
+        self.assertEqual(engine.equipment("AI1"), ())
+        self.told(engine, mark, "洛托姆发动戏法，与关羽交换防具位置的牌。", "洛托姆发动戏法，交给关羽一张手牌。")
+
+    def test_取消_at_戏法_s_段_moves_nothing(self) -> None:
+        engine = seated(self.scene(("rotom", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        theirs = self.hand_count(engine, "AI1")
+        before = standing(engine)
+        pressed(engine, "xifa")
+        engine.answer_prompt("pass")
+        self.assertEqual((standing(engine), engine.pending_request, engine.segment_pending), (before, None, False))
+        self.assertEqual(self.hand_count(engine, "AI1"), theirs)
+
+    def test_恶作_asks_the_card_the_trick_and_whom_and_确定_uses_it(self) -> None:
+        engine = seated(self.scene(("sableye", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        mine = give(engine, "P1", "tao")
+        pressed(engine, "ezuo")
+        request = engine.pending_request
+        self.assertEqual((request.kind, request.title), ("ezuo:card", "恶作"))
+        told = dict(request.context)["segment"]
+        self.assertEqual(told[1]["after"]["*"], ["duel", "dismantle", "steal", "draw_two", "barbarians", "arrows",
+                                                 "peach_garden", "harvest"])
+        mark = len(self.texts(engine))
+        engine.answer_prompt((f"use:{mine[0]}", "draw_two"))
+        route = Router(default=PASS)
+        while engine.pending_request is not None:
+            engine.answer_prompt(route(engine.pending_request))
+        self.assertEqual((self.zone(engine, mine[0]), self.hand_count(engine, "P1")), ("discard_pile", 2))
+        self.told(engine, mark, "勾魂眼发动恶作，使用【无中生有】。")
+
+    def test_恶作_s_trick_that_names_somebody_asks_whom_and_its_段_names_their_card(self) -> None:
+        engine = seated(self.scene(("sableye", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        mine = give(engine, "P1", "tao")
+        pressed(engine, "ezuo")
+        request = engine.pending_request
+        told = dict(request.context)["segment"]
+        others = ["target:AI1", "target:AI2", "target:AI4", "target:AI3"]
+        self.assertEqual(told[2]["after"], {f"duel use:{mine[0]}": others, f"dismantle use:{mine[0]}": others,
+                                            f"steal use:{mine[0]}": ["target:AI1", "target:AI3"],          # 顺手牵羊: who has a card to lose
+                                            **{f"{kind} use:{mine[0]}": None for kind in
+                                               ("draw_two", "barbarians", "arrows", "peach_garden", "harvest")}})
+        self.assertEqual(told[2]["says"][f"duel use:{mine[0]}"], "将【桃】（hearts:4）当【决斗】用于…")
+        engine.answer_prompt((f"use:{mine[0]}", "dismantle", "target:AI1"))
+        area_question = engine.pending_request
+        self.assertEqual(area_question.kind, "dismantle_area")
+        engine.answer_prompt(Router(default=FIRST)(area_question))
+        self.assertEqual(self.zone(engine, mine[0]), "discard_pile")
+
+    def test_恶作_as_借刀杀人_asks_who_holds_the_weapon_and_whom_its_杀_is_for_and_确定_uses_it_for_both(self) -> None:
+        """借刀杀人 names two seats: who holds the weapon, then whom its 【杀】 is for -- two places of the 段, the
+        second's options by the first, both in one answer.  Both go with the card: until 2026-12-22 only the wielder
+        did, and the engine came apart settling the trick (``IndexError`` in ``_use_resolving_card``: PENDING 72 again)
+        -- one cue after the page had sent the whole 段, where the test that pinned the 段's answer had stopped; seen
+        in a real game on the page (the server's log of it).  Here 关羽 holds a 青釭剑 and, asked for a 【杀】 at 张飞,
+        gives the weapon up (what the computer answered: what a probe printed)."""
+        engine = seated(self.scene(("sableye", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        mine = give(engine, "P1", "tao")
+        weapon = equip(engine, "AI1", "qinggang_sword")
+        before = standing(engine)
+        request = pressed(engine, "ezuo")
+        told = dict(request.context)["segment"]
+        self.assertEqual([place["kind"] for place in told], ["ezuo:card", "ezuo:kind", "ezuo:target", "ezuo:target:aim"])
+        self.assertEqual(told[2]["after"][f"borrow_sword use:{mine[0]}"], ["target:AI1"])
+        self.assertEqual({way: ids for way, ids in told[3]["after"].items() if ids},
+                         {f"borrow_sword target:AI1 use:{mine[0]}": ["aim:AI2", "aim:AI4", "aim:AI3", "aim:P1"]})
+        self.assertEqual((standing(engine), engine.segment_pending), (before, True))
+        mark = len(self.texts(engine))
+        engine.answer_prompt((f"use:{mine[0]}", "borrow_sword", "target:AI1", "aim:AI2"))
+        self.assertEqual(engine.pending_request, None)                    # the play phase is the person's again
+        self.assertEqual((self.zone(engine, mine[0]), self.zone(engine, weapon[0])), ("discard_pile", "P1.hand"))
+        self.told(engine, mark, "勾魂眼发动恶作，使用【借刀杀人】。", "勾魂眼因借刀杀人取得关羽的武器；武器收入手牌。")
+        self.assertEqual(engine.public_action_history[-1].target_ids, ("AI1", "AI2"))
+
+    def test_取消_at_恶作_s_段_uses_nothing(self) -> None:
+        engine = seated(self.scene(("sableye", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        mine = give(engine, "P1", "tao")
+        before = standing(engine)
+        pressed(engine, "ezuo")
+        engine.answer_prompt("pass")
+        self.assertEqual((standing(engine), engine.pending_request, engine.segment_pending), (before, None, False))
+        self.assertEqual(self.zone(engine, mine[0]), engine._player("P1").hand_zone_id)
+
+    def test_净化_asks_whom_and_what_and_确定_does_it_and_the_next_pair_follows(self) -> None:
+        engine = seated(self.scene(("latias", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        fog = give(engine, "P1", "tao", "sha")
+        list(engine.put(SKILLS["miwu"], "P1", "fog", tuple(fog), over="AI1"))
+        pressed(engine, "jinghua")
+        request = engine.pending_request
+        self.assertEqual((request.kind, request.title), ("jinghua:who", "净化"))
+        self.assertEqual([option.choice_id for option in request.options], ["pass", "AI1", "clear", "take"])
+        self.assertEqual(dict(request.context)["segment"][1]["message"], "对关羽选择一项。")
+        engine.answer_prompt(("AI1", "take"))
+        self.assertEqual(self.pile_kinds(engine, "AI1", "fog"), [])
+        self.assertTrue(all(card in self.cards(engine, "AI1") for card in fog))
+        self.assertEqual((engine.pending_request, engine._player("P1").flags.get("uses", {}).get("jinghua")),
+                         (None, {"game": 1}))
+
+    def test_净化_s_pairs_are_offered_until_取消_and_取消_at_the_first_leaves_it_unspent(self) -> None:
+        engine = seated(self.scene(("latias", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        first = give(engine, "P1", "tao")
+        second = give(engine, "P1", "sha")
+        list(engine.put(SKILLS["miwu"], "P1", "fog", (first[0],), over="AI1"))
+        list(engine.put(SKILLS["miwu"], "P1", "fog", (second[0],), over="AI2"))
+        pressed(engine, "jinghua")
+        engine.answer_prompt(("AI1", "take"))
+        self.assertIn(first[0], self.cards(engine, "AI1"))
+        second_request = engine.pending_request
+        self.assertEqual([option.choice_id for option in second_request.options], ["pass", "AI2", "clear", "take"])
+        engine.answer_prompt("pass")                                          # 取消: the choosing is over, the pair before stands
+        self.assertEqual((engine.pending_request, engine._player("P1").flags.get("uses", {}).get("jinghua")),
+                         (None, {"game": 1}))
+        self.assertEqual(self.pile_kinds(engine, "AI2", "fog"), ["sha"])
+
+    def test_取消_at_净化_s_first_段_spends_no_limited_use(self) -> None:
+        engine = seated(self.scene(("latias", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        fog = give(engine, "P1", "tao")
+        list(engine.put(SKILLS["miwu"], "P1", "fog", tuple(fog), over="AI1"))
+        before = standing(engine)
+        pressed(engine, "jinghua")
+        engine.answer_prompt("pass")
+        self.assertEqual((standing(engine), engine.pending_request, engine.segment_pending), (before, None, False))
+        self.assertEqual(self.pile_kinds(engine, "AI1", "fog"), ["tao"])
+
+    def test_预知_s_gift_is_one_段_after_the_reveal_and_确定_gives_it(self) -> None:
+        engine = seated(self.scene(("xatu", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        shown = self.top(engine, "tao", "sha")
+        pressed(engine, "yuzhi")
+        said = engine.pending_request
+        self.assertEqual((said.kind, said.title), ("yuzhi:say", "预知"))
+        engine.answer_prompt("basic")
+        request = engine.pending_request
+        self.assertEqual((request.kind, request.title), ("yuzhi:give", "预知"))
+        self.assertEqual([option.choice_id for option in request.options],
+                         ["pass", f"give:{shown[0]}", f"give:{shown[1]}", "target:P1", "target:AI1", "target:AI2", "target:AI4", "target:AI3"])
+        self.assertEqual([(place["kind"], place["least"], place["most"]) for place in dict(request.context)["segment"]],
+                         [("yuzhi:give", 1, 1), ("yuzhi:to", 1, 1)])
+        engine.answer_prompt((f"give:{shown[0]}", "target:AI1"))
+        self.assertEqual(self.cards(engine, "AI1")[-1], shown[0])
+        rest_question = engine.pending_request
+        self.assertEqual(rest_question.kind, "yuzhi:rest")
+        engine.answer_prompt("top")
+        self.assertEqual(self.zone(engine, shown[1]), "draw_pile")
+
+    def test_取消_at_预知_s_gift_and_the_rest_is_still_put_back(self) -> None:
+        engine = seated(self.scene(("xatu", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+        clear_hand(engine, "P1")
+        shown = self.top(engine, "tao", "sha")
+        pressed(engine, "yuzhi")
+        engine.answer_prompt("basic")
+        engine.answer_prompt("pass")                                          # 取消: the gift is not made
+        self.assertNotIn(shown[0], self.cards(engine, "AI1"))
+        self.assertEqual(engine.pending_request.kind, "yuzhi:rest")
+        route = Router(default="top")
+        while engine.pending_request is not None:
+            engine.answer_prompt(route(engine.pending_request))
+        self.assertEqual((self.zone(engine, shown[0]), self.zone(engine, shown[1])), ("draw_pile", "draw_pile"))
 
 
 class AskedAsAlwaysTests(SkillCase):

@@ -96,6 +96,11 @@ class SkillRules(SkillKit):
         engine's ``_started``, which says that the game was."""
         self._segment: tuple[str, tuple[Slot, ...]] | None = None
         """Whose 段 is put and the places of it, while the person is asked it (``ask_segment``)."""
+
+        self._by_computer = False
+        """Whether the seat the skill runs for is the person's, answered by the computer (托管, and the recorded
+        games): its questions go one after the other as any computer's do -- the 段 is not put to the person who
+        is not answering (``ask_segment``)."""
         self._depth = 0
         self._pending: list[tuple[str, tuple[Any, ...]]] = []
         self._lent: dict[str, str] = {}
@@ -688,12 +693,15 @@ class SkillRules(SkillKit):
 
     def seats_question(self, kind: str, title: str, message: str, seats: tuple[str, ...], *, least: int = 1,
                        most: int = 1, pick: str = "enemy", optional: bool = False, word: str = "不选择",
-                       context: dict[str, Any] | None = None, want: bool | None = None) -> Question | None:
-        """The question ``ask_seats`` asks, made before it is put; None where no seat is offered."""
+                       context: dict[str, Any] | None = None, want: bool | None = None,
+                       prefix: str = "target:") -> Question | None:
+        """The question ``ask_seats`` asks, made before it is put; None where no seat is offered.  ``prefix``: what
+        the options are named by (``target:``) -- another where two places of one 段 both name seats, whose options
+        must not share an id (恶作's 借刀杀人: the wielder, then whom its 【杀】 is for)."""
         seats = tuple(seats)
         if not seats:
             return None
-        options = tuple(ChoiceOption(f"target:{seat}", self._hero_name(self._player(seat)), "target", seat) for seat in seats)
+        options = tuple(ChoiceOption(f"{prefix}{seat}", self._hero_name(self._player(seat)), "target", seat) for seat in seats)
         if optional:
             options = (ChoiceOption("pass", word, "pass"),) + options
         return Question(kind, title, message, options, least=0 if optional and least <= 1 else min(least, len(seats)),
@@ -992,6 +1000,10 @@ class SkillRules(SkillKit):
             self.count_use(player_id, skill.id, *scopes)
             if intent is not None:
                 self._record_public_action(intent)
+        # the person's seat answered by the computer (托管, the recorded games): its questions as a computer's,
+        # the 段 not put to a person who is not answering (``ask_segment``)
+        by_computer = not opened and self._opens_for(player_id)
+        outer_by, self._by_computer = self._by_computer, by_computer
         used = not opened
         try:
             if len(ids) > 1:
@@ -1001,6 +1013,7 @@ class SkillRules(SkillKit):
         except Declined:
             pass
         finally:
+            self._by_computer = outer_by
             started, self._opened = self._opened, outer
             if started is not None:
                 if self._standing() != started.mark:        # it did something without being asked anything
@@ -1045,21 +1058,24 @@ class SkillRules(SkillKit):
         For the person the whole 段 is one question, and 取消 comes back as ``Declined``, which ends the skill's
         method where it stands.  For a computer seat -- and wherever the button named the seats (``seats``, a
         computer's way) -- each place is asked as the skill asked it before there were 段: the same questions in
-        the same order."""
-        if seats or not self._opens_for(player_id):
+        the same order.  The person's seat answered by the computer (托管, the recorded games) is asked the same
+        way: the 段 is put to the person who is answering, not to the one whose answers come from the computer."""
+        if seats or not self._opens_for(player_id) or self._by_computer:
             return (yield from self._asked_one_by_one(player_id, slots, tuple(seats)))
         return (yield from self._asked_whole(skill, player_id, slots))
 
     def _asked_one_by_one(self, player_id: str, slots: tuple[Slot, ...], seats: tuple[str, ...]) -> AnyGenerator:
         """The places of a 段 asked one after the other, as a computer seat is asked them.  Where the button named
         seats they stand for the place that ``holds`` them, all of them; where it named the first alone and more
-        may be named, the rest of the place is asked as the place's ``more`` says."""
+        may be named, the rest of the place is asked as the place's ``more`` says.  A place whose question has no
+        options on the way taken (a price of 翻面 that asks for no card, 净化's 不再选择) is not asked: nothing
+        comes back for it."""
         found: list[tuple[Any, ...]] = []
         for slot in slots:
             if seats and slot.holds:
                 taken = tuple(seats)
                 if slot.more is not None and len(taken) == 1:
-                    question = slot.question(self, player_id, tuple(found), seats)
+                    question = slot.question(self, player_id, tuple(found), seats, one_by_one=True)
                     if question is not None and len(taken) < question.most:
                         rest = tuple(seat for seat in (slot.offered(tuple(found), seats) or ()) if seat not in taken)
                         more = self.seats_question(slot.more[0], slot.title, slot.more[1], rest, least=0,
@@ -1069,7 +1085,7 @@ class SkillRules(SkillKit):
                             taken += more.answered(answer)
                 found.append(taken)
                 continue
-            question = slot.question(self, player_id, tuple(found), seats)
+            question = slot.question(self, player_id, tuple(found), seats, one_by_one=True)
             if question is None or not question.options:
                 found.append(())
                 continue
@@ -1105,12 +1121,17 @@ class SkillRules(SkillKit):
             raise Declined()
         places = segment_split(answer, told)
         values = laid.values(places)
-        self._commit(tuple(seat for slot, value in zip(slots, values, strict=True) if slot.sort == SEATS for seat in value))
+        # a place the 段 skips on the way the answer went has no entry of its own in ``told``: what each place of
+        # the skill's 段 chose is read by the place's own index (``at``, what ``lay`` wrote)
+        self._commit(tuple(seat for place, value in zip(told, values, strict=True) if slots[place["at"]].sort == SEATS
+                           for seat in value))
         return values
 
     def segment_choice(self) -> tuple[str, ...]:
         """What the computer answers in the 段 the person's seat was asked (the seat is played for the person):
-        each place of it as a computer seat is asked it, one after the other -- the ids, as an answer names them."""
+        each place of it as a computer seat is asked it, one after the other -- the ids, as an answer names them.
+        A place whose one-by-one question carries an option of declining (``Slot.one``'s ``out``) and was answered
+        by it comes back as 取消: the whole 段 not used, what the person's own key would have sent."""
         player_id, slots = self._segment
         view = self.observation_for(player_id)
         asked = self._asked_one_by_one(player_id, slots, ())
@@ -1119,16 +1140,21 @@ class SkillRules(SkillKit):
         opened, self._opened = self._opened, None
         ids: list[str] = []
         answer: Any = None
+        found: tuple[tuple[Any, ...], ...] = ()
         try:
             while True:
                 try:
                     request = asked.send(answer)
-                except StopIteration:
-                    return tuple(ids)
+                except StopIteration as done:
+                    found = done.value or ()
+                    break
                 answer = self._choose_ai_option(view, request)
                 ids.extend((answer,) if isinstance(answer, str) else answer)
         finally:
             self._opened = opened
+        if any(slot.out is not None and value and value[0] == slot.out[0] for slot, value in zip(slots, found)):
+            return ("pass",)
+        return tuple(ids)
 
     # -- answering for another card with a skill -------------------------------------------------------------------
 
