@@ -47,6 +47,8 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pokeshark import pacing, presenter, records                             # noqa: E402
+from pokeshark.engine.skills import SKILLS                                    # noqa: E402
+from tests.test_shark_presenter import SEGMENT_GAMES, with_a_loan             # noqa: E402
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
 from pokeshark.table import PLAY, PROMPT, HUMAN, Refused, Table, TableSetup, fingerprint  # noqa: E402
 from tests import frozen_ai, sample_views                                     # noqa: E402
@@ -956,6 +958,12 @@ class ReadingsTests(unittest.TestCase):
         found["shuangren_pindian"] = _stop(dict(duel, seed=BASE_SEED + 22, hero="emboar", hero_pool="all"), PROMPT, "shuangren:pindian", three)
         found["yaowen_cost"] = _stop(dict(duel, seed=BASE_SEED + 1, hero="comfey", hero_pool="all"), PROMPT, "yaowen:cost", three)
         found["mixuan_cards"] = _stop(dict(duel, seed=BASE_SEED + 1, hero="bisharp", hero_pool="all"), PROMPT, "mixuan:cards")
+        # a 段 (2026-12-21): the play phase where 英勇's button is on, and the 段 it opens -- 英勇's and 杂耍's, each in a game of five
+        found["yingyong_play"] = _stop(SEGMENT_GAMES["yingyong"], PLAY, None, where=lambda model: "skill:yingyong" in {
+            action["id"] for action in model["request"]["actions"]})
+        found["yingyong"] = _segment(SEGMENT_GAMES["yingyong"], "yingyong")
+        found["zashua"] = _segment(SEGMENT_GAMES["zashua"], "zashua")
+        found["shengquan"] = _segment(SEGMENT_GAMES["shengquan"], "shengquan")
         return found
 
     def cases(self):
@@ -1015,6 +1023,12 @@ class ReadingsTests(unittest.TestCase):
         # hand, or 不发动 -- crafted on 祈愿's model (no game of forty seeds offered the person the skill)
         red = "card:" + next(card["id"] for card in live["qiyuan_cost"]["hand"] if card.get("option"))
         contest = "card:" + next(card["id"] for card in live["shuangren_pindian"]["hand"] if card.get("option"))
+        # a 段 (2026-12-21): the one 杀 of 英勇's and the first 杀 of 杂耍's
+        yingyong_kill = "card:" + next(card["id"] for card in live["yingyong"]["hand"] if card["name"] == "杀")
+        zashua_kill = "card:" + next(card["id"] for card in live["zashua"]["hand"] if card["name"] == "杀")
+        # … and one that offers what is equipped, on loan in the row of the hand (the model made up as the presenter's tests make it)
+        loaned, loaned_option = with_a_loan(live["shengquan"], self.theme)
+        loaned_flash = "card:" + next(card["id"] for card in loaned["hand"] if card["name"] == "闪")
         pair = ["card:" + card["id"] for card in live["qiyuan_cost"]["hand"] if card.get("option")][:2]
         bingpo = dict(live["qiyuan_cost"], request=dict(live["qiyuan_cost"]["request"], prompt="bingpo:pay", min=2, max=2, title="冰魄",
                                                         message="你可以弃置两张手牌，防止此伤害。"))
@@ -1036,6 +1050,18 @@ class ReadingsTests(unittest.TestCase):
             ("观星 is asked: its button is the yes, answered by the click", {"models": [live["guanxing"]], "do": ["skill:guanxing"]}),
             ("观星 is asked: 确定 answers the yes the page put down", {"models": [live["guanxing"]], "do": ["use"]}),
             ("观星 is asked: 取消 declines", {"models": [live["guanxing"]], "do": ["cancel"]}),
+            # a 段 (2026-12-21, the user's rule of the 分水岭): the button of a skill that opens by one is the skill alone and opens
+            # it; the card, then the seat (one to two in 杂耍) are chosen in the order the text puts them; nothing is sent before
+            # 使用, which sends the whole; a seat before the card is not taken; 取消 leaves the 段 whole at any step
+            ("英勇: its button is the skill alone, and opens the 段", {"models": [live["yingyong_play"]], "do": ["skill:yingyong"]}),
+            ("英勇: the card, then the seat, sent whole by 使用",
+             {"models": [live["yingyong"]], "do": ["seat:AI4", yingyong_kill, "seat:AI4", "seat:AI3", "use"]}),
+            ("英勇: 取消 leaves the 段 whole, picks and all", {"models": [live["yingyong"]], "do": [yingyong_kill, "seat:AI4", "cancel"]}),
+            ("杂耍: a 段 whose seats take one to two",
+             {"models": [live["zashua"]], "do": [zashua_kill, "seat:AI3", "seat:AI1", "seat:AI3", "cancel"]}),
+            ("升拳: a 段 that offers what is equipped, on loan in the row of the hand",
+             {"models": [loaned], "do": ["seat:AI3", "card:" + loaned_option["card"]["id"], "seat:AI3", loaned_flash,
+                                       "card:" + loaned_option["card"]["id"], "cancel"]}),
             # answered in the hand, with no tray (2026-12-12; until that day the same clicks in a tray that showed the hand): a card
             # down, another in its place, the first again, and 取消 puts it back
             ("a prompt is answered in the hand", {"models": [made["prompt"]], "do": ["card:" + flash, "card:" + made["prompt"]["hand"][1]["id"], "card:" + flash, "cancel"]}),
@@ -1288,6 +1314,38 @@ def _wild_games(**setup) -> list:
     otherwise."""
     return [dict(mode="five_player_identity", difficulty="medium", hero_pool="wild", identity="rebel", seed=DUEL_SEED + offset, **setup)
             for offset in range(24)]
+
+
+def _segments_of(setup: dict, skill: str | None = None, most: int | None = None) -> list[dict]:
+    """The 段 the person's button opens at the play stops of a game at which a skill that opens by one is on (``skill``:
+    that skill alone; ``most``: no more than that many).  The game is played by the computer; at each such stop the button is
+    pressed as a page presses it, the model of the 段 is kept (its log left out, as ``_stops_of`` keeps a stop), and the 段 is
+    left by 取消 -- so the game goes on as the computer plays it."""
+    table = Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1)
+    theme, transition, after, found = presenter.Theme.load(), table.start(), 0, []
+    while transition.request is not None and not (most is not None and len(found) >= most):
+        model = presenter.game_view(table, theme, after=after)
+        after = model["seq"]
+        request = transition.request
+        opening = [action["id"][len("skill:"):] for action in request.actions
+                   if action["id"].startswith("skill:") and action["id"].count(":") == 1
+                   and SKILLS[action["id"][len("skill:"):]].opens and (skill is None or action["id"] == f"skill:{skill}")]
+        if request.kind == PLAY and opening:
+            choice = presenter.Choice()
+            choice.sync(model)
+            table.step(table.pending.id, presenter.click_skill(model, choice, opening[0]))
+            segment = presenter.game_view(table, theme, after=after)
+            found.append(dict(segment, log=[], sounds=[]))
+            choice.sync(segment)
+            transition = table.step(table.pending.id, presenter.cancel(segment, choice))
+            continue
+        transition = table.step(request.id, table.computer_answer(request))
+    return found
+
+
+def _segment(setup: dict, skill: str) -> dict:
+    """The model of the first 段 that the button of ``skill`` opens in a game from ``setup``."""
+    return _segments_of(setup, skill, most=1)[0]
 
 
 def _every_chip(model: dict, theme: presenter.Theme) -> dict:
@@ -2056,6 +2114,80 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((declined["sent"], again["sent"]),
                          (self.answer_to(number, {"type": "choice", "ids": ["pass"]}), []))
 
+    def test_a_段_is_chosen_place_by_place_使用_sends_the_whole_and_取消_leaves_it_whole_at_once(self):
+        """A 段 (2026-12-21, the user's rule: 「遵从技能/出牌的顺序逻辑」, 「在每个分水岭之前需要点确定确认」 -- so before 确定
+        nothing is done, and 取消 is the whole not used).  The button of a skill that opens by one opened it -- 英勇: 将一张【杀】当
+        【决斗】使用 -- and it is ONE question: the place of the card lights first,
+        then the place of the seat; a click sends nothing at any step, and the key that confirms sends the whole in one answer.
+        With nothing chosen the 杀 is lit and the other cards dim, no seat can be clicked, the key says 使用 and is dark, and
+        取消 is lit from the first.  A seat clicked again comes up, another seat takes its place; 取消 after a pick is the whole
+        段 left, sent at once -- not what was chosen put back first and the 段 left by a second 取消."""
+        yingyong = _segment(SEGMENT_GAMES["yingyong"], "yingyong")
+        number = yingyong["request"]["id"]
+        kill = next(card for card in yingyong["hand"] if card["name"] == "杀")
+        words = next(option["words"] for option in yingyong["request"]["options"] if option["id"] == kill["option"])
+
+        def bar(step):
+            return step["reading"]["bar"]
+
+        def hand(step):
+            return [(item["clickable"], item["dim"], item["chosen"]) for item in step["reading"]["hand"]]
+
+        def seats(step, flag):
+            return {entry["id"]: entry[flag] for entry in step["reading"]["seats"]}
+
+        nothing = dict(asked=number, cards=[], skill=None, by_skill=False, targets=[], chosen=[], default=None)
+        nobody = {seat["id"]: False for seat in yingyong["seats"] if not seat["me"]}       # the other seats, as the reading lists them
+        first, early, down, too_soon, aimed, let_go, other, sent, again = self.play(
+            models=[yingyong], do=["seat:AI4", "card:" + kill["id"], "use", "seat:AI4", "seat:AI4", "seat:AI3", "use", "use"])
+        self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["tray"], bar(first)["buttons"]), ([], nothing, None, []))
+        self.assertEqual(hand(first), [(False, True, False), (False, True, False), (True, False, False)])
+        self.assertEqual((seats(first, "targetable"), seats(first, "targeted")), (nobody, nobody))
+        self.assertEqual((bar(first)["use"], bar(first)["cancel"], bar(first)["word"], bar(first)["useOn"], bar(first)["useTip"],
+                          bar(first)["cancelOn"], bar(first)["cancelTip"]), (True, True, "使用", False, "", True, "取消"))
+        self.assertEqual((bar(first)["context"], bar(first)["hint"], bar(first)["detail"]),
+                         ("英勇" + GAP + "将一张【杀】当【决斗】使用。", "英勇", "将一张【杀】当【决斗】使用。"))
+        self.assertEqual((early["sent"], early["state"]["choice"], seats(early, "targetable")), ([], nothing, seats(first, "targetable")))
+        self.assertEqual((down["sent"], down["state"]["choice"]["chosen"], hand(down), bar(down)["useOn"]),
+                         ([], [kill["option"]], [(False, True, False), (False, True, False), (True, False, True)], False))
+        self.assertEqual((bar(down)["hint"], bar(down)["detail"]), ("已选【杀】", "选择此【决斗】的目标。"))
+        self.assertEqual((set(seats(down, "targetable").values()), set(seats(down, "targeted").values())), ({True}, {False}))
+        self.assertEqual((too_soon["sent"], bar(too_soon)["useOn"]), ([], False))
+        self.assertEqual((aimed["sent"], aimed["state"]["choice"]["chosen"], [seat for seat, flag in seats(aimed, "targeted").items() if flag],
+                          bar(aimed)["hint"], bar(aimed)["detail"], bar(aimed)["useOn"], bar(aimed)["useTip"]),
+                         ([], [kill["option"], "target:AI4"], ["AI4"], "已选【杀】→ 摔角鹰人", "点「使用」，或换一名角色", True, words + "；摔角鹰人"))
+        self.assertEqual((let_go["state"]["choice"]["chosen"], bar(let_go)["useOn"]), ([kill["option"]], False))
+        self.assertEqual((other["state"]["choice"]["chosen"], bar(other)["hint"], bar(other)["useTip"]),
+                         ([kill["option"], "target:AI3"], "已选【杀】→ 重泥挽马", words + "；重泥挽马"))
+        self.assertEqual([(bar(step)["use"], bar(step)["cancel"]) for step in (early, down, aimed, other)], [(True, True)] * 4)
+        self.assertEqual((sent["sent"], again["sent"]),
+                         (self.answer_to(number, {"type": "choice", "ids": [kill["option"], "target:AI3"]}), []))
+        _, chosen, aimed, left, again = self.play(models=[yingyong], do=["card:" + kill["id"], "seat:AI4", "cancel", "cancel"])
+        self.assertEqual([step["sent"] for step in (chosen, aimed)], [[], []])
+        self.assertEqual(left["sent"], self.answer_to(number, {"type": "choice", "ids": ["pass"]}))
+        self.assertEqual(again["sent"], [])
+        self.assertEqual(self.play(models=[yingyong], do=["cancel", "cancel"])[1]["sent"], self.answer_to(number, {"type": "choice", "ids": ["pass"]}))
+        # 杂耍: the place of the seats takes one to two.  The first seat does not answer -- the key says 使用 or one more seat --,
+        # the second fills the place, and a seat clicked again comes up
+        zashua = _segment(SEGMENT_GAMES["zashua"], "zashua")
+        number = zashua["request"]["id"]
+        kill = next(card for card in zashua["hand"] if card["name"] == "杀")
+        first, down, one, two, one_again, two_again, sent = self.play(
+            models=[zashua], do=["card:" + kill["id"], "seat:AI3", "seat:AI1", "seat:AI3", "seat:AI1", "use"])
+        self.assertEqual((bar(first)["hint"], bar(first)["detail"], bar(first)["word"]), ("杂耍", "将一张牌当【杀】使用。", "使用"))
+        self.assertEqual((bar(down)["context"], bar(down)["useOn"]),
+                         ("【杂耍】已选【杀】：选择此【杀】的目标，可再点至多两名角色。（可以多选：选好以后点「使用」）", False))
+        self.assertEqual([(bar(step)["hint"], bar(step)["detail"]) for step in (one, two, one_again, two_again)], [
+            ("已选【杀】→ 袋龙", "点「使用」，或再点一名角色"), ("已选【杀】→ 袋龙、花疗环环", "点「使用」"),
+            ("已选【杀】→ 花疗环环", "点「使用」，或再点一名角色"), ("已选【杀】", "选择此【杀】的目标，可再点至多两名角色。（可以多选：选好以后点「使用」）")])
+        self.assertEqual([(bar(step)["useOn"], step["sent"]) for step in (one, two, one_again, two_again)],
+                         [(True, []), (True, []), (True, []), (False, [])])
+        self.assertEqual(sent["sent"], [])                                                # nothing down: the key sends nothing
+        down, one, two, played = self.play(models=[zashua], do=["card:" + kill["id"], "seat:AI3", "seat:AI1", "use"])[1:]
+        self.assertEqual((two["state"]["choice"]["chosen"], played["sent"]),
+                         ([kill["option"], "target:AI3", "target:AI1"],
+                          self.answer_to(number, {"type": "choice", "ids": [kill["option"], "target:AI3", "target:AI1"]})))
+
     def test_the_host_is_told_when_a_game_comes_onto_the_page_and_again_when_it_leaves(self):
         """``playing`` (the user's sixth list, 2026-12-12, item 4): the lobby of the host hides the head of its page while a game is on
         show, as it does for a battle, and is told by the page -- true when the table comes onto the page, false when the set-up is
@@ -2563,8 +2695,43 @@ class MirrorTests(unittest.TestCase):
                                                     "targets": [others[0]]}])
         self.assertEqual(differences(want_one, have_one, "step"), [])
 
+    def test_a_段_is_read_and_answered_the_same_on_both_pages(self):
+        """A 段 (2026-12-21): 英勇's -- the card, then the seat, another seat, 使用; and 取消 after a pick -- and 杂耍's, whose
+        place of the seats takes one to two; and 升拳's with a 青釭剑 worn, on loan.  The models are the stops
+        ``tmp/seg1/probe_scenes.py`` of the round's folder walked, the steps its walks, with what cannot be clicked among them.
+        A walk ends with the answer: the page answers a request once."""
+        yingyong = _segment(SEGMENT_GAMES["yingyong"], "yingyong")
+        kill = "card:" + next(card["id"] for card in yingyong["hand"] if card["name"] == "杀")
+        zashua = _segment(SEGMENT_GAMES["zashua"], "zashua")
+        loaned, loaned_option = with_a_loan(_segment(SEGMENT_GAMES["shengquan"], "shengquan"), presenter.Theme.load())
+        loaned = dict(loaned, log=[], sounds=[])
+        sword = "card:" + loaned_option["card"]["id"]
+        loaned_flash = "card:" + next(card["id"] for card in loaned["hand"] if card["name"] == "闪")
+        cases = [
+            {"model": yingyong, "steps": ["seat:AI4", "card:nope", kill, "use", "seat:AI4", "skill:yingyong", "seat:AI3", "seat:AI3",
+                                           "seat:AI3", "use"]},
+            {"model": yingyong, "steps": [kill, "seat:AI4", "cancel"]},
+            {"model": yingyong, "steps": ["cancel"]},
+            {"model": zashua, "steps": ["card:" + zashua["hand"][0]["id"], "seat:nope", "seat:AI3", "seat:AI1", "seat:AI3", "seat:AI1",
+                                        "seat:AI3", "seat:AI1", "use"]},
+            # 升拳 with a 青釭剑 worn, on loan: chosen there, a card of the hand in its place, the loan again, the seat let go
+            {"model": loaned, "steps": ["seat:AI3", sword, "seat:AI3", loaned_flash, sword, "seat:AI3", "cancel"]},
+        ]
+        want = [_python_walk(case["model"], case["steps"]) for case in cases]
+        have = _run(cases, WALKS, WALK_RUN)
+        self.assertEqual(differences(want, have, "step"), [])
+        card = next(option["id"] for option in yingyong["request"]["options"] if option.get("slot") == 0)
+        their_card = next(option["id"] for option in zashua["request"]["options"]
+                          if option["card"] and option["card"]["id"] == zashua["hand"][0]["id"])
+        self.assertEqual([[answer for step in record for answer in step["answers"]] for record in want], [
+            [{"type": "choice", "ids": [card, "target:AI3"]}], [{"type": "choice", "ids": ["pass"]}], [{"type": "choice", "ids": ["pass"]}],
+            [{"type": "choice", "ids": [their_card, "target:AI3", "target:AI1"]}], [{"type": "choice", "ids": ["pass"]}]])
+        self.assertEqual([len(record) for record in have], [len(case["steps"]) for case in cases])
+
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]
+        # … and the 段 the person's button opens in four games of five, one for each skill that opens by a 段 (2026-12-21)
+        stops += [_segment(setup, skill) for skill, setup in SEGMENT_GAMES.items()]
         rng = random.Random(WALK_SEED)
         cases = [{"model": model, "steps": _make_walk(rng, model)} for model in stops]
         expected = [_python_walk(case["model"], case["steps"]) for case in cases]

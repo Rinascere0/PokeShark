@@ -37,7 +37,7 @@
     var HINT_PLAY = '请选择要使用的手牌或技能', HINT_SKILL_SEATS = '请选择【{}】的目标', HINT_CARD_SEATS = '请选择{}的目标';
     var HINT_READY = '已选{}{}', HINT_MORE_CARDS = '已选{}：再点一张手牌和它一起用', HINT_USE = '点「使用」';
     var HINT_OR_SEAT = '，或先点一个角色', HINT_CHANGE_SEAT = '，或换一名角色', HINT_ANOTHER_SEAT = '再点一名角色';
-    var HINT_CLICK_SEATS = '点{}', HINT_WAITING = '{}的{}';
+    var HINT_CLICK_SEATS = '点{}', HINT_ONE_MORE_SEAT = '，或再点一名角色', HINT_WAITING = '{}的{}';
     var LOG_TITLE = '对战记录', LOG_LEVELS = ['战斗', '全部'];
     /* the two levels of the log (the user's UI review of 2026-12-11): 0 the battle -- cards played, damage, healing,
        equipment, skills --, 1 everything the rules say; the rules have no third, more detailed level */
@@ -581,10 +581,137 @@
         }
     }
 
+    // -- a 段 -------------------------------------------------------------------------------------------------
+    //
+    // What a person chooses between two effects of a skill is one question with ONE 确定 and 取消 for the whole (the
+    // user's word of 2026-12-21; engine/segments.py): its places in the order the skill's text puts them, each lighting
+    // what may be chosen in it after the way the places before were filled.  How a click comes to it is said here as
+    // presenter.py says it (segmentOf, segmentWhere, segmentPick, _segmentWords).
+
+    /** The places of a 段, in their order; null where the request is not one (presenter.segmentOf).  Each says what it
+     * asks (kind, title, message, least, most) and ``after``: what may be chosen in it after each way the places before
+     * were filled. */
+    function segmentOf(request) {
+        if (!request || request.kind !== PROMPT) return null;
+        return (request.context || {}).segment || null;
+    }
+
+    /** The way the places before one were filled, as its ``after`` names it. */
+    function segmentKey(picks) {
+        var ids = [];
+        picks.forEach(function (here) { here.forEach(function (optionId) { ids.push(optionId); }); });
+        ids.sort();
+        return ids.length ? ids.join(' ') : '*';
+    }
+
+    /** What a place offers after ``picks``; null (or undefined) where it is not on that way. */
+    function segmentOffered(place, picks) {
+        var key = segmentKey(picks), after = place.after;
+        return after[key] !== undefined ? after[key] : after['*'];
+    }
+
+    /** Where a 段 stands for what is down (presenter.segment_where): ``picks`` what is chosen in each place, ``at`` the
+     * place chosen in now (null: every place is satisfied), ``open`` the options that can be clicked now and the place
+     * each is chosen in, ``left`` what is down that no place takes on the way the 段 went. */
+    function segmentWhere(request, chosen) {
+        var told = segmentOf(request) || [], picks = [], rest = chosen.slice(), at = null, open = {};
+        told.forEach(function (place) {
+            var offered = segmentOffered(place, picks), here;
+            if (at !== null || offered === null || offered === undefined) return;
+            here = rest.filter(function (optionId) { return offered.indexOf(optionId) >= 0; });
+            picks.push(here);
+            rest = rest.filter(function (optionId) { return here.indexOf(optionId) < 0; });
+        });
+        picks.forEach(function (here, k) {
+            if (at === null && here.length < told[k].least) at = k;
+        });
+        picks.forEach(function (here, k) {
+            if (at !== null && k > at) return;
+            (segmentOffered(told[k], picks.slice(0, k)) || []).forEach(function (optionId) {
+                if (here.indexOf(optionId) >= 0 || here.length < told[k].most || told[k].most === 1) {
+                    if (open[optionId] === undefined) open[optionId] = k;
+                }
+            });
+        });
+        return {picks: picks, at: at, open: open, left: rest};
+    }
+
+    /** What is down in a 段 that its places take on the way it went (presenter.segment_kept). */
+    function segmentKept(request, chosen) {
+        return chosen.filter(function (optionId) { return segmentWhere(request, chosen).left.indexOf(optionId) < 0; });
+    }
+
+    /** A 段: an option was clicked (presenter.segment_pick).  It goes down in its place, or comes up; a place that takes
+     * one has the click in place of what was down in it, and one that takes several keeps what is down until it has that
+     * many.  Nothing is answered at once: 确定 sends the whole. */
+    function segmentPick(request, choice, optionId) {
+        var told = segmentOf(request), where = segmentWhere(request, choice.chosen), here, at;
+        if (where.open[optionId] === undefined) return;
+        at = where.open[optionId];
+        here = where.picks[at];
+        if (choice.chosen.indexOf(optionId) >= 0) {
+            choice.chosen.splice(choice.chosen.indexOf(optionId), 1);
+        } else {
+            if (here.length && here.length >= Math.max(1, told[at].most)) choice.chosen.splice(choice.chosen.indexOf(here[0]), 1);
+            choice.chosen.push(optionId);
+        }
+        choice.chosen = segmentKept(request, choice.chosen);
+        if (choice.default !== null && choice.chosen.indexOf(choice.default) < 0) choice.default = null;
+    }
+
+    /** What the page says of a 段 and whether 确定 answers (presenter._segment_words). */
+    function segmentWords(model, request, told, where, choice, view) {
+        var byId = {}, names = {}, seats = namesOf(model);
+        var cards = '', whom = '', soFar, lead = '【' + request.title + '】', last, more;
+        function asks(place) {
+            return place.message + howMany({min: place.least, max: place.most, options: []}, view.word);
+        }
+        request.options.forEach(function (option) { byId[option.id] = option; });
+        model.hand.concat(view.loans).forEach(function (card) { names[card.id] = card.name; });
+        choice.chosen.forEach(function (optionId) {
+            if (byId[optionId].card) cards += '【' + names[byId[optionId].card.id] + '】';
+        });
+        choice.chosen.forEach(function (optionId) {
+            if (byId[optionId].seat != null) {
+                whom += (whom ? '、' : '') + (seats[byId[optionId].seat] !== undefined ? seats[byId[optionId].seat] : byId[optionId].seat);
+            }
+        });
+        soFar = cards + (whom ? (cards ? '→ ' : '') + whom : '');            // 【杀】→ 关羽, or 关羽 alone
+        if (!choice.chosen.length) {
+            view.context = [request.title, asks(told[0])].filter(Boolean).join('　');
+            view.hint = request.title;                        // what it asks is the skill's name; under it what the place says
+            view.detail = asks(told[0]);
+        } else if (where.at === null) {
+            view.context = lead + '已选' + soFar;
+            view.hint = '已选' + soFar;
+            last = where.picks.length - 1;
+            more = Object.keys(where.open).filter(function (optionId) {
+                return where.open[optionId] === last && where.picks[last].indexOf(optionId) < 0;
+            });
+            view.detail = '点「' + view['word'] + '」' + (!more.length ? '' : told[last].most === 1 ? HINT_CHANGE_SEAT : HINT_ONE_MORE_SEAT);
+        } else {
+            view.context = lead + '已选' + soFar + '：' + asks(told[where.at]);
+            view.hint = '已选' + soFar;
+            view.detail = asks(told[where.at]);
+        }
+        // the key that confirms answers once every place has what it takes; 取消 is the whole 段 not used, at any step
+        view.useOn = where.at === null;
+        view.answer = view.useOn ? {type: 'choice', ids: choice.chosen.slice()} : null;
+        view.useTip = view.useOn ? choice.chosen.map(function (optionId) { return byId[optionId].words; }).join('；') : '';
+        // the cards of the hand that cannot be clicked now are dimmed: those that are no answer, and those of a place that is full
+        view.dim = model.hand.filter(function (card) { return where.open[card.option] === undefined; }).map(function (card) { return card.id; });
+    }
+
     function planPrompt(model, choice, view) {
         var request = model.request;
-        var ids = request.options.map(function (option) { return option.id; });
-        choice.chosen = choice.chosen.filter(function (optionId) { return ids.indexOf(optionId) >= 0; });
+        var told = segmentOf(request), where = null;
+        if (told === null) {
+            var ids = request.options.map(function (option) { return option.id; });
+            choice.chosen = choice.chosen.filter(function (optionId) { return ids.indexOf(optionId) >= 0; });
+        } else {
+            choice.chosen = segmentKept(request, choice.chosen);             // a 段: what no longer fits the way it went is dropped
+            where = segmentWhere(request, choice.chosen);
+        }
         if (choice.default !== null && choice.chosen.indexOf(choice.default) < 0) {
             choice.default = null;                                            // the player took it up, or put another in its place
         }
@@ -603,7 +730,14 @@
         });
         request.options.forEach(function (option) { labels[option.id] = option.words; });   // a suit as its sign, never its word
         var decline = declineOf(request), inTray = {};
-        view.word = confirmWord(request);
+        if (told !== null) {
+            // what the key that confirms says by the cards the 段 uses (使用 where they are used, 弃置 where they are thrown
+            // away); the seats say nothing of it
+            var used = request.options.filter(function (option) { return !!option.card; });
+            view.word = used.length ? confirmWord(Object.assign({}, request, {options: used})) : '确定';
+        } else {
+            view.word = confirmWord(request);
+        }
         view.context = [request.title, request.message].filter(Boolean).join('　') + howMany(request, view.word);
         // the hint is what the prompt asks (its title), and under it what it says of it -- the rules' own words
         view.hint = request.title || request.message;
@@ -613,7 +747,7 @@
         // answer are dimmed, and the cards of mine that are not in the hand stand in its row on loan (2026-12-12, the user's
         // sixth list: the tray showed the hand a second time)
         view.loans = view.tray ? [] : loansOf(model);
-        if (Object.keys(inHand).length || view.loans.length) {     // a prompt about cards of mine: those of the hand that cannot answer are dimmed
+        if ((Object.keys(inHand).length || view.loans.length) && told === null) {   // a prompt about cards of mine: those of the hand that cannot answer are dimmed
             view.dim = model.hand.filter(function (card) { return !card.option; }).map(function (card) { return card.id; });
         }
         var onLoan = {};
@@ -625,6 +759,7 @@
         }
         request.options.forEach(function (option) {
             var down = choice.chosen.indexOf(option.id) >= 0, cardId = option.card ? option.card.id : null;
+            if (where !== null && where.open[option.id] === undefined) return;   // a 段: another place's to choose, or one more than the place takes
             if (decline && option.id === decline.id) return;                  // 取消 is the way to decline
             if (held[option.id]) return;                                       // the skill's button is the way to choose it
             if (option.id in inHand) {
@@ -647,6 +782,14 @@
                                // what the option says at length where its label is a keyword (背水), else the card's
                                checked: down, tip: option.tip || tooltipOfCard(option.card)});
         });
+        if (told !== null) {
+            segmentWords(model, request, told, where, choice, view);
+            view.use = view.cancel = true;                                   // the two keys are always on the line in a prompt, a 段 too
+            view.decline = decline ? {type: 'choice', ids: [decline.id]} : null;   // 取消 is the whole 段 not used, picks and all
+            view.cancelOn = decline !== null;
+            view.cancelTip = decline ? decline.words : '';
+            return;
+        }
         // the key that confirms is on only where what is down is an answer -- and in a prompt that can be declined
         // only once something is down (取消 is the way then: it sends no empty choice; presenter._planPrompt)
         view.useOn = request.min <= choice.chosen.length && choice.chosen.length <= request.max
@@ -920,7 +1063,7 @@
         // all the rules ask for, the click is the confirm -- a tray that takes several, or one that arranges, keeps
         // its key, for what one click means is then the player's to say.  What the arrangement is besides the first
         // answer is left for the page to send as the requests come (``traySteps``: 观星, an area whose cards are several)
-        if (request.max === 1) return plan(model, choice).answer;
+        if (request.max === 1 && segmentOf(request) === null) return plan(model, choice).answer;   // a 段 is sent whole by 确定
         return null;
     }
 
@@ -957,6 +1100,7 @@
      * is down until it has that many; one that takes a single answer has it in place of the one that was down. */
     function pick(request, choice, optionId) {
         if (!request.options.some(function (option) { return option.id === optionId; })) return;
+        if (segmentOf(request) !== null) return segmentPick(request, choice, optionId);   // a 段 goes by its places
         var at = choice.chosen.indexOf(optionId);
         if (at >= 0) {
             choice.chosen.splice(at, 1);
@@ -975,7 +1119,7 @@
      * answers, and where the click is not the whole answer (an arrangement of the tray). */
     function answeredNow(model, choice, optionId) {
         var request = model.request;
-        if (request.max !== 1) return null;
+        if (request.max !== 1 || segmentOf(request) !== null) return null;   // a 段 is sent whole by 确定, never by one click
         choice.chosen = [optionId];
         if (choice.default !== null && choice.default !== optionId) choice.default = null;
         var view = plan(model, choice);
@@ -1933,7 +2077,7 @@
         if (request.kind === PROMPT) {
             var option = request.options.find(function (item) { return item.seat === seatId; }) || null;
             if (option) {
-                if (request.max === 1) return this.cameToWord(answeredNow(model, choice, option.id));
+                if (segmentOf(request) === null && request.max === 1) return this.cameToWord(answeredNow(model, choice, option.id));
                 pick(request, choice, option.id);
             }
             return this.cameTo(null);
@@ -1963,7 +2107,7 @@
         var model = this.model;
         if (!model || !waitsForPerson(model) || model.request.kind !== PROMPT) return this.cameTo(null);
         if (!model.request.options.some(function (option) { return option.id === buttonId; })) return this.cameTo(null);
-        if (model.request.max === 1) return this.cameToWord(answeredNow(model, this.choice, buttonId));
+        if (segmentOf(model.request) === null && model.request.max === 1) return this.cameToWord(answeredNow(model, this.choice, buttonId));
         pick(model.request, this.choice, buttonId);
         return this.cameTo(null);
     };
@@ -2008,7 +2152,7 @@
         var entry = skillsShown(model, choice).find(function (item) { return item.id === skillId; }) || null;
         if (entry === null || !entry.on) return this.cameTo(null);
         if (request.kind === PROMPT) {
-            if (request.max === 1) return this.cameToWord(answeredNow(model, choice, entry.option));
+            if (segmentOf(request) === null && request.max === 1) return this.cameToWord(answeredNow(model, choice, entry.option));
             pick(request, choice, entry.option);
             return this.cameTo(null);
         }
@@ -2050,7 +2194,10 @@
         var model = this.model;
         if (!model) return;
         var choice = this.choice, view = plan(model, choice);
-        if (view.decline !== null && !(choice.chosen.length && !sameList(choice.chosen, [choice.default]))) {
+        // a 段 is left whole at once, picks and all (2026-12-21, the rule of the 段: docs/PRESENTER.md, section 3); any
+        // other prompt is declined only when nothing of it was chosen on purpose
+        if (view.decline !== null && (segmentOf(model.request) !== null
+                                      || !(choice.chosen.length && !sameList(choice.chosen, [choice.default])))) {
             return this.cameTo(view.decline);
         }
         choice.cards = [];

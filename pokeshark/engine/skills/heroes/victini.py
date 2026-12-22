@@ -31,9 +31,11 @@ class Reyan(Skill):
                         if key not in taken)
         if not options:
             return
-        g.count_use(player_id, "reyan:use", "play")
         price = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="price"), self.name,
                                      "选择本局未选择过的一项。", options, pick=options[0][0])
+        # counted once the price is chosen, not before the question: 取消 at it (the person's way out of a skill its
+        # button started, 2026-12-21) spends no use
+        g.count_use(player_id, "reyan:use", "play")
         g.set_flag(player_id, "reyan_taken", taken + (price,))
         if price == "discard":
             mine = g.areas(player_id)

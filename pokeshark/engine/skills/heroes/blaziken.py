@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 CAP = 3
 """Each of X, Y, Z grows at most twice from its 1 (加速's 每项至多强化两次)."""
@@ -19,6 +19,7 @@ class Shengquan(Skill):
     single-target way still asks, as it always did."""
 
     id = "shengquan"
+    opens = True                             # the button opens it; its 段 asks for the card, then the seats
     offensive = True
     ai_value = 42
 
@@ -36,41 +37,35 @@ class Shengquan(Skill):
         return max(1, int(g.parameter(player_id, "shengquan_y")))
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        if target_id is None or not g.alive(target_id):
-            return
-        material = yield from self._pay(g, player_id)
-        if material is None:
-            return
-        targets = (target_id,)
-        more = int(g.parameter(player_id, "shengquan_y")) - 1
-        if more:
-            rest = tuple(seat for seat in self.targets(g, player_id) if seat != target_id)
-            if rest:
-                asked = yield from g.ask_seats(player_id, g.prompt_of(self, player_id, step="more"), self.name,
-                                               "至多再指定几名体力不小于你的角色。", rest, least=0, most=more, pick="enemy")
-                targets += tuple(asked)
-        yield from self._strike(g, player_id, targets, material)
+        yield from self._use(g, player_id, (target_id,) if target_id else ())
 
     def use_seats(self, g, player_id: str, target_ids: tuple[str, ...]) -> AnyGenerator:
         """The seats came named with the action (2026-12-17, the user's word: the targets are named from the
-        first click): no ask for seats more -- the tuple is all of them, in the order they were clicked."""
-        targets = tuple(dict.fromkeys(seat for seat in target_ids if g.alive(seat)))
-        if not targets:
-            return
-        material = yield from self._pay(g, player_id)
-        if material is not None:
-            yield from self._strike(g, player_id, targets, material)
+        first click): the tuple is all of them, in the order they were clicked -- none more is asked."""
+        yield from self._use(g, player_id, tuple(dict.fromkeys(seat for seat in target_ids if g.alive(seat))))
 
-    def _pay(self, g, player_id: str) -> AnyGenerator:
-        """The count and the card the use pays (asked before the seats more, as it always was): None where
-        nothing is left or there is no card to pay."""
+    def _use(self, g, player_id: str, seats: tuple[str, ...]) -> AnyGenerator:
+        """The card first and the seats after it, as the text says (2026-12-21, the user's rule: 遵从技能的顺序逻辑):
+        for the person one 段 -- a card, then one to Y seats -- and 取消 before 确定 and nothing is used.  A computer names its seat with the button, as it always did, and is asked for the card
+        and then for the seats more.  The use is counted once the card and the seats are chosen."""
+        if seats and not g.alive(seats[0]):
+            return
         if not self._left(g, player_id) or not g.areas(player_id):
-            return None
+            return
+        most = max(1, int(g.parameter(player_id, "shengquan_y")))
+        card, targets = yield from g.ask_segment(
+            self, player_id,
+            Slot.cards(g.prompt_of(self, player_id, step="card"), self.name, "将一张牌当不计入次数的【杀】使用。",
+                       g.areas(player_id), category="use", pick="most"),
+            Slot.seats(f"{self.id}:seat", self.name, f"指定{'1' if most == 1 else f'1至{most}'}名体力不小于你的角色。",
+                       lambda before, named: self.targets(g, player_id),
+                       most=most, pick="enemy", holds=True,
+                       more=(g.prompt_of(self, player_id, step="more"), "至多再指定几名体力不小于你的角色。", False)),
+            seats=seats)
+        if not card or not targets:
+            return
         g.count_use(player_id, "shengquan:uses", "play")
-        material = yield from g.ask_cards(player_id, g.prompt_of(self, player_id, step="card"), self.name,
-                                          "将一张牌当不计入次数的【杀】使用。", g.areas(player_id),
-                                          category="use", pick="most")
-        return material or None
+        yield from self._strike(g, player_id, targets, card)
 
     def _strike(self, g, player_id: str, targets: tuple[str, ...], material: tuple[str, ...]) -> AnyGenerator:
         g.set_flag(player_id, "shengquan_armed", True)

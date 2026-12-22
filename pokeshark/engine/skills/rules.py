@@ -11,6 +11,10 @@ the engine and the skills meet.
   (``ai``), so that the computer can make it without knowing the skill.  A trigger whose using it is one choice of
   its owner's asks that choice and no 是否发动 before it: the cost, the seat or the option is the question, and
   choosing none of them is not using the skill (``optional`` with ``want``; 2026-12-20, the user's word).
+- **段**: what a person chooses between two effects of an active skill, asked in ONE question with ONE 确定 and
+  取消 for the whole (``ask_segment``; ``engine/segments.py``), the choices in the order the skill's text puts them.
+  A computer seat is asked each choice as it always was.  For the person a skill's button only opens it: nothing is
+  counted or done until its first 段 is confirmed or its first question is answered (``run_skill``).
 - **Doing**: draw, obtain, discard, lose vigour, heal, deal damage, judge, turn over, an extra turn or play phase
   (``draw``, ``obtain``, ``discard``, ``lose_hp``, ``heal``, ``damage``, ``judge``, ...).  A skill never moves a card
   or changes a number by itself: through these the other skills hear of it.
@@ -21,18 +25,21 @@ rules say in their log.
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Generator
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pokeshark.data.cards import CARD_KIND_BY_ID
 from pokeshark.data.heroes import SKILL_BY_NAME
 from pokeshark.data.marks import STATES
 from pokeshark.data.words import damage_kind_label
-from pokeshark.engine.actions import ActionIntent, ChoiceOption, GameAction
+from pokeshark.engine.actions import ActionIntent, ChoiceOption, DecisionRequest, GameAction
 from pokeshark.engine.kinds import DamageKind
 from pokeshark.engine.skills.base import SKILLS, AnyGenerator, Event, Skill, active, handlers_of
 from pokeshark.engine.skills.kit import SkillKit
-from pokeshark.engine.state import GamePhase, Visibility, ZoneKind, ZoneState, pile_zones, skills_of
+from pokeshark.engine.segments import SEATS, Declined, Question, Slot, lay, segment_split
+from pokeshark.engine.state import ControlType, GamePhase, Visibility, ZoneKind, ZoneState, pile_zones, skills_of
 
 RESPONSES = {"shan": "flash", "sha": "kill", "negate": "negate", "tao": "peach"}
 """A card a player is asked to answer with, and the category of the options that answer it."""
@@ -50,6 +57,19 @@ DAMAGE_HOOKS = frozenset({"before_damage", "damaged", "dealt_damage", "dying", "
                           "damage_amount", "damage_fixed", "damage_floor", "damage_prevented", "damage_nature"})
 DAMAGE_CARDS = frozenset({"sha", "duel", "barbarians", "arrows"})
 """The cards that deal damage by themselves (狙击, 专爱: a 伤害牌)."""
+
+
+@dataclass(frozen=True)
+class Started:
+    """An active skill the person's button opened, nothing done of it yet (``SkillRules.run_skill``): its use is
+    counted and it is among the public actions when it is first answered a question, its first 段 is confirmed, or
+    it does something -- ``mark`` is what was standing when it was opened, to tell whether it did."""
+
+    skill: Skill
+    player_id: str
+    scopes: tuple[str, ...]
+    intent: ActionIntent
+    mark: tuple
 
 
 class SkillRules(SkillKit):
@@ -71,6 +91,11 @@ class SkillRules(SkillKit):
         self._skills_dirty = True
         self._running: set[tuple[str, str]] = set()
         """The (skill, hero) being asked now: a skill does not hear of what it does itself."""
+        self._opened: Started | None = None
+        """The active skill the person's button opened and nothing is done of yet (``run_skill``).  Not the
+        engine's ``_started``, which says that the game was."""
+        self._segment: tuple[str, tuple[Slot, ...]] | None = None
+        """Whose 段 is put and the places of it, while the person is asked it (``ask_segment``)."""
         self._depth = 0
         self._pending: list[tuple[str, tuple[Any, ...]]] = []
         self._lent: dict[str, str] = {}
@@ -545,6 +570,22 @@ class SkillRules(SkillKit):
         said = dict(context or {})
         if ai is not None:
             said["ai"] = ai
+        # the first question of a skill the person's button opened, before anything is done of it (a skill not
+        # written in 段 yet asks its choices one by one): 取消 is offered where the question has no way out, and the
+        # skill is used from its answer on -- 取消 ends it there, nothing done and nothing counted (2026-12-21: until
+        # that day a skill its button started could not be got out of, which the plan of the 段 set right)
+        started = self._opened
+        if started is not None and started.player_id == player_id and kind.partition(":")[0] == started.skill.id:
+            way_out = self._standing() == started.mark
+            if way_out and not any(option.category == "pass" for option in options):
+                options, least = (ChoiceOption("pass", "取消", "pass"),) + tuple(options), 0
+            answer = yield from self._ask(player_id, kind, title, message, tuple(options), min_choices=least,
+                                          max_choices=most if most is not None else least, context=said)
+            if self._opened is started:
+                if way_out and answer == "pass":
+                    raise Declined()
+                self._commit()              # answered: the skill is used from here on, however the rest comes out
+            return answer
         return (yield from self._ask(player_id, kind, title, message, tuple(options), min_choices=least,
                                      max_choices=most if most is not None else least, context=said))
 
@@ -587,6 +628,32 @@ class SkillRules(SkillKit):
         # computer named none while its yes stood before it, and names none now)
         return dict(hint, use=want, count=least)
 
+    def cards_question(self, player_id: str, kind: str, title: str, message: str, cards: tuple[str, ...], *,
+                       least: int = 1, most: int | None = None, category: str = "discard", pick: str = "least",
+                       optional: bool = False, word: str = "不选择", context: dict[str, Any] | None = None,
+                       want: bool | None = None) -> Question | None:
+        """The question ``ask_cards`` asks, made before it is put: its options (the way out first where
+        ``optional``), how many it takes and what the computer is told of it.  None where nothing is to be chosen
+        -- no card, or fewer than it takes once the cards marked 切裂 are left out -- as ``ask_cards`` then chooses
+        nothing."""
+        offered = tuple(cards)
+        cards = tuple(card_id for card_id in offered if not self._is_cut(player_id, card_id))
+        wanted = min(least, most if most is not None else least)
+        if not cards or (len(cards) != len(offered) and len(cards) < wanted):
+            return None
+        most = min(most if most is not None else least, len(cards))
+        options = tuple(ChoiceOption(f"{category}:{card_id}", self._card_label(card_id), category, card_id) for card_id in cards)
+        if optional:
+            options = (ChoiceOption("pass", word, "pass"),) + options
+        return Question(kind, title, message, options, least=0 if optional and least <= 1 else min(least, most), most=most,
+                        context=dict(context) if context else None,
+                        ai=self._hint({"pick": pick, "categories": [category], "optional": optional}, want, min(least, most)))
+
+    def ask_question(self, player_id: str, question: Question) -> AnyGenerator:
+        """Put a question that was made apart (``cards_question``, ``seats_question``): as ``ask`` puts it."""
+        return (yield from self.ask(player_id, question.kind, question.title, question.message, question.options,
+                                    least=question.least, most=question.most, context=question.context, ai=question.ai))
+
     def ask_cards(self, player_id: str, kind: str, title: str, message: str, cards: tuple[str, ...], *, least: int = 1,
                   most: int | None = None, category: str = "discard", pick: str = "least", optional: bool = False,
                   word: str = "不选择", context: dict[str, Any] | None = None, want: bool | None = None) -> AnyGenerator:
@@ -612,20 +679,26 @@ class SkillRules(SkillKit):
         A card of the player's own marked 切裂 is not among them: it is kept while the holder lives and is not
         paid, thrown away or given.  Where taking it out leaves fewer than were needed, nothing is chosen (as
         where the player says no): the skill does not get its cards for fewer."""
-        offered = tuple(cards)
-        cards = tuple(card_id for card_id in offered if not self._is_cut(player_id, card_id))
-        wanted = min(least, most if most is not None else least)
-        if not cards or (len(cards) != len(offered) and len(cards) < wanted):
+        question = self.cards_question(player_id, kind, title, message, cards, least=least, most=most, category=category,
+                                       pick=pick, optional=optional, word=word, context=context, want=want)
+        if question is None:
             return ()
-        most = min(most if most is not None else least, len(cards))
-        options = tuple(ChoiceOption(f"{category}:{card_id}", self._card_label(card_id), category, card_id) for card_id in cards)
+        answer = yield from self.ask_question(player_id, question)
+        return question.answered(answer)
+
+    def seats_question(self, kind: str, title: str, message: str, seats: tuple[str, ...], *, least: int = 1,
+                       most: int = 1, pick: str = "enemy", optional: bool = False, word: str = "不选择",
+                       context: dict[str, Any] | None = None, want: bool | None = None) -> Question | None:
+        """The question ``ask_seats`` asks, made before it is put; None where no seat is offered."""
+        seats = tuple(seats)
+        if not seats:
+            return None
+        options = tuple(ChoiceOption(f"target:{seat}", self._hero_name(self._player(seat)), "target", seat) for seat in seats)
         if optional:
             options = (ChoiceOption("pass", word, "pass"),) + options
-        answer = yield from self.ask(player_id, kind, title, message, options,
-                                     least=0 if optional and least <= 1 else min(least, most), most=most,
-                                     context=context, ai=self._hint({"pick": pick, "categories": [category], "optional": optional},
-                                                                   want, min(least, most)))
-        return _chosen(answer, category, [option.value for option in options if option.category == category])
+        return Question(kind, title, message, options, least=0 if optional and least <= 1 else min(least, len(seats)),
+                        most=min(most, len(seats)), context=dict(context) if context else None,
+                        ai=self._hint({"pick": pick, "optional": optional}, want, min(least, len(seats))))
 
     def ask_seats(self, player_id: str, kind: str, title: str, message: str, seats: tuple[str, ...], *, least: int = 1,
                   most: int = 1, pick: str = "enemy", optional: bool = False, word: str = "不选择",
@@ -633,16 +706,12 @@ class SkillRules(SkillKit):
         """Seats the player chooses from ``seats`` (their ids); the options are seats, so a page answers by the
         plates.  ``pick``: enemy (who the player is least likely to be with), ally, self.  ``optional`` and ``want``
         as ``ask_cards`` says: the seats are the skill's whole question, and choosing none is not using it."""
-        seats = tuple(seats)
-        if not seats:
+        question = self.seats_question(kind, title, message, seats, least=least, most=most, pick=pick, optional=optional,
+                                       word=word, context=context, want=want)
+        if question is None:
             return ()
-        options = tuple(ChoiceOption(f"target:{seat}", self._hero_name(self._player(seat)), "target", seat) for seat in seats)
-        if optional:
-            options = (ChoiceOption("pass", word, "pass"),) + options
-        answer = yield from self.ask(player_id, kind, title, message, options,
-                                     least=0 if optional and least <= 1 else min(least, len(seats)), most=min(most, len(seats)), context=context,
-                                     ai=self._hint({"pick": pick, "optional": optional}, want, min(least, len(seats))))
-        return _chosen(answer, "target", seats)
+        answer = yield from self.ask_question(player_id, question)
+        return question.answered(answer)
 
     def ask_one(self, player_id: str, kind: str, title: str, message: str,
                 choices: tuple[tuple[str, str, str] | tuple[str, str, str, str], ...], *, pick: str = "first",
@@ -850,9 +919,13 @@ class SkillRules(SkillKit):
 
     # -- active skills in the play phase ---------------------------------------------------------------------------
 
-    def skill_actions(self, player_id: str) -> tuple[GameAction, ...]:
+    def skill_actions(self, player_id: str, *, person: bool = False) -> tuple[GameAction, ...]:
         """What the skills of the player offer in the play phase: one action for each that may be started now.  An
-        action takes no card and names no seat: the skill asks for them itself once started."""
+        action takes no card: the skill asks for it itself once started.  A skill that names a seat when it is
+        started offers one action for each seat (the computer weighs whom, and the person names it in the play
+        phase) -- unless the skill opens by a 段 (``Skill.opens``) and it is the person's list: the button alone is
+        offered then, and the 段 asks for the card and the seats in the order the skill's text puts them
+        (2026-12-21, the user's word)."""
         if self._skills_dirty:
             self._refresh_listeners()
         actions = []
@@ -861,9 +934,9 @@ class SkillRules(SkillKit):
             if skill is None or not active(skill) or not self.may_use(player_id, skill):
                 continue
             seats = skill.targets(self, player_id)
-            if seats is None:
+            if seats is None or (person and skill.opens and seats):
                 actions.append(self._action(f"skill:{skill.id}", skill.label, ActionIntent(player_id, skill_id=skill.id)))
-            else:
+            elif seats:
                 # the skill names a seat when it is started: an action for each (the computer weighs whom)
                 actions.extend(self._action(f"skill:{skill.id}:{seat}", f"{skill.label}→{self._hero_name(self._player(seat))}",
                                             ActionIntent(player_id, skill_id=skill.id, target_ids=(seat,))) for seat in seats)
@@ -881,12 +954,18 @@ class SkillRules(SkillKit):
     def skill_intent_ok(self, skill: Skill, intent: ActionIntent) -> bool:
         """Whether what the action names is what the skill takes: no card, and the seats it names -- one, or as
         many as the skill takes in all where the answer named them (2026-12-17, the user's word: the seats are
-        named from the first click)."""
+        named from the first click) --; or, for the person where 段 are asked, no seat at all where the skill
+        names one when it is started (the button opens it and its 段 asks)."""
         if intent.card_id is not None or intent.cost_card_ids:
             return False
         seats = skill.targets(self, intent.actor_id)
         if seats is None:
             return not intent.target_ids
+        if not intent.target_ids:
+            # the person's button alone opens a skill that opens by a 段: the 段 asks for the seats.  Seats named
+            # with it all the same stand, as they do for a computer (the table's ``computer_answer``, where the
+            # seat is played for the person)
+            return skill.opens and self._opens_for(intent.actor_id) and bool(seats)
         if not seats or len(set(intent.target_ids)) != len(intent.target_ids):
             return False
         if not (1 <= len(intent.target_ids) <= max(1, skill.most_targets(self, intent.actor_id))):
@@ -894,15 +973,162 @@ class SkillRules(SkillKit):
         return all(seat in seats for seat in intent.target_ids)
 
     def run_skill(self, skill: Skill, player_id: str, target_id: str | None = None,
-                  target_ids: tuple[str, ...] | None = None) -> AnyGenerator:
+                  target_ids: tuple[str, ...] | None = None, intent: ActionIntent | None = None) -> AnyGenerator:
         """An active skill is started: it counts where it is limited to, and does what it does.  ``target_ids``:
-        the seats the answer named (2026-12-17, the user's word) -- more than one goes through ``use_seats``."""
-        self.count_use(player_id, skill.id, *({self.scope_of(skill)} - {""}))
+        the seats the answer named (2026-12-17, the user's word) -- more than one goes through ``use_seats``.
+
+        ``intent`` is given by the engine where the person's button started the skill (not the computer playing
+        the person's seat): the use is not counted and the skill is not among the public actions until it is
+        answered its first question, its first 段 is confirmed, or it does something without asking -- 取消
+        before any of these and the skill was not used (2026-12-21: the rule of a 段 -- before 确定 nothing is
+        done --, and a use is not spent on a skill that was got out of).  Returns whether it was used."""
         ids = tuple(target_ids) if target_ids else ()
-        if len(ids) > 1:
-            yield from run_skill_method(skill.use_seats(self, player_id, ids))
-            return
-        yield from run_skill_method(skill.use(self, player_id, target_id))
+        scopes = tuple({self.scope_of(skill)} - {""})
+        opened = intent is not None and self._opens_for(player_id)
+        outer, self._opened = self._opened, None
+        if opened:
+            self._opened = Started(skill, player_id, scopes, intent, self._standing())
+        else:
+            self.count_use(player_id, skill.id, *scopes)
+            if intent is not None:
+                self._record_public_action(intent)
+        used = not opened
+        try:
+            if len(ids) > 1:
+                yield from run_skill_method(skill.use_seats(self, player_id, ids))
+            else:
+                yield from run_skill_method(skill.use(self, player_id, target_id))
+        except Declined:
+            pass
+        finally:
+            started, self._opened = self._opened, outer
+            if started is not None:
+                if self._standing() != started.mark:        # it did something without being asked anything
+                    self._count_started(started)
+                    used = True
+            elif opened:
+                used = True                                 # counted along the way: its first question answered, its first 段 confirmed
+        return used
+
+    def _opens_for(self, player_id: str) -> bool:
+        """Whether the seat is the person's and 段 are asked of it (``GameEngine.segments``): a button opens a
+        skill, and nothing is done of it before 确定."""
+        return self.segments and self._player(player_id).control is ControlType.HUMAN
+
+    def _commit(self, targets: tuple[str, ...] = ()) -> None:
+        """The skill the person's button opened is used from here on: it counts, and it is among the public
+        actions -- naming the seats its 段 chose, as the button of a computer names them."""
+        started, self._opened = self._opened, None
+        if started is not None:
+            self._count_started(started, targets)
+
+    def _count_started(self, started: Started, targets: tuple[str, ...] = ()) -> None:
+        self.count_use(started.player_id, started.skill.id, *started.scopes)
+        self._record_public_action(replace(started.intent, target_ids=targets, named_targets=True) if targets else started.intent)
+
+    def _standing(self) -> tuple:
+        """What a skill changes when it does something: what is kept of every seat (what it used, what is true of
+        it), its vigour, where every card lies, and how many lines were said.  Compared with an earlier one it
+        says whether anything was done."""
+        state = self.state
+        return (tuple((player.player_id, copy.deepcopy(player.flags), player.hp, player.max_hp, player.alive) for player in state.players),
+                tuple((card_id, card.zone_id) for card_id, card in sorted(state.cards.items())),
+                len(self.logs))
+
+    # -- asking by 段 ------------------------------------------------------------------------------------------
+
+    def ask_segment(self, skill: Skill, player_id: str, *slots: Slot, seats: tuple[str, ...] = ()) -> AnyGenerator:
+        """One 段 of an active skill: what was chosen in each of its places, in their order, as what the place's
+        question gives back (the cards, the seats; nothing where nothing was chosen there) -- ``engine/segments.py``
+        says what a 段 is and how a skill writes its places.
+
+        For the person the whole 段 is one question, and 取消 comes back as ``Declined``, which ends the skill's
+        method where it stands.  For a computer seat -- and wherever the button named the seats (``seats``, a
+        computer's way) -- each place is asked as the skill asked it before there were 段: the same questions in
+        the same order."""
+        if seats or not self._opens_for(player_id):
+            return (yield from self._asked_one_by_one(player_id, slots, tuple(seats)))
+        return (yield from self._asked_whole(skill, player_id, slots))
+
+    def _asked_one_by_one(self, player_id: str, slots: tuple[Slot, ...], seats: tuple[str, ...]) -> AnyGenerator:
+        """The places of a 段 asked one after the other, as a computer seat is asked them.  Where the button named
+        seats they stand for the place that ``holds`` them, all of them; where it named the first alone and more
+        may be named, the rest of the place is asked as the place's ``more`` says."""
+        found: list[tuple[Any, ...]] = []
+        for slot in slots:
+            if seats and slot.holds:
+                taken = tuple(seats)
+                if slot.more is not None and len(taken) == 1:
+                    question = slot.question(self, player_id, tuple(found), seats)
+                    if question is not None and len(taken) < question.most:
+                        rest = tuple(seat for seat in (slot.offered(tuple(found), seats) or ()) if seat not in taken)
+                        more = self.seats_question(slot.more[0], slot.title, slot.more[1], rest, least=0,
+                                                   most=question.most - len(taken), pick=slot.pick, optional=slot.more[2])
+                        if more is not None:
+                            answer = yield from self.ask_question(player_id, more)
+                            taken += more.answered(answer)
+                found.append(taken)
+                continue
+            question = slot.question(self, player_id, tuple(found), seats)
+            if question is None or not question.options:
+                found.append(())
+                continue
+            answer = yield from self.ask_question(player_id, question)
+            found.append(question.answered(answer))
+        return tuple(found)
+
+    def _asked_whole(self, skill: Skill, player_id: str, slots: tuple[Slot, ...]) -> AnyGenerator:
+        """The 段 as the person is asked it: one question, 取消 included (``engine/segments.lay`` says what it
+        tells).  Nothing is done until it is answered."""
+        if not self._player(player_id).alive:
+            return tuple(() for _ in slots)
+        kept = len(self._pending), len(self.logs)
+        try:
+            laid = lay(self, player_id, slots)
+        finally:
+            # what the rules were asked while finding out what each place offers after each choice is not kept:
+            # 破格 draws a card each time its question is put (PENDING 73), and a card is not earned by lighting
+            # a page
+            del self._pending[kept[0]:]
+            del self.logs[kept[1]:]
+        if laid is None:
+            return tuple(() for _ in slots)
+        told = laid.told
+        request = DecisionRequest(told[0]["kind"], player_id, skill.name, told[0]["message"], laid.options,
+                                  min_choices=0, max_choices=sum(place["most"] for place in told), context=(("segment", told),))
+        self._segment = (player_id, slots)
+        try:
+            answer = yield request
+        finally:
+            self._segment = None
+        if answer == "pass":
+            raise Declined()
+        places = segment_split(answer, told)
+        values = laid.values(places)
+        self._commit(tuple(seat for slot, value in zip(slots, values, strict=True) if slot.sort == SEATS for seat in value))
+        return values
+
+    def segment_choice(self) -> tuple[str, ...]:
+        """What the computer answers in the 段 the person's seat was asked (the seat is played for the person):
+        each place of it as a computer seat is asked it, one after the other -- the ids, as an answer names them."""
+        player_id, slots = self._segment
+        view = self.observation_for(player_id)
+        asked = self._asked_one_by_one(player_id, slots, ())
+        # asked as a computer seat would be, while the skill stands as opened as it was: nothing is committed and
+        # nothing declined here -- the person's own answer to the 段 says that (``_asked_whole``)
+        opened, self._opened = self._opened, None
+        ids: list[str] = []
+        answer: Any = None
+        try:
+            while True:
+                try:
+                    request = asked.send(answer)
+                except StopIteration:
+                    return tuple(ids)
+                answer = self._choose_ai_option(view, request)
+                ids.extend((answer,) if isinstance(answer, str) else answer)
+        finally:
+            self._opened = opened
 
     # -- answering for another card with a skill -------------------------------------------------------------------
 
@@ -1046,11 +1272,3 @@ def run_skill_method(work: Any) -> AnyGenerator:
     if work is not None and hasattr(work, "__next__"):
         return (yield from work)
     return work
-
-
-def _chosen(answer: Any, prefix: str, offered: list[Any] | tuple[Any, ...]) -> tuple[Any, ...]:
-    """The values of the options of ``prefix`` an answer names, in the order offered; none when it names none."""
-    said = (answer,) if isinstance(answer, str) else tuple(answer or ())
-    values = tuple(value for value in offered if f"{prefix}:{value}" in said)
-    return values
-

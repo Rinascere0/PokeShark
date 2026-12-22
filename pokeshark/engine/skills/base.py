@@ -107,6 +107,12 @@ class Skill:
     order: int = 0
     """Where the skill comes among its hero's skills where both act at the same moment of the turn: the lower first
     (the default keeps the order of the hero's skills)."""
+    opens = False
+    """The skill's button only opens it for the person: its first 段 asks for what it takes -- the card and the seats
+    alike, in the order the text puts them (``g.ask_segment``; ``engine/segments.py``) --, and no seat is named
+    with the button.  Where it is False (the default) a skill that names a seat when it is started keeps that
+    seat on its button for everybody: the person names it in the play phase, then 确定.  A skill that says so
+    asks a 段 first of all (``tests/test_segments.py`` keeps the two together)."""
 
     name: str = ""
     text: str = ""

@@ -854,6 +854,7 @@ HINT_OR_SEAT = "，或先点一个角色"
 HINT_CHANGE_SEAT = "，或换一名角色"
 HINT_ANOTHER_SEAT = "再点一名角色"
 HINT_CLICK_SEATS = "点{}"
+HINT_ONE_MORE_SEAT = "，或再点一名角色"
 HINT_WAITING = "{}的{}"
 BATTLE_KINDS = ("use", "response", "damage", "heal", "equip", "skill", "result")
 """The kinds of lines of the log a page shows at its level of the battle (``log_kind``): cards played, damage,
@@ -1449,9 +1450,14 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
 
 def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     request = model["request"]
-    choice.chosen = [option_id for option_id in choice.chosen if option_id in {o["id"] for o in request["options"]}]
+    told = segment_of(request)
+    if told is None:
+        choice.chosen = [option_id for option_id in choice.chosen if option_id in {o["id"] for o in request["options"]}]
+    else:
+        choice.chosen = segment_kept(request, choice.chosen)    # a 段: what no longer fits the way it went is dropped
     if choice.default is not None and choice.default not in choice.chosen:
         choice.default = None                          # the player took it up, or put another in its place
+    where = None if told is None else segment_where(request, choice.chosen)
     in_hand = {card["option"]: card["id"] for card in model["hand"] if card.get("option")}
     of_hand = {card["id"] for card in model["hand"]}
     # the answer that is a seat is clicked on the plate of that seat, the person's own included (2026-12-12, the user's sixth
@@ -1459,7 +1465,13 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     seats = {seat["id"] for seat in model["seats"]}
     held = {entry["option"] for entry in view["skills"] if entry["option"]}
     decline = decline_of(request)
-    view["word"] = confirm_word(request)
+    if told is not None:
+        # what the key that confirms says by the cards the 段 uses (使用 where they are used, 弃置 where they are
+        # thrown away); the seats say nothing of it, and 确定 it is where the 段 chooses none
+        used = [option for option in request["options"] if option["card"]]
+        view["word"] = confirm_word(dict(request, options=used)) if used else "确定"
+    else:
+        view["word"] = confirm_word(request)
     view["context"] = "　".join(part for part in (request["title"], request["message"]) if part) + how_many(request, view["word"])
     # the hint is what the prompt asks (its title), and under it what it says of it -- the rules' own words
     view["hint"] = request["title"] or request["message"]
@@ -1470,12 +1482,14 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     # sixth list: the tray showed the hand a second time)
     loans = view["loans"] = loans_of(model) if tray is None else []
     on_loan = {entry["id"]: entry["option"] for entry in loans}
-    if in_hand or loans:                               # a prompt about cards of mine: the cards of the hand that cannot answer are dimmed
+    if (in_hand or loans) and told is None:            # a prompt about cards of mine: the cards of the hand that cannot answer are dimmed
         view["dim"] = [card["id"] for card in model["hand"] if not card.get("option")]
     in_tray = {item["option"] for zone in tray["zones"] for item in zone["items"]} if tray is not None else set()
     for option in request["options"]:
         down = option["id"] in choice.chosen
         card_id = option["card"]["id"] if option["card"] else None
+        if where is not None and option["id"] not in where["open"]:
+            continue                                   # a 段: another place's to choose, or one more than the place takes
         if decline is not None and option["id"] == decline["id"]:
             continue                                   # 取消 is the way to decline
         if option["id"] in held:
@@ -1500,6 +1514,12 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
                                 "card": option["card"], "look": "Pass" if option["category"] == "pass" else "",
                                 "checked": down, "tip": option.get("tip") or card_tip(option["card"])})
     labels = {option["id"]: option["words"] for option in request["options"]}
+    if told is not None:
+        _segment_words(model, request, told, where, choice, view)
+        view["use"] = view["cancel"] = True                 # the two keys are always on the line in a prompt, a 段 too
+        view["decline"] = {"type": "choice", "ids": [decline["id"]]} if decline is not None else None
+        view["cancelOn"], view["cancelTip"] = decline is not None, (decline["words"] if decline is not None else "")
+        return
     # the key that confirms is on where what is down is an answer -- and in a prompt that has a way to decline only
     # once something is down: with nothing chosen 取消 is the way, and the key does not send an empty choice (the
     # cost of a skill is asked with 不发动 beside it: the key says 弃置 only for a card that was chosen, 2026-12-20)
@@ -1517,6 +1537,129 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
         if steps:
             view["answer"], view["queue"], view["useOn"] = steps[0]["answer"], steps[1:], True
             view["useTip"] = ""
+
+
+# -- a 段 ------------------------------------------------------------------------------------------------------------
+#
+# What a person chooses between two effects of a skill is one question with ONE 确定 and 取消 for the whole (the
+# user's word of 2026-12-21; ``engine/segments.py``): its places in the order the skill's text puts them -- a card,
+# then the seats --, each lighting what may be chosen in it after the way the places before it were filled.  The
+# pages draw what is always drawn (the hand, the plates, the keys under the hand); how a click comes to it is said
+# here, and ``shark.js`` carries a copy of it.
+
+
+def segment_of(request: Mapping[str, Any] | None) -> list[dict] | None:
+    """The places of a 段, in their order; None where the request is not one.  Each says what it asks (``kind``,
+    ``title``, ``message``, ``least``, ``most``) and ``after``: what may be chosen in it after each way the places
+    before were filled -- the ids chosen before, sorted and joined by a blank; ``*`` where it is the same whatever
+    was chosen; nothing where the place is not on that way."""
+    if request is None or request["kind"] != PROMPT:
+        return None
+    return request["context"].get("segment")
+
+
+def segment_key(picks: list[list[str]]) -> str:
+    """The way the places before one were filled, as its ``after`` names it."""
+    return " ".join(sorted(option_id for here in picks for option_id in here)) or "*"
+
+
+def segment_offered(place: Mapping[str, Any], picks: list[list[str]]) -> list[str] | None:
+    """What a place offers after ``picks`` (those of the places before it); None where it is not on that way."""
+    return place["after"].get(segment_key(picks), place["after"].get("*"))
+
+
+def segment_where(request: Mapping[str, Any], chosen: list[str]) -> dict:
+    """Where a 段 stands for what is down (``chosen``, in the order it went down).
+
+    ``picks``: what is chosen in each place.  ``at``: the place chosen in now -- the first with fewer than it takes
+    --, None where every place is satisfied and 确定 answers.  ``open``: the options that can be clicked now, and
+    the place each is chosen in: those of the place chosen in now, and of the places before it -- one that takes one
+    is chosen again by another click in it, one that takes several while it is not full (a click on what is down in
+    either lets it go).  ``left``: what is down that no place takes on the way the 段 went (dropped by ``plan``)."""
+    told = segment_of(request) or []
+    picks: list[list[str]] = []
+    rest = list(chosen)
+    for place in told:
+        offered = segment_offered(place, picks)
+        if offered is None:
+            break
+        here = [option_id for option_id in rest if option_id in offered]
+        picks.append(here)
+        rest = [option_id for option_id in rest if option_id not in here]
+    at = next((k for k, (place, here) in enumerate(zip(told, picks)) if len(here) < place["least"]), None)
+    open_: dict[str, int] = {}
+    for k in range(len(picks) if at is None else at + 1):
+        offered = segment_offered(told[k], picks[:k]) or []
+        for option_id in offered:
+            if option_id in picks[k] or len(picks[k]) < told[k]["most"] or told[k]["most"] == 1:
+                open_.setdefault(option_id, k)
+    return {"picks": picks, "at": at, "open": open_, "left": rest}
+
+
+def segment_kept(request: Mapping[str, Any], chosen: list[str]) -> list[str]:
+    """What is down in a 段 that its places take on the way it went: another card chosen in the first place may
+    leave the seats that were chosen after the one before nowhere."""
+    return [option_id for option_id in chosen if option_id not in segment_where(request, chosen)["left"]]
+
+
+def segment_pick(request: Mapping[str, Any], choice: Choice, option_id: str) -> None:
+    """A 段: an option was clicked.  It goes down in its place, or comes up; a place that takes one has the click
+    in place of what was down in it, and one that takes several keeps what is down until it has that many (the one
+    down longest gives way).  Nothing is answered at once: 确定 sends the whole."""
+    where = segment_where(request, choice.chosen)
+    if option_id not in where["open"]:
+        return
+    here = where["picks"][where["open"][option_id]]
+    if option_id in choice.chosen:
+        choice.chosen.remove(option_id)
+    else:
+        if here and len(here) >= max(1, (segment_of(request) or [{"most": 1}])[where["open"][option_id]]["most"]):
+            choice.chosen.remove(here[0])
+        choice.chosen.append(option_id)
+    choice.chosen = segment_kept(request, choice.chosen)
+    if choice.default is not None and choice.default not in choice.chosen:
+        choice.default = None
+
+
+def _segment_words(model: Mapping[str, Any], request: Mapping[str, Any], told: list[dict], where: dict,
+                   choice: Choice, view: dict) -> None:
+    """What the page says of a 段 and whether 确定 answers (the lines of the console and the keys): what was chosen
+    so far -- the cards in their brackets, the seats by name --, what the place chosen in now asks, and how many it
+    takes."""
+    picks, at = where["picks"], where["at"]
+    by_id = {option["id"]: option for option in request["options"]}
+    names = {card["id"]: card["name"] for card in model["hand"] + view["loans"]}
+    seats = names_of(model)
+    cards = "".join(f"【{names[by_id[option_id]['card']['id']]}】" for option_id in choice.chosen if by_id[option_id]["card"])
+    whom = "、".join(seats.get(by_id[option_id]["seat"], by_id[option_id]["seat"]) for option_id in choice.chosen
+                    if by_id[option_id].get("seat"))
+    so_far = cards + (("→ " if cards else "") + whom if whom else "")        # 【杀】→ 关羽, or 关羽 alone
+    lead = f"【{request['title']}】"
+
+    def asks(place: Mapping[str, Any]) -> str:
+        return place["message"] + how_many({"min": place["least"], "max": place["most"], "options": []}, view["word"])
+
+    if not choice.chosen:
+        view["context"] = "　".join(part for part in (request["title"], asks(told[0])) if part)
+        view["hint"] = request["title"]                          # what it asks is the skill's name; under it what the place says
+        view["detail"] = asks(told[0])
+    elif at is None:
+        view["context"] = f"{lead}已选{so_far}"
+        view["hint"] = f"已选{so_far}"
+        last = len(picks) - 1
+        more = [option_id for option_id in where["open"] if where["open"][option_id] == last and option_id not in picks[last]]
+        view["detail"] = f"点「{view['word']}」" + ("" if not more else HINT_CHANGE_SEAT if told[last]["most"] == 1 else HINT_ONE_MORE_SEAT)
+    else:
+        view["context"] = f"{lead}已选{so_far}：{asks(told[at])}"
+        view["hint"] = f"已选{so_far}"
+        view["detail"] = asks(told[at])
+    # the key that confirms answers once every place has what it takes; 取消 is the whole 段 not used, at any step
+    view["useOn"] = at is None
+    view["answer"] = {"type": "choice", "ids": list(choice.chosen)} if view["useOn"] else None
+    view["useTip"] = "；".join(by_id[option_id]["words"] for option_id in choice.chosen) if view["useOn"] else ""
+    # the cards of the hand that cannot be clicked now are dimmed: those that are no answer, and those of a place
+    # that is full
+    view["dim"] = [card["id"] for card in model["hand"] if card.get("option") not in where["open"]]
 
 
 # -- the tray --------------------------------------------------------------------------------------------------------
@@ -1783,8 +1926,8 @@ def click_tray(model: Mapping[str, Any], choice: Choice, zone_id: str, index: in
         choice.note = note
     _pick(request, choice, item["option"])
     # what the arrangement is besides the first answer is left for the pages to send as the requests come
-    # (``tray_steps``: 观星, an area whose cards are several)
-    if request["max"] == 1:
+    # (``tray_steps``: 观星, an area whose cards are several); a 段 is sent whole by 确定
+    if segment_of(request) is None and request["max"] == 1:
         return plan(model, choice)["answer"]
     return None
 
@@ -1823,7 +1966,7 @@ def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict |
     if request["kind"] == PROMPT:
         card = next((item for item in model["hand"] + loans_of(model) if item["id"] == card_id), None)
         if card is not None and card.get("option"):
-            _pick(request, choice, card["option"])
+            _pick(request, choice, card["option"])        # a 段 too: its place that is open takes it
         return None
     view = plan(model, choice)                         # puts the choice right, and says which cards can be clicked
     if card_id not in view["clickable"]:
@@ -1854,7 +1997,7 @@ def click_seat(model: Mapping[str, Any], choice: Choice, seat_id: str) -> dict |
     if request["kind"] == PROMPT:
         option = next((item for item in request["options"] if item.get("seat") == seat_id), None)
         if option is not None:
-            if request["max"] == 1:
+            if segment_of(request) is None and request["max"] == 1:
                 return answered_now(model, choice, option["id"])
             _pick(request, choice, option["id"])
         return None
@@ -1881,8 +2024,11 @@ def click_seat(model: Mapping[str, Any], choice: Choice, seat_id: str) -> dict |
 def _pick(request: Mapping[str, Any], choice: Choice, option_id: str) -> None:
     """A prompt: an option was clicked.  It comes up when it was down; a prompt that takes several answers keeps
     what is down until it has that many (the one down longest gives way to the next); one that takes a single answer
-    has it in place of the one that was down."""
+    has it in place of the one that was down.  A 段 goes by its places (``segment_pick``)."""
     if option_id not in {option["id"] for option in request["options"]}:
+        return
+    if segment_of(request) is not None:
+        segment_pick(request, choice, option_id)
         return
     if option_id in choice.chosen:
         choice.chosen.remove(option_id)
@@ -1910,8 +2056,8 @@ def answered_now(model: Mapping[str, Any], choice: Choice, option_id: str) -> di
     A question (是否发动) has its yes down from the first: the key that confirms or a click on its button says yes,
     取消 says no."""
     request = model["request"]
-    if request["max"] != 1:
-        return None
+    if request["max"] != 1 or segment_of(request) is not None:
+        return None                                   # a 段 is sent whole by 确定, never by one click
     choice.chosen = [option_id]
     if choice.default is not None and choice.default != option_id:
         choice.default = None
@@ -1933,7 +2079,7 @@ def click_skill(model: Mapping[str, Any], choice: Choice, skill_id: str) -> dict
     if entry is None or not entry["on"]:
         return None
     if request["kind"] == PROMPT:
-        if request["max"] == 1:
+        if segment_of(request) is None and request["max"] == 1:
             return answered_now(model, choice, entry["option"])
         _pick(request, choice, entry["option"])
         return None
@@ -1958,7 +2104,7 @@ def click_button(model: Mapping[str, Any], choice: Choice, button_id: str) -> di
         return None
     if button_id not in {option["id"] for option in request["options"]}:
         return None
-    if request["max"] == 1:
+    if segment_of(request) is None and request["max"] == 1:
         return answered_now(model, choice, button_id)
     _pick(request, choice, button_id)
     return None
@@ -1974,7 +2120,10 @@ def cancel(model: Mapping[str, Any], choice: Choice) -> dict | None:
     is declined only when nothing of it was (what the page put down itself does not keep the prompt from being
     declined)."""
     view = plan(model, choice)
-    if view["decline"] is not None and not (choice.chosen and choice.chosen != [choice.default]):
+    # a 段 is left whole at once, picks and all (2026-12-21, the rule of the 段: docs/PRESENTER.md, section 3); any
+    # other prompt is declined only when nothing of it was chosen on purpose
+    if view["decline"] is not None and (segment_of(model.get("request")) is not None
+                                        or not (choice.chosen and choice.chosen != [choice.default])):
         return view["decline"]
     choice.cards, choice.skill, choice.targets = [], None, []
     choice.chosen, choice.default, choice.by_skill = [], None, False

@@ -1224,6 +1224,51 @@ def answered_as_a_page(table: Table, model: dict, plan: dict, theme: Theme) -> l
 
 DUEL = dict(mode="duel", difficulty="medium", seed=DUEL_SEED)
 FIVE = dict(mode="five_player_identity", difficulty="medium", seed=DUEL_SEED)
+SEGMENT_GAMES = {
+    "yingyong": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED, hero="terrakion", hero_pool="all"),
+    "yanggong": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED, hero="weavile", hero_pool="all"),
+    "zashua": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED + 5, hero="hawlucha", hero_pool="all"),
+    "shengquan": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED + 1, hero="blaziken", hero_pool="all"),
+}
+"""Games of five, the frozen computer's, at the person's play stop where the button of each skill that opens by a 段 is on
+with the cards the hero was dealt (2026-12-21; the seeds are what ``tmp/seg1/probe_scenes.py`` of the round's folder printed):
+英勇 -- one 杀 (八卦阵 and 南蛮入侵 beside it), four seats; 佯攻 -- four cards, two seats; 杂耍 -- six cards, one to two
+seats, in turn 1; 升拳 -- seven cards, four seats, in turn 2."""
+
+
+def opened(setup: dict, skill: str) -> tuple[Table, dict, dict]:
+    """A table of a game from ``setup`` brought by the computer's answers to the person's play stop at which the button of
+    ``skill`` -- one that opens by a 段 -- is on; the button is pressed as a page presses it, and the model of the 段 it
+    opened is returned with the table (the 段 is waited with there) and the model of the play phase it was pressed in."""
+    table = Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1)
+    transition, after, theme = table.start(), 0, Theme.load()
+    while transition.request is not None and not (transition.request.kind == PLAY and f"skill:{skill}" in {
+            action["id"] for action in transition.request.actions}):
+        after = game_view(table, theme, after=after)["seq"]
+        transition = table.step(transition.request.id, table.computer_answer(transition.request))
+    assert transition.request is not None, f"the game has no play stop where {skill} is on"
+    play = game_view(table, theme, after=after)
+    choice = presenter.Choice()
+    choice.sync(play)
+    table.step(table.pending.id, presenter.click_skill(play, choice, skill))
+    request = table.pending
+    assert request.kind == PROMPT and request.context.get("segment"), request
+    return table, play, game_view(table, theme, after=play["seq"])
+
+
+def with_a_loan(model: dict, theme: Theme) -> tuple[dict, dict]:
+    """``model`` -- the 段 of a skill that takes any card of the person's areas (升拳) -- with a 青釭剑 the person wears, offered by
+    the place of the card: it stands in the row of the hand on loan.  No game at hand has the hero wearing anything where the
+    button of such a skill is on; the card is put on the model as the tests of the loans make a pile up.  The model, and the
+    option the loan stands for."""
+    model = copy.deepcopy(model)
+    sword = dict(card_view("card:spades_6_standard_2", theme))                    # 青釭剑♠6
+    next(seat for seat in model["seats"] if seat["me"])["slots"][0]["card"] = sword
+    first = next(option for option in model["request"]["options"] if option["category"] == "use")
+    lent = dict(first, id="use:" + sword["id"], label=sword["name"], words=f"{sword['name']} ♠{sword['rank']}", card=copy.deepcopy(sword))
+    model["request"]["options"].insert(2, lent)
+    presenter.segment_of(model["request"])[0]["after"] = {"*": [lent["id"], *presenter.segment_of(model["request"])[0]["after"]["*"]]}
+    return model, lent
 
 
 class ManySeatTests(unittest.TestCase):
@@ -2988,6 +3033,245 @@ class ChoiceTests(unittest.TestCase):
             table.step(table.pending.id, {"type": "presented"})
         after = game_view(table, self.theme, after=0)
         self.assertEqual(next(seat for seat in after["seats"] if seat["id"] == target)["slots"][0]["card"], None)
+
+    # -- a 段 (2026-12-21) ------------------------------------------------------------------------------------------
+    #
+    # The user's rule of the 分水岭: what a person chooses between two effects of a skill is ONE question -- the choices in
+    # the order the skill's text puts them, ONE 确定, and 取消 for the whole (``engine/segments.py``).  The button of such a
+    # skill only opens it; the places of the 段 light one at a time; nothing is sent before the key that confirms, and a
+    # click never answers by itself.  The games are ``SEGMENT_GAMES``, the walks written from what ``tmp/seg1/probe_scenes.py``
+    # printed.
+
+    def test_a_段_is_opened_by_the_skill_s_button_and_asks_the_card_then_the_seat_and_使用_sends_the_whole(self):
+        """英勇 (将一张【杀】当【决斗】使用): the button is the skill alone -- no seat is named with it in the play phase -- and
+        its click opens the 段: the 杀 is chosen, then the seat; 使用 sends both in one answer and the skill does what it does."""
+        table, play, model = opened(SEGMENT_GAMES["yingyong"], "yingyong")
+        self.assertEqual([action["id"] for action in play["request"]["actions"] if action["id"].startswith("skill:yingyong")],
+                         ["skill:yingyong"])
+        choice = presenter.Choice()
+        choice.sync(play)
+        self.assertEqual(presenter.click_skill(play, choice, "yingyong"), A("skill:yingyong"))    # the button answers at once: the skill is opened
+        kill = "use:card:diamonds_6_standard_2"
+        request = model["request"]
+        self.assertEqual((request["kind"], request["prompt"], request["title"], request["min"], request["max"]),
+                         (PROMPT, "yingyong:card", "英勇", 0, 2))
+        self.assertEqual([(place["kind"], place["least"], place["most"]) for place in presenter.segment_of(request)],
+                         [("yingyong:card", 1, 1), ("yingyong:seat", 1, 1)])
+        self.assertEqual([(option["id"], option.get("slot")) for option in request["options"]],
+                         [("pass", None), (kill, 0), ("target:AI4", 1), ("target:AI3", 1), ("target:AI1", 1), ("target:AI2", 1)])
+        # the two keys stand on the page at every step of a 段 (2026-12-21: the pictures of the first draft showed none --
+        # the branch of the 段 came back before the line that puts them there, and no reading was compared with a page)
+        choice = presenter.Choice()
+        choice.sync(model)
+        for step in (None, "card", "seat"):
+            if step == "card":
+                presenter.click_card(model, choice, card(model, "杀")["id"])
+            elif step == "seat":
+                presenter.click_seat(model, choice, "AI4")
+            with self.subTest(after=step):
+                plan = presenter.plan(model, choice)
+                self.assertEqual((plan["use"], plan["word"], plan["cancel"]), (True, "使用", True))
+        self.walk(model, [
+            (lambda m, c: None, None,
+             S("英勇　将一张【杀】当【决斗】使用。", "yingyong", clickable=["杀♦6"], dim=["八卦阵♠2", "南蛮入侵♠K"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI4"), None, SAME),                    # a seat first: its place is not open yet
+            (lambda m, c: presenter.click_card(m, c, card(m, "八卦阵")["id"]), None, SAME),    # a card the place does not take
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]), None,
+             S("【英勇】已选【杀】：选择此【决斗】的目标。", "yingyong", options=[kill], clickable=["杀♦6"],
+               dim=["八卦阵♠2", "南蛮入侵♠K"], targetable=["AI4", "AI3", "AI1", "AI2"])),
+            (lambda m, c: presenter.use(m, c), None, SAME),                                # 使用 before the seat: nothing is sent
+            (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
+             S("【英勇】已选【杀】→ 摔角鹰人", "yingyong", options=[kill, "target:AI4"], clickable=["杀♦6"],
+               dim=["八卦阵♠2", "南蛮入侵♠K"], targetable=["AI4", "AI3", "AI1", "AI2"], targeted=["AI4"],
+               answer=K([kill, "target:AI4"]))),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None,                          # another seat takes its place
+             S("【英勇】已选【杀】→ 重泥挽马", "yingyong", options=[kill, "target:AI3"], clickable=["杀♦6"],
+               dim=["八卦阵♠2", "南蛮入侵♠K"], targetable=["AI4", "AI3", "AI1", "AI2"], targeted=["AI3"],
+               answer=K([kill, "target:AI3"]))),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None,                          # clicked again: it comes up
+             S("【英勇】已选【杀】：选择此【决斗】的目标。", "yingyong", options=[kill], clickable=["杀♦6"],
+               dim=["八卦阵♠2", "南蛮入侵♠K"], targetable=["AI4", "AI3", "AI1", "AI2"])),
+        ])
+        choice = presenter.Choice()
+        choice.sync(model)
+        presenter.click_card(model, choice, card(model, "杀")["id"])
+        presenter.click_seat(model, choice, "AI3")
+        self.assertEqual(presenter.use(model, choice), K([kill, "target:AI3"]))
+        transition = table.step(table.pending.id, K([kill, "target:AI3"]))
+        self.assertIn("代拉基翁发动英勇，使用【决斗】。", [event["text"] for event in transition.events if event["kind"] == "log"])
+
+    def test_取消_leaves_a_段_whole_at_any_step_and_the_skill_is_not_used(self):
+        """取消 is the whole 段 not used, at any step: it is sent at once, picks and all -- not what was chosen put back
+        first and the 段 declined by a second 取消, as a prompt that is no 段 is.  The play phase is back with the button on,
+        and nothing moved: no public action, no line, no use spent, the hand as it was."""
+        table, play, model = opened(SEGMENT_GAMES["yingyong"], "yingyong")
+        engine = table._engine
+
+        def standing(where: dict) -> tuple:
+            return (len(engine.public_action_history), len(engine.logs), sorted(engine._player("P1").flags.get("uses", {})),
+                    [item["id"] for item in where["hand"]])
+
+        before = standing(play)
+        for steps in ((), ("card",), ("card", "seat")):
+            choice = presenter.Choice()
+            choice.sync(model)
+            if "card" in steps:
+                presenter.click_card(model, choice, card(model, "杀")["id"])
+            if "seat" in steps:
+                presenter.click_seat(model, choice, "AI4")
+            with self.subTest(after=steps):
+                self.assertEqual(presenter.cancel(model, choice), K(["pass"]))
+        table.step(table.pending.id, K(["pass"]))
+        again = game_view(table, self.theme, after=model["seq"])
+        self.assertEqual((again["request"]["kind"], again["request"]["seat"]), (PLAY, HUMAN))
+        self.assertIn("skill:yingyong", [action["id"] for action in again["request"]["actions"]])    # it may be opened again
+        self.assertEqual(standing(again), before)
+
+    def test_in_a_段_another_card_takes_the_place_of_the_first_and_another_seat_the_seat_s(self):
+        """佯攻 (将一张牌背面朝上声明为【杀】使用): any card of the hand may be the 杀.  A second card takes the first one's
+        place, a second seat the first seat's; 使用 sends what is down, in the order it went down (the table reads an answer
+        of a 段 by its places, whatever the order)."""
+        cards = ["杀♦6", "杀♣10", "八卦阵♠2", "南蛮入侵♠K"]
+        first, second = "use:card:diamonds_6_standard_2", "use:card:clubs_10_standard_1"
+        self.walk(opened(SEGMENT_GAMES["yanggong"], "yanggong")[2], [
+            (lambda m, c: None, None, S("佯攻　将一张牌背面朝上声明为【杀】使用。", "yanggong", clickable=cards)),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "diamonds")["id"]), None,
+             S("【佯攻】已选【杀】：选择此【杀】的目标。", "yanggong", options=[first], clickable=cards, targetable=["AI4", "AI2"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
+             S("【佯攻】已选【杀】→ 摔角鹰人", "yanggong", options=[first, "target:AI4"], clickable=cards,
+               targetable=["AI4", "AI2"], targeted=["AI4"], answer=K([first, "target:AI4"]))),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "clubs")["id"]), None,
+             S("【佯攻】已选【杀】→ 摔角鹰人", "yanggong", options=["target:AI4", second], clickable=cards,
+               targetable=["AI4", "AI2"], targeted=["AI4"], answer=K(["target:AI4", second]))),
+            (lambda m, c: presenter.click_seat(m, c, "AI2"), None,
+             S("【佯攻】已选【杀】→ 陆逊", "yanggong", options=[second, "target:AI2"], clickable=cards,
+               targetable=["AI4", "AI2"], targeted=["AI2"], answer=K([second, "target:AI2"]))),
+            (lambda m, c: presenter.click_card(m, c, card(m, "南蛮入侵")["id"]), None,                  # a third card
+             S("【佯攻】已选【南蛮入侵】→ 陆逊", "yanggong", options=["target:AI2", "use:card:spades_K_standard_2"], clickable=cards,
+               targetable=["AI4", "AI2"], targeted=["AI2"], answer=K(["target:AI2", "use:card:spades_K_standard_2"]))),
+        ])
+
+    def test_another_card_after_a_seat_keeps_it_where_that_card_reaches_it_and_lets_it_go_where_it_does_not(self):
+        """What the seat place offers may depend on the card chosen before it (the reach of a 杀 is its wielder's weapon's,
+        and the weapon itself may be the card).  A card chosen after a seat keeps the seat where it reaches it, and where it
+        does not the seat comes up and the 段 asks for one again.  The model is made up for the shape -- 佯攻's 段 where the
+        two 杀 and the 南蛮入侵 reach what the game dealt, 摔角鹰人 and 陆逊, and the 八卦阵 陆逊 alone -- for no game at hand
+        comes to it (``tmp/seg1/probe_crafted.py`` of the round's folder printed the walks)."""
+        model = copy.deepcopy(opened(SEGMENT_GAMES["yanggong"], "yanggong")[2])
+        seats = ["target:AI4", "target:AI2"]
+        spear, reach = "use:card:diamonds_6_standard_2", "use:card:clubs_10_standard_1"
+        formation, horde = "use:card:spades_2_standard_1", "use:card:spades_K_standard_2"
+        told = presenter.segment_of(model["request"])
+        told[1]["after"] = {spear: seats, horde: seats, reach: ["target:AI2"], formation: ["target:AI2"]}
+        cards = ["杀♦6", "杀♣10", "八卦阵♠2", "南蛮入侵♠K"]
+        self.walk(model, [
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "diamonds")["id"]), None,
+             S("【佯攻】已选【杀】：选择此【杀】的目标。", "yanggong", options=[spear], clickable=cards, targetable=["AI4", "AI2"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
+             S("【佯攻】已选【杀】→ 摔角鹰人", "yanggong", options=[spear, "target:AI4"], clickable=cards, targetable=["AI4", "AI2"],
+               targeted=["AI4"], answer=K([spear, "target:AI4"]))),
+            # the other 杀 reaches 陆逊 alone: 摔角鹰人 is let go, and a seat is asked for again
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "clubs")["id"]), None,
+             S("【佯攻】已选【杀】：选择此【杀】的目标。", "yanggong", options=[reach], clickable=cards, targetable=["AI2"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI2"), None,
+             S("【佯攻】已选【杀】→ 陆逊", "yanggong", options=[reach, "target:AI2"], clickable=cards, targetable=["AI2"],
+               targeted=["AI2"], answer=K([reach, "target:AI2"]))),
+            # the 八卦阵 reaches 陆逊 too: the seat chosen stands
+            (lambda m, c: presenter.click_card(m, c, card(m, "八卦阵")["id"]), None,
+             S("【佯攻】已选【八卦阵】→ 陆逊", "yanggong", options=["target:AI2", formation], clickable=cards, targetable=["AI2"],
+               targeted=["AI2"], answer=K(["target:AI2", formation]))),
+            # … and so does the 南蛮入侵, which reaches 摔角鹰人 as well: the seat may be changed again
+            (lambda m, c: presenter.click_card(m, c, card(m, "南蛮入侵")["id"]), None,
+             S("【佯攻】已选【南蛮入侵】→ 陆逊", "yanggong", options=["target:AI2", horde], clickable=cards, targetable=["AI4", "AI2"],
+               targeted=["AI2"], answer=K(["target:AI2", horde]))),
+        ])
+
+    def test_a_place_that_takes_one_to_two_seats_keeps_them_until_it_is_full(self):
+        """杂耍 (将一张牌当【杀】使用，可增加至多两个目标): the seat place takes one to two.  The first seat clicked does not
+        answer -- the key says 使用 or one more seat --; the second fills the place; a seat clicked again comes up; the cards
+        of the hand stay clickable to the end, for the card may be changed (``hinted``: the two lines a page writes by its keys)."""
+        cards = ["杀♠9", "杀♣10", "闪♥K", "闪电♥Q", "南蛮入侵♠7", "过河拆桥♠Q"]
+        model = opened(SEGMENT_GAMES["zashua"], "zashua")[2]
+        kill = "use:card:spades_9_standard_2"
+        self.assertEqual([(option["id"], option.get("slot")) for option in model["request"]["options"] if option["category"] == "target"],
+                         [("target:AI3", 1), ("target:AI1", 1)])
+        self.walk(model, [
+            (lambda m, c: None, None, ("杂耍", "将一张牌当【杀】使用。")),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, SAME),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "spades")["id"]), None,
+             ("已选【杀】", "选择此【杀】的目标，可再点至多两名角色。（可以多选：选好以后点「使用」）")),
+            (lambda m, c: presenter.use(m, c), None, SAME),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, ("已选【杀】→ 袋龙", "点「使用」，或再点一名角色")),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"), None, ("已选【杀】→ 袋龙、花疗环环", "点「使用」")),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, ("已选【杀】→ 花疗环环", "点「使用」，或再点一名角色")),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"), None,
+             ("已选【杀】", "选择此【杀】的目标，可再点至多两名角色。（可以多选：选好以后点「使用」）")),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, ("已选【杀】→ 袋龙", "点「使用」，或再点一名角色")),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"), None, ("已选【杀】→ 袋龙、花疗环环", "点「使用」")),
+        ], as_said=hinted)
+        self.walk(opened(SEGMENT_GAMES["zashua"], "zashua")[2], [
+            (lambda m, c: None, None, S("杂耍　将一张牌当【杀】使用。", "zashua", clickable=cards)),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "spades")["id"]), None,
+             S("【杂耍】已选【杀】：选择此【杀】的目标，可再点至多两名角色。（可以多选：选好以后点「使用」）", "zashua", options=[kill],
+               clickable=cards, targetable=["AI3", "AI1"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None,
+             S("【杂耍】已选【杀】→ 袋龙", "zashua", options=[kill, "target:AI3"], clickable=cards, targetable=["AI3", "AI1"],
+               targeted=["AI3"], answer=K([kill, "target:AI3"]))),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"), None,
+             S("【杂耍】已选【杀】→ 袋龙、花疗环环", "zashua", options=[kill, "target:AI3", "target:AI1"], clickable=cards,
+               targetable=["AI3", "AI1"], targeted=["AI3", "AI1"], answer=K([kill, "target:AI3", "target:AI1"]))),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "clubs")["id"]), None,              # another card: the seats stand
+             S("【杂耍】已选【杀】→ 袋龙、花疗环环", "zashua", options=["target:AI3", "target:AI1", "use:card:clubs_10_standard_1"],
+               clickable=cards, targetable=["AI3", "AI1"], targeted=["AI3", "AI1"],
+               answer=K(["target:AI3", "target:AI1", "use:card:clubs_10_standard_1"]))),
+        ])
+
+    def test_the_cards_a_段_offers_are_all_that_may_be_chosen_there_and_a_card_changed_keeps_the_seat(self):
+        """升拳 (可将一张牌当不计入次数的【杀】使用): any card of the hand is the 杀.  A card changed after the seat keeps the seat."""
+        cards = ["杀♦7", "杀♣3", "无懈可击♠J", "杀♥10", "闪♦10", "决斗♠A", "南蛮入侵♣7"]
+        first, second = "use:card:spades_A_standard_2", "use:card:diamonds_10_standard_1"
+        self.walk(opened(SEGMENT_GAMES["shengquan"], "shengquan")[2], [
+            (lambda m, c: None, None, S("升拳　将一张牌当不计入次数的【杀】使用。", "shengquan", clickable=cards)),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, SAME),
+            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]), None,
+             S("【升拳】已选【决斗】：指定1名体力不小于你的角色。", "shengquan", options=[first], clickable=cards,
+               targetable=["AI3", "AI1", "AI2", "AI4"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None,
+             S("【升拳】已选【决斗】→ 曹操", "shengquan", options=[first, "target:AI3"], clickable=cards,
+               targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K([first, "target:AI3"]))),
+            (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]), None,
+             S("【升拳】已选【闪】→ 曹操", "shengquan", options=["target:AI3", second], clickable=cards,
+               targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K(["target:AI3", second]))),
+        ])
+
+    def test_what_a_段_offers_of_mine_beyond_the_hand_stands_in_the_row_of_the_hand_on_loan_and_is_chosen_there(self):
+        """升拳 takes any card of the person's areas: what is equipped stands in the row of the hand on loan, marked with where it
+        lies, and is chosen there as a card of the hand is -- its name in the brackets of the sentence, the key's words in the
+        order the choices went down.  (The model: ``with_a_loan``; what ``tmp/seg1/probe_loan_crafted.py`` of the round's folder
+        printed.)"""
+        model, lent = with_a_loan(opened(SEGMENT_GAMES["shengquan"], "shengquan")[2], self.theme)
+        sword = "青釭剑♠6@装备"
+        self.assertEqual([(lent_of["name"], lent_of["from"]) for lent_of in presenter.loans_of(model)], [("青釭剑", "装备")])
+        cards = ["杀♦7", "杀♣3", "无懈可击♠J", "杀♥10", "闪♦10", "决斗♠A", "南蛮入侵♣7"]
+        flash = "use:card:diamonds_10_standard_1"
+        self.walk(model, [
+            (lambda m, c: None, None, S("升拳　将一张牌当不计入次数的【杀】使用。", "shengquan", clickable=["杀♦7", sword, *cards[1:]])),
+            (lambda m, c: presenter.click_card(m, c, lent["card"]["id"]), None,
+             S("【升拳】已选【青釭剑】：指定1名体力不小于你的角色。", "shengquan", options=[lent["id"]], clickable=["杀♦7", sword, *cards[1:]],
+               targetable=["AI3", "AI1", "AI2", "AI4"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None,
+             S("【升拳】已选【青釭剑】→ 曹操", "shengquan", options=[lent["id"], "target:AI3"], clickable=["杀♦7", sword, *cards[1:]],
+               targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K([lent["id"], "target:AI3"]))),
+            (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]), None,                  # a card of the hand takes its place
+             S("【升拳】已选【闪】→ 曹操", "shengquan", options=["target:AI3", flash], clickable=["杀♦7", sword, *cards[1:]],
+               targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K(["target:AI3", flash]))),
+            (lambda m, c: presenter.click_card(m, c, lent["card"]["id"]), None,                  # … and it the card's
+             S("【升拳】已选【青釭剑】→ 曹操", "shengquan", options=["target:AI3", lent["id"]], clickable=["杀♦7", sword, *cards[1:]],
+               targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K(["target:AI3", lent["id"]]))),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None,                              # the seat let go: a card and no seat
+             S("【升拳】已选【青釭剑】：指定1名体力不小于你的角色。", "shengquan", options=[lent["id"]], clickable=["杀♦7", sword, *cards[1:]],
+               targetable=["AI3", "AI1", "AI2", "AI4"])),
+        ])
 
 
 WINDOWED = ("arrows", "barbarians", "borrow_sword", "dismantle", "draw_two", "duel", "harvest", "indulgence", "lightning",
