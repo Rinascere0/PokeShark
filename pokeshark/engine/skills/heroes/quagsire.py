@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -23,16 +24,25 @@ class Chidun(Skill):
         yield from g.draw(ev.who, 2, self.name)
         if g.finished or not g.alive(ev.who):
             return
-        mine = g.areas(ev.who)
-        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="what"), self.name,
-                                     "选择一项。", (("discard", "弃置一张牌", "discard"), ("flip", "翻面", "flip")),
-                                     pick="discard" if mine else "flip")
-        if taken == "discard" and mine:
-            lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="discard"), self.name,
-                                          "弃置一张牌。", mine, category="discard", pick="least")
-            yield from g.discard_of(ev.who, lost)
+        yield from self._after_draw(g, ev.who)
+
+    def _after_draw(self, g, player_id: str) -> AnyGenerator:
+        """What is to be done with the cards drawn: nothing can be got out of it (the draw is done), so the 段
+        has no 取消 -- with an empty hand only 翻面 is on it."""
+        mine = g.areas(player_id)
+        taken, lost = yield from g.ask_segment(
+            self, player_id,
+            Slot.one(f"{self.id}:what", self.name, "选择一项。",
+                     (("discard", "弃置一张牌", "discard"), ("flip", "翻面", "flip")),
+                     pick="discard" if mine else "flip"),
+            Slot.cards(f"{self.id}:discard", self.name, "弃置一张牌。",
+                       lambda before, named: mine if before and before[0][0] == "discard" else None,
+                       category="discard", pick="least"),
+            cancel=False)
+        if taken and taken[0] == "discard" and lost:
+            yield from g.discard_of(player_id, lost)
         else:
-            g.turn_over(ev.who)
+            g.turn_over(player_id)
 
 
 @register

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 from pokeshark.engine.state import GamePhase
 
@@ -42,30 +43,40 @@ class Faguang(Skill):
         for seat in named:
             if not g.alive(seat) or not g.alive(ev.who):
                 continue
-            choices = []
-            kills = tuple(card_id for card_id in g.cards_of(seat, kinds=("sha",), equipment=False)
-                          if g.is_kill_target(seat, ev.who, card_id))
-            if kills:
-                choices.append(("sha", f"对{g.name(ev.who)}使用一张【杀】", "sha"))
-            choices += [("draw", f"令{g.name(ev.who)}摸一张牌", "draw")]
-            if g.hand(ev.who):                # nothing to gain where the ones before took the hero's last card
-                choices.append(("take", f"获得{g.name(ev.who)}一张手牌，然后其视为对你使用一张【杀】", "take"))
-            taken = yield from g.ask_one(seat, g.prompt_of(self, seat, step="choose"), self.name, "选择一项执行。",
-                                         tuple(choices), pick="first")
-            if taken == "sha" and kills:
-                card_id = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="sha"), self.name,
-                                                 f"对{g.name(ev.who)}使用一张【杀】。", kills, category="use", pick="least")
-                if card_id:
-                    yield from g.use_card(seat, card_id[0], (ev.who,))
-            elif taken == "draw":
-                yield from g.draw(ev.who, 1, self.name)
-            elif taken == "take" and g.hand(ev.who) and g.alive(ev.who):
-                # the draft's ③: the chooser gains a card of the hero's hand, and then the HERO is deemed to use a 杀 at
-                # the chooser.  Until 2026-12-16 the 杀 went the other way round (the chooser was deemed to use one at
-                # the hero), and the line of the choice said so too.
-                given = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="take"), self.name,
-                                               f"获得{g.name(ev.who)}的一张手牌。", g.hand(ev.who), category="take", pick="most")
-                if given:
-                    yield from g.obtain(seat, given)
-                    if g.alive(ev.who) and g.alive(seat):
-                        yield from g.use_as(ev.who, "sha", (), (seat,), skill=self)
+            yield from self._one_chooser(g, ev, seat)
+
+    def _one_chooser(self, g, ev, seat: str) -> AnyGenerator:
+        """What one named seat takes: its choice and, on two of the ways, which card -- one 段, and nothing to be
+        got out of it, for the seat is to take one of what is offered.  The two card places stand apart: a 杀 is
+        used, a hand card taken, and the two go by different words.  The seat holds the skill not: its prompts are
+        named ask:发光 (prompt_of)."""
+        choices = []
+        kills = tuple(card_id for card_id in g.cards_of(seat, kinds=("sha",), equipment=False)
+                      if g.is_kill_target(seat, ev.who, card_id))
+        if kills:
+            choices.append(("sha", f"对{g.name(ev.who)}使用一张【杀】", "sha"))
+        choices += [("draw", f"令{g.name(ev.who)}摸一张牌", "draw")]
+        if g.hand(ev.who):                # nothing to gain where the ones before took the hero's last card
+            choices.append(("take", f"获得{g.name(ev.who)}一张手牌，然后其视为对你使用一张【杀】", "take"))
+        taken, used, gained = yield from g.ask_segment(
+            self, seat,
+            Slot.one(g.prompt_of(self, seat, step="choose"), self.name, "选择一项执行。", tuple(choices),
+                     pick="first"),
+            Slot.cards(g.prompt_of(self, seat, step="sha"), self.name, f"对{g.name(ev.who)}使用一张【杀】。",
+                       lambda before, named: kills if before and before[0][0] == "sha" else None,
+                       category="use", pick="least"),
+            Slot.cards(g.prompt_of(self, seat, step="take"), self.name, f"获得{g.name(ev.who)}的一张手牌。",
+                       lambda before, named: g.hand(ev.who) if before and before[0][0] == "take" else None,
+                       category="take", pick="most"),
+            cancel=False)
+        if taken and taken[0] == "sha" and used:
+            yield from g.use_card(seat, used[0], (ev.who,))
+        elif taken and taken[0] == "draw":
+            yield from g.draw(ev.who, 1, self.name)
+        elif taken and taken[0] == "take" and gained:
+            # the draft's ③: the chooser gains a card of the hero's hand, and then the HERO is deemed to use a 杀 at
+            # the chooser.  Until 2026-12-16 the 杀 went the other way round (the chooser was deemed to use one at
+            # the hero), and the line of the choice said so too.
+            yield from g.obtain(seat, gained)
+            if g.alive(ev.who) and g.alive(seat):
+                yield from g.use_as(ev.who, "sha", (), (seat,), skill=self)

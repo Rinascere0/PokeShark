@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -55,6 +56,48 @@ class Jianren(Skill):
         if (ev.player != ev.who or ev.kind != "sha" or ev.how != "use" or not ev.targets
                 or g.times_used(ev.who, "jianren:uses", "turn") >= 2 or not g.alive(ev.who) or g.finished
                 or not g.areas(ev.who)):
+            return
+        if g.opens_for(ev.who):
+            # the person: the price, the branch and (on two of the branches) the target are one 段, and the card
+            # is thrown away at its 确定 -- 取消 leaves the skill alone.  A computer seat is asked as it was
+            # before there were 段: the card thrown away stands between the two questions, and that order is
+            # what the recorded games hold.
+            choices = [("boost", "此杀对其中一名目标伤害+1", "branch"),
+                       ("uncounted", "此杀不计次数（次数用尽亦可）", "branch")]
+            backwater = not g.times_used(ev.who, "jianren:beishui", "turn") and g.alive(ev.who)
+            if backwater:
+                choices.append(("both", "背水", "branch", "两项都执行。" + BACKWATER))
+            try:
+                lost, taken, seat = yield from g.ask_segment(
+                    self, ev.who,
+                    Slot.cards(g.prompt_of(self, ev.who, step="cost"), self.name,
+                               "弃置一张其他牌，然后选择一项：此杀对其中一名目标伤害+1，或此杀不计次数（次数用尽亦可）。",
+                               g.areas(ev.who), most=1, category="discard", pick="least",
+                               asked={"optional": True, "word": "不发动", "want": True}),
+                    Slot.one(g.prompt_of(self, ev.who, step="what"), self.name,
+                             "选择一项。" + ("背水则两项都执行。" if backwater else ""), tuple(choices),
+                             pick="boost"),
+                    Slot.seats(g.prompt_of(self, ev.who, step="target"), self.name, "伤害+1的目标。",
+                               lambda before, named: ev.targets
+                               if len(before) > 1 and before[1][0] in ("boost", "both") else None,
+                               pick="enemy"))
+            except Declined:
+                return
+            if not lost:
+                return
+            g.count_use(ev.who, "jianren:uses", "turn")
+            yield from g.discard_of(ev.who, lost, self)
+            if taken and taken[0] in ("boost", "both") and seat:
+                g.set_flag(ev.who, "jianren_boost", seat[0], until="resolution")
+                g.say(self, ev.who, f"剑刃：此杀对{g.name(seat[0])}伤害+1")
+            if taken and taken[0] in ("uncounted", "both"):
+                g.spare_kill(ev.who)
+                g.say(self, ev.who, "剑刃：此杀不计次数")
+            if taken and taken[0] == "both" and backwater and g.alive(ev.who):
+                # 背水 was chosen among the buttons: its price is paid with no question (2026-12-20, the user's word)
+                g.count_use(ev.who, "jianren:beishui", "turn")
+                g.set_flag(ev.who, "jianren_back", True, until="resolution")
+                g.say(self, ev.who, "背水：此杀结算后，其存活目标可依次视为对其使用【杀】")
             return
         lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
                                       "弃置一张其他牌，然后选择一项：此杀对其中一名目标伤害+1，或此杀不计次数（次数用尽亦可）。",

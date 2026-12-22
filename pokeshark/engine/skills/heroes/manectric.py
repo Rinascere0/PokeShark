@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 def thunderous(g, ev, skill) -> bool:
@@ -17,25 +18,37 @@ class Bilei(Skill):
     id = "bilei"
 
     def on_before_damage(self, g, ev) -> AnyGenerator:
-        # not asked of the damage the hero itself deals (静电, 蓄电): one does not turn aside one's own strike, and
-        # cancelling it would but heal the hero
+        """The choice and (on the way of the transfer) whom, as the text says (2026-12-22, the user's rule: 遵从
+        技能的顺序逻辑): for the person both in one 段 -- the choice (a button on the line), the seat, 确定 -- and
+        取消 before that and the damage lands as it was.  A computer seat is asked the choice (its way to choose
+        nothing among its options) and then whom, as it always was: the seat's place is not on the way of the
+        cancel.  Not asked of the damage the hero itself deals (静电, 蓄电): one does not turn aside one's own
+        strike, and cancelling it would but heal the hero."""
         if (ev.nature != "thunder" or g.times_used(ev.who, self.id, "phase") or not g.alive(ev.who)
                 or ev.source == ev.who):
             return
-        taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="choose"), self.name,
-                                     f"一次雷属性伤害即将生效（对{g.name(ev.target)}）；可以取消之并回复一点体力，或转移之。",
-                                     (("cancel", "取消之并回复一点体力", "cancel"), ("move", "转移之", "move")), pick="cancel",
-                                     optional=True, want=True)
+        targets = g.seats(others_of=ev.target)
+        try:
+            taken, seat = yield from g.ask_segment(
+                self, ev.who,
+                Slot.one(f"{self.id}:choose", self.name,
+                         f"一次雷属性伤害即将生效（对{g.name(ev.target)}）；可以取消之并回复一点体力，或转移之。",
+                         (("cancel", "取消之并回复一点体力", "cancel"), ("move", "转移之", "move")), pick="cancel",
+                         out=("pass", "不发动", "pass"), asked={"optional": True, "want": True}),
+                Slot.seats(f"{self.id}:target", self.name, "将这次伤害转移给一名其他角色。",
+                           lambda before, named: targets if before and before[0] and before[0][0] == "move" else None,
+                           pick="enemy"),
+            )
+        except Declined:
+            return                                              # the person's 取消: the damage lands as it was
         if not taken:
-            return                                      # 不发动: the damage lands as it was
+            return                                              # the computer's 不发动: the damage lands as it was
         g.count_use(ev.who, self.id, "phase")
-        if taken == "cancel":
+        if taken[0] == "cancel":
             g.say(self, ev.who, "取消这次伤害，回复一点体力")
             ev.prevented = True
             yield from g.heal(ev.who, 1)
             return
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "将这次伤害转移给一名其他角色。",
-                                      g.seats(others_of=ev.target), pick="enemy")
         if seat:
             g.say(self, ev.who, f"将这次伤害转移给{g.name(seat[0])}")
             ev.target = seat[0]

@@ -323,8 +323,10 @@ class TableTests(unittest.TestCase):
         table refused nine games of 齿轮怪 in sixteen (「0 chosen for feipan:how; between 1 and 1」); no test and no
         command of the tree played the person's seat by it with a hero of the wild kingdom, so nothing saw it.  The games
         are fixed, and the script's own: how many 段 each hero's eight duels put to it is what a probe printed
-        (代拉基翁 and 火焰鸡 open by a 段 since the first step, the other three since the second)."""
-        for hero, met in (("terrakion", 12), ("blaziken", 29), ("klinklang", 5), ("sableye", 7), ("rotom", 26)):
+        (代拉基翁 and 火焰鸡 open by a 段 since the first step, the other three since the second; 2026-12-22 the third
+        step of the 段 asks the person's seat those of the timing skills and of the two cards' settlement too, and the
+        counts are what the probe printed again)."""
+        for hero, met in (("terrakion", 23), ("blaziken", 41), ("klinklang", 12), ("sableye", 11), ("rotom", 35)):
             seen = 0
             for seed in range(20261300, 20261308):
                 table = Table(TableSetup(mode="duel", difficulty="medium", hero=hero, hero_pool="all", seed=seed))

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 SWAP_OF = {"sha": "duel", "duel": "sha", "shan": "negate", "negate": "shan",
            "tao": "peach_garden", "peach_garden": "tao"}
@@ -64,20 +65,31 @@ class Feidan(Skill):
     offensive = True
 
     def on_preparation(self, g, ev) -> AnyGenerator:
+        """The card and whom, as the text says (2026-12-22, the user's rule: 遵从技能的顺序逻辑): for the person
+        both in one 段 -- the card, a seat, 确定 -- and 取消 before that and the skill was not used.  A computer
+        seat is asked the card (its way to choose nothing among its options) and then whom, as it always was: the
+        seat's place is not on the way where no card was paid."""
         if g.spent(ev.who, self.id) or not g.areas(ev.who):
             return
         targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.in_attack_range(ev.who, seat)
                         and g.hp_of(seat) <= g.hp_of(ev.who))
         if not targets:
             return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                      "准备阶段，可以弃一张牌，对攻击范围内一名体力不大于你的角色造成1点伤害，然后立即结束回合。", g.areas(ev.who),
-                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        try:
+            lost, seat = yield from g.ask_segment(
+                self, ev.who,
+                Slot.cards(f"{self.id}:cost", self.name,
+                           "准备阶段，可以弃一张牌，对攻击范围内一名体力不大于你的角色造成1点伤害，然后立即结束回合。",
+                           g.areas(ev.who), category="discard", pick="least",
+                           asked={"optional": True, "word": "不发动", "want": True}),
+                Slot.seats(f"{self.id}:target", self.name, "对一名体力不大于你的角色造成1点伤害。",
+                           lambda before, named: targets if before and before[0] else None, pick="enemy"),
+            )
+        except Declined:
+            return                                              # the person's 取消: the skill was not used
         if not lost:
-            return                                              # nothing paid: the awakening is not spent
+            return                                              # the computer's 不发动: the awakening is not spent
         g.awaken(ev.who, self)
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                      "对一名体力不大于你的角色造成1点伤害。", targets, pick="enemy")
         yield from g.discard_of(ev.who, lost, self)
         died = True
         if seat and g.alive(seat[0]):

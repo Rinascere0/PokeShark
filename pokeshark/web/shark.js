@@ -707,7 +707,14 @@
         var byId = {}, names = {}, seats = namesOf(model);
         var soFar, lead = '【' + request.title + '】', last, more, parts = [];
         function asks(place, before) {
-            return segmentSays(place, before) + howMany({min: place.least, max: place.most, options: []}, view.word);
+            // what the place offers, as the request carries it: the note says 要选N张 where it takes exactly N (the
+            // 段's 取消 is the way out of its places), 要选N项 where what it takes is neither card nor seat
+            var offered = {}, ids = [];
+            Object.keys(place.after).forEach(function (way) {
+                (place.after[way] || []).forEach(function (optionId) { offered[optionId] = true; });
+            });
+            var options = [{category: 'pass'}].concat(request.options.filter(function (option) { return offered[option.id]; }));
+            return segmentSays(place, before) + howMany({min: place.least, max: place.most, options: options}, view.word);
         }
         function lastReal() {
             var found = 0;
@@ -899,10 +906,22 @@
         var layout, zones;
         var told = segmentOf(request), where = told !== null ? segmentWhere(request, choice.chosen) : null;
         var open = where ? where.open : null;
+        // which place of a 段 is asked in now (the last on the way where every place is satisfied) says how the tray
+        // is laid: a place whose kind asks for an area of a seat is answered in its slots, another place in the pick
+        // (2026-12-22: the settlement of 过河拆桥 and 顺手牵羊 is one 段, its area then its card)
+        var asked = null;
+        if (told !== null) {
+            asked = where.at !== null ? where.at : told.reduce(function (found, place, k) {
+                return segmentOffered(place, where.picks.slice(0, k)) != null ? k : found;
+            }, 0);
+        }
         if (ORDER_PROMPTS.indexOf(request.prompt) >= 0) {
             layout = 'order';
             zones = orderZones(model, choice);
-        } else if (AREA_PROMPTS.indexOf(request.prompt) >= 0) {
+        } else if (told !== null && AREA_PROMPTS.indexOf(told[asked].kind) >= 0) {
+            layout = 'areas';
+            zones = [areasZone(model, choice)];
+        } else if (told === null && AREA_PROMPTS.indexOf(request.prompt) >= 0) {
             layout = 'areas';
             zones = [areasZone(model, choice)];
         } else if (elsewhere(model, open)) {
@@ -914,10 +933,7 @@
         // a 段's tray says what the place it is asking in asks (a place of the 段 asked in the tray is answered there)
         var message = request.message;
         if (where) {
-            var at = where.at !== null ? where.at : told.reduce(function (found, place, k) {
-                return segmentOffered(place, where.picks.slice(0, k)) != null ? k : found;
-            }, 0);
-            message = segmentSays(told[at], where.picks.slice(0, at)) || message;
+            message = segmentSays(told[asked], where.picks.slice(0, asked)) || message;
         }
         return {layout: layout, title: request.title, message: message, min: request.min, max: request.max, zones: zones};
     }
@@ -990,8 +1006,14 @@
         var me = model.seats.filter(function (seat) { return seat.me; })[0];
         model.hand.forEach(function (card) { hand[card.id] = card; });
         me.slots.forEach(function (slot) { if (slot.card) equipped[slot.card.id] = slot.card; });
-        request.options.forEach(function (option) {
-            if (option.card && !(option.card.id in first)) first[option.card.id] = option.id;   // a card that answers in two ways is shown with the first
+        // a card that answers in two ways is shown with the answer of the place asked in now, then of the deepest
+        // place that still takes it (presenter._pick_zones; 突袭: the two named are down, and the card is clicked
+        // again for the secret pick)
+        var ordered = (open !== null && open !== undefined)
+            ? request.options.slice().sort(function (a, b) { return open[b.id] - open[a.id]; })
+            : request.options;
+        ordered.forEach(function (option) {
+            if (option.card && !(option.card.id in first)) first[option.card.id] = option.id;
         });
         if (Object.keys(hand).some(function (cardId) { return cardId in first; })) {
             zones.push({id: 'hand', label: TRAY_LABELS.hand,
@@ -1024,10 +1046,23 @@
         items = (request.pool || []).map(function (card) {
             return trayItem(first[card.id] === undefined ? null : first[card.id], card, choice, {off: !(card.id in first)});
         });
-        items = items.concat(request.options.filter(function (option) {
+        var elsewhere = request.options.filter(function (option) {
             return option.card && !(option.card.id in hand) && !(option.card.id in equipped) && !(option.card.id in minePiles)
                 && !(option.card.id in revealed);
-        }).map(function (option) { return trayItem(option.id, option.card, choice); }));
+        });
+        if (open !== null && open !== undefined) {
+            // a 段: a card the places take twice (突袭 names it, then takes one of the named) stands ONCE, with the
+            // answer of the place asked in now (presenter._pick_zones; ``first``)
+            var shownCards = {};
+            elsewhere.forEach(function (option) {
+                if (!(option.card.id in shownCards)) shownCards[option.card.id] = option.card;
+            });
+            items = items.concat(Object.keys(shownCards).map(function (cardId) {
+                return trayItem(first[cardId], shownCards[cardId], choice);
+            }));
+        } else {
+            items = items.concat(elsewhere.map(function (option) { return trayItem(option.id, option.card, choice); }));
+        }
         if (items.length) zones.push({id: 'shown', label: TRAY_LABELS.shown, items: items});
         return zones;
     }

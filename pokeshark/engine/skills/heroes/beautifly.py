@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 FEATHER = "feather"
@@ -61,12 +62,15 @@ class Tuipi(Skill):
         drawn = yield from g.draw(player_id, 1, self.name)
         if not drawn or not worn or not g.alive(player_id):
             return
-        if not (yield from g.ask_yes(self, player_id, "被弃置的牌位于装备区或判定区；可将摸到的牌置为【羽】。")):
-            return
-        if not g.flag(player_id, "tuipi_first_feather"):
-            g.set_flag(player_id, "tuipi_first_feather", True)
-            g.say(self, player_id, "本局首次获得【羽】，额外摸一张牌")
-            yield from g.draw(player_id, 1, self.name)
+        if not g.flag(player_id, "diewu") or not g.opens_for(player_id):
+            if not (yield from g.ask_yes(self, player_id, "被弃置的牌位于装备区或判定区；可将摸到的牌置为【羽】。")):
+                return
+            if not g.flag(player_id, "tuipi_first_feather"):
+                g.set_flag(player_id, "tuipi_first_feather", True)
+                g.say(self, player_id, "本局首次获得【羽】，额外摸一张牌")
+                yield from g.draw(player_id, 1, self.name)
+        # after 蝶舞 the person names whose card the 【羽】 is laid over in one 段 (``_feather``): whether it is
+        # made a 【羽】 at all is the 段's 取消, and the first 【羽】's extra card is drawn once it is made
         yield from self._feather(g, player_id, drawn)
 
     @staticmethod
@@ -78,11 +82,29 @@ class Tuipi(Skill):
             return
         holder = player_id
         if g.flag(player_id, "diewu"):
-            seat = yield from g.ask_seats(player_id, g.prompt_of(skill, player_id, step="give"), skill.name,
-                                          "可将【羽】置于任意角色处。", g.seats(), pick="ally",
-                                          optional=True, word="置于自己武将牌上", want=True)
-            if seat:
-                holder = seat[0]                        # 不发动: the feather is laid over the hero's own card, as before
+            if g.opens_for(player_id):
+                # the person: whether the card is made a 【羽】 at all is the 取消 of the one 段 that names whose
+                # card it is laid over -- the hero's own card is among the seats
+                try:
+                    seat = yield from g.ask_segment(
+                        skill, player_id,
+                        Slot.seats(g.prompt_of(skill, player_id, step="give"), skill.name,
+                                   "可将摸到的牌置为【羽】，置于任意角色处；取消则不置为【羽】。", g.seats(),
+                                   pick="ally", asked={"optional": True, "word": "置于自己武将牌上", "want": True}))
+                except Declined:
+                    return
+                if seat:
+                    holder = seat[0]
+                if not g.flag(player_id, "tuipi_first_feather"):
+                    g.set_flag(player_id, "tuipi_first_feather", True)
+                    g.say(skill, player_id, "本局首次获得【羽】，额外摸一张牌")
+                    yield from g.draw(player_id, 1, skill.name)
+            else:
+                seat = yield from g.ask_seats(player_id, g.prompt_of(skill, player_id, step="give"), skill.name,
+                                              "可将【羽】置于任意角色处。", g.seats(), pick="ally",
+                                              optional=True, word="置于自己武将牌上", want=True)
+                if seat:
+                    holder = seat[0]                        # 不发动: the feather is laid over the hero's own card, as before
         yield from g.put(skill, player_id, FEATHER, put, over=holder)
         yield from choose_effect(g, skill, holder)
 

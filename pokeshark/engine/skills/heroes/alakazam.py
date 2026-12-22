@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 KINDS_ALLOWED = ("sha", "duel")
 """The kinds of damage 魔守 may receive: a 杀's and a 决斗's."""
@@ -33,18 +34,29 @@ class Qiangnian(Skill):
     offensive = True
 
     def on_card_targeted(self, g, ev) -> AnyGenerator:
+        """My card and theirs, as the text says (2026-12-22, the user's rule: 遵从技能的顺序逻辑): for the person
+        both in one 段 -- my card, theirs (in the tray: it is a hidden hand, seen from outside), 确定 -- and 取消
+        before that and nothing was shown.  A computer seat is asked my card (its way to choose nothing among its
+        options) and then theirs, as it always was: the second place is not on the way where none was shown."""
         if (ev.source != ev.who or ev.kind != "sha" or not g.alive(ev.target)
                 or g.times_used(ev.who, "qiangnian:used", "turn") or not g.alive(ev.who)
                 or not g.hand(ev.who) or not g.hand(ev.target)):
             return
-        mine = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="show"), self.name,
-                                      "可以各展示你与其一张手牌：同色则弃置且此杀伤害+1，异色则获得其展示的牌。", g.hand(ev.who),
-                                      category="show", pick="least", optional=True, word="不发动", want=True)
+        try:
+            mine, theirs = yield from g.ask_segment(
+                self, ev.who,
+                Slot.cards(f"{self.id}:show", self.name,
+                           "可以各展示你与其一张手牌：同色则弃置且此杀伤害+1，异色则获得其展示的牌。", g.hand(ev.who),
+                           category="show", pick="least", asked={"optional": True, "word": "不发动", "want": True}),
+                Slot.cards(f"{self.id}:theirs", self.name, "展示其一张手牌。",
+                           lambda before, named: g.hand(ev.target) if before and before[0] else None,
+                           category="show", pick="most"),
+            )
+        except Declined:
+            return                                              # the person's 取消: nothing was shown
         if not mine:
-            return                                              # nothing shown: the turn's use is not spent
+            return                                              # the computer's 不发动: the turn's use is not spent
         g.count_use(ev.who, "qiangnian:used", "turn")
-        theirs = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="theirs"), self.name,
-                                        "展示其一张手牌。", g.hand(ev.target), category="show", pick="most")
         yield from g.reveal(ev.who, mine[0])
         yield from g.reveal(ev.target, theirs[0])
         same = g.color(mine[0]) == g.color(theirs[0])
