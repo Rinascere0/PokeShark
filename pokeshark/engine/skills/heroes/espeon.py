@@ -31,9 +31,21 @@ class Yuanshi(Skill):
 
 @register
 class Wangpai(Skill):
-    """王牌: 需要响应时，若仅有一张手牌且与所需牌类别相同，可将其当所需牌使用或打出。"""
+    """王牌: 需要使用基本牌或需要响应牌时，若仅有一张手牌且与所需牌类别相同，可将其当所需牌使用或打出。"""
 
     id = "wangpai"
+
+    def uses_as(self, g, player_id: str, card_id: str) -> tuple[str, ...]:
+        # 出牌阶段需要使用基本牌: the sole card of the hand as the basic card it is not (2026-12-22, the user's word:
+        # 需要使用基本牌或需要响应牌时都可以——出牌阶段用杀桃无懈，回合外用杀闪桃酒无懈).  The game has no 【酒】 (the
+        # way 舞步 says so already), and 无懈可击 is used at its windows alone: the play phase offers the basic kinds
+        hand = g.hand(player_id)
+        if len(hand) != 1 or hand[0] != card_id:
+            return ()
+        kind = g.card_kind(card_id)
+        if CARD_KIND_BY_ID[kind].category is not CardCategory.BASIC:
+            return ()
+        return tuple(as_kind for as_kind in ("sha", "tao") if as_kind != kind)
 
     def as_response(self, g, player_id: str, kind: str) -> tuple[tuple[str, str], ...]:
         hand = g.hand(player_id)

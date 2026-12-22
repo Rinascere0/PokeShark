@@ -481,6 +481,20 @@ class GameEngine(SkillRules):
         actions.extend(self.skill_actions(actor_id, person=self._opens_for(actor_id) if person is None else person))
         return tuple(actions)
 
+    TARGETS_ALL = frozenset({"arrows", "barbarians", "peach_garden", "harvest"})
+    """The tricks that name every seat they are for by rule: a card used as one asks nobody whom (2026-12-22, the
+    user's word: 默认全目标的锦囊不要求选择目标)."""
+
+    def action_whole(self, actor_id: str, action: GameAction) -> bool:
+        """Whether ``action``, its card clicked, is ready to go with nothing more chosen: it names no seat and takes
+        no more cards, what it is used as being one that names everyone it is for by rule."""
+        intent = action.intent
+        if intent.skill_id is not None or intent.choice is not None or intent.target_ids or intent.cost_card_ids:
+            return False
+        if intent.card_id is None:
+            return False
+        return self._definition(intent.card_id).kind_id in self.TARGETS_ALL
+
     def action_most(self, actor_id: str, action: GameAction) -> int:
         """How many seats the answer to ``action`` may name in all, its own included (1 where the seat named is
         all there is).  The user's word of 2026-12-17: every multi-target scene names its seats from the first
@@ -2072,6 +2086,25 @@ class GameEngine(SkillRules):
         for _ in range(required_count):
             bagua_used = False
             hujia_used = False
+            if allow_bagua and self._has_equipment(target_id, "bagua_formation") and self.opens_for(target_id):
+                # the person is asked of the 八卦阵 alone, before any 闪 of the hand (2026-12-22, the user's word: 发动
+                # 八卦阵判定是优先于出闪的次序——先取消，才能闪，取消前不能选手牌).  What the computer is asked stays
+                # the one question it always was, the judgement among the options of the 闪 (the way of the 段:
+                # ``opens_for``), so no recorded game changes
+                bagua_used = True
+                answer = yield from self._ask(target_id, "flash", "八卦阵",
+                                              f"{self._hero_name(target)}需要打出【闪】；可发动八卦阵判定，若为红色视为打出一张【闪】。",
+                                              (ChoiceOption("bagua", "发动八卦阵判定", "bagua"),
+                                               ChoiceOption("pass", "不发动", "pass")),
+                                              context={"target_id": target_id, "source_id": source_id})
+                if self.finished:
+                    return False
+                if answer == "bagua":
+                    judged = yield from self._judge_bagua(target_id)
+                    if judged is None:
+                        return False
+                    if judged:
+                        continue            # this required 闪 is answered: the next of 无双's two is asked after
             while True:
                 choices: list[ChoiceOption] = [ChoiceOption("pass", "放弃响应", "pass")]
                 hand = self._free_hand(target_id)
@@ -2130,20 +2163,30 @@ class GameEngine(SkillRules):
                     continue
                 if answer == "bagua":
                     bagua_used = True
-                    result = yield from self._judge(target_id, "八卦阵")
-                    if self.finished:
+                    judged = yield from self._judge_bagua(target_id)
+                    if judged is None:
                         return False
-                    if result and self._color(result) == "red":
-                        self._played_flash = None
-                        self._append_log("八卦阵判定为红色，视为打出一张无色闪。")
-                        yield from self._settle_judgment(target_id, result)
+                    if judged:
                         break
-                    self._append_log("八卦阵判定未能提供闪。")
-                    if result:
-                        yield from self._settle_judgment(target_id, result)
                     continue
                 return False
         return True
+
+    def _judge_bagua(self, target_id: str) -> Generator[Any, Any, bool | None]:
+        """The judgement of the 八卦阵: True where it stood for the 闪 that was asked for, False where it did not,
+        None where the game ended meanwhile."""
+        result = yield from self._judge(target_id, "八卦阵")
+        if self.finished:
+            return None
+        if result and self._color(result) == "red":
+            self._played_flash = None
+            self._append_log("八卦阵判定为红色，视为打出一张无色闪。")
+            yield from self._settle_judgment(target_id, result)
+            return True
+        self._append_log("八卦阵判定未能提供闪。")
+        if result:
+            yield from self._settle_judgment(target_id, result)
+        return False
 
     def _resolve_hujia(self, lord_id: str) -> Generator[Any, Any, bool]:
         for provider in self._hujia_providers(lord_id):

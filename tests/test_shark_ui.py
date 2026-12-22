@@ -1776,14 +1776,16 @@ class SampleTests(PageCase):
         self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 152))
         self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
+        # the discard sample is another game's stop since 2026-12-23 (the person is asked of the 八卦阵 alone before any 闪,
+        # and the frozen computer answering the person's seat in the game that gave the old one now judges first)
         self.shown(made["discard"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page), keys_at()),
-                         ("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", [], "弃置",
+                         ("弃牌阶段　手牌上限4张；当前5张，还需弃置1张。", "弃牌阶段", "手牌上限4张；当前5张，还需弃置1张。", [], "弃置",
                           [("取消", False), ("弃置", False)], [True, True, False, False]))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 45 回合", "张飞"])
+        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 10 回合", "刘备"])
         self.assertEqual(phases(page)[3:], [("出牌", "PhaseDone"), ("弃牌", "PhaseOn"), ("结束", "Phase")])
-        self.assertEqual(painted(page.my_plate, seat_ui), ["蜀", "主公", "张飞", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
-        self.assertEqual((page.hand.size_name(), page.hand.whole(), sum(not face.isHidden() for face in page.hand._faces.values())), ("hand", False, 6))
+        self.assertEqual(painted(page.my_plate, seat_ui), ["蜀", "内奸", "刘备", "5", "5", "青龙偃…", "防具", "+1 马", "-1 马"])
+        self.assertEqual((page.hand.size_name(), page.hand.whole(), sum(not face.isHidden() for face in page.hand._faces.values())), ("hand", False, 5))
         self.shown(made["spectate"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
                          ("你已经阵亡，正在观战。", "你已经阵亡，正在观战。", "", [], [("直接看结局", True)], [False, False, False, True]))
@@ -2031,6 +2033,22 @@ class FaceTests(PageCase):
     def card_of(self, name: str, suit: str) -> dict:
         return next(view for view in self.cards if view["name"] == name and view["suit"] == suit)
 
+    EQUIPPED = ("card:diamonds_A_standard_1", "card:clubs_2_standard_1", "card:clubs_5_standard_1", "card:hearts_5_standard_2")
+    """诸葛连弩♦A, 八卦阵♣2, 的卢♣5, 赤兔♥5: what the person's seat wears in the models of a seat's card below."""
+
+    def discard_seat(self) -> dict:
+        """The discard sample with the person's seat wearing all four cards above.  (Until 2026-12-23 the sample itself
+        was 张飞 as the lord with all four slots filled, at the 45th turn of the fourth game from ``BASE_SEED``; since
+        the person is asked of the 八卦阵 alone before any 闪, the frozen computer answering that seat judges first and
+        the game goes another way, and the sample is 刘备 with a weapon alone at the 10th turn of the next game.  The
+        pins of the seat's card were written for a seat with every slot filled, so the cards are put on it here.)"""
+        shown = json.loads(json.dumps(sample_views.build(self.theme)["discard"]))
+        mine = next(seat for seat in shown["seats"] if seat["me"])
+        mine["equips"] = [presenter.card_view(card_id, self.theme) for card_id in self.EQUIPPED]
+        for slot, card in zip(mine["slots"], mine["equips"], strict=True):
+            slot["card"] = card
+        return shown
+
     def holder(self, colour: str = "") -> QWidget:
         """A shown widget for the faces of cards to lie on, with the art of the page; its background is ``colour``."""
         holder = QWidget()
@@ -2213,7 +2231,7 @@ class FaceTests(PageCase):
         stands in grey where its chip would be -- ``test_a_slot_of_the_equipment_that_holds_nothing_…``).
         The rows of the card add up to its height, the cells of the four slots to the row of the equipment."""
         tokens = theme_ui.TOKENS
-        shown = json.loads(json.dumps(sample_views.build(self.theme)["discard"]))
+        shown = self.discard_seat()
         mine = next(seat for seat in shown["seats"] if seat["me"])
         mine["hp"] = mine["max_hp"] = 5                 # five of five, what the pins below were written for
         self.page.present(shown)
@@ -2225,7 +2243,7 @@ class FaceTests(PageCase):
         self.assertEqual([(slot["card"]["suit"], slot["card"]["rank"]) for slot in slots if slot["card"]],
                          [("diamonds", "A"), ("clubs", "2"), ("clubs", "5"), ("hearts", "5")])
         self.assertEqual(painted(plate, seat_ui),
-                         ["蜀", "主公", "张飞", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
+                         ["蜀", "内奸", "刘备", "5", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
         self.assertEqual((plate.width(), plate.height(), plate.kind(), plate.card_rect().getRect()), (146, 182, seat_ui.STANDARD, (3.0, 3.0, 140.0, 176.0)))
         self.assertEqual({name: box.getRect() for name, box in plate.rows().items()},
                          {"portrait": (9.0, 9.0, 128.0, 88.0), "name": (9.0, 97.0, 128.0, 20.0), "vigour": (9.0, 117.0, 128.0, 18.0), "equip": (9.0, 135.0, 128.0, 36.0)})
@@ -2262,11 +2280,11 @@ class FaceTests(PageCase):
         tokens = theme_ui.TOKENS
         made = sample_views.build(self.theme)
         page = self.page
-        shown = json.loads(json.dumps(made["discard"]))
+        shown = self.discard_seat()
         mine = next(seat for seat in shown["seats"] if seat["me"])
         mine["hp"] = mine["max_hp"] = 5                 # five of five, what the pins below were written for
         mine["slots"][2]["card"] = None                 # and an empty +1 slot: the word of it is what this test is about
-        words = ["蜀", "主公", "张飞", "6", "A", "诸葛连弩", "2", "八卦阵", "+1 马", "5", "赤兔"]
+        words = ["蜀", "内奸", "刘备", "5", "A", "诸葛连弩", "2", "八卦阵", "+1 马", "5", "赤兔"]
         page.present(shown)
         settle()
         plate, spec = page.my_plate, seat_ui.SPECS[seat_ui.STANDARD]
@@ -2306,6 +2324,7 @@ class FaceTests(PageCase):
         right of the plate with a thin line between two slots.)"""
         tokens = theme_ui.TOKENS
         made = sample_views.build(self.theme)
+        made["discard"] = self.discard_seat()           # the person's seat with every slot filled, all down this test
         spec = seat_ui.SPECS[seat_ui.STANDARD]
         shown = json.loads(json.dumps(made["discard"]))
         mine = next(seat for seat in shown["seats"] if seat["me"])
@@ -2325,7 +2344,7 @@ class FaceTests(PageCase):
                     for centre in seat_ui.dot_centres(spec, plate.seat()["max_hp"])]
 
         self.assertEqual(dots(), [True] * 5)                                  # five of five
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "内奸", "刘备", "5", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
         self.page.present(json.loads(json.dumps(made["prompt"])))
         settle()
         self.assertEqual((plate.seat()["hp"], plate.seat()["max_hp"]), (3, 4))
@@ -2336,7 +2355,7 @@ class FaceTests(PageCase):
         mine["alive"], mine["hp"] = False, 0
         self.page.present(fallen)
         settle()
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔", "阵亡"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "内奸", "刘备", "5", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔", "阵亡"])
         self.assertEqual(lines_drawn(plate, seat_ui), [])
         # more points than the row holds: x/y, in the colour of success while the seat lives
         seven = json.loads(json.dumps(made["discard"]))
@@ -2345,7 +2364,7 @@ class FaceTests(PageCase):
         self.page.present(seven)
         settle()
         self.assertEqual(painted(plate, seat_ui),
-                         ["蜀", "主公", "张飞", "6/7", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
+                         ["蜀", "内奸", "刘备", "6/7", "5", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
         image, ratio = plate.grab().toImage(), plate.devicePixelRatioF()
         tally = QRectF(6, 114, 46, 18)
         self.assertEqual([has_colour(image, tally, QColor(tokens[colour]), 1, ratio) for colour in ("success", "danger", "text")], [True, False, False])
@@ -2356,7 +2375,7 @@ class FaceTests(PageCase):
         settle()
         said = painted(plate, seat_ui)
         self.assertEqual((said[:-1], said[-1].startswith("大乔受到许褚造成"), said[-1].endswith("…")),
-                         (["蜀", "主公", "张飞", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"], True, True))   # cut short where it is longer than the band is wide
+                         (["蜀", "内奸", "刘备", "5", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"], True, True))   # cut short where it is longer than the band is wide
         window = plate.rows()["portrait"]
         band = QRectF(window.left() + 2, window.center().y(), window.width() - 4, window.height() / 2 - 2)
         self.assertEqual(band.getRect(), (11.0, 53.0, 124.0, 42.0))
@@ -2367,7 +2386,7 @@ class FaceTests(PageCase):
         self.assertTrue(has_colour(image, QRectF(6, 132, 128, 36), QColor(tokens["text"]), 1, ratio))   # the chips of the equipment are still painted
         plate._bubble_gone()
         settle()
-        self.assertEqual(painted(plate, seat_ui), ["蜀", "主公", "张飞", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
+        self.assertEqual(painted(plate, seat_ui), ["蜀", "内奸", "刘备", "5", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])
         # a card marked 切裂 in the equipment: its name is struck out
         cut = json.loads(json.dumps(made["discard"]))
         mine = next(seat for seat in cut["seats"] if seat["me"])
@@ -3686,14 +3705,14 @@ class HandAnswerTests(PageCase):
         self.shown(made["discard"])
         cards = [card["id"] for card in made["discard"]["hand"]]
         page._card_clicked(cards[3])
-        page._card_clicked(cards[5])
+        page._card_clicked(cards[4])
         settle()
         self.assertEqual(([page.hand.face(card_id)._chosen for card_id in cards], page.choice.chosen, page.keys.btn_use.toolTip()),
-                         ([False, False, False, False, False, True], ["discard:card:diamonds_10_standard_1"], "闪 ♦10"))
+                         ([False, False, False, False, True], ["discard:card:clubs_K_standard_1"], "借刀杀人 ♣K"))
         page.keys.btn_cancel.click()
         settle()
         self.assertEqual((page.choice.chosen, [page.hand.face(card_id)._chosen for card_id in cards], page.keys.btn_use.isEnabled()),
-                         ([], [False] * 6, False))
+                         ([], [False] * 5, False))
 
     def test_a_card_of_the_hand_that_cannot_answer_is_dimmed_and_a_click_on_it_comes_to_nothing(self):
         """Asked for 闪 with 桃园结义 in the hand: that card is dimmed -- washed grey all over, as a card nothing can be done

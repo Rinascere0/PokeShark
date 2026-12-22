@@ -113,6 +113,41 @@ class ShuangrenTests(SkillCase):
             "曹操受到炎武王造成的2点决斗伤害，体力降至2。",
         ])
 
+    def test_the_deemed_duel_of_fanquan_asks_the_contest_and_its_plus_one_binds_without_a_card(self) -> None:
+        # 双刃 hears the duel of 返拳 too, the one with no card of its own (2026-12-22, the user's word): the +1
+        # binds to the target alone, there being no card to bind it to
+        engine = self.scene(HEROES)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "tao")
+        self.give(engine, "AI1", "tao", "tao")
+        kill = self.give(engine, "AI1", "sha")[0]
+        mine = self.give(engine, "P1", "negate")[0]
+        theirs = self.give(engine, "AI1", "tao")[0]
+        self.it_is_the_turn_of(engine, "AI1")
+        mark = len(self.texts(engine))
+        route = Router({"fanquan": YES,
+                        "shuangren:pindian": lambda request: option(request, value=mine),
+                        "ask:shuangren:pindian": lambda request: option(request, value=theirs)})
+        self.acted(engine, f"play:kill:{kill}:P1", route, seat="AI1")
+        self.assertEqual(self.asked(route), [
+            ("P1", "fanquan"), ("P1", "shuangren:pindian"), ("AI1", "ask:shuangren:pindian")])
+        self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (3, 2))   # the 杀, then the deemed duel's 2
+        self.assertEqual(engine.flag("P1", "shuangren"), (None, "AI1"))     # no card of its own: the target alone
+        self.assertEqual(self.lines(engine, mark), [
+            "曹操使用【杀】。",
+            "【杀】已锁定炎武王为实际目标。",
+            "炎武王受到曹操造成的1点杀伤害，体力降至3。",
+            "炎武王发动返拳，视为使用【决斗】对曹操。",
+            "炎武王发动双刃，与曹操拼点。",
+            "炎武王拼点【无懈可击】（spades:J），曹操拼点【桃】（hearts:8）：炎武王胜。",
+            "炎武王发动双刃，曹操拼点较小，因此【决斗】受到的伤害+1。",
+            "炎武王发动双刃，拼点赢了，摸一张牌。",
+            "炎武王摸1张牌。",
+            "无懈响应链结束，当前目标的锦囊效果生效。",
+            "曹操未能打出【杀】，受到炎武王造成的1点伤害。",
+            "曹操受到炎武王造成的2点决斗伤害，体力降至2。",
+        ])
+
     def test_when_the_hero_loses_the_contest_its_damage_from_the_duel_is_one_more(self) -> None:
         engine = self.scene(HEROES)
         self.clear_hand(engine)
