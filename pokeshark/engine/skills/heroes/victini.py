@@ -89,8 +89,19 @@ class Shengxing(Skill):
         else:
             g.reduce_max_hp(player_id, 1)
         targets = tuple(seat for seat in g.seats() if g.alive(seat))
-        seats = yield from g.ask_seats(player_id, g.prompt_of(self, player_id, step="target"), self.name,
-                                       f"令至多{min(x, len(targets))}名角色各摸一张牌。", targets,
-                                       least=1, most=min(x, len(targets)), pick="ally")
+        seats = yield from self._star_target(g, player_id, x, targets)
         for seat in seats:
             yield from g.draw(seat, 1, self.name)
+
+    def _star_target(self, g, player_id: str, x: int, targets: tuple[str, ...]) -> AnyGenerator:
+        """Whom the payment draws for, as one 段 of its own (2026-12-22, the user's rule: the choice after the
+        payment is the 段 the 分水岭 leaves, asked 点名牌 → 确定; the payment has happened, so the 段 has no
+        取消).  A computer seat is asked the seat as it always was."""
+        (seats,) = yield from g.ask_segment(
+            self, player_id,
+            Slot.seats(g.prompt_of(self, player_id, step="target"), self.name,
+                       f"令至多{min(x, len(targets))}名角色各摸一张牌。", targets,
+                       least=1, most=min(x, len(targets)), pick="ally"),
+            cancel=False,
+        )
+        return seats

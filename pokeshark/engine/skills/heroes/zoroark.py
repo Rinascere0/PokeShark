@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pokeshark.data.heroes import COPYABLE_SKILLS, HERO_BY_ID
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import SKILLS, AnyGenerator, Skill, register
 
 
@@ -82,9 +83,15 @@ class Huanying(Skill):
             return
         g.set_flag(seat, "huanying_asked", True)
         g.note(f"{g.name(seat)}被告知：场上存在伪装的索罗亚克。")
-        accused = yield from g.ask_seats(seat, g.prompt_of(self, seat, step="question"), self.name,
-                                         "可以质疑一名角色是否为伪装的索罗亚克。", g.seats(others_of=seat),
-                                         optional=True, pick="enemy", word="不质疑")
+        try:
+            (accused,) = yield from g.ask_segment(
+                self, seat,
+                Slot.seats(g.prompt_of(self, seat, step="question"), self.name,
+                           "可以质疑一名角色是否为伪装的索罗亚克。", g.seats(others_of=seat),
+                           least=1, most=1, pick="enemy", asked={"optional": True, "word": "不质疑"}),
+            )
+        except Declined:
+            return
         if not accused:
             return
         if accused[0] == ev.who:

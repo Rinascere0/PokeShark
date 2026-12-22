@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -72,18 +73,30 @@ class Bianhuan(Skill):
                             if g.alive(seat) and (g.hand(seat) or g.equipment(seat)))
             if not targets:
                 return
-            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                          "结算后可视为使用无距离限制的【顺手牵羊】。", targets, least=1, most=1, pick="enemy",
-                                          optional=True, want=True)
+            try:
+                (seat,) = yield from g.ask_segment(
+                    self, ev.who,
+                    Slot.seats(g.prompt_of(self, ev.who, step="target"), self.name,
+                               "结算后可视为使用无距离限制的【顺手牵羊】。", targets, least=1, most=1, pick="enemy",
+                               asked={"optional": True, "want": True}),
+                )
+            except Declined:
+                return
             if seat:
                 yield from g.use_as(ev.who, "steal", (), (seat[0],), skill=self)
         else:
             targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
             if not targets:
                 return
-            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                          "结算后可视为使用无距离限制且不计次数的【杀】。", targets, least=1, most=1, pick="enemy",
-                                          optional=True, want=True)
+            try:
+                (seat,) = yield from g.ask_segment(
+                    self, ev.who,
+                    Slot.seats(g.prompt_of(self, ev.who, step="target"), self.name,
+                               "结算后可视为使用无距离限制且不计次数的【杀】。", targets, least=1, most=1, pick="enemy",
+                               asked={"optional": True, "want": True}),
+                )
+            except Declined:
+                return
             if seat:
                 yield from g.use_as(ev.who, "sha", (), (seat[0],), skill=self, counted=False)
 

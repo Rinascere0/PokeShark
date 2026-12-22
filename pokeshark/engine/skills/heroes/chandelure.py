@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -30,9 +31,15 @@ class Chuantou(Skill):
                            and order[(place + step) % len(order)] not in chain)
             if not around:
                 return
-            chosen = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="seat"), self.name,
-                                            f"对{g.name(target)}的【杀】造成了伤害；可以视为对相邻的一名其他角色使用同属性【杀】。",
-                                            around, optional=True, pick="enemy")
+            try:
+                (chosen,) = yield from g.ask_segment(
+                    self, ev.who,
+                    Slot.seats(g.prompt_of(self, ev.who, step="seat"), self.name,
+                               f"对{g.name(target)}的【杀】造成了伤害；可以视为对相邻的一名其他角色使用同属性【杀】。",
+                               around, least=1, most=1, pick="enemy", asked={"optional": True}),
+                )
+            except Declined:
+                return
             if not chosen or g.finished:
                 return
             seat = chosen[0]

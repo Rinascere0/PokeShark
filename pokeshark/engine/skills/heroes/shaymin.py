@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 RED = ("hearts", "diamonds")
@@ -33,9 +34,7 @@ class Huiguang(Skill):
         targets = tuple(seat for seat in g.seats(others_of=player_id) if g.alive(seat))
         if not targets:
             return
-        seat = yield from g.ask_seats(player_id, g.prompt_of(self, player_id, step="target"), self.name,
-                                      "指定一名角色执行对应效果。", targets, least=1, most=1,
-                                      pick="ally" if taken == "ziyang" else "enemy")
+        seat = yield from self._one_target(g, player_id, taken, targets)
         if not seat:
             return
         who = seat[0]
@@ -67,6 +66,20 @@ class Huiguang(Skill):
             dealt = min(stood - g.hp_of(who), stood)
             for _ in range(dealt):
                 g.count_use(player_id, "huiguang:damage", "game")
+
+
+    def _one_target(self, g, player_id: str, taken: str, targets: tuple[str, ...]) -> AnyGenerator:
+        """Whom the judged card's branch works on, as one 段 of its own (2026-12-22, the user's rule: the choice
+        after the judge is the 段 the 分水岭 leaves, asked 点名牌 → 确定; the branch and the judge have happened,
+        so the 段 has no 取消).  A computer seat is asked the seat as it always was."""
+        (seat,) = yield from g.ask_segment(
+            self, player_id,
+            Slot.seats(g.prompt_of(self, player_id, step="target"), self.name,
+                       "指定一名角色执行对应效果。", targets, least=1, most=1,
+                       pick="ally" if taken == "ziyang" else "enemy"),
+            cancel=False,
+        )
+        return seat
 
 
 @register

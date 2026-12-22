@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -42,9 +43,15 @@ class Huoming(Skill):
         others = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
         if not others:
             return                      # nobody to strike: there is nothing to ask
-        chosen = yield from g.ask_seats(ev.who, f"{self.id}:target", self.name,
-                                        "濒死时，可以对一名其他角色造成2点伤害；若其因此死亡，你回复至1点体力，否则你立即死亡。",
-                                        others, pick="enemy", optional=True, want=True)
+        try:
+            (chosen,) = yield from g.ask_segment(
+                self, ev.who,
+                Slot.seats(f"{self.id}:target", self.name,
+                           "濒死时，可以对一名其他角色造成2点伤害；若其因此死亡，你回复至1点体力，否则你立即死亡。",
+                           others, least=1, most=1, pick="enemy", asked={"optional": True, "want": True}),
+            )
+        except Declined:
+            return                      # 不发动: the dying goes on as it would, and the skill is not spent
         if not chosen:
             return                      # 不发动: the dying goes on as it would, and the skill is not spent
         g.awaken(ev.who, self)

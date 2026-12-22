@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -21,8 +22,15 @@ class Bodong(Skill):
                       if seat not in ev.targets and g.alive(seat) and g.distance(ev.who, seat) == 1)
         if not seats:
             return
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="add"), self.name,
-                                      "可增加一名与你距离为1的目标。", seats, optional=True, pick="enemy", word="不增加")
+        try:
+            (seat,) = yield from g.ask_segment(
+                self, ev.who,
+                Slot.seats(g.prompt_of(self, ev.who, step="add"), self.name,
+                           "可增加一名与你距离为1的目标。", seats, least=1, most=1, pick="enemy",
+                           asked={"optional": True, "word": "不增加"}),
+            )
+        except Declined:
+            return
         if seat:
             g.say(self, ev.who, f"增加{g.name(seat[0])}为目标")
             ev.extra = seat[0]
