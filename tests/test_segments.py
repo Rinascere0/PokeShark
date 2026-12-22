@@ -126,7 +126,9 @@ class LaidTests(SkillCase):
         # a 杀 after which nobody can be named is not offered at all
         reach[first] = ()
         laid = lay(self.engine, "P1", (self.first, self.seats(reach.__getitem__)))
-        self.assertEqual(tuple(place["after"] for place in laid.told), ({"*": [f"use:{second}"]}, {"*": ["target:AI2"]}))
+        self.assertEqual(tuple(place["after"] for place in laid.told),
+                         ({"*": [f"use:{second}"]},
+                          {f"use:{first}": None, f"use:{second}": ["target:AI2"]}))       # the dead way is said None
         # and where no way can be completed there is nothing to choose
         reach[second] = ()
         self.assertIsNone(lay(self.engine, "P1", (self.first, self.seats(reach.__getitem__))))
@@ -380,9 +382,9 @@ class PersonTests(SkillCase):
         walks: list[list[int]] = []
         laying = rules.lay
 
-        def measuring(g, player_id, slots):
+        def measuring(g, player_id, slots, **kwargs):
             walks.append([len(g._pending), len(g.logs)])                 # what stood when the 段 began to be told
-            laid = laying(g, player_id, slots)
+            laid = laying(g, player_id, slots, **kwargs)
             walks.append([len(g._pending) - walks[0][0], len(g.logs) - walks[0][1]])     # what telling it asked
             return laid
 
@@ -528,8 +530,10 @@ class SecondStepTests(SkillCase):
         pressed(engine, "xifa")
         request = engine.pending_request
         told = dict(request.context)["segment"]
-        self.assertEqual(told[2]["after"], {"swap target:AI1": [f"take:{theirs[0]}"], "target:AI1 trade": None,
-                                            "target:AI2 trade": None, "target:AI4 trade": None, "target:AI3 trade": None})
+        self.assertEqual(told[2]["after"], {"swap target:AI1": [f"take:{theirs[0]}"],
+                                            **{f"swap target:{seat}": None for seat in ("AI2", "AI4", "AI3")},
+                                            "target:AI1 trade": None, "target:AI2 trade": None,
+                                            "target:AI4 trade": None, "target:AI3 trade": None})
         self.assertEqual((told[2]["sort"], told[2]["says"]), ("cards", {}))   # what it says is the same however it was filled
         mark = len(self.texts(engine))
         engine.answer_prompt(("target:AI1", "swap", f"take:{theirs[0]}"))
@@ -577,13 +581,14 @@ class SecondStepTests(SkillCase):
         others = ["target:AI1", "target:AI2", "target:AI4", "target:AI3"]
         self.assertEqual(told[2]["after"], {f"duel use:{mine[0]}": others, f"dismantle use:{mine[0]}": others,
                                             f"steal use:{mine[0]}": ["target:AI1", "target:AI3"],          # 顺手牵羊: who has a card to lose
+                                            f"borrow_sword use:{mine[0]}": None,          # 借刀杀人: nobody holds a weapon
                                             **{f"{kind} use:{mine[0]}": None for kind in
                                                ("draw_two", "barbarians", "arrows", "peach_garden", "harvest")}})
         self.assertEqual(told[2]["says"][f"duel use:{mine[0]}"], "将【桃】（hearts:4）当【决斗】用于…")
         engine.answer_prompt((f"use:{mine[0]}", "dismantle", "target:AI1"))
         area_question = engine.pending_request
-        self.assertEqual(area_question.kind, "dismantle_area")
-        engine.answer_prompt(Router(default=FIRST)(area_question))
+        self.assertEqual(area_question.kind, "dismantle_area")     # the settlement's one 段 (its area, then its card)
+        engine.answer_prompt((Router(default=FIRST)(area_question),))
         self.assertEqual(self.zone(engine, mine[0]), "discard_pile")
 
     def test_恶作_as_借刀杀人_asks_who_holds_the_weapon_and_whom_its_杀_is_for_and_确定_uses_it_for_both(self) -> None:

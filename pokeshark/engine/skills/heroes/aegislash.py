@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import DAMAGE_CARDS, AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import DAMAGE_CARDS, AnyGenerator, Skill, Slot, register
 
 STANCES = ("jianzi", "dunzi")
 
@@ -77,6 +78,10 @@ class Yingqiu(Skill):
     offensive = True
 
     def on_card_resolved(self, g, ev) -> AnyGenerator:
+        """The card and whom, as the text says (2026-12-22, the user's rule: 遵从技能的顺序逻辑): for the person
+        both in one 段 -- the card, the target, 确定 -- and 取消 before that and nothing was paid.  A computer seat
+        is asked the card (its way to choose nothing among its options) and then whom, as it always was: the seat's
+        place is not on the way where no card was paid."""
         if (ev.player != ev.who or ev.how != "use" or ev.kind not in DAMAGE_CARDS or ev.by == self.id
                 or not g.in_own_turn(ev.who) or g.times_used(ev.who, self.id, "turn")):
             return
@@ -84,14 +89,20 @@ class Yingqiu(Skill):
         seats = tuple(seat for seat in ev.targets if seat != ev.who and g.alive(seat))
         if not black or not seats:
             return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                      "伤害牌结算后，可弃置一张黑色牌，视为对其一名目标使用一张【杀】（不计次数）。", black,
-                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        try:
+            lost, seat = yield from g.ask_segment(
+                self, ev.who,
+                Slot.cards(f"{self.id}:cost", self.name, "伤害牌结算后，可弃置一张黑色牌，视为对其一名目标使用一张【杀】（不计次数）。",
+                           black, category="discard", pick="least",
+                           asked={"optional": True, "word": "不发动", "want": True}),
+                Slot.seats(f"{self.id}:target", self.name, "视为对其目标之一使用一张【杀】。",
+                           lambda before, named: seats if before and before[0] else None, pick="enemy"),
+            )
+        except Declined:
+            return                                              # the person's 取消: nothing was paid
         if not lost:
-            return                                              # nothing paid: the turn's use is not spent
+            return                                              # the computer's 不发动: the turn's use is not spent
         g.count_use(ev.who, self.id, "turn")
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name, "视为对其目标之一使用一张【杀】。",
-                                      seats, pick="enemy")
         yield from g.discard_of(ev.who, lost, self)
         if seat and g.alive(seat[0]) and g.alive(ev.who):
             hurt = g.hp_of(seat[0])

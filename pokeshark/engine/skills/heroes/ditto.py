@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from pokeshark.data.heroes import COPYABLE_SKILLS
-from pokeshark.engine.skills import SKILLS, AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import SKILLS, AnyGenerator, Skill, Slot, register
 
 
 def copyable(g, player_id: str) -> tuple[tuple[str, str], ...]:
@@ -28,20 +29,29 @@ class Bianshen(Skill):
     id = "bianshen"
 
     def on_preparation(self, g, ev) -> AnyGenerator:
+        """Whom, then which of their skills, as the text says (2026-12-22, the user's rule: 遵从技能的顺序逻辑):
+        for the person both in one 段 -- the seat, the skill (a button on the line), 确定 -- and 取消 before that
+        and nothing was copied.  A computer seat is asked whom (its way to choose none) and then which, as it
+        always was: the skill's place is not on the way where no seat was named."""
         offers = copyable(g, ev.who)
         if not offers:
             return
         seats = tuple(dict.fromkeys(seat for seat, _ in offers))
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="hero"), self.name,
-                                      "准备阶段，可复制一名其他角色的一项可复制技能，至下个回合开始。", seats, pick="ally",
-                                      optional=True, want=True)
+        try:
+            seat, skill_id = yield from g.ask_segment(
+                self, ev.who,
+                Slot.seats(f"{self.id}:hero", self.name, "准备阶段，可复制一名其他角色的一项可复制技能，至下个回合开始。",
+                           seats, pick="ally", asked={"optional": True, "want": True}),
+                Slot.one(f"{self.id}:skill", self.name, "复制其一项技能。",
+                         lambda before, named: None if not before or not before[0]
+                         else tuple((item, f"复制【{SKILLS[item].name}】", item) for other, item in offers
+                                    if other == before[0][0])),
+            )
+        except Declined:
+            return                                              # the person's 取消: nothing was copied
         if not seat:
-            return                                      # 不发动
-        if not seat:
-            return
-        skill_id = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="skill"), self.name, "复制其一项技能。",
-                                        tuple((item, f"复制【{SKILLS[item].name}】", item) for other, item in offers
-                                              if other == seat[0]), pick="first")
+            return                                              # the computer's way to choose none
+        skill_id = skill_id[0] if skill_id else None
         if skill_id not in {item for _, item in offers}:
             return
         before = g.flag(ev.who, "bianshen")

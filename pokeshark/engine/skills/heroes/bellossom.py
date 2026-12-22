@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 from pokeshark.engine.state import Visibility
 
@@ -73,6 +74,26 @@ class Huawu(Skill):
     def _spent(self, g, player_id: str) -> None:
         g.count_use(player_id, self.id, "phase")
 
+    def _person_drop(self, g, player_id: str, step: str, what: str) -> AnyGenerator:
+        """The person's one 段 for a 是否发动 → 弃一张【花】 site: which 【花】 is spent for what -- 取消 is the
+        effect not used.  What it gives back is what ``drop_flower`` does (the 花, or None)."""
+        flowers = g.pile(player_id, FLOWER)
+        if not flowers:
+            return None
+        try:
+            lost = yield from g.ask_segment(
+                self, player_id,
+                Slot.cards(g.prompt_of(self, player_id, step=step), self.name, f"弃置一张【花】：{what}。",
+                           flowers, category="discard", pick="least",
+                           asked={"optional": True, "word": "不发动", "want": True}))
+        except Declined:
+            return None
+        if not lost:
+            return None
+        g.say(self, player_id, f"弃置一张【花】，{what}", lost)
+        yield from g.discard(lost)
+        return lost[0]
+
     def ready(self, g, player_id: str) -> bool:
         return bool(g.pile(player_id, FLOWER)) and self._left(g, player_id)
 
@@ -94,6 +115,14 @@ class Huawu(Skill):
 
     def _draw_one(self, g, ev) -> AnyGenerator:
         if not g.pile(ev.who, FLOWER) or not self._left(g, ev.who):
+            return
+        if g.opens_for(ev.who):
+            # the person: whether a 【花】 is spent is the 取消 of the one 段 that names it
+            dropped = yield from self._person_drop(g, ev.who, "draw", "摸一张牌")
+            if dropped is None:
+                return
+            self._spent(g, ev.who)
+            yield from g.draw(ev.who, 1, self.name)
             return
         if (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，摸一张牌。")):
             dropped = yield from drop_flower(g, self, ev.who, "draw", "摸一张牌")
@@ -126,6 +155,15 @@ class Huawu(Skill):
     def on_draw_phase(self, g, ev) -> AnyGenerator:
         if ev.count <= 0 or not g.pile(ev.who, FLOWER) or not self._left(g, ev.who):
             return
+        if g.opens_for(ev.who):
+            # the person: whether a 【花】 is spent is the 取消 of the one 段 that names it
+            dropped = yield from self._person_drop(g, ev.who, "draw_less", "少摸一张牌并回复1点体力")
+            if dropped is None:
+                return
+            self._spent(g, ev.who)
+            ev.count = int(ev.count) - 1
+            yield from g.heal(ev.who, 1)
+            return
         if (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，少摸一张牌并回复1点体力。")):
             dropped = yield from drop_flower(g, self, ev.who, "draw_less", "少摸一张牌并回复1点体力")
             if dropped is None:
@@ -136,6 +174,15 @@ class Huawu(Skill):
 
     def on_discard_phase(self, g, ev) -> AnyGenerator:
         if int(ev.excess) <= 0 or not g.pile(ev.who, FLOWER) or not self._left(g, ev.who):
+            return
+        if g.opens_for(ev.who):
+            # the person: whether a 【花】 is spent is the 取消 of the one 段 that names it
+            dropped = yield from self._person_drop(g, ev.who, "discard", "跳过弃牌并视为使用【五谷丰登】")
+            if dropped is None:
+                return
+            self._spent(g, ev.who)
+            ev.cancel = True
+            yield from g.use_as(ev.who, "harvest", (), (), skill=self)
             return
         if (yield from g.ask_yes(self, ev.who, "可以弃置一张【花】，跳过弃牌并视为使用【五谷丰登】。")):
             dropped = yield from drop_flower(g, self, ev.who, "discard", "跳过弃牌并视为使用【五谷丰登】")

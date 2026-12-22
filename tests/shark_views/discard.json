@@ -965,7 +965,7 @@
   "line": "张飞装备【诸葛连弩】。"
  },
  "request": {
-  "id": 404,
+  "id": 402,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "discard",

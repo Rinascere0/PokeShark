@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 from pokeshark.engine.state import GamePhase
 
@@ -22,17 +23,23 @@ class Tuxi(Skill):
         cards = tuple(g.hand(ev.target)) + tuple(g.equipment(ev.target))
         if len(cards) < 2:
             return
-        # the two cards are the question (exactly two, or 不发动: an optional prompt for more than one keeps its least)
-        chosen = yield from g.ask_cards(ev.who, f"{self.id}:cards", self.name,
-                                        f"可以使用突袭：选择{g.name(ev.target)}的两张牌，双方各秘密选择其中至少一张。", cards,
-                                        category="name", least=2, most=2, optional=True, word="不发动", want=True)
+        # which two of their cards, and which of them I pick in secret: one 段 -- 取消 is the skill not used (the
+        # two cards are the question: exactly two, or 不发动 where it is asked one after the other)
+        try:
+            chosen, mine = yield from g.ask_segment(
+                self, ev.who,
+                Slot.cards(f"{self.id}:cards", self.name,
+                           f"可以使用突袭：选择{g.name(ev.target)}的两张牌，双方各秘密选择其中至少一张。", cards,
+                           category="name", least=2, most=2,
+                           asked={"optional": True, "word": "不发动", "want": True}),
+                Slot.cards(f"{self.id}:mine", self.name, "秘密选择其中至少一张。",
+                           lambda before, named: tuple(before[0]) if before else None,
+                           category="pick", least=1, most=2))
+        except Declined:
+            return
         if g.finished or len(chosen) < 2:
             return
         g.count_use(ev.who, self.id, "play")
-        mine = yield from g.ask_cards(ev.who, f"{self.id}:mine", self.name, "秘密选择其中至少一张。",
-                                      tuple(chosen), category="pick", least=1, most=2)
-        if g.finished:
-            return
         theirs = yield from g.ask_cards(ev.target, f"{self.id}:theirs", self.name,
                                         f"{g.name(ev.who)}使用了突袭：秘密选择其中至少一张。",
                                         tuple(chosen), category="pick", least=1, most=2)

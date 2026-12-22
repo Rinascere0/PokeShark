@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 @register
@@ -27,14 +28,33 @@ class Baolie(Skill):
             return
         said = "可弃置其一个区域内至多两张牌（手牌随机）。"
         if len(areas) > 1:
-            # which area: the question of the skill itself, with 不发动 beside it (the third batch of that day)
-            area = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="area"), self.name, said, tuple(areas),
-                                        pick="hand", optional=True, want=True)
-            if not area:
-                return                                  # 不发动: the turn's use is not spent
+            # which area, then (on the ways of the equipment and the judgement area) which of their cards: one 段
+            # for the person (2026-12-22, the user's rule: 遵从技能的顺序逻辑) -- the area (a button on the line),
+            # the cards (in the tray: they are another's), 确定 -- and 取消 before that and the turn's use is not
+            # spent.  The way of the hand asks for no card: those are drawn at random.  A computer seat is asked the
+            # area (its way to choose nothing among its options) and then the cards, as it always was.
+            try:
+                taken, lost = yield from g.ask_segment(
+                    self, ev.who,
+                    Slot.one(f"{self.id}:area", self.name, said, tuple(areas), pick="hand",
+                             out=("pass", "不发动", "pass"), asked={"optional": True, "want": True}),
+                    Slot.cards(f"{self.id}:which", self.name, "弃置其中至多两张牌。",
+                               lambda before, named: None if not before or not before[0]
+                               else g.equipment(ev.target) if before[0][0] == "equip"
+                               else g.judgement_cards(ev.target) if before[0][0] == "judge" else None,
+                               category="discard", least=1, most=2, pick="most", asked={"want": True}),
+                )
+            except Declined:
+                return                                  # the person's 取消: the turn's use is not spent
+            if not taken:
+                return                                  # the computer's 不发动: the turn's use is not spent
+            area = taken[0]
             g.count_use(ev.who, f"{self.id}:used", "turn")
+            if area != "hand":
+                g.say(self, ev.who, f"爆裂：弃置{g.name(ev.target)}的{len(lost)}张牌")
         else:
             area = areas[0][0]
+            lost = ()
         if area == "hand":
             if len(areas) == 1:
                 # hand cards alone: nothing is left to choose -- the question is yes or no
@@ -48,15 +68,14 @@ class Baolie(Skill):
             while len(pool) > max(0, len(pool) + len(lost) - 2):
                 lost.append(pool.pop(pool.index(stream.choice(pool))))
             g.say(self, ev.who, f"爆裂：随机弃置{g.name(ev.target)}的{len(lost)}张手牌")
-        else:
+        elif len(areas) == 1:
             cards = g.equipment(ev.target) if area == "equip" else g.judgement_cards(ev.target)
             lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="which"), self.name,
-                                          "弃置其中至多两张牌。" if len(areas) > 1 else said, cards, category="discard",
-                                          least=1, most=min(2, len(cards)), pick="most", optional=len(areas) == 1, want=True)
+                                          said, cards, category="discard",
+                                          least=1, most=min(2, len(cards)), pick="most", optional=True, want=True)
             if not lost:
                 return                                  # 不发动: the turn's use is not spent
-            if len(areas) == 1:
-                g.count_use(ev.who, f"{self.id}:used", "turn")
+            g.count_use(ev.who, f"{self.id}:used", "turn")
             g.say(self, ev.who, f"爆裂：弃置{g.name(ev.target)}的{len(lost)}张牌")
         if lost:
             yield from g.discard_of(ev.who, lost, self)

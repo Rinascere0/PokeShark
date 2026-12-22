@@ -1556,9 +1556,10 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     view["decline"] = {"type": "choice", "ids": [decline["id"]]} if decline is not None else None
     view["cancelOn"] = view["decline"] is not None or bool(choice.chosen and choice.chosen != [choice.default])
     view["cancelTip"] = decline["words"] if decline is not None else ""
-    if tray is not None and tray["layout"] in ("order", "areas") and (tray["layout"] == "order" or view["useOn"]):
+    if told is None and tray is not None and tray["layout"] in ("order", "areas") and (tray["layout"] == "order" or view["useOn"]):
         # one arrangement of the tray is several answers to the rules: the key that confirms sends the first and the
-        # page sends the rest as the requests come (``queue``; ``followed`` says when)
+        # page sends the rest as the requests come (``queue``; ``followed`` says when).  A 段 is sent whole by its
+        # 确定 (its card is chosen in its place, never queued)
         steps = tray_steps(model, choice, tray)
         if steps:
             view["answer"], view["queue"], view["useOn"] = steps[0]["answer"], steps[1:], True
@@ -1708,7 +1709,11 @@ def _segment_words(model: Mapping[str, Any], request: Mapping[str, Any], told: l
     seats = names_of(model)
 
     def asks(place: Mapping[str, Any], before: list[list[str]]) -> str:
-        return segment_says(place, before) + how_many({"min": place["least"], "max": place["most"], "options": []},
+        # what the place offers, as the request carries it: the note says 要选N张 where it takes exactly N (the 段's
+        # 取消 is the way out of its places), 要选N项 where what it takes is neither card nor seat
+        offered = {option_id for way in place["after"].values() if way for option_id in way}
+        options = [{"category": "pass"}] + [option for option in request["options"] if option["id"] in offered]
+        return segment_says(place, before) + how_many({"min": place["least"], "max": place["most"], "options": options},
                                                       view["word"])
 
     parts: list[str] = []
@@ -1796,9 +1801,18 @@ def tray_of(model: Mapping[str, Any], choice: Choice) -> dict | None:
     told = segment_of(request)
     where = segment_where(request, choice.chosen) if told is not None else None
     open_ = where["open"] if where is not None else None
+    # which place of a 段 is asked in now (the last on the way where every place is satisfied) says how the tray
+    # is laid: a place whose kind asks for an area of a seat is answered in its slots, another place in the pick
+    # (2026-12-22: the settlement of 过河拆桥 and 顺手牵羊 is one 段, its area then its card)
+    asked = None
+    if told is not None:
+        asked = where["at"] if where["at"] is not None else max(
+            (k for k, place in enumerate(told) if segment_offered(place, where["picks"][:k]) is not None), default=0)
     if request["prompt"] in ORDER_PROMPTS:
         layout, zones = "order", _order_zones(model, choice)
-    elif request["prompt"] in AREA_PROMPTS:
+    elif told is not None and told[asked]["kind"] in AREA_PROMPTS:
+        layout, zones = "areas", [_areas_zone(model, choice)]
+    elif told is None and request["prompt"] in AREA_PROMPTS:
         layout, zones = "areas", [_areas_zone(model, choice)]
     elif _elsewhere(model, open_):
         layout, zones = "pick", _pick_zones(model, choice, open_)
@@ -1807,9 +1821,7 @@ def tray_of(model: Mapping[str, Any], choice: Choice) -> dict | None:
     # a 段's tray says what the place it is asking in asks (a place of the 段 asked in the tray is answered there)
     message = request["message"]
     if where is not None:
-        at = where["at"] if where["at"] is not None else max(
-            (k for k, place in enumerate(told) if segment_offered(place, where["picks"][:k]) is not None), default=0)
-        message = segment_says(told[at], where["picks"][:at]) or message
+        message = segment_says(told[asked], where["picks"][:asked]) or message
     return {"layout": layout, "title": request["title"], "message": message,
             "min": request["min"], "max": request["max"], "zones": zones}
 
@@ -1887,10 +1899,13 @@ def _pick_zones(model: Mapping[str, Any], choice: Choice, open_: Mapping[str, in
     mine = next(seat for seat in model["seats"] if seat["me"])
     hand = {card["id"]: card for card in model["hand"]}
     equipped = {slot["card"]["id"]: slot["card"] for slot in mine["slots"] if slot["card"]}
+    # a card that answers in two ways is shown with the answer of the place asked in now, then of the deepest place
+    # that still takes it (突袭: the two named are down, and the card is clicked again for the secret pick)
+    order = sorted(request["options"], key=lambda o: -open_[o["id"]]) if open_ is not None else request["options"]
     first: dict[str, str] = {}
-    for option in request["options"]:
+    for option in order:
         if option["card"] and option["card"]["id"] not in first:
-            first[option["card"]["id"]] = option["id"]       # a card that answers in two ways is shown with the first
+            first[option["card"]["id"]] = option["id"]
     zones = []
     if any(card_id in first for card_id in hand):
         zones.append({"id": "hand", "label": TRAY_LABELS["hand"],
@@ -1911,9 +1926,18 @@ def _pick_zones(model: Mapping[str, Any], choice: Choice, open_: Mapping[str, in
     # asked for the tray to hold every card that was revealed)
     revealed = {card["id"]: card for card in request.get("pool", ())}
     items = [_item(first.get(card_id), card, choice, off=card_id not in first) for card_id, card in revealed.items()]
-    items += [_item(option["id"], option["card"], choice) for option in request["options"]
-              if option["card"] and option["card"]["id"] not in hand and option["card"]["id"] not in equipped
-              and option["card"]["id"] not in mine_piles and option["card"]["id"] not in revealed]
+    elsewhere = [option for option in request["options"]
+                 if option["card"] and option["card"]["id"] not in hand and option["card"]["id"] not in equipped
+                 and option["card"]["id"] not in mine_piles and option["card"]["id"] not in revealed]
+    if open_ is not None:
+        # a 段: a card the places take twice (突袭 names it, then takes one of the named) stands ONCE, with the
+        # answer of the place asked in now (``first``)
+        shown_cards: dict[str, dict] = {}
+        for option in elsewhere:
+            shown_cards.setdefault(option["card"]["id"], option["card"])
+        items += [_item(first[card_id], card, choice) for card_id, card in shown_cards.items()]
+    else:
+        items += [_item(option["id"], option["card"], choice) for option in elsewhere]
     if items:
         zones.append({"id": "shown", "label": TRAY_LABELS["shown"], "items": items})
     return zones

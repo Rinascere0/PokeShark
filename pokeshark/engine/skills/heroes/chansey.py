@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 @register
@@ -13,20 +14,31 @@ class Qiyuan(Skill):
     id = "qiyuan"
 
     def on_turn_ended(self, g, ev) -> AnyGenerator:
+        """The card and whom, as the text says (2026-12-22, the user's rule: 遵从技能的顺序逻辑): for the person
+        both in one 段 -- the card, the seat, 确定 -- and 取消 before that and the wish was not made.  A computer
+        seat is asked the card (its way to choose nothing among its options) and then whom, as it always was: the
+        seat's place is not on the way where no card was paid."""
         if ev.player != ev.who:
             return
         red = tuple(card_id for card_id in g.areas(ev.who) if g.color(card_id) == "red")
         targets = tuple(seat for seat in g.seats() if not g.in_state(seat, "wish"))
         if not red or not targets:
             return
-        card = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                      "结束阶段，可以弃置一张红色牌，令一名角色获得【愿】：其下个准备阶段移除之，期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。", red,
-                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        try:
+            card, seat = yield from g.ask_segment(
+                self, ev.who,
+                Slot.cards(f"{self.id}:cost", self.name,
+                           "结束阶段，可以弃置一张红色牌，令一名角色获得【愿】：其下个准备阶段移除之，期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。",
+                           red, category="discard", pick="least",
+                           asked={"optional": True, "word": "不发动", "want": True}),
+                Slot.seats(f"{self.id}:target", self.name, "令一名角色获得【愿】。",
+                           lambda before, named: targets if before and before[0] else None, pick="ally"),
+            )
+        except Declined:
+            return                                              # the person's 取消: the wish was not made
         if not card:
-            return
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                      "令一名角色获得【愿】。", targets, pick="ally")
-        if not card or not seat or g.finished:
+            return                                              # the computer's 不发动
+        if not seat or g.finished:
             return
         yield from g.discard_of(ev.who, (card[0],), self)
         g.say(self, ev.who, f"{g.name(seat[0])}获得【愿】")

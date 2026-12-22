@@ -636,11 +636,12 @@ class SkillRules(SkillKit):
     def cards_question(self, player_id: str, kind: str, title: str, message: str, cards: tuple[str, ...], *,
                        least: int = 1, most: int | None = None, category: str = "discard", pick: str = "least",
                        optional: bool = False, word: str = "不选择", context: dict[str, Any] | None = None,
-                       want: bool | None = None) -> Question | None:
+                       want: bool | None = None, hint: bool = True) -> Question | None:
         """The question ``ask_cards`` asks, made before it is put: its options (the way out first where
         ``optional``), how many it takes and what the computer is told of it.  None where nothing is to be chosen
         -- no card, or fewer than it takes once the cards marked 切裂 are left out -- as ``ask_cards`` then chooses
-        nothing."""
+        nothing.  ``hint`` False asks it as the engine's own questions are asked: no word of its own for the
+        computer, which goes by the rule of the kind."""
         offered = tuple(cards)
         cards = tuple(card_id for card_id in offered if not self._is_cut(player_id, card_id))
         wanted = min(least, most if most is not None else least)
@@ -652,7 +653,8 @@ class SkillRules(SkillKit):
             options = (ChoiceOption("pass", word, "pass"),) + options
         return Question(kind, title, message, options, least=0 if optional and least <= 1 else min(least, most), most=most,
                         context=dict(context) if context else None,
-                        ai=self._hint({"pick": pick, "categories": [category], "optional": optional}, want, min(least, most)))
+                        ai=self._hint({"pick": pick, "categories": [category], "optional": optional}, want, min(least, most))
+                        if hint else None)
 
     def ask_question(self, player_id: str, question: Question) -> AnyGenerator:
         """Put a question that was made apart (``cards_question``, ``seats_question``): as ``ask`` puts it."""
@@ -694,10 +696,11 @@ class SkillRules(SkillKit):
     def seats_question(self, kind: str, title: str, message: str, seats: tuple[str, ...], *, least: int = 1,
                        most: int = 1, pick: str = "enemy", optional: bool = False, word: str = "不选择",
                        context: dict[str, Any] | None = None, want: bool | None = None,
-                       prefix: str = "target:") -> Question | None:
+                       prefix: str = "target:", hint: bool = True) -> Question | None:
         """The question ``ask_seats`` asks, made before it is put; None where no seat is offered.  ``prefix``: what
         the options are named by (``target:``) -- another where two places of one 段 both name seats, whose options
-        must not share an id (恶作's 借刀杀人: the wielder, then whom its 【杀】 is for)."""
+        must not share an id (恶作's 借刀杀人: the wielder, then whom its 【杀】 is for).  ``hint`` False asks it
+        as the engine's own questions are asked: no word of its own for the computer."""
         seats = tuple(seats)
         if not seats:
             return None
@@ -706,7 +709,7 @@ class SkillRules(SkillKit):
             options = (ChoiceOption("pass", word, "pass"),) + options
         return Question(kind, title, message, options, least=0 if optional and least <= 1 else min(least, len(seats)),
                         most=min(most, len(seats)), context=dict(context) if context else None,
-                        ai=self._hint({"pick": pick, "optional": optional}, want, min(least, len(seats))))
+                        ai=self._hint({"pick": pick, "optional": optional}, want, min(least, len(seats))) if hint else None)
 
     def ask_seats(self, player_id: str, kind: str, title: str, message: str, seats: tuple[str, ...], *, least: int = 1,
                   most: int = 1, pick: str = "enemy", optional: bool = False, word: str = "不选择",
@@ -1028,6 +1031,15 @@ class SkillRules(SkillKit):
         skill, and nothing is done of it before 确定."""
         return self.segments and self._player(player_id).control is ControlType.HUMAN
 
+    def opens_for(self, player_id: str) -> bool:
+        """Whether the person is answering this seat itself, so its 段 may be asked whole: the seat is the
+        person's with 段 on (``_opens_for``) and the answer is not the computer's for it (托管, the recorded
+        games -- ``_by_computer``, which ``run_skill`` sets for its own skills).  A skill asked at a timing is
+        not inside ``run_skill``, so it asks this itself where its two questions are not one 段's places for a
+        computer: what the computer answers stays the questions it always was asked, in the order it always was
+        asked them (2026-12-22, the third step of the 分水岭)."""
+        return self._opens_for(player_id) and not self._by_computer
+
     def _commit(self, targets: tuple[str, ...] = ()) -> None:
         """The skill the person's button opened is used from here on: it counts, and it is among the public
         actions -- naming the seats its 段 chose, as the button of a computer names them."""
@@ -1050,19 +1062,33 @@ class SkillRules(SkillKit):
 
     # -- asking by 段 ------------------------------------------------------------------------------------------
 
-    def ask_segment(self, skill: Skill, player_id: str, *slots: Slot, seats: tuple[str, ...] = ()) -> AnyGenerator:
+    def ask_segment(self, skill: Skill, player_id: str, *slots: Slot, seats: tuple[str, ...] = (),
+                    cancel: bool = True) -> AnyGenerator:
         """One 段 of an active skill: what was chosen in each of its places, in their order, as what the place's
         question gives back (the cards, the seats; nothing where nothing was chosen there) -- ``engine/segments.py``
         says what a 段 is and how a skill writes its places.
 
         For the person the whole 段 is one question, and 取消 comes back as ``Declined``, which ends the skill's
-        method where it stands.  For a computer seat -- and wherever the button named the seats (``seats``, a
-        computer's way) -- each place is asked as the skill asked it before there were 段: the same questions in
-        the same order.  The person's seat answered by the computer (托管, the recorded games) is asked the same
-        way: the 段 is put to the person who is answering, not to the one whose answers come from the computer."""
+        method where it stands.  ``cancel=False`` asks a 段 that nothing can be got out of -- the skill has already
+        run what came before (迟钝's draw, the settlement of a used card): 取消 is not among what is offered, and
+        what comes back fills every place the way taken runs through.  For a computer seat -- and wherever the
+        button named the seats (``seats``, a computer's way) -- each place is asked as the skill asked it before
+        there were 段: the same questions in the same order.  The person's seat answered by the computer (托管, the
+        recorded games) is asked the same way: the 段 is put to the person who is answering, not to the one whose
+        answers come from the computer."""
         if seats or not self._opens_for(player_id) or self._by_computer:
             return (yield from self._asked_one_by_one(player_id, slots, tuple(seats)))
-        return (yield from self._asked_whole(skill, player_id, slots))
+        return (yield from self._asked_whole(skill.name, player_id, slots, cancel=cancel))
+
+    def ask_segment_of(self, title: str, player_id: str, *slots: Slot, cancel: bool = True,
+                       context: dict[str, Any] | None = None) -> AnyGenerator:
+        """One 段 asked where no skill stands behind it -- the settlement of a used card (过河拆桥: which area,
+        then which of its cards): as ``ask_segment``, with the title given (the card's name) instead of a skill's.
+        ``context`` rides on the request beside the 段's places (the seat the areas are of, which a page's tray
+        reads); it says nothing to the rules."""
+        if not self._opens_for(player_id) or self._by_computer:
+            return (yield from self._asked_one_by_one(player_id, slots, ()))
+        return (yield from self._asked_whole(title, player_id, slots, cancel=cancel, context=context))
 
     def _asked_one_by_one(self, player_id: str, slots: tuple[Slot, ...], seats: tuple[str, ...]) -> AnyGenerator:
         """The places of a 段 asked one after the other, as a computer seat is asked them.  Where the button named
@@ -1093,14 +1119,17 @@ class SkillRules(SkillKit):
             found.append(question.answered(answer))
         return tuple(found)
 
-    def _asked_whole(self, skill: Skill, player_id: str, slots: tuple[Slot, ...]) -> AnyGenerator:
-        """The 段 as the person is asked it: one question, 取消 included (``engine/segments.lay`` says what it
-        tells).  Nothing is done until it is answered."""
+    def _asked_whole(self, title: str, player_id: str, slots: tuple[Slot, ...], *, cancel: bool = True,
+                     context: dict[str, Any] | None = None) -> AnyGenerator:
+        """The 段 as the person is asked it: one question, 取消 included where the 段 can be got out of
+        (``engine/segments.lay`` says what it tells).  Nothing is done until it is answered.  ``title`` is what
+        the request is of (the skill's name, or the card's where no skill stands behind it); ``context`` rides on
+        the request beside the 段's places."""
         if not self._player(player_id).alive:
             return tuple(() for _ in slots)
         kept = len(self._pending), len(self.logs)
         try:
-            laid = lay(self, player_id, slots)
+            laid = lay(self, player_id, slots, cancel=cancel)
         finally:
             # what the rules were asked while finding out what each place offers after each choice is not kept:
             # 破格 draws a card each time its question is put (PENDING 73), and a card is not earned by lighting
@@ -1110,8 +1139,10 @@ class SkillRules(SkillKit):
         if laid is None:
             return tuple(() for _ in slots)
         told = laid.told
-        request = DecisionRequest(told[0]["kind"], player_id, skill.name, told[0]["message"], laid.options,
-                                  min_choices=0, max_choices=sum(place["most"] for place in told), context=(("segment", told),))
+        request = DecisionRequest(told[0]["kind"], player_id, title, told[0]["message"], laid.options,
+                                  min_choices=0 if cancel else 1,
+                                  max_choices=sum(place["most"] for place in told),
+                                  context=(("segment", told), *[(key, value) for key, value in (context or {}).items()]))
         self._segment = (player_id, slots)
         try:
             answer = yield request
@@ -1119,7 +1150,9 @@ class SkillRules(SkillKit):
             self._segment = None
         if answer == "pass":
             raise Declined()
-        places = segment_split(answer, told)
+        # one answer comes back as the id alone (``answer_prompt`` sends it so): the places are read from the ids
+        # as a whole, never from a string of them
+        places = segment_split((answer,) if isinstance(answer, str) else answer, told)
         values = laid.values(places)
         # a place the 段 skips on the way the answer went has no entry of its own in ``told``: what each place of
         # the skill's 段 chose is read by the place's own index (``at``, what ``lay`` wrote)

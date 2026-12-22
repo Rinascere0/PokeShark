@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 @register
@@ -16,21 +17,42 @@ class Shensu(Skill):
     offensive = True
 
     def on_round_started(self, g, ev) -> AnyGenerator:
+        """The card and whom, as the text says (2026-12-22, the user's rule: 遵从技能的顺序逻辑): for the person
+        both in one 段 -- the card, the target, 确定 -- and 取消 before that and nothing was paid; the card is thrown
+        away after the 段 is confirmed, with the deemed use.  For a seat the computer answers (and where 段 are not
+        asked at all) the questions stay as they always were, the card thrown away between them -- the computer's
+        course is what the corpus pins, and it must not move."""
         if g.finished or not g.alive(ev.who) or not g.areas(ev.who):
             return
         targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
         if not targets:
             return
-        lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                      "每轮开始时，可弃置一张牌，视为使用无距离限制的普通【杀】。", g.areas(ev.who),
-                                      category="discard", pick="least", optional=True, word="不发动", want=True)
-        if not lost:
-            return
-        yield from g.discard_of(ev.who, lost, self)
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
-                                      "此【杀】的目标。", targets, least=1, most=1, pick="enemy")
-        if not seat:
-            return
+        if g.opens_for(ev.who):
+            try:
+                lost, seat = yield from g.ask_segment(
+                    self, ev.who,
+                    Slot.cards(f"{self.id}:cost", self.name, "每轮开始时，可弃置一张牌，视为使用无距离限制的普通【杀】。",
+                               g.areas(ev.who), category="discard", pick="least",
+                               asked={"optional": True, "word": "不发动", "want": True}),
+                    Slot.seats(f"{self.id}:target", self.name, "此【杀】的目标。",
+                               lambda before, named: targets if before and before[0] else None, pick="enemy"),
+                )
+            except Declined:
+                return                                          # the person's 取消: nothing was paid
+            if not lost:
+                return                                          # 托管's way to choose nothing
+            yield from g.discard_of(ev.who, lost, self)
+        else:
+            lost = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
+                                          "每轮开始时，可弃置一张牌，视为使用无距离限制的普通【杀】。", g.areas(ev.who),
+                                          category="discard", pick="least", optional=True, word="不发动", want=True)
+            if not lost:
+                return
+            yield from g.discard_of(ev.who, lost, self)
+            seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
+                                          "此【杀】的目标。", targets, least=1, most=1, pick="enemy")
+            if not seat:
+                return
         before = g.hp_of(seat[0])
         yield from g.use_as(ev.who, "sha", (), (seat[0],), skill=self)
         if g.spent(ev.who, "duolin") and g.hp_of(seat[0]) < before:

@@ -12,7 +12,7 @@ from pokeshark.engine.actions import ActionIntent, ChoiceOption, DecisionRequest
 from pokeshark.engine.ai import SimpleAI
 from pokeshark.engine.kinds import DamageKind, KillReason
 from pokeshark.engine.observation import ObservationView, PublicActionRecord, make_observation
-from pokeshark.engine.segments import NotAnAnswer, segment_split
+from pokeshark.engine.segments import NotAnAnswer, Slot, segment_split
 from pokeshark.engine.skills import CARD_OF_DAMAGE, NATURES, SKILLS, Skill, SkillRules, run_skill_method
 from pokeshark.engine.state import (
     ControlType, EventFrame, GamePhase, GameState, PlayerState, Visibility,
@@ -2625,6 +2625,48 @@ class GameEngine(SkillRules):
         if not self._player(target_id).alive or not self._has_interactable_card(target_id):
             return None, None
         areas = dict(self._interactable_areas(target_id))
+        if self.opens_for(source_id):
+            # the person: which area, and which of its visible cards, is one 段 with no 取消 -- the card is used
+            # and its settlement must choose (取消 would mean nothing: the trick is already on the table).  A
+            # computer seat is asked as it was: the two questions, the hidden hand drawn by lot between them, an
+            # area of one card taken without a question -- so the places are asked with no word of their own for
+            # the computer (hint=False: its rule for the kind reads the seat named in the context).
+            asked = area_choice is None or area_choice not in areas
+            here = None if asked else area_choice
+            slots = []
+            if asked:
+                slots.append(Slot.one(f"{prompt_key}_area", title,
+                                      f"选择{self._hero_name(self._player(target_id))}的一个有牌区域。",
+                                      tuple((area, label.replace("弃置", "取得") if prompt_key == "steal" else label, area)
+                                            for area, label in areas.items()),
+                                      context={"target_id": target_id}, hint=False))
+
+            def visible(before, named):
+                zone = before[0][0] if before else here
+                if zone is None or zone == "hand":
+                    return None                             # the hidden hand is drawn by lot
+                pickable = self._pickable(target_id, zone)
+                return pickable if len(pickable) > 1 else None    # an area of one card is taken without a question
+
+            slots.append(Slot.cards(f"{prompt_key}_visible_card", title, "选择一张明置牌。", visible,
+                                    category="card", context={"target_id": target_id}, hint=False))
+            taken = yield from self.ask_segment_of(title, source_id, *slots, cancel=False,
+                                                   context={"target_id": target_id})
+            if asked:
+                zone = taken[0][0] if taken and taken[0] else None
+                picked = tuple(taken[1]) if len(taken) > 1 else ()
+            else:
+                zone, picked = here, (tuple(taken[0]) if taken and taken[0] else ())
+            if zone is None:
+                return None, None
+            pickable = self._pickable(target_id, zone)
+            if not pickable:
+                return None, zone
+            if zone == "hand":
+                return self.state.random_stream.choice(pickable), zone
+            if picked:
+                return picked[0], zone
+            return pickable[0], zone                        # the area offered one card: it is taken without a question
         if area_choice is None or area_choice not in areas:
             options = tuple(ChoiceOption(area, label.replace("弃置", "取得") if prompt_key == "steal" else label, area)
                             for area, label in areas.items())

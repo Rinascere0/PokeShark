@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 def wounded(g, hero_id: str, *, others_of: str | None = None) -> tuple[str, ...]:
@@ -45,19 +46,29 @@ class Yaowen(Skill):
                 yield from g.obtain(ev.who, given)
 
     def on_turn_ended(self, g, ev) -> AnyGenerator:
+        """The card and whom, as the text says (2026-12-22, the user's rule: 遵从技能的顺序逻辑): for the person
+        both in one 段 -- the card, the seat, 确定 -- and 取消 before that and nothing was paid.  A computer seat is
+        asked the card (its way to choose nothing among its options) and then whom, as it always was: the seat's
+        place is not on the way where no card was paid."""
         if ev.player != ev.who or g.flag(ev.who, "yaowen_dealt"):
             return
         reds = g.cards_of(ev.who, color="red")
         others = wounded(g, ev.who, others_of=ev.who)
         if not reds or not others:
             return
-        given = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="cost"), self.name,
-                                       "本回合没有造成过伤害；可以弃置一张红色牌，令一名其他角色回复1点体力。", reds,
-                                       category="discard", pick="least", optional=True, word="不发动", want=True)
+        try:
+            given, seat = yield from g.ask_segment(
+                self, ev.who,
+                Slot.cards(f"{self.id}:cost", self.name, "本回合没有造成过伤害；可以弃置一张红色牌，令一名其他角色回复1点体力。",
+                           reds, category="discard", pick="least",
+                           asked={"optional": True, "word": "不发动", "want": True}),
+                Slot.seats(f"{self.id}:heal", self.name, "令一名其他角色回复1点体力。",
+                           lambda before, named: others if before and before[0] else None, pick="ally"),
+            )
+        except Declined:
+            return                                              # the person's 取消: nothing was paid
         if not given:
-            return
-        seat = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="heal"), self.name,
-                                      "令一名其他角色回复1点体力。", others, pick="ally")
+            return                                              # the computer's 不发动
         if not seat:
             return
         yield from g.discard_of(ev.who, given, self)

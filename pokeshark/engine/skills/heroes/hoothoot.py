@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 from pokeshark.engine.state import Visibility
 
 FIVE = 5
+
+NAMED = frozenset({"sha", "duel", "dismantle", "steal", "indulgence"})
+"""The cards 立即使用 asks whom they are used at."""
 
 
 @register
@@ -52,9 +56,44 @@ class Bumian(Skill):
                     g._discard_card(card_id)
             g.say(self, player_id, "没有当前可以使用的牌，亮出的牌都置入弃牌堆")
         if taken is not None and nothing_usable and not g.finished and g.usable_now(player_id, taken):
+            kind_id = g.card_is(player_id, taken)
+            if g.opens_for(player_id) and (kind_id in NAMED or kind_id == "borrow_sword"):
+                yield from self._use_gained(g, player_id, taken, kind_id)
+                return
             if not (yield from g.ask_yes(self, player_id, "展示的手牌中没有可以使用的牌；可以立即使用获得的牌。")):
                 return
             targets = yield from g.ask_card_targets(player_id, g.prompt_of(self, player_id, step="use"), self.name,
                                                     f"将{g.card_word(taken)}用于…", taken)
             if targets is not None:
                 yield from g.use_card(player_id, taken, targets, skill=self)
+
+    def _use_gained(self, g, player_id: str, taken: str, kind_id: str) -> AnyGenerator:
+        """The person uses the gained card at once: whether it is used at all is the 取消 of the one 段 that names
+        whom it is used at (a card that names nobody keeps its 是否 question -- nothing to choose with it)."""
+        use_kind = g.prompt_of(self, player_id, step="use")
+        try:
+            if kind_id == "borrow_sword":
+                wielders = g._borrow_sword_wielders(player_id)
+                if not wielders:
+                    return
+                wielder, aim = yield from g.ask_segment(
+                    self, player_id,
+                    Slot.seats(use_kind, self.name, f"将{g.card_word(taken)}用于…", wielders, pick="enemy"),
+                    Slot.seats(f"{use_kind}:aim", self.name, "其【杀】用于…",
+                               lambda before, named: g._borrow_sword_targets(before[0][0], player_id)
+                               if before and before[0] else None,
+                               pick="enemy", prefix="aim:"))
+                targets = (wielder[0], aim[0])
+            else:
+                seats = g.card_targets(player_id, kind_id, taken)
+                if not seats:
+                    return
+                (target,) = yield from g.ask_segment(
+                    self, player_id,
+                    Slot.seats(use_kind, self.name,
+                               f"展示的手牌中没有可以使用的牌；将{g.card_word(taken)}用于…", seats,
+                               pick="duel" if kind_id == "duel" else "enemy"))
+                targets = (target,)
+        except Declined:
+            return
+        yield from g.use_card(player_id, taken, targets, skill=self)

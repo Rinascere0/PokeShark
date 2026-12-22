@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.segments import Declined
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 SOLO_TRICKS = ("indulgence", "duel", "dismantle", "steal")
 """The delayed and damage tricks that name one target (正义): the AoE tricks name everyone and 借刀杀人 two seats."""
@@ -41,12 +42,25 @@ class Bufqu(Skill):
         targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
         struck = ()
         if len(branches) == 2:
-            # which of the two: the question of the skill itself, with 不发动 beside it (the third batch of that day)
-            taken = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="what"), self.name, said,
-                                         tuple((key, word, kind, tip) for key, word, kind, tip in branches),
-                                         pick=branches[0][0], optional=True, want=True)
+            # which of the two, and (on the way of the blow) whom: one 段 for the person (2026-12-22, the user's
+            # rule: 遵从技能的顺序逻辑) -- the choice (a button on the line), the seat, 确定 -- and 取消 before that
+            # and the one use of the skill is kept.  A computer seat is asked the choice (its way to choose nothing
+            # among its options) and then whom, as it always was: the seat's place is not on the way of the draw.
+            try:
+                taken, struck = yield from g.ask_segment(
+                    self, ev.who,
+                    Slot.one(f"{self.id}:what", self.name, said,
+                             tuple((key, word, kind, tip) for key, word, kind, tip in branches), pick=branches[0][0],
+                             out=("pass", "不发动", "pass"), asked={"optional": True, "want": True}),
+                    Slot.seats(f"{self.id}:target", self.name, "对一名其他角色造成1点伤害。",
+                               lambda before, named: targets if before and before[0] and before[0][0] == "hurt" else None,
+                               pick="enemy"),
+                )
+            except Declined:
+                return                                  # the person's 取消: the one use of the skill is kept
+            taken = taken[0] if taken else None
             if not taken:
-                return                                  # 不发动: the one use of the skill is kept
+                return                                  # the computer's 不发动: the one use of the skill is kept
         elif branches[0][0] == "hurt":
             # one thing to do and a seat to name: the seat is the question
             if not targets:
