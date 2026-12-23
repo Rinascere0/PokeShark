@@ -1336,6 +1336,20 @@ def skills_shown(model: Mapping[str, Any], choice: Choice) -> list[dict]:
     return entries
 
 
+PLAIN_KIND_OF = {"kill": "sha", "tao": "tao", "jiu": "jiu"}
+"""The kind a plain action of the play phase is of, by the head of its id (王牌's menu, 2026-12-23)."""
+KIND_ORDER = ("sha_fire", "sha_thunder", "sha", "jiu", "tao")
+"""The menu's order: the user's list (火杀 雷杀 杀 酒 桃)."""
+
+
+def _own_kind_of(model: Mapping[str, Any], wanted: set[str]) -> str | None:
+    """The kind the plain (no skill) actions of the cards chosen make of them."""
+    for action in model.get("request", {}).get("actions", ()):
+        if not action.get("skill") and not action.get("choice") and set(cards_of(action)) == wanted:
+            return PLAIN_KIND_OF.get(action["id"].split(":")[1])
+    return None
+
+
 def scope_of(request: Mapping[str, Any], choice: Choice) -> list[dict]:
     """The actions of a play that are chosen among now: those of the skill that was chosen; or, with no skill, what
     can be done without one -- unless nothing can be done with the cards that are down but by a skill, when it is
@@ -1383,11 +1397,13 @@ class Choice:
         self.split = 0                           # ... and how many of them are on top
         self.mark: int | None = None             # the card of it that was clicked and waits for the one it swaps with
         self.note: str | None = None             # the tray of a seat's slots: the card clicked in the area chosen
+        self.as_kind: str | None = None          # the kind a menu of kinds picked for the cards chosen (王牌)
 
     def data(self) -> dict:
         """The choice as data, to be compared with the web page's."""
         return {"asked": self.asked, "cards": list(self.cards), "skill": self.skill, "by_skill": self.by_skill,
-                "targets": list(self.targets), "chosen": list(self.chosen), "default": self.default}
+                "targets": list(self.targets), "chosen": list(self.chosen), "default": self.default,
+                "as_kind": self.as_kind}
 
     def sync(self, model: Mapping[str, Any]) -> None:
         """Drop what was chosen for another request, or for a time the page answers by itself.  What was chosen for
@@ -1459,6 +1475,12 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     choice.by_skill = choice.by_skill and choice.skill is not None
     every = [action for action in request["actions"] if of_the_hand(model, action)]
     scope = [action for action in scope_of(request, choice) if of_the_hand(model, action)]
+    if choice.as_kind is not None:
+        # the menu picked a kind: only the actions of that kind are chosen among now (王牌, 2026-12-23)
+        scope = [action for action in scope
+                 if action.get("choice") == choice.as_kind
+                 or (not action.get("skill") and not action.get("choice")
+                     and PLAIN_KIND_OF.get(action["id"].split(":")[1]) == choice.as_kind)]
     kept = [card_id for card_id in choice.cards
             if any(card_id in cards_of(action) for action in scope)]
     if kept != choice.cards:
@@ -1502,6 +1524,25 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     view["end"] = True
     view["targetable"], view["targeted"] = targetable, list(choice.targets)
 
+    # a skill and the cards chosen that several kinds answer offer the menu of them (王牌, 2026-12-23, the
+    # user's word: 点哪个变哪个 -- nothing is answered while it stands): the card's own use among them
+    menu: list[dict] = []
+    if choice.skill is not None and choice.as_kind is None and not choice.targets and choice.cards:
+        wanted = set(choice.cards)
+        kinds: dict[str, str] = {}
+        for action in (*scope, *(action for action in every if not action.get("skill"))):
+            if set(cards_of(action)) != wanted:
+                continue
+            kind_id = action.get("choice") or PLAIN_KIND_OF.get(action["id"].split(":")[1])
+            if kind_id and kind_id not in kinds:
+                kinds[kind_id] = action["label"].replace("使用", "", 1)
+        if len(kinds) >= 2:
+            menu = [{"id": f"as_kind:{kind_id}", "text": kinds[kind_id], "card": None, "look": "",
+                     "checked": False, "tip": ""}
+                    for kind_id in sorted(kinds, key=lambda item: KIND_ORDER.index(item) if item in KIND_ORDER else 99)]
+            view["buttons"] = menu
+            view["answer"], view["useOn"], view["targetable"], view["targeted"] = None, False, [], []
+
     # which cards of the hand can be clicked now: only those of the skill chosen by its button, or every card that is
     # something by itself or by one skill alone (a card two of them have to be used as one comes by its skill's button)
     if skill is not None and not takes_cards:            # a seat is chosen for a skill that takes no card
@@ -1538,6 +1579,8 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     else:
         view["context"] = f"{lead}已选{what}：点{seat_words(seats_needed(offering))}"
         view["hint"], view["detail"] = HINT_CARD_SEATS.format(what), HINT_CLICK_SEATS.format(seat_words(seats_needed(offering)))
+    if menu:
+        view["hint"], view["detail"] = "选择当作哪种牌", "、".join(item["text"] for item in menu)
 
 
 def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
@@ -2324,9 +2367,21 @@ def click_skill(model: Mapping[str, Any], choice: Choice, skill_id: str) -> dict
 
 def click_button(model: Mapping[str, Any], choice: Choice, button_id: str) -> dict | None:
     """One of the buttons on the line was clicked: the answer of a prompt it stands for goes down or comes up -- and
-    where the prompt takes one answer, the click is the answer (``answered_now``)."""
+    where the prompt takes one answer, the click is the answer (``answered_now``).  In the play phase the menu of
+    kinds (王牌) is answered here: the kind goes down, and where nothing more is needed the click is the use."""
     request = model.get("request")
-    if request is None or not waits_for_person(model) or request["kind"] != PROMPT:
+    if request is None or not waits_for_person(model):
+        return None
+    if request["kind"] == PLAY:
+        if not button_id.startswith("as_kind:"):
+            return None
+        kind_id = button_id.split(":", 1)[1]
+        if kind_id == _own_kind_of(model, set(choice.cards)):
+            choice.skill, choice.by_skill = None, False      # its own kind: the plain use from here on
+        choice.as_kind = kind_id
+        view = plan(model, choice)
+        if view["useOn"] and view["answer"] is not None and not view["targetable"]:
+            return view["answer"]        # the 桃 or the 酒: whole at the click, as a prompt's one answer is
         return None
     if button_id not in {option["id"] for option in request["options"]}:
         return None
@@ -2353,6 +2408,7 @@ def cancel(model: Mapping[str, Any], choice: Choice) -> dict | None:
         return view["decline"]
     choice.cards, choice.skill, choice.targets = [], None, []
     choice.chosen, choice.default, choice.by_skill = [], None, False
+    choice.as_kind = None
     choice.order, choice.mark, choice.note = None, None, None      # the arrangement of a tray starts over
     return None
 

@@ -131,7 +131,7 @@ class JubaoTests(SkillCase):
                   "喵喵的回合立即结束", "喵喵的武将牌翻回正面，跳过这个回合")
         self.assertEqual(engine.state.turn_number, 6)             # its next turn was skipped; it is its turn again
         self.assertFalse(engine.is_turned_over("P1"))
-        self.assertEqual(self.kinds(engine, "P1"), ["tao", "tao", "tao", "shan", "shan", "shan"])
+        self.assertEqual(self.kinds(engine, "P1"), ["tao", "tao", "tao", "shan", "sha", "steal"])
 
     def test_nothing_is_taken_when_it_says_no_and_nobody_is_asked_where_nobody_is_richer(self) -> None:
         engine = self.scene(DUEL)

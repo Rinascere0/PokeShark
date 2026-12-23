@@ -14,7 +14,7 @@
   "key_gold": null,
   "font": "art/display.ttf"
  },
- "turn": 16,
+ "turn": 10,
  "phase": "play",
  "phase_name": "出牌阶段",
  "phases": [
@@ -43,8 +43,8 @@
    "name": "结束阶段"
   }
  ],
- "current": "AI4",
- "current_name": "张飞",
+ "current": "AI2",
+ "current_name": "周瑜",
  "seats": [
   {
    "id": "P1",
@@ -77,40 +77,40 @@
     ],
     "art": "art/hero/ganning.png"
    },
-   "hp": 3,
+   "hp": 4,
    "max_hp": 4,
    "alive": true,
    "role": "rebel",
    "role_name": "反贼",
    "role_colour": "#dd6b66",
-   "hand": 2,
+   "hand": 3,
    "equips": [
     {
-     "id": "card:diamonds_K_standard_2",
-     "kind": "zixing",
-     "name": "紫骍",
+     "id": "card:hearts_5_standard_2",
+     "kind": "chitu",
+     "name": "赤兔",
      "category": "equipment",
      "subtype": "horse_minus_one",
-     "suit": "diamonds",
-     "rank": "K",
-     "point": 13,
+     "suit": "hearts",
+     "rank": "5",
+     "point": 5,
      "red": true,
-     "suit_name": "方块",
+     "suit_name": "红桃",
      "colour": "#4f6fae",
      "tag": "-1 马",
      "text": "-1马；你到其他角色的距离−1。",
-     "art": "art/card/zixing.png",
+     "art": "art/card/chitu.png",
      "face": {
       "corner": [
        0.0516,
        0.0355,
-       0.375,
+       0.377,
        0.1193
       ],
       "seal": [
-       0.8522,
-       0.8885,
-       0.0843
+       0.8581,
+       0.8878,
+       0.0833
       ],
       "round": 0.0754
      },
@@ -137,31 +137,31 @@
      "id": "horse_minus_one",
      "name": "-1 马",
      "card": {
-      "id": "card:diamonds_K_standard_2",
-      "kind": "zixing",
-      "name": "紫骍",
+      "id": "card:hearts_5_standard_2",
+      "kind": "chitu",
+      "name": "赤兔",
       "category": "equipment",
       "subtype": "horse_minus_one",
-      "suit": "diamonds",
-      "rank": "K",
-      "point": 13,
+      "suit": "hearts",
+      "rank": "5",
+      "point": 5,
       "red": true,
-      "suit_name": "方块",
+      "suit_name": "红桃",
       "colour": "#4f6fae",
       "tag": "-1 马",
       "text": "-1马；你到其他角色的距离−1。",
-      "art": "art/card/zixing.png",
+      "art": "art/card/chitu.png",
       "face": {
        "corner": [
         0.0516,
         0.0355,
-        0.375,
+        0.377,
         0.1193
        ],
        "seal": [
-        0.8522,
-        0.8885,
-        0.0843
+        0.8581,
+        0.8878,
+        0.0833
        ],
        "round": 0.0754
       },
@@ -210,81 +210,19 @@
     ],
     "art": "art/hero/zhangfei.png"
    },
-   "hp": 1,
+   "hp": 0,
    "max_hp": 4,
-   "alive": true,
-   "role": null,
-   "role_name": null,
-   "role_colour": null,
-   "hand": 1,
-   "equips": [
-    {
-     "id": "card:clubs_A_standard_1",
-     "kind": "crossbow",
-     "name": "诸葛连弩",
-     "category": "equipment",
-     "subtype": "weapon",
-     "suit": "clubs",
-     "rank": "A",
-     "point": 1,
-     "red": false,
-     "suit_name": "梅花",
-     "colour": "#4f6fae",
-     "tag": "武器",
-     "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-     "art": "art/card/crossbow.png",
-     "face": {
-      "corner": [
-       0.0496,
-       0.0398,
-       0.371,
-       0.1378
-      ],
-      "seal": [
-       0.8681,
-       0.8906,
-       0.0794
-      ],
-      "round": 0.0754
-     },
-     "seal": "1"
-    }
-   ],
+   "alive": false,
+   "role": "turncoat",
+   "role_name": "内奸",
+   "role_colour": "#ad91e9",
+   "hand": 0,
+   "equips": [],
    "slots": [
     {
      "id": "weapon",
      "name": "武器",
-     "card": {
-      "id": "card:clubs_A_standard_1",
-      "kind": "crossbow",
-      "name": "诸葛连弩",
-      "category": "equipment",
-      "subtype": "weapon",
-      "suit": "clubs",
-      "rank": "A",
-      "point": 1,
-      "red": false,
-      "suit_name": "梅花",
-      "colour": "#4f6fae",
-      "tag": "武器",
-      "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-      "art": "art/card/crossbow.png",
-      "face": {
-       "corner": [
-        0.0496,
-        0.0398,
-        0.371,
-        0.1378
-       ],
-       "seal": [
-        0.8681,
-        0.8906,
-        0.0794
-       ],
-       "round": 0.0754
-      },
-      "seal": "1"
-     }
+     "card": null
     },
     {
      "id": "armor",
@@ -304,8 +242,8 @@
    ],
    "judge": [],
    "marks": [],
-   "distance": 1,
-   "current": true,
+   "distance": null,
+   "current": false,
    "piles": [],
    "states": [],
    "turned": false,
@@ -436,81 +374,19 @@
     ],
     "art": "art/hero/sunquan.png"
    },
-   "hp": 4,
+   "hp": 0,
    "max_hp": 4,
-   "alive": true,
-   "role": null,
-   "role_name": null,
-   "role_colour": null,
-   "hand": 3,
-   "equips": [
-    {
-     "id": "card:spades_Q_standard_1",
-     "kind": "serpent_spear",
-     "name": "丈八蛇矛",
-     "category": "equipment",
-     "subtype": "weapon",
-     "suit": "spades",
-     "rank": "Q",
-     "point": 12,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4f6fae",
-     "tag": "武器",
-     "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-     "art": "art/card/serpent_spear.png",
-     "face": {
-      "corner": [
-       0.0476,
-       0.0384,
-       0.377,
-       0.1364
-      ],
-      "seal": [
-       0.8522,
-       0.8722,
-       0.0923
-      ],
-      "round": 0.0754
-     },
-     "seal": "3"
-    }
-   ],
+   "alive": false,
+   "role": "loyalist",
+   "role_name": "忠臣",
+   "role_colour": "#5b9bd8",
+   "hand": 0,
+   "equips": [],
    "slots": [
     {
      "id": "weapon",
      "name": "武器",
-     "card": {
-      "id": "card:spades_Q_standard_1",
-      "kind": "serpent_spear",
-      "name": "丈八蛇矛",
-      "category": "equipment",
-      "subtype": "weapon",
-      "suit": "spades",
-      "rank": "Q",
-      "point": 12,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "武器",
-      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-      "art": "art/card/serpent_spear.png",
-      "face": {
-       "corner": [
-        0.0476,
-        0.0384,
-        0.377,
-        0.1364
-       ],
-       "seal": [
-        0.8522,
-        0.8722,
-        0.0923
-       ],
-       "round": 0.0754
-      },
-      "seal": "3"
-     }
+     "card": null
     },
     {
      "id": "armor",
@@ -530,7 +406,7 @@
    ],
    "judge": [],
    "marks": [],
-   "distance": 1,
+   "distance": null,
    "current": false,
    "piles": [],
    "states": [],
@@ -580,102 +456,75 @@
     ],
     "art": "art/hero/zhouyu.png"
    },
-   "hp": 4,
+   "hp": 2,
    "max_hp": 4,
    "alive": true,
    "role": "lord",
    "role_name": "主公",
    "role_colour": "#e2b23a",
-   "hand": 2,
+   "hand": 4,
    "equips": [
     {
-     "id": "card:spades_2_EX_1",
-     "kind": "frost_sword",
-     "name": "寒冰剑",
+     "id": "card:spades_6_standard_2",
+     "kind": "qinggang_sword",
+     "name": "青釭剑",
      "category": "equipment",
      "subtype": "weapon",
      "suit": "spades",
-     "rank": "2",
-     "point": 2,
+     "rank": "6",
+     "point": 6,
      "red": false,
      "suit_name": "黑桃",
      "colour": "#4f6fae",
      "tag": "武器",
-     "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
-     "art": "art/card/frost_sword.png",
+     "text": "范围2；你使用【杀】时，忽略目标的防具。",
+     "art": "art/card/qinggang_sword.png",
      "face": {
       "corner": [
-       0.0536,
-       0.0426,
-       0.4067,
-       0.1477
+       0.0516,
+       0.0412,
+       0.3651,
+       0.1364
       ],
       "seal": [
-       0.8373,
-       0.8764,
-       0.0952
+       0.8651,
+       0.8672,
+       0.0853
       ],
       "round": 0.0754
      },
      "seal": "2"
     },
     {
-     "id": "card:spades_2_standard_1",
-     "kind": "bagua_formation",
-     "name": "八卦阵",
+     "id": "card:diamonds_K_contention_1",
+     "kind": "hualiu",
+     "name": "骅骝",
      "category": "equipment",
-     "subtype": "armor",
-     "suit": "spades",
-     "rank": "2",
-     "point": 2,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4f6fae",
-     "tag": "防具",
-     "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-     "art": "art/card/bagua_formation.png",
-     "face": {
-      "corner": [
-       0.0417,
-       0.0341,
-       0.375,
-       0.1364
-      ],
-      "seal": null,
-      "round": 0.0754
-     },
-     "seal": ""
-    },
-    {
-     "id": "card:spades_K_standard_1",
-     "kind": "dayuan",
-     "name": "大宛",
-     "category": "equipment",
-     "subtype": "horse_minus_one",
-     "suit": "spades",
+     "subtype": "horse_plus_one",
+     "suit": "diamonds",
      "rank": "K",
      "point": 13,
-     "red": false,
-     "suit_name": "黑桃",
+     "red": true,
+     "suit_name": "方块",
      "colour": "#4f6fae",
-     "tag": "-1 马",
-     "text": "-1马；你到其他角色的距离−1。",
-     "art": "art/card/dayuan.png",
+     "tag": "+1 马",
+     "text": "+1马；其他角色到你的距离+1。",
+     "art": "art/card/hualiu.png",
      "face": {
       "corner": [
-       0.0516,
-       0.0298,
-       0.375,
-       0.1207
+       0.0496,
+       0.0369,
+       0.3651,
+       0.1364
       ],
       "seal": [
+       0.8661,
        0.8601,
-       0.8878,
-       0.0833
+       0.0823
       ],
       "round": 0.0754
      },
-     "seal": "-1"
+     "seal": "+1"
     }
    ],
    "slots": [
@@ -683,31 +532,31 @@
      "id": "weapon",
      "name": "武器",
      "card": {
-      "id": "card:spades_2_EX_1",
-      "kind": "frost_sword",
-      "name": "寒冰剑",
+      "id": "card:spades_6_standard_2",
+      "kind": "qinggang_sword",
+      "name": "青釭剑",
       "category": "equipment",
       "subtype": "weapon",
       "suit": "spades",
-      "rank": "2",
-      "point": 2,
+      "rank": "6",
+      "point": 6,
       "red": false,
       "suit_name": "黑桃",
       "colour": "#4f6fae",
       "tag": "武器",
-      "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
-      "art": "art/card/frost_sword.png",
+      "text": "范围2；你使用【杀】时，忽略目标的防具。",
+      "art": "art/card/qinggang_sword.png",
       "face": {
        "corner": [
-        0.0536,
-        0.0426,
-        0.4067,
-        0.1477
+        0.0516,
+        0.0412,
+        0.3651,
+        0.1364
        ],
        "seal": [
-        0.8373,
-        0.8764,
-        0.0952
+        0.8651,
+        0.8672,
+        0.0853
        ],
        "round": 0.0754
       },
@@ -717,79 +566,53 @@
     {
      "id": "armor",
      "name": "防具",
-     "card": {
-      "id": "card:spades_2_standard_1",
-      "kind": "bagua_formation",
-      "name": "八卦阵",
-      "category": "equipment",
-      "subtype": "armor",
-      "suit": "spades",
-      "rank": "2",
-      "point": 2,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "防具",
-      "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-      "art": "art/card/bagua_formation.png",
-      "face": {
-       "corner": [
-        0.0417,
-        0.0341,
-        0.375,
-        0.1364
-       ],
-       "seal": null,
-       "round": 0.0754
-      },
-      "seal": ""
-     }
+     "card": null
     },
     {
      "id": "horse_plus_one",
      "name": "+1 马",
-     "card": null
+     "card": {
+      "id": "card:diamonds_K_contention_1",
+      "kind": "hualiu",
+      "name": "骅骝",
+      "category": "equipment",
+      "subtype": "horse_plus_one",
+      "suit": "diamonds",
+      "rank": "K",
+      "point": 13,
+      "red": true,
+      "suit_name": "方块",
+      "colour": "#4f6fae",
+      "tag": "+1 马",
+      "text": "+1马；其他角色到你的距离+1。",
+      "art": "art/card/hualiu.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0369,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8661,
+        0.8601,
+        0.0823
+       ],
+       "round": 0.0754
+      },
+      "seal": "+1"
+     }
     },
     {
      "id": "horse_minus_one",
      "name": "-1 马",
-     "card": {
-      "id": "card:spades_K_standard_1",
-      "kind": "dayuan",
-      "name": "大宛",
-      "category": "equipment",
-      "subtype": "horse_minus_one",
-      "suit": "spades",
-      "rank": "K",
-      "point": 13,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "-1 马",
-      "text": "-1马；你到其他角色的距离−1。",
-      "art": "art/card/dayuan.png",
-      "face": {
-       "corner": [
-        0.0516,
-        0.0298,
-        0.375,
-        0.1207
-       ],
-       "seal": [
-        0.8601,
-        0.8878,
-        0.0833
-       ],
-       "round": 0.0754
-      },
-      "seal": "-1"
-     }
+     "card": null
     }
    ],
    "judge": [],
    "marks": [],
    "distance": 1,
-   "current": false,
+   "current": true,
    "piles": [],
    "states": [],
    "turned": false,
@@ -799,26 +622,26 @@
  ],
  "hand": [
   {
-   "id": "card:hearts_K_standard_2",
-   "kind": "shan",
-   "name": "闪",
-   "category": "basic",
+   "id": "card:hearts_2_contention_1",
+   "kind": "fire_attack",
+   "name": "火攻",
+   "category": "trick",
    "subtype": null,
    "suit": "hearts",
-   "rank": "K",
-   "point": 13,
+   "rank": "2",
+   "point": 2,
    "red": true,
    "suit_name": "红桃",
-   "colour": "#b5553f",
+   "colour": "#4c8a5c",
    "tag": "",
-   "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
-   "art": "art/card/shan.png",
+   "text": "对一名有手牌的其他角色使用；其展示一张手牌，与此牌花色相同则受到1点火焰伤害。",
+   "art": "art/card/fire_attack.png",
    "face": {
     "corner": [
-     0.0496,
+     0.0556,
      0.0384,
-     0.3591,
-     0.1321
+     0.4167,
+     0.1335
     ],
     "seal": null,
     "round": 0.0754
@@ -826,17 +649,17 @@
    "seal": "",
    "usable": false,
    "n_actions": 0,
-   "option": "flash:card:hearts_K_standard_2"
+   "option": null
   },
   {
-   "id": "card:diamonds_2_standard_2",
+   "id": "card:diamonds_4_standard_1",
    "kind": "shan",
    "name": "闪",
    "category": "basic",
    "subtype": null,
    "suit": "diamonds",
-   "rank": "2",
-   "point": 2,
+   "rank": "4",
+   "point": 4,
    "red": true,
    "suit_name": "方块",
    "colour": "#b5553f",
@@ -856,33 +679,63 @@
    "seal": "",
    "usable": false,
    "n_actions": 0,
-   "option": "flash:card:diamonds_2_standard_2"
-  }
- ],
- "table": {
-  "deck": 40,
-  "discard_count": 53,
-  "discard_top": {
-   "id": "card:clubs_9_standard_2",
-   "kind": "sha",
-   "name": "杀",
+   "option": "flash:card:diamonds_4_standard_1"
+  },
+  {
+   "id": "card:diamonds_8_contention_1",
+   "kind": "shan",
+   "name": "闪",
    "category": "basic",
    "subtype": null,
-   "suit": "clubs",
-   "rank": "9",
-   "point": 9,
-   "red": false,
-   "suit_name": "梅花",
+   "suit": "diamonds",
+   "rank": "8",
+   "point": 8,
+   "red": true,
+   "suit_name": "方块",
    "colour": "#b5553f",
    "tag": "",
-   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-   "art": "art/card/sha.png",
+   "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
+   "art": "art/card/shan.png",
    "face": {
     "corner": [
      0.0496,
+     0.0384,
+     0.3591,
+     0.1321
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
+   "usable": false,
+   "n_actions": 0,
+   "option": "flash:card:diamonds_8_contention_1"
+  }
+ ],
+ "table": {
+  "deck": 106,
+  "discard_count": 43,
+  "discard_top": {
+   "id": "card:diamonds_4_contention_1",
+   "kind": "sha_fire",
+   "name": "火杀",
+   "category": "basic",
+   "subtype": null,
+   "suit": "diamonds",
+   "rank": "4",
+   "point": 4,
+   "red": true,
+   "suit_name": "方块",
+   "colour": "#b5553f",
+   "tag": "",
+   "text": "出牌阶段，选攻击范围内的一名其他角色；以【闪】抵消，否则1点火焰伤害。",
+   "art": "art/card/sha_fire.png",
+   "face": {
+    "corner": [
+     0.0516,
      0.0369,
-     0.4147,
-     0.1264
+     0.4107,
+     0.125
     ],
     "seal": null,
     "round": 0.0754
@@ -892,18 +745,18 @@
  },
  "stage": {
   "kind": "play",
-  "text": "张飞使用【杀】",
-  "actor": "AI4",
+  "text": "周瑜使用【杀】",
+  "actor": "AI2",
   "cards": [
    {
-    "id": "card:clubs_9_standard_1",
+    "id": "card:clubs_J_standard_1",
     "kind": "sha",
     "name": "杀",
     "category": "basic",
     "subtype": null,
     "suit": "clubs",
-    "rank": "9",
-    "point": 9,
+    "rank": "J",
+    "point": 11,
     "red": false,
     "suit_name": "梅花",
     "colour": "#b5553f",
@@ -928,10 +781,10 @@
   ],
   "damage": false,
   "name": "杀",
-  "line": "张飞使用【杀】。"
+  "line": "周瑜使用【杀】。"
  },
  "request": {
-  "id": 193,
+  "id": 131,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "flash",
@@ -942,7 +795,7 @@
   "ms": 0,
   "context": {
    "target_id": "P1",
-   "source_id": "AI4"
+   "source_id": "AI2"
   },
   "options": [
    {
@@ -954,18 +807,18 @@
     "words": "放弃响应"
    },
    {
-    "id": "flash:card:diamonds_2_standard_2",
-    "label": "打出【闪】（diamonds:2）",
+    "id": "flash:card:diamonds_8_contention_1",
+    "label": "打出【闪】（diamonds:8）",
     "category": "flash",
     "card": {
-     "id": "card:diamonds_2_standard_2",
+     "id": "card:diamonds_8_contention_1",
      "kind": "shan",
      "name": "闪",
      "category": "basic",
      "subtype": null,
      "suit": "diamonds",
-     "rank": "2",
-     "point": 2,
+     "rank": "8",
+     "point": 8,
      "red": true,
      "suit_name": "方块",
      "colour": "#b5553f",
@@ -985,23 +838,23 @@
      "seal": ""
     },
     "seat": null,
-    "words": "打出【闪】（♦2）"
+    "words": "打出【闪】（♦8）"
    },
    {
-    "id": "flash:card:hearts_K_standard_2",
-    "label": "打出【闪】（hearts:K）",
+    "id": "flash:card:diamonds_4_standard_1",
+    "label": "打出【闪】（diamonds:4）",
     "category": "flash",
     "card": {
-     "id": "card:hearts_K_standard_2",
+     "id": "card:diamonds_4_standard_1",
      "kind": "shan",
      "name": "闪",
      "category": "basic",
      "subtype": null,
-     "suit": "hearts",
-     "rank": "K",
-     "point": 13,
+     "suit": "diamonds",
+     "rank": "4",
+     "point": 4,
      "red": true,
-     "suit_name": "红桃",
+     "suit_name": "方块",
      "colour": "#b5553f",
      "tag": "",
      "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
@@ -1019,7 +872,7 @@
      "seal": ""
     },
     "seat": null,
-    "words": "打出【闪】（♥K）"
+    "words": "打出【闪】（♦4）"
    }
   ],
   "pool": [],
@@ -1027,8 +880,8 @@
  },
  "log": [
   {
-   "seq": 351,
-   "turn": 16,
+   "seq": 247,
+   "turn": 10,
    "text": "【杀】已锁定甘宁为实际目标。",
    "private": false,
    "parts": [
@@ -1036,7 +889,7 @@
     "（",
     {
      "suit": "clubs",
-     "rank": "9"
+     "rank": "J"
     },
     "）",
     "已锁定甘宁为实际目标。"
@@ -1048,5 +901,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 351
+ "seq": 247
 }

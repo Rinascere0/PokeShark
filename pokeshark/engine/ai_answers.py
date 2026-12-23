@@ -11,6 +11,7 @@ of the prompts; None says that the kind is not answered here.
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.actions import DecisionRequest
 from pokeshark.engine.ai_beliefs import is_against, simple_beliefs
 from pokeshark.engine.ai_cards import (
@@ -102,11 +103,11 @@ def _lent_as_kill(view: ObservationView, own: ObservedPlayer, option) -> bool:
             or "longdan" in own.skills and definition.kind_id == "shan")
 
 
-def _is_a(option, kind_id: str) -> bool:
-    """Whether the option names a card of the hand that is what it says (the two cards of 丈八蛇矛 stand for a 杀 by no
-    id of a card of that kind)."""
+def _is_a_kill(option) -> bool:
+    """Whether the option names a card of the hand that is a 杀 -- a plain, a fire or a thunder one (the 军争篇's two
+    kinds since 2026-12-23); the two cards of 丈八蛇矛 stand for a 杀 by no id of a card of that kind."""
     definition = _visible_definition(option.value) if isinstance(option.value, str) else None
-    return definition is not None and definition.kind_id == kind_id
+    return definition is not None and is_kill_kind(definition.kind_id)
 
 
 def _worth_kept(view: ObservationView, own: ObservedPlayer, option, beliefs) -> float:
@@ -412,7 +413,7 @@ def _qinglong_followup(view: ObservationView, request: DecisionRequest, beliefs)
     if target is not None and not _against(view, target, beliefs):
         return _passing(request, "the_seat_is_on_the_computer_s_side")
     offered = [option for option in request.options if option.category == "continue"]
-    kills = _by_kept(view, own, (option for option in offered if _is_a(option, "sha")), beliefs)
+    kills = _by_kept(view, own, (option for option in offered if _is_a_kill(option)), beliefs)
     if kills:
         return kills[0].choice_id, "the_kill_worth_the_least_kept"
     lent = [option for option in offered if _lent_as_kill(view, own, option)]
@@ -428,6 +429,31 @@ def _qinglong_followup(view: ObservationView, request: DecisionRequest, beliefs)
     if len(pair) < 2 or (target is not None and _wound_worth(target) - _price_of_wounding(own, target) <= paid):
         return None
     return spear, "two_cards_as_the_kill"
+
+
+def _zhuque_fan(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
+    """朱雀羽扇: the plain 杀 used as a fire one -- only where the seat it strikes wears the 藤甲 (the fire
+    is one more against it, where the plain one is void)."""
+    target = _struck_seat(view)
+    if target is None:
+        return None
+    wears_tengjia = any((definition := _visible_definition(card_id)) is not None and definition.kind_id == "tengjia"
+                        for card_id in target.equipment_card_ids or ())
+    return ("yes", "the_struck_seat_wears_the_tengjia") if wears_tengjia else ("pass", "nothing_the_fire_makes_of_it")
+
+
+def _fire_attack_show(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
+    """火攻: the card shown to the one who used it: one of another suit where the hand has one (the suit of the
+    火攻 lies open on the table), else the first card of the hand."""
+    wanted = dict(request.context or {}).get("suit")
+    options = [option for option in request.options if option.category == "show" and isinstance(option.value, str)]
+    if not options:
+        return None
+    for option in options:
+        definition = _visible_definition(option.value)
+        if definition is not None and definition.suit.value != wanted:
+            return option.choice_id, "a_card_of_another_suit"
+    return options[0].choice_id, "the_first_card_of_the_hand"
 
 
 def _kirin_bow(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
@@ -459,13 +485,14 @@ def _fankui(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[s
 
 def _luoyi(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
     """裸衣: one card less drawn, and the 杀 and the 决斗 of this turn hit one harder.  Only where the hand holds
-    what it would make stronger: a 杀 or a 决斗, or what 武圣, 龙胆 or 丈八蛇矛 lend as one (until 2026-12-16 it was
-    always taken, for a card less drawn and nothing to make stronger in the hand)."""
+    what it would make stronger: a 杀 (a 火杀 and a 雷杀 too, since 2026-12-23) or a 决斗, or what 武圣, 龙胆 or
+    丈八蛇矛 lend as one (until 2026-12-16 it was always taken, for a card less drawn and nothing to make stronger
+    in the hand)."""
     own = _own(view)
     worn = _public_equipment(own)
     wusheng, longdan = "wusheng" in own.skills, "longdan" in own.skills
     hand = [definition for definition in (_visible_definition(card) for card in own.own_hand_card_ids or ()) if definition]
-    attacks = sum(1 for definition in hand if definition.kind_id in {"sha", "duel"}
+    attacks = sum(1 for definition in hand if (is_kill_kind(definition.kind_id) or definition.kind_id == "duel")
                   or (wusheng and definition.suit.value in {"hearts", "diamonds"})
                   or (longdan and definition.kind_id == "shan"))
     if "serpent_spear" in worn and len(hand) >= 2:
@@ -504,6 +531,8 @@ _RULES = {
     "axe_payment": _axe_payment,
     "qinglong_followup": _qinglong_followup,
     "kirin_bow": _kirin_bow,
+    "zhuque_fan": _zhuque_fan,
+    "fire_attack_show": _fire_attack_show,
     "fankui": _fankui,
     "luoyi": _luoyi,
     "half_heart": _half_heart,

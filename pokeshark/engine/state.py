@@ -119,7 +119,7 @@ class GameState:
     course, and the digests of the recorded games stay what they were."""
     card_packs: tuple[str, ...] = field(default=(), metadata={"digest": "default"})
     """The packs of cards the game was laid out with (``data/packs.CARD_PACKS``: 万象天境), by id.  Empty where none is:
-    the deck is the 108, there is no environment area, and the rules count three kinds of cards (the draft's 1.8: 未开启
+    the deck is the rules' alone, there is no environment area, and the rules count three kinds of cards (the draft's 1.8: 未开启
     环境模块时仍按原三类计算).  A recorded game names none, so its digest is what it was."""
     event_stack: list[EventFrame] = field(default_factory=list)
     result: str | None = None

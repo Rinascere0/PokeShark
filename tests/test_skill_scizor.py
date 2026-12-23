@@ -16,7 +16,7 @@ class JishiTests(SkillCase):
         self.give(engine, "AI1", "negate", "sha", "shan")
         mark = len(self.texts(engine))
         route = Router()
-        self.acted(engine, "play:duel", route)
+        self.acted(engine, "skill:jishi:duel", route)
         # the 决斗 of the skill can be met with 无懈可击 now, and 关羽 answers it or takes the damage
         self.assertEqual(self.asked(route), [("AI1", "nullification"), ("AI1", "duel_kill")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
@@ -26,7 +26,7 @@ class JishiTests(SkillCase):
                   "关羽受到巨钳螳螂造成的1点决斗伤害，体力降至3。")
         # the 杀/决斗 pair is spent for the turn: the 杀 no longer turns into a 决斗
         self.assertEqual(sorted({action.split(":card:")[0] for action in self.action_ids(engine)}),
-                         ["play:kill", "play:peach_garden"])
+                         ["play:kill", "skill:jishi:peach_garden"])
 
     def test_a_duel_used_as_a_kill_cannot_be_answered_with_a_flash_and_spends_the_pair(self) -> None:
         engine = self.scene(("scizor", "guanyu"))
@@ -35,7 +35,7 @@ class JishiTests(SkillCase):
         self.give(engine, "AI1", "shan", "tao")
         mark = len(self.texts(engine))
         route = Router()
-        self.acted(engine, "play:kill", route)
+        self.acted(engine, "skill:jishi:sha", route)
         self.assertEqual(self.asked(route), [])                             # no 闪 may answer it
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.told(engine, mark, "巨钳螳螂发动技师，使用【杀】。",
@@ -45,7 +45,7 @@ class JishiTests(SkillCase):
         self.finish_turn(engine, Router())                                  # the pair was spent by the 杀
         self.clear_hand(engine)
         self.give(engine, "P1", "duel")
-        self.assertTrue(any(a.split(":card:")[0] == "play:kill" for a in self.action_ids(engine)))
+        self.assertTrue(any(a.split(":card:")[0] == "skill:jishi:sha" for a in self.action_ids(engine)))
         # the next turn the pair is there again
 
     def test_a_shan_answered_as_a_nullification_may_be_met_and_the_swap_is_spent_for_the_turn(self) -> None:
@@ -104,7 +104,7 @@ class JishiTests(SkillCase):
         engine._player("AI1").hp = 3
         mark = len(self.texts(engine))
         route = Router({"AI1:nullification": lambda request: option(request, category="negate")})
-        self.acted(engine, "play:peach_garden", route)
+        self.acted(engine, "skill:jishi:peach_garden", route)
         self.assertEqual(self.asked(route), [("AI1", "nullification")])
         # the 无懈可击 protects one target: the hero it names stays unhealed, the other is healed
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (2, 4))

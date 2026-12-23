@@ -17,6 +17,7 @@ class DamageKind(StrEnum):
     FANJIAN = "fanjian"
     GANG_LIE = "gang_lie"
     LIGHTNING = "lightning"
+    FIRE_ATTACK = "fire_attack"
     SKILL = "skill"
 
 

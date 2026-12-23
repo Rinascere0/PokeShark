@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from typing import Any
 
-from pokeshark.data.cards import CARD_BY_ID, CARD_KIND_BY_ID
+from pokeshark.data.cards import CARD_BY_ID, CARD_KIND_BY_ID, is_kill_kind
 from pokeshark.data.marks import PILES
 from pokeshark.engine.environment import LOCAL_KINDS
 from pokeshark.engine.actions import ChoiceOption
@@ -26,6 +26,11 @@ ARMOUR_CAP = 5
 IMMEDIATE_TRICKS = ("duel", "dismantle", "steal", "draw_two", "borrow_sword", "barbarians", "arrows", "peach_garden",
                     "harvest", "negate")
 """The tricks that are not delayed (恶作: a red basic card as any of them)."""
+
+AIMED_TRICKS = ("duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack", "iron_chain")
+"""The cards that name whom they are used at, as a card of the hand used as it is (``usable_now``,
+``ask_card_targets``: 预知's, 不眠's and 动指's "use it at once"): one seat each here -- 铁索连环 names one of the
+seats it may, its second seat and its 重铸 being the play phase's (the 军争 kinds since 2026-12-23)."""
 
 AREAS = ("hand", "equipment", "judgement", "pile")
 """The areas of a player a card can be taken from (``take``): its hand (hidden), its equipment, its judgement area
@@ -148,11 +153,13 @@ class SkillKit:
         player = self._player(player_id)
         if self.is_cut(player_id, card_id):
             return False             # marked 切裂: its holder cannot use it while it lives (the play phase leaves it out too)
-        if kind_id == "sha":
-            return self._can_use_kill(player_id) and bool(self.card_targets(player_id, "sha", card_id))
+        if is_kill_kind(kind_id):
+            return self._can_use_kill(player_id) and bool(self.card_targets(player_id, kind_id, card_id))
         if kind_id == "tao":
             return player.hp < player.max_hp
-        if kind_id in ("duel", "dismantle", "steal", "indulgence"):
+        if kind_id == "jiu":
+            return not self._jiu_spent(player_id)             # once a play phase
+        if kind_id in AIMED_TRICKS:
             return bool(self.card_targets(player_id, kind_id, card_id))
         if kind_id == "borrow_sword":
             return any(target.player_id != player_id and self._weapon_ids(target.player_id)
@@ -180,8 +187,8 @@ class SkillKit:
         may use one; a trick where there is whom it may name; no one where the card names none).  None where the card
         cannot be used now at all -- nothing it may name, or a 杀 the player may not use."""
         kind_id = as_kind or self.card_is(player_id, card_id)
-        if kind_id in {"sha", "duel", "dismantle", "steal", "indulgence"}:
-            if kind_id == "sha" and not self._can_use_kill(player_id):
+        if is_kill_kind(kind_id) or kind_id in AIMED_TRICKS:
+            if is_kill_kind(kind_id) and not self._can_use_kill(player_id):
                 return None
             seats = self.card_targets(player_id, kind_id, card_id)
             if not seats:
@@ -218,7 +225,7 @@ class SkillKit:
         """Whom the player may name with a card of the kind ``kind_id`` (used as itself or through a skill): a 杀 by
         how far it reaches, a 决斗 by who may be dueled, 过河拆桥 and 顺手牵羊 by who has a card to lose -- and
         never whom a skill says cannot be named by it (浮游)."""
-        if kind_id == "sha":
+        if is_kill_kind(kind_id):
             seats = self.kill_targets(player_id, cost_card_ids=(card_id,) if card_id else ())
         elif kind_id == "duel":
             seats = tuple(seat for seat in self.seats(others_of=player_id)
@@ -231,6 +238,16 @@ class SkillKit:
         elif kind_id == "indulgence":
             seats = tuple(seat for seat in self.seats(others_of=player_id)
                           if "qianxun" not in self.skills_of(seat) and not self._has_same_delayed(seat, "indulgence"))
+        elif kind_id == "bingliang":
+            # a seat within the distance of one (the 军争 rules), 奇才 lifting it as it lifts 顺手牵羊's
+            seats = tuple(seat for seat in self.seats(others_of=player_id)
+                          if "qianxun" not in self.skills_of(seat)
+                          and ("qicai" in self.skills_of(player_id) or self.distance(player_id, seat) <= 1)
+                          and not self._has_same_delayed(seat, "bingliang"))
+        elif kind_id == "fire_attack":
+            seats = tuple(seat for seat in self.seats(others_of=player_id) if self.hand(seat))
+        elif kind_id == "iron_chain":
+            seats = self.seats()
         elif self.environment_on() and (kind_id in LOCAL_KINDS or kind_id == "defog"):
             # a hazard or an aura, or 清除浓雾 (万象天境): whom the environment may be set on or cleared of
             seats = self.environment_targets(player_id, kind_id) if kind_id in LOCAL_KINDS \

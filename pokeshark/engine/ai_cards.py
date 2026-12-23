@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from math import comb
 
-from pokeshark.data.cards import ALL_CARD_DEFINITIONS, CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory
+from pokeshark.data.cards import (ALL_CARD_DEFINITIONS, CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory,
+                             is_kill_kind, KILL_NATURE)
 from pokeshark.engine.actions import GameAction
 from pokeshark.engine.ai_beliefs import _team_probability, is_against, simple_beliefs
 from pokeshark.engine.ai_view import _known_allies, _public_equipment, _visible_definition, judgment_kinds
@@ -23,23 +24,25 @@ NEVER = -1000
 DECLINED = -10
 """The value of a card that is not worth playing here (one that names a seat on the computer's own side)."""
 
-_ARMOURS = frozenset({"bagua_formation", "renwang_shield"})
+_ARMOURS = frozenset({"bagua_formation", "renwang_shield", "baiyin_lion", "tengjia"})
 _HORSES_PLUS = frozenset({"jueying", "dilu", "zhuahuangfeidian"})
 _HORSES_MINUS = frozenset({"chitu", "dayuan", "zixing"})
 _DELAYED_HARMFUL = frozenset({"indulgence", "lightning"})
 """The delayed tricks that hurt, as they lie in a judgement area."""
-_KILL_IN_HAND = 31 / 108
+_KILL_IN_HAND = 44 / 160
 """How much of the deck is a 杀; of a hand of ``n`` cards, the share with no 杀 in it is the rest to the ``n``th."""
-_DODGE_IN_HAND = 15 / 108
+_DODGE_IN_HAND = 24 / 160
 """The same for a 闪."""
 _WEAPON_WORTH = {
     "crossbow": 16, "qinggang_sword": 12, "axe": 8, "frost_sword": 8, "qinglong_blade": 8,
     "serpent_spear": 6, "double_swords": 6, "halberd": 6, "kirin_bow": 5,
+    "guzhu_dao": 6, "zhuque_fan": 3,          # the 军争 weapons (2026-12-23)
 }
 """What a weapon is worth over having none, beyond its reach (the first two do what no plain 杀 does)."""
 _WEAPON_RANGE = {
     "crossbow": 1, "double_swords": 2, "qinggang_sword": 2, "frost_sword": 2, "qinglong_blade": 3,
     "serpent_spear": 3, "axe": 3, "halberd": 4, "kirin_bow": 5,
+    "guzhu_dao": 2, "zhuque_fan": 4,
 }
 
 
@@ -76,8 +79,10 @@ def _by_own_skills(view: ObservationView, own: ObservedPlayer, action: GameActio
 def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, dict[str, float]] | None,
                 actions: tuple[GameAction, ...]) -> int | None:
     intent = action.intent
-    if intent.skill_id or not intent.card_id or not action.action_id.startswith(("play:", "equip:")):
+    if intent.skill_id or not intent.card_id or not action.action_id.startswith(("play:", "equip:", "recast:")):
         return None
+    if action.action_id.startswith("recast:"):
+        return 30                    # 铁索连环 recast: the card goes for a fresh one: hand-neutral, one drawn
     head, kind_id = action.action_id.split(":", 2)[:2]
     own = _own(view)
     simple = beliefs is None
@@ -91,6 +96,19 @@ def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
         return _peach_score(own)
     if kind_id == "draw_two":
         return 85
+    if kind_id == "jiu":
+        # drunk, the next 杀 of this turn deals one more: only where a 杀 of the hand is there to be strengthened and
+        # would be played while the drink lasts (``_strengthens_a_kill``) -- the drink is spent by the 杀 it
+        # strengthens and goes with the turn where none follows: a card thrown away
+        return 40 if _strengthens_a_kill(view, own, beliefs, actions) else DECLINED
+    if kind_id == "iron_chain":
+        return 6                     # the chain itself is worth little to the computer: the recast is the better hand
+    if kind_id == "bingliang":
+        harm = _harm_score(view, own, targets[0], beliefs, 48, extra=_danger(targets[0]))
+        return DECLINED if harm is None else harm
+    if kind_id == "fire_attack":
+        # the target shows its own card and escapes where it can: at most the odd one is caught
+        return 14
     if kind_id == "lightning":
         # it is judged on the computer's own turn first: three vigour gone where the card is a spade from 2 to 9,
         # then it goes round.  Only where there is vigour to lose, and a table to pass it on to.
@@ -152,7 +170,7 @@ _OF_KIND: dict[str, frozenset[str]] = {}
 
 
 def _of_kind(kind_id: str) -> frozenset[str]:
-    """The cards the deck may hold that are of a kind, by their physical ids (the 108, and the prints of the pack
+    """The cards the deck may hold that are of a kind, by their physical ids (the rules' cards, and the prints of the pack
     万象天境 where it is on)."""
     if kind_id not in _OF_KIND:
         _OF_KIND[kind_id] = frozenset(f"card:{definition.definition_id}" for definition in ALL_CARD_DEFINITIONS
@@ -166,6 +184,17 @@ def _missing(player: ObservedPlayer) -> int:
 
 def _has(player: ObservedPlayer, skill: str) -> bool:
     return skill in player.skills
+
+
+def _worn_in_slot(own, slot: str) -> str | None:
+    """The kind of what the seat wears in ``slot``, by the order of its equipment zone: a slot can hold a second
+    card where the first is the one marked 切裂 (it stays while its holder lives), and which of the two a rule
+    reads must not come by the order of a set -- the set's order is the process's (2026-12-23)."""
+    for card_id in own.equipment_card_ids or ():
+        definition = _visible_definition(card_id)
+        if definition is not None and _slot(definition.kind_id) == slot:
+            return definition.kind_id
+    return None
 
 
 def _kinds(card_ids) -> set[str]:
@@ -314,23 +343,45 @@ def _price_of_wounding(own: ObservedPlayer, target: ObservedPlayer) -> int:
     return price
 
 
+def _strengthens_a_kill(view: ObservationView, own: ObservedPlayer, beliefs, actions: tuple[GameAction, ...]) -> bool:
+    """Whether a 杀 of the hand would be played while a drink lasts: one of the seat's actions that plays a 杀 it
+    holds, worth more than nothing at the seat it names (the plain 杀 at a 藤甲, or one every reachable seat on the
+    computer's own side could dodge into, is never played -- and a drunk seat with no 杀 to follow has thrown the
+    【酒】 away).  Where the seat's actions are not given, any 杀 of the hand does.  A 杀 a skill lends its kind is
+    not looked for."""
+    held = own.own_hand_card_ids or ()
+    if not actions:
+        return any((definition := _visible_definition(card_id)) is not None and is_kill_kind(definition.kind_id)
+                   for card_id in held)
+    return any(other.action_id.startswith("play:kill:") and other.intent.card_id in held
+               and card_score(view, other, beliefs, actions) > 0 for other in actions)
+
+
 def _kill_score(view, own, target, beliefs, action) -> int:
-    return kill_value(view, own, target, beliefs, _colour(action))
+    definition = _visible_definition(action.intent.card_id)
+    return kill_value(view, own, target, beliefs, _colour(action),
+                      KILL_NATURE.get(definition.kind_id, "normal") if definition is not None else "normal")
 
 
-def kill_value(view, own: ObservedPlayer, target: ObservedPlayer, beliefs, colour: str | None) -> int:
-    """What a 杀 of ``colour`` (None: one that has none -- 丈八蛇矛 of a red and a black card) is worth at the seat.
-    NEVER where it would be spent for nothing (black at a 仁王盾), DECLINED where the seat is on the computer's side.
-    A skill that lends a card the kind of a 杀 asks this (``ai_skills``)."""
+def kill_value(view, own: ObservedPlayer, target: ObservedPlayer, beliefs, colour: str | None,
+               nature: str = "normal") -> int:
+    """What a 杀 of ``colour`` (None: one that has none -- 丈八蛇矛 of a red and a black card) and of the
+    ``nature`` of its damage is worth at the seat.  NEVER where it would be spent for nothing (black at a 仁王盾,
+    plain at a 藤甲), DECLINED where the seat is on the computer's side.  A skill that lends a card the kind of a
+    杀 asks this (``ai_skills``)."""
     mine = _public_equipment(own)
     worn = _public_equipment(target)
     if "renwang_shield" in worn and "qinggang_sword" not in mine and colour == "black":
         return NEVER                                 # the card would be spent for nothing
+    if "tengjia" in worn and "qinggang_sword" not in mine and nature == "normal":
+        return NEVER                                 # the vine armour voids a plain 杀
     score = _harm_score(view, own, target, beliefs, 60, damage=True)
     if score is None:
         return DECLINED
     if "bagua_formation" in worn and "qinggang_sword" not in mine:
         score -= 20                                  # half the 杀 are judged away
+    if "tengjia" in worn and "qinggang_sword" not in mine and nature == "fire":
+        score += 20                                  # the vine armour takes one more of fire
     if target.hp <= 1:
         score += _kill_prize(view, own, target, beliefs, _side(view, own, target, beliefs))
     return score
@@ -376,7 +427,7 @@ def _kills_left(own: ObservedPlayer, card_id: str) -> int:
         definition = _visible_definition(other_id)
         if definition is None:
             continue
-        if (definition.kind_id == "sha" or (wusheng and definition.suit.value in {"hearts", "diamonds"})
+        if (is_kill_kind(definition.kind_id) or (wusheng and definition.suit.value in {"hearts", "diamonds"})
                 or (longdan and definition.kind_id == "shan")):
             left += 1
     return left
@@ -423,8 +474,7 @@ def _borrow_score(view, own, wielder: ObservedPlayer, victim: ObservedPlayer, be
         return _or_declined(round(60 * (_no_kill(wielder) - 0.45)) + (25 if dodges else 0))
     if not is_against(view, own, victim, beliefs):
         return DECLINED
-    weapon = next((kind for kind in _kinds(wielder.equipment_card_ids)
-                   if CARD_KIND_BY_ID[kind].subtype == "weapon"), None)
+    weapon = _worn_in_slot(wielder, "weapon")
     # the wielder is made to hit one of its own, or to hand its weapon over
     return 40 + _WEAPON_WORTH.get(weapon, 4) // 2 + (8 if _known_allies(wielder.identity, victim.identity) else 0)
 
@@ -454,7 +504,7 @@ def _equip_score(view, own, kind_id: str, beliefs) -> int:
     if kind is None or kind.category is not CardCategory.EQUIPMENT:
         return 0
     worth = _equipment_worth(view, own, kind_id, beliefs)
-    replaced = next((worn for worn in _kinds(own.equipment_card_ids) if _slot(worn) == _slot(kind_id)), None)
+    replaced = _worn_in_slot(own, _slot(kind_id))
     if replaced is not None:
         worth -= _equipment_worth(view, own, replaced, beliefs) - 3
         if _has(own, "xiaoji"):                      # 枭姬 (孙尚香) draws two cards as she loses an equipment
@@ -478,7 +528,7 @@ def _equipment_worth(view, own, kind_id: str, beliefs) -> int:
         worth += 6                                   # someone to reach that a reach of one does not
     if kind_id == "crossbow":
         worth += 2 * min(4, sum(1 for card_id in own.own_hand_card_ids or ()
-                                if (definition := _visible_definition(card_id)) and definition.kind_id == "sha"))
+                                if (definition := _visible_definition(card_id)) and is_kill_kind(definition.kind_id)))
     if kind_id == "qinggang_sword":
         worth += 8 * any(_kinds(player.equipment_card_ids) & _ARMOURS for player in view.players
                          if player.alive and _enemy(view, own, player, beliefs))
@@ -492,6 +542,11 @@ KEPT_WORTH = {
     "double_swords": 4.5, "frost_sword": 4.5, "qinglong_blade": 4.5, "serpent_spear": 4.5, "axe": 4.5,
     "halberd": 4.5, "kirin_bow": 4, "chitu": 4, "dayuan": 4, "zixing": 4,
     "harvest": 3.5, "peach_garden": 3, "borrow_sword": 2.5, "lightning": 1,
+    "sha_fire": 6, "sha_thunder": 6, "jiu": 5.5,             # the 军争 basics: a 杀 of another nature, the drink
+    "bingliang": 6.5, "fire_attack": 4.5, "iron_chain": 3,   # the 军争 tricks
+    "guzhu_dao": 4, "zhuque_fan": 3.5,                       # the 军争 weapons kept in hand
+    "baiyin_lion": 9, "tengjia": 8.5,                        # the 军争 armours: the cap and the nullity
+    "hualiu": 5.5,                                           # the 军争 horse
     # the pack 万象天境 (2026-12-23; in the deck only where the pack is on): a hazard and an aura are worth as a trick
     # that names one seat -- what they do is ``ai_environment``'s to say --, a weather and a terrain as any trick of the
     # middle (worth what the table lets them be used for), and the two that clear environments little: without what they

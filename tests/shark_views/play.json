@@ -14,7 +14,7 @@
   "key_gold": null,
   "font": "art/display.ttf"
  },
- "turn": 7,
+ "turn": 6,
  "phase": "play",
  "phase_name": "出牌阶段",
  "phases": [
@@ -77,13 +77,13 @@
     ],
     "art": "art/hero/ganning.png"
    },
-   "hp": 4,
+   "hp": 3,
    "max_hp": 4,
    "alive": true,
    "role": "rebel",
    "role_name": "反贼",
    "role_colour": "#dd6b66",
-   "hand": 5,
+   "hand": 6,
    "equips": [],
    "slots": [
     {
@@ -155,74 +155,12 @@
    "role_name": null,
    "role_colour": null,
    "hand": 0,
-   "equips": [
-    {
-     "id": "card:clubs_A_standard_1",
-     "kind": "crossbow",
-     "name": "诸葛连弩",
-     "category": "equipment",
-     "subtype": "weapon",
-     "suit": "clubs",
-     "rank": "A",
-     "point": 1,
-     "red": false,
-     "suit_name": "梅花",
-     "colour": "#4f6fae",
-     "tag": "武器",
-     "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-     "art": "art/card/crossbow.png",
-     "face": {
-      "corner": [
-       0.0496,
-       0.0398,
-       0.371,
-       0.1378
-      ],
-      "seal": [
-       0.8681,
-       0.8906,
-       0.0794
-      ],
-      "round": 0.0754
-     },
-     "seal": "1"
-    }
-   ],
+   "equips": [],
    "slots": [
     {
      "id": "weapon",
      "name": "武器",
-     "card": {
-      "id": "card:clubs_A_standard_1",
-      "kind": "crossbow",
-      "name": "诸葛连弩",
-      "category": "equipment",
-      "subtype": "weapon",
-      "suit": "clubs",
-      "rank": "A",
-      "point": 1,
-      "red": false,
-      "suit_name": "梅花",
-      "colour": "#4f6fae",
-      "tag": "武器",
-      "text": "范围1；装备后，出牌阶段使用【杀】没有次数限制。",
-      "art": "art/card/crossbow.png",
-      "face": {
-       "corner": [
-        0.0496,
-        0.0398,
-        0.371,
-        0.1378
-       ],
-       "seal": [
-        0.8681,
-        0.8906,
-        0.0794
-       ],
-       "round": 0.0754
-      },
-      "seal": "1"
-     }
+     "card": null
     },
     {
      "id": "armor",
@@ -374,44 +312,44 @@
     ],
     "art": "art/hero/sunquan.png"
    },
-   "hp": 4,
+   "hp": 1,
    "max_hp": 4,
    "alive": true,
    "role": null,
    "role_name": null,
    "role_colour": null,
-   "hand": 1,
+   "hand": 0,
    "equips": [
     {
-     "id": "card:spades_Q_standard_1",
-     "kind": "serpent_spear",
-     "name": "丈八蛇矛",
+     "id": "card:spades_2_standard_2",
+     "kind": "double_swords",
+     "name": "雌雄双股剑",
      "category": "equipment",
      "subtype": "weapon",
      "suit": "spades",
-     "rank": "Q",
-     "point": 12,
+     "rank": "2",
+     "point": 2,
      "red": false,
      "suit_name": "黑桃",
      "colour": "#4f6fae",
      "tag": "武器",
-     "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-     "art": "art/card/serpent_spear.png",
+     "text": "范围2；杀指定异性角色后，目标可弃1张手牌，或让你摸1张牌。",
+     "art": "art/card/double_swords.png",
      "face": {
       "corner": [
-       0.0476,
-       0.0384,
-       0.377,
-       0.1364
+       0.0456,
+       0.0341,
+       0.369,
+       0.1321
       ],
       "seal": [
-       0.8522,
-       0.8722,
-       0.0923
+       0.8671,
+       0.8913,
+       0.0794
       ],
       "round": 0.0754
      },
-     "seal": "3"
+     "seal": "2"
     }
    ],
    "slots": [
@@ -419,35 +357,35 @@
      "id": "weapon",
      "name": "武器",
      "card": {
-      "id": "card:spades_Q_standard_1",
-      "kind": "serpent_spear",
-      "name": "丈八蛇矛",
+      "id": "card:spades_2_standard_2",
+      "kind": "double_swords",
+      "name": "雌雄双股剑",
       "category": "equipment",
       "subtype": "weapon",
       "suit": "spades",
-      "rank": "Q",
-      "point": 12,
+      "rank": "2",
+      "point": 2,
       "red": false,
       "suit_name": "黑桃",
       "colour": "#4f6fae",
       "tag": "武器",
-      "text": "范围3；需要使用或打出【杀】时，可用两张手牌当一张【杀】。",
-      "art": "art/card/serpent_spear.png",
+      "text": "范围2；杀指定异性角色后，目标可弃1张手牌，或让你摸1张牌。",
+      "art": "art/card/double_swords.png",
       "face": {
        "corner": [
-        0.0476,
-        0.0384,
-        0.377,
-        0.1364
+        0.0456,
+        0.0341,
+        0.369,
+        0.1321
        ],
        "seal": [
-        0.8522,
-        0.8722,
-        0.0923
+        0.8671,
+        0.8913,
+        0.0794
        ],
        "round": 0.0754
       },
-      "seal": "3"
+      "seal": "2"
      }
     },
     {
@@ -518,154 +456,162 @@
     ],
     "art": "art/hero/zhouyu.png"
    },
-   "hp": 4,
+   "hp": 2,
    "max_hp": 4,
    "alive": true,
    "role": "lord",
    "role_name": "主公",
    "role_colour": "#e2b23a",
-   "hand": 3,
+   "hand": 2,
    "equips": [
     {
-     "id": "card:spades_2_standard_1",
-     "kind": "bagua_formation",
-     "name": "八卦阵",
+     "id": "card:spades_6_standard_2",
+     "kind": "qinggang_sword",
+     "name": "青釭剑",
      "category": "equipment",
-     "subtype": "armor",
+     "subtype": "weapon",
      "suit": "spades",
-     "rank": "2",
-     "point": 2,
+     "rank": "6",
+     "point": 6,
      "red": false,
      "suit_name": "黑桃",
      "colour": "#4f6fae",
-     "tag": "防具",
-     "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-     "art": "art/card/bagua_formation.png",
-     "face": {
-      "corner": [
-       0.0417,
-       0.0341,
-       0.375,
-       0.1364
-      ],
-      "seal": null,
-      "round": 0.0754
-     },
-     "seal": ""
-    },
-    {
-     "id": "card:hearts_5_standard_2",
-     "kind": "chitu",
-     "name": "赤兔",
-     "category": "equipment",
-     "subtype": "horse_minus_one",
-     "suit": "hearts",
-     "rank": "5",
-     "point": 5,
-     "red": true,
-     "suit_name": "红桃",
-     "colour": "#4f6fae",
-     "tag": "-1 马",
-     "text": "-1马；你到其他角色的距离−1。",
-     "art": "art/card/chitu.png",
+     "tag": "武器",
+     "text": "范围2；你使用【杀】时，忽略目标的防具。",
+     "art": "art/card/qinggang_sword.png",
      "face": {
       "corner": [
        0.0516,
-       0.0355,
-       0.377,
-       0.1193
+       0.0412,
+       0.3651,
+       0.1364
       ],
       "seal": [
-       0.8581,
-       0.8878,
-       0.0833
+       0.8651,
+       0.8672,
+       0.0853
       ],
       "round": 0.0754
      },
-     "seal": "-1"
+     "seal": "2"
+    },
+    {
+     "id": "card:diamonds_K_contention_1",
+     "kind": "hualiu",
+     "name": "骅骝",
+     "category": "equipment",
+     "subtype": "horse_plus_one",
+     "suit": "diamonds",
+     "rank": "K",
+     "point": 13,
+     "red": true,
+     "suit_name": "方块",
+     "colour": "#4f6fae",
+     "tag": "+1 马",
+     "text": "+1马；其他角色到你的距离+1。",
+     "art": "art/card/hualiu.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0369,
+       0.3651,
+       0.1364
+      ],
+      "seal": [
+       0.8661,
+       0.8601,
+       0.0823
+      ],
+      "round": 0.0754
+     },
+     "seal": "+1"
     }
    ],
    "slots": [
     {
      "id": "weapon",
      "name": "武器",
-     "card": null
+     "card": {
+      "id": "card:spades_6_standard_2",
+      "kind": "qinggang_sword",
+      "name": "青釭剑",
+      "category": "equipment",
+      "subtype": "weapon",
+      "suit": "spades",
+      "rank": "6",
+      "point": 6,
+      "red": false,
+      "suit_name": "黑桃",
+      "colour": "#4f6fae",
+      "tag": "武器",
+      "text": "范围2；你使用【杀】时，忽略目标的防具。",
+      "art": "art/card/qinggang_sword.png",
+      "face": {
+       "corner": [
+        0.0516,
+        0.0412,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8651,
+        0.8672,
+        0.0853
+       ],
+       "round": 0.0754
+      },
+      "seal": "2"
+     }
     },
     {
      "id": "armor",
      "name": "防具",
-     "card": {
-      "id": "card:spades_2_standard_1",
-      "kind": "bagua_formation",
-      "name": "八卦阵",
-      "category": "equipment",
-      "subtype": "armor",
-      "suit": "spades",
-      "rank": "2",
-      "point": 2,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "防具",
-      "text": "防具；需要使用或打出【闪】时可判定，红色视为打出无色【闪】。",
-      "art": "art/card/bagua_formation.png",
-      "face": {
-       "corner": [
-        0.0417,
-        0.0341,
-        0.375,
-        0.1364
-       ],
-       "seal": null,
-       "round": 0.0754
-      },
-      "seal": ""
-     }
+     "card": null
     },
     {
      "id": "horse_plus_one",
      "name": "+1 马",
-     "card": null
+     "card": {
+      "id": "card:diamonds_K_contention_1",
+      "kind": "hualiu",
+      "name": "骅骝",
+      "category": "equipment",
+      "subtype": "horse_plus_one",
+      "suit": "diamonds",
+      "rank": "K",
+      "point": 13,
+      "red": true,
+      "suit_name": "方块",
+      "colour": "#4f6fae",
+      "tag": "+1 马",
+      "text": "+1马；其他角色到你的距离+1。",
+      "art": "art/card/hualiu.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0369,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8661,
+        0.8601,
+        0.0823
+       ],
+       "round": 0.0754
+      },
+      "seal": "+1"
+     }
     },
     {
      "id": "horse_minus_one",
      "name": "-1 马",
-     "card": {
-      "id": "card:hearts_5_standard_2",
-      "kind": "chitu",
-      "name": "赤兔",
-      "category": "equipment",
-      "subtype": "horse_minus_one",
-      "suit": "hearts",
-      "rank": "5",
-      "point": 5,
-      "red": true,
-      "suit_name": "红桃",
-      "colour": "#4f6fae",
-      "tag": "-1 马",
-      "text": "-1马；你到其他角色的距离−1。",
-      "art": "art/card/chitu.png",
-      "face": {
-       "corner": [
-        0.0516,
-        0.0355,
-        0.377,
-        0.1193
-       ],
-       "seal": [
-        0.8581,
-        0.8878,
-        0.0833
-       ],
-       "round": 0.0754
-      },
-      "seal": "-1"
-     }
+     "card": null
     }
    ],
    "judge": [],
    "marks": [],
-   "distance": 1,
+   "distance": 2,
    "current": false,
    "piles": [],
    "states": [],
@@ -676,110 +622,136 @@
  ],
  "hand": [
   {
-   "id": "card:spades_A_standard_2",
-   "kind": "duel",
-   "name": "决斗",
+   "id": "card:hearts_2_contention_1",
+   "kind": "fire_attack",
+   "name": "火攻",
    "category": "trick",
-   "subtype": "immediate",
-   "suit": "spades",
-   "rank": "A",
-   "point": 1,
-   "red": false,
-   "suit_name": "黑桃",
+   "subtype": null,
+   "suit": "hearts",
+   "rank": "2",
+   "point": 2,
+   "red": true,
+   "suit_name": "红桃",
    "colour": "#4c8a5c",
-   "tag": "锦囊",
-   "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-   "art": "art/card/duel.png",
+   "tag": "",
+   "text": "对一名有手牌的其他角色使用；其展示一张手牌，与此牌花色相同则受到1点火焰伤害。",
+   "art": "art/card/fire_attack.png",
    "face": {
     "corner": [
-     0.0496,
+     0.0556,
      0.0384,
-     0.3591,
-     0.1293
+     0.4167,
+     0.1335
     ],
     "seal": null,
     "round": 0.0754
    },
    "seal": "",
    "usable": true,
-   "n_actions": 6,
+   "n_actions": 1,
    "option": null
   },
   {
-   "id": "card:spades_4_standard_1",
-   "kind": "dismantle",
-   "name": "过河拆桥",
-   "category": "trick",
-   "subtype": "immediate",
-   "suit": "spades",
-   "rank": "4",
-   "point": 4,
-   "red": false,
-   "suit_name": "黑桃",
-   "colour": "#4c8a5c",
-   "tag": "锦囊",
-   "text": "弃置一名其他角色区域内的一张牌。",
-   "art": "art/card/dismantle.png",
+   "id": "card:hearts_Q_standard_1",
+   "kind": "tao",
+   "name": "桃",
+   "category": "basic",
+   "subtype": null,
+   "suit": "hearts",
+   "rank": "Q",
+   "point": 12,
+   "red": true,
+   "suit_name": "红桃",
+   "colour": "#b5553f",
+   "tag": "",
+   "text": "受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。",
+   "art": "art/card/tao.png",
    "face": {
     "corner": [
-     0.0496,
-     0.0384,
-     0.369,
-     0.1307
+     0.0417,
+     0.0341,
+     0.3671,
+     0.1335
     ],
     "seal": null,
     "round": 0.0754
    },
    "seal": "",
    "usable": true,
-   "n_actions": 6,
+   "n_actions": 1,
    "option": null
   },
   {
-   "id": "card:spades_5_standard_1",
-   "kind": "qinglong_blade",
-   "name": "青龙偃月刀",
-   "category": "equipment",
-   "subtype": "weapon",
-   "suit": "spades",
-   "rank": "5",
-   "point": 5,
+   "id": "card:clubs_J_standard_2",
+   "kind": "sha",
+   "name": "杀",
+   "category": "basic",
+   "subtype": null,
+   "suit": "clubs",
+   "rank": "J",
+   "point": 11,
    "red": false,
-   "suit_name": "黑桃",
-   "colour": "#4f6fae",
-   "tag": "武器",
-   "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-   "art": "art/card/qinglong_blade.png",
+   "suit_name": "梅花",
+   "colour": "#b5553f",
+   "tag": "",
+   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+   "art": "art/card/sha.png",
    "face": {
     "corner": [
      0.0496,
-     0.0412,
-     0.3651,
-     0.1364
+     0.0369,
+     0.4147,
+     0.1264
     ],
-    "seal": [
-     0.8641,
-     0.8629,
-     0.0833
-    ],
+    "seal": null,
     "round": 0.0754
    },
-   "seal": "3",
+   "seal": "",
    "usable": true,
-   "n_actions": 4,
+   "n_actions": 3,
    "option": null
   },
   {
-   "id": "card:hearts_K_standard_2",
+   "id": "card:clubs_Q_standard_1",
+   "kind": "borrow_sword",
+   "name": "借刀杀人",
+   "category": "trick",
+   "subtype": "immediate",
+   "suit": "clubs",
+   "rank": "Q",
+   "point": 12,
+   "red": false,
+   "suit_name": "梅花",
+   "colour": "#4c8a5c",
+   "tag": "锦囊",
+   "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+   "art": "art/card/borrow_sword.png",
+   "face": {
+    "corner": [
+     0.0476,
+     0.0384,
+     0.3611,
+     0.1335
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
+   "usable": true,
+   "n_actions": 8,
+   "option": null
+  },
+  {
+   "id": "card:diamonds_4_standard_1",
    "kind": "shan",
    "name": "闪",
    "category": "basic",
    "subtype": null,
-   "suit": "hearts",
-   "rank": "K",
-   "point": 13,
+   "suit": "diamonds",
+   "rank": "4",
+   "point": 4,
    "red": true,
-   "suit_name": "红桃",
+   "suit_name": "方块",
    "colour": "#b5553f",
    "tag": "",
    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
@@ -800,14 +772,14 @@
    "option": null
   },
   {
-   "id": "card:diamonds_2_standard_2",
+   "id": "card:diamonds_8_contention_1",
    "kind": "shan",
    "name": "闪",
    "category": "basic",
    "subtype": null,
    "suit": "diamonds",
-   "rank": "2",
-   "point": 2,
+   "rank": "8",
+   "point": 8,
    "red": true,
    "suit_name": "方块",
    "colour": "#b5553f",
@@ -831,29 +803,29 @@
   }
  ],
  "table": {
-  "deck": 62,
+  "deck": 116,
   "discard_count": 33,
   "discard_top": {
-   "id": "card:diamonds_A_standard_2",
-   "kind": "duel",
-   "name": "决斗",
+   "id": "card:hearts_Q_EX_1",
+   "kind": "lightning",
+   "name": "闪电",
    "category": "trick",
-   "subtype": "immediate",
-   "suit": "diamonds",
-   "rank": "A",
-   "point": 1,
+   "subtype": "delayed",
+   "suit": "hearts",
+   "rank": "Q",
+   "point": 12,
    "red": true,
-   "suit_name": "方块",
+   "suit_name": "红桃",
    "colour": "#4c8a5c",
-   "tag": "锦囊",
-   "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-   "art": "art/card/duel.png",
+   "tag": "延时锦囊",
+   "text": "置入自己的判定区；判定为黑桃2—9时受到3点雷电伤害，否则传给下一名角色。",
+   "art": "art/card/lightning.png",
    "face": {
     "corner": [
-     0.0496,
-     0.0384,
-     0.3591,
-     0.1293
+     0.0476,
+     0.0398,
+     0.3651,
+     0.1349
     ],
     "seal": null,
     "round": 0.0754
@@ -862,31 +834,58 @@
   }
  },
  "stage": {
-  "kind": "result",
-  "text": "甘宁击杀反贼，摸三张牌。",
+  "kind": "draw",
+  "text": "摸了2张牌",
   "actor": "P1",
   "cards": [
    {
-    "id": "card:diamonds_A_standard_2",
-    "kind": "duel",
-    "name": "决斗",
+    "id": "card:diamonds_Q_contention_1",
+    "kind": "fire_attack",
+    "name": "火攻",
     "category": "trick",
-    "subtype": "immediate",
+    "subtype": null,
     "suit": "diamonds",
-    "rank": "A",
-    "point": 1,
+    "rank": "Q",
+    "point": 12,
     "red": true,
     "suit_name": "方块",
     "colour": "#4c8a5c",
-    "tag": "锦囊",
-    "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-    "art": "art/card/duel.png",
+    "tag": "",
+    "text": "对一名有手牌的其他角色使用；其展示一张手牌，与此牌花色相同则受到1点火焰伤害。",
+    "art": "art/card/fire_attack.png",
     "face": {
      "corner": [
-      0.0496,
+      0.0556,
       0.0384,
-      0.3591,
-      0.1293
+      0.4167,
+      0.1335
+     ],
+     "seal": null,
+     "round": 0.0754
+    },
+    "seal": ""
+   },
+   {
+    "id": "card:hearts_Q_EX_1",
+    "kind": "lightning",
+    "name": "闪电",
+    "category": "trick",
+    "subtype": "delayed",
+    "suit": "hearts",
+    "rank": "Q",
+    "point": 12,
+    "red": true,
+    "suit_name": "红桃",
+    "colour": "#4c8a5c",
+    "tag": "延时锦囊",
+    "text": "置入自己的判定区；判定为黑桃2—9时受到3点雷电伤害，否则传给下一名角色。",
+    "art": "art/card/lightning.png",
+    "face": {
+     "corner": [
+      0.0476,
+      0.0398,
+      0.3651,
+      0.1349
      ],
      "seal": null,
      "round": 0.0754
@@ -897,10 +896,10 @@
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "甘宁击杀反贼，摸三张牌。"
+  "line": "甘宁摸了2张牌。"
  },
  "request": {
-  "id": 119,
+  "id": 93,
   "kind": "play",
   "seat": "P1",
   "prompt": "",
@@ -914,38 +913,78 @@
   "pool": [],
   "actions": [
    {
-    "id": "equip:qinglong_blade:card:spades_5_standard_1",
-    "label": "装备【青龙偃月刀】",
+    "id": "play:fire_attack:card:hearts_2_contention_1:AI2",
+    "label": "使用【火攻】",
     "card": {
-     "id": "card:spades_5_standard_1",
-     "kind": "qinglong_blade",
-     "name": "青龙偃月刀",
-     "category": "equipment",
-     "subtype": "weapon",
-     "suit": "spades",
-     "rank": "5",
-     "point": 5,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4f6fae",
-     "tag": "武器",
-     "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-     "art": "art/card/qinglong_blade.png",
+     "id": "card:hearts_2_contention_1",
+     "kind": "fire_attack",
+     "name": "火攻",
+     "category": "trick",
+     "subtype": null,
+     "suit": "hearts",
+     "rank": "2",
+     "point": 2,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#4c8a5c",
+     "tag": "",
+     "text": "对一名有手牌的其他角色使用；其展示一张手牌，与此牌花色相同则受到1点火焰伤害。",
+     "art": "art/card/fire_attack.png",
      "face": {
       "corner": [
-       0.0496,
-       0.0412,
-       0.3651,
-       0.1364
+       0.0556,
+       0.0384,
+       0.4167,
+       0.1335
       ],
-      "seal": [
-       0.8641,
-       0.8629,
-       0.0833
-      ],
+      "seal": null,
       "round": 0.0754
      },
-     "seal": "3"
+     "seal": ""
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI2"
+    ],
+    "target_names": [
+     "周瑜"
+    ],
+    "cost": [],
+    "choice": null,
+    "most": 1,
+    "whole": false
+   },
+   {
+    "id": "play:tao:card:hearts_Q_standard_1",
+    "label": "使用【桃】",
+    "card": {
+     "id": "card:hearts_Q_standard_1",
+     "kind": "tao",
+     "name": "桃",
+     "category": "basic",
+     "subtype": null,
+     "suit": "hearts",
+     "rank": "Q",
+     "point": 12,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#b5553f",
+     "tag": "",
+     "text": "受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。",
+     "art": "art/card/tao.png",
+     "face": {
+      "corner": [
+       0.0417,
+       0.0341,
+       0.3671,
+       0.1335
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
     },
     "skill": null,
     "skill_name": null,
@@ -958,29 +997,305 @@
     "whole": false
    },
    {
-    "id": "play:dismantle:card:spades_4_standard_1:AI4",
-    "label": "使用【过河拆桥】",
+    "id": "play:borrow_sword:card:clubs_Q_standard_1:AI1:P1",
+    "label": "使用【借刀杀人】",
     "card": {
-     "id": "card:spades_4_standard_1",
-     "kind": "dismantle",
-     "name": "过河拆桥",
+     "id": "card:clubs_Q_standard_1",
+     "kind": "borrow_sword",
+     "name": "借刀杀人",
      "category": "trick",
      "subtype": "immediate",
-     "suit": "spades",
-     "rank": "4",
-     "point": 4,
+     "suit": "clubs",
+     "rank": "Q",
+     "point": 12,
      "red": false,
-     "suit_name": "黑桃",
+     "suit_name": "梅花",
      "colour": "#4c8a5c",
      "tag": "锦囊",
-     "text": "弃置一名其他角色区域内的一张牌。",
-     "art": "art/card/dismantle.png",
+     "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+     "art": "art/card/borrow_sword.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.3611,
+       0.1335
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI1",
+     "P1"
+    ],
+    "target_names": [
+     "孙权",
+     "甘宁"
+    ],
+    "cost": [],
+    "choice": null,
+    "most": 1,
+    "whole": false
+   },
+   {
+    "id": "play:borrow_sword:card:clubs_Q_standard_1:AI1:AI4",
+    "label": "使用【借刀杀人】",
+    "card": {
+     "id": "card:clubs_Q_standard_1",
+     "kind": "borrow_sword",
+     "name": "借刀杀人",
+     "category": "trick",
+     "subtype": "immediate",
+     "suit": "clubs",
+     "rank": "Q",
+     "point": 12,
+     "red": false,
+     "suit_name": "梅花",
+     "colour": "#4c8a5c",
+     "tag": "锦囊",
+     "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+     "art": "art/card/borrow_sword.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.3611,
+       0.1335
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI1",
+     "AI4"
+    ],
+    "target_names": [
+     "孙权",
+     "张飞"
+    ],
+    "cost": [],
+    "choice": null,
+    "most": 1,
+    "whole": false
+   },
+   {
+    "id": "play:borrow_sword:card:clubs_Q_standard_1:AI1:AI2",
+    "label": "使用【借刀杀人】",
+    "card": {
+     "id": "card:clubs_Q_standard_1",
+     "kind": "borrow_sword",
+     "name": "借刀杀人",
+     "category": "trick",
+     "subtype": "immediate",
+     "suit": "clubs",
+     "rank": "Q",
+     "point": 12,
+     "red": false,
+     "suit_name": "梅花",
+     "colour": "#4c8a5c",
+     "tag": "锦囊",
+     "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+     "art": "art/card/borrow_sword.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.3611,
+       0.1335
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI1",
+     "AI2"
+    ],
+    "target_names": [
+     "孙权",
+     "周瑜"
+    ],
+    "cost": [],
+    "choice": null,
+    "most": 1,
+    "whole": false
+   },
+   {
+    "id": "play:borrow_sword:card:clubs_Q_standard_1:AI2:P1",
+    "label": "使用【借刀杀人】",
+    "card": {
+     "id": "card:clubs_Q_standard_1",
+     "kind": "borrow_sword",
+     "name": "借刀杀人",
+     "category": "trick",
+     "subtype": "immediate",
+     "suit": "clubs",
+     "rank": "Q",
+     "point": 12,
+     "red": false,
+     "suit_name": "梅花",
+     "colour": "#4c8a5c",
+     "tag": "锦囊",
+     "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+     "art": "art/card/borrow_sword.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.3611,
+       0.1335
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI2",
+     "P1"
+    ],
+    "target_names": [
+     "周瑜",
+     "甘宁"
+    ],
+    "cost": [],
+    "choice": null,
+    "most": 1,
+    "whole": false
+   },
+   {
+    "id": "play:borrow_sword:card:clubs_Q_standard_1:AI2:AI4",
+    "label": "使用【借刀杀人】",
+    "card": {
+     "id": "card:clubs_Q_standard_1",
+     "kind": "borrow_sword",
+     "name": "借刀杀人",
+     "category": "trick",
+     "subtype": "immediate",
+     "suit": "clubs",
+     "rank": "Q",
+     "point": 12,
+     "red": false,
+     "suit_name": "梅花",
+     "colour": "#4c8a5c",
+     "tag": "锦囊",
+     "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+     "art": "art/card/borrow_sword.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.3611,
+       0.1335
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI2",
+     "AI4"
+    ],
+    "target_names": [
+     "周瑜",
+     "张飞"
+    ],
+    "cost": [],
+    "choice": null,
+    "most": 1,
+    "whole": false
+   },
+   {
+    "id": "play:borrow_sword:card:clubs_Q_standard_1:AI2:AI1",
+    "label": "使用【借刀杀人】",
+    "card": {
+     "id": "card:clubs_Q_standard_1",
+     "kind": "borrow_sword",
+     "name": "借刀杀人",
+     "category": "trick",
+     "subtype": "immediate",
+     "suit": "clubs",
+     "rank": "Q",
+     "point": 12,
+     "red": false,
+     "suit_name": "梅花",
+     "colour": "#4c8a5c",
+     "tag": "锦囊",
+     "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+     "art": "art/card/borrow_sword.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0384,
+       0.3611,
+       0.1335
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
+    },
+    "skill": null,
+    "skill_name": null,
+    "skill_text": "",
+    "targets": [
+     "AI2",
+     "AI1"
+    ],
+    "target_names": [
+     "周瑜",
+     "孙权"
+    ],
+    "cost": [],
+    "choice": null,
+    "most": 1,
+    "whole": false
+   },
+   {
+    "id": "play:kill:card:clubs_J_standard_2:AI4",
+    "label": "使用【杀】",
+    "card": {
+     "id": "card:clubs_J_standard_2",
+     "kind": "sha",
+     "name": "杀",
+     "category": "basic",
+     "subtype": null,
+     "suit": "clubs",
+     "rank": "J",
+     "point": 11,
+     "red": false,
+     "suit_name": "梅花",
+     "colour": "#b5553f",
+     "tag": "",
+     "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+     "art": "art/card/sha.png",
      "face": {
       "corner": [
        0.0496,
-       0.0384,
-       0.369,
-       0.1307
+       0.0369,
+       0.4147,
+       0.1264
       ],
       "seal": null,
       "round": 0.0754
@@ -1002,277 +1317,7 @@
     "whole": false
    },
    {
-    "id": "play:dismantle:card:spades_4_standard_1:AI1",
-    "label": "使用【过河拆桥】",
-    "card": {
-     "id": "card:spades_4_standard_1",
-     "kind": "dismantle",
-     "name": "过河拆桥",
-     "category": "trick",
-     "subtype": "immediate",
-     "suit": "spades",
-     "rank": "4",
-     "point": 4,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4c8a5c",
-     "tag": "锦囊",
-     "text": "弃置一名其他角色区域内的一张牌。",
-     "art": "art/card/dismantle.png",
-     "face": {
-      "corner": [
-       0.0496,
-       0.0384,
-       0.369,
-       0.1307
-      ],
-      "seal": null,
-      "round": 0.0754
-     },
-     "seal": ""
-    },
-    "skill": null,
-    "skill_name": null,
-    "skill_text": "",
-    "targets": [
-     "AI1"
-    ],
-    "target_names": [
-     "孙权"
-    ],
-    "cost": [],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "play:dismantle:card:spades_4_standard_1:AI2",
-    "label": "使用【过河拆桥】",
-    "card": {
-     "id": "card:spades_4_standard_1",
-     "kind": "dismantle",
-     "name": "过河拆桥",
-     "category": "trick",
-     "subtype": "immediate",
-     "suit": "spades",
-     "rank": "4",
-     "point": 4,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4c8a5c",
-     "tag": "锦囊",
-     "text": "弃置一名其他角色区域内的一张牌。",
-     "art": "art/card/dismantle.png",
-     "face": {
-      "corner": [
-       0.0496,
-       0.0384,
-       0.369,
-       0.1307
-      ],
-      "seal": null,
-      "round": 0.0754
-     },
-     "seal": ""
-    },
-    "skill": null,
-    "skill_name": null,
-    "skill_text": "",
-    "targets": [
-     "AI2"
-    ],
-    "target_names": [
-     "周瑜"
-    ],
-    "cost": [],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "play:duel:card:spades_A_standard_2:AI4",
-    "label": "使用【决斗】",
-    "card": {
-     "id": "card:spades_A_standard_2",
-     "kind": "duel",
-     "name": "决斗",
-     "category": "trick",
-     "subtype": "immediate",
-     "suit": "spades",
-     "rank": "A",
-     "point": 1,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4c8a5c",
-     "tag": "锦囊",
-     "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-     "art": "art/card/duel.png",
-     "face": {
-      "corner": [
-       0.0496,
-       0.0384,
-       0.3591,
-       0.1293
-      ],
-      "seal": null,
-      "round": 0.0754
-     },
-     "seal": ""
-    },
-    "skill": null,
-    "skill_name": null,
-    "skill_text": "",
-    "targets": [
-     "AI4"
-    ],
-    "target_names": [
-     "张飞"
-    ],
-    "cost": [],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "play:duel:card:spades_A_standard_2:AI1",
-    "label": "使用【决斗】",
-    "card": {
-     "id": "card:spades_A_standard_2",
-     "kind": "duel",
-     "name": "决斗",
-     "category": "trick",
-     "subtype": "immediate",
-     "suit": "spades",
-     "rank": "A",
-     "point": 1,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4c8a5c",
-     "tag": "锦囊",
-     "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-     "art": "art/card/duel.png",
-     "face": {
-      "corner": [
-       0.0496,
-       0.0384,
-       0.3591,
-       0.1293
-      ],
-      "seal": null,
-      "round": 0.0754
-     },
-     "seal": ""
-    },
-    "skill": null,
-    "skill_name": null,
-    "skill_text": "",
-    "targets": [
-     "AI1"
-    ],
-    "target_names": [
-     "孙权"
-    ],
-    "cost": [],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "play:duel:card:spades_A_standard_2:AI2",
-    "label": "使用【决斗】",
-    "card": {
-     "id": "card:spades_A_standard_2",
-     "kind": "duel",
-     "name": "决斗",
-     "category": "trick",
-     "subtype": "immediate",
-     "suit": "spades",
-     "rank": "A",
-     "point": 1,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4c8a5c",
-     "tag": "锦囊",
-     "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-     "art": "art/card/duel.png",
-     "face": {
-      "corner": [
-       0.0496,
-       0.0384,
-       0.3591,
-       0.1293
-      ],
-      "seal": null,
-      "round": 0.0754
-     },
-     "seal": ""
-    },
-    "skill": null,
-    "skill_name": null,
-    "skill_text": "",
-    "targets": [
-     "AI2"
-    ],
-    "target_names": [
-     "周瑜"
-    ],
-    "cost": [],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "skill:qixi:card:spades_5_standard_1:AI4",
-    "label": "奇袭：当过河拆桥使用",
-    "card": null,
-    "skill": "qixi",
-    "skill_name": "奇袭",
-    "skill_text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
-    "targets": [
-     "AI4"
-    ],
-    "target_names": [
-     "张飞"
-    ],
-    "cost": [
-     {
-      "id": "card:spades_5_standard_1",
-      "kind": "qinglong_blade",
-      "name": "青龙偃月刀",
-      "category": "equipment",
-      "subtype": "weapon",
-      "suit": "spades",
-      "rank": "5",
-      "point": 5,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "武器",
-      "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-      "art": "art/card/qinglong_blade.png",
-      "face": {
-       "corner": [
-        0.0496,
-        0.0412,
-        0.3651,
-        0.1364
-       ],
-       "seal": [
-        0.8641,
-        0.8629,
-        0.0833
-       ],
-       "round": 0.0754
-      },
-      "seal": "3"
-     }
-    ],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "skill:qixi:card:spades_5_standard_1:AI1",
+    "id": "skill:qixi:card:clubs_Q_standard_1:AI1",
     "label": "奇袭：当过河拆桥使用",
     "card": null,
     "skill": "qixi",
@@ -1286,35 +1331,31 @@
     ],
     "cost": [
      {
-      "id": "card:spades_5_standard_1",
-      "kind": "qinglong_blade",
-      "name": "青龙偃月刀",
-      "category": "equipment",
-      "subtype": "weapon",
-      "suit": "spades",
-      "rank": "5",
-      "point": 5,
+      "id": "card:clubs_Q_standard_1",
+      "kind": "borrow_sword",
+      "name": "借刀杀人",
+      "category": "trick",
+      "subtype": "immediate",
+      "suit": "clubs",
+      "rank": "Q",
+      "point": 12,
       "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "武器",
-      "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-      "art": "art/card/qinglong_blade.png",
+      "suit_name": "梅花",
+      "colour": "#4c8a5c",
+      "tag": "锦囊",
+      "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+      "art": "art/card/borrow_sword.png",
       "face": {
        "corner": [
-        0.0496,
-        0.0412,
-        0.3651,
-        0.1364
+        0.0476,
+        0.0384,
+        0.3611,
+        0.1335
        ],
-       "seal": [
-        0.8641,
-        0.8629,
-        0.0833
-       ],
+       "seal": null,
        "round": 0.0754
       },
-      "seal": "3"
+      "seal": ""
      }
     ],
     "choice": null,
@@ -1322,7 +1363,7 @@
     "whole": false
    },
    {
-    "id": "skill:qixi:card:spades_5_standard_1:AI2",
+    "id": "skill:qixi:card:clubs_Q_standard_1:AI2",
     "label": "奇袭：当过河拆桥使用",
     "card": null,
     "skill": "qixi",
@@ -1336,76 +1377,26 @@
     ],
     "cost": [
      {
-      "id": "card:spades_5_standard_1",
-      "kind": "qinglong_blade",
-      "name": "青龙偃月刀",
-      "category": "equipment",
-      "subtype": "weapon",
-      "suit": "spades",
-      "rank": "5",
-      "point": 5,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "武器",
-      "text": "范围3；杀被【闪】抵消后，可继续对该杀的实际目标使用【杀】。",
-      "art": "art/card/qinglong_blade.png",
-      "face": {
-       "corner": [
-        0.0496,
-        0.0412,
-        0.3651,
-        0.1364
-       ],
-       "seal": [
-        0.8641,
-        0.8629,
-        0.0833
-       ],
-       "round": 0.0754
-      },
-      "seal": "3"
-     }
-    ],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "skill:qixi:card:spades_4_standard_1:AI4",
-    "label": "奇袭：当过河拆桥使用",
-    "card": null,
-    "skill": "qixi",
-    "skill_name": "奇袭",
-    "skill_text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
-    "targets": [
-     "AI4"
-    ],
-    "target_names": [
-     "张飞"
-    ],
-    "cost": [
-     {
-      "id": "card:spades_4_standard_1",
-      "kind": "dismantle",
-      "name": "过河拆桥",
+      "id": "card:clubs_Q_standard_1",
+      "kind": "borrow_sword",
+      "name": "借刀杀人",
       "category": "trick",
       "subtype": "immediate",
-      "suit": "spades",
-      "rank": "4",
-      "point": 4,
+      "suit": "clubs",
+      "rank": "Q",
+      "point": 12,
       "red": false,
-      "suit_name": "黑桃",
+      "suit_name": "梅花",
       "colour": "#4c8a5c",
       "tag": "锦囊",
-      "text": "弃置一名其他角色区域内的一张牌。",
-      "art": "art/card/dismantle.png",
+      "text": "令一名持武器角色对其攻击范围内的目标使用【杀】；若拒绝，你获得其武器。",
+      "art": "art/card/borrow_sword.png",
       "face": {
        "corner": [
-        0.0496,
+        0.0476,
         0.0384,
-        0.369,
-        0.1307
+        0.3611,
+        0.1335
        ],
        "seal": null,
        "round": 0.0754
@@ -1418,7 +1409,7 @@
     "whole": false
    },
    {
-    "id": "skill:qixi:card:spades_4_standard_1:AI1",
+    "id": "skill:qixi:card:clubs_J_standard_2:AI1",
     "label": "奇袭：当过河拆桥使用",
     "card": null,
     "skill": "qixi",
@@ -1432,26 +1423,26 @@
     ],
     "cost": [
      {
-      "id": "card:spades_4_standard_1",
-      "kind": "dismantle",
-      "name": "过河拆桥",
-      "category": "trick",
-      "subtype": "immediate",
-      "suit": "spades",
-      "rank": "4",
-      "point": 4,
+      "id": "card:clubs_J_standard_2",
+      "kind": "sha",
+      "name": "杀",
+      "category": "basic",
+      "subtype": null,
+      "suit": "clubs",
+      "rank": "J",
+      "point": 11,
       "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4c8a5c",
-      "tag": "锦囊",
-      "text": "弃置一名其他角色区域内的一张牌。",
-      "art": "art/card/dismantle.png",
+      "suit_name": "梅花",
+      "colour": "#b5553f",
+      "tag": "",
+      "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+      "art": "art/card/sha.png",
       "face": {
        "corner": [
         0.0496,
-        0.0384,
-        0.369,
-        0.1307
+        0.0369,
+        0.4147,
+        0.1264
        ],
        "seal": null,
        "round": 0.0754
@@ -1464,7 +1455,7 @@
     "whole": false
    },
    {
-    "id": "skill:qixi:card:spades_4_standard_1:AI2",
+    "id": "skill:qixi:card:clubs_J_standard_2:AI2",
     "label": "奇袭：当过河拆桥使用",
     "card": null,
     "skill": "qixi",
@@ -1478,164 +1469,26 @@
     ],
     "cost": [
      {
-      "id": "card:spades_4_standard_1",
-      "kind": "dismantle",
-      "name": "过河拆桥",
-      "category": "trick",
-      "subtype": "immediate",
-      "suit": "spades",
-      "rank": "4",
-      "point": 4,
+      "id": "card:clubs_J_standard_2",
+      "kind": "sha",
+      "name": "杀",
+      "category": "basic",
+      "subtype": null,
+      "suit": "clubs",
+      "rank": "J",
+      "point": 11,
       "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4c8a5c",
-      "tag": "锦囊",
-      "text": "弃置一名其他角色区域内的一张牌。",
-      "art": "art/card/dismantle.png",
+      "suit_name": "梅花",
+      "colour": "#b5553f",
+      "tag": "",
+      "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
+      "art": "art/card/sha.png",
       "face": {
        "corner": [
         0.0496,
-        0.0384,
-        0.369,
-        0.1307
-       ],
-       "seal": null,
-       "round": 0.0754
-      },
-      "seal": ""
-     }
-    ],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "skill:qixi:card:spades_A_standard_2:AI4",
-    "label": "奇袭：当过河拆桥使用",
-    "card": null,
-    "skill": "qixi",
-    "skill_name": "奇袭",
-    "skill_text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
-    "targets": [
-     "AI4"
-    ],
-    "target_names": [
-     "张飞"
-    ],
-    "cost": [
-     {
-      "id": "card:spades_A_standard_2",
-      "kind": "duel",
-      "name": "决斗",
-      "category": "trick",
-      "subtype": "immediate",
-      "suit": "spades",
-      "rank": "A",
-      "point": 1,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4c8a5c",
-      "tag": "锦囊",
-      "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-      "art": "art/card/duel.png",
-      "face": {
-       "corner": [
-        0.0496,
-        0.0384,
-        0.3591,
-        0.1293
-       ],
-       "seal": null,
-       "round": 0.0754
-      },
-      "seal": ""
-     }
-    ],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "skill:qixi:card:spades_A_standard_2:AI1",
-    "label": "奇袭：当过河拆桥使用",
-    "card": null,
-    "skill": "qixi",
-    "skill_name": "奇袭",
-    "skill_text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
-    "targets": [
-     "AI1"
-    ],
-    "target_names": [
-     "孙权"
-    ],
-    "cost": [
-     {
-      "id": "card:spades_A_standard_2",
-      "kind": "duel",
-      "name": "决斗",
-      "category": "trick",
-      "subtype": "immediate",
-      "suit": "spades",
-      "rank": "A",
-      "point": 1,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4c8a5c",
-      "tag": "锦囊",
-      "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-      "art": "art/card/duel.png",
-      "face": {
-       "corner": [
-        0.0496,
-        0.0384,
-        0.3591,
-        0.1293
-       ],
-       "seal": null,
-       "round": 0.0754
-      },
-      "seal": ""
-     }
-    ],
-    "choice": null,
-    "most": 1,
-    "whole": false
-   },
-   {
-    "id": "skill:qixi:card:spades_A_standard_2:AI2",
-    "label": "奇袭：当过河拆桥使用",
-    "card": null,
-    "skill": "qixi",
-    "skill_name": "奇袭",
-    "skill_text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
-    "targets": [
-     "AI2"
-    ],
-    "target_names": [
-     "周瑜"
-    ],
-    "cost": [
-     {
-      "id": "card:spades_A_standard_2",
-      "kind": "duel",
-      "name": "决斗",
-      "category": "trick",
-      "subtype": "immediate",
-      "suit": "spades",
-      "rank": "A",
-      "point": 1,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4c8a5c",
-      "tag": "锦囊",
-      "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-      "art": "art/card/duel.png",
-      "face": {
-       "corner": [
-        0.0496,
-        0.0384,
-        0.3591,
-        0.1293
+        0.0369,
+        0.4147,
+        0.1264
        ],
        "seal": null,
        "round": 0.0754
@@ -1652,5 +1505,5 @@
  "log": [],
  "sounds": [],
  "result": null,
- "seq": 207
+ "seq": 175
 }

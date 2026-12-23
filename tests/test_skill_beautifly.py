@@ -84,7 +84,7 @@ class TuipiTests(SkillCase):
                 self.clear_hand(engine)
                 crossbow = self.equip(engine, "P1", "crossbow")[0]
                 self.give(engine, "P1", "tao")
-                self.top(engine, "shan")
+                self.top(engine, "shan", "draw_two")   # the extra draw of the first 【羽】 is pinned too
                 mark = len(self.texts(engine))
                 route = Router({"tuipi": YES, "tuipi:card": lambda request: option(request, value=crossbow),
                                 "tuipi:effect": effect})

@@ -120,7 +120,7 @@ of heroes are the wild kingdom's -- with another pool they are not a pool.  A pa
 万象天境, since 2026-12-23) stands beside any pool, ``standard+C01`` as ``wild+B00+C01``: it turns no hero on, and says
 which cards the deck has (``engine/match.py``).  A set-up that names no pack of heroes gets every hero of the pool, as
 before there were packs: a record, the corpus, the tests of the engine, and a page that kept ``wild`` -- and one that
-names no pack of cards has the deck of 108 it always had."""
+names no pack of cards has the deck of the rules alone."""
 STANDARD_POOL, WILD_POOL, ALL_POOLS = "standard", "wild", "all"
 PACK_MARK = "+"
 """What follows the pool's name in a pool of packs: ``wild+B00+E01``."""

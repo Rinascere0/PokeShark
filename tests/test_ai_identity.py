@@ -344,7 +344,7 @@ class TheLordsSideTests(unittest.TestCase):
             with self.subTest(kind=kind):
                 card = play(kind, card_of(kind), "AI1")
                 self.assertEqual((card_score(self.lord, card, sure), card_score(self.lord, card, half)),
-                                 {"sha": (72, 65), "duel": (11, 10), "dismantle": (50, 45), "steal": (60, 54), "indulgence": (71, 64)}[kind])
+                                 {"sha": (72, 65), "duel": (13, 12), "dismantle": (50, 45), "steal": (60, 54), "indulgence": (71, 64)}[kind])
         self.assertEqual(card_score(self.lord, play("sha", card_of("sha", "hearts"), "AI1"), {"AI1": {"loyalist": 0.15, "rebel": 0.85}}), DECLINED)
 
     def test_what_the_identity_adds_to_a_duel_counts_by_the_chance_the_duel_is_won(self):
@@ -359,8 +359,8 @@ class TheLordsSideTests(unittest.TestCase):
             hand = (card_of("sha"),) * kills + (card_of("shan"),) * (4 - kills)
             mine = set_players(rebel, AI2={"own_hand_card_ids": hand, "hand_count": 4})
             duels.append(tuple(card_score(mine, play("duel", card_of("duel"), target, by="AI2"), beliefs) for target in ("P1", "AI1")))
-        self.assertEqual(duels, [(23, 20), (82, 68), (117, 97), (128, 106)])
-        self.assertEqual([at_lord - at_loyalist for at_lord, at_loyalist in duels], [3, 14, 20, 22])
+        self.assertEqual(duels, [(26, 22), (84, 70), (118, 98), (128, 106)])
+        self.assertEqual([at_lord - at_loyalist for at_lord, at_loyalist in duels], [4, 14, 20, 22])
 
     def test_a_rebel_is_worth_the_more_by_how_surely_it_is_one_to_the_lord_and_to_the_loyalist_only(self):
         red = play("sha", card_of("sha", "hearts"), "AI1")
@@ -428,10 +428,10 @@ class TheLordsSideTests(unittest.TestCase):
     def test_a_duel_at_the_last_vigour_carries_the_prize_of_the_kill(self):
         sure = {"AI1": {"loyalist": 0.0, "rebel": 1.0}}
         duel = play("duel", card_of("duel"), "AI1")
-        self.assertEqual((card_score(self.lord, duel, sure), card_score(set_players(self.lord, AI1={"hp": 1}), duel, sure)), (11, 61))
+        self.assertEqual((card_score(self.lord, duel, sure), card_score(set_players(self.lord, AI1={"hp": 1}), duel, sure)), (13, 63))
         rebel, beliefs = seat(self.engine.observation_for("AI2")), {"P1": {"lord": 1.0}, "AI1": {"loyalist": 1.0}, "AI2": {"rebel": 1.0}}
         at = lambda hp: card_score(set_players(rebel, AI1={"hp": hp}), play("duel", card_of("duel"), "AI1", by="AI2"), beliefs)
-        self.assertEqual((at(4), at(1)), (20, 52))           # a rebel's duel at a loyalist: a seat's death, and no rebel's bounty
+        self.assertEqual((at(4), at(1)), (22, 54))           # a rebel's duel at a loyalist: a seat's death, and no rebel's bounty
 
     def test_fanjian_at_the_last_vigour_carries_the_prize_of_the_kill(self):
         engine, _ = seated("zhouyu", [], mode="five_player_identity")

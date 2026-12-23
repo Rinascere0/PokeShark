@@ -34,6 +34,9 @@ class JiqiaoTests(SkillCase):
     def test_saying_no_draws_nothing(self) -> None:
         engine = self.scene(DUEL)
         self.give(engine, "P1", "sha")
+        for card_id in tuple(engine._zone("AI1.hand").card_ids):   # a dealt 闪 would answer the 杀 (2026-12-23 deck)
+            if engine._definition(card_id).kind_id == "shan":
+                engine._discard_card(card_id)
         mark = len(self.texts(engine))
         route = Router({"jiqiao": "pass"})
         self.play(engine, "play:kill", route)

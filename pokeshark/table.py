@@ -538,7 +538,7 @@ class Table:
         after the last one it took (the engine only ever drops the oldest).
         """
         engine, events = self._engine, []
-        logs = engine.logs
+        logs = getattr(engine, "logs_told", None) or engine.logs
         first = 0
         if self._log_mark is not None:
             first = next((index for index, log in enumerate(logs) if log is self._log_mark), -1) + 1

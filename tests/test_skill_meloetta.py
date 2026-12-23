@@ -10,22 +10,22 @@ DUEL = ("meloetta", "caocao")
 class WubuTests(SkillCase):
     def test_on_yang_a_non_basic_card_is_used_as_a_kill_and_the_side_switches(self) -> None:
         engine = self.scene(DUEL)
-        self.give(engine, "P1", "dismantle")
+        (dismantle_id,) = self.give(engine, "P1", "dismantle")
         mark = len(self.texts(engine))
         route = Router({})
-        self.assertTrue(self.play(engine, "play:kill:card:clubs_2_EX_1", route))
+        self.assertTrue(self.play(engine, f"skill:wubu:sha:{dismantle_id}", route))
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertIn("美洛耶塔发动舞步，使用【杀】。", self.lines(engine, mark))
         self.assertIn("美洛耶塔发动舞步，舞步转为阴。", self.lines(engine, mark))
-        self.assertFalse(self.play(engine, "play:kill:card:clubs_2_EX_1", route))   # yin: no conversion of a non-basic
+        self.assertFalse(self.play(engine, f"skill:wubu:sha:{dismantle_id}", route))   # yin: no conversion of a non-basic
 
     def test_on_yin_a_basic_card_is_used_as_a_duel(self) -> None:
         engine = self.scene(DUEL)
-        self.give(engine, "P1", "dismantle")
-        self.play(engine, "play:kill:card:clubs_2_EX_1", Router({}))               # yang spent, the side is yin
+        (dismantle_id,) = self.give(engine, "P1", "dismantle")
+        self.play(engine, f"skill:wubu:sha:{dismantle_id}", Router({}))            # yang spent, the side is yin
         self.give(engine, "P1", "shan")
         acts = [a.action_id for a in engine.available_actions("P1") if "duel" in a.action_id]
-        self.assertTrue(any(action.startswith("play:duel:card:") for action in acts))
+        self.assertTrue(any(action.startswith("skill:wubu:duel:") for action in acts))
         route = Router({"AI1:duel_kill": "pass"})
         self.assertTrue(self.play(engine, acts[0], route))
         self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1")), (3, 2))
@@ -64,7 +64,7 @@ class JiepaiTests(SkillCase):
         self.assertTrue(self.play(engine, "play:steal", route))
         acts = [a.action_id for a in engine.available_actions("P1") if a.action_id.startswith("play:steal")]
         self.assertTrue(self.play(engine, acts[0], route))
-        self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["negate", "shan", "tao"], []))
+        self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["negate", "tao", "shan"], []))
         self.assertIn("【顺手牵羊】对曹操额外结算一次。", self.texts(engine))
 
     def test_where_the_skill_is_declined_the_card_settles_once_alone(self) -> None:
@@ -112,9 +112,9 @@ class JiepaiTests(SkillCase):
         engine = self.scene(DUEL)
         self.clear_hand(engine, "P1", "AI1")
         self.harm(engine, "AI1", "P1", 1)
-        self.give(engine, "P1", "steal", "tao")
+        steal_id, _tao_id = self.give(engine, "P1", "steal", "tao")
         mark = len(self.texts(engine))
-        self.play(engine, "play:kill", Router({"AI1:flash": "pass"}))
+        self.play(engine, f"skill:wubu:sha:{steal_id}", Router({"AI1:flash": "pass"}))
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "tao"][0]
         route = Router({"jiepai": FIRST})
         self.drive(engine, engine.use_card("P1", card_id), route)

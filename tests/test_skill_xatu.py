@@ -43,7 +43,8 @@ class YuzhiTests(SkillCase):
         engine = self.scene(DUEL)
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
-        draw_two, tao = self.top(engine, "draw_two", "tao")
+        _ids = self.top(engine, "draw_two", "tao", "steal", "duel")   # the pair below: what the card's use draws
+        draw_two, tao = _ids[0], _ids[1]
         mark = len(self.texts(engine))
         route = Router({"yuzhi:say": "trick", "yuzhi:to": "target:P1", "ask:yuzhi": YES,
                         "yuzhi:rest": "top"})

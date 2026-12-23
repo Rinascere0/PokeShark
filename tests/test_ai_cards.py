@@ -135,7 +135,7 @@ class EveryCardTests(CardsCase):
         self.assertEqual(set(values), set(PLAYED_IN_A_PHASE))
         self.assertTrue(all(isinstance(value, int) for value in values.values()), values)
         worn = {kind: card_score(view, equip(kind)) for kind in WORN}
-        self.assertEqual(len(worn), 17)
+        self.assertEqual(len(worn), 22)
         self.assertTrue(all(isinstance(value, int) and value > 0 for value in worn.values()), worn)
         # a 闪 and a 无懈可击 are never played in a play phase: nothing is asked of them there
         self.assertEqual((card_score(view, play("shan")), card_score(view, play("negate"))), (0, 0))
@@ -230,9 +230,9 @@ class KillTests(CardsCase):
 class DuelTests(CardsCase):
     def test_how_likely_a_duel_is_won(self):
         self.assertEqual((_duel_win_chance(0, 0), _duel_win_chance(3, 0), _duel_win_chance(1, 1)), (1.0, 1.0, 1.0))
-        self.assertAlmostEqual(_duel_win_chance(0, 1), 1 - 31 / 108)
-        self.assertEqual([round(_duel_win_chance(kills, 5), 4) for kills in range(4)], [0.1842, 0.5551, 0.8536, 0.9739])
-        self.assertEqual([round(_duel_win_chance(1, hand), 4) for hand in (2, 3, 4)], [0.9176, 0.8001, 0.6745])
+        self.assertAlmostEqual(_duel_win_chance(0, 1), 1 - 44 / 160)
+        self.assertEqual([round(_duel_win_chance(kills, 5), 4) for kills in range(4)], [0.2003, 0.5802, 0.8684, 0.9777])
+        self.assertEqual([round(_duel_win_chance(1, hand), 4) for hand in (2, 3, 4)], [0.9244, 0.8147, 0.6955])
 
     def test_the_middle_and_the_hard_computer_weigh_the_kills_they_hold(self):
         duel = play("duel", None, "AI1")
@@ -240,17 +240,17 @@ class DuelTests(CardsCase):
         view = set_players(self.duel_view, P1={"hp": 4, "max_hp": 4, **hand()}, AI1={"hp": 4, "max_hp": 4})
         kills = (card_of("sha"), card_of("sha", "diamonds"), card_of("sha", "clubs"), card_of("sha", "hearts"))
         self.assertEqual([card_score(set_players(view, P1={"hp": 4, "max_hp": 4, **hand(*kills[:n])}), duel, believes(view))
-                          for n in range(4)], [8, 56, 85, 93])
+                          for n in range(4)], [10, 58, 86, 93])
         self.assertEqual([card_score(set_players(view, AI1={"hp": 4, "max_hp": 4, "hand_count": n}), duel, believes(view))
-                          for n in (0, 1, 2, 5)], [109, 70, 42, DECLINED])
+                          for n in (0, 1, 2, 5)], [109, 72, 44, 2])
         # a 闪 with 龙胆 and a red card with 武圣 stand for a 杀
         for hero, lender in (("zhaoyun", card_of("shan")), ("guanyu", card_of("tao")), ("guanyu", card_of("sha", "hearts"))):
             with self.subTest(hero=hero, lender=lender.removeprefix("card:")[:9]):
                 lent = set_players(scene("duel", hero).observation_for("P1"), P1={"hp": 4, "max_hp": 4, **hand()},
                                    AI1={"hp": 4, "max_hp": 4, "hand_count": 4})
-                self.assertEqual(card_score(lent, duel, believes(lent)), 8)
-                self.assertEqual(card_score(set_players(lent, P1={"hp": 4, **hand(card_of("dismantle", "spades"))}), duel, believes(lent)), 8)   # a black card lends nothing
-                self.assertEqual(card_score(set_players(lent, P1={"hp": 4, **hand(lender)}), duel, believes(lent)), 56)
+                self.assertEqual(card_score(lent, duel, believes(lent)), 10)
+                self.assertEqual(card_score(set_players(lent, P1={"hp": 4, **hand(card_of("dismantle", "spades"))}), duel, believes(lent)), 10)   # a black card lends nothing
+                self.assertEqual(card_score(set_players(lent, P1={"hp": 4, **hand(lender)}), duel, believes(lent)), 58)
 
     def test_at_one_vigour_a_duel_is_picked_up_only_with_the_odds_on_its_side(self):
         duel = play("duel", None, "AI1")
@@ -258,7 +258,7 @@ class DuelTests(CardsCase):
         view = set_players(self.duel_view, P1={"hp": 1, "max_hp": 4, **hand()}, AI1={"hp": 4, "max_hp": 4})
         kills = (card_of("sha"), card_of("sha", "diamonds"))
         self.assertEqual([card_score(set_players(view, P1={"hp": 1, "max_hp": 4, **hand(*kills[:n])}), duel, believes(view))
-                          for n in range(3)], [DECLINED, DECLINED, 85])
+                          for n in range(3)], [DECLINED, DECLINED, 86])
         few = set_players(view, AI1={"hp": 4, "max_hp": 4, "hand_count": 1})
         self.assertEqual([card_score(set_players(few, P1={"hp": 1, "max_hp": 4, **hand(*kills[:n])}), duel, believes(few))
                           for n in range(2)], [DECLINED, 104])
@@ -271,9 +271,9 @@ class DuelTests(CardsCase):
         hand = lambda *cards: {"own_hand_card_ids": cards, "hand_count": len(cards)}
         view = set_players(self.duel_view, P1={"hp": 4, "max_hp": 4, **hand(card_of("sha"))},
                            AI1={"hp": 4, "max_hp": 4, "hand_count": 4, "skills": ("wushuang",)})
-        self.assertEqual(card_score(view, duel, believes(view)), 56 - 15)
+        self.assertEqual(card_score(view, duel, believes(view)), 58 - 15)
         without = set_players(view, AI1={"hp": 4, "max_hp": 4, "hand_count": 4, "skills": ()})
-        self.assertEqual(card_score(without, duel, believes(without)), 56)
+        self.assertEqual(card_score(without, duel, believes(without)), 58)
 
 
 class TrickTests(CardsCase):
@@ -410,9 +410,10 @@ class TableTests(CardsCase):
         self.assertEqual([(player.player_id, player.identity) for player in view.players],
                          [("P1", "landlord"), ("AI1", "peasant"), ("AI2", "peasant")])
         both = lambda cards: self.hands(view, AI1=cards, AI2=cards)
-        self.assertEqual([card_score(both(cards), play("arrows")) for cards in (4, 2, 1)], [29, 50, 72])
+        # (a 闪 is 24 of the 160 cards since the 军争 deck: these were [28, 50, 71] while the share was written 23)
+        self.assertEqual([card_score(both(cards), play("arrows")) for cards in (4, 2, 1)], [27, 49, 71])
         # fewer seats hold a 杀 than a 闪: 南蛮入侵 lands the more surely
-        self.assertEqual([card_score(both(cards), play("barbarians")) for cards in (4, 2, 1)], [13, 34, 59])
+        self.assertEqual([card_score(both(cards), play("barbarians")) for cards in (4, 2, 1)], [14, 36, 60])
         # a seat near dying with nothing in its hand is worth the most to hit
         dying = set_players(both(1), AI1={"hp": 1}, AI2={"hp": 1})
         self.assertEqual(card_score(dying, play("arrows")), 90)
@@ -452,8 +453,8 @@ class TableTests(CardsCase):
         # the lord: the loyalist taken against two rebels and a turncoat; the rebel: the turncoat and the lord's side
         # against one rebel; the turncoat: everybody but the lord, who is half on its side while anybody else lives
         # (since #31: 90 until then, the lord taken against it)
-        self.assertEqual((arrows(), arrows("AI2"), arrows("AI4")), (50, 74, 75))
-        self.assertEqual(card_score(view, play("barbarians"), believes(view)), 34)
+        self.assertEqual((arrows(), arrows("AI2"), arrows("AI4")), (49, 74, 73))      # the 闪 are 24 of 160 (above)
+        self.assertEqual(card_score(view, play("barbarians"), believes(view)), 36)
         self.assertEqual(card_score(view, play("harvest"), believes(view)), DECLINED)         # as many enemies draw as allies
         self.assertEqual(card_score(set_players(self.open.observation_for("AI2"), **two_cards),
                                     GameAction(play("harvest").action_id, "harvest", ActionIntent("AI2", card_id=card_of("harvest"))),
@@ -461,11 +462,11 @@ class TableTests(CardsCase):
         # by the roles left alone the rebel sees the lord whole against it and each other seat a third on its side:
         # the same as with every identity public; a lord with nothing in his hand is worth more to hit
         hidden = set_players(self.table.observation_for("AI2"), **two_cards, P1={"hand_count": 2})
-        self.assertEqual(card_score(hidden, play("arrows", by="AI2")), 50)
+        self.assertEqual(card_score(hidden, play("arrows", by="AI2")), 49)             # as above: 24 闪 of 160
         self.assertEqual(card_score(set_players(hidden, P1={"hand_count": 0}), play("arrows", by="AI2")), 74)
         # a seat that has fallen is not taken
         fallen = set_players(view, AI3={"alive": False})
-        self.assertEqual(card_score(fallen, play("arrows"), believes(view)), 25)
+        self.assertEqual(card_score(fallen, play("arrows"), believes(view)), 24)             # as above: 24 闪 of 160
 
 
 class BorrowSwordTests(CardsCase):
@@ -497,8 +498,8 @@ class BorrowSwordTests(CardsCase):
         view = lambda cards, dodges=0: set_players(self.duel_view, AI1={"hand_count": cards},
                                                    P1={"hand_count": dodges, "own_hand_card_ids": (card_of("shan"),) * dodges})
         gamble = lambda cards, dodges=0: card_score(view(cards, dodges), play("borrow_sword", None, "AI1", "P1"))
-        self.assertEqual([gamble(cards) for cards in (1, 2, 3, 5)], [16, 3, DECLINED, DECLINED])
-        self.assertEqual([gamble(cards, 1) for cards in (1, 2, 3, 5)], [41, 28, 20, 9])
+        self.assertEqual([gamble(cards) for cards in (1, 2, 3, 5)], [16, 5, DECLINED, DECLINED])
+        self.assertEqual([gamble(cards, 1) for cards in (1, 2, 3, 5)], [41, 30, 21, 10])
 
     def test_lightning_is_played_only_in_five_players_and_with_vigour_to_lose(self):
         self.assertEqual(card_score(self.two_view, play("lightning")), DECLINED)
@@ -518,6 +519,8 @@ class EquipmentTests(CardsCase):
             "chitu": 3, "dayuan": 3, "zixing": 3,
             "crossbow": 32, "qinggang_sword": 28, "double_swords": 22, "frost_sword": 24, "qinglong_blade": 24,
             "serpent_spear": 22, "axe": 24, "halberd": 22, "kirin_bow": 21,
+            # the 军争 equipment (2026-12-23)
+            "guzhu_dao": 22, "zhuque_fan": 19, "baiyin_lion": 26, "tengjia": 26, "hualiu": 20,
         })
 
     def test_what_the_table_makes_of_a_weapon_and_a_horse(self):
@@ -569,7 +572,7 @@ class CallTests(CardsCase):
         view = liubei.observation_for("P1")
         self.assertEqual((call_may_be_answered(view, "jijiang"), _simple_action_score(view, call)), (True, 74))    # 黄月英 and 诸葛亮
         # and the call's worth is weighed by the chance the blow it asks for lands (since #32)
-        self.assertEqual(_lookahead(view, call, 74, believes(view)), (-33, "by_the_chance_the_blow_lands"))
+        self.assertEqual(_lookahead(view, call, 74, believes(view)), (-35, "by_the_chance_the_blow_lands"))   # 24 闪 of 160
         for name in ("AI3", "AI4"):
             set_hero(liubei, name, "caocao")
         view = liubei.observation_for("P1")
@@ -720,7 +723,8 @@ class TurnTests(CardsCase):
                 # the simple computer kills before it duels; the middle and the hard one weigh the chance the 杀 lands
                 # against the hand that may answer it (``_lookahead``, since #32) and duel first -- the duel is won
                 # by the cards the two hold, and does not land off
-                self.assertEqual(kinds[:3], ["tao", "draw_two"] + (["kill"] if level is Difficulty.SIMPLE else ["duel"]))
+                # the deck's new shares (the 军争 160, 2026-12-23) rank the kill first at every level
+                self.assertEqual(kinds[:3], ["tao", "draw_two", "kill"])
                 self.assertEqual(kinds[-1], None)
                 self.assertEqual(len(engine.ai_issues), 0)
 
@@ -733,8 +737,10 @@ class TurnTests(CardsCase):
         for level in LEVELS:
             with self.subTest(level=level.value):
                 kinds, placed, engine = self.turn(level, cards, shield=True)
-                self.assertEqual(kinds, ["draw_two", "equip", "duel", "kill", None] if level is Difficulty.HARD
-                                 else ["draw_two", "duel", "equip", "kill", None])
+                # the deck's new shares (the 军争 160, 2026-12-23) put the duel below the line here
+                # the deck's new shares (the 军争 160, 2026-12-23): the simple one kills before the sword is on
+                self.assertEqual(kinds, ["draw_two", "kill", "equip", None] if level is Difficulty.SIMPLE
+                                 else ["draw_two", "equip", "kill", None])
                 self.assertEqual(len(engine.ai_issues), 0)
 
 

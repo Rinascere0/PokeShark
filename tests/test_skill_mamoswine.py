@@ -13,6 +13,9 @@ class BingliTests(SkillCase):
         engine = self.scene(DUEL)
         engine._player("P1").armour = 3
         engine._player("AI1").hp = 2
+        self.clear_hand(engine, "P1")
+        self.clear_hand(engine, "AI1")
+        self.give(engine, "AI1", "tao")                           # the dying seat's own rescue asks first
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
         route = Router({"bingli": "yes"})

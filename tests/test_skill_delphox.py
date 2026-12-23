@@ -38,7 +38,7 @@ class MoshuTests(SkillCase):
         self.harm(engine, "P1", "AI1", 1, route)
         self.assertEqual(self.asked(route), [("P1", "moshu")])
         self.assertEqual((len(self.kinds(engine, "AI1")), self.kinds(engine, "P1")), (2, []))
-        self.told(engine, mark, "妖火红狐发动魔术，魔术：弃置关羽的一张手牌。", "妖火红狐发动魔术，弃置【桃】。")
+        self.told(engine, mark, "妖火红狐发动魔术，魔术：弃置关羽的一张手牌。", "妖火红狐发动魔术，弃置【闪】。")
 
     def test_a_decline_leaves_the_target_as_it_is(self) -> None:
         engine = self.scene(FIVE)

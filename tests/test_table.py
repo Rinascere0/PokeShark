@@ -17,7 +17,10 @@ SEED = 20261207
 OUTCOMES = {"win", "loss", "draw", "unfinished"}
 
 
-def fresh(mode: str = "duel", seed: int | None = SEED, *, presentation: bool = False, pace=None, **setup) -> Table:
+def fresh(mode: str = "duel", seed: int | None = None, *, presentation: bool = False, pace=None, **setup) -> Table:
+    # the 军争 deck: two_heroes at SEED ends inside the first turns, before the person's play phase
+    # (2026-12-23), so that mode asks for its own seed (probed: it reaches the play phase there)
+    seed = {**dict.fromkeys(MODES, SEED), "two_heroes": 20261218}.get(mode) if seed is None else seed
     return Table(TableSetup(mode=mode, seed=seed, **setup), presentation=presentation, pace=pace)
 
 
@@ -327,9 +330,13 @@ class TableTests(unittest.TestCase):
         step of the 段 asks the person's seat those of the timing skills and of the two cards' settlement too, and the
         counts are what the probe printed again; the fourth step makes one-seat 段 of the asked single-seat skills
         too, and 洛托姆's count is what the probe printed once more; 2026-12-23 the person's seat is asked of the 八卦阵
-        alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed; the same day the 半心 opened, and the games of 勾魂眼 (its opponent
-        carries one) and 洛托姆 (it does itself) go another way for it, the counts again what the suite printed)."""
-        for hero, met in (("terrakion", 25), ("blaziken", 36), ("klinklang", 11), ("sableye", 12), ("rotom", 17)):
+        alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed; the same
+        day the 半心 opened, and the games of 勾魂眼 (it carries one) and 洛托姆 (it does itself) go another way for it; and the 军争
+        deck joined with its rules corrected, and the two pull requests of the same evening after it: the games go another way
+        for those too, the counts again what the suite printed)."""
+        # the 军争 deck: probed again (2026-12-23), and again that evening after the rule fixes and the computer's values moved
+        # the games, and again after #63 and #64 were merged in (洛托姆's eight games put twenty now)
+        for hero, met in (("terrakion", 12), ("blaziken", 59), ("klinklang", 10), ("sableye", 15), ("rotom", 20)):
             seen = 0
             for seed in range(20261300, 20261308):
                 table = Table(TableSetup(mode="duel", difficulty="medium", hero=hero, hero_pool="all", seed=seed))

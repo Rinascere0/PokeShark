@@ -65,7 +65,7 @@ class HuiguangTests(SkillCase):
         mark = len(self.texts(engine))
         blow(engine, "spades")
         self.assertEqual((self.hp(engine, "AI1"), engine.times_used("P1", "huiguang:damage", "game")), (3, 1))
-        self.told(engine, mark, "雪米进行辉光判定，翻开【杀】（spades:8）。",
+        self.told(engine, mark, "雪米进行辉光判定，翻开【杀】（spades:7）。",
                   "雪米发动辉光，辉光：视为对关羽使用1张【杀】。", "雪米发动辉光，视为使用【杀】对关羽。",
                   "【杀】已锁定关羽为实际目标。", "关羽受到雪米造成的1点杀伤害，体力降至3。")
         self.assertEqual([item for item in self.action_ids(engine) if "huiguang" in item], [])  # once a play phase

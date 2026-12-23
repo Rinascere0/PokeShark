@@ -212,7 +212,7 @@ class RescueTests(unittest.TestCase):
         peach, red, other = put_hand(engine, "P1", "tao"), put_hand(engine, "P1", "sha", suit="hearts"), put_hand(engine, "P1", "shan", suit="diamonds")
         view = engine.observation_for("P1")
         self.assertEqual(answer(view, self.dying("AI1", peach, lent=(other, red))), (f"peach:{peach}", "a_peach_for_a_seat_on_the_computer_s_side"))
-        self.assertEqual(answer(view, self.dying("AI1", lent=(other, red))), (f"jijiu:{red}", "a_card_lent_as_a_peach_for_a_seat_on_the_computer_s_side"))     # a 闪 kept is worth more than a 杀: the 杀 goes
+        self.assertEqual(answer(view, self.dying("AI1", lent=(other, red))), (f"jijiu:{red}", "a_card_lent_as_a_peach_for_a_seat_on_the_computer_s_side"))      # the 杀 goes, the 闪 kept
         self.assertEqual(answer(view, self.dying("P1", lent=(red,))), (f"jijiu:{red}", "a_card_lent_as_a_peach_for_itself"))
         one, other = put_hand(engine, "P1", "tao"), put_hand(engine, "P1", "tao")
         self.assertEqual(answer(engine.observation_for("P1"), self.dying("AI1", one, other)),
@@ -220,7 +220,7 @@ class RescueTests(unittest.TestCase):
         kill = put_hand(engine, "P1", "sha", suit="hearts")
         horse = put_equipment(engine, "P1", "chitu")                                                  # red too: 急救 may spend what the computer wears
         self.assertEqual(answer(engine.observation_for("P1"), self.dying("AI1", lent=(horse, kill))),
-                         (f"jijiu:{kill}", "a_card_lent_as_a_peach_for_a_seat_on_the_computer_s_side"))  # the horse is worth what it does on: 24 against 6
+                         (f"jijiu:{horse}", "a_card_lent_as_a_peach_for_a_seat_on_the_computer_s_side"))  # the two worth the same kept (the hand holds two 杀): the 军争 deck's id order puts the horse first
 
 
 class CallTests(unittest.TestCase):

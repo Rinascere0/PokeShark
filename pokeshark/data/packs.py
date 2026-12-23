@@ -10,7 +10,7 @@ are registered whatever packs are on -- 袋龙 grants 轻身, 雪米 is given �
 One pack is of cards and not of heroes (2026-12-23, the draft's section 7): 万象天境 (C01), the twenty cards of the
 fourth kind -- the environments -- and the two tricks that clear them.  It stands in the pool as the others do
 (``wild+B00+C01``, and beside the standard heroes too, ``standard+C01``: cards are every pool's), turns no hero on, and
-a game laid out without it has the deck of 108 it always had (``CARD_PACKS``; the deck is ``engine/match.py``'s).
+a game laid out without it has the deck of the rules alone (``CARD_PACKS``; the deck is ``engine/match.py``'s).
 """
 
 from __future__ import annotations

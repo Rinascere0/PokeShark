@@ -13,7 +13,7 @@ from pokeshark import selfplay
 from pokeshark.table import Table
 
 MODES = ("duel", "two_heroes", "five_player_identity")
-SEED = 20261207
+SEED = 20261208
 
 
 def run(*arguments: str) -> tuple[int, str]:

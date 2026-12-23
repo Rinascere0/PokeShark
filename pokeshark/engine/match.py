@@ -1,4 +1,5 @@
-"""Full 25-hero, 108-card match construction for the Stage 2 ruleset."""
+"""Full 25-hero match construction for the Stage 2 ruleset: the 108 cards as they were taken over, the 军争 52 beside them
+since 2026-12-23, and the prints of the packs of cards that are on."""
 
 from __future__ import annotations
 
@@ -6,7 +7,7 @@ from dataclasses import dataclass
 
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.state import CardInstance, ControlType, GamePhase, GameState, PlayerState, Visibility, ZoneKind, ZoneState
-from pokeshark.data.cards import ALL_CARD_DEFINITIONS, CARD_DEFINITIONS, Edition
+from pokeshark.data.cards import ALL_CARD_DEFINITIONS, CARD_DEFINITIONS
 from pokeshark.data.heroes import HEROES, HERO_BY_ID, STANDARD_HEROES
 from pokeshark.data.modes import ALL_POOLS, STANDARD_POOL, WILD_POOL, Difficulty, Identity, MODE_BY_ID, heroes_of_pool, split_pool
 
@@ -42,12 +43,14 @@ def deck_of(hero_pool: str) -> tuple[str, ...]:
 
 
 def deck_definitions(card_packs: tuple[str, ...] = ()) -> tuple:
-    """The cards of the deck: the 108 of the rules, and the prints of the packs of cards that are on (each print's
-    edition is its pack's id).  No pack: the 108, in the order they were always dealt in."""
+    """The cards of the deck: those of the rules (``CARD_DEFINITIONS``: the 108 as they were taken over and the 军争 52
+    beside them since 2026-12-23), and the prints of the packs of cards that are on (each print's edition is its pack's
+    id).  No pack: the rules' cards, in the order they were always dealt in."""
     if not card_packs:
         return CARD_DEFINITIONS
+    rules = frozenset(definition.edition for definition in CARD_DEFINITIONS)
     return tuple(definition for definition in ALL_CARD_DEFINITIONS
-                 if definition.edition in (Edition.STANDARD, Edition.EX) or definition.edition.value in card_packs)
+                 if definition.edition in rules or definition.edition.value in card_packs)
 
 
 def random_hero_candidates(random_stream: FixedSeedRandom) -> tuple[str, str, str]:

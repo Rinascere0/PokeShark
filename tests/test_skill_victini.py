@@ -48,6 +48,10 @@ class ReyanTests(SkillCase):
         engine = self.scene(FIVE, seed=20261216)
         self.clear_hand(engine, "P1")
         self.clear_hand(engine, "AI1")
+        self.clear_hand(engine, "AI2")
+        self.clear_hand(engine, "AI3")
+        self.clear_hand(engine, "AI4")
+        self.give(engine, "AI2", "tao")                           # the one rescuer, with its 桃
         self.harm(engine, "P1", "AI1", 3, Router())
         self.give(engine, "P1", "tao")
         mark = len(self.texts(engine))

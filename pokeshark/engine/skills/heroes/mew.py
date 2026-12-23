@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.environment import LOCAL_KINDS
 from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills.kit import AIMED_TRICKS
 
 
 @register
@@ -13,8 +15,9 @@ class Dongzhi(Skill):
     令一名角色获得之。未继续使用牌时结束流程，阶段结束时清除记录。
 
     The chain runs inside its own resolution: the uses it brings are this skill's (by=动指), so the skill
-    hears none of their moments and repeats the flow itself.  A 杀 whose per-phase limit is spent may still
-    be used here (the draft: 无视次数限制) -- the reach is asked as it is."""
+    hears none of their moments and repeats the flow itself.  A 杀 -- a 火杀 and a 雷杀 too -- whose per-phase
+    limit is spent may still be used here (the draft: 无视次数限制) -- the reach is asked as it is; a card of the
+    军争篇 that names a seat (兵粮寸断, 火攻, 铁索连环) is asked it as the others are (2026-12-23)."""
 
     id = "dongzhi"
 
@@ -50,8 +53,8 @@ class Dongzhi(Skill):
             seen.append(category)
             g.set_flag(ev.who, "dongzhi_seen", seen)
             kind_id = g.card_kind(card_id)
-            if kind_id == "sha":
-                usable = bool(g.card_targets(ev.who, "sha", card_id))
+            if is_kill_kind(kind_id):
+                usable = bool(g.card_targets(ev.who, kind_id, card_id))
             else:
                 usable = g.usable_now(ev.who, card_id)
             if not usable:
@@ -63,15 +66,15 @@ class Dongzhi(Skill):
                 return
             g.say(self, ev.who, f"动指：记录{g.kind_name(kind_id)}的类别并使用之")
             targets = ()
-            if kind_id == "sha":
-                seats = g.card_targets(ev.who, "sha", card_id)
+            if is_kill_kind(kind_id):
+                seats = g.card_targets(ev.who, kind_id, card_id)
                 if seats:
                     targets = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                                      "此【杀】的目标。", seats, least=1, most=1, pick="enemy")
                     if not targets:
                         yield from g.obtain(ev.who, card_id)
                         return
-            elif kind_id in ("duel", "dismantle", "steal", "indulgence", "borrow_sword") or kind_id in LOCAL_KINDS:
+            elif kind_id in AIMED_TRICKS or kind_id == "borrow_sword" or kind_id in LOCAL_KINDS:
                 # a hazard or an aura too (the pack 万象天境, the draft's 7.8): set where it may be set
                 targets = yield from g.ask_card_targets(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                                         "此牌的目标。", card_id) or ()

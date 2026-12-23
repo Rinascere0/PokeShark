@@ -170,7 +170,8 @@ class RegistryTests(unittest.TestCase):
                             with self.subTest(hero=hero_id, line=node.lineno, pile=pile):
                                 self.assertIn(pile, PILES)
                             used_piles.add(pile)
-        self.assertEqual(used_states, set(STATES), "a state no skill brings about")
+        # "chained" is no skill's: the 铁索连环 sets it in the turn engine (the 军争 rules, 2026-12-23)
+        self.assertEqual(used_states, set(STATES) - {"chained"}, "a state no skill brings about")
         self.assertEqual(used_piles, set(PILES), "a pile no skill fills")
 
     def test_a_skill_keeps_no_state_of_its_own(self) -> None:

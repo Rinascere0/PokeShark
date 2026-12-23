@@ -94,7 +94,9 @@ def _action_feature(action: GameAction) -> str:
     return "other"
 
 
-_CARD_VALUES = {"tao": 10, "shan": 9, "sha": 8, "negate": 7, "draw_two": 7, "duel": 6, "indulgence": 6}
+_CARD_VALUES = {"tao": 10, "shan": 9, "sha": 8, "sha_fire": 8, "sha_thunder": 8, "jiu": 6,
+                "negate": 7, "draw_two": 7, "duel": 6, "indulgence": 6, "bingliang": 6,
+                "fire_attack": 5, "iron_chain": 4}
 
 
 def _card_value(card_id: Any) -> int:

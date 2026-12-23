@@ -27,7 +27,8 @@ class BianhuanTests(SkillCase):
     def test_the_kill_boost_survives_a_dodge_and_lands_on_the_next_kill(self) -> None:
         engine = self.scene(DUEL)
         self.give(engine, "P1", "sha", "sha")
-        self.give(engine, "AI1", "shan")
+        self.clear_hand(engine, "AI1")
+        self.give(engine, "AI1", "shan")          # the one 闪 that answers; dealt ones would dodge both
         self.start(engine)
         route = Router({"AI1:flash": "first"})
         self.assertTrue(self.play(engine, "play:kill", route))
@@ -40,9 +41,11 @@ class BianhuanTests(SkillCase):
     def test_a_trick_resolves_into_a_deemed_snatch(self) -> None:
         engine = self.scene(DUEL)
         self.give(engine, "P1", "dismantle")
+        self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "tao")
+        self.equip(engine, "AI1", "dilu")         # a known card for the dismantle to eat; the 桃 stays for the snatch
         self.start(engine)
-        route = Router({"bianhuan:target": "first"})
+        route = Router({"bianhuan:target": "first", "dismantle_area": "equipment"})
         self.assertTrue(self.play(engine, "play:dismantle", route))
         self.assertEqual(self.asked(route), [("P1", "dismantle_area"), ("P1", "bianhuan:target"),
                                              ("P1", "steal_area")])
@@ -51,9 +54,11 @@ class BianhuanTests(SkillCase):
 
     def test_an_equipment_resolves_into_a_deemed_kill(self) -> None:
         engine = self.scene(DUEL)
+        self.clear_hand(engine, "AI1")
         self.start(engine)
         route = Router({"bianhuan:target": "first"})
-        self.assertTrue(self.play(engine, "equip:renwang_shield:card:clubs_2_EX_1", route))
+        (shield,) = self.give(engine, "P1", "renwang_shield")
+        self.assertTrue(self.play(engine, f"equip:renwang_shield:{shield}", route))
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.assertIn("忍蛙发动变幻，视为使用【杀】对曹操。", self.texts(engine))
 

@@ -192,7 +192,7 @@ class DeemedTests(WildCase):
         self.assertEqual(score(view, button("jishi", "AI1", card_id=trick, choice="sha"), None, ()), 72)
         kill = put_hand(engine, "P1", "sha")
         view = engine.observation_for("P1")
-        self.assertEqual(score(view, button("wubu", "AI1", card_id=kill, choice="duel"), None, ()), 5)
+        self.assertEqual(score(view, button("wubu", "AI1", card_id=kill, choice="duel"), None, ()), 7)
 
 
 class AnswerTests(WildCase):

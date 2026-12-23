@@ -46,7 +46,7 @@ RESPONSES = {"shan": "flash", "sha": "kill", "negate": "negate", "tao": "peach"}
 
 CARD_OF_DAMAGE = {
     DamageKind.KILL: "sha", DamageKind.AXE: "sha", DamageKind.DUEL: "duel", DamageKind.BARBARIANS: "barbarians",
-    DamageKind.ARROWS: "arrows", DamageKind.LIGHTNING: "lightning",
+    DamageKind.ARROWS: "arrows", DamageKind.LIGHTNING: "lightning", DamageKind.FIRE_ATTACK: "fire_attack",
 }
 """The card that deals a damage of a kind (None: a skill or no card)."""
 

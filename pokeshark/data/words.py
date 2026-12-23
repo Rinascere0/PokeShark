@@ -14,6 +14,7 @@ DAMAGE_KIND_LABELS = {
     "fanjian": "反间",
     "gang_lie": "刚烈",
     "lightning": "闪电",
+    "fire_attack": "火攻",
     "skill": "技能",
 }
 

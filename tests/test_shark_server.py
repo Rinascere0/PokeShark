@@ -29,8 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning", "identity": "rebel", "seed": 20261207}
 OPEN = {"v": 1, "kind": "open", **FIVE}
 NO_GAMES = {"games": 0, "win": 0, "loss": 0, "draw": 0, "unfinished": 0}
-THE_END = {"outcome": "loss", "result": "turncoat_side_win", "end_reason": "normal", "turns": 65,
-           "outcome_name": "负", "title": "你输了", "text": "内奸赢了"}
+THE_END = {"outcome": "loss", "result": "lord_side_win", "end_reason": "normal", "turns": 19,   # the 军争 deck: probed again (2026-12-23)
+           "outcome_name": "负", "title": "你输了", "text": "主公和忠臣赢了"}
 
 
 def answer_for(request: dict | None) -> dict | None:
@@ -248,7 +248,7 @@ class LinkTests(LinkCase):
         messages = self.play_out()
         reference = played(setup_of(OPEN))
         kinds = Counter(message["view"]["request"]["kind"] for message in self.sent if message["view"]["request"] is not None)
-        self.assertEqual((len(messages), kinds), (587, {"present": 522, "prompt": 4, "spectate": 61}))   # +14: the harvest's show and the card a trick acted on (2026-12-19)
+        self.assertEqual((len(messages), kinds), (211, {"present": 183, "play": 12, "spectate": 10, "prompt": 6}))   # the 军争 deck: probed again (2026-12-23)
         self.assertEqual(fingerprint(self.link.table), fingerprint(reference))
         last = messages[-1]["view"]
         self.assertEqual((last["result"], last["request"]), (THE_END, None))
@@ -276,7 +276,7 @@ class LinkTests(LinkCase):
         self.assertEqual((self.sent[-1]["kind"], self.sent[-1]["view"]["request"]["kind"], self.sent[-1]["view"]["request"]["id"]), ("table", PRESENT, 2))
         self.link.handle(dict(OPEN, seed=7, mode="duel", identity=None))
         self.assertEqual((self.sent[-1]["kind"], self.sent[-1]["view"]["mode"], self.sent[-1]["view"]["request"]["id"], len(self.sent[-1]["view"]["log"])),
-                         ("table", "duel", 1, 4))
+                         ("table", "duel", 1, 3))   # the 军争 deck
         self.link.handle({"v": 1, "kind": "leave"})
         self.assertEqual((self.sent[-1]["kind"], records.read(self.data), self.link.table), ("form", [], None))
         self.sent.clear()

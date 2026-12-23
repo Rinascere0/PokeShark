@@ -729,6 +729,10 @@ class AskedAsAlwaysTests(SkillCase):
         engine = self.scene(("blaziken", "guanyu", "zhangfei", "zhaoyun", "lvbu"))
         clear_hand(engine, "P1")
         give(engine, "P1", "sha", "shan")
+        for player in engine.state.players:          # a dealt 闪 would open the flash window of the 杀
+            for card_id in tuple(engine._zone(player.hand_zone_id).card_ids):
+                if player.player_id != "P1" and engine._definition(card_id).kind_id == "shan":
+                    engine._discard_card(card_id)
         route = Router({"shengquan:card": FIRST})
         self.assertTrue(self.play(engine, "skill:shengquan:AI1", route))
         self.assertEqual(asked(route), [("P1", "shengquan:card")])            # Y is 1: nobody more
@@ -736,6 +740,10 @@ class AskedAsAlwaysTests(SkillCase):
         engine = self.scene(("blaziken", "guanyu", "zhangfei", "zhaoyun", "lvbu"))     # X is 1: the next use is another game's
         clear_hand(engine, "P1")
         give(engine, "P1", "sha", "shan")
+        for player in engine.state.players:          # a dealt 闪 would open the flash window of the 杀
+            for card_id in tuple(engine._zone(player.hand_zone_id).card_ids):
+                if player.player_id != "P1" and engine._definition(card_id).kind_id == "shan":
+                    engine._discard_card(card_id)
         engine.grow_parameter("P1", "shengquan_y")                                # 加速 grew Y to 2
         route = Router({"shengquan:card": FIRST, "shengquan:more": FIRST})
         self.assertTrue(self.play(engine, "skill:shengquan:AI1", route))

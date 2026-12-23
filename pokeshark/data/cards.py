@@ -1,4 +1,5 @@
-"""Canonical early-standard 108-card catalog transcribed from the rules appendix."""
+"""The card catalog: the early-standard 108 cards and the 军争 52 (2026-12-23, the user's word), transcribed from the
+rules appendix."""
 
 from __future__ import annotations
 
@@ -25,9 +26,11 @@ class CardCategory(StrEnum):
 class Edition(StrEnum):
     STANDARD = "standard"
     EX = "EX"
+    CONTENTION = "contention"
+    """军争篇: the 52 cards of the expansion (2026-12-23, the user's word), one of each suit and rank."""
     C01 = "C01"
-    """A print of the pack 万象天境 (C01): twenty cards beside the 108 (``C01_DEFINITIONS``), in the deck only where
-    the pack is on."""
+    """A print of the pack 万象天境 (C01): twenty cards beside the cards of the rules (``C01_DEFINITIONS``), in the deck
+    only where the pack is on."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +67,7 @@ _CARD_FACE_SUMMARIES: dict[str, str] = {
     "sha": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
     "shan": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
     "tao": "受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。",
-    "lightning": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
+    "lightning": "置入自己的判定区；判定为黑桃2—9时受到3点雷电伤害，否则传给下一名角色。",
     "indulgence": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。",
     "duel": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
     "dismantle": "弃置一名其他角色区域内的一张牌。",
@@ -91,6 +94,17 @@ _CARD_FACE_SUMMARIES: dict[str, str] = {
     "dilu": "+1马；其他角色到你的距离+1。",
     "zhuahuangfeidian": "+1马；其他角色到你的距离+1。",
     "chitu": "-1马；你到其他角色的距离−1。",
+    "sha_fire": "出牌阶段，选攻击范围内的一名其他角色；以【闪】抵消，否则1点火焰伤害。",
+    "sha_thunder": "出牌阶段，选攻击范围内的一名其他角色；以【闪】抵消，否则1点雷电伤害。",
+    "jiu": "出牌阶段限一次：本回合下一张【杀】伤害+1；濒死时对自己使用，当作【桃】。",
+    "bingliang": "对距离1以内的一名其他角色使用；置入其判定区，判定非梅花时，其跳过该回合的摸牌阶段。",
+    "fire_attack": "对一名有手牌的其他角色使用；其展示一张手牌，与此牌花色相同则受到1点火焰伤害。",
+    "iron_chain": "选择一至两名角色横置或重置；也可弃置此牌摸一张牌（重铸）。连环者受到属性伤害时传导。",
+    "guzhu_dao": "范围2；你使用的【杀】对没有手牌的角色造成伤害时，此伤害+1。",
+    "zhuque_fan": "范围4；你可以将一张普通【杀】当火【杀】使用。",
+    "baiyin_lion": "防具；受到大于1点的伤害时防止多余的伤害；失去时回复1点体力。",
+    "tengjia": "防具；【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；受到的火焰伤害+1。",
+    "hualiu": "+1马；其他角色到你的距离+1。",
     "dayuan": "-1马；你到其他角色的距离−1。",
     "zixing": "-1马；你到其他角色的距离−1。",
     "sunny_day": "结束阶段，若你已受伤且手牌数不小于体力值，你可以弃置一张手牌并回复1点体力。",
@@ -136,6 +150,12 @@ def _kind(
 CARD_KINDS: tuple[CardKindDefinition, ...] = (
     _kind("sha", "杀", CardCategory.BASIC, "出牌阶段对攻击范围内一名其他角色使用；通常每阶段限一次。目标以一张闪抵消，否则受到来源为杀使用者的1点伤害。"),
     _kind("shan", "闪", CardCategory.BASIC, "只能在规则或效果要求时使用或打出，通常用于抵消一张杀；不能在普通出牌阶段主动使用。"),
+    _kind("sha_fire", "火杀", CardCategory.BASIC,
+          "出牌阶段对攻击范围内一名其他角色使用；目标以一张【闪】抵消，否则受到1点火焰伤害。"),
+    _kind("sha_thunder", "雷杀", CardCategory.BASIC,
+          "出牌阶段对攻击范围内一名其他角色使用；目标以一张【闪】抵消，否则受到1点雷电伤害。"),
+    _kind("jiu", "酒", CardCategory.BASIC,
+          "出牌阶段限一次对自己使用：本回合你使用的下一张【杀】伤害+1；你濒死时也可以对自己使用，当作一张【桃】。"),
     _kind("tao", "桃", CardCategory.BASIC, "出牌阶段可对受伤的自己使用并回复1点体力；角色濒死时，合法响应者可对濒死角色使用。体力不能超过上限，满体力时不能主动使用桃。"),
     _kind("lightning", "闪电", CardCategory.TRICK, "出牌阶段置入自己的判定区。判定阶段若最终结果为黑桃2至9，闪电对该角色造成3点无来源伤害后进入弃牌堆；否则移动到行动顺序下一名合法角色的判定区。闪电效果被无懈抵消时仍向后传递。", "delayed"),
     _kind("indulgence", "乐不思蜀", CardCategory.TRICK, "出牌阶段置入一名其他角色的判定区；其判定阶段判定，若最终结果不是红桃，该角色跳过本回合出牌阶段。结算后乐不思蜀进入弃牌堆。", "delayed"),
@@ -149,6 +169,12 @@ CARD_KINDS: tuple[CardKindDefinition, ...] = (
     _kind("peach_garden", "桃园结义", CardCategory.TRICK, "按行动顺序逐一结算所有角色；每名受伤角色回复1点体力，未受伤者不变化。", "immediate"),
     _kind("harvest", "五谷丰登", CardCategory.TRICK, "亮出等于存活角色数的牌，从使用者开始按行动顺序逐人结算。每名角色取得牌前单独开放此目标的无懈窗口；被无懈者跳过取牌，后续角色从剩余明牌中选择；效果未被抵消的角色不能主动放弃取牌；已取得的无懈可在后续目标的独立窗口中使用；最后弃置未取得的牌。", "immediate"),
     _kind("negate", "无懈可击", CardCategory.TRICK, "在一项锦囊效果生效前使用，抵消该锦囊对当前一名目标的效果；也可响应另一张无懈可击。群体锦囊逐目标询问与结算，一张无懈不取消整组目标。", "immediate"),
+    _kind("bingliang", "兵粮寸断", CardCategory.TRICK,
+          "出牌阶段对距离1以内的一名其他角色使用，置于其判定区；其判定阶段判定，若结果不是梅花，其跳过该回合的摸牌阶段。"),
+    _kind("fire_attack", "火攻", CardCategory.TRICK,
+          "对一名有手牌的其他角色使用。目标展示一张手牌，若展示的牌与此牌花色相同，其受到1点火焰伤害。"),
+    _kind("iron_chain", "铁索连环", CardCategory.TRICK,
+          "出牌阶段选择一至两名角色，横置或重置其武将牌（横置即连环）。也可重铸：弃置此牌并摸一张牌。处于连环状态的角色受到属性伤害时，该伤害以同来源、同程度传导至所有其他处于连环状态的角色，然后所有人解除连环。"),
     _kind("crossbow", "诸葛连弩", CardCategory.EQUIPMENT, "武器，攻击范围1：出牌阶段使用杀没有次数限制。", "weapon", reach=1),
     _kind("double_swords", "雌雄双股剑", CardCategory.EQUIPMENT, "武器，攻击范围2：以杀指定异性角色后，使用者可发动；目标选择弃一张手牌，或令使用者摸一张牌。目标没有手牌时只能令使用者摸牌。", "weapon", reach=2),
     _kind("qinggang_sword", "青釭剑", CardCategory.EQUIPMENT, "武器，攻击范围2：杀对目标结算期间忽略其防具效果。", "weapon", reach=2),
@@ -158,14 +184,19 @@ CARD_KINDS: tuple[CardKindDefinition, ...] = (
     _kind("axe", "贯石斧", CardCategory.EQUIPMENT, "武器，攻击范围3：杀被目标以闪抵消时，可同时弃置两张牌，使该杀仍对目标生效；可以弃手牌或其他装备，不能以正在发动的贯石斧本身支付。合法锁定目标后不因弃-1马重新检查距离。", "weapon", reach=3),
     _kind("halberd", "方天画戟", CardCategory.EQUIPMENT, "武器，攻击范围4：从手牌使用的杀是使用者最后一张手牌时，可额外指定至多两名合法目标；全部目标按行动顺序结算。若杀是由激将等技能提供且使用者手中/装备区仍有牌，不符合“最后一张手牌”条件；不能把手牌以外的牌或仅视为杀的供牌误算成最后一张手牌。", "weapon", reach=4),
     _kind("kirin_bow", "麒麟弓", CardCategory.EQUIPMENT, "武器，攻击范围5：杀对目标造成伤害时，使用者可弃置目标装备区的一匹坐骑；目标有两匹时由使用者选择。", "weapon", reach=5),
+    _kind("guzhu_dao", "古锭刀", CardCategory.EQUIPMENT, "武器，攻击范围2：你使用的【杀】对没有手牌的角色造成伤害时，此伤害+1。", "weapon", reach=2),
+    _kind("zhuque_fan", "朱雀羽扇", CardCategory.EQUIPMENT, "武器，攻击范围4：你可以将一张普通【杀】当火【杀】使用。", "weapon", reach=4),
     _kind("bagua_formation", "八卦阵", CardCategory.EQUIPMENT, "防具：需要使用或打出闪时，可先判定；最终结果为红色则视为使用或打出一张无色闪，黑色则仍可从其他合法来源提供闪。", "armor"),
     _kind("renwang_shield", "仁王盾", CardCategory.EQUIPMENT, "防具：锁定效果；黑色杀对装备者无效。青釭剑忽略此防具。", "armor"),
+    _kind("baiyin_lion", "白银狮子", CardCategory.EQUIPMENT, "防具：你受到大于1点的伤害时，防止多余的伤害；你失去装备区里的白银狮子时，回复1点体力。", "armor"),
+    _kind("tengjia", "藤甲", CardCategory.EQUIPMENT, "防具：【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；你受到的火焰伤害+1。", "armor"),
     _kind("jueying", "绝影", CardCategory.EQUIPMENT, "坐骑，+1马：使其他角色到自己的距离+1。", "horse_plus_one"),
     _kind("dilu", "的卢", CardCategory.EQUIPMENT, "坐骑，+1马：使其他角色到自己的距离+1。", "horse_plus_one"),
     _kind("zhuahuangfeidian", "爪黄飞电", CardCategory.EQUIPMENT, "坐骑，+1马：使其他角色到自己的距离+1。", "horse_plus_one"),
     _kind("chitu", "赤兔", CardCategory.EQUIPMENT, "坐骑，-1马：使自己到其他角色的距离-1。", "horse_minus_one"),
     _kind("dayuan", "大宛", CardCategory.EQUIPMENT, "坐骑，-1马：使自己到其他角色的距离-1。", "horse_minus_one"),
     _kind("zixing", "紫骍", CardCategory.EQUIPMENT, "坐骑，-1马：使自己到其他角色的距离-1。", "horse_minus_one"),
+    _kind("hualiu", "骅骝", CardCategory.EQUIPMENT, "坐骑，+1马：使其他角色到自己的距离+1。", "horse_plus_one"),
     # the pack 万象天境 (C01, the draft's section 7): the fourth kind of card, in four subtypes -- a weather and a
     # terrain stand over the whole table, a hazard and an aura over one character --, and two tricks that clear them
     _kind("sunny_day", "大晴天", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的天气槽，持续至你的下个回合结束。每名角色结束阶段，若其已受伤且手牌数不小于体力值，其可以弃置一张手牌并回复1点体力。", "weather"),
@@ -190,6 +221,18 @@ CARD_KINDS: tuple[CardKindDefinition, ...] = (
 
 CARD_KIND_BY_NAME = {kind.name: kind for kind in CARD_KINDS}
 CARD_KIND_BY_ID = {kind.kind_id: kind for kind in CARD_KINDS}
+
+SHA_KINDS = frozenset({"sha", "sha_fire", "sha_thunder"})
+"""Every kind of 杀: a fire or thunder one is a 杀 wherever the rules read one (responses, limits, windows)."""
+
+
+def is_kill_kind(kind_id: str) -> bool:
+    """Whether the kind is a 杀 of any attribute."""
+    return kind_id in SHA_KINDS
+
+
+KILL_NATURE = {"sha_fire": "fire", "sha_thunder": "thunder"}
+"""The damage nature a 杀 of the kind deals; a plain one is normal (None in the engine's terms)."""
 
 # Each row is the rules appendix's two standard prints and optional EX print.
 _CARD_TABLE: dict[Suit, dict[str, tuple[str, str, str | None]]] = {
@@ -228,6 +271,27 @@ _CARD_TABLE: dict[Suit, dict[str, tuple[str, str, str | None]]] = {
     },
 }
 
+# 军争篇 (the 52 cards of 2026-12-23, the user's word): one card of each suit and rank.  The suits each hold
+# thirteen, so a rank maps to one kind and the expansion is one full bridge of its own.
+_CONTENTION_TABLE: dict[Suit, dict[str, str]] = {
+    Suit.SPADES: {
+        "A": "古锭刀", "2": "藤甲", "3": "酒", "4": "雷杀", "5": "雷杀", "6": "雷杀", "7": "雷杀",
+        "8": "雷杀", "9": "酒", "10": "兵粮寸断", "J": "铁索连环", "Q": "铁索连环", "K": "无懈可击",
+    },
+    Suit.HEARTS: {
+        "A": "无懈可击", "2": "火攻", "3": "火攻", "4": "火杀", "5": "桃", "6": "桃", "7": "火杀",
+        "8": "闪", "9": "闪", "10": "火杀", "J": "闪", "Q": "闪", "K": "无懈可击",
+    },
+    Suit.DIAMONDS: {
+        "A": "朱雀羽扇", "2": "桃", "3": "桃", "4": "火杀", "5": "火杀", "6": "闪", "7": "闪",
+        "8": "闪", "9": "酒", "10": "闪", "J": "闪", "Q": "火攻", "K": "骅骝",
+    },
+    Suit.CLUBS: {
+        "A": "白银狮子", "2": "藤甲", "3": "酒", "4": "兵粮寸断", "5": "雷杀", "6": "雷杀", "7": "雷杀",
+        "8": "雷杀", "9": "酒", "10": "铁索连环", "J": "铁索连环", "Q": "铁索连环", "K": "铁索连环",
+    },
+}
+
 RANK_POINTS = {rank: point for point, rank in enumerate(("A", *map(str, range(2, 11)), "J", "Q", "K"), start=1)}
 
 
@@ -253,14 +317,24 @@ def _build_card_definitions() -> tuple[CardDefinition, ...]:
                     edition=Edition.EX, copy_number=1,
                     asset_key=kind.asset_key,
                 ))
+    for suit in Suit:
+        for rank, name in _CONTENTION_TABLE[suit].items():
+            kind = CARD_KIND_BY_NAME[name]
+            definitions.append(CardDefinition(
+                definition_id=f"{suit.value}_{rank}_{Edition.CONTENTION.value}_1",
+                kind_id=kind.kind_id, name=name, category=kind.category,
+                suit=suit, rank=rank, point=RANK_POINTS[rank],
+                edition=Edition.CONTENTION, copy_number=1,
+                asset_key=kind.asset_key,
+            ))
     return tuple(definitions)
 
 
-# The prints of the pack 万象天境 (C01): twenty beside the 108, each by its suit, its rank and its kind's id.
+# The prints of the pack 万象天境 (C01): twenty beside the cards of the rules, each by its suit, its rank and its kind's id.
 # The draft (7.7) gives the names and the counts -- the weather, the terrain, 黑雾, 白雾, 神秘守护 and 治愈铃声 one
 # each, 撒菱 and 隐形岩 two, 毒菱 and 黏黏网 one, and the two tricks that clear environments -- and says the suits are
 # the project's to choose: ten red and ten black, spread over the ranks from 6 to the Queen.  They are in the deck only
-# where the pack is on (``engine/match.py``), so a game laid out without it is the 108 it always was.
+# where the pack is on (``engine/match.py``), so a game laid out without it has the deck of the rules alone.
 C01_CARD_TABLE: tuple[tuple[Suit, str, str], ...] = (
     (Suit.HEARTS, "7", "sunny_day"), (Suit.CLUBS, "8", "rain_dance"),
     (Suit.DIAMONDS, "9", "sandstorm"), (Suit.SPADES, "10", "snowscape"),
@@ -290,7 +364,8 @@ def _build_c01_definitions() -> tuple[CardDefinition, ...]:
 
 
 CARD_DEFINITIONS = _build_card_definitions()
-"""The 108 cards of the rules as they were taken over: the deck of every game that names no card pack."""
+"""The cards of the rules: the 108 as they were taken over and the 军争 52 beside them since 2026-12-23 -- the deck of
+every game that names no card pack, and the first 160 of the deck of a game with a pack of cards on."""
 C01_DEFINITIONS = _build_c01_definitions()
 """The twenty cards of the pack 万象天境 (C01)."""
 ALL_CARD_DEFINITIONS = (*CARD_DEFINITIONS, *C01_DEFINITIONS)

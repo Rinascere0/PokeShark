@@ -43,5 +43,6 @@ STATES = {
     "zhong": "种",
     "lin": "鳞",
     "chi": "齿",
+    "chained": "连环",
 }
 """The states a hero (or, for 切裂, a card) can be shown in: the id, and the word a page writes."""

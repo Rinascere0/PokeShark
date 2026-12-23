@@ -64,6 +64,7 @@ class NilinTests(SkillCase):
     def test_it_strips_all_scales_discards_as_many_and_then_hurts_and_turns(self) -> None:
         engine = self.scene(DUEL)
         scales_on(engine, "AI1", 2)
+        self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "tao")
         crossbow = self.equip(engine, "AI1", "crossbow")[0]
 
@@ -112,7 +113,8 @@ class NilinTests(SkillCase):
         engine = self.scene(THREE)
         scales_on(engine, "AI1", 2)
         scales_on(engine, "AI2", 1)
-        self.give(engine, "AI1", "tao")
+        self.clear_hand(engine, "AI1", "AI2")
+        self.give(engine, "AI1", "sha", "frost_sword", "sha")   # the cards the discards name, in order
         self.give(engine, "AI2", "tao")
 
         def want_min(request):
@@ -132,8 +134,8 @@ class NilinTests(SkillCase):
             "曹操受到烈咬陆鲨造成的1点技能伤害，体力降至3。",
             "烈咬陆鲨的武将牌翻面。",
             "曹操发动逆鳞，移除曹操的1枚【鳞】。",
-            "曹操弃置：【杀】。",
-        ])
+            "曹操弃置：【桃】。",
+        ])   # the second holder discards the tao it was given
         self.assertNotIn("nilin", engine.skills_of("P1"))
         self.assertEqual((engine.flag("AI1", "lin"), engine.flag("AI2", "lin")), (None, None))
         self.assertTrue(engine.is_turned_over("P1"))

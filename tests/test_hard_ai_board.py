@@ -203,7 +203,7 @@ class HardBoardTests(unittest.TestCase):
         other = put_hand(engine, 'P1', 'shan')
         view = engine.observation_for('P1')
         beliefs = infer_public_identities(view)
-        weighed = (-17, "by_the_chance_the_blow_lands")
+        weighed = (-18, "by_the_chance_the_blow_lands")       # 65 * ((1 - 24/160) ** 2 - 1): a 闪 is 24 of the 160
         self.assertEqual(_lookahead(view, self.wild('wusheng', peach, 'AI1', cost=(peach,)), 65, beliefs), weighed)
         self.assertEqual(_lookahead(view, self.wild('longdan', flash, 'AI1', cost=(flash,)), 65, beliefs), weighed)
         self.assertEqual(_lookahead(view, self.wild('serpent_spear', None, 'AI1', cost=(flash, other)), 65, beliefs), weighed)
@@ -225,7 +225,7 @@ class HardBoardTests(unittest.TestCase):
         put_hand(engine, 'P1', 'sha')
         view = engine.observation_for('P1')
         self.assertEqual(_hard_action_utility(view, chosen, engine.available_actions('P1'), infer_public_identities(view))[0], 0)
-        self.assertEqual(card_score(view, chosen, infer_public_identities(view)), 85)      # nine in ten: played
+        self.assertEqual(card_score(view, chosen, infer_public_identities(view)), 86)      # nine in ten: played
 
     def test_an_attack_is_weighed_by_the_chance_it_lands_and_a_duel_is_not(self):
         # 目标有没有闪 (since #32): the middle and the hard computer weigh an attack by the chance the seat it names
@@ -249,11 +249,11 @@ class HardBoardTests(unittest.TestCase):
         put_hand(engine, 'AI1', 'shan')
         put_hand(engine, 'AI1', 'shan')
         view = engine.observation_for('P1')
-        self.assertEqual(_lookahead(view, attack, 65, infer_public_identities(view)), (-17, "by_the_chance_the_blow_lands"))
+        self.assertEqual(_lookahead(view, attack, 65, infer_public_identities(view)), (-18, "by_the_chance_the_blow_lands"))
         put_hand(engine, 'AI1', 'shan')
         put_hand(engine, 'AI1', 'shan')
         view = engine.observation_for('P1')
-        self.assertEqual(_lookahead(view, attack, 65, infer_public_identities(view)), (-29, "by_the_chance_the_blow_lands"))
+        self.assertEqual(_lookahead(view, attack, 65, infer_public_identities(view)), (-31, "by_the_chance_the_blow_lands"))
 
     def test_low_hp_wusheng_preserves_peach_material(self):
         engine, _ = self.scene('guanyu')

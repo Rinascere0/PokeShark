@@ -146,21 +146,30 @@ class WangpaiTests(SkillCase):
         self.clear_hand(engine)
         (shan,) = self.give(engine, "P1", "shan")
         self.assertEqual([(a.action_id, a.label, a.intent.skill_id) for a in engine.available_actions("P1")],
-                         [(f"play:kill:{shan}:AI1", "使用【杀】", "wangpai")])
+                         [(f"skill:wangpai:sha_fire:{shan}:AI1", "使用【火杀】", "wangpai"),
+                          (f"skill:wangpai:sha_thunder:{shan}:AI1", "使用【雷杀】", "wangpai"),
+                          (f"skill:wangpai:sha:{shan}:AI1", "使用【杀】", "wangpai"),
+                          (f"skill:wangpai:jiu:{shan}", "使用【酒】", "wangpai")])
         engine = self.scene(("espeon", "guanyu"))
         self.clear_hand(engine)
         (tao,) = self.give(engine, "P1", "tao")
         self.drive(engine, engine._damage("AI1", "P1", 1, None, damage_kind=DamageKind.SKILL), Router())
         self.assertEqual([(a.action_id, a.label, a.intent.skill_id) for a in engine.available_actions("P1")],
                          [(f"play:tao:{tao}", "使用【桃】", None),
-                          (f"play:kill:{tao}:AI1", "使用【杀】", "wangpai")])    # its own 桃, and 王牌's 杀
+                          (f"skill:wangpai:sha_fire:{tao}:AI1", "使用【火杀】", "wangpai"),
+                          (f"skill:wangpai:sha_thunder:{tao}:AI1", "使用【雷杀】", "wangpai"),
+                          (f"skill:wangpai:sha:{tao}:AI1", "使用【杀】", "wangpai"),
+                          (f"skill:wangpai:jiu:{tao}", "使用【酒】", "wangpai")])    # its own 桃, and 王牌's menu
         engine = self.scene(("espeon", "guanyu"))
         self.clear_hand(engine)
         (sha,) = self.give(engine, "P1", "sha")
         self.drive(engine, engine._damage("AI1", "P1", 1, None, damage_kind=DamageKind.SKILL), Router())
         self.assertEqual([(a.action_id, a.label, a.intent.skill_id) for a in engine.available_actions("P1")],
                          [(f"play:kill:{sha}:AI1", "使用【杀】", None),
-                          (f"play:tao:{sha}", "使用【桃】", "wangpai")])         # its own 杀, and 王牌's 桃
+                          (f"skill:wangpai:sha_fire:{sha}:AI1", "使用【火杀】", "wangpai"),
+                          (f"skill:wangpai:sha_thunder:{sha}:AI1", "使用【雷杀】", "wangpai"),
+                          (f"skill:wangpai:jiu:{sha}", "使用【酒】", "wangpai"),
+                          (f"skill:wangpai:tao:{sha}", "使用【桃】", "wangpai")])  # its own 杀, and 王牌's menu
         engine = self.scene(("espeon", "guanyu"))
         self.clear_hand(engine)
         self.give(engine, "P1", "duel")
@@ -175,7 +184,7 @@ class WangpaiTests(SkillCase):
         self.clear_hand(engine)
         (tao,) = self.give(engine, "P1", "tao")
         mark = len(self.texts(engine))
-        self.acted(engine, f"play:kill:{tao}:AI1", Router())
+        self.acted(engine, f"skill:wangpai:sha:{tao}:AI1", Router())
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.told(engine, mark, "太阳精灵发动远视，失去最后一张手牌，摸两张牌。", "太阳精灵发动王牌，使用【杀】。",
                    "关羽受到太阳精灵造成的1点杀伤害，体力降至3。")

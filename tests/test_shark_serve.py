@@ -141,8 +141,8 @@ class ServeTests(unittest.TestCase):
         """``/art/``: the pictures of the theme, by the addresses the model gives them in and in their types -- and
         nothing else: not a picture the theme does not have, not a way out of its directory, not another sort of file."""
         theme = presenter.Theme.load()
-        self.assertEqual(len(theme.art["card"]), 43)          # a face for every card of the rules, and for eleven the rules do not have yet
-        self.assertEqual(sorted(theme.art["card"])[:4], ["arrows", "axe", "bagua_formation", "barbarians"])
+        self.assertEqual(len(theme.art["card"]), 43)          # a face for every card of the rules, the 军争 eleven included (2026-12-23)
+        self.assertEqual(sorted(theme.art["card"])[:4], ["arrows", "axe", "bagua_formation", "baiyin_lion"])
         # ... but for the twenty of the pack 万象天境: none of them has a face yet (docs/PENDING_ISSUES.md), so they are
         # drawn as paper cards
         pack = {card.kind_id for card in card_data.C01_DEFINITIONS}

@@ -1,4 +1,5 @@
-"""Turn engine for the formal 25-hero, 108-card ruleset and Stage 1 fixtures."""
+"""Turn engine for the formal 25-hero ruleset (the 108 cards as they were taken over, the 军争 52 since 2026-12-23) and
+Stage 1 fixtures."""
 
 from __future__ import annotations
 
@@ -19,7 +20,8 @@ from pokeshark.engine.state import (
     ControlType, EventFrame, GamePhase, GameState, PlayerState, Visibility,
     ZoneKind, assert_card_zone_invariant, pile_zones,
 )
-from pokeshark.data.cards import CARD_BY_ID, CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory, Suit
+from pokeshark.data.cards import (CARD_BY_ID, CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory, Suit,
+                                  is_kill_kind, KILL_NATURE)
 from pokeshark.data.heroes import Faction, Gender, HERO_BY_ID
 from pokeshark.data.modes import Identity, MODE_BY_ID
 from pokeshark.data.words import damage_kind_label, kill_reason_label
@@ -66,6 +68,10 @@ class PresentationEvent:
 
 
 
+SUIT_SIGNS = {Suit.SPADES: "黑桃♠", Suit.HEARTS: "红桃♥", Suit.DIAMONDS: "方块♦", Suit.CLUBS: "梅花♣"}
+"""The word and sign of a suit, for prompts that must name one (火攻, 2026-12-23)."""
+
+
 class GameEngine(EnvironmentRules, SkillRules):
     """Authoritative mutable game state; the UI and AI only submit intents.
 
@@ -97,6 +103,8 @@ class GameEngine(EnvironmentRules, SkillRules):
         self.public_action_history: list[PublicActionRecord] = []
         self.ai_issues: list[AIExecutionIssue] = []
         self.logs: list[EventLog] = []
+        self.logs_told: list[EventLog] = []       # every line of the game: the table copies from here, since a drive
+        # can run more turns than the cap of `logs` holds (直接看结局, 2026-12-23)
         self.pending_request: DecisionRequest | None = None
         self._generator: Generator[Any, Any, Any] | None = None
         self.display_waiting = False
@@ -110,6 +118,12 @@ class GameEngine(EnvironmentRules, SkillRules):
         self._turn_counts: dict[str, int] = {}
         self._kill_uses: dict[str, int] = {}
         self._skip_play: set[str] = set()
+        self._skip_draw: set[str] = set()
+        """The seats whose draw phase a 兵粮寸断 skips (its judgement set it, the draw phase consumes it)."""
+        self._drunk: set[str] = set()
+        """Whose next 杀 this turn deals one more (the 酒 they drank)."""
+        self._jiu_used: dict[str, int] = {}
+        """Who used the 酒, by the serial of the play phase it was used in (once a play phase)."""
         self._used_skill_this_play: set[tuple[str, str]] = set()
         self._rende_given: dict[str, int] = {}
         self._rende_heal_used: set[str] = set()
@@ -137,10 +151,10 @@ class GameEngine(EnvironmentRules, SkillRules):
         self._init_environments()                   # the environments of 万象天境: nothing where the pack is off
         self._used_any: set[str] = set()            # who used or played a card in the turn going on (蓄气)
         if state.card_packs:
-            self._append_log(f"正式对局已建立，使用108张标准牌组和{len(state.cards) - 108}张环境牌包牌（万象天境）。")
+            self._append_log(f"正式对局已建立，使用{len(CARD_DEFINITIONS)}张牌组和{len(state.cards) - len(CARD_DEFINITIONS)}张环境牌包牌（万象天境）。")
         else:
             self._append_log(
-                "正式对局已建立，使用108张标准牌组。" if len(state.cards) == 108
+                f"正式对局已建立，使用{len(state.cards)}张牌组。" if len(state.cards) > 32
                 else "阶段1固定场景已建立，使用其专用测试牌组。"
             )
         self.open_game()
@@ -348,6 +362,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                 "crossbow": 1, "double_swords": 2, "qinggang_sword": 2,
                 "frost_sword": 2, "qinglong_blade": 3, "serpent_spear": 3,
                 "axe": 3, "halberd": 4, "kirin_bow": 5,
+                "guzhu_dao": 2, "zhuque_fan": 4,          # the 军争 weapons (2026-12-23)
             }
             if definition.kind_id in ranges:
                 return ranges[definition.kind_id]
@@ -517,7 +532,7 @@ class GameEngine(EnvironmentRules, SkillRules):
             return self._skill_target_most(named, actor_id)
         if (intent.skill_id is None and intent.card_id is not None and intent.choice is None
                 and intent.card_id in self._zone(self._player(actor_id).hand_zone_id).card_ids
-                and self._definition(intent.card_id).kind_id == "sha"
+                and is_kill_kind(self._definition(intent.card_id).kind_id)
                 and len(self._zone(self._player(actor_id).hand_zone_id).card_ids) == 1
                 and self._has_equipment(actor_id, "halberd")):
             return 3
@@ -542,7 +557,7 @@ class GameEngine(EnvironmentRules, SkillRules):
             return tuple(target.player_id for target in self.live_players() if self._may_name(actor_id, target.player_id, kind_id, card_id))
 
         found: list[GameAction] = []
-        if kind_id == "sha" and self._can_use_kill(actor_id):
+        if is_kill_kind(kind_id) and self._can_use_kill(actor_id):
             for target_id in (self.kill_targets(actor_id, cost_card_ids=(card_id,)) if by is None and kind_id == self._definition(card_id).kind_id
                               else self.card_targets(actor_id, "sha", card_id)):
                 found.append(self._action(f"play:kill:{card_id}:{target_id}", f"使用【{name}】", intent((target_id,))))
@@ -585,6 +600,31 @@ class GameEngine(EnvironmentRules, SkillRules):
                         and not self._has_same_delayed(target.player_id, "indulgence")
                         and (by is None or target.player_id in whom())):
                     found.append(self._action(f"play:indulgence:{card_id}:{target.player_id}", f"使用【{name}】", intent((target.player_id,))))
+        elif kind_id == "jiu" and not self._jiu_spent(player.player_id):
+            found.append(self._action(f"play:jiu:{card_id}", f"使用【{name}】", intent()))
+        elif kind_id == "bingliang":
+            for target in self.live_players():
+                if (target.player_id != actor_id
+                        and (by is not None or (not self._has_skill(target.player_id, "qianxun")
+                                                and (self._has_skill(actor_id, "qicai")
+                                                     or self.distance(actor_id, target.player_id) <= 1)))
+                        and not self._has_same_delayed(target.player_id, "bingliang")
+                        and (by is None or target.player_id in whom())):
+                    found.append(self._action(f"play:bingliang:{card_id}:{target.player_id}", f"使用【{name}】", intent((target.player_id,))))
+        elif kind_id == "fire_attack":
+            for target in self.live_players():
+                if (target.player_id != actor_id and self._free_hand(target.player_id)
+                        and (by is None or target.player_id in whom())):
+                    found.append(self._action(f"play:fire_attack:{card_id}:{target.player_id}", f"使用【{name}】", intent((target.player_id,))))
+        elif kind_id == "iron_chain":
+            seats = whom() if by is not None else tuple(item.player_id for item in self.live_players())
+            for seat_id in seats:
+                found.append(self._action(f"play:iron_chain:{card_id}:{seat_id}", f"使用【{name}】", intent((seat_id,))))
+            for first, second in combinations(seats, 2):
+                found.append(self._action(f"play:iron_chain:{card_id}:{first}:{second}", f"使用【{name}】", intent((first, second))))
+            if by is None:
+                found.append(self._action(f"recast:{card_id}", "重铸【铁索连环】",
+                                          ActionIntent(actor_id, card_id, choice="recast")))
         elif kind_id == "lightning" and not self._has_same_delayed(actor_id, "lightning"):
             found.append(self._action(f"play:lightning:{card_id}", f"使用【{name}】", intent()))
         elif by is None and self._definition(card_id).category is CardCategory.EQUIPMENT:
@@ -604,6 +644,17 @@ class GameEngine(EnvironmentRules, SkillRules):
                 found.append(self._action(f"play:defog:{card_id}", f"使用【{name}】（移除场地）", intent()))
             for target_id in anyone:
                 found.append(self._action(f"play:defog:{card_id}:{target_id}", f"使用【{name}】", intent((target_id,))))
+        if by is not None:
+            # the skill's use of the card names the skill and the kind in its id: a 杀-kind conversion (王牌's
+            # 火杀 or 杀) would otherwise share the plain use's id, and an answer could not tell them apart
+            # (2026-12-23).  The plain head (play:kill:… or play:{kind}:…) is cut away whole
+            fixed = []
+            for action in found:
+                parts = action.action_id.split(":")
+                if parts[0] == "play" and (parts[1] == "kill" or parts[1] == kind_id):
+                    parts = parts[2:]
+                fixed.append(self._action(f"skill:{by.id}:{kind_id}:" + ":".join(parts), action.label, action.intent))
+            found = fixed
         return found
 
     def _may_name(self, source_id: str, target_id: str, kind_id: str, card_id: str | None) -> bool:
@@ -614,7 +665,7 @@ class GameEngine(EnvironmentRules, SkillRules):
     def legal_targets_for_card(self, actor_id: str, card_id: str, skill_id: str | None = None, cost_card_ids: tuple[str, ...] = ()) -> tuple[str, ...]:
         """Whom the player may name with the card; never whom a skill says cannot be named by it (浮游)."""
         seats = self._legal_targets_for_card(actor_id, card_id, skill_id, cost_card_ids)
-        kind_id = "sha" if skill_id in ("wusheng", "longdan") or self._definition(card_id).kind_id == "sha" else (
+        kind_id = "sha" if skill_id in ("wusheng", "longdan") or is_kill_kind(self._definition(card_id).kind_id) else (
             "dismantle" if skill_id == "qixi" else "indulgence" if skill_id == "guose" else self._definition(card_id).kind_id)
         if self.hooked("untargetable"):
             seats = tuple(seat for seat in seats if self._may_name(actor_id, seat, kind_id, card_id))
@@ -630,7 +681,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         if skill_id == "qixi":
             return tuple(player.player_id for player in self.live_players()
                          if player.player_id != actor_id and self._has_interactable_card(player.player_id, environment=True))
-        if definition.kind_id == "sha" or skill_id == "wusheng":
+        if is_kill_kind(definition.kind_id) or skill_id == "wusheng":
             return self.kill_targets(actor_id, cost_card_ids=cost_card_ids)
         if definition.category is CardCategory.ENVIRONMENT:
             return self.environment_targets(actor_id, definition.kind_id) or ()
@@ -655,6 +706,18 @@ class GameEngine(EnvironmentRules, SkillRules):
             return tuple(player.player_id for player in self.live_players() if player.player_id != actor_id
                          and not self._has_skill(player.player_id, "qianxun")
                          and not self._has_same_delayed(player.player_id, "indulgence"))
+        if definition.kind_id == "bingliang":
+            # a seat within the distance of one (the 军争 rules): one further is not named -- 奇才 lifts it as it
+            # lifts 顺手牵羊's (a trick's distance)
+            return tuple(player.player_id for player in self.live_players() if player.player_id != actor_id
+                         and not self._has_skill(player.player_id, "qianxun")
+                         and not self._has_same_delayed(player.player_id, "bingliang")
+                         and (self._has_skill(actor_id, "qicai") or self.distance(actor_id, player.player_id) <= 1))
+        if definition.kind_id == "fire_attack":
+            return tuple(player.player_id for player in self.live_players()
+                         if player.player_id != actor_id and self._free_hand(player.player_id))
+        if definition.kind_id == "iron_chain":
+            return tuple(player.player_id for player in self.live_players())
         return ()
 
     def card_as_legal(self, skill: Skill, intent: ActionIntent) -> bool:
@@ -679,9 +742,11 @@ class GameEngine(EnvironmentRules, SkillRules):
             return not intent.target_ids
         if kind_id in {"duel", "dismantle", "steal", "indulgence", "borrow_sword"}:
             return len(intent.target_ids) == 1 and intent.target_ids[0] in seats
-        if kind_id == "sha":
+        if is_kill_kind(kind_id):
             return len(intent.target_ids) == 1 and self._can_use_kill(actor_id) and intent.target_ids[0] in seats
-        return not intent.target_ids and (kind_id != "tao" or self._player(actor_id).hp < self._player(actor_id).max_hp)
+        return (not intent.target_ids
+                and (kind_id != "tao" or self._player(actor_id).hp < self._player(actor_id).max_hp)
+                and (kind_id != "jiu" or not self._jiu_spent(actor_id)))
 
     def is_legal_intent(self, intent: ActionIntent) -> bool:
         actor = self._player(intent.actor_id)
@@ -820,7 +885,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                 return (intent.target_ids[0] in anyone
                         and self._may_name(intent.actor_id, intent.target_ids[0], "defog", intent.card_id))
             return terrain
-        if definition.kind_id == "sha":
+        if is_kill_kind(definition.kind_id):
             seats = intent.target_ids
             if not seats or len(set(seats)) != len(seats):
                 return False
@@ -835,6 +900,8 @@ class GameEngine(EnvironmentRules, SkillRules):
                     and set(seats) <= set(reachable))
         if definition.kind_id == "tao":
             return not intent.target_ids and actor.hp < actor.max_hp
+        if definition.kind_id == "jiu":
+            return not intent.target_ids and not self._jiu_spent(intent.actor_id)
         if definition.kind_id == "duel":
             return len(intent.target_ids) == 1 and intent.target_ids[0] in self.legal_targets_for_card(intent.actor_id, intent.card_id)
         if definition.kind_id in {"dismantle", "steal"}:
@@ -849,6 +916,16 @@ class GameEngine(EnvironmentRules, SkillRules):
             return not intent.target_ids
         if definition.kind_id == "indulgence":
             return len(intent.target_ids) == 1 and intent.target_ids[0] in self.legal_targets_for_card(intent.actor_id, intent.card_id)
+        if definition.kind_id == "bingliang":
+            return len(intent.target_ids) == 1 and intent.target_ids[0] in self.legal_targets_for_card(intent.actor_id, intent.card_id)
+        if definition.kind_id == "fire_attack":
+            return len(intent.target_ids) == 1 and intent.target_ids[0] in self.legal_targets_for_card(intent.actor_id, intent.card_id)
+        if definition.kind_id == "iron_chain":
+            if intent.choice == "recast":
+                return not intent.target_ids
+            seats = tuple(item.player_id for item in self.live_players())
+            return (1 <= len(intent.target_ids) <= 2 and len(set(intent.target_ids)) == len(intent.target_ids)
+                    and set(intent.target_ids) <= set(seats))
         if definition.kind_id == "lightning":
             return not intent.target_ids and not self._has_same_delayed(intent.actor_id, "lightning")
         if definition.category is CardCategory.EQUIPMENT:
@@ -1027,6 +1104,8 @@ class GameEngine(EnvironmentRules, SkillRules):
         self._turn_counts[player.player_id] = self._turn_counts.get(player.player_id, 0) + 1
         self._kill_uses[player.player_id] = 0
         self._played_kill_this_turn.discard(player.player_id)
+        self._jiu_used.pop(player.player_id, None)
+        self._drunk.discard(player.player_id)
         self._luoyi_bonus.discard(player.player_id)
         self._used_skill_this_play = {item for item in self._used_skill_this_play if item[0] != player.player_id}
         self._rende_given[player.player_id] = 0
@@ -1088,6 +1167,16 @@ class GameEngine(EnvironmentRules, SkillRules):
         first_turn_draw = MODE_BY_ID[self.state.mode_id].first_turn_draw_count
         draw_count = (first_turn_draw if first_turn_draw is not None and self.state.turn_number == 1 else 2)
         replaced_draw = False
+        if player.player_id in self._skip_draw:
+            self._skip_draw.discard(player.player_id)
+            self._append_log(f"兵粮寸断使{self._hero_name(player)}跳过本回合摸牌阶段。")
+            if self._turn_ending:
+                return self._cut_turn(player)
+            self.state.phase = GamePhase.PLAY
+            self._play_serial += 1
+            self._phase_serial += 1
+            yield from self.fire("play_started", only=player.player_id)
+            return False
         if self.hooked("draw_phase", "skip_draw"):
             # the skills of the player have their say on its draw phase: how many cards, or none (远视)
             self._phase_serial += 1
@@ -1453,6 +1542,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         if self.finished:
             return
         self._expire("turn")
+        self._drunk.discard(player.player_id)          # the 酒 strengthens the 杀 of its own turn alone
         self.state.phase = GamePhase.END
         self._append_log(f"{self._hero_name(player)}的回合结束。")
         self._environment_turn_ends(player.player_id)        # counted by turns, after the effects of the end
@@ -1647,10 +1737,14 @@ class GameEngine(EnvironmentRules, SkillRules):
         is_qixi = skill == "qixi"
         is_guose = skill == "guose"
         card_id = intent.cost_card_ids[0] if (is_wusheng or is_longdan or is_spear or is_qixi or is_guose) else intent.card_id
+        if (skill is None and intent.choice == "recast"
+                and self._definition(card_id).kind_id == "iron_chain"):
+            yield from self._resolve_recast(actor, card_id)
+            return
         material_ids = intent.cost_card_ids if is_spear else (card_id,)
         definition = self._definition(card_id)
         kill_target_ids = intent.target_ids
-        if (skill is None and definition.kind_id == "sha"
+        if (skill is None and is_kill_kind(definition.kind_id)
                 and len(self._zone(actor.hand_zone_id).card_ids) == 1
                 and self._has_equipment(actor.player_id, "halberd") and not intent.named_targets):
             # the seats came named with the answer (the page's play): these are all of them
@@ -1659,7 +1753,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                 kill_target_ids = tuple(item.player_id for item in self._clockwise_order(actor.player_id)
                                          if item.player_id in locked)
                 self._append_log(f"方天画戟锁定{len(kill_target_ids)}名目标，按行动顺序结算。")
-        if (skill is None and definition.kind_id == "sha"
+        if (skill is None and is_kill_kind(definition.kind_id)
                 and len(self._zone(actor.hand_zone_id).card_ids) == 1
                 and self._has_equipment(actor.player_id, "halberd") and not intent.named_targets):
             extra_candidates = tuple(target_id for target_id in self.kill_targets(actor.player_id)
@@ -1757,6 +1851,8 @@ class GameEngine(EnvironmentRules, SkillRules):
         ``nature``: the nature of the damage a deemed 杀 deals (no card to take it from); ``counted``: whether the
         use counts toward the once-per-phase limit of the 杀."""
         display_name = CARD_KIND_BY_ID[display_kind].name
+        if nature is None and not virtual_card:
+            nature = KILL_NATURE.get(display_kind)     # a real 火杀/雷杀 deals its own nature (2026-12-23)
         kill_target_ids = targets
         display_targets = kill_target_ids
         if display_kind in {"barbarians", "arrows", "harvest", "peach_garden"}:
@@ -1805,7 +1901,21 @@ class GameEngine(EnvironmentRules, SkillRules):
                            controller_id=actor.player_id, visibility=Visibility.OWNER_ONLY)
                 self._append_log("黄月英发动集智，摸一张牌。", private_to=(actor.player_id,))
                 yield from self.fire("cards_obtained", only=actor.player_id, cards=tuple(drawn), how="skill")
-        if display_kind == "sha":
+        if is_kill_kind(display_kind):
+            if display_kind == "sha" and nature is None and self._has_equipment(actor.player_id, "zhuque_fan"):
+                answer = yield from self._ask(actor.player_id, "zhuque_fan", "朱雀羽扇",
+                                              "可将这张普通【杀】当火【杀】使用。",
+                                              (ChoiceOption("yes", "当火【杀】使用", "yes"),
+                                               ChoiceOption("pass", "不发动", "pass")))
+                if answer == "yes":
+                    nature = "fire"
+                    self._append_log("朱雀羽扇将普通【杀】当火【杀】使用。")
+            # the 酒 drunk this turn is spent on THIS 杀, the next one used: landed or dodged, and on every seat
+            # the one 杀 names (the 军争 rules)
+            drunk = actor.player_id in self._drunk
+            if drunk:
+                self._drunk.discard(actor.player_id)
+                self._append_log(f"{self._hero_name(actor)}喝过的【酒】发作，此【杀】伤害+1。")
             # a skill may add one more seat to the seats the 杀 is answered by (波动), before anybody is asked
             aimed = yield from self.fire("kill_aimed", player=actor.player_id, cards=tuple(material_ids),
                                          targets=kill_target_ids)
@@ -1834,7 +1944,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                                               active_play=counted,
                                               liuli_resolved=liuli_resolved,
                                               card_color_override=card_color_override, by=by,
-                                              virtual_card=virtual_card, nature=nature)
+                                              virtual_card=virtual_card, nature=nature, drunk=drunk)
         elif CARD_KIND_BY_ID[display_kind].category is CardCategory.ENVIRONMENT:
             # an environment card (万象天境): no judgement and no window of 无懈可击; a hazard and an aura are heard of
             # as naming their character (掌声), and the card is set in its slot
@@ -1923,10 +2033,37 @@ class GameEngine(EnvironmentRules, SkillRules):
             self._delayed_as[card_id] = display_kind
             self._move(card_id, self._player(target_id).judgment_zone_id,
                        owner_id=target_id, controller_id=target_id, visibility=Visibility.PUBLIC)
+        elif display_kind == "jiu":
+            self._jiu_used[actor.player_id] = self._play_serial
+            self._drunk.add(actor.player_id)
+            self._append_log(f"{self._hero_name(actor)}使用【酒】，本回合下一张【杀】伤害+1。", cards=tuple(material_ids))
         elif display_kind == "lightning":
             self._delayed_as[card_id] = display_kind
             self._move(card_id, actor.judgment_zone_id, owner_id=actor.player_id,
                        controller_id=actor.player_id, visibility=Visibility.PUBLIC)
+        elif display_kind == "fire_attack":
+            target_id = targets[0]
+            said = yield from self.fire("card_targeted", source=actor.player_id, target=target_id, kind=display_kind,
+                                        cards=tuple(material_ids), by=by)
+            target_id = said.target if said.target is not None else target_id     # a skill turned it to another (魔装)
+            if not (yield from self._nullification_window(target_id, card_id, trick_kind_id=display_kind,
+                                                          source_id=actor.player_id, by=by)):
+                yield from self._resolve_fire_attack(actor.player_id, target_id, card_id)
+        elif display_kind == "bingliang":
+            target_id = targets[0]
+            said = yield from self.fire("card_targeted", source=actor.player_id, target=target_id, kind=display_kind,
+                                        cards=tuple(material_ids), by=by)
+            target_id = said.target if said.target is not None else target_id
+            # a delayed trick: the 无懈 window is asked before its judgement alone (as the 乐不思蜀, 2026-12-12)
+            self._delayed_as[card_id] = display_kind
+            self._move(card_id, self._player(target_id).judgment_zone_id,
+                       owner_id=target_id, controller_id=target_id, visibility=Visibility.PUBLIC)
+        elif display_kind == "iron_chain":
+            for seat_id in targets:
+                on = not self.in_state(seat_id, "chained")
+                self.set_state(seat_id, "chained", on)
+                self._append_log(f"{self._hero_name(self._player(seat_id))}{'横置' if on else '重置'}武将牌，"
+                                 f"{'进入' if on else '脱离'}连环状态。")
         elif self.card_category(card_id) == "equipment":
             yield from self._equip_card(actor.player_id, card_id)
         if not self.finished:
@@ -1936,8 +2073,8 @@ class GameEngine(EnvironmentRules, SkillRules):
     def _resolve_kill(self, source_id: str, target_id: str, card_id: str | None, *, active_play: bool,
                       locked_followup: bool = False, card_color_override: str | None = None,
                       virtual_card: bool = False, liuli_resolved: bool = False,
-                      by: str | None = None, nature: str | None = None) -> Generator[Any, Any, None]:
-        """A 杀 is used on a target.  ``by``: the skill the 杀 was used by (None: a card of the hand).
+                      by: str | None = None, nature: str | None = None, drunk: bool = False) -> Generator[Any, Any, None]:
+        """A 杀 is used on a target.  ``drunk``: the 酒 its user drank strengthens this one (one more of damage).  ``by``: the skill the 杀 was used by (None: a card of the hand).
         ``nature``: the nature of its damage where a skill deemed the 杀 and said it (None: as the card says)."""
         if self.finished or not self._player(target_id).alive:
             return
@@ -1989,6 +2126,9 @@ class GameEngine(EnvironmentRules, SkillRules):
             forbidden_flash = forbidden_flash or self.so_is(
                 "card_unanswerable", source=source_id, target=actual_target_id, kind="sha", cards=cards,
                 card=cards[0] if cards else None, by=by) is not None
+        if (nature in (None, "normal") and self._has_equipment(actual_target_id, "tengjia") and not ignore_armor):
+            self._append_log(f"藤甲使普通【杀】对{self._hero_name(target)}无效。", cards=(card_id,) if card_id else ())
+            return
         dodged = False if forbidden_flash else (yield from self._ask_flash(
             actual_target_id, source_id, card_id,
             allow_bagua=not ignore_armor,
@@ -2030,7 +2170,11 @@ class GameEngine(EnvironmentRules, SkillRules):
                     self._append_log(f"寒冰剑防止本次伤害，按顺序弃置：{'、'.join('【' + self._definition(item).name + '】' for item in thrown)}。",
                                      cards=tuple(thrown))
                     return
-            yield from self._damage(source_id, actual_target_id, 1 + int(hit.bonus),
+            amount = 1 + int(hit.bonus) + int(drunk)     # the 酒 was spent on the use, not on the hit
+            if not self._free_hand(actual_target_id) and self._has_equipment(source_id, "guzhu_dao"):
+                amount += 1
+                self._append_log(f"古锭刀：{self._hero_name(target)}没有手牌，伤害+1。")
+            yield from self._damage(source_id, actual_target_id, amount,
                                     None if virtual_card else card_id, damage_kind=DamageKind.KILL, skill=by,
                                     nature=nature)
             return
@@ -2256,7 +2400,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                         choices.append(ChoiceOption(f"flash:{card_id}", f"打出【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
                     if self._has_skill(target_id, "qingguo") and self._color(card_id) == "black":
                         choices.append(ChoiceOption(f"qingguo:{card_id}", f"倾国：黑色手牌当【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
-                    if self._has_skill(target_id, "longdan") and kind_id == "sha":
+                    if self._has_skill(target_id, "longdan") and is_kill_kind(kind_id):
                         choices.append(ChoiceOption(f"longdan:{card_id}", f"龙胆：手牌【杀】当【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
                 if allow_bagua and not bagua_used and self._has_equipment(target_id, "bagua_formation"):
                     choices.append(ChoiceOption("bagua", "发动八卦阵判定", "bagua"))
@@ -2328,6 +2472,55 @@ class GameEngine(EnvironmentRules, SkillRules):
         if result:
             yield from self._settle_judgment(target_id, result)
         return False
+
+    def _resolve_recast(self, actor: PlayerState, card_id: str) -> Generator[Any, Any, None]:
+        """铁索连环 recast: the card is thrown away and one card is drawn (the 军争 rules, 2026-12-23)."""
+        self._append_log(f"{self._hero_name(actor)}重铸【铁索连环】，摸一张牌。", cards=(card_id,))
+        yield from self._discard_with_loss_triggers(card_id)
+        # the card thrown away stands on the stage as a discard's does: a result with no cards of its own keeps
+        # what stood before it, and that was the action before
+        yield from self._present_action("discard", actor.player_id, card_ids=(card_id,), label="重铸【铁索连环】")
+        drawn = self._draw_cards(1, "重铸")
+        if drawn is not None:
+            for item in drawn:
+                self._move(item, actor.hand_zone_id, owner_id=actor.player_id,
+                           controller_id=actor.player_id, visibility=Visibility.OWNER_ONLY)
+            yield from self.fire("cards_obtained", only=actor.player_id, cards=tuple(drawn), how="skill")
+        yield from self._present_action("result", actor.player_id, label="重铸【铁索连环】")
+
+    def _resolve_fire_attack(self, source_id: str, target_id: str, card_id: str) -> Generator[Any, Any, None]:
+        """火攻: the target shows one card of its hand; of the same suit, one fire damage (2026-12-23)."""
+        target = self._player(target_id)
+        hand = self._free_hand(target_id)
+        if not hand:
+            self._append_log(f"{self._hero_name(target)}没有手牌，【火攻】没有效果。", cards=(card_id,))
+            return
+        suit = self._definition(card_id).suit
+        suit_word = SUIT_SIGNS.get(suit, "")
+        options = tuple(ChoiceOption(f"show:{item}", f"展示【{self._definition(item).name}】", "show", item)
+                        for item in hand)
+        answer = yield from self._ask(target_id, "fire_attack_show", "火攻",
+                                      f"【火攻】的花色是{suit_word}；请展示一张手牌，若花色相同将受到1点火焰伤害。",
+                                      options, context={"source_id": source_id, "suit": suit.value})
+        if self.finished or not str(answer or "").startswith("show:"):
+            return
+        shown = answer.removeprefix("show:")
+        shown_name = self._definition(shown).name
+        # the card is shown to all where it lies (as the kit's ``show_hand`` shows a hand): public while the stage
+        # shows it beside the 火攻 -- the card the trick acted on stands on the right, the trick kept (2026-12-19) --,
+        # face down in the hand again after.  The engine gives a cue only cards everyone may see
+        self.state.cards[shown].visibility = Visibility.PUBLIC
+        self._append_log(f"{self._hero_name(target)}展示【{shown_name}】。", cards=(shown,))
+        yield from self._present_action("effect", target_id, card_ids=(shown,),
+                                        label=f"{self._hero_name(target)}展示【{shown_name}】")
+        self.state.cards[shown].visibility = Visibility.OWNER_ONLY
+        if self._definition(shown).suit is suit:
+            self._append_log(f"展示的牌与【火攻】花色相同，{self._hero_name(target)}受到1点火焰伤害。")
+            # FIRE (the user's word: 火杀和火攻造成火焰伤害): the vine armour takes one more of it, the chain carries it
+            yield from self._damage(source_id, target_id, 1, card_id, damage_kind=DamageKind.FIRE_ATTACK,
+                                    nature="fire")
+        else:
+            self._append_log("展示的牌与【火攻】花色不同，没有伤害。")
 
     def _resolve_hujia(self, lord_id: str) -> Generator[Any, Any, bool]:
         for provider in self._hujia_providers(lord_id):
@@ -2408,7 +2601,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         choices.extend(self.response_options(player_id, "sha"))     # before the cards of the hand: the computer keeps those
         for card_id in self._free_hand(player_id):
             kind_id = self._definition(card_id).kind_id
-            if kind_id == "sha":
+            if is_kill_kind(kind_id):
                 choices.append(ChoiceOption(f"kill:{card_id}", f"打出【杀】（{self._card_point_label(card_id)}）", "kill", card_id))
             if self._has_skill(player_id, "longdan") and kind_id == "shan":
                 choices.append(ChoiceOption(f"longdan:{card_id}", f"龙胆：手牌【闪】当【杀】（{self._card_point_label(card_id)}）", "kill", card_id))
@@ -2536,13 +2729,13 @@ class GameEngine(EnvironmentRules, SkillRules):
             return ()
         result = []
         for card_id in self._free_hand(provider_id):
-            if self._definition(card_id).kind_id == "sha":
+            if is_kill_kind(self._definition(card_id).kind_id):
                 result.append(("card", card_id, f"提供手牌【杀】（{self._card_point_label(card_id)}）"))
             elif self._has_skill(provider_id, "longdan") and self._definition(card_id).kind_id == "shan":
                 result.append(("longdan", card_id, f"龙胆：提供手牌【闪】当杀（{self._card_point_label(card_id)}）"))
         if self._has_skill(provider_id, "wusheng"):
             for card_id in self._red_sources(provider_id):
-                if self._definition(card_id).kind_id == "sha":
+                if is_kill_kind(self._definition(card_id).kind_id):
                     continue
                 result.append(("wusheng", card_id, f"武圣提供【杀】（{self._card_point_label(card_id)}）"))
         hand = self._free_hand(provider_id)
@@ -2646,6 +2839,9 @@ class GameEngine(EnvironmentRules, SkillRules):
     def _barbarians_on(self, source_id: str, target_id: str, card_id: str, *,
                        by: str | None = None) -> Generator[Any, Any, None]:
         """One seat's slice of a 南蛮入侵 (the whole resolution loops it; 节拍's extra settlement calls it alone)."""
+        if self._has_equipment(target_id, "tengjia"):
+            self._append_log(f"藤甲使【南蛮入侵】对{self._hero_name(self._player(target_id))}无效。", cards=(card_id,))
+            return                       # the armour voids the trick: no window, no 杀 asked
         if (yield from self._nullification_window(target_id, card_id, trick_kind_id="barbarians", source_id=source_id,
                                                    by=by)):
             return
@@ -2669,6 +2865,9 @@ class GameEngine(EnvironmentRules, SkillRules):
     def _arrows_on(self, source_id: str, target_id: str, card_id: str, *,
                    by: str | None = None) -> Generator[Any, Any, None]:
         """One seat's slice of a 万箭齐发."""
+        if self._has_equipment(target_id, "tengjia"):
+            self._append_log(f"藤甲使【万箭齐发】对{self._hero_name(self._player(target_id))}无效。", cards=(card_id,))
+            return                       # the armour voids the trick: no window, no 闪 asked
         if (yield from self._nullification_window(target_id, card_id, trick_kind_id="arrows", source_id=source_id,
                                                    by=by)):
             return
@@ -2924,9 +3123,9 @@ class GameEngine(EnvironmentRules, SkillRules):
                 yield from self.fire("cards_obtained", only=source_id, cards=(card_id,), how="skill")
 
     def _damage(self, source_id: str | None, target_id: str, amount: int, card_id: str | None, *, damage_kind: DamageKind,
-                nature: str | None = None, skill: str | None = None) -> Generator[Any, Any, None]:
+                nature: str | None = None, skill: str | None = None, _transmitted: bool = False) -> Generator[Any, Any, None]:
         """Damage is dealt.  ``nature``: ordinary (None), fire or thunder; 闪电 is thunder.  ``skill``: the skill that
-        dealt it."""
+        dealt it.  ``_transmitted``: a blow the chain carried, which carries no further."""
         if self.finished:
             return
         target = self._player(target_id)
@@ -2940,10 +3139,11 @@ class GameEngine(EnvironmentRules, SkillRules):
             self._append_log(f"许褚发动裸衣，本次{damage_kind_label(damage_kind)}伤害+1。")
         if nature is None:
             nature = "thunder" if damage_kind is DamageKind.LIGHTNING else "normal"
-        yield from self._event("damage", source_id, self._damage_inner(source_id, target_id, amount, card_id, damage_kind, nature, skill))
+        yield from self._event("damage", source_id, self._damage_inner(source_id, target_id, amount, card_id, damage_kind,
+                                                                      nature, skill, _transmitted=_transmitted))
 
     def _damage_inner(self, source_id: str | None, target_id: str, amount: int, card_id: str | None, damage_kind: DamageKind,
-                      nature: str = "normal", skill: str | None = None) -> Generator[Any, Any, None]:
+                      nature: str = "normal", skill: str | None = None, *, _transmitted: bool = False) -> Generator[Any, Any, None]:
         target = self._player(target_id)
         source = self._player(source_id) if source_id else None
         harm = card_id                          # what dealt the damage (``card_id`` is a loop's name further down)
@@ -2983,7 +3183,16 @@ class GameEngine(EnvironmentRules, SkillRules):
                         yield from self._discard_with_loss_triggers(mount_id)
                     if self.finished:
                         return
+        sword_ignores = (damage_kind in {DamageKind.KILL, DamageKind.AXE} and source_id is not None
+                         and (self._has_equipment(source_id, "qinggang_sword") or self._lent.get(source_id) == "qinggang_sword"))
+        if nature == "fire" and self._has_equipment(target_id, "tengjia") and not sword_ignores:
+            amount += 1
+            self._append_log(f"藤甲使{self._hero_name(target)}受到的火焰伤害+1。")
+        if amount > 1 and self._has_equipment(target_id, "baiyin_lion") and not sword_ignores:
+            self._append_log(f"白银狮子防止了{amount - 1}点多余的伤害。")
+            amount = 1
         dealt = NATURES.get(nature, "") + damage_kind_label(damage_kind) if nature != "normal" else damage_kind_label(damage_kind)
+        chained = self.in_state(target_id, "chained")    # read before the blow lands: a seat that dies of it is unchained by its death, and the chain carries on all the same
         absorbed = min(target.armour, amount)      # the armour takes the damage first (the draft's 护甲: even a
         if absorbed:                               # full absorb is still this damage: the lines and the timings run)
             target.armour -= absorbed
@@ -3010,6 +3219,9 @@ class GameEngine(EnvironmentRules, SkillRules):
                 self._environment_dealt.add(source_id)        # 青草场地 asks who dealt damage in the turn
             yield from self.fire("dealt_damage", only=source_id, target=target_id, source=source_id, **said)
         if not target.alive or self.finished:
+            # the seat died of the blow: the chain carries it on all the same, before anything else
+            if chained and not self.finished:
+                yield from self._carry_the_chain(source_id, target_id, amount, harm, damage_kind, nature, skill)
             return
         yield from self.fire("damaged", only=target_id, source=source_id, **said)
         if not target.alive or self.finished:
@@ -3112,6 +3324,35 @@ class GameEngine(EnvironmentRules, SkillRules):
                                 card_id, self._player(recipient_id).hand_zone_id,
                                 owner_id=recipient_id, controller_id=recipient_id,
                                 visibility=Visibility.OWNER_ONLY)
+        if not _transmitted and nature in {"fire", "thunder"} and not self.finished and chained:
+            # the chain: a carried blow carries no further (_transmitted)
+            yield from self._carry_the_chain(source_id, target_id, amount, harm, damage_kind, nature, skill)
+
+    def _carry_the_chain(self, source_id: str | None, target_id: str, amount: int, harm: str | None,
+                         damage_kind: DamageKind, nature: str, skill: str | None) -> Generator[Any, Any, None]:
+        """The chain (the 军争 rules): the attribute damage a chained seat took is carried, with what dealt it, to
+        every other seat in the chain, in the order of the seats from the first; then every one of them, the seat
+        struck first included, is unchained -- a seat chained alone is unchained by the blow too.  A carried blow
+        carries no further."""
+        target = self._player(target_id)
+        others = tuple(seat for seat in self.live_players()
+                       if seat.player_id != target_id and self.in_state(seat.player_id, "chained"))
+        if others:
+            names = "、".join(self._hero_name(seat) for seat in others)
+            self._append_log(f"连环状态传导此{NATURES.get(nature, "")[0]}伤害至{names}。")
+            for seat in others:
+                if self.finished:
+                    return
+                yield from self._damage(source_id, seat.player_id, amount, harm,
+                                        damage_kind=damage_kind, nature=nature, skill=skill, _transmitted=True)
+            unchained = f"{names}与{self._hero_name(target)}" if target.alive else names
+        else:
+            unchained = self._hero_name(target)
+        reset = tuple(seat for seat in (*others, target) if seat.alive and self.in_state(seat.player_id, "chained"))
+        for seat in reset:
+            self.set_state(seat.player_id, "chained", False)
+        if reset:
+            self._append_log(f"{unchained}解除连环状态。")
 
     def _rescue(self, dying_id: str) -> Generator[Any, Any, bool]:
         order = self._clockwise_order(self.state.current_player_id or dying_id)
@@ -3129,6 +3370,10 @@ class GameEngine(EnvironmentRules, SkillRules):
             rescuer = order[cursor % len(order)]
             cursor += 1
             peaches = [card_id for card_id in self._free_hand(rescuer.player_id) if self._definition(card_id).kind_id == "tao"]
+            jiu_cards: tuple[str, ...] = ()
+            if rescuer.player_id == dying_id:
+                jiu_cards = tuple(card_id for card_id in self._free_hand(dying_id)
+                                  if self._definition(card_id).kind_id == "jiu")
             jijiu_cards: tuple[str, ...] = ()
             if rescuer.player_id != self.state.current_player_id and self._has_skill(rescuer.player_id, "jijiu"):
                 sources = (*self._free_hand(rescuer.player_id), *self._free_equipment(rescuer.player_id))
@@ -3137,7 +3382,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                                     and self._definition(card_id).kind_id != "tao")
             offered = self.response_options(rescuer.player_id, "tao")
             skill_offers = self.rescue_offers(rescuer.player_id, dying_id)
-            if not peaches and not jijiu_cards and not offered and not skill_offers:
+            if not peaches and not jiu_cards and not jijiu_cards and not offered and not skill_offers:
                 full_round_passed += 1
                 continue
             dying = self._player(dying_id)
@@ -3148,14 +3393,16 @@ class GameEngine(EnvironmentRules, SkillRules):
                 and rescuer.player_id != dying_id
                 and HERO_BY_ID[rescuer.hero_id].faction is Faction.WU
             )
-            options = (ChoiceOption("pass", "放弃本次救援机会", "pass", {"target_id": dying_id}),) + tuple(
+            options = ((ChoiceOption("pass", "放弃本次救援机会", "pass", {"target_id": dying_id}),) + tuple(
                 ChoiceOption(option_id, label, "skill", {"target_id": dying_id})
                 for option_id, label, _skill in skill_offers
             ) + tuple(
                 ChoiceOption(f"peach:{card_id}", f"使用【桃】（{self._card_point_label(card_id)}）", "peach", card_id)
                 for card_id in peaches
             ) + tuple(ChoiceOption(f"jijiu:{card_id}", f"急救：以红色牌当【桃】（{self._card_label(card_id)}）", "peach", card_id)
-                     for card_id in jijiu_cards) + offered
+                     for card_id in jijiu_cards)
+            + tuple(ChoiceOption(f"jiu:{card_id}", f"对自己使用【酒】（{self._card_point_label(card_id)}）", "peach", card_id)
+                    for card_id in jiu_cards) + offered)
             answer = yield from self._ask(rescuer.player_id, "rescue", "濒死救援", f"{self._hero_name(self._player(dying_id))}体力为{self._player(dying_id).hp}，需回复至正数。", options, context={"target_id": dying_id})
             if answer and any(answer == option_id for option_id, _label, _skill in skill_offers):
                 yield from self.rescue_by_option(rescuer.player_id, dying_id, answer)
@@ -3184,6 +3431,18 @@ class GameEngine(EnvironmentRules, SkillRules):
                 self._append_log(f"{self._hero_name(rescuer)}发动急救，红色牌当桃救援{self._hero_name(self._player(dying_id))}。")
                 full_round_passed = 0
                 # C-03: ask this same rescuer again if the dying player is still at 0 or less.
+                cursor = max(0, cursor - 1)
+                if self._player(dying_id).hp > 0:
+                    return True
+            elif answer and answer.startswith("jiu:"):
+                card_id = answer.split(":", 1)[1]
+                yield from self._discard_with_loss_triggers(card_id, how="used")
+                yield from self._present_action("rescue", rescuer.player_id, card_ids=(card_id,),
+                                                target_ids=(dying_id,), label=f"{self._hero_name(rescuer)}使用【酒】",
+                                                effective_name="桃")
+                yield from self.heal(dying_id, 1, reason="tao", source_id=rescuer.player_id)
+                self._append_log(f"{self._hero_name(rescuer)}对自己使用【酒】，当作【桃】脱离濒死。", cards=(card_id,))
+                full_round_passed = 0
                 cursor = max(0, cursor - 1)
                 if self._player(dying_id).hp > 0:
                     return True
@@ -3274,6 +3533,8 @@ class GameEngine(EnvironmentRules, SkillRules):
         for zone in pile_zones(self.state, player):       # what skills laid over its card goes too
             for card_id in tuple(zone.card_ids):
                 self._discard_card(card_id)
+        if self.in_state(player_id, "chained"):           # the dead leave the chain (the chain carries on all the same)
+            self.set_state(player_id, "chained", False)
         self._environment_player_dies(player_id)          # its environments go too, and the weather and terrain it set
         terminal = self._check_victory()
         if terminal:
@@ -3365,7 +3626,7 @@ class GameEngine(EnvironmentRules, SkillRules):
             if self.finished:
                 return
             if cancelled:
-                if kind_id == "indulgence":
+                if kind_id in {"indulgence", "bingliang"}:
                     self._discard_card(delayed_id)
                 else:
                     self._pass_lightning(player.player_id, delayed_id)
@@ -3379,6 +3640,15 @@ class GameEngine(EnvironmentRules, SkillRules):
                     self._append_log(f"乐不思蜀判定非红桃，{self._hero_name(player)}跳过本回合出牌阶段。")
                 else:
                     self._append_log("乐不思蜀判定为红桃，不跳过出牌阶段。")
+                self._discard_card(delayed_id)
+                yield from self._settle_judgment(player.player_id, result)
+            elif kind_id == "bingliang":
+                # not a CLUB (the 军争 rules; the heart is the 乐不思蜀's)
+                if self._definition(result).suit is not Suit.CLUBS:
+                    self._skip_draw.add(player.player_id)
+                    self._append_log(f"兵粮寸断判定非梅花，{self._hero_name(player)}跳过该回合摸牌阶段。")
+                else:
+                    self._append_log("兵粮寸断判定为梅花，不跳过摸牌阶段。")
                 self._discard_card(delayed_id)
                 yield from self._settle_judgment(player.player_id, result)
             elif kind_id == "lightning":
@@ -3581,13 +3851,20 @@ class GameEngine(EnvironmentRules, SkillRules):
         request: DecisionRequest,
     ) -> str | tuple[str, ...]:
         raw = self._ai_for(request.player_id).choose_option(view, request)
-        selected = (raw,) if isinstance(raw, str) else tuple(raw)
-        if not self._valid_ai_choice(request, selected):
-            self.ai_issues.append(AIExecutionIssue(
+        if raw is None:                                    # a policy that declines: the fallback answers (a fixture's
+            self.ai_issues.append(AIExecutionIssue(        # pass-through stub, 2026-12-23)
                 request.player_id, self.state.turn_number, request.kind,
-                selected, "selected_choice_not_in_legal_option_set",
+                (), "policy_returned_no_choice",
             ))
             selected = self._fallback_ai_choice(request)
+        else:
+            selected = (raw,) if isinstance(raw, str) else tuple(raw)
+            if not self._valid_ai_choice(request, selected):
+                self.ai_issues.append(AIExecutionIssue(
+                    request.player_id, self.state.turn_number, request.kind,
+                    selected, "selected_choice_not_in_legal_option_set",
+                ))
+                selected = self._fallback_ai_choice(request)
         if len(selected) == 1:
             return selected[0]
         return selected
@@ -3682,7 +3959,9 @@ class GameEngine(EnvironmentRules, SkillRules):
         it is told to may know it -- a card used, played or shown, and one discarded of a hidden hand too (2026-12-13:
         a discard is public, the card lies in the discard pile for everyone) --, never one taken from a hidden hand into
         a hand in a line told to all: that card is hidden still."""
-        self.logs.append(EventLog(self.state.turn_number, text, private_to, tuple(cards)))
+        line = EventLog(self.state.turn_number, text, private_to, tuple(cards))
+        self.logs.append(line)
+        self.logs_told.append(line)
         if len(self.logs) > 400:
             del self.logs[:len(self.logs) - 400]
 
@@ -3738,6 +4017,13 @@ class GameEngine(EnvironmentRules, SkillRules):
         shown_by = self._shown_from_hand.pop(card_id, None)
         self._move(card_id, destination_id, owner_id=owner_id,
                    controller_id=controller_id, visibility=visibility)
+        if player_id and lost_equipment and self._definition(card_id).kind_id == "baiyin_lion":
+            # 白银狮子: losing it heals its bearer one, whatever the way it left (锁定, the 军争 rules, 2026-12-23);
+            # at its most a line that says so (until 2026-12-23 it said one was regained where none could be)
+            bearer = self._player(player_id)
+            full = bearer.hp >= bearer.max_hp
+            self._append_log(f"{self._hero_name(bearer)}失去白银狮子，{'体力已满' if full else '回复1点体力'}。")
+            yield from self.heal(player_id, 1, reason="baiyin_lion")
         if player_id:
             yield from self._resolve_loss_triggers(player_id, lost_hand=lost_hand,
                                                    lost_equipment=lost_equipment)
@@ -3909,6 +4195,10 @@ class GameEngine(EnvironmentRules, SkillRules):
     def _is_lord(self, player_id: str) -> bool:
         return self.state.mode_id == "five_player_identity" and self._player(player_id).identity == Identity.LORD.value
 
+    def _jiu_spent(self, player_id: str) -> bool:
+        """Whether the seat used the 酒 in the play phase going on (once a play phase)."""
+        return self._jiu_used.get(player_id) == self._play_serial
+
     def _can_use_kill(self, player_id: str) -> bool:
         player = self._player(player_id)
         unlimited = self._has_skill(player_id, "paoxiao") or self._has_equipment(player_id, "crossbow")
@@ -3925,10 +4215,10 @@ class GameEngine(EnvironmentRules, SkillRules):
 
     def _kill_response_sources(self, player_id: str) -> tuple[str, ...]:
         hand = self._free_hand(player_id)
-        result = [card_id for card_id in hand if self._definition(card_id).kind_id == "sha"]
+        result = [card_id for card_id in hand if is_kill_kind(self._definition(card_id).kind_id)]
         if self._has_skill(player_id, "wusheng"):
             result.extend(card_id for card_id in self._red_sources(player_id)
-                          if self._definition(card_id).kind_id != "sha")
+                          if not is_kill_kind(self._definition(card_id).kind_id))
         if self._has_skill(player_id, "longdan"):
             result.extend(card_id for card_id in hand if self._definition(card_id).kind_id == "shan")
         return tuple(dict.fromkeys(result))

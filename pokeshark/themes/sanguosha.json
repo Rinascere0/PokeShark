@@ -132,6 +132,33 @@
    "seal": "",
    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。"
   },
+  "sha_fire": {
+   "name": "火杀",
+   "category": "basic",
+   "subtype": null,
+   "colour": "#b5553f",
+   "tag": "",
+   "seal": "",
+   "text": "出牌阶段，选攻击范围内的一名其他角色；以【闪】抵消，否则1点火焰伤害。"
+  },
+  "sha_thunder": {
+   "name": "雷杀",
+   "category": "basic",
+   "subtype": null,
+   "colour": "#b5553f",
+   "tag": "",
+   "seal": "",
+   "text": "出牌阶段，选攻击范围内的一名其他角色；以【闪】抵消，否则1点雷电伤害。"
+  },
+  "jiu": {
+   "name": "酒",
+   "category": "basic",
+   "subtype": null,
+   "colour": "#b5553f",
+   "tag": "",
+   "seal": "",
+   "text": "出牌阶段限一次：本回合下一张【杀】伤害+1；濒死时对自己使用，当作【桃】。"
+  },
   "tao": {
    "name": "桃",
    "category": "basic",
@@ -148,7 +175,7 @@
    "colour": "#4c8a5c",
    "tag": "延时锦囊",
    "seal": "",
-   "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。"
+   "text": "置入自己的判定区；判定为黑桃2—9时受到3点雷电伤害，否则传给下一名角色。"
   },
   "indulgence": {
    "name": "乐不思蜀",
@@ -249,6 +276,33 @@
    "seal": "",
    "text": "锦囊效果生效前使用，抵消它对一名目标的效果。"
   },
+  "bingliang": {
+   "name": "兵粮寸断",
+   "category": "trick",
+   "subtype": null,
+   "colour": "#4c8a5c",
+   "tag": "",
+   "seal": "",
+   "text": "对距离1以内的一名其他角色使用；置入其判定区，判定非梅花时，其跳过该回合的摸牌阶段。"
+  },
+  "fire_attack": {
+   "name": "火攻",
+   "category": "trick",
+   "subtype": null,
+   "colour": "#4c8a5c",
+   "tag": "",
+   "seal": "",
+   "text": "对一名有手牌的其他角色使用；其展示一张手牌，与此牌花色相同则受到1点火焰伤害。"
+  },
+  "iron_chain": {
+   "name": "铁索连环",
+   "category": "trick",
+   "subtype": null,
+   "colour": "#4c8a5c",
+   "tag": "",
+   "seal": "",
+   "text": "选择一至两名角色横置或重置；也可弃置此牌摸一张牌（重铸）。连环者受到属性伤害时传导。"
+  },
   "crossbow": {
    "name": "诸葛连弩",
    "category": "equipment",
@@ -330,6 +384,24 @@
    "seal": "5",
    "text": "范围5；【杀】造成伤害时，可弃置目标装备区的一匹坐骑。"
   },
+  "guzhu_dao": {
+   "name": "古锭刀",
+   "category": "equipment",
+   "subtype": "weapon",
+   "colour": "#4f6fae",
+   "tag": "武器",
+   "seal": "2",
+   "text": "范围2；你使用的【杀】对没有手牌的角色造成伤害时，此伤害+1。"
+  },
+  "zhuque_fan": {
+   "name": "朱雀羽扇",
+   "category": "equipment",
+   "subtype": "weapon",
+   "colour": "#4f6fae",
+   "tag": "武器",
+   "seal": "4",
+   "text": "范围4；你可以将一张普通【杀】当火【杀】使用。"
+  },
   "bagua_formation": {
    "name": "八卦阵",
    "category": "equipment",
@@ -347,6 +419,24 @@
    "tag": "防具",
    "seal": "",
    "text": "防具；黑色【杀】对装备者无效。"
+  },
+  "baiyin_lion": {
+   "name": "白银狮子",
+   "category": "equipment",
+   "subtype": "armor",
+   "colour": "#4f6fae",
+   "tag": "防具",
+   "seal": "",
+   "text": "防具；受到大于1点的伤害时防止多余的伤害；失去时回复1点体力。"
+  },
+  "tengjia": {
+   "name": "藤甲",
+   "category": "equipment",
+   "subtype": "armor",
+   "colour": "#4f6fae",
+   "tag": "防具",
+   "seal": "",
+   "text": "防具；【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；受到的火焰伤害+1。"
   },
   "jueying": {
    "name": "绝影",
@@ -401,6 +491,15 @@
    "tag": "-1 马",
    "seal": "-1",
    "text": "-1马；你到其他角色的距离−1。"
+  },
+  "hualiu": {
+   "name": "骅骝",
+   "category": "equipment",
+   "subtype": "horse_plus_one",
+   "colour": "#4f6fae",
+   "tag": "+1 马",
+   "seal": "+1",
+   "text": "+1马；其他角色到你的距离+1。"
   },
   "sunny_day": {
    "name": "大晴天",
@@ -2881,7 +2980,8 @@
   "du": "毒",
   "zhong": "种",
   "lin": "鳞",
-  "chi": "齿"
+  "chi": "齿",
+  "chained": "连环"
  },
  "marks": {
   "turned": "翻面",

@@ -1,0 +1,1117 @@
+"""The rules of the 军争 deck (2026-12-23, the user's word): its 52 cards as the user's table has them, what each
+new card does, what the computer makes of them and the two cues a page shows.
+
+The user's words of the round: 雷杀 and 闪电 deal thunder damage, 火杀 and 火攻 fire damage.  The rest is the
+expansion's standard rules, written in ``docs/RULES_CORE.md`` (section 5, item 16).
+
+The expected values here are what a probe printed in these scenes (the probe is kept in the round's folder, not in
+the suite).  A scene is made by hand: the person is 孙权 and holds what the scene needs, the other seats are 关羽,
+张飞, 赵云 and 吕蒙 with nothing, and the computer's seats pass wherever they are asked.
+"""
+from __future__ import annotations
+
+import unittest
+
+import pokeshark.presenter as presenter
+from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_NAME, Edition, KILL_NATURE, Suit, is_kill_kind
+from pokeshark.data.modes import Identity
+from pokeshark.engine import ai_cards
+from pokeshark.engine.actions import ChoiceOption
+from pokeshark.engine.ai_beliefs import simple_beliefs
+from pokeshark.engine.ai_cards import DECLINED, NEVER, card_score, kill_value
+from pokeshark.engine.gameplay import GameEngine
+from pokeshark.engine.kinds import DamageKind
+from pokeshark.engine.state import Visibility
+from pokeshark.table import Table, TableSetup
+from tests import frozen_ai, skill_case as sc
+from tests import test_ai_answers as answers, test_ai_identity as identities
+from tests.skill_case import Router
+from tests.test_ai_cards import all_policies, card_of, chosen, five, play, set_players
+from tests.test_ai_skills import seated
+from tests.test_stage2_rules import (RouteAI, action, choose, make_engine, put_equipment, put_hand, run_generator,
+                                     set_hero, submit)
+
+OTHERS = ("guanyu", "zhangfei", "zhaoyun", "lvmeng")
+"""The other seats of a scene, in the order of their ids: 关羽 (武圣 alone, nothing here is its), 张飞, 赵云, 吕蒙."""
+
+THE_USERS_TABLE = {
+    "火杀": "♥4、♥7、♥10、♦4、♦5",
+    "雷杀": "♠4、♠5、♠6、♠7、♠8、♣5、♣6、♣7、♣8",
+    "闪": "♥8、♥9、♥J、♥Q、♦6、♦7、♦8、♦10、♦J",
+    "桃": "♥5、♥6、♦2、♦3",
+    "酒": "♠3、♠9、♣3、♣9、♦9",
+    "兵粮寸断": "♠10、♣4",
+    "火攻": "♥2、♥3、♦Q",
+    "铁索连环": "♠J、♠Q、♣10、♣J、♣Q、♣K",
+    "无懈可击": "♥A、♥K、♠K",
+    "古锭刀": "♠A",
+    "朱雀羽扇": "♦A",
+    "白银狮子": "♣A",
+    "藤甲": "♠2、♣2",
+    "骅骝": "♦K",
+}
+"""The table the user gave on 2026-12-23 (52 cards: 基本牌 32, 锦囊牌 14, 装备牌 6), as it was pasted."""
+
+SIGNS = {"spades": "♠", "hearts": "♥", "clubs": "♣", "diamonds": "♦"}
+
+
+# ---- scenes -------------------------------------------------------------------------------------------------------
+
+
+def scene(mode: str = "two_heroes", hero: str = "sunquan", *, seed: int = 20260925) -> GameEngine:
+    """The play phase of ``P1`` (``hero``, the lord in five players); the other seats are ``OTHERS``; nobody holds
+    anything; the computer's seats pass wherever they are asked."""
+    engine = make_engine(mode, hero, identity=Identity.LORD if mode == "five_player_identity" else None, seed=seed)
+    others = iter(OTHERS)
+    for player in engine.state.players:
+        if player.player_id != "P1":
+            set_hero(engine, player.player_id, next(others))
+        for zone_id in (player.hand_zone_id, player.equipment_zone_id):
+            for card_id in tuple(engine._zone(zone_id).card_ids):
+                engine._discard_card(card_id)
+    engine.ai = RouteAI(lambda _view, _request: None)
+    return engine
+
+
+def five_chained(engine: GameEngine) -> None:
+    """关羽 (AI1) and 赵云 (AI3) are chained by one 【铁索连环】 of the person's."""
+    chain = put_hand(engine, "P1", "iron_chain")
+    both = next(a.intent for a in engine.available_actions("P1")
+                if a.intent.card_id == chain and set(a.intent.target_ids) == {"AI1", "AI3"})
+    submit(engine, both)
+
+
+def said(engine: GameEngine, since: int) -> list[str]:
+    return [log.text for log in engine.logs[since:]]
+
+
+def dealt_by(engine: GameEngine, play) -> list[str]:
+    """What the damages of ``play()`` were dealt as, in order -- ``seat:amount:nature:kind`` -- read off the engine's
+    inner damage (a spy that changes nothing)."""
+    seen: list[str] = []
+    inner = GameEngine._damage_inner
+
+    def spy(self, source_id, target_id, amount, card_id, damage_kind, nature="normal", skill=None, **how):
+        seen.append(f"{target_id}:{amount}:{nature}:{damage_kind.value}")
+        return inner(self, source_id, target_id, amount, card_id, damage_kind, nature, skill, **how)
+
+    GameEngine._damage_inner = spy
+    try:
+        play()
+    finally:
+        GameEngine._damage_inner = inner
+    return seen
+
+
+def chained(engine: GameEngine) -> list[str]:
+    return sorted(player.player_id for player in engine.state.players if engine.in_state(player.player_id, "chained"))
+
+
+def hp(engine: GameEngine, *seats: str) -> tuple:
+    return tuple(engine._player(seat).hp for seat in seats)
+
+
+def full(engine: GameEngine, *seats: str) -> None:
+    for seat in seats:
+        engine._player(seat).hp = engine._player(seat).max_hp
+
+
+def blow(engine: GameEngine, source: str, target: str, amount: int, nature: str | None = None) -> None:
+    """A blow with no card behind it (a skill's) is dealt, and what it starts is settled."""
+    if nature is None:
+        run_generator(engine, engine._damage(source, target, amount, None, damage_kind=DamageKind.SKILL))
+    else:
+        run_generator(engine, engine._damage(source, target, amount, None, damage_kind=DamageKind.SKILL, nature=nature))
+
+
+# ---- the deck -----------------------------------------------------------------------------------------------------
+
+
+class TheDeckTests(unittest.TestCase):
+
+    def test_the_52_cards_are_the_users_table(self) -> None:
+        have: dict[str, list[str]] = {}
+        for card in CARD_DEFINITIONS:
+            if card.edition is Edition.CONTENTION:
+                have.setdefault(card.name, []).append(SIGNS[card.suit.value] + card.rank)
+        self.assertEqual(sorted(have), sorted(THE_USERS_TABLE))
+        self.assertEqual(sum(len(cards) for cards in have.values()), 52)
+        for name, printed in THE_USERS_TABLE.items():
+            self.assertEqual(sorted(have[name]), sorted(printed.split("、")), name)
+
+    def test_one_card_of_each_suit_and_rank_joined_a_deck_of_160(self) -> None:
+        new = [card for card in CARD_DEFINITIONS if card.edition is Edition.CONTENTION]
+        self.assertEqual(len(new), 52)
+        self.assertEqual(len({card.definition_id for card in new}), 52)
+        self.assertEqual(len({(card.suit, card.rank) for card in new}), 52)      # a full bridge of its own
+        ranks = {card.rank for card in new if card.suit is Suit.SPADES}
+        self.assertEqual(len(ranks), 13)
+        self.assertEqual(len(CARD_DEFINITIONS), 160)
+        self.assertEqual({card.definition_id.split("_")[-2] for card in new}, {"contention"})
+
+    def test_the_new_equipment_is_of_its_slot_and_the_two_new_kills_are_kills(self) -> None:
+        kinds = {name: CARD_KIND_BY_NAME[name] for name in THE_USERS_TABLE}
+        self.assertEqual({name: kind.kind_id for name, kind in kinds.items()}, {
+            "火杀": "sha_fire", "雷杀": "sha_thunder", "闪": "shan", "桃": "tao", "酒": "jiu", "兵粮寸断": "bingliang",
+            "火攻": "fire_attack", "铁索连环": "iron_chain", "无懈可击": "negate", "古锭刀": "guzhu_dao",
+            "朱雀羽扇": "zhuque_fan", "白银狮子": "baiyin_lion", "藤甲": "tengjia", "骅骝": "hualiu",
+        })
+        # (category, subtype, reach)
+        self.assertEqual({name: (kinds[name].category.value, kinds[name].subtype, kinds[name].reach)
+                          for name in ("古锭刀", "朱雀羽扇", "白银狮子", "藤甲", "骅骝")}, {
+            "古锭刀": ("equipment", "weapon", 2), "朱雀羽扇": ("equipment", "weapon", 4),
+            "白银狮子": ("equipment", "armor", None), "藤甲": ("equipment", "armor", None),
+            "骅骝": ("equipment", "horse_plus_one", None),
+        })
+        self.assertEqual({name: (kinds[name].category.value, kinds[name].subtype) for name in
+                          ("火杀", "雷杀", "闪", "桃", "酒", "兵粮寸断", "火攻", "铁索连环", "无懈可击")}, {
+            "火杀": ("basic", None), "雷杀": ("basic", None), "闪": ("basic", None), "桃": ("basic", None),
+            "酒": ("basic", None), "兵粮寸断": ("trick", None), "火攻": ("trick", None), "铁索连环": ("trick", None),
+            "无懈可击": ("trick", "immediate"),
+        })
+        self.assertEqual(KILL_NATURE, {"sha_fire": "fire", "sha_thunder": "thunder"})
+        self.assertEqual({name for name, kind in kinds.items() if is_kill_kind(kind.kind_id)}, {"火杀", "雷杀"})
+
+
+# ---- 酒 -----------------------------------------------------------------------------------------------------------
+
+
+class JiuTests(unittest.TestCase):
+
+    def test_the_kill_after_a_drink_deals_one_more_and_the_drink_is_spent_by_it(self) -> None:
+        engine = scene()
+        jiu, sha = put_hand(engine, "P1", "jiu"), put_hand(engine, "P1", "sha")
+        full(engine, "AI1")
+        submit(engine, action(engine, kind_id="jiu"))
+        self.assertEqual((len(engine._zone("P1.hand").card_ids), "P1" in engine._drunk, engine._jiu_spent("P1"),
+                          [a.action_id for a in engine.available_actions("P1") if a.intent.card_id == sha]),
+                         (1, True, True, [f"play:kill:{sha}:AI1", f"play:kill:{sha}:AI2"]))
+        mark = len(engine.logs)
+        seen = dealt_by(engine, lambda: submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=sha)))
+        self.assertEqual((hp(engine, "AI1"), seen), ((2,), ["AI1:2:normal:kill"]))
+        self.assertEqual(said(engine, mark), [
+            "孙权使用【杀】。", "孙权喝过的【酒】发作，此【杀】伤害+1。", "【杀】已锁定关羽为实际目标。",
+            "关羽受到孙权造成的2点杀伤害，体力降至2。",
+        ])
+        self.assertEqual(sorted(engine._drunk), [])
+        put_hand(engine, "P1", "jiu")                       # another drink in the same play phase: not offered
+        self.assertEqual([a.action_id for a in engine.available_actions("P1") if "jiu" in a.action_id], [])
+        self.assertEqual((engine.state.cards[jiu].zone_id, engine.state.cards[sha].zone_id),
+                         ("discard_pile", "discard_pile"))
+
+    def test_a_drink_is_spent_by_a_kill_that_is_dodged(self) -> None:
+        engine = scene()
+        put_hand(engine, "P1", "jiu")
+        first, second = put_hand(engine, "P1", "sha"), put_hand(engine, "P1", "sha")
+        full(engine, "AI1")
+        put_hand(engine, "AI1", "shan")
+        put_equipment(engine, "P1", "crossbow")             # the second 杀 of the phase is legal
+        engine.ai = RouteAI(lambda _view, request: choose(request, "flash") if request.kind == "flash" else None)
+        submit(engine, action(engine, kind_id="jiu"))
+        mark = len(engine.logs)
+        submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=first))
+        self.assertEqual((hp(engine, "AI1"), "P1" in engine._drunk), ((4,), False))
+        submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=second))
+        self.assertEqual(hp(engine, "AI1"), (3,))
+        self.assertEqual(said(engine, mark), [
+            "孙权使用【杀】。", "孙权喝过的【酒】发作，此【杀】伤害+1。", "【杀】已锁定关羽为实际目标。",
+            "关羽打出或视为打出【闪】。", "孙权使用【杀】。", "【杀】已锁定关羽为实际目标。",
+            "关羽受到孙权造成的1点杀伤害，体力降至3。",
+        ])
+
+    def test_one_drink_strengthens_every_target_of_the_one_kill_it_is_spent_on(self) -> None:
+        engine = scene()
+        put_hand(engine, "P1", "jiu")
+        sha = put_hand(engine, "P1", "sha")
+        put_equipment(engine, "P1", "halberd")              # the 杀 is the last card of the hand: two targets
+        full(engine, "AI1", "AI2")
+        submit(engine, action(engine, kind_id="jiu"))
+        mark = len(engine.logs)
+        asked: list[str] = []
+        submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=sha),
+               lambda request: asked.append(request.kind)
+               or tuple(option.choice_id for option in request.options if option.category == "target"))
+        self.assertEqual((hp(engine, "AI1", "AI2"), asked), ((2, 2), ["halberd_targets"]))
+        self.assertEqual(said(engine, mark), [
+            "方天画戟锁定2名目标，按行动顺序结算。", "孙权使用【杀】。", "孙权喝过的【酒】发作，此【杀】伤害+1。",
+            "【杀】已锁定关羽为实际目标。", "关羽受到孙权造成的2点杀伤害，体力降至2。",
+            "【杀】已锁定张飞为实际目标。", "张飞受到孙权造成的2点杀伤害，体力降至2。",
+        ])
+
+    def test_what_is_left_of_a_drink_goes_with_the_turn(self) -> None:
+        engine = scene()
+        put_hand(engine, "P1", "jiu")
+        put_hand(engine, "P1", "sha")
+        submit(engine, action(engine, kind_id="jiu"))
+        before = sorted(engine._drunk)
+        engine._end_turn(engine._player("P1"))
+        self.assertEqual((before, sorted(engine._drunk)), (["P1"], []))
+
+    def test_one_drink_a_play_phase(self) -> None:
+        engine = scene()
+        put_hand(engine, "P1", "jiu")
+        left = put_hand(engine, "P1", "jiu")
+        submit(engine, action(engine, kind_id="jiu"))
+        same = [a.action_id for a in engine.available_actions("P1") if "jiu" in a.action_id]
+        serial, engine._play_serial = engine._play_serial, engine._play_serial + 1     # a play phase more opens
+        self.assertEqual((same, serial, [a.action_id for a in engine.available_actions("P1") if "jiu" in a.action_id]),
+                         ([], 0, [f"play:jiu:{left}"]))
+
+    def test_a_drink_saves_its_own_dying_hour_as_a_peach_and_nobody_elses(self) -> None:
+        engine = scene()
+        jiu = put_hand(engine, "P1", "jiu")
+        put_hand(engine, "P1", "sha")
+        engine._player("P1").hp = 0
+        engine.ai = RouteAI(lambda _view, _request: "pass")
+        asked: list[tuple] = []
+        mark = len(engine.logs)
+        run_generator(engine, engine._rescue("P1"),
+                      lambda request: asked.append((request.player_id, request.kind,
+                                                    [option.choice_id for option in request.options])) or f"jiu:{jiu}")
+        self.assertEqual((hp(engine, "P1"), engine._player("P1").alive, asked),
+                         ((1,), True, [("P1", "rescue", ["pass", f"jiu:{jiu}"])]))
+        self.assertEqual(said(engine, mark), ["孙权回复1点体力，当前1/4。", "孙权对自己使用【酒】，当作【桃】脱离濒死。"])
+        # another seat dying: the person's 【酒】 is no rescue for it, the 桃 is
+        other = scene()
+        put_hand(other, "P1", "jiu")
+        tao = put_hand(other, "P1", "tao")
+        other._player("AI1").hp = 0
+        asked = []
+        mark = len(other.logs)
+        run_generator(other, other._rescue("AI1"),
+                      lambda request: asked.append((request.player_id, [option.choice_id for option in request.options]))
+                      or "pass")
+        self.assertEqual(asked, [("P1", ["pass", f"peach:{tao}"])])
+        self.assertEqual(said(other, mark), [])
+
+
+# ---- 火攻 ---------------------------------------------------------------------------------------------------------
+
+
+def fire_scene(*, armour: bool = False, fire_suit: str = "hearts", shown_suit: str = "hearts"):
+    engine = scene()
+    fire = put_hand(engine, "P1", "fire_attack", suit=fire_suit)
+    shown = put_hand(engine, "AI1", "tao", suit=shown_suit)
+    if armour:
+        put_equipment(engine, "AI1", "tengjia")
+    full(engine, "AI1")
+    engine.ai = RouteAI(lambda _view, request: f"show:{shown}" if request.kind == "fire_attack_show" else None)
+    return engine, fire, shown
+
+
+class FireAttackTests(unittest.TestCase):
+
+    def test_a_card_of_the_fire_attacks_suit_costs_the_target_one_fire_damage(self) -> None:
+        engine, fire, shown = fire_scene()
+        mark = len(engine.logs)
+        seen = dealt_by(engine, lambda: submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire)))
+        self.assertEqual((hp(engine, "AI1"), seen), ((3,), ["AI1:1:fire:fire_attack"]))
+        self.assertEqual(said(engine, mark), [
+            "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
+            "展示的牌与【火攻】花色相同，关羽受到1点火焰伤害。", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。",
+        ])
+        # the card shown is back its holder's own: in the hand, seen by its holder alone
+        self.assertEqual((engine.state.cards[shown].zone_id, engine.state.cards[shown].visibility),
+                         ("AI1.hand", Visibility.OWNER_ONLY))
+        self.assertEqual(engine.state.cards[fire].zone_id, "discard_pile")
+
+    def test_a_card_of_another_suit_costs_nothing(self) -> None:
+        engine, fire, _shown = fire_scene(fire_suit="diamonds")       # the 火攻 of diamonds is ♦Q
+        mark = len(engine.logs)
+        seen = dealt_by(engine, lambda: submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire)))
+        self.assertEqual((hp(engine, "AI1"), seen), ((4,), []))
+        self.assertEqual(said(engine, mark), [
+            "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
+            "展示的牌与【火攻】花色不同，没有伤害。",
+        ])
+
+    def test_its_fire_damage_is_one_more_at_the_vine_armour(self) -> None:
+        engine, fire, _shown = fire_scene(armour=True)
+        mark = len(engine.logs)
+        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire))
+        self.assertEqual(hp(engine, "AI1"), (2,))
+        self.assertEqual(said(engine, mark), [
+            "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
+            "展示的牌与【火攻】花色相同，关羽受到1点火焰伤害。", "藤甲使关羽受到的火焰伤害+1。",
+            "关羽受到孙权造成的2点火属性火攻伤害，体力降至2。",
+        ])
+
+    def test_it_names_the_seats_with_hand_cards_only_and_a_hand_emptied_by_then_does_nothing(self) -> None:
+        engine = scene("five_player_identity")
+        fire = put_hand(engine, "P1", "fire_attack")
+        put_hand(engine, "AI1", "sha")
+        put_hand(engine, "AI2", "shan")
+        put_hand(engine, "AI4", "tao")
+        offered = [a.intent.target_ids for a in engine.available_actions("P1") if a.intent.card_id == fire]
+        self.assertEqual(offered, [("AI1",), ("AI2",), ("AI4",)])
+        full(engine, "AI1")
+        for card_id in tuple(engine._zone("AI1.hand").card_ids):
+            engine._discard_card(card_id)
+        mark = len(engine.logs)
+        run_generator(engine, engine._resolve_fire_attack("P1", "AI1", fire))
+        self.assertEqual((hp(engine, "AI1"), said(engine, mark)), ((4,), ["关羽没有手牌，【火攻】没有效果。"]))
+
+
+# ---- 兵粮寸断 -----------------------------------------------------------------------------------------------------
+
+
+class SupplyCutTests(unittest.TestCase):
+
+    def test_it_names_a_seat_within_one_and_a_horse_of_its_makes_it_further(self) -> None:
+        engine = scene("five_player_identity")
+        card = put_hand(engine, "P1", "bingliang")
+        dist = [engine.distance("P1", seat) for seat in ("AI1", "AI2", "AI3", "AI4")]
+        offered = sorted(seat for a in engine.available_actions("P1") if a.intent.card_id == card
+                         for seat in a.intent.target_ids)
+        put_equipment(engine, "AI1", "hualiu")              # a +1 horse of the target: one further
+        with_horse = sorted(seat for a in engine.available_actions("P1") if a.intent.card_id == card
+                            for seat in a.intent.target_ids)
+        self.assertEqual((dist, offered, with_horse), ([1, 2, 2, 1], ["AI1", "AI4"], ["AI4"]))
+
+    def test_judged_clubs_the_seat_draws_and_otherwise_its_draw_phase_is_skipped(self) -> None:
+        expected = {
+            "clubs": (["关羽的回合开始。", "无懈响应链结束，当前目标的锦囊效果生效。",
+                       "关羽进行兵粮寸断判定，翻开【兵粮寸断】（clubs:4）。", "兵粮寸断判定为梅花，不跳过摸牌阶段。",
+                       "关羽摸了2张牌。"], 2),
+            "hearts": (["关羽的回合开始。", "无懈响应链结束，当前目标的锦囊效果生效。",
+                        "关羽进行兵粮寸断判定，翻开【闪】（hearts:Q）。", "兵粮寸断判定非梅花，关羽跳过该回合摸牌阶段。",
+                        "兵粮寸断使关羽跳过本回合摸牌阶段。"], 0),
+            "spades": (["关羽的回合开始。", "无懈响应链结束，当前目标的锦囊效果生效。",
+                        "关羽进行兵粮寸断判定，翻开【酒】（spades:3）。", "兵粮寸断判定非梅花，关羽跳过该回合摸牌阶段。",
+                        "兵粮寸断使关羽跳过本回合摸牌阶段。"], 0),
+            "diamonds": (["关羽的回合开始。", "无懈响应链结束，当前目标的锦囊效果生效。",
+                          "关羽进行兵粮寸断判定，翻开【闪】（diamonds:3）。", "兵粮寸断判定非梅花，关羽跳过该回合摸牌阶段。",
+                          "兵粮寸断使关羽跳过本回合摸牌阶段。"], 0),
+        }
+        for suit, (lines, drawn) in expected.items():
+            with self.subTest(suit=suit):
+                engine = scene("five_player_identity")
+                card = put_hand(engine, "P1", "bingliang")
+                submit(engine, action(engine, kind_id="bingliang", target_id="AI1", card_id=card))
+                self.assertEqual(engine.state.cards[card].zone_id, "AI1.judgment")
+                draw = engine._zone("draw_pile").card_ids          # the card judged is made the one of the suit
+                top = next(c for c in draw if engine._definition(c).suit.value == suit)
+                draw.remove(top)
+                draw.insert(0, top)
+                hand_before = len(engine._zone("AI1.hand").card_ids)
+                mark = len(engine.logs)
+                run_generator(engine, engine._start_turn(engine._player("AI1")))    # its turn up to the play phase
+                self.assertEqual((hand_before, said(engine, mark), engine.state.phase.value,
+                                  len(engine._zone("AI1.hand").card_ids), engine.state.cards[card].zone_id),
+                                 (0, lines, "play", drawn, "discard_pile"))
+
+    def test_it_is_answered_before_its_judgement_alone(self) -> None:
+        engine = scene("five_player_identity")
+        card = put_hand(engine, "P1", "bingliang")
+        mine = put_hand(engine, "AI2", "negate")
+        asked: list[tuple] = []
+        engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.message, dict(request.context)))
+                            or f"negate:{mine}" if request.kind == "nullification" else None)
+        mark = len(engine.logs)
+        submit(engine, action(engine, kind_id="bingliang", target_id="AI1", card_id=card))
+        at_use = (list(asked), said(engine, mark))            # a copy: ``asked`` grows after
+        self.assertEqual(at_use, ([], ["孙权使用【兵粮寸断】。"]))
+        self.assertEqual(engine.state.cards[card].zone_id, "AI1.judgment")
+        mark = len(engine.logs)
+        run_generator(engine, engine._resolve_judgment_zone(engine._player("AI1")))
+        self.assertEqual((asked, said(engine, mark)), (
+            [("AI2", "【兵粮寸断】对关羽的效果。", {"target_id": "AI1", "trick_card_id": card, "trick_kind_id": "bingliang",
+                                         "cancelled": False})],
+            ["张飞使用【无懈可击】；响应链当前抵消原效果。", "无懈响应链结束，当前目标的锦囊效果被抵消。"],
+        ))
+        self.assertEqual((engine.state.cards[card].zone_id, engine.state.cards[mine].zone_id),
+                         ("discard_pile", "discard_pile"))
+
+
+# ---- 铁索连环 -----------------------------------------------------------------------------------------------------
+
+
+class IronChainTests(unittest.TestCase):
+
+    def test_it_chains_a_seat_and_unchains_one_chained_and_names_one_or_two_seats_or_nobody_to_recast(self) -> None:
+        engine = scene("five_player_identity")
+        chain = put_hand(engine, "P1", "iron_chain")
+        named = [a.intent.target_ids for a in engine.available_actions("P1") if a.intent.card_id == chain]
+        self.assertEqual((len(named), sorted({len(seats) for seats in named}), "P1" in {s for seats in named for s in seats}),
+                         (16, [0, 1, 2], True))               # the recast alone, each of the five seats, and every pair
+        self.assertEqual(len([a for a in engine.available_actions("P1") if a.action_id == f"recast:{chain}"]), 1)
+        mark = len(engine.logs)
+        submit(engine, action(engine, kind_id="iron_chain", target_id="AI1", card_id=chain))
+        self.assertEqual(chained(engine), ["AI1"])
+        again = put_hand(engine, "P1", "iron_chain")
+        submit(engine, action(engine, kind_id="iron_chain", target_id="AI1", card_id=again))
+        self.assertEqual(chained(engine), [])
+        third = put_hand(engine, "P1", "iron_chain")
+        submit(engine, next(a.intent for a in engine.available_actions("P1")
+                            if a.intent.card_id == third and len(a.intent.target_ids) == 2))
+        self.assertEqual(chained(engine), ["AI1", "P1"])
+        self.assertEqual(said(engine, mark), [
+            "孙权使用【铁索连环】。", "关羽横置武将牌，进入连环状态。", "孙权使用【铁索连环】。",
+            "关羽重置武将牌，脱离连环状态。", "孙权使用【铁索连环】。", "孙权横置武将牌，进入连环状态。",
+            "关羽横置武将牌，进入连环状态。",
+        ])
+        self.assertEqual(engine.state.cards[chain].zone_id, "discard_pile")
+
+    def test_attribute_damage_is_carried_to_the_others_of_the_chain_and_unchains_them_all(self) -> None:
+        engine = scene("five_player_identity")
+        five_chained(engine)
+        before = {seat: engine._player(seat).hp for seat in ("P1", "AI1", "AI2", "AI3", "AI4")}
+        mark = len(engine.logs)
+        seen = dealt_by(engine, lambda: blow(engine, "P1", "AI1", 1, "thunder"))
+        self.assertEqual(before, {"P1": 5, "AI1": 4, "AI2": 4, "AI3": 4, "AI4": 4})
+        self.assertEqual(hp(engine, "P1", "AI1", "AI2", "AI3", "AI4"), (5, 3, 4, 3, 4))
+        self.assertEqual(seen, ["AI1:1:thunder:skill", "AI3:1:thunder:skill"])
+        self.assertEqual(said(engine, mark), [
+            "关羽受到孙权造成的1点雷属性技能伤害，体力降至3。", "连环状态传导此雷伤害至赵云。",
+            "赵云受到孙权造成的1点雷属性技能伤害，体力降至3。", "赵云与关羽解除连环状态。",
+        ])
+
+    def test_plain_damage_is_not_carried_and_leaves_the_chain(self) -> None:
+        engine = scene("five_player_identity")
+        five_chained(engine)
+        mark = len(engine.logs)
+        blow(engine, "P1", "AI1", 1)
+        self.assertEqual(hp(engine, "AI1", "AI3"), (3, 4))
+        self.assertEqual(chained(engine), ["AI1", "AI3"])
+        self.assertEqual(said(engine, mark), ["关羽受到孙权造成的1点技能伤害，体力降至3。"])
+
+    def test_the_chain_carries_on_through_the_death_of_the_seat_struck_first(self) -> None:
+        engine = scene("five_player_identity")
+        five_chained(engine)
+        engine._player("AI1").hp = 1
+        engine._player("AI3").hp = 3
+        mark = len(engine.logs)
+        blow(engine, "P1", "AI1", 2, "fire")
+        self.assertEqual((engine._player("AI1").alive, engine._player("AI3").alive, engine.state.result),
+                         (False, True, None))
+        self.assertEqual(hp(engine, "AI3"), (1,))
+        self.assertEqual(said(engine, mark), [
+            "关羽受到孙权造成的2点火属性技能伤害，体力降至-1。", "关羽阵亡，身份公开。", "孙权击杀反贼，摸三张牌。",
+            "连环状态传导此火伤害至赵云。", "赵云受到孙权造成的2点火属性技能伤害，体力降至1。", "赵云解除连环状态。",
+        ])
+        self.assertEqual(chained(engine), [])                # the dead leave the chain
+
+    def test_the_fire_damage_of_a_fire_attack_is_carried(self) -> None:
+        engine = scene("five_player_identity")
+        five_chained(engine)
+        fire = put_hand(engine, "P1", "fire_attack", suit="hearts")
+        shown = put_hand(engine, "AI1", "tao", suit="hearts")
+        engine.ai = RouteAI(lambda _view, request: f"show:{shown}" if request.kind == "fire_attack_show" else None)
+        mark = len(engine.logs)
+        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire))
+        self.assertEqual(hp(engine, "AI1", "AI3"), (3, 3))
+        self.assertEqual(said(engine, mark), [
+            "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
+            "展示的牌与【火攻】花色相同，关羽受到1点火焰伤害。", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。",
+            "连环状态传导此火伤害至赵云。", "赵云受到孙权造成的1点火属性火攻伤害，体力降至3。", "赵云与关羽解除连环状态。",
+        ])
+
+    def test_a_seat_chained_alone_is_unchained_by_attribute_damage_and_kept_by_plain(self) -> None:
+        engine = scene("five_player_identity")
+        chain = put_hand(engine, "P1", "iron_chain")
+        submit(engine, action(engine, kind_id="iron_chain", target_id="AI2", card_id=chain))
+        mark = len(engine.logs)
+        blow(engine, "P1", "AI2", 1)
+        self.assertEqual((chained(engine), said(engine, mark)), (["AI2"], ["张飞受到孙权造成的1点技能伤害，体力降至3。"]))
+        mark = len(engine.logs)
+        blow(engine, "P1", "AI2", 1, "thunder")
+        self.assertEqual((chained(engine), said(engine, mark), hp(engine, "AI2")), (
+            [], ["张飞受到孙权造成的1点雷属性技能伤害，体力降至2。", "张飞解除连环状态。"], (2,)))
+
+    def test_a_recast_throws_the_chain_away_for_the_top_card(self) -> None:
+        engine = scene()
+        chain = put_hand(engine, "P1", "iron_chain")
+        top = engine._zone("draw_pile").card_ids[0]
+        mark = len(engine.logs)
+        submit(engine, next(a.intent for a in engine.available_actions("P1") if a.action_id == f"recast:{chain}"))
+        self.assertEqual(list(engine._zone("P1.hand").card_ids), [top])
+        self.assertEqual(engine.state.cards[chain].zone_id, "discard_pile")
+        self.assertEqual(said(engine, mark), ["孙权重铸【铁索连环】，摸一张牌。"])
+
+
+# ---- 火杀, 雷杀, 闪电, 朱雀羽扇 ------------------------------------------------------------------------------------
+
+
+def kill_scene(kind: str, *, armour: str | None = None, weapon: str | None = None, fan: str = "pass") -> dict:
+    """The person's one 杀 of the kind at 关羽, who holds nothing and passes (the fan's question answered ``fan``)."""
+    engine = scene()
+    kill = put_hand(engine, "P1", kind)
+    if weapon:
+        put_equipment(engine, "P1", weapon)
+    if armour:
+        put_equipment(engine, "AI1", armour)
+    full(engine, "AI1")
+    asked: list[str] = []
+    mark = len(engine.logs)
+    seen = dealt_by(engine, lambda: submit(
+        engine, action(engine, kind_id=kind, target_id="AI1", card_id=kill),
+        lambda request: asked.append(request.kind) or fan if request.kind == "zhuque_fan" else "pass"))
+    return dict(hp=hp(engine, "AI1")[0], seen=seen, asked=asked, lines=said(engine, mark))
+
+
+LOCKED = "【杀】已锁定关羽为实际目标。"
+
+
+class NatureOfTheKillTests(unittest.TestCase):
+    """The user's word: 雷杀 and 闪电 deal thunder damage, 火杀 and 火攻 fire damage."""
+
+    def test_the_damage_of_each_kill_at_a_plain_seat_and_at_the_vine_armour(self) -> None:
+        for name, args, how, wanted in (
+            ("plain", ("sha",), {}, (3, ["AI1:1:normal:kill"], [],
+                                     ["孙权使用【杀】。", LOCKED, "关羽受到孙权造成的1点杀伤害，体力降至3。"])),
+            ("fire", ("sha_fire",), {}, (3, ["AI1:1:fire:kill"], [],
+                                         ["孙权使用【火杀】。", LOCKED, "关羽受到孙权造成的1点火属性杀伤害，体力降至3。"])),
+            ("thunder", ("sha_thunder",), {}, (3, ["AI1:1:thunder:kill"], [],
+                                           ["孙权使用【雷杀】。", LOCKED, "关羽受到孙权造成的1点雷属性杀伤害，体力降至3。"])),
+            ("fire at 藤甲", ("sha_fire",), {"armour": "tengjia"},
+             (2, ["AI1:1:fire:kill"], [],
+              ["孙权使用【火杀】。", LOCKED, "藤甲使关羽受到的火焰伤害+1。", "关羽受到孙权造成的2点火属性杀伤害，体力降至2。"])),
+            ("thunder at 藤甲", ("sha_thunder",), {"armour": "tengjia"},
+             (3, ["AI1:1:thunder:kill"], [],
+              ["孙权使用【雷杀】。", LOCKED, "关羽受到孙权造成的1点雷属性杀伤害，体力降至3。"])),
+            ("plain at 藤甲", ("sha",), {"armour": "tengjia"},
+             (4, [], [], ["孙权使用【杀】。", LOCKED, "藤甲使普通【杀】对关羽无效。"])),
+        ):
+            with self.subTest(kill=name):
+                facts = kill_scene(*args, **how)
+                self.assertEqual((facts["hp"], facts["seen"], facts["asked"], facts["lines"]), wanted)
+
+    def test_the_fan_turns_a_plain_kill_into_a_fire_one_where_its_wearer_says_so_and_is_not_asked_otherwise(self) -> None:
+        fan_line = "朱雀羽扇将普通【杀】当火【杀】使用。"
+        for name, args, how, wanted in (
+            ("plain, yes", ("sha",), {"weapon": "zhuque_fan", "fan": "yes"},
+             (3, ["AI1:1:fire:kill"], ["zhuque_fan"], ["孙权使用【杀】。", fan_line, LOCKED, "关羽受到孙权造成的1点火属性杀伤害，体力降至3。"])),
+            ("plain, no", ("sha",), {"weapon": "zhuque_fan", "fan": "pass"},
+             (3, ["AI1:1:normal:kill"], ["zhuque_fan"], ["孙权使用【杀】。", LOCKED, "关羽受到孙权造成的1点杀伤害，体力降至3。"])),
+            ("fire", ("sha_fire",), {"weapon": "zhuque_fan", "fan": "yes"},
+             (3, ["AI1:1:fire:kill"], [], ["孙权使用【火杀】。", LOCKED, "关羽受到孙权造成的1点火属性杀伤害，体力降至3。"])),
+            ("thunder", ("sha_thunder",), {"weapon": "zhuque_fan", "fan": "yes"},
+             (3, ["AI1:1:thunder:kill"], [], ["孙权使用【雷杀】。", LOCKED, "关羽受到孙权造成的1点雷属性杀伤害，体力降至3。"])),
+            ("plain at 藤甲, yes", ("sha",), {"weapon": "zhuque_fan", "fan": "yes", "armour": "tengjia"},
+             (2, ["AI1:1:fire:kill"], ["zhuque_fan"],
+              ["孙权使用【杀】。", fan_line, LOCKED, "藤甲使关羽受到的火焰伤害+1。", "关羽受到孙权造成的2点火属性杀伤害，体力降至2。"])),
+        ):
+            with self.subTest(kill=name):
+                facts = kill_scene(*args, **how)
+                self.assertEqual((facts["hp"], facts["seen"], facts["asked"], facts["lines"]), wanted)
+
+    def test_the_qinggang_sword_makes_the_vine_armour_as_if_it_were_not_there(self) -> None:
+        for kind, name, word, dealt in (("sha", "杀", "杀", "normal"), ("sha_fire", "火杀", "火属性杀", "fire")):
+            with self.subTest(kill=kind):
+                facts = kill_scene(kind, weapon="qinggang_sword", armour="tengjia")
+                self.assertEqual(facts, dict(hp=3, seen=[f"AI1:1:{dealt}:kill"], asked=[], lines=[
+                    f"孙权使用【{name}】。", LOCKED, f"关羽受到孙权造成的1点{word}伤害，体力降至3。"]))
+
+    def test_the_qinggang_sword_reaches_a_kill_alone(self) -> None:
+        # in a 杀 it makes every armour as if it were not there (above) -- the lion's cap included
+        engine = scene()
+        kill = put_hand(engine, "P1", "sha")
+        put_hand(engine, "P1", "jiu")
+        put_equipment(engine, "P1", "qinggang_sword")
+        put_equipment(engine, "AI1", "baiyin_lion")
+        full(engine, "AI1")
+        submit(engine, action(engine, kind_id="jiu"))
+        mark = len(engine.logs)
+        submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=kill))
+        self.assertEqual((hp(engine, "AI1"), said(engine, mark)), (
+            (2,), ["孙权使用【杀】。", "孙权喝过的【酒】发作，此【杀】伤害+1。", LOCKED, "关羽受到孙权造成的2点杀伤害，体力降至2。"]))
+        # 南蛮入侵, 万箭齐发 and 火攻 are no 杀: the vine armour stands against them with the sword worn
+        for kind, name in (("barbarians", "南蛮入侵"), ("arrows", "万箭齐发")):
+            with self.subTest(card=kind):
+                other = scene()
+                card = put_hand(other, "P1", kind)
+                put_equipment(other, "P1", "qinggang_sword")
+                put_equipment(other, "AI1", "tengjia")
+                full(other, "AI1")
+                mark = len(other.logs)
+                submit(other, action(other, kind_id=kind, card_id=card))
+                self.assertEqual((hp(other, "AI1"), said(other, mark)[:2]),
+                                 ((4,), [f"孙权使用【{name}】。", f"藤甲使【{name}】对关羽无效。"]))
+        engine, fire, _shown = fire_scene(armour=True)
+        put_equipment(engine, "P1", "qinggang_sword")
+        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire))
+        self.assertEqual(hp(engine, "AI1"), (2,))
+
+    def test_lightning_deals_three_thunder_damage(self) -> None:
+        engine = scene()
+        put_hand(engine, "P1", "lightning")
+        submit(engine, action(engine, kind_id="lightning"))
+        draw = engine._zone("draw_pile").card_ids
+        top = next(c for c in draw if engine._definition(c).suit.value == "spades" and 2 <= engine._definition(c).point <= 9)
+        draw.remove(top)
+        draw.insert(0, top)
+        full(engine, "P1")
+        mark = len(engine.logs)
+        seen = dealt_by(engine, lambda: run_generator(engine, engine._resolve_judgment_zone(engine._player("P1"))))
+        self.assertEqual((hp(engine, "P1"), seen, engine._definition(top).name), ((1,), ["P1:3:thunder:lightning"], "杀"))
+        self.assertEqual(said(engine, mark), [
+            "无懈响应链结束，当前目标的锦囊效果生效。", "孙权进行闪电判定，翻开【杀】（spades:8）。",
+            "闪电判定为黑桃2至9，造成3点无来源伤害。", "孙权受到无来源造成的3点雷属性闪电伤害，体力降至1。",
+        ])
+
+
+# ---- 藤甲, 白银狮子, 古锭刀, 骅骝 ----------------------------------------------------------------------------------
+
+
+class TheEquipmentTests(unittest.TestCase):
+
+    def test_the_vine_armour_voids_a_plain_kill_the_barbarians_and_the_arrows(self) -> None:
+        for kind, answer, wanted in (
+            ("sha", "flash", (4, 4, [], 2, ["孙权使用【杀】。", LOCKED, "藤甲使普通【杀】对关羽无效。"])),
+            ("barbarians", "kill", (4, 3, [], 2, ["孙权使用【南蛮入侵】。", "藤甲使【南蛮入侵】对关羽无效。",
+                                                  "无懈响应链结束，当前目标的锦囊效果生效。",
+                                                  "张飞受到孙权造成的1点南蛮入侵伤害，体力降至3。"])),
+            ("arrows", "flash", (4, 3, [], 2, ["孙权使用【万箭齐发】。", "藤甲使【万箭齐发】对关羽无效。",
+                                               "无懈响应链结束，当前目标的锦囊效果生效。",
+                                               "张飞受到孙权造成的1点万箭齐发伤害，体力降至3。"])),
+        ):
+            with self.subTest(card=kind):
+                engine = scene()
+                card = put_hand(engine, "P1", kind)
+                put_equipment(engine, "AI1", "tengjia")
+                put_hand(engine, "AI1", "shan")              # 关羽 could answer, and is not asked
+                put_hand(engine, "AI1", "sha")
+                full(engine, "AI1", "AI2")
+                asked: list[tuple] = []
+                engine.ai = RouteAI(lambda _view, request: asked.append((request.player_id, request.kind))
+                                    or choose(request, answer) if request.kind in ("flash", "barbarians", "arrows") else None)
+                mark = len(engine.logs)
+                submit(engine, action(engine, kind_id=kind, target_id="AI1" if kind == "sha" else None, card_id=card))
+                self.assertEqual((hp(engine, "AI1")[0], hp(engine, "AI2")[0], asked,
+                                  len(engine._zone("AI1.hand").card_ids), said(engine, mark)), wanted)
+
+    def test_the_silver_lion_caps_a_blow_at_one_and_heals_its_bearer_when_it_is_lost(self) -> None:
+        engine = scene()
+        lion = put_equipment(engine, "AI1", "baiyin_lion")
+        full(engine, "AI1")
+        mark = len(engine.logs)
+        seen = dealt_by(engine, lambda: blow(engine, "P1", "AI1", 3))
+        self.assertEqual((hp(engine, "AI1"), seen, said(engine, mark)), (
+            (3,), ["AI1:3:normal:skill"], ["白银狮子防止了2点多余的伤害。", "关羽受到孙权造成的1点技能伤害，体力降至3。"]))
+        blow(engine, "P1", "AI1", 1)
+        self.assertEqual(hp(engine, "AI1"), (2,))
+        run_generator(engine, engine._discard_with_loss_triggers(lion))
+        self.assertEqual((hp(engine, "AI1"), said(engine, mark)[-2:], engine.state.cards[lion].zone_id), (
+            (3,), ["关羽失去白银狮子，回复1点体力。", "关羽回复1点体力，当前3/4。"], "discard_pile"))
+        # lost at its most: nothing is regained, and the line before the heal's says so
+        fresh = scene()
+        again = put_equipment(fresh, "AI1", "baiyin_lion")
+        full(fresh, "AI1")
+        mark = len(fresh.logs)
+        run_generator(fresh, fresh._discard_with_loss_triggers(again))
+        self.assertEqual((hp(fresh, "AI1"), said(fresh, mark), fresh.state.cards[again].zone_id), (
+            (4,), ["关羽失去白银狮子，体力已满。", "关羽回复0点体力，当前4/4。"], "discard_pile"))
+
+    def test_the_guzhu_dao_adds_one_where_the_target_holds_nothing(self) -> None:
+        for hand, wanted in ((0, (2, ["古锭刀：关羽没有手牌，伤害+1。", "关羽受到孙权造成的2点杀伤害，体力降至2。"])),
+                             (1, (3, [LOCKED, "关羽受到孙权造成的1点杀伤害，体力降至3。"]))):
+            with self.subTest(hand=hand):
+                engine = scene()
+                kill = put_hand(engine, "P1", "sha")
+                put_equipment(engine, "P1", "guzhu_dao")
+                full(engine, "AI1")
+                for _ in range(hand):
+                    put_hand(engine, "AI1", "tao")
+                mark = len(engine.logs)
+                submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=kill))
+                self.assertEqual((hp(engine, "AI1")[0], said(engine, mark)[-2:], engine.kill_targets("P1")),
+                                 (*wanted, ("AI1", "AI2")))
+
+    def test_the_hualiu_is_a_plus_one_horse(self) -> None:
+        engine = scene("five_player_identity")
+        seats = ("P1", "AI2", "AI3", "AI4")
+        before = [engine.distance(seat, "AI1") for seat in seats]
+        put_equipment(engine, "AI1", "hualiu")
+        self.assertEqual((before, [engine.distance(seat, "AI1") for seat in seats], engine.distance("AI1", "P1"),
+                          engine.kill_targets("AI1")), ([1, 1, 2, 2], [2, 2, 3, 3], 1, ("P1", "AI2")))
+
+
+# ---- 王牌 ---------------------------------------------------------------------------------------------------------
+
+
+class TheAceOfTheDeemedKillsTests(unittest.TestCase):
+    """A 杀 the 王牌 of 太阳精灵 lends its kind deals the damage of that kind."""
+
+    def test_a_deemed_fire_or_thunder_kill_deals_fire_or_thunder_damage(self) -> None:
+        for kind, wanted in (
+            ("sha_fire", (2, ["AI1:1:fire:kill"], ["关羽受到太阳精灵造成的2点火属性杀伤害，体力降至2。"])),
+            ("sha_thunder", (3, ["AI1:1:thunder:kill"], ["关羽受到太阳精灵造成的1点雷属性杀伤害，体力降至3。"])),
+            ("sha", (4, [], [])),
+        ):
+            with self.subTest(kill=kind):
+                game = sc.scene(("espeon", "guanyu"), seed=20261230)
+                sc.clear_hand(game, "P1", "AI1")
+                tao = sc.give(game, "P1", "tao")[0]
+                sc.equip(game, "AI1", "tengjia")
+                full(game, "AI1")
+                seen = dealt_by(game, lambda: sc.play(game, f"skill:wangpai:{kind}:{tao}:AI1", Router()))
+                self.assertEqual((hp(game, "AI1")[0], seen, [text for text in sc.texts(game) if "伤害" in text][-1:]), wanted)
+
+    def test_the_lone_card_is_lent_to_answer_with_except_where_it_is_the_answer_already(self) -> None:
+        """``{what is asked: whether 王牌 lends the lone card for it}``.  A 火杀 and a 雷杀 answer a call for a 杀 by
+        themselves: until the evening of 2026-12-23 the skill lent them for it a second time, and the seat was offered
+        the same card twice."""
+        lent_as = {"sha": True, "shan": True, "tao": True, "negate": False}
+        for kind, wanted in (("sha", {**lent_as, "sha": False}),
+                             ("sha_fire", {**lent_as, "sha": False}),
+                             ("sha_thunder", {**lent_as, "sha": False}),
+                             ("jiu", lent_as),
+                             ("tao", {**lent_as, "tao": False}),
+                             ("shan", {**lent_as, "shan": False})):
+            with self.subTest(card=kind):
+                game = sc.scene(("espeon", "guanyu"))
+                sc.clear_hand(game, "P1")
+                sc.give(game, "P1", kind)
+                self.assertEqual({asked: bool(game.response_options("P1", asked)) for asked in lent_as}, wanted)
+
+
+# ---- the computer -------------------------------------------------------------------------------------------------
+
+
+OPEN = ("lord", "loyalist", "rebel", "rebel", "turncoat")
+
+
+def seat_of(view, player_id: str):
+    return next(player for player in view.players if player.player_id == player_id)
+
+
+class TheComputerTests(unittest.TestCase):
+    """What the computer makes of the new cards (``engine/ai_cards.py``): pinned as what the probe printed -- that
+    each rule moves the value the way it says, never that the numbers are the best there are (the arena's to say)."""
+
+    def test_a_plain_kill_is_never_spent_at_the_vine_armour_and_a_fire_one_is_worth_more_there(self) -> None:
+        engine = five("sunquan", OPEN, public=True)
+        put_equipment(engine, "AI2", "tengjia")
+        view = engine.observation_for("P1")
+        own, rebel = seat_of(view, "P1"), seat_of(view, "AI2")
+        beliefs = simple_beliefs(view)
+        self.assertEqual((ai_cards._public_equipment(rebel), rebel.hp, ai_cards._harm_score(view, own, rebel, beliefs, 60, damage=True)),
+                         ({"tengjia"}, 4, 72))
+        self.assertEqual({nature: kill_value(view, own, rebel, beliefs, "red", nature) for nature in ("normal", "fire", "thunder")},
+                         {"normal": NEVER, "fire": 92, "thunder": 72})
+        bare = set_players(view, AI2={"equipment_card_ids": ()})
+        self.assertEqual({nature: kill_value(bare, own, seat_of(bare, "AI2"), simple_beliefs(bare), "red", nature)
+                          for nature in ("normal", "fire", "thunder")}, {"normal": 72, "fire": 72, "thunder": 72})
+        sword = set_players(view, P1={"equipment_card_ids": (card_of("qinggang_sword"),)})
+        self.assertEqual({nature: kill_value(sword, seat_of(sword, "P1"), rebel, beliefs, "red", nature)
+                          for nature in ("normal", "fire", "thunder")}, {"normal": 72, "fire": 72, "thunder": 72})
+        low = set_players(view, AI2={"hp": 1})
+        self.assertEqual({nature: kill_value(low, own, seat_of(low, "AI2"), simple_beliefs(low), "red", nature)
+                          for nature in ("fire", "thunder")}, {"fire": 142, "thunder": 122})
+
+    def held(self, *hand: str, armour_at=(), public: bool = True):
+        """``(the cards dealt into the hand, what each action is worth, what each computer takes, what the drink is
+        worth where the seat's actions are not given)``: the person is the lord and holds ``hand``."""
+        engine = five("sunquan", OPEN, public=public)
+        for seat in armour_at:
+            put_equipment(engine, seat, "tengjia")
+        cards = [put_hand(engine, "P1", kind) for kind in hand]
+        view = engine.observation_for("P1")
+        actions = tuple(a for a in engine.available_actions("P1") if a.intent.card_id)
+        short = lambda action_id: action_id.replace("card:", "")  # noqa: E731
+        worth = {short(a.action_id): card_score(view, a, simple_beliefs(view), actions) for a in actions}
+        taken = {name: short(result[0]) if result[0] else None
+                 for name, result in ((name, chosen(policy, view, actions)) for name, policy in all_policies("sunquan").items())}
+        bare = {short(a.action_id): card_score(view, a) for a in actions if "jiu" in a.action_id}
+        return cards, worth, taken, bare
+
+    @staticmethod
+    def named(action_id: str, cards: list[str], hand: tuple[str, ...]) -> str:
+        """``jiu``, or ``<the kind of the card>@<the seat it names>``, for an action id as the engine writes it
+        (``play:kill:<card>:AI4`` for a 杀 of any nature)."""
+        kind_by_card = dict(zip((card.removeprefix("card:") for card in cards), hand))
+        head, card_id, *targets = action_id.split(":")[1:]
+        return "jiu" if head == "jiu" else kind_by_card[card_id] + ("@" + targets[0] if targets else "")
+
+    def test_the_drink_is_taken_only_where_a_kill_of_the_hand_would_be_played(self) -> None:
+        nobody = {"baseline": None, "simple": None, "medium": None, "hard": None}
+        fire_first = {"baseline": "sha_fire@AI4", "simple": "sha_fire@AI4", "medium": "sha_fire@AI4", "hard": "sha_fire@AI4"}
+        for hand, armour_at, public, worth_wanted, taken_wanted in (
+            # a drink with no 杀 behind it, one whose 杀 no seat is worth (their identities hidden, or every reachable
+            # seat in a 藤甲 that voids a plain 杀): worth nothing, and no computer takes it
+            (("jiu",), (), True, {"jiu": DECLINED}, nobody),
+            (("jiu", "sha"), (), False, {"jiu": DECLINED, "sha@AI1": DECLINED, "sha@AI4": DECLINED}, nobody),
+            (("jiu", "sha"), ("AI1", "AI4"), True, {"jiu": DECLINED, "sha@AI1": NEVER, "sha@AI4": NEVER}, nobody),
+            (("jiu", "sha_fire"), ("AI4",), False, {"jiu": DECLINED, "sha_fire@AI1": DECLINED, "sha_fire@AI4": DECLINED}, nobody),
+            # where a 杀 of the hand is worth playing, the drink is worth 40; the fire one is what is played at a 藤甲
+            (("jiu", "sha"), (), True, {"jiu": 40, "sha@AI1": DECLINED, "sha@AI4": 60},
+             {"baseline": "sha@AI4", "simple": "sha@AI4", "medium": "jiu", "hard": "jiu"}),
+            (("jiu", "sha_fire"), ("AI4",), True, {"jiu": 40, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 80}, fire_first),
+            (("jiu", "sha_fire"), ("AI1", "AI4"), True, {"jiu": 40, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 80}, fire_first),
+            (("sha", "sha_fire"), ("AI4",), True,
+             {"sha@AI1": DECLINED, "sha@AI4": NEVER, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 80}, fire_first),
+        ):
+            with self.subTest(hand=hand, armour=armour_at, public=public):
+                cards, worth, taken, bare = self.held(*hand, armour_at=armour_at, public=public)
+                self.assertEqual({self.named(a, cards, hand): value for a, value in worth.items()}, worth_wanted)
+                self.assertEqual({who: self.named(a, cards, hand) if a else None for who, a in taken.items()}, taken_wanted)
+                # where the seat's actions are not given, any 杀 of the hand does (a caller that has only the view)
+                drink = [card for card, kind in zip(cards, hand) if kind == "jiu"]
+                self.assertEqual(bare, {f"play:jiu:{card.removeprefix('card:')}": DECLINED if len(hand) == 1 else 40
+                                  for card in drink})
+
+    def test_where_the_actions_are_not_given_any_kill_of_the_hand_strengthens_the_drink(self) -> None:
+        engine = five("sunquan", OPEN, public=True)
+        jiu = put_hand(engine, "P1", "jiu")
+        view = engine.observation_for("P1")
+        self.assertEqual(card_score(view, play("jiu", jiu)), DECLINED)
+        put_hand(engine, "P1", "sha")
+        view = engine.observation_for("P1")
+        self.assertEqual((card_score(view, play("jiu", jiu)), DECLINED, NEVER), (40, -10, -1000))
+
+
+# -- a 杀 is a 杀: the framework's own words and the computer's own rules (2026-12-23, after master was merged) ------
+
+
+def whom_it_asks(engine: GameEngine, card_id: str):
+    """What ``ask_card_targets`` comes to for the card: the question it asks (its kind and what it offers), or what it
+    returns without asking one."""
+    question = engine.ask_card_targets("P1", "use", "预知", "将牌用于…", card_id)
+    try:
+        first = next(question)
+    except StopIteration as stop:
+        return ("returns", stop.value)
+    return ("asks", first.kind, [(option.choice_id, option.category) for option in first.options])
+
+
+class AKillIsAKillTests(unittest.TestCase):
+    """The skills that use a card of the hand AS IT IS (预知's, 不眠's and 动指's "use it at once") and the computer's
+    own rules know the cards of the 军争篇 for what they are: a 火杀 and a 雷杀 are a 杀; 酒, 兵粮寸断, 火攻 and 铁索连环
+    are cards a play phase uses; a blow struck with any of them is a blow.  Until the evening of 2026-12-23 the
+    framework asked nobody whom a 火杀 was used at (预知 handed one to a seat and it was used naming nobody), called
+    火攻, 酒 and 兵粮寸断 unusable, let 兵粮寸断 reach as far as it liked through a skill, and the computer read no
+    blow at all in a 火杀, a 雷杀, a 火攻 or a 兵粮寸断, kept its 火杀 out of 青龙偃月刀's second blow and would not
+    take 裸衣 on one."""
+
+    def test_the_framework_says_of_each_new_card_whether_it_may_be_used_now_and_whom_it_asks_it_of(self) -> None:
+        one_seat = ("asks", "use", [("target:AI1", "target")])
+        for kind, wanted in (
+            ("sha", (True, ("AI1",), one_seat)),
+            ("sha_fire", (True, ("AI1",), one_seat)),          # a fire kill is a 杀
+            ("sha_thunder", (True, ("AI1",), one_seat)),
+            ("jiu", (True, (), ("returns", ()))),
+            ("bingliang", (True, ("AI1",), one_seat)),
+            ("fire_attack", (False, (), ("returns", None))),   # nobody holds a card to show: no one to name
+            ("iron_chain", (True, ("P1", "AI1"),
+                            ("asks", "use", [("target:P1", "target"), ("target:AI1", "target")]))),   # one of the seats here
+            ("shan", (False, (), ("returns", ()))),            # what only answers is never usable now
+            ("negate", (False, (), ("returns", ()))),
+        ):
+            with self.subTest(kind=kind):
+                game = sc.scene(("xatu", "caocao"))
+                sc.clear_hand(game)
+                card = sc.give(game, "P1", kind)[0]
+                self.assertEqual((game.usable_now("P1", card), game.card_targets("P1", kind, card), whom_it_asks(game, card)),
+                                 wanted)
+        game = sc.scene(("xatu", "caocao"))
+        sc.clear_hand(game)
+        card = sc.give(game, "P1", "fire_attack")[0]
+        sc.give(game, "AI1", "shan")
+        self.assertEqual((game.usable_now("P1", card), game.card_targets("P1", "fire_attack", card), whom_it_asks(game, card)),
+                         (True, ("AI1",), one_seat))
+
+    def test_qicai_lifts_the_supply_cut_s_distance_as_it_lifts_the_steal_s(self) -> None:
+        for hero, named in (("sunquan", ("AI1", "AI4")),                            # a seat within the distance of one
+                            ("huangyueying", ("AI1", "AI2", "AI3", "AI4"))):        # 奇才: a trick has no distance
+            with self.subTest(hero=hero):
+                engine = scene("five_player_identity", hero=hero)
+                card = put_hand(engine, "P1", "bingliang")
+                offered = tuple(sorted(seat for a in engine.available_actions("P1") if a.intent.card_id == card
+                                       for seat in a.intent.target_ids))
+                self.assertEqual((offered, engine.card_targets("P1", "bingliang", card)), (named, named))
+
+    def test_a_fire_or_thunder_kill_used_at_once_is_used_at_the_seat_it_names(self) -> None:
+        for kind, dealt in (("sha", "1点杀伤害"), ("sha_fire", "1点火属性杀伤害"), ("sha_thunder", "1点雷属性杀伤害")):
+            with self.subTest(kill=kind):
+                # 预知 hands the card to a seat, which uses it at once: whom, is asked
+                game = sc.scene(("xatu", "caocao"))
+                sc.clear_hand(game)
+                sc.give(game, "P1", "tao")
+                card, _duel = sc.top(game, kind, "duel")
+                route = Router({"yuzhi:say": "basic", "yuzhi:to": "target:AI1", "ask:yuzhi": sc.YES, "yuzhi:rest": "top"})
+                self.assertTrue(sc.play(game, "skill:yuzhi", route))
+                self.assertEqual(sc.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("AI1", "ask:yuzhi"),
+                                                   ("AI1", "ask:yuzhi:use"), ("P1", "yuzhi:rest")])
+                self.assertEqual((hp(game, "P1")[0], sc.zone(game, card)), (3, "discard_pile"))
+                self.assertIn(f"预言鸟受到曹操造成的{dealt}，体力降至3。", sc.texts(game))
+                # 动指 reveals it on the draw pile and uses it
+                game = sc.scene(("mew", "caocao"))
+                sc.clear_hand(game)
+                sc.give(game, "P1", "draw_two")
+                card, _tao = sc.top(game, kind, "tao")
+                sc.top(game, "shan", "dilu")                 # above them: what 无中生有 draws
+                route = Router({"dongzhi": sc.YES, "dongzhi:give": "target:P1", "dongzhi:target": "target:AI1"})
+                self.assertTrue(sc.play(game, "play:draw_two", route))
+                self.assertEqual(sc.asked(route), [("P1", "dongzhi"), ("P1", "dongzhi:target"), ("AI1", "jianxiong")])
+                self.assertEqual((hp(game, "AI1")[0], sc.zone(game, card)), (3, "discard_pile"))
+                self.assertIn(f"曹操受到梦幻造成的{dealt}，体力降至3。", sc.texts(game))
+
+    def test_bumian_counts_a_fire_or_thunder_kill_among_the_hand_s_usable_cards(self) -> None:
+        for kind, asked in (("sha", []), ("sha_fire", []), ("sha_thunder", []),
+                            ("shan", [("P1", "bumian")])):          # nothing usable: it may offer to use what it gained
+            with self.subTest(kind=kind):
+                game = sc.scene(("hoothoot", "caocao"))
+                sc.clear_hand(game)
+                sc.give(game, "P1", kind)
+                sc.top(game, "tao", "shan")
+                route = Router({"bumian": sc.YES, "bumian:use": "target:AI1"})
+                self.assertTrue(sc.play(game, "skill:bumian", route))
+                self.assertEqual(sc.asked(route), asked)
+
+    def test_the_computer_reads_a_blow_of_the_new_cards_as_a_blow_and_answers_with_the_new_kills(self) -> None:
+        lord = five().observation_for("P1")
+        at_the_lord = {"loyalist": 0.003, "rebel": 0.915, "turncoat": 0.082}
+        for kind in ("sha", "sha_fire", "sha_thunder", "fire_attack", "bingliang"):
+            with self.subTest(kind=kind):
+                struck = identities.seen(lord, "AI3", kind, "P1")
+                after = identities.infer_public_identities(struck)
+                self.assertEqual((identities.rounded(after["AI3"]), simple_beliefs(struck)["AI3"]), (at_the_lord, after["AI3"]))
+        for kind in ("iron_chain", "jiu"):                   # they hurt nobody by themselves
+            with self.subTest(kind=kind):
+                self.assertEqual(identities.infer_public_identities(identities.seen(lord, "AI3", kind, "P1"))["AI3"],
+                                 identities.PRIOR)
+        spear = ChoiceOption("continue:serpent_spear", "丈八蛇矛：两张手牌当【杀】", "continue")
+        for kinds in (("sha", "shan"), ("sha_fire", "shan"), ("sha_thunder", "shan"), ("sha_fire", "sha_thunder")):
+            with self.subTest(hand=kinds):
+                engine, cards = seated("caocao", [(kind, None) for kind in kinds])
+                request = answers.asked("qinglong_followup", answers.option("stop", "pass"),
+                                        *(answers.option(f"continue:{card}", "continue", card) for card in cards), spear)
+                self.assertEqual(answers.answer(answers.struck(engine.observation_for("P1"), "AI1"), request),
+                                 (f"continue:{cards[0]}", "the_kill_worth_the_least_kept"))    # not the spear's two cards
+        request = answers.asked("luoyi", answers.option("yes", "yes"), answers.option("pass", "pass"))
+        for kinds, taken in ((("sha", "shan"), "yes"), (("sha_fire", "shan"), "yes"), (("sha_thunder", "shan"), "yes"),
+                             (("fire_attack", "shan"), "pass")):          # 裸衣 makes no 火攻 stronger
+            with self.subTest(hand=kinds):
+                engine, _cards = seated("xuchu", [(kind, None) for kind in kinds])
+                self.assertEqual(answers.answer(engine.observation_for("P1"), request),
+                                 (taken, "a_kill_or_a_duel_in_the_hand_to_make_stronger" if taken == "yes"
+                                  else "nothing_in_the_hand_to_make_stronger"))
+
+
+# -- what a page shows: the two cues of the round -------------------------------------------------------------------
+
+
+def setUpModule() -> None:
+    """The table the tests below walk is made while the computer of the starting point of the plan of the AI sits at
+    its seats (``tests/frozen_ai.py``): what is pinned there is what the model shows, not the computer's play."""
+    games = frozen_ai.fixed_games()
+    games.start()
+    unittest.addModuleCleanup(games.stop)
+
+
+class TheCuesTests(unittest.TestCase):
+    """The card a 【火攻】 showed stands beside the trick, and the 【铁索连环】 a 重铸 throws away is shown: read off
+    the model both pages draw, at the stop itself and as other seats read it."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.theme = presenter.Theme.load()
+
+    def laid(self) -> Table:
+        """A five-player table whose position is laid out by hand before the start: the person (孙权, the lord, whose
+        turn comes first) holds a hearts 【火攻】 and an 【铁索连环】, 关羽 (AI1) one hearts 【桃】, nobody else anything."""
+        table = Table(TableSetup(mode="five_player_identity", difficulty="medium", hero="sunquan", identity="lord",
+                                 seed=20261207), presentation=True, pace=lambda kind: 1)
+        engine = table._engine
+        for player in engine.state.players:
+            if player.player_id != "P1":
+                set_hero(engine, player.player_id, OTHERS[int(player.player_id[2:]) - 1])
+            for zone_id in (player.hand_zone_id, player.equipment_zone_id, player.judgment_zone_id):
+                for card_id in tuple(engine._zone(zone_id).card_ids):
+                    engine._discard_card(card_id)
+        self.fire = put_hand(engine, "P1", "fire_attack", suit="hearts")
+        self.chain = put_hand(engine, "P1", "iron_chain")
+        self.shown = put_hand(engine, "AI1", "tao", suit="hearts")
+        return table
+
+    def to_the_play(self, table: Table):
+        """Walked as a page walks it, the computer answering, up to the person's play phase."""
+        transition = table.start()
+        after, seen = 0, []
+        for _ in range(100):
+            request = transition.request
+            self.assertIsNotNone(request, "the game ended before the person's play phase")
+            model = presenter.game_view(table, self.theme, after=after)
+            after = model["seq"]
+            seen.append((model["seq"], model["stage"]["kind"]))
+            if request.kind == "play" and request.seat == "P1":
+                return transition, after, model, seen[:-1]
+            transition = table.step(request.id, table.computer_answer(request))
+        self.fail("no play phase of the person in 100 stops")
+
+    def follow(self, table: Table, transition, after: int, action_id: str, wanted: str):
+        """After the person's ``action_id``: every model up to the person's next stop, and at the stop whose stage is
+        ``wanted`` the same moment as P1, the target and a seat with nothing to do with it read it."""
+        transition = table.step(transition.request.id, {"type": "action", "id": action_id})
+        kept, there = [], None
+        for _ in range(100):
+            request = transition.request
+            model = presenter.game_view(table, self.theme, after=after)
+            after = model["seq"]
+            kept.append(model)
+            if model["stage"]["kind"] == wanted and there is None:
+                there = {seat: presenter.game_view(table, self.theme, seat=seat, after=0) for seat in ("P1", "AI1", "AI3")}
+            if request is None or (request.kind in ("play", "prompt") and request.seat == "P1"):
+                return kept, there
+            transition = table.step(request.id, table.computer_answer(request))
+        self.fail("the person was not asked again in 100 stops")
+
+    def test_the_card_a_fire_attack_showed_stands_beside_the_trick_for_every_seat(self) -> None:
+        table = self.laid()
+        transition, after, model, seen = self.to_the_play(table)
+        self.assertEqual(seen, [(5, "draw")])                # the lord's draw, then the person's play phase
+        self.assertEqual([card["name"] for card in model["hand"]], ["青釭剑", "铁索连环", "火攻", "闪"])
+        action_id = next(item["id"] for item in transition.request.actions if item["id"].startswith("play:fire_attack:"))
+        self.assertEqual(action_id, f"play:fire_attack:{self.fire}:AI1")
+        kept, there = self.follow(table, transition, after, action_id, "effect")
+        self.assertEqual([(m["stage"]["kind"], m["request"]["kind"]) for m in kept],
+                         [("play", "present"), ("effect", "present"), ("damage", "present"), ("result", "present"),
+                          ("result", "play")])
+        stage = kept[1]["stage"]
+        self.assertEqual({key: stage[key] for key in ("kind", "text", "line", "actor", "targets", "damage", "name")},
+                         {"kind": "effect", "text": "关羽展示【桃】", "line": "关羽展示【桃】。", "actor": "AI1",
+                          "targets": [], "damage": False, "name": None})
+        self.assertEqual([(card["name"], card["kind"], card["suit"], card["rank"], card["id"]) for card in stage["cards"]],
+                         [("火攻", "fire_attack", "hearts", "2", self.fire), ("桃", "tao", "hearts", "3", self.shown)])
+        for seat, theirs in there.items():                   # the same stop as the target and a bystander read it
+            self.assertEqual({key: theirs["stage"][key] for key in ("kind", "text", "actor", "targets", "damage")},
+                             {"kind": "effect", "text": "关羽展示【桃】", "actor": "AI1", "targets": [], "damage": False},
+                             seat)
+            self.assertEqual([card["id"] for card in theirs["stage"]["cards"]], [self.fire, self.shown], seat)
+        self.assertEqual([card["id"] for card in there["AI1"]["hand"]], [self.shown])     # shown, and still its own
+        self.assertEqual([line["text"] for line in there["P1"]["log"][-3:]],
+                         ["孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。"])
+        self.assertEqual((kept[2]["stage"]["kind"], kept[2]["stage"]["text"], kept[2]["stage"]["targets"], kept[2]["stage"]["damage"]),
+                         ("damage", "−1", ["AI1"], True))
+        self.assertEqual(kept[2]["stage"]["line"], "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。")
+        last = kept[-1]
+        self.assertEqual(([card["name"] for card in last["hand"]], last["stage"]["kind"], last["stage"]["text"],
+                          last["request"]["kind"]),
+                         (["青釭剑", "铁索连环", "闪"], "result", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。", "play"))
+
+    def test_the_chain_a_recast_throws_away_is_shown_for_every_seat(self) -> None:
+        table = self.laid()
+        transition, after, model, _seen = self.to_the_play(table)
+        self.assertEqual([card["name"] for card in model["hand"]], ["青釭剑", "铁索连环", "火攻", "闪"])
+        action_id = next(item["id"] for item in transition.request.actions if item["id"].startswith("recast:"))
+        self.assertEqual(action_id, f"recast:{self.chain}")
+        kept, there = self.follow(table, transition, after, action_id, "discard")
+        self.assertEqual([(m["stage"]["kind"], m["request"]["kind"]) for m in kept],
+                         [("discard", "present"), ("result", "present"), ("result", "play")])
+        stage = kept[0]["stage"]
+        self.assertEqual({key: stage[key] for key in ("kind", "text", "line", "actor", "targets", "damage", "name")},
+                         {"kind": "discard", "text": "重铸【铁索连环】", "line": "孙权重铸【铁索连环】，摸一张牌。",
+                          "actor": "P1", "targets": [], "damage": False, "name": None})
+        self.assertEqual([(card["name"], card["id"]) for card in stage["cards"]], [("铁索连环", self.chain)])
+        for seat, theirs in there.items():
+            self.assertEqual((theirs["stage"]["kind"], theirs["stage"]["text"], [card["id"] for card in theirs["stage"]["cards"]]),
+                             ("discard", "重铸【铁索连环】", [self.chain]), seat)
+        self.assertEqual([line["text"] for line in there["P1"]["log"][-3:]],
+                         ["孙权的回合开始。", "孙权摸了2张牌。", "孙权重铸【铁索连环】，摸一张牌。"])
+        last = kept[-1]
+        self.assertEqual(([card["name"] for card in last["hand"]], last["stage"]["kind"], last["stage"]["text"]),
+                         (["青釭剑", "南蛮入侵", "火攻", "闪"], "result", "重铸【铁索连环】"))
+
+
+if __name__ == "__main__":
+    unittest.main()

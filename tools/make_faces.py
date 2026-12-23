@@ -58,16 +58,17 @@ UI = {"table": ("assets/table_background.png", "table.png"), "card_back": ("asse
 the theme keeps it under."""
 UI_SIZE = {"table": (1920, 1080), "card_back": SIZE}
 """The size of each, as the kit's README says of it."""
-GIVEN = {
+GIVEN = {}
+"""Empty since 2026-12-23: every kind of the rules has its face under the kind's own id (the 军争 kinds arrived and
+the seven files the pack had under other names were renamed to the kind's own id)."""
+_OLD_GIVEN = {
     "火杀": ("fire_sha", False), "雷杀": ("thunder_sha", False), "酒": ("jiu", False),
     "火攻": ("fire_attack", False), "铁索连环": ("iron_chain", False), "兵粮寸断": ("supply_shortage", False),
     "古锭刀": ("guding_blade", True), "朱雀羽扇": ("vermilion_fan", True),
     "白银狮子": ("silver_lion", False), "藤甲": ("vine_armor", False),
     "骅骝": ("hualiu", True),
 }
-"""The cards of the pack the rules do not have yet: the id their kind will take, and whether theirs is a card with a
-seal (a weapon or a mount).  Their faces are taken too: a page shows one as soon as a card of that kind is dealt.  A
-kind that is added under another id takes its face's name here, or the file is renamed."""
+"""The names the pack gave the 军争 faces before the rules had the kinds (kept for the record)."""
 SEALED = ("weapon", "horse_plus_one", "horse_minus_one")
 """The slots of the cards that have a seal on their face: a weapon (its attack range) and a mount (how it changes
 distance)."""

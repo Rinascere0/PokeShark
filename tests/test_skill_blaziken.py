@@ -11,12 +11,14 @@ THREE = ("blaziken", "caocao", "guanyu")
 class ShengquanTests(SkillCase):
     def test_the_kill_that_hurts_draws_z(self) -> None:
         engine = self.scene(DUEL)
-        self.give(engine, "P1", "dismantle")
+        self.clear_hand(engine, "P1")
+        self.give(engine, "P1", "sha", "dismantle")
+        self.top(engine, "steal")                     # the card 升拳's kill draws is pinned
         mark = len(self.texts(engine))
         route = Router({"shengquan:card": "first"})
         self.assertTrue(self.play(engine, "skill:shengquan:AI1", route))
         self.assertEqual(self.hp(engine, "AI1"), 3)
-        self.assertEqual(self.kinds(engine, "P1"), ["sha", "sha", "barbarians", "dismantle", "steal"])
+        self.assertEqual(self.kinds(engine, "P1"), ["dismantle", "steal"])
         self.assertEqual(self.lines(engine, mark), [
             "火焰鸡发动升拳，升拳：将一张牌当不计入次数的【杀】对曹操使用。",
             "火焰鸡发动升拳，使用【杀】。",
@@ -29,17 +31,22 @@ class ShengquanTests(SkillCase):
 
     def test_a_dodged_kill_draws_nothing(self) -> None:
         engine = self.scene(DUEL)
-        self.give(engine, "P1", "dismantle")
+        self.clear_hand(engine, "P1")
+        self.give(engine, "P1", "sha", "dismantle")
         self.give(engine, "AI1", "shan")
         route = Router({"shengquan:card": "first", "AI1:flash": "first"})
         self.assertTrue(self.play(engine, "skill:shengquan:AI1", route))
-        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1")), (4, ["sha", "sha", "barbarians", "dismantle"]))
+        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1")), (4, ["dismantle"]))
         self.assertIn("曹操打出或视为打出【闪】。", self.texts(engine))
 
     def test_y_names_more_targets_of_no_less_vigour(self) -> None:
         engine = self.scene(THREE, seed=20261222)
         self.give(engine, "P1", "dismantle")
         engine.set_flag("P1", "parameter:shengquan_y", 2)
+        for player in engine.state.players:           # a dealt 闪 would dodge the extra 杀 (2026-12-23 deck)
+            for card_id in tuple(engine._zone(player.hand_zone_id).card_ids):
+                if player.player_id != "P1" and engine._definition(card_id).kind_id == "shan":
+                    engine._discard_card(card_id)
         route = Router({"shengquan:card": "first", "shengquan:more": "first"})
         self.assertTrue(self.play(engine, "skill:shengquan:AI1", route))
         self.assertEqual(self.asked(route), [("P1", "shengquan:card"), ("P1", "shengquan:more"), ("AI1", "jianxiong")])
@@ -55,6 +62,10 @@ class ShengquanTests(SkillCase):
         engine = self.scene(THREE, seed=20261222)
         self.give(engine, "P1", "dismantle")
         engine.set_flag("P1", "parameter:shengquan_y", 2)
+        for player in engine.state.players:           # a dealt 闪 would dodge the extra 杀 (2026-12-23 deck)
+            for card_id in tuple(engine._zone(player.hand_zone_id).card_ids):
+                if player.player_id != "P1" and engine._definition(card_id).kind_id == "shan":
+                    engine._discard_card(card_id)
         intent = next(item.intent for item in engine.available_actions("P1")
                       if item.action_id == "skill:shengquan:AI1")
         self.assertEqual(engine.action_most("P1", next(item for item in engine.available_actions("P1")

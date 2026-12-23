@@ -365,8 +365,8 @@ class LijianTests(unittest.TestCase):
         self.assertEqual(skill_score(self.view, lent("lijian", "AI2", "AI3", cards=[self.card])), 38)
         self.assertEqual(skill_score(self.view, lent("lijian", "AI2", "AI4", cards=[self.card])), 38)      # a turncoat is nobody's ally
         # a loyalist and a rebel, as much at stake on either side: the rebel begins, for it is the likelier to run out first
-        self.assertEqual(skill_score(self.view, lent("lijian", "AI1", "AI2", cards=[self.card])), 10)
-        self.assertEqual(skill_score(self.view, lent("lijian", "AI1", "AI3", cards=[self.card])), 10)
+        self.assertEqual(skill_score(self.view, lent("lijian", "AI1", "AI2", cards=[self.card])), 11)
+        self.assertEqual(skill_score(self.view, lent("lijian", "AI1", "AI3", cards=[self.card])), 11)
         self.assertEqual(skill_score(seat(self.view, AI1={"hp": 4, "hand_count": 0}), lent("lijian", "AI1", "AI2", cards=[self.card])), DECLINED)
         self.assertEqual(skill_score(seat(self.view, AI2={"hp": 1, "hand_count": 4}), lent("lijian", "AI2", "AI3", cards=[self.card])), 59)
         engine, (card,) = seated("diaochan", [("borrow_sword", None)], mode="five_player_identity",
@@ -738,7 +738,7 @@ class LijianByBeliefTests(unittest.TestCase):
     def test_a_rebel_s_lijian_names_the_lord_and_never_a_seat_known_to_be_a_fellow_rebel(self):
         view, card = self.table(public=True)
         self.assertEqual([skill_score(view, lent("lijian", "AI1", who, cards=[card])) for who in ("AI2", "AI3", "AI4")],
-                         [38, 10, 38])                    # the lord and the loyalist; the lord and the turncoat; never the loyalist and the fellow rebel
+                         [38, 11, 38])                    # the lord and the loyalist; the lord and the turncoat; never the loyalist and the fellow rebel
 
     def test_where_the_other_seats_are_hidden_the_rebel_goes_by_the_roles_that_are_left(self):
         # a hidden seat is a loyalist, a rebel or the turncoat, one in three each: it is worth hurting (two in three it is

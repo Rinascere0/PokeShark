@@ -98,7 +98,13 @@ def dismantle_model() -> dict:
             engine = table._engine
             if "dismantle" not in [engine._definition(c).kind_id for c in engine._zone(engine._player("P1").hand_zone_id).card_ids]:
                 continue
-            other = next(player.player_id for player in engine.live_players() if player.player_id != "P1")
+            # the seat the trick is asked over: the first other live one that wears something, so that its areas
+            # hold equipment among the environments (since the deck of the 军争篇 came in, no seat had equipped
+            # anything at the first seed that dealt the trick)
+            other = next((player.player_id for player in engine.live_players()
+                          if player.player_id != "P1" and engine._zone(player.equipment_zone_id).card_ids), None)
+            if other is None:
+                continue
             engine.set_environment("spikes", "P1", other, card_id=_card_of(engine, "spikes"))
             engine.set_environment("haze", "P1", other, card_id=_card_of(engine, "haze"))
             played = presenter.game_view(table, presenter.Theme.load())
