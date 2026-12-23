@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, clear_hand, finish_turn, option
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, clear_hand, finish_turn, option, top
 
 
 def two_qi_by_two_turns(engine) -> None:
@@ -10,7 +10,9 @@ def two_qi_by_two_turns(engine) -> None:
     play phase of its next turn."""
     clear_hand(engine)
     route = Router({"xuqi": YES, "xuqi:put": FIRST})
+    top(engine, "steal")                                      # the card 蓄气 lays is pinned
     finish_turn(engine, route)
+    top(engine, "steal")
     finish_turn(engine, route)
 
 
@@ -18,6 +20,7 @@ class XuqiTests(SkillCase):
     def test_an_unused_turn_ends_with_a_card_drawn_and_laid_as_qi_and_renqi_gained(self) -> None:
         engine = self.scene(("kangaskhan", "guanyu"))
         self.clear_hand(engine)
+        self.top(engine, "steal")                                 # the card 蓄气 lays is pinned
         mark = len(self.texts(engine))
         route = Router({"xuqi": YES, "xuqi:put": FIRST})
         self.finish_turn(engine, route)

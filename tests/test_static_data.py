@@ -81,13 +81,15 @@ EXPECTED_SKILLS_BY_HERO = {
 
 class CardCatalogTests(unittest.TestCase):
     def test_deck_counts_and_every_suit_rank_print_match_rules_appendix(self) -> None:
-        self.assertEqual(len(CARD_DEFINITIONS), 108)
-        self.assertEqual(len({card.definition_id for card in CARD_DEFINITIONS}), 108)
-        self.assertEqual(Counter(card.edition for card in CARD_DEFINITIONS), {Edition.STANDARD: 104, Edition.EX: 4})
+        # 2026-12-23: the 军争 deck's 52 cards joined (docs/RULES_CORE.md section 5, item 14)
+        self.assertEqual(len(CARD_DEFINITIONS), 160)
+        self.assertEqual(len({card.definition_id for card in CARD_DEFINITIONS}), 160)
+        self.assertEqual(Counter(card.edition for card in CARD_DEFINITIONS),
+                         {Edition.STANDARD: 104, Edition.EX: 4, Edition.CONTENTION: 52})
         self.assertEqual(Counter(card.category for card in CARD_DEFINITIONS), {
-            CardCategory.BASIC: 53, CardCategory.TRICK: 36, CardCategory.EQUIPMENT: 19,
+            CardCategory.BASIC: 85, CardCategory.TRICK: 50, CardCategory.EQUIPMENT: 25,
         })
-        self.assertEqual(Counter(card.suit for card in CARD_DEFINITIONS), {suit: 27 for suit in Suit})
+        self.assertEqual(Counter(card.suit for card in CARD_DEFINITIONS), {suit: 40 for suit in Suit})
 
         for suit, rows in EXPECTED_CARD_SHEET.items():
             for rank, expected in rows.items():
@@ -101,7 +103,7 @@ class CardCatalogTests(unittest.TestCase):
                 self.assertEqual(ex, [expected[2]] if expected[2] else [], f"{suit.value} {rank} EX")
                 self.assertEqual({card.point for card in cards}, {standard[0].point})
 
-        self.assertEqual(len(CARD_KINDS), 32)
+        self.assertEqual(len(CARD_KINDS), 43)   # the 军争 deck's 11 new kinds (2026-12-23)
 
 
 class HeroCatalogTests(unittest.TestCase):

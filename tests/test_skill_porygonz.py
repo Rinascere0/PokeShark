@@ -55,6 +55,19 @@ class XiazaiTests(SkillCase):
         self.assertEqual(self.hand_count(engine, "P1"), 0)
 
 
+def pin_top(engine, *kinds: str) -> list[str]:
+    """The top of the draw pile is exactly these kinds, first drawn first (``top`` cannot repeat a kind:
+    it picks the same instance twice)."""
+    draw = engine._zone("draw_pile").card_ids
+    picked = []
+    for kind in kinds:
+        picked.append(next(cid for cid in draw if cid not in picked and engine.card_kind(cid) == kind))
+    for cid in picked:
+        draw.remove(cid)
+    draw[0:0] = picked
+    return picked
+
+
 class FenxiTests(SkillCase):
     def marked(self) -> tuple[GameEngine, Router]:
         """3D龙Z draws two cards by 无中生有 and lays its spade 杀, face down, over 关羽."""
@@ -62,7 +75,8 @@ class FenxiTests(SkillCase):
         self.clear_hand(engine)
         spade = self.give(engine, "P1", "sha", suit="spades")[0]
         self.give(engine, "P1", "draw_two", "draw_two")
-        self.clear_hand(engine, "AI1")
+        self.clear_hand(engine, "AI1")                            # before the pin: a dealt card of its hand must not eat one
+        pin_top(engine, "steal", "duel", "sha", "sha")            # both pairs the two 无中生有 draw are pinned
         route = Router({"fenxi:card": lambda request: option(request, value=spade),
                         "fenxi:target": lambda request: option(request, value="AI1")})
         self.acted(engine, "play:draw_two", route)
@@ -88,6 +102,7 @@ class FenxiTests(SkillCase):
         self.clear_hand(engine, "AI1")
         kill = self.give(engine, "AI1", "sha", suit="spades")[0]
         self.give(engine, "P1", "shan")
+        self.top(engine, "steal", "duel")                         # the pair the 无中生有 draws is pinned
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
         route = Router({"fenxi": YES})
@@ -103,6 +118,7 @@ class FenxiTests(SkillCase):
         self.clear_hand(engine, "AI1")
         kill = self.give(engine, "AI1", "sha", suit="hearts")[0]
         self.give(engine, "P1", "shan")
+        self.top(engine, "steal", "duel")                         # the pair the 无中生有 draws is pinned
         self.it_is_the_turn_of(engine, "AI1")
         mark = len(self.texts(engine))
         route = Router({"flash": FIRST})
@@ -114,6 +130,7 @@ class FenxiTests(SkillCase):
         engine = self.scene(("porygonz", "guanyu"))
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
+        pin_top(engine, "shan", "shan", "sha", "sha")             # the pair the draw phase takes; the pair before feeds the other turn
         route = Router()
         mark = len(self.texts(engine))
         self.finish_turn(engine, route)                                    # its next turn, the draw phase included

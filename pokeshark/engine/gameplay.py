@@ -101,6 +101,8 @@ class GameEngine(SkillRules):
         self.public_action_history: list[PublicActionRecord] = []
         self.ai_issues: list[AIExecutionIssue] = []
         self.logs: list[EventLog] = []
+        self.logs_told: list[EventLog] = []       # every line of the game: the table copies from here, since a drive
+        # can run more turns than the cap of `logs` holds (直接看结局, 2026-12-23)
         self.pending_request: DecisionRequest | None = None
         self._generator: Generator[Any, Any, Any] | None = None
         self.display_waiting = False
@@ -3643,13 +3645,20 @@ class GameEngine(SkillRules):
         request: DecisionRequest,
     ) -> str | tuple[str, ...]:
         raw = self._ai_for(request.player_id).choose_option(view, request)
-        selected = (raw,) if isinstance(raw, str) else tuple(raw)
-        if not self._valid_ai_choice(request, selected):
-            self.ai_issues.append(AIExecutionIssue(
+        if raw is None:                                    # a policy that declines: the fallback answers (a fixture's
+            self.ai_issues.append(AIExecutionIssue(        # pass-through stub, 2026-12-23)
                 request.player_id, self.state.turn_number, request.kind,
-                selected, "selected_choice_not_in_legal_option_set",
+                (), "policy_returned_no_choice",
             ))
             selected = self._fallback_ai_choice(request)
+        else:
+            selected = (raw,) if isinstance(raw, str) else tuple(raw)
+            if not self._valid_ai_choice(request, selected):
+                self.ai_issues.append(AIExecutionIssue(
+                    request.player_id, self.state.turn_number, request.kind,
+                    selected, "selected_choice_not_in_legal_option_set",
+                ))
+                selected = self._fallback_ai_choice(request)
         if len(selected) == 1:
             return selected[0]
         return selected
@@ -3744,7 +3753,9 @@ class GameEngine(SkillRules):
         it is told to may know it -- a card used, played or shown, and one discarded of a hidden hand too (2026-12-13:
         a discard is public, the card lies in the discard pile for everyone) --, never one taken from a hidden hand into
         a hand in a line told to all: that card is hidden still."""
-        self.logs.append(EventLog(self.state.turn_number, text, private_to, tuple(cards)))
+        line = EventLog(self.state.turn_number, text, private_to, tuple(cards))
+        self.logs.append(line)
+        self.logs_told.append(line)
         if len(self.logs) > 400:
             del self.logs[:len(self.logs) - 400]
 

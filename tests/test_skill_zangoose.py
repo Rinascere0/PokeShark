@@ -29,7 +29,7 @@ class SilieTests(SkillCase):
         self.assertEqual(self.asked(route), [("P1", "silie:cut")])
         self.assertEqual(self.lines(engine, mark), [
             "曹操受到猫鼬斩造成的1点杀伤害，体力降至3。",
-            "猫鼬斩发动撕裂，【桃】（hearts:3）获得【切裂】。",
+            "猫鼬斩发动撕裂，【桃】（hearts:4）获得【切裂】。",
         ])
         self.assertEqual(engine.flag("AI1", "cut_card"), tao)
 

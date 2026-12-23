@@ -171,6 +171,7 @@ class FaguangTests(SkillCase):
     def test_the_third_choice_is_not_offered_where_the_hero_has_no_card_left(self) -> None:
         # nothing can be gained where the ones before took the hero's last card: the choice is not made then
         engine = self.preparing(("starmie", "guanyu", "zhangfei", "zhaoyun", "lvbu"), "tao")
+        self.top(engine, "draw_two")                              # the card the draw choice gives is pinned
         offered = {}
 
         def choose(request):
@@ -221,6 +222,7 @@ class FaguangTests(SkillCase):
     def test_only_the_players_in_attack_range_choose(self) -> None:
         engine = self.preparing(("starmie", "guanyu", "zhangfei", "zhaoyun", "lvbu"), "tao", "shan")
         self.give(engine, "AI3", "tao")
+        self.top(engine, "draw_two")                              # the card the draw choice gives is pinned
         mark = len(self.texts(engine))
         route = Router({"faguang:who": the_others,
                         "ask:faguang:choose": lambda request: "draw" if request.player_id == "AI1" else "take",

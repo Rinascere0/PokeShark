@@ -80,7 +80,7 @@ class BaolieTests(SkillCase):
         self.play(engine, self.kill_at(engine, "AI1"), route)
         self.assertEqual(self.asked(route), [("P1", "baolie")])
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (3, ["tao"]))
-        self.told(engine, mark, "怪力发动爆裂，爆裂：随机弃置关羽的2张手牌。", "怪力发动爆裂，弃置【闪】、【杀】。")
+        self.told(engine, mark, "怪力发动爆裂，爆裂：随机弃置关羽的2张手牌。", "怪力发动爆裂，弃置【杀】、【闪】。")
 
     def test_one_area_is_taken_without_an_ask(self) -> None:
         engine = self.scene(FIVE)

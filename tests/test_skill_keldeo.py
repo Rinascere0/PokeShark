@@ -59,6 +59,9 @@ class ShenjianTests(SkillCase):
     def test_where_the_skill_is_declined_the_kill_is_answered_with_a_flash(self) -> None:
         engine = self.scene(DUEL)
         self.give(engine, "P1", "sha")
+        for card_id in tuple(engine._zone("AI1.hand").card_ids):   # a dealt 闪 would answer the 杀 (2026-12-23 deck)
+            if engine._definition(card_id).kind_id == "shan":
+                engine._discard_card(card_id)
         route = Router({"shenjian:target": "pass"})
         self.assertTrue(self.play(engine, "play:kill", route))
         self.assertEqual(self.asked(route), [("P1", "shenjian:target"), ("AI1", "jianxiong")])

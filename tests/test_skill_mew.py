@@ -10,7 +10,9 @@ DUEL = ("mew", "caocao")
 class DongzhiTests(SkillCase):
     def test_the_chain_uses_a_new_kind_and_discards_a_recorded_one(self) -> None:
         engine = self.scene(DUEL)
+        self.clear_hand(engine, "P1")
         self.give(engine, "P1", "sha")
+        self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "tao")
         self.top(engine, "dismantle", "negate", "tao")
         mark = len(self.texts(engine))
@@ -19,7 +21,7 @@ class DongzhiTests(SkillCase):
         self.assertEqual(self.asked(route), [("AI1", "jianxiong"), ("P1", "dongzhi"), ("P1", "dongzhi:target"),
                                              ("P1", "dismantle_area")])
         self.assertEqual(self.hp(engine, "AI1"), 3)
-        self.assertEqual(self.kinds(engine, "AI1"), ["tao", "draw_two", "dismantle", "tao"])
+        self.assertEqual(self.kinds(engine, "AI1"), [])   # the chain's dismantle ate the one hand card it had
         self.assertEqual([line for line in self.lines(engine, mark) if "动指" in line or "亮出" in line], [
             "亮出牌堆顶1张牌：【过河拆桥】（spades:3）。",
             "梦幻发动动指，动指：记录过河拆桥的类别并使用之。",

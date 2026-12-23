@@ -63,6 +63,7 @@ class ZhengyiTests(SkillCase):
         self.clear_hand(engine, "P1")
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "duel")
+        self.top(engine, "shan")                                  # the card 代替 draws: no 杀 to answer the duel with
         self.it_is_the_turn_of(engine, "AI1")
         duel = next(item for item in self.action_ids(engine, "AI1") if "duel" in item and item.endswith(":AI2"))
         mark = len(self.texts(engine))

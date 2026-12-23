@@ -42,6 +42,8 @@ class TianranTests(SkillCase):
 class ChidunTests(SkillCase):
     def test_a_turn_without_damage_lets_the_hero_draw_two_then_discard_one(self) -> None:
         engine = self.scene(DUEL)
+        self.clear_hand(engine, "P1")
+        self.give(engine, "P1", "renwang_shield")                 # the card the discard names
         before = self.hand_count(engine, "P1")
         mark = len(self.texts(engine))
         route = Router({"chidun": "yes", "chidun:what": "discard", "chidun:discard": FIRST})

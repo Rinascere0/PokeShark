@@ -141,8 +141,8 @@ class ServeTests(unittest.TestCase):
         """``/art/``: the pictures of the theme, by the addresses the model gives them in and in their types -- and
         nothing else: not a picture the theme does not have, not a way out of its directory, not another sort of file."""
         theme = presenter.Theme.load()
-        self.assertEqual(len(theme.art["card"]), 43)          # a face for every card of the rules, and for eleven the rules do not have yet
-        self.assertEqual(sorted(theme.art["card"])[:4], ["arrows", "axe", "bagua_formation", "barbarians"])
+        self.assertEqual(len(theme.art["card"]), 43)          # a face for every card of the rules, contention included (2026-12-23)
+        self.assertEqual(sorted(theme.art["card"])[:4], ["arrows", "axe", "bagua_formation", "baiyin_lion"])
         self.assertEqual(sorted(kind.kind_id for kind in card_data.CARD_KINDS if kind.kind_id in theme.art["card"]),
                          sorted(kind.kind_id for kind in card_data.CARD_KINDS))
         self.assertEqual(len(theme.art["hero"]), len(hero_data.STANDARD_HEROES))     # the wild kingdom has no portraits yet

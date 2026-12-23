@@ -20,7 +20,7 @@ class ZhanziTests(SkillCase):
     def test_the_game_begins_with_the_shield_stance_and_the_hero_may_keep_it(self) -> None:
         engine = self.scene(HEROES)
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "dunzi"))
-        self.assertEqual(self.texts(engine), ["正式对局已建立，使用108张标准牌组。", "坚盾剑怪获得【盾姿】。"])
+        self.assertEqual(self.texts(engine), ["正式对局已建立，使用160张牌组。", "坚盾剑怪获得【盾姿】。"])
         mark = len(self.texts(engine))
         route = Router({"zhanzi:stance": PASS})
         self.fired(engine, "preparation", "P1", route)

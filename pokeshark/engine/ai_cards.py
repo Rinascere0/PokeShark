@@ -175,6 +175,17 @@ def _has(player: ObservedPlayer, skill: str) -> bool:
     return skill in player.skills
 
 
+def _worn_in_slot(own, slot: str) -> str | None:
+    """The kind of what the seat wears in ``slot``, by the order of its equipment zone: a slot can hold a second
+    card where the first is the one marked 切裂 (it stays while its holder lives), and which of the two a rule
+    reads must not come by the order of a set -- the set's order is the process's (2026-12-23)."""
+    for card_id in own.equipment_card_ids or ():
+        definition = _visible_definition(card_id)
+        if definition is not None and _slot(definition.kind_id) == slot:
+            return definition.kind_id
+    return None
+
+
 def _kinds(card_ids) -> set[str]:
     return {definition.kind_id for card_id in card_ids if (definition := _visible_definition(card_id))}
 
@@ -430,8 +441,7 @@ def _borrow_score(view, own, wielder: ObservedPlayer, victim: ObservedPlayer, be
         return _or_declined(round(60 * (_no_kill(wielder) - 0.45)) + (25 if dodges else 0))
     if not is_against(view, own, victim, beliefs):
         return DECLINED
-    weapon = next((kind for kind in _kinds(wielder.equipment_card_ids)
-                   if CARD_KIND_BY_ID[kind].subtype == "weapon"), None)
+    weapon = _worn_in_slot(wielder, "weapon")
     # the wielder is made to hit one of its own, or to hand its weapon over
     return 40 + _WEAPON_WORTH.get(weapon, 4) // 2 + (8 if _known_allies(wielder.identity, victim.identity) else 0)
 
@@ -461,7 +471,7 @@ def _equip_score(view, own, kind_id: str, beliefs) -> int:
     if kind is None or kind.category is not CardCategory.EQUIPMENT:
         return 0
     worth = _equipment_worth(view, own, kind_id, beliefs)
-    replaced = next((worn for worn in _kinds(own.equipment_card_ids) if _slot(worn) == _slot(kind_id)), None)
+    replaced = _worn_in_slot(own, _slot(kind_id))
     if replaced is not None:
         worth -= _equipment_worth(view, own, replaced, beliefs) - 3
         if _has(own, "xiaoji"):                      # 枭姬 (孙尚香) draws two cards as she loses an equipment

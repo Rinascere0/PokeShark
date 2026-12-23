@@ -17,6 +17,7 @@ class MiwuTests(SkillCase):
         first, _, _ = self.give(engine, "P1", "tao", "tao", "tao")
         self.clear_hand(engine, "AI1")
         mark = len(self.texts(engine))
+        self.top(engine, "draw_two")                              # the card the skill draws is pinned
         route = Router({"miwu": YES, "miwu:put": lambda request: option(request, value=first)})
         self.harm(engine, "P1", "AI1", 1, route)
         self.assertEqual(self.asked(route), [("P1", "miwu"), ("P1", "miwu:put")])
@@ -42,6 +43,7 @@ class MiwuTests(SkillCase):
         self.clear_hand(engine)
         first, second, third = self.give(engine, "P1", "tao", "tao", "tao")
         self.clear_hand(engine, "AI1")
+        self.top(engine, "draw_two", "indulgence")                # the cards the skill draws are pinned
         route = Router({"miwu": YES, "miwu:put": lambda request: option(request, value=first)})
         self.harm(engine, "P1", "AI1", 1, route)
         mark = len(self.texts(engine))

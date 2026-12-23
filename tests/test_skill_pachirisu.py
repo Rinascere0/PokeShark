@@ -60,7 +60,7 @@ class JianangTests(SkillCase):
         self.assertEqual(self.hp(engine, "P1"), 3)
         self.assertEqual(engine.flag("P1", "jianang"), "tao")
         self.give(engine, "P1", "draw_two")
-        self.top(engine, "shan")
+        self.top(engine, "shan", "steal")   # the two it draws are pinned
         route = Router()
         self.acted(engine, "play:draw_two", route)
         self.assertEqual(self.asked(route), [])                        # a second card is not offered a delay

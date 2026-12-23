@@ -20,7 +20,7 @@ class HuanyingTests(SkillCase):
         self.assertEqual(engine.skills_of("P1"), ("huanying", "dahan"))           # nothing copied yet
         self.assertEqual((engine.name("P1"), engine._player("P1").hero_id), ("巨钳螳螂", "zoroark"))
         self.assertEqual((self.texts(engine), engine.in_state("P1", "disguised")),
-                         (["正式对局已建立，使用108张标准牌组。"], True))          # nothing said of it
+                         (["正式对局已建立，使用160张牌组。"], True))          # nothing said of it
         route = Router({"huanying:skill": FIRST})
         self.fired(engine, "preparation", "P1", route)
         self.assertEqual(self.asked(route), [("P1", "huanying:skill")])

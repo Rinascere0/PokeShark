@@ -121,7 +121,8 @@ class DiesInOwnPlayPhaseTests(unittest.TestCase):
                 player = engine._player("P1")
                 player.hp = 1
                 for card_id in tuple(engine.state.zones[player.hand_zone_id].card_ids):
-                    if CARD_BY_ID[engine.state.cards[card_id].definition_id].kind_id == "tao":
+                    # the 军争 deck (2026-12-23): the 酒 saves its holder's dying hour as the 桃 does -- nothing may
+                    if CARD_BY_ID[engine.state.cards[card_id].definition_id].kind_id in {"tao", "jiu"}:
                         engine._move(card_id, "discard_pile", owner_id=None, controller_id=None,
                                      visibility=Visibility.PUBLIC)
                 engine.submit_action(ActionIntent("P1", skill_id="kurou"))

@@ -212,6 +212,7 @@ class ShuangrenTests(SkillCase):
         their_cut, theirs = self.give(engine, "AI1", "tao", "tao")
         engine.set_flag("P1", "cut_card", my_cut)
         engine.set_flag("AI1", "cut_card", their_cut)
+        self.top(engine, "draw_two")                              # the card the pindian winner draws is pinned
         route = Router({"shuangren:pindian": lambda request: option(request, value=mine),
                         "ask:shuangren:pindian": lambda request: option(request, value=theirs)})
         self.acted(engine, "play:duel", route)
