@@ -29,8 +29,17 @@ IMMEDIATE_TRICKS = ("duel", "dismantle", "steal", "draw_two", "borrow_sword", "b
 
 AIMED_TRICKS = ("duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack", "iron_chain")
 """The cards that name whom they are used at, as a card of the hand used as it is (``usable_now``,
-``ask_card_targets``: 预知's, 不眠's and 动指's "use it at once"): one seat each here -- 铁索连环 names one of the
-seats it may, its second seat and its 重铸 being the play phase's (the 军争 kinds since 2026-12-23)."""
+``ask_card_targets``: 预知's, 不眠's and 动指's "use it at once"): one seat each here but 铁索连环, which names
+one or two (``seats_at_most``; the 军争 kinds since 2026-12-23).  重铸 is not using the card, and is not offered
+where a skill has it used at once: it stays the play phase's own."""
+
+
+def seats_at_most(kind_id: str) -> int:
+    """How many seats a card names at the most where a skill has the player use it at once as it is
+    (``ask_card_targets``, and 不眠's 段): 铁索连环 one or two -- the 军争 rules, as the play phase has it
+    (``gameplay.is_legal_intent``: 1 <= the seats named <= 2) --, one for every other card that names whom it is
+    used at (2026-12-24, the user's word: 使用应该是选择一名/两名角色)."""
+    return 2 if kind_id == "iron_chain" else 1
 
 AREAS = ("hand", "equipment", "judgement", "pile")
 """The areas of a player a card can be taken from (``take``): its hand (hidden), its equipment, its judgement area
@@ -193,7 +202,7 @@ class SkillKit:
             seats = self.card_targets(player_id, kind_id, card_id)
             if not seats:
                 return None
-            return (yield from self.ask_seats(player_id, kind, title, message, seats, least=1, most=1,
+            return (yield from self.ask_seats(player_id, kind, title, message, seats, least=1, most=seats_at_most(kind_id),
                                                pick="duel" if kind_id == "duel" else "enemy"))
         if kind_id == "borrow_sword":
             wielders = self._borrow_sword_wielders(player_id)

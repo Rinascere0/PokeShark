@@ -5,14 +5,14 @@ from __future__ import annotations
 from pokeshark.data.cards import SHA_KINDS
 from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
-from pokeshark.engine.skills.kit import AIMED_TRICKS
+from pokeshark.engine.skills.kit import AIMED_TRICKS, seats_at_most
 from pokeshark.engine.state import Visibility
 
 FIVE = 5
 
 NAMED = frozenset(AIMED_TRICKS) | SHA_KINDS
 """The cards 立即使用 asks whom they are used at: those that name a seat, a 杀 in its three kinds (火杀 and 雷杀
-since 2026-12-23) among them."""
+since 2026-12-23) among them.  铁索连环 names one seat or two where it is (2026-12-24, the user's word)."""
 
 
 @register
@@ -91,12 +91,15 @@ class Bumian(Skill):
                 seats = g.card_targets(player_id, kind_id, taken)
                 if not seats:
                     return
-                (target,) = yield from g.ask_segment(
+                places = yield from g.ask_segment(
                     self, player_id,
                     Slot.seats(use_kind, self.name,
                                f"展示的手牌中没有可以使用的牌；将{g.card_word(taken)}用于…", seats,
+                               # 铁索连环 names one or two seats here too (2026-12-24, the user's word), as it does
+                               # through ``ask_card_targets`` and in the play phase
+                               most=seats_at_most(kind_id),
                                pick="duel" if kind_id == "duel" else "enemy"))
-                targets = (target,)
+                targets = tuple(places[0])
         except Declined:
             return
         yield from g.use_card(player_id, taken, targets, skill=self)

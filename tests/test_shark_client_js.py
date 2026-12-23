@@ -52,6 +52,7 @@ from tests.test_shark_presenter import SEGMENT_GAMES, with_a_loan             # 
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
 from pokeshark.table import PLAY, PROMPT, HUMAN, Refused, Table, TableSetup, fingerprint  # noqa: E402
 from tests import frozen_ai, sample_views                                     # noqa: E402
+from tests.test_contention_cards import chain_models as _chain_models  # noqa: E402
 from tests.test_environment_pages import dismantle_model as _env_dismantle, models as _env_models  # noqa: E402
 
 try:
@@ -981,6 +982,10 @@ class ReadingsTests(unittest.TestCase):
         found["reyan"] = _segment(SEGMENT_GAMES["reyan"], "reyan")
         found["xifa"] = _segment(SEGMENT_GAMES["xifa"], "xifa")
         found["ezuo"] = _segment(SEGMENT_GAMES["ezuo"], "ezuo")
+        # 铁索连环 used at once takes one seat or two (2026-12-24): 预知's question, 动指's, and 不眠's 段 -- laid out by hand
+        # around a real game (tests/test_contention_cards.py, ``chain_at_once``)
+        chain = _chain_models()
+        found["chain_yuzhi"], found["chain_dongzhi"], found["chain_bumian"] = chain["yuzhi"], chain["dongzhi"], chain["bumian"]
         return found
 
     def cases(self):
@@ -1202,6 +1207,12 @@ class ReadingsTests(unittest.TestCase):
             # in the words of the turn, the line above the table being too narrow for its chips), a card that writes x/y for the
             # vigour, the sprite of a hero the theme has no portrait of -- under the name the assets keep it, and none where its
             # id is no name a file may have --, the log opened and shut by its keys, at its two levels, and as it was kept
+            # 铁索连环 used at once takes one seat or two (2026-12-24): one seat down and the key that confirms on, a second,
+            # and a third that takes the first's place -- 预知's question, 动指's, and 不眠's 段 (with two down only they are for clicking)
+            ("铁索连环 used at once: 预知 names one seat, then two, then the third for the first",
+             {"models": [live["chain_yuzhi"]], "do": ["seat:AI1", "seat:AI3", "seat:AI2", "use"]}),
+            ("铁索连环 used at once: 动指 names one seat", {"models": [live["chain_dongzhi"]], "do": ["seat:AI2", "seat:nope", "use"]}),
+            ("铁索连环 used at once: 不眠's 段 names two", {"models": [live["chain_bumian"]], "do": ["seat:AI2", "seat:P1", "seat:AI3", "use"]}),
             ("the least size of the page: compact cards, the phase in the words of the turn", {"models": [play], "size": (900, 560)}),
             ("the least size of the page in the wild kingdom", {"models": [made["wild"]], "size": (900, 560)}),
             ("a seat with more points of vigour than its card holds as dots", {"models": [tall]}),
@@ -2839,6 +2850,37 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual((words(want[1]), words(have[1])), (["弃置"] * 4, ["弃置"] * 4))
         # … and 弃置 before anything is chosen: the way is open that throws a card away
         self.assertEqual(words(_python_walk(reyan, ["button:nope"])), ["弃置"])
+
+    def test_a_chain_used_at_once_names_one_seat_or_two_on_both_pages(self):
+        """铁索连环 used at once (2026-12-24): the question takes one seat or two -- the models are those of
+        ``tests/test_contention_cards.py`` (``chain_models``): 预知's plain question, 动指's and 不眠's 段.  A click puts a seat
+        down and the key that confirms is on from the first; a second is added; a third takes the first's place; the key sends
+        what is down.  取消 of a plain question lets the seat go and sends nothing; of a 段 it sends its pass."""
+        chain = {skill: dict(model, log=[], sounds=[]) for skill, model in _chain_models().items()}
+        first, second, third = "AI1", "AI3", "AI2"
+        cases = [
+            {"model": chain["yuzhi"], "steps": ["seat:nope", "seat:" + first, "use"]},
+            {"model": chain["yuzhi"], "steps": ["seat:" + first, "seat:" + second, "seat:" + third, "use"]},
+            {"model": chain["yuzhi"], "steps": ["seat:" + first, "seat:" + first, "use"]},            # let go again: nothing to send
+            {"model": chain["dongzhi"], "steps": ["seat:AI2", "seat:AI4", "seat:AI1", "cancel", "use"]},
+            {"model": chain["bumian"], "steps": ["seat:AI2", "seat:P1", "seat:AI3", "use"]},
+            {"model": chain["bumian"], "steps": ["seat:AI2", "cancel"]},
+            {"model": chain["bumian"], "steps": ["cancel"]},
+        ]
+        want = [_python_walk(case["model"], case["steps"]) for case in cases]
+        have = _run(cases, WALKS, WALK_RUN)
+        self.assertEqual(differences(want, have, "step"), [])
+        self.assertEqual([[answer for step in record for answer in step["answers"]] for record in want], [
+            [{"type": "choice", "ids": ["target:AI1"]}],
+            [{"type": "choice", "ids": ["target:AI3", "target:AI2"]}],
+            [],                                                   # one down, let go again: the key that confirms does nothing
+            [],                                                   # 取消 of a plain question lets the seat go: nothing is sent, nothing chosen
+            [{"type": "choice", "ids": ["target:AI2", "target:P1"]}],
+            [{"type": "choice", "ids": ["pass"]}],                # 取消 of a 段 is its pass
+            [{"type": "choice", "ids": ["pass"]}]])
+        # the key that confirms is off while nothing is down, on after one seat and after two; its tool tip names who is chosen
+        self.assertEqual([step["plan"]["useOn"] for record in want[:2] for step in record], [False, True, True, True, True, True, True])
+        self.assertEqual([record[1]["plan"]["useTip"] for record in want[:2]], ["关羽", "关羽；赵云"])
 
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]
