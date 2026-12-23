@@ -80,11 +80,12 @@ class Hongyu(Skill):
     id = "hongyu"
     kind = "legendary"
 
-    def on_dying(self, g, ev) -> AnyGenerator:
+    def on_any_dying(self, g, ev) -> AnyGenerator:
+        # the whole table hears another seat's dying (the per-seat `dying` carries its seat alone)
         holder = next((seat for seat in g.seats() if "hongyu" in g.skills_of(seat)), None)
         if holder is None or not g.leads(holder) or g.spent(holder, self.id):
             return
-        seat = ev.who
+        seat = ev.seat
         if seat == holder or not _same_region(g, seat, holder):
             return
         if not (yield from g.ask_yes(self, holder, f"可失去1点体力，令{g.name(seat)}将体力回复至1点并摸一张牌。")):

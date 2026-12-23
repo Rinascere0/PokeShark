@@ -30,6 +30,7 @@ def _weiya_window(g, holder: str, responder: str) -> AnyGenerator:
         g.say(SKILLS["weiya"], responder, f"弃置【{g.kind_name(g.card_kind(paid))}】", (paid,))
         yield from g.discard((paid,))
     else:
+        g.say(SKILLS["weiya"], responder, f"令{g.name(holder)}摸一张牌")
         yield from g.draw(holder, 1, "威压")
 
 
@@ -77,9 +78,15 @@ class Jipo(Skill):
 @register
 class Weiya(Skill):
     """威压: 每回合限一次，其他角色响应超梦使用的伤害牌或【击破】后，令其选择弃置一张牌，或令超梦摸一张牌。
-    The windows are ``card_dodged`` (the 闪 of a 杀, of a 决斗's contest too) and 击破's answer."""
+    The windows are ``card_dodged`` (the 闪 of a 杀, of a 决斗's contest too) and 击破's answer; the responses of
+    决斗 and the crowd tricks are not windows yet (``docs/PENDING_ISSUES.md``)."""
     id = "weiya"
     limit = "turn"
+
+    def on_card_dodged(self, g, ev) -> AnyGenerator:
+        if ev.kind != "sha" or ev.source != ev.who:
+            return
+        yield from _weiya_window(g, ev.who, ev.target)
 
 
 @register
