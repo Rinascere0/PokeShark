@@ -21,8 +21,8 @@ class Shenlin(Skill):
     def mod_damage_amount(self, g, ev):
         if ev.target != ev.who or g.times_used(ev.who, self.id, "round"):
             return ev.value
-        if ev.prevented or int(ev.value) <= 0:
-            return ev.value
+        if int(ev.value) <= 0:
+            return ev.value               # a query of the amount: nothing here of whether it is prevented
         me = g._player(ev.who)
         if me.hp >= me.max_hp:
             return ev.value
