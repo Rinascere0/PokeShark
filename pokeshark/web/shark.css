@@ -1202,7 +1202,11 @@
     .sk-bar { position: relative; }
     .sk-bar .sk-hint-line { position: absolute; bottom: calc(100% + 4px); left: 124px; right: auto; max-width: 250px; text-align: left; }
     .sk-bar-line { flex-wrap: wrap; gap: 4px 6px; }
-    .sk-detail { font-size: 11px; line-height: 1.2; }
+    /* the words beside the keys keep a line's worth of room (8em): where the keys of the line leave less -- the menu of the
+       kinds 王牌 offers, four wide keys (2026-12-23) -- the words take a line of their own above the keys, instead of a column
+       a few letters wide beside them (53 px and five lines on a phone 360 wide); an empty one takes nothing */
+    .sk-detail { font-size: 11px; line-height: 1.2; flex-basis: 8em; }
+    .sk-detail:empty { flex-basis: 0; }
     .sk-flow { max-width: none; gap: 5px; }
     .sk-note { font-size: 11px; line-height: 1.2; }
     .sk-hand {

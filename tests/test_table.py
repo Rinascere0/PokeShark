@@ -331,7 +331,8 @@ class TableTests(unittest.TestCase):
         counts are what the probe printed again; the fourth step makes one-seat 段 of the asked single-seat skills
         too, and 洛托姆's count is what the probe printed once more; 2026-12-23 the person's seat is asked of the 八卦阵
         alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed)."""
-        for hero, met in (("terrakion", 14), ("blaziken", 57), ("klinklang", 10), ("sableye", 15), ("rotom", 27)):   # the 军争 deck: probed again (2026-12-23)
+        # the 军争 deck: probed again (2026-12-23), and again that evening after the rule fixes and the computer's values moved the games
+        for hero, met in (("terrakion", 12), ("blaziken", 59), ("klinklang", 10), ("sableye", 15), ("rotom", 35)):
             seen = 0
             for seed in range(20261300, 20261308):
                 table = Table(TableSetup(mode="duel", difficulty="medium", hero=hero, hero_pool="all", seed=seed))

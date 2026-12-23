@@ -14,7 +14,7 @@
   "key_gold": null,
   "font": "art/display.ttf"
  },
- "turn": 23,
+ "turn": 48,
  "phase": "preparation",
  "phase_name": "准备阶段",
  "phases": [
@@ -187,35 +187,66 @@
    "hand": 4,
    "equips": [
     {
-     "id": "card:diamonds_A_contention_1",
-     "kind": "zhuque_fan",
-     "name": "朱雀羽扇",
+     "id": "card:hearts_5_standard_1",
+     "kind": "kirin_bow",
+     "name": "麒麟弓",
      "category": "equipment",
      "subtype": "weapon",
-     "suit": "diamonds",
-     "rank": "A",
-     "point": 1,
+     "suit": "hearts",
+     "rank": "5",
+     "point": 5,
      "red": true,
-     "suit_name": "方块",
+     "suit_name": "红桃",
      "colour": "#4f6fae",
      "tag": "武器",
-     "text": "范围4；你可以将一张普通【杀】当火【杀】使用。",
-     "art": "art/card/zhuque_fan.png",
+     "text": "范围5；【杀】造成伤害时，可弃置目标装备区的一匹坐骑。",
+     "art": "art/card/kirin_bow.png",
      "face": {
       "corner": [
-       0.0516,
-       0.0384,
-       0.4008,
-       0.1449
+       0.0456,
+       0.0455,
+       0.3671,
+       0.1392
       ],
       "seal": [
-       0.8373,
-       0.8736,
-       0.0972
+       0.8532,
+       0.8572,
+       0.0903
       ],
       "round": 0.0754
      },
-     "seal": "4"
+     "seal": "5"
+    },
+    {
+     "id": "card:diamonds_K_contention_1",
+     "kind": "hualiu",
+     "name": "骅骝",
+     "category": "equipment",
+     "subtype": "horse_plus_one",
+     "suit": "diamonds",
+     "rank": "K",
+     "point": 13,
+     "red": true,
+     "suit_name": "方块",
+     "colour": "#4f6fae",
+     "tag": "+1 马",
+     "text": "+1马；其他角色到你的距离+1。",
+     "art": "art/card/hualiu.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0369,
+       0.3651,
+       0.1364
+      ],
+      "seal": [
+       0.8661,
+       0.8601,
+       0.0823
+      ],
+      "round": 0.0754
+     },
+     "seal": "+1"
     }
    ],
    "slots": [
@@ -223,35 +254,35 @@
      "id": "weapon",
      "name": "武器",
      "card": {
-      "id": "card:diamonds_A_contention_1",
-      "kind": "zhuque_fan",
-      "name": "朱雀羽扇",
+      "id": "card:hearts_5_standard_1",
+      "kind": "kirin_bow",
+      "name": "麒麟弓",
       "category": "equipment",
       "subtype": "weapon",
-      "suit": "diamonds",
-      "rank": "A",
-      "point": 1,
+      "suit": "hearts",
+      "rank": "5",
+      "point": 5,
       "red": true,
-      "suit_name": "方块",
+      "suit_name": "红桃",
       "colour": "#4f6fae",
       "tag": "武器",
-      "text": "范围4；你可以将一张普通【杀】当火【杀】使用。",
-      "art": "art/card/zhuque_fan.png",
+      "text": "范围5；【杀】造成伤害时，可弃置目标装备区的一匹坐骑。",
+      "art": "art/card/kirin_bow.png",
       "face": {
        "corner": [
-        0.0516,
-        0.0384,
-        0.4008,
-        0.1449
+        0.0456,
+        0.0455,
+        0.3671,
+        0.1392
        ],
        "seal": [
-        0.8373,
-        0.8736,
-        0.0972
+        0.8532,
+        0.8572,
+        0.0903
        ],
        "round": 0.0754
       },
-      "seal": "4"
+      "seal": "5"
      }
     },
     {
@@ -262,7 +293,37 @@
     {
      "id": "horse_plus_one",
      "name": "+1 马",
-     "card": null
+     "card": {
+      "id": "card:diamonds_K_contention_1",
+      "kind": "hualiu",
+      "name": "骅骝",
+      "category": "equipment",
+      "subtype": "horse_plus_one",
+      "suit": "diamonds",
+      "rank": "K",
+      "point": 13,
+      "red": true,
+      "suit_name": "方块",
+      "colour": "#4f6fae",
+      "tag": "+1 马",
+      "text": "+1马；其他角色到你的距离+1。",
+      "art": "art/card/hualiu.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0369,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8661,
+        0.8601,
+        0.0823
+       ],
+       "round": 0.0754
+      },
+      "seal": "+1"
+     }
     },
     {
      "id": "horse_minus_one",
@@ -504,13 +565,13 @@
     ],
     "art": null
    },
-   "hp": 3,
+   "hp": 2,
    "max_hp": 4,
    "alive": true,
    "role": "turncoat",
    "role_name": "内奸",
    "role_colour": "#ad91e9",
-   "hand": 3,
+   "hand": 2,
    "equips": [
     {
      "id": "card:spades_2_EX_1",
@@ -544,26 +605,26 @@
      "seal": "2"
     },
     {
-     "id": "card:clubs_2_contention_1",
-     "kind": "tengjia",
-     "name": "藤甲",
+     "id": "card:clubs_A_contention_1",
+     "kind": "baiyin_lion",
+     "name": "白银狮子",
      "category": "equipment",
      "subtype": "armor",
      "suit": "clubs",
-     "rank": "2",
-     "point": 2,
+     "rank": "A",
+     "point": 1,
      "red": false,
      "suit_name": "梅花",
      "colour": "#4f6fae",
      "tag": "防具",
-     "text": "防具；【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；受到的火焰伤害+1。",
-     "art": "art/card/tengjia.png",
+     "text": "防具；受到大于1点的伤害时防止多余的伤害；失去时回复1点体力。",
+     "art": "art/card/baiyin_lion.png",
      "face": {
       "corner": [
-       0.0417,
+       0.0476,
        0.0384,
-       0.375,
-       0.1378
+       0.3631,
+       0.1364
       ],
       "seal": null,
       "round": 0.0754
@@ -571,29 +632,29 @@
      "seal": ""
     },
     {
-     "id": "card:hearts_5_standard_2",
-     "kind": "chitu",
-     "name": "赤兔",
+     "id": "card:spades_K_standard_1",
+     "kind": "dayuan",
+     "name": "大宛",
      "category": "equipment",
      "subtype": "horse_minus_one",
-     "suit": "hearts",
-     "rank": "5",
-     "point": 5,
-     "red": true,
-     "suit_name": "红桃",
+     "suit": "spades",
+     "rank": "K",
+     "point": 13,
+     "red": false,
+     "suit_name": "黑桃",
      "colour": "#4f6fae",
      "tag": "-1 马",
      "text": "-1马；你到其他角色的距离−1。",
-     "art": "art/card/chitu.png",
+     "art": "art/card/dayuan.png",
      "face": {
       "corner": [
        0.0516,
-       0.0355,
-       0.377,
-       0.1193
+       0.0298,
+       0.375,
+       0.1207
       ],
       "seal": [
-       0.8581,
+       0.8601,
        0.8878,
        0.0833
       ],
@@ -642,26 +703,26 @@
      "id": "armor",
      "name": "防具",
      "card": {
-      "id": "card:clubs_2_contention_1",
-      "kind": "tengjia",
-      "name": "藤甲",
+      "id": "card:clubs_A_contention_1",
+      "kind": "baiyin_lion",
+      "name": "白银狮子",
       "category": "equipment",
       "subtype": "armor",
       "suit": "clubs",
-      "rank": "2",
-      "point": 2,
+      "rank": "A",
+      "point": 1,
       "red": false,
       "suit_name": "梅花",
       "colour": "#4f6fae",
       "tag": "防具",
-      "text": "防具；【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；受到的火焰伤害+1。",
-      "art": "art/card/tengjia.png",
+      "text": "防具；受到大于1点的伤害时防止多余的伤害；失去时回复1点体力。",
+      "art": "art/card/baiyin_lion.png",
       "face": {
        "corner": [
-        0.0417,
+        0.0476,
         0.0384,
-        0.375,
-        0.1378
+        0.3631,
+        0.1364
        ],
        "seal": null,
        "round": 0.0754
@@ -678,29 +739,29 @@
      "id": "horse_minus_one",
      "name": "-1 马",
      "card": {
-      "id": "card:hearts_5_standard_2",
-      "kind": "chitu",
-      "name": "赤兔",
+      "id": "card:spades_K_standard_1",
+      "kind": "dayuan",
+      "name": "大宛",
       "category": "equipment",
       "subtype": "horse_minus_one",
-      "suit": "hearts",
-      "rank": "5",
-      "point": 5,
-      "red": true,
-      "suit_name": "红桃",
+      "suit": "spades",
+      "rank": "K",
+      "point": 13,
+      "red": false,
+      "suit_name": "黑桃",
       "colour": "#4f6fae",
       "tag": "-1 马",
       "text": "-1马；你到其他角色的距离−1。",
-      "art": "art/card/chitu.png",
+      "art": "art/card/dayuan.png",
       "face": {
        "corner": [
         0.0516,
-        0.0355,
-        0.377,
-        0.1193
+        0.0298,
+        0.375,
+        0.1207
        ],
        "seal": [
-        0.8581,
+        0.8601,
         0.8878,
         0.0833
        ],
@@ -720,26 +781,26 @@
      "name": "泥",
      "cards": [
       {
-       "id": "card:clubs_6_standard_1",
-       "kind": "indulgence",
-       "name": "乐不思蜀",
+       "id": "card:hearts_3_contention_1",
+       "kind": "fire_attack",
+       "name": "火攻",
        "category": "trick",
-       "subtype": "delayed",
-       "suit": "clubs",
-       "rank": "6",
-       "point": 6,
-       "red": false,
-       "suit_name": "梅花",
+       "subtype": null,
+       "suit": "hearts",
+       "rank": "3",
+       "point": 3,
+       "red": true,
+       "suit_name": "红桃",
        "colour": "#4c8a5c",
-       "tag": "延时锦囊",
-       "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。",
-       "art": "art/card/indulgence.png",
+       "tag": "",
+       "text": "对一名有手牌的其他角色使用；其展示一张手牌，与此牌花色相同则受到1点火焰伤害。",
+       "art": "art/card/fire_attack.png",
        "face": {
         "corner": [
-         0.0476,
-         0.0341,
-         0.3671,
-         0.1307
+         0.0556,
+         0.0384,
+         0.4167,
+         0.1335
         ],
         "seal": null,
         "round": 0.0754
@@ -769,33 +830,33 @@
      "id": "pile:mud",
      "kind": "pile",
      "name": "泥",
-     "tip": "【乐不思蜀】（♣6）"
+     "tip": "【火攻】（♥3）"
     }
    ]
   }
  ],
  "hand": [
   {
-   "id": "card:hearts_2_standard_1",
-   "kind": "shan",
-   "name": "闪",
-   "category": "basic",
+   "id": "card:spades_J_contention_1",
+   "kind": "iron_chain",
+   "name": "铁索连环",
+   "category": "trick",
    "subtype": null,
-   "suit": "hearts",
-   "rank": "2",
-   "point": 2,
-   "red": true,
-   "suit_name": "红桃",
-   "colour": "#b5553f",
+   "suit": "spades",
+   "rank": "J",
+   "point": 11,
+   "red": false,
+   "suit_name": "黑桃",
+   "colour": "#4c8a5c",
    "tag": "",
-   "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
-   "art": "art/card/shan.png",
+   "text": "选择一至两名角色横置或重置；也可弃置此牌摸一张牌（重铸）。连环者受到属性伤害时传导。",
+   "art": "art/card/iron_chain.png",
    "face": {
     "corner": [
-     0.0496,
-     0.0384,
-     0.3591,
-     0.1321
+     0.0536,
+     0.0369,
+     0.4167,
+     0.1293
     ],
     "seal": null,
     "round": 0.0754
@@ -806,16 +867,16 @@
    "option": null
   },
   {
-   "id": "card:diamonds_2_contention_1",
+   "id": "card:hearts_5_contention_1",
    "kind": "tao",
    "name": "桃",
    "category": "basic",
    "subtype": null,
-   "suit": "diamonds",
-   "rank": "2",
-   "point": 2,
+   "suit": "hearts",
+   "rank": "5",
+   "point": 5,
    "red": true,
-   "suit_name": "方块",
+   "suit_name": "红桃",
    "colour": "#b5553f",
    "tag": "",
    "text": "受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。",
@@ -834,62 +895,32 @@
    "usable": false,
    "n_actions": 0,
    "option": null
-  },
-  {
-   "id": "card:diamonds_J_contention_1",
-   "kind": "shan",
-   "name": "闪",
-   "category": "basic",
-   "subtype": null,
-   "suit": "diamonds",
-   "rank": "J",
-   "point": 11,
-   "red": true,
-   "suit_name": "方块",
-   "colour": "#b5553f",
-   "tag": "",
-   "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
-   "art": "art/card/shan.png",
-   "face": {
-    "corner": [
-     0.0496,
-     0.0384,
-     0.3591,
-     0.1321
-    ],
-    "seal": null,
-    "round": 0.0754
-   },
-   "seal": "",
-   "usable": false,
-   "n_actions": 0,
-   "option": null
   }
  ],
  "table": {
-  "deck": 81,
-  "discard_count": 67,
+  "deck": 23,
+  "discard_count": 125,
   "discard_top": {
-   "id": "card:clubs_5_standard_2",
-   "kind": "sha",
-   "name": "杀",
-   "category": "basic",
-   "subtype": null,
-   "suit": "clubs",
-   "rank": "5",
-   "point": 5,
-   "red": false,
-   "suit_name": "梅花",
-   "colour": "#b5553f",
-   "tag": "",
-   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-   "art": "art/card/sha.png",
+   "id": "card:hearts_A_standard_2",
+   "kind": "arrows",
+   "name": "万箭齐发",
+   "category": "trick",
+   "subtype": "immediate",
+   "suit": "hearts",
+   "rank": "A",
+   "point": 1,
+   "red": true,
+   "suit_name": "红桃",
+   "colour": "#4c8a5c",
+   "tag": "锦囊",
+   "text": "其他角色依次打出【闪】；未打出者受到此牌使用者造成的1点伤害。",
+   "art": "art/card/arrows.png",
    "face": {
     "corner": [
-     0.0496,
-     0.0369,
-     0.4147,
-     0.1264
+     0.0476,
+     0.0398,
+     0.3611,
+     0.1321
     ],
     "seal": null,
     "round": 0.0754
@@ -898,14 +929,14 @@
   }
  },
  "stage": {
-  "kind": "discard",
-  "text": "弃置3张牌",
+  "kind": "result",
+  "text": "重泥挽马发动耐力，将【火攻】（♥3）置于武将牌上方，称为【泥】。",
   "actor": "AI4",
   "cards": [
    {
-    "id": "card:hearts_A_contention_1",
-    "kind": "negate",
-    "name": "无懈可击",
+    "id": "card:hearts_A_standard_2",
+    "kind": "arrows",
+    "name": "万箭齐发",
     "category": "trick",
     "subtype": "immediate",
     "suit": "hearts",
@@ -915,41 +946,14 @@
     "suit_name": "红桃",
     "colour": "#4c8a5c",
     "tag": "锦囊",
-    "text": "锦囊效果生效前使用，抵消它对一名目标的效果。",
-    "art": "art/card/negate.png",
+    "text": "其他角色依次打出【闪】；未打出者受到此牌使用者造成的1点伤害。",
+    "art": "art/card/arrows.png",
     "face": {
      "corner": [
-      0.0456,
+      0.0476,
       0.0398,
-      0.3631,
-      0.1293
-     ],
-     "seal": null,
-     "round": 0.0754
-    },
-    "seal": ""
-   },
-   {
-    "id": "card:clubs_5_standard_2",
-    "kind": "sha",
-    "name": "杀",
-    "category": "basic",
-    "subtype": null,
-    "suit": "clubs",
-    "rank": "5",
-    "point": 5,
-    "red": false,
-    "suit_name": "梅花",
-    "colour": "#b5553f",
-    "tag": "",
-    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-    "art": "art/card/sha.png",
-    "face": {
-     "corner": [
-      0.0496,
-      0.0369,
-      0.4147,
-      0.1264
+      0.3611,
+      0.1321
      ],
      "seal": null,
      "round": 0.0754
@@ -960,10 +964,10 @@
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "坚果哑铃弃置3张牌：【火攻】、【无懈可击】、【杀】。"
+  "line": "重泥挽马发动耐力，将【火攻】（♥3）置于武将牌上方，称为【泥】。"
  },
  "request": {
-  "id": 197,
+  "id": 379,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "mali:targets",
@@ -1003,20 +1007,8 @@
  },
  "log": [
   {
-   "seq": 428,
-   "turn": 22,
-   "text": "坚果哑铃发动寄生，重泥挽马获得【种】。",
-   "private": false,
-   "parts": [
-    "坚果哑铃发动寄生，重泥挽马获得【种】。"
-   ],
-   "kind": "skill",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 429,
-   "turn": 22,
+   "seq": 806,
+   "turn": 47,
    "text": "坚果哑铃的回合结束。",
    "private": false,
    "parts": [
@@ -1027,8 +1019,8 @@
    "owner": null
   },
   {
-   "seq": 430,
-   "turn": 23,
+   "seq": 807,
+   "turn": 48,
    "text": "重泥挽马的回合开始。",
    "private": false,
    "parts": [
@@ -1041,5 +1033,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 430
+ "seq": 807
 }

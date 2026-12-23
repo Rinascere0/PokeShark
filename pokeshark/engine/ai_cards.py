@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from math import comb
 
-from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory, is_kill_kind
+from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory, is_kill_kind, KILL_NATURE
 from pokeshark.engine.actions import GameAction
 from pokeshark.engine.ai_beliefs import _team_probability, is_against, simple_beliefs
 from pokeshark.engine.ai_view import _known_allies, _public_equipment, _visible_definition, judgment_kinds
@@ -30,7 +30,7 @@ _DELAYED_HARMFUL = frozenset({"indulgence", "lightning"})
 """The delayed tricks that hurt, as they lie in a judgement area."""
 _KILL_IN_HAND = 44 / 160
 """How much of the deck is a 杀; of a hand of ``n`` cards, the share with no 杀 in it is the rest to the ``n``th."""
-_DODGE_IN_HAND = 23 / 160
+_DODGE_IN_HAND = 24 / 160
 """The same for a 闪."""
 _WEAPON_WORTH = {
     "crossbow": 16, "qinggang_sword": 12, "axe": 8, "frost_sword": 8, "qinglong_blade": 8,
@@ -93,10 +93,10 @@ def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
     if kind_id == "draw_two":
         return 85
     if kind_id == "jiu":
-        # drunk, the next 杀 of this turn deals one more: only where a 杀 is there to be strengthened
-        holds_kill = any((definition := _visible_definition(card_id)) is not None and is_kill_kind(definition.kind_id)
-                         for card_id in own.own_hand_card_ids or ())
-        return 40 if holds_kill else DECLINED
+        # drunk, the next 杀 of this turn deals one more: only where a 杀 of the hand is there to be strengthened and
+        # would be played while the drink lasts (``_strengthens_a_kill``) -- the drink is spent by the 杀 it
+        # strengthens and goes with the turn where none follows: a card thrown away
+        return 40 if _strengthens_a_kill(view, own, beliefs, actions) else DECLINED
     if kind_id == "iron_chain":
         return 6                     # the chain itself is worth little to the computer: the recast is the better hand
     if kind_id == "bingliang":
@@ -332,23 +332,45 @@ def _price_of_wounding(own: ObservedPlayer, target: ObservedPlayer) -> int:
     return price
 
 
+def _strengthens_a_kill(view: ObservationView, own: ObservedPlayer, beliefs, actions: tuple[GameAction, ...]) -> bool:
+    """Whether a 杀 of the hand would be played while a drink lasts: one of the seat's actions that plays a 杀 it
+    holds, worth more than nothing at the seat it names (the plain 杀 at a 藤甲, or one every reachable seat on the
+    computer's own side could dodge into, is never played -- and a drunk seat with no 杀 to follow has thrown the
+    【酒】 away).  Where the seat's actions are not given, any 杀 of the hand does.  A 杀 a skill lends its kind is
+    not looked for."""
+    held = own.own_hand_card_ids or ()
+    if not actions:
+        return any((definition := _visible_definition(card_id)) is not None and is_kill_kind(definition.kind_id)
+                   for card_id in held)
+    return any(other.action_id.startswith("play:kill:") and other.intent.card_id in held
+               and card_score(view, other, beliefs, actions) > 0 for other in actions)
+
+
 def _kill_score(view, own, target, beliefs, action) -> int:
-    return kill_value(view, own, target, beliefs, _colour(action))
+    definition = _visible_definition(action.intent.card_id)
+    return kill_value(view, own, target, beliefs, _colour(action),
+                      KILL_NATURE.get(definition.kind_id, "normal") if definition is not None else "normal")
 
 
-def kill_value(view, own: ObservedPlayer, target: ObservedPlayer, beliefs, colour: str | None) -> int:
-    """What a 杀 of ``colour`` (None: one that has none -- 丈八蛇矛 of a red and a black card) is worth at the seat.
-    NEVER where it would be spent for nothing (black at a 仁王盾), DECLINED where the seat is on the computer's side.
-    A skill that lends a card the kind of a 杀 asks this (``ai_skills``)."""
+def kill_value(view, own: ObservedPlayer, target: ObservedPlayer, beliefs, colour: str | None,
+               nature: str = "normal") -> int:
+    """What a 杀 of ``colour`` (None: one that has none -- 丈八蛇矛 of a red and a black card) and of the
+    ``nature`` of its damage is worth at the seat.  NEVER where it would be spent for nothing (black at a 仁王盾,
+    plain at a 藤甲), DECLINED where the seat is on the computer's side.  A skill that lends a card the kind of a
+    杀 asks this (``ai_skills``)."""
     mine = _public_equipment(own)
     worn = _public_equipment(target)
     if "renwang_shield" in worn and "qinggang_sword" not in mine and colour == "black":
         return NEVER                                 # the card would be spent for nothing
+    if "tengjia" in worn and "qinggang_sword" not in mine and nature == "normal":
+        return NEVER                                 # the vine armour voids a plain 杀
     score = _harm_score(view, own, target, beliefs, 60, damage=True)
     if score is None:
         return DECLINED
     if "bagua_formation" in worn and "qinggang_sword" not in mine:
         score -= 20                                  # half the 杀 are judged away
+    if "tengjia" in worn and "qinggang_sword" not in mine and nature == "fire":
+        score += 20                                  # the vine armour takes one more of fire
     if target.hp <= 1:
         score += _kill_prize(view, own, target, beliefs, _side(view, own, target, beliefs))
     return score

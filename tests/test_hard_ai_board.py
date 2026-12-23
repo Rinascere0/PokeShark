@@ -203,7 +203,7 @@ class HardBoardTests(unittest.TestCase):
         other = put_hand(engine, 'P1', 'shan')
         view = engine.observation_for('P1')
         beliefs = infer_public_identities(view)
-        weighed = (-17, "by_the_chance_the_blow_lands")
+        weighed = (-18, "by_the_chance_the_blow_lands")       # 65 * ((1 - 24/160) ** 2 - 1): a 闪 is 24 of the 160
         self.assertEqual(_lookahead(view, self.wild('wusheng', peach, 'AI1', cost=(peach,)), 65, beliefs), weighed)
         self.assertEqual(_lookahead(view, self.wild('longdan', flash, 'AI1', cost=(flash,)), 65, beliefs), weighed)
         self.assertEqual(_lookahead(view, self.wild('serpent_spear', None, 'AI1', cost=(flash, other)), 65, beliefs), weighed)
@@ -249,11 +249,11 @@ class HardBoardTests(unittest.TestCase):
         put_hand(engine, 'AI1', 'shan')
         put_hand(engine, 'AI1', 'shan')
         view = engine.observation_for('P1')
-        self.assertEqual(_lookahead(view, attack, 65, infer_public_identities(view)), (-17, "by_the_chance_the_blow_lands"))
+        self.assertEqual(_lookahead(view, attack, 65, infer_public_identities(view)), (-18, "by_the_chance_the_blow_lands"))
         put_hand(engine, 'AI1', 'shan')
         put_hand(engine, 'AI1', 'shan')
         view = engine.observation_for('P1')
-        self.assertEqual(_lookahead(view, attack, 65, infer_public_identities(view)), (-30, "by_the_chance_the_blow_lands"))
+        self.assertEqual(_lookahead(view, attack, 65, infer_public_identities(view)), (-31, "by_the_chance_the_blow_lands"))
 
     def test_low_hp_wusheng_preserves_peach_material(self):
         engine, _ = self.scene('guanyu')

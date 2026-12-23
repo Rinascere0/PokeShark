@@ -410,7 +410,8 @@ class TableTests(CardsCase):
         self.assertEqual([(player.player_id, player.identity) for player in view.players],
                          [("P1", "landlord"), ("AI1", "peasant"), ("AI2", "peasant")])
         both = lambda cards: self.hands(view, AI1=cards, AI2=cards)
-        self.assertEqual([card_score(both(cards), play("arrows")) for cards in (4, 2, 1)], [28, 50, 71])
+        # (a 闪 is 24 of the 160 cards since the 军争 deck: these were [28, 50, 71] while the share was written 23)
+        self.assertEqual([card_score(both(cards), play("arrows")) for cards in (4, 2, 1)], [27, 49, 71])
         # fewer seats hold a 杀 than a 闪: 南蛮入侵 lands the more surely
         self.assertEqual([card_score(both(cards), play("barbarians")) for cards in (4, 2, 1)], [14, 36, 60])
         # a seat near dying with nothing in its hand is worth the most to hit
@@ -452,7 +453,7 @@ class TableTests(CardsCase):
         # the lord: the loyalist taken against two rebels and a turncoat; the rebel: the turncoat and the lord's side
         # against one rebel; the turncoat: everybody but the lord, who is half on its side while anybody else lives
         # (since #31: 90 until then, the lord taken against it)
-        self.assertEqual((arrows(), arrows("AI2"), arrows("AI4")), (50, 74, 74))
+        self.assertEqual((arrows(), arrows("AI2"), arrows("AI4")), (49, 74, 73))      # the 闪 are 24 of 160 (above)
         self.assertEqual(card_score(view, play("barbarians"), believes(view)), 36)
         self.assertEqual(card_score(view, play("harvest"), believes(view)), DECLINED)         # as many enemies draw as allies
         self.assertEqual(card_score(set_players(self.open.observation_for("AI2"), **two_cards),
@@ -461,11 +462,11 @@ class TableTests(CardsCase):
         # by the roles left alone the rebel sees the lord whole against it and each other seat a third on its side:
         # the same as with every identity public; a lord with nothing in his hand is worth more to hit
         hidden = set_players(self.table.observation_for("AI2"), **two_cards, P1={"hand_count": 2})
-        self.assertEqual(card_score(hidden, play("arrows", by="AI2")), 50)
+        self.assertEqual(card_score(hidden, play("arrows", by="AI2")), 49)             # as above: 24 闪 of 160
         self.assertEqual(card_score(set_players(hidden, P1={"hand_count": 0}), play("arrows", by="AI2")), 74)
         # a seat that has fallen is not taken
         fallen = set_players(view, AI3={"alive": False})
-        self.assertEqual(card_score(fallen, play("arrows"), believes(view)), 25)
+        self.assertEqual(card_score(fallen, play("arrows"), believes(view)), 24)             # as above: 24 闪 of 160
 
 
 class BorrowSwordTests(CardsCase):
@@ -571,7 +572,7 @@ class CallTests(CardsCase):
         view = liubei.observation_for("P1")
         self.assertEqual((call_may_be_answered(view, "jijiang"), _simple_action_score(view, call)), (True, 74))    # 黄月英 and 诸葛亮
         # and the call's worth is weighed by the chance the blow it asks for lands (since #32)
-        self.assertEqual(_lookahead(view, call, 74, believes(view)), (-34, "by_the_chance_the_blow_lands"))
+        self.assertEqual(_lookahead(view, call, 74, believes(view)), (-35, "by_the_chance_the_blow_lands"))   # 24 闪 of 160
         for name in ("AI3", "AI4"):
             set_hero(liubei, name, "caocao")
         view = liubei.observation_for("P1")
