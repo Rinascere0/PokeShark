@@ -87,7 +87,7 @@ class HuanyingTests(SkillCase):
             "巨钳螳螂弃置：【桃】。",
         ])
         self.assertEqual(self.hand_count(engine, "AI2"), 1)                # the wrong accusation's cost
-        self.assertEqual(engine.name("P1"), "贪心栗鼠")                   # the disguise stands: others may still ask
+        self.assertEqual(engine.name("P1"), "咚咚鼠")                    # the disguise stands: others may still ask
         route = Router()
         self.fired(engine, "turn_started", "AI2", route)
         self.assertEqual(self.asked(route), [])                            # its window is used up

@@ -116,8 +116,11 @@ kingdom); ``all`` is for the corpus of their skills, which lays its games out fr
 
 A pool of the wild kingdom may name its packs (2026-12-15, the draft's section 6): ``wild+B00+E01`` is the heroes of
 those two packs alone, in the order the data lists them.  Only the packs that are on are in the pool, and the packs
-are the wild kingdom's -- with another pool they are not a pool.  A set-up that names no pack gets every hero of the
-pool, as before there were packs: a record, the corpus, the tests of the engine, and a page that kept ``wild``."""
+of heroes are the wild kingdom's -- with another pool they are not a pool.  A pack of cards (``packs.CARD_PACKS``:
+万象天境, since 2026-12-23) stands beside any pool, ``standard+C01`` as ``wild+B00+C01``: it turns no hero on, and says
+which cards the deck has (``engine/match.py``).  A set-up that names no pack of heroes gets every hero of the pool, as
+before there were packs: a record, the corpus, the tests of the engine, and a page that kept ``wild`` -- and one that
+names no pack of cards has the deck of the rules alone."""
 STANDARD_POOL, WILD_POOL, ALL_POOLS = "standard", "wild", "all"
 PACK_MARK = "+"
 """What follows the pool's name in a pool of packs: ``wild+B00+E01``."""
@@ -128,28 +131,32 @@ the first is the one a page chooses where nothing was chosen.  ``all`` is not of
 
 
 def split_pool(pool_id: str) -> tuple[str, tuple[str, ...]]:
-    """The pool a set-up names and the packs of the wild kingdom it turns on, as it wrote them: ``("wild", ("B00",
-    "E01"))`` for ``wild+B00+E01``; no pack where none is named."""
+    """The pool a set-up names and the packs it turns on, as it wrote them: ``("wild", ("B00", "E01"))`` for
+    ``wild+B00+E01``, ``("standard", ("C01",))`` for ``standard+C01``; no pack where none is named."""
     base, _, tail = pool_id.partition(PACK_MARK)
     return base, tuple(tail.split(PACK_MARK)) if tail else ()
 
 
 def pool_of(pool_id: str, packs=()) -> str:
-    """How a set-up writes the pool ``pool_id`` with these packs of the wild kingdom on: the packs in the order the
-    data lists them (``wild+E01+B00`` and ``wild+B00+E01`` are one pool).  No pack named is the pool alone."""
-    from pokeshark.data.packs import PACKS
+    """How a set-up writes the pool ``pool_id`` with these packs on: the packs in the order the data lists them
+    (``wild+E01+B00`` and ``wild+B00+E01`` are one pool).  A pack of heroes is written beside the wild kingdom's pool
+    alone -- beside another it would name no pool (``heroes_of_pool``) --, a pack of cards beside any (``standard+C01``).
+    No pack named is the pool alone."""
+    from pokeshark.data.packs import CARD_PACKS, PACKS
 
-    packs = [pack.pack_id for pack in PACKS if pack.pack_id in set(packs)]
-    return pool_id + "".join(PACK_MARK + pack_id for pack_id in packs)
+    beside = CARD_PACKS if pool_id != WILD_POOL else tuple(pack.pack_id for pack in PACKS)
+    named = [pack.pack_id for pack in PACKS if pack.pack_id in set(packs) and pack.pack_id in beside]
+    return pool_id + "".join(PACK_MARK + pack_id for pack_id in named)
 
 
 def heroes_of_pool(pool_id: str) -> tuple[str, ...]:
     """The heroes of the pool, in the order the data lists them: the twenty-five the rules were taken with, the heroes
-    of the wild kingdom -- every one, or those of the packs the pool names --, or both (``all``).  A pool that is not
-    one of these -- an unknown pack, a pack beside another pool than the wild kingdom's, a pack named twice, a mark
-    with no pack after it, anything that is not a word -- is unknown."""
+    of the wild kingdom -- every one, or those of the packs of heroes the pool names --, or both (``all``).  A pack of
+    cards names no hero and changes nothing here.  A pool that is not one of these -- an unknown pack, a pack of heroes
+    beside another pool than the wild kingdom's, a pack named twice, a mark with no pack after it, anything that is not
+    a word -- is unknown."""
     from pokeshark.data.heroes import HEROES, STANDARD_HEROES          # here: the heroes do not name the packs
-    from pokeshark.data.packs import PACK_BY_ID, PACK_OF_HERO
+    from pokeshark.data.packs import CARD_PACKS, PACK_BY_ID, PACK_OF_HERO
 
     if not isinstance(pool_id, str):                 # as before there were packs: not a word is not a pool
         raise ValueError(f"unknown pool of heroes: {pool_id}")
@@ -157,13 +164,16 @@ def heroes_of_pool(pool_id: str) -> tuple[str, ...]:
     # a mark with no pack after it is not a pool either: ``wild+`` names nothing
     if PACK_MARK in pool_id and not packs:
         raise ValueError(f"unknown pool of heroes: {pool_id}")
-    if packs and (pool != WILD_POOL or len(set(packs)) != len(packs) or any(pack not in PACK_BY_ID for pack in packs)):
+    if packs and (len(set(packs)) != len(packs) or any(pack not in PACK_BY_ID for pack in packs)
+                  or (pool != WILD_POOL and any(pack not in CARD_PACKS for pack in packs))):
         raise ValueError(f"unknown pool of heroes: {pool_id}")
     if pool == STANDARD_POOL:
         return tuple(hero.hero_id for hero in STANDARD_HEROES)
     if pool == WILD_POOL:
         wild = tuple(hero.hero_id for hero in HEROES if hero not in STANDARD_HEROES)
-        return tuple(hero_id for hero_id in wild if PACK_OF_HERO[hero_id] in packs) if packs else wild
+        # the packs of heroes alone say which heroes: a pool naming a pack of cards only has every hero (``wild+C01``)
+        of_heroes = tuple(pack for pack in packs if pack not in CARD_PACKS)
+        return tuple(hero_id for hero_id in wild if PACK_OF_HERO[hero_id] in of_heroes) if of_heroes else wild
     if pool == ALL_POOLS:
         return tuple(hero.hero_id for hero in HEROES)
     raise ValueError(f"unknown pool of heroes: {pool_id}")

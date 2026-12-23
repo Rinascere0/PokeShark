@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pokeshark.data.cards import CARD_KIND_BY_ID
-from pokeshark.data.cards import CardCategory
+from pokeshark.data.cards import CardCategory, is_kill_kind
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 CATEGORY_OF = {"shan": CardCategory.BASIC, "sha": CardCategory.BASIC, "tao": CardCategory.BASIC,
@@ -55,7 +55,10 @@ class Wangpai(Skill):
         if len(hand) != 1:
             return ()
         card_id = hand[0]
-        same = CARD_KIND_BY_ID[g.card_kind(card_id)].category is CATEGORY_OF[kind]
-        if g.card_kind(card_id) == kind or not same:
+        kind_of_card = g.card_kind(card_id)
+        same = CARD_KIND_BY_ID[kind_of_card].category is CATEGORY_OF[kind]
+        # the card is what is asked for already -- a 火杀 and a 雷杀 too where a 杀 is asked (the 军争篇's two
+        # kinds, 2026-12-23): the engine offers them by themselves, and the skill lent them a second time
+        if kind_of_card == kind or (kind == "sha" and is_kill_kind(kind_of_card)) or not same:
             return ()
         return ((card_id, f"当【{g.kind_name(kind)}】打出"),)

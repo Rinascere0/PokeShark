@@ -2,7 +2,7 @@
 new card does, what the computer makes of them and the two cues a page shows.
 
 The user's words of the round: 雷杀 and 闪电 deal thunder damage, 火杀 and 火攻 fire damage.  The rest is the
-expansion's standard rules, written in ``docs/RULES_CORE.md`` (section 5, item 14).
+expansion's standard rules, written in ``docs/RULES_CORE.md`` (section 5, item 16).
 
 The expected values here are what a probe printed in these scenes (the probe is kept in the round's folder, not in
 the suite).  A scene is made by hand: the person is 孙权 and holds what the scene needs, the other seats are 关羽,
@@ -16,6 +16,7 @@ import pokeshark.presenter as presenter
 from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_NAME, Edition, KILL_NATURE, Suit, is_kill_kind
 from pokeshark.data.modes import Identity
 from pokeshark.engine import ai_cards
+from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.ai_beliefs import simple_beliefs
 from pokeshark.engine.ai_cards import DECLINED, NEVER, card_score, kill_value
 from pokeshark.engine.gameplay import GameEngine
@@ -23,8 +24,10 @@ from pokeshark.engine.kinds import DamageKind
 from pokeshark.engine.state import Visibility
 from pokeshark.table import Table, TableSetup
 from tests import frozen_ai, skill_case as sc
+from tests import test_ai_answers as answers, test_ai_identity as identities
 from tests.skill_case import Router
 from tests.test_ai_cards import all_policies, card_of, chosen, five, play, set_players
+from tests.test_ai_skills import seated
 from tests.test_stage2_rules import (RouteAI, action, choose, make_engine, put_equipment, put_hand, run_generator,
                                      set_hero, submit)
 
@@ -744,6 +747,23 @@ class TheAceOfTheDeemedKillsTests(unittest.TestCase):
                 seen = dealt_by(game, lambda: sc.play(game, f"skill:wangpai:{kind}:{tao}:AI1", Router()))
                 self.assertEqual((hp(game, "AI1")[0], seen, [text for text in sc.texts(game) if "伤害" in text][-1:]), wanted)
 
+    def test_the_lone_card_is_lent_to_answer_with_except_where_it_is_the_answer_already(self) -> None:
+        """``{what is asked: whether 王牌 lends the lone card for it}``.  A 火杀 and a 雷杀 answer a call for a 杀 by
+        themselves: until the evening of 2026-12-23 the skill lent them for it a second time, and the seat was offered
+        the same card twice."""
+        lent_as = {"sha": True, "shan": True, "tao": True, "negate": False}
+        for kind, wanted in (("sha", {**lent_as, "sha": False}),
+                             ("sha_fire", {**lent_as, "sha": False}),
+                             ("sha_thunder", {**lent_as, "sha": False}),
+                             ("jiu", lent_as),
+                             ("tao", {**lent_as, "tao": False}),
+                             ("shan", {**lent_as, "shan": False})):
+            with self.subTest(card=kind):
+                game = sc.scene(("espeon", "guanyu"))
+                sc.clear_hand(game, "P1")
+                sc.give(game, "P1", kind)
+                self.assertEqual({asked: bool(game.response_options("P1", asked)) for asked in lent_as}, wanted)
+
 
 # ---- the computer -------------------------------------------------------------------------------------------------
 
@@ -838,6 +858,134 @@ class TheComputerTests(unittest.TestCase):
         put_hand(engine, "P1", "sha")
         view = engine.observation_for("P1")
         self.assertEqual((card_score(view, play("jiu", jiu)), DECLINED, NEVER), (40, -10, -1000))
+
+
+# -- a 杀 is a 杀: the framework's own words and the computer's own rules (2026-12-23, after master was merged) ------
+
+
+def whom_it_asks(engine: GameEngine, card_id: str):
+    """What ``ask_card_targets`` comes to for the card: the question it asks (its kind and what it offers), or what it
+    returns without asking one."""
+    question = engine.ask_card_targets("P1", "use", "预知", "将牌用于…", card_id)
+    try:
+        first = next(question)
+    except StopIteration as stop:
+        return ("returns", stop.value)
+    return ("asks", first.kind, [(option.choice_id, option.category) for option in first.options])
+
+
+class AKillIsAKillTests(unittest.TestCase):
+    """The skills that use a card of the hand AS IT IS (预知's, 不眠's and 动指's "use it at once") and the computer's
+    own rules know the cards of the 军争篇 for what they are: a 火杀 and a 雷杀 are a 杀; 酒, 兵粮寸断, 火攻 and 铁索连环
+    are cards a play phase uses; a blow struck with any of them is a blow.  Until the evening of 2026-12-23 the
+    framework asked nobody whom a 火杀 was used at (预知 handed one to a seat and it was used naming nobody), called
+    火攻, 酒 and 兵粮寸断 unusable, let 兵粮寸断 reach as far as it liked through a skill, and the computer read no
+    blow at all in a 火杀, a 雷杀, a 火攻 or a 兵粮寸断, kept its 火杀 out of 青龙偃月刀's second blow and would not
+    take 裸衣 on one."""
+
+    def test_the_framework_says_of_each_new_card_whether_it_may_be_used_now_and_whom_it_asks_it_of(self) -> None:
+        one_seat = ("asks", "use", [("target:AI1", "target")])
+        for kind, wanted in (
+            ("sha", (True, ("AI1",), one_seat)),
+            ("sha_fire", (True, ("AI1",), one_seat)),          # a fire kill is a 杀
+            ("sha_thunder", (True, ("AI1",), one_seat)),
+            ("jiu", (True, (), ("returns", ()))),
+            ("bingliang", (True, ("AI1",), one_seat)),
+            ("fire_attack", (False, (), ("returns", None))),   # nobody holds a card to show: no one to name
+            ("iron_chain", (True, ("P1", "AI1"),
+                            ("asks", "use", [("target:P1", "target"), ("target:AI1", "target")]))),   # one of the seats here
+            ("shan", (False, (), ("returns", ()))),            # what only answers is never usable now
+            ("negate", (False, (), ("returns", ()))),
+        ):
+            with self.subTest(kind=kind):
+                game = sc.scene(("xatu", "caocao"))
+                sc.clear_hand(game)
+                card = sc.give(game, "P1", kind)[0]
+                self.assertEqual((game.usable_now("P1", card), game.card_targets("P1", kind, card), whom_it_asks(game, card)),
+                                 wanted)
+        game = sc.scene(("xatu", "caocao"))
+        sc.clear_hand(game)
+        card = sc.give(game, "P1", "fire_attack")[0]
+        sc.give(game, "AI1", "shan")
+        self.assertEqual((game.usable_now("P1", card), game.card_targets("P1", "fire_attack", card), whom_it_asks(game, card)),
+                         (True, ("AI1",), one_seat))
+
+    def test_qicai_lifts_the_supply_cut_s_distance_as_it_lifts_the_steal_s(self) -> None:
+        for hero, named in (("sunquan", ("AI1", "AI4")),                            # a seat within the distance of one
+                            ("huangyueying", ("AI1", "AI2", "AI3", "AI4"))):        # 奇才: a trick has no distance
+            with self.subTest(hero=hero):
+                engine = scene("five_player_identity", hero=hero)
+                card = put_hand(engine, "P1", "bingliang")
+                offered = tuple(sorted(seat for a in engine.available_actions("P1") if a.intent.card_id == card
+                                       for seat in a.intent.target_ids))
+                self.assertEqual((offered, engine.card_targets("P1", "bingliang", card)), (named, named))
+
+    def test_a_fire_or_thunder_kill_used_at_once_is_used_at_the_seat_it_names(self) -> None:
+        for kind, dealt in (("sha", "1点杀伤害"), ("sha_fire", "1点火属性杀伤害"), ("sha_thunder", "1点雷属性杀伤害")):
+            with self.subTest(kill=kind):
+                # 预知 hands the card to a seat, which uses it at once: whom, is asked
+                game = sc.scene(("xatu", "caocao"))
+                sc.clear_hand(game)
+                sc.give(game, "P1", "tao")
+                card, _duel = sc.top(game, kind, "duel")
+                route = Router({"yuzhi:say": "basic", "yuzhi:to": "target:AI1", "ask:yuzhi": sc.YES, "yuzhi:rest": "top"})
+                self.assertTrue(sc.play(game, "skill:yuzhi", route))
+                self.assertEqual(sc.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("AI1", "ask:yuzhi"),
+                                                   ("AI1", "ask:yuzhi:use"), ("P1", "yuzhi:rest")])
+                self.assertEqual((hp(game, "P1")[0], sc.zone(game, card)), (3, "discard_pile"))
+                self.assertIn(f"预言鸟受到曹操造成的{dealt}，体力降至3。", sc.texts(game))
+                # 动指 reveals it on the draw pile and uses it
+                game = sc.scene(("mew", "caocao"))
+                sc.clear_hand(game)
+                sc.give(game, "P1", "draw_two")
+                card, _tao = sc.top(game, kind, "tao")
+                sc.top(game, "shan", "dilu")                 # above them: what 无中生有 draws
+                route = Router({"dongzhi": sc.YES, "dongzhi:give": "target:P1", "dongzhi:target": "target:AI1"})
+                self.assertTrue(sc.play(game, "play:draw_two", route))
+                self.assertEqual(sc.asked(route), [("P1", "dongzhi"), ("P1", "dongzhi:target"), ("AI1", "jianxiong")])
+                self.assertEqual((hp(game, "AI1")[0], sc.zone(game, card)), (3, "discard_pile"))
+                self.assertIn(f"曹操受到梦幻造成的{dealt}，体力降至3。", sc.texts(game))
+
+    def test_bumian_counts_a_fire_or_thunder_kill_among_the_hand_s_usable_cards(self) -> None:
+        for kind, asked in (("sha", []), ("sha_fire", []), ("sha_thunder", []),
+                            ("shan", [("P1", "bumian")])):          # nothing usable: it may offer to use what it gained
+            with self.subTest(kind=kind):
+                game = sc.scene(("hoothoot", "caocao"))
+                sc.clear_hand(game)
+                sc.give(game, "P1", kind)
+                sc.top(game, "tao", "shan")
+                route = Router({"bumian": sc.YES, "bumian:use": "target:AI1"})
+                self.assertTrue(sc.play(game, "skill:bumian", route))
+                self.assertEqual(sc.asked(route), asked)
+
+    def test_the_computer_reads_a_blow_of_the_new_cards_as_a_blow_and_answers_with_the_new_kills(self) -> None:
+        lord = five().observation_for("P1")
+        at_the_lord = {"loyalist": 0.003, "rebel": 0.915, "turncoat": 0.082}
+        for kind in ("sha", "sha_fire", "sha_thunder", "fire_attack", "bingliang"):
+            with self.subTest(kind=kind):
+                struck = identities.seen(lord, "AI3", kind, "P1")
+                after = identities.infer_public_identities(struck)
+                self.assertEqual((identities.rounded(after["AI3"]), simple_beliefs(struck)["AI3"]), (at_the_lord, after["AI3"]))
+        for kind in ("iron_chain", "jiu"):                   # they hurt nobody by themselves
+            with self.subTest(kind=kind):
+                self.assertEqual(identities.infer_public_identities(identities.seen(lord, "AI3", kind, "P1"))["AI3"],
+                                 identities.PRIOR)
+        spear = ChoiceOption("continue:serpent_spear", "丈八蛇矛：两张手牌当【杀】", "continue")
+        for kinds in (("sha", "shan"), ("sha_fire", "shan"), ("sha_thunder", "shan"), ("sha_fire", "sha_thunder")):
+            with self.subTest(hand=kinds):
+                engine, cards = seated("caocao", [(kind, None) for kind in kinds])
+                request = answers.asked("qinglong_followup", answers.option("stop", "pass"),
+                                        *(answers.option(f"continue:{card}", "continue", card) for card in cards), spear)
+                self.assertEqual(answers.answer(answers.struck(engine.observation_for("P1"), "AI1"), request),
+                                 (f"continue:{cards[0]}", "the_kill_worth_the_least_kept"))    # not the spear's two cards
+        request = answers.asked("luoyi", answers.option("yes", "yes"), answers.option("pass", "pass"))
+        for kinds, taken in ((("sha", "shan"), "yes"), (("sha_fire", "shan"), "yes"), (("sha_thunder", "shan"), "yes"),
+                             (("fire_attack", "shan"), "pass")):          # 裸衣 makes no 火攻 stronger
+            with self.subTest(hand=kinds):
+                engine, _cards = seated("xuchu", [(kind, None) for kind in kinds])
+                self.assertEqual(answers.answer(engine.observation_for("P1"), request),
+                                 (taken, "a_kill_or_a_duel_in_the_hand_to_make_stronger" if taken == "yes"
+                                  else "nothing_in_the_hand_to_make_stronger"))
 
 
 # -- what a page shows: the two cues of the round -------------------------------------------------------------------

@@ -330,9 +330,13 @@ class TableTests(unittest.TestCase):
         step of the 段 asks the person's seat those of the timing skills and of the two cards' settlement too, and the
         counts are what the probe printed again; the fourth step makes one-seat 段 of the asked single-seat skills
         too, and 洛托姆's count is what the probe printed once more; 2026-12-23 the person's seat is asked of the 八卦阵
-        alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed)."""
-        # the 军争 deck: probed again (2026-12-23), and again that evening after the rule fixes and the computer's values moved the games
-        for hero, met in (("terrakion", 12), ("blaziken", 59), ("klinklang", 10), ("sableye", 15), ("rotom", 35)):
+        alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed; the same
+        day the 半心 opened, and the games of 勾魂眼 (it carries one) and 洛托姆 (it does itself) go another way for it; and the 军争
+        deck joined with its rules corrected, and the two pull requests of the same evening after it: the games go another way
+        for those too, the counts again what the suite printed)."""
+        # the 军争 deck: probed again (2026-12-23), and again that evening after the rule fixes and the computer's values moved
+        # the games, and again after #63 and #64 were merged in (洛托姆's eight games put twenty now)
+        for hero, met in (("terrakion", 12), ("blaziken", 59), ("klinklang", 10), ("sableye", 15), ("rotom", 20)):
             seen = 0
             for seed in range(20261300, 20261308):
                 table = Table(TableSetup(mode="duel", difficulty="medium", hero=hero, hero_pool="all", seed=seed))
@@ -416,7 +420,10 @@ class TableTests(unittest.TestCase):
                     json.dumps(view)
                     self.assertEqual(view["me"], seat)
                     self.assertEqual(set(view), {"me", "mode", "turn", "phase", "current", "seats", "deck", "discard",
-                                                 "request", "result", "seq"})
+                                                 "request", "result", "seq",
+                                                 # what the environments that stand are said with (the pack 万象天境,
+                                                 # 2026-12-23; a game without it carries both empty)
+                                                 "environment", "card_packs"})
                     self.assertEqual([item["id"] for item in view["seats"]], list(table.seats))
                     seats = {item["id"]: item for item in view["seats"]}
                     for other, item in seats.items():

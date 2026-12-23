@@ -500,6 +500,168 @@
    "tag": "+1 马",
    "seal": "+1",
    "text": "+1马；其他角色到你的距离+1。"
+  },
+  "sunny_day": {
+   "name": "大晴天",
+   "category": "environment",
+   "subtype": "weather",
+   "colour": "#b8862b",
+   "tag": "天气",
+   "seal": "",
+   "text": "结束阶段，若你已受伤且手牌数不小于体力值，你可以弃置一张手牌并回复1点体力。"
+  },
+  "rain_dance": {
+   "name": "求雨",
+   "category": "environment",
+   "subtype": "weather",
+   "colour": "#b8862b",
+   "tag": "天气",
+   "seal": "",
+   "text": "准备阶段，若你的手牌数为全场最少，你摸一张牌。"
+  },
+  "sandstorm": {
+   "name": "沙暴",
+   "category": "environment",
+   "subtype": "weather",
+   "colour": "#b8862b",
+   "tag": "天气",
+   "seal": "",
+   "text": "准备阶段，若你的体力值为全场最高且高于全场最低体力值，你失去1点体力。"
+  },
+  "snowscape": {
+   "name": "雪景",
+   "category": "environment",
+   "subtype": "weather",
+   "colour": "#b8862b",
+   "tag": "天气",
+   "seal": "",
+   "text": "准备阶段，若你已受伤、体力值为全场最少且没有护甲，你获得1点护甲。"
+  },
+  "electric_terrain": {
+   "name": "电气场地",
+   "category": "environment",
+   "subtype": "terrain",
+   "colour": "#b8862b",
+   "tag": "场地",
+   "seal": "",
+   "text": "每个出牌阶段，你使用的第三张牌结算后，你摸一张牌。"
+  },
+  "grassy_terrain": {
+   "name": "青草场地",
+   "category": "environment",
+   "subtype": "terrain",
+   "colour": "#b8862b",
+   "tag": "场地",
+   "seal": "",
+   "text": "结束阶段，若你本回合未造成伤害，你可以选择摸一张牌或回复1点体力。"
+  },
+  "psychic_terrain": {
+   "name": "精神场地",
+   "category": "environment",
+   "subtype": "terrain",
+   "colour": "#b8862b",
+   "tag": "场地",
+   "seal": "",
+   "text": "你不能于自己的回合外主动使用伤害牌（响应其他牌时除外）。"
+  },
+  "misty_terrain": {
+   "name": "薄雾场地",
+   "category": "environment",
+   "subtype": "terrain",
+   "colour": "#b8862b",
+   "tag": "场地",
+   "seal": "",
+   "text": "每回合你首次将受到大于1点的伤害时，此伤害−1。"
+  },
+  "spikes": {
+   "name": "撒菱",
+   "category": "environment",
+   "subtype": "hazard",
+   "colour": "#b8862b",
+   "tag": "钉子",
+   "seal": "",
+   "text": "目标准备阶段，若其装备区没有牌，其失去1点体力。"
+  },
+  "stealth_rock": {
+   "name": "隐形岩",
+   "category": "environment",
+   "subtype": "hazard",
+   "colour": "#b8862b",
+   "tag": "钉子",
+   "seal": "",
+   "text": "目标准备阶段，若其装备区至少有两张牌，其须弃置一张装备牌，否则失去1点体力。"
+  },
+  "toxic_spikes": {
+   "name": "毒菱",
+   "category": "environment",
+   "subtype": "hazard",
+   "colour": "#b8862b",
+   "tag": "钉子",
+   "seal": "",
+   "text": "目标结束阶段，若其手牌数不小于体力值，其须弃置一张手牌，否则失去1点体力。"
+  },
+  "sticky_web": {
+   "name": "黏黏网",
+   "category": "environment",
+   "subtype": "hazard",
+   "colour": "#b8862b",
+   "tag": "钉子",
+   "seal": "",
+   "text": "目标计算与其他角色的距离时+1，且其出牌阶段不能通过技能增加【杀】的目标数。"
+  },
+  "haze": {
+   "name": "黑雾",
+   "category": "environment",
+   "subtype": "aura",
+   "colour": "#b8862b",
+   "tag": "光环",
+   "seal": "",
+   "text": "目标不能通过自身技能增加其造成的伤害或减少其受到的伤害。"
+  },
+  "mist": {
+   "name": "白雾",
+   "category": "environment",
+   "subtype": "aura",
+   "colour": "#b8862b",
+   "tag": "光环",
+   "seal": "",
+   "text": "每回合限一次，当其他角色的技能将令目标区域内的牌离开时，目标可以取消此次移动。"
+  },
+  "safeguard": {
+   "name": "神秘守护",
+   "category": "environment",
+   "subtype": "aura",
+   "colour": "#b8862b",
+   "tag": "光环",
+   "seal": "",
+   "text": "目标不能成为其他角色的钉子牌的目标；首次进行延时锦囊判定前，目标可以弃置该延时锦囊并移除此光环。"
+  },
+  "heal_bell": {
+   "name": "治愈铃声",
+   "category": "environment",
+   "subtype": "aura",
+   "colour": "#b8862b",
+   "tag": "光环",
+   "seal": "",
+   "text": "目标下个准备阶段，移除其钉子及此光环，然后若其未受伤，其摸一张牌；否则回复1点体力。"
+  },
+  "rapid_spin": {
+   "name": "高速旋转",
+   "category": "trick",
+   "subtype": "immediate",
+   "colour": "#4c8a5c",
+   "tag": "锦囊",
+   "seal": "",
+   "text": "移除自己的钉子，然后摸一张牌。（须有自己的钉子才能使用）"
+  },
+  "defog": {
+   "name": "清除浓雾",
+   "category": "trick",
+   "subtype": "immediate",
+   "colour": "#4c8a5c",
+   "tag": "锦囊",
+   "seal": "",
+   "text": "移除场上的场地；或移除一名角色的全部局部环境。（须有可移除的目标才能使用）"
   }
  },
  "suits": {
@@ -1216,7 +1378,7 @@
    ]
   },
   "pachirisu": {
-   "name": "贪心栗鼠",
+   "name": "咚咚鼠",
    "kingdom": "wild",
    "hp": 4,
    "gender": "none",
@@ -2785,6 +2947,10 @@
   "E05": {
    "name": "奇想无界",
    "note": "扩展包五，9 名：使命、秘密同步选择、身份伪装、动态复制、复杂派生技能"
+  },
+  "C01": {
+   "name": "万象天境",
+   "note": "环境牌包，20 张：天气、场地、钉子、光环四类环境牌与两张清场锦囊"
   }
  },
  "piles": {
@@ -2917,7 +3083,8 @@
  "card_categories": {
   "basic": "基本牌",
   "trick": "锦囊牌",
-  "equipment": "装备牌"
+  "equipment": "装备牌",
+  "environment": "环境牌"
  },
  "mode_wins": {
   "duel": "先打倒对方的一方赢。",
@@ -3102,6 +3269,33 @@
     ]
    },
    {
+    "id": "environment",
+    "name": "环境牌：天气、场地、钉子、光环",
+    "inline": true,
+    "lines": [
+     {
+      "name": "环境",
+      "text": "开启扩展包「万象天境」后，牌堆里多出 20 张牌：18 张环境牌是第四种牌，另有【高速旋转】【清除浓雾】两张锦囊。环境牌在出牌阶段使用，放在场上公开的环境区，不判定，也不能被【无懈可击】响应。"
+     },
+     {
+      "name": "天气和场地",
+      "text": "全场各有一个天气槽和一个场地槽，不指定目标。新的天气（场地）会覆盖旧的，旧牌进弃牌堆；同名的不能重复使用。"
+     },
+     {
+      "name": "钉子和光环",
+      "text": "每名角色各有一个钉子槽和一个光环槽，使用时指定一名角色（可以是自己），没有距离限制；同样覆盖与不可叠加。带【神秘守护】的角色不能被别人的钉子指定。"
+     },
+     {
+      "name": "持续时间",
+      "text": "天气、场地、光环持续到放置者（钉子是目标）放置后的下一个普通回合结束，钉子是第二个；正在进行的回合不算，额外回合不推进，翻面跳过的回合照算。设置者阵亡时他放的天气和场地一起消失，角色阵亡时他身上的钉子和光环一起消失。"
+     },
+     {
+      "name": "怎么清除",
+      "text": "【高速旋转】移除自己的钉子并摸一张牌；【清除浓雾】移除场上的场地或一名角色的全部局部环境；【过河拆桥】可以拆掉一名角色的一项局部环境（不能拆天气和场地，【顺手牵羊】拿不走）。"
+     }
+    ]
+   },
+   {
     "id": "route",
     "name": "新手推荐：先玩哪个模式"
    },
@@ -3125,6 +3319,10 @@
      {
       "name": "扩展包",
       "text": "选「宝可梦」时，开局默认只开「初始伙伴」一个包，先用它。五个扩展包各练一套机制（开局页上每个包的说明写着），建议按探索之旅、崭露锋芒、蜕变之路、玄机百变、奇想无界的顺序，打熟一个再开下一个。"
+     },
+     {
+      "name": "环境牌包",
+      "text": "「万象天境」是牌的扩展包，和武将包无关：「宝可梦」「三国」两边都可以开。开启后牌堆多 20 张环境牌和清场锦囊，规则见「环境牌：天气、场地、钉子、光环」。建议先打熟基本牌再开。"
      }
     ]
    }

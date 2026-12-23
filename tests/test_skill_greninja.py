@@ -73,6 +73,54 @@ class BianhuanTests(SkillCase):
         self.assertTrue(self.play(engine, "play:dismantle", route))       # the second card: no 变幻 window
         self.assertEqual(sum(1 for request in route.asked if request.kind == "bianhuan"), 0)
 
+    def test_an_environment_card_draws_for_one_and_may_move_one_local_environment(self) -> None:
+        """The branch of the fourth kind (the pack 万象天境): whom to have draw (取消: nobody, and the move is not
+        offered either), then which local environment to move and to whom."""
+        engine = self.scene(DUEL, environments=True)
+        self.give(engine, "P1", "sunny_day")
+        engine.set_environment("spikes", "AI1", "AI1")
+        self.start(engine)
+        mark = len(self.texts(engine))
+        route = Router({"bianhuan:draw": "target:AI1", "bianhuan:move": "pass"})
+        self.assertTrue(self.play(engine, "play:sunny_day", route))
+        self.assertEqual([request.kind for request in route.asked], ["bianhuan:draw", "bianhuan:move"])
+        draw = route.asked[0]
+        self.assertEqual([(option.choice_id, option.label) for option in draw.options],
+                         [("pass", "不令其摸牌"), ("target:P1", "忍蛙"), ("target:AI1", "曹操")])
+        self.assertEqual(self.hand_count(engine, "AI1"), 5)               # the draw
+        self.assertEqual([item[0] for item in engine.environments_view()], ["weather", "AI1.hazard"])
+        self.told(engine, mark, "忍蛙发动变幻，令曹操摸一张牌。", "曹操摸1张牌。")
+        # the move: the 撒菱 over 曹操 to 忍蛙
+        engine = self.scene(DUEL, environments=True)
+        self.give(engine, "P1", "sunny_day")
+        engine.set_environment("spikes", "AI1", "AI1")
+        self.start(engine)
+        mark = len(self.texts(engine))
+        route = Router({"bianhuan:draw": "target:AI1",
+                        "bianhuan:move": lambda request: next(item.choice_id for item in request.options if item.category != "pass"),
+                        "bianhuan:to": lambda request: next(item.choice_id for item in request.options if item.category != "pass")})
+        self.assertTrue(self.play(engine, "play:sunny_day", route))
+        self.assertEqual([request.kind for request in route.asked], ["bianhuan:draw", "bianhuan:move", "bianhuan:to"])
+        move = route.asked[1]
+        self.assertEqual([(option.choice_id, option.label) for option in move.options],
+                         [("pass", "不移动"), ("AI1.hazard", "撒菱（曹操）")])
+        self.assertEqual([(option.choice_id, option.label) for option in route.asked[2].options],
+                         [("pass", "不移动"), ("move:P1", "忍蛙")])
+        self.assertEqual([(item[0], item[1], item[2] is not None, item[3], item[4]) for item in engine.environments_view()],
+                         [("weather", "sunny_day", True, "P1", None),      # the played card is the weather's
+                          ("P1.hazard", "spikes", False, "AI1", "P1")])    # the 撒菱 was set without one: moved whole
+        self.told(engine, mark, "【撒菱】从曹操处移至忍蛙处")
+
+    def test_declining_the_draw_moves_nothing(self) -> None:
+        engine = self.scene(DUEL, environments=True)
+        self.give(engine, "P1", "sunny_day")
+        engine.set_environment("spikes", "AI1", "AI1")
+        self.start(engine)
+        route = Router({"bianhuan:draw": "pass"})
+        self.assertTrue(self.play(engine, "play:sunny_day", route))
+        self.assertEqual([request.kind for request in route.asked], ["bianhuan:draw"])
+        self.assertEqual([item[0] for item in engine.environments_view()], ["weather", "AI1.hazard"])
+
 
 class QianbanTests(SkillCase):
     def test_the_awakening_may_cover_two_cards_of_different_categories(self) -> None:

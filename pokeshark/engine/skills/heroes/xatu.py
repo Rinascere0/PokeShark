@@ -25,12 +25,16 @@ class Yuzhi(Skill):
         点 the card, a seat, 确定 -- and 取消 is that gift not made, the skill going on to the rest.  Where one
         card matches, whom is the only place of the 段; where none does, there is no 段.  A computer is asked the
         card (the way to choose none among its options, as it always was) and then whom."""
+        # the fourth kind may be declared where the deck has it (the pack 万象天境, the draft's 7.8: 预知 新增环境类别可声明)
+        kinds = dict(CARD_CATEGORY_LABELS)
+        if g.environment_on():
+            kinds["environment"] = "环境牌"
         said = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="say"), self.name, "声明一种牌的类型。",
-                                    tuple((kind, word, kind) for kind, word in CARD_CATEGORY_LABELS.items()), pick="basic")
+                                    tuple((kind, word, kind) for kind, word in kinds.items()), pick="basic")
         shown = g.reveal_top(2, self.name)
         if not shown:
             return
-        g.say(self, player_id, f"声明{CARD_CATEGORY_LABELS[said]}，亮出{g.named(shown)}", shown)
+        g.say(self, player_id, f"声明{kinds[said]}，亮出{g.named(shown)}", shown)
         left = list(shown)
         matching = tuple(card_id for card_id in shown if g.card_category(card_id) == said)
         card_id, seat = (matching[0] if matching else None), ()
@@ -49,7 +53,9 @@ class Yuzhi(Skill):
                            asked={"optional": True, "want": True}),))
             if places is not None:
                 seat = places[0]
-        if card_id is not None and seat and g.in_resolving(card_id) and g.alive(seat[0]):
+        if (card_id is not None and seat and g.in_resolving(card_id) and g.alive(seat[0])
+                and (g.card_category(card_id) != "environment" or g.usable_now(seat[0], card_id))):
+            # an environment card is handed over only where it may be set (the draft's 7.8: 须满足合法放置条件)
             left.remove(card_id)
             g.say(self, player_id, f"将{g.card_word(card_id)}交给{g.name(seat[0])}", (card_id,))
             yield from g.obtain(seat[0], (card_id,))

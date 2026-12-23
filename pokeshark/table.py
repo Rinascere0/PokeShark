@@ -350,6 +350,13 @@ class Table:
             } for player in observation.players],
             "deck": observation.draw_pile_count,
             "discard": list(observation.discard_card_ids),
+            # the environments that stand (the pack 万象天境), each as its slot, its kind, its card, who set it, whom it
+            # stands over and how many turns it has left (``engine.environment.environments_view``); none without the pack
+            "environment": [[item.slot, item.kind_id, item.card_id, item.setter_id, item.target_id, item.remaining]
+                            for item in observation.environments],
+            # the packs of cards the deck was laid out from (the environment pack 万象天境): a page shows the zone that
+            # stands over the whole table only while there is one
+            "card_packs": list(self._engine.state.card_packs),
             "request": request.data() if request is not None and request.seat in (None, seat) else None,
             "result": self._result.data() if self._result is not None else None,
             "seq": self._seq,

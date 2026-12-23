@@ -81,7 +81,7 @@ EXPECTED_SKILLS_BY_HERO = {
 
 class CardCatalogTests(unittest.TestCase):
     def test_deck_counts_and_every_suit_rank_print_match_rules_appendix(self) -> None:
-        # 2026-12-23: the 军争 deck's 52 cards joined (docs/RULES_CORE.md section 5, item 14)
+        # 2026-12-23: the 军争 deck's 52 cards joined (docs/RULES_CORE.md section 5, item 16)
         self.assertEqual(len(CARD_DEFINITIONS), 160)
         self.assertEqual(len({card.definition_id for card in CARD_DEFINITIONS}), 160)
         self.assertEqual(Counter(card.edition for card in CARD_DEFINITIONS),
@@ -103,7 +103,10 @@ class CardCatalogTests(unittest.TestCase):
                 self.assertEqual(ex, [expected[2]] if expected[2] else [], f"{suit.value} {rank} EX")
                 self.assertEqual({card.point for card in cards}, {standard[0].point})
 
-        self.assertEqual(len(CARD_KINDS), 43)   # the 军争 deck's 11 new kinds (2026-12-23)
+        # the 32 kinds of the rules as they were taken over, the 军争 deck's 11 (2026-12-23) and the 18 of the pack 万象天境
+        # (16 environments and the two tricks that clear them, 2026-12-23): the prints of the pack are in no deck that names no
+        # pack (``tests/test_environment_data.py``)
+        self.assertEqual(len(CARD_KINDS), 61)
 
 
 class HeroCatalogTests(unittest.TestCase):

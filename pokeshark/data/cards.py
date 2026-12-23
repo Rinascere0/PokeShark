@@ -18,6 +18,9 @@ class CardCategory(StrEnum):
     BASIC = "basic"
     TRICK = "trick"
     EQUIPMENT = "equipment"
+    ENVIRONMENT = "environment"
+    """The fourth kind of card since the pack 万象天境 (C01, the draft's 1.8 and 7): weather, terrain, hazards and
+    auras, by their subtype.  A game laid out without the pack has none, and counts three kinds as before."""
 
 
 class Edition(StrEnum):
@@ -25,6 +28,9 @@ class Edition(StrEnum):
     EX = "EX"
     CONTENTION = "contention"
     """军争篇: the 52 cards of the expansion (2026-12-23, the user's word), one of each suit and rank."""
+    C01 = "C01"
+    """A print of the pack 万象天境 (C01): twenty cards beside the cards of the rules (``C01_DEFINITIONS``), in the deck
+    only where the pack is on."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +107,24 @@ _CARD_FACE_SUMMARIES: dict[str, str] = {
     "hualiu": "+1马；其他角色到你的距离+1。",
     "dayuan": "-1马；你到其他角色的距离−1。",
     "zixing": "-1马；你到其他角色的距离−1。",
+    "sunny_day": "结束阶段，若你已受伤且手牌数不小于体力值，你可以弃置一张手牌并回复1点体力。",
+    "rain_dance": "准备阶段，若你的手牌数为全场最少，你摸一张牌。",
+    "sandstorm": "准备阶段，若你的体力值为全场最高且高于全场最低体力值，你失去1点体力。",
+    "snowscape": "准备阶段，若你已受伤、体力值为全场最少且没有护甲，你获得1点护甲。",
+    "electric_terrain": "每个出牌阶段，你使用的第三张牌结算后，你摸一张牌。",
+    "grassy_terrain": "结束阶段，若你本回合未造成伤害，你可以选择摸一张牌或回复1点体力。",
+    "psychic_terrain": "你不能于自己的回合外主动使用伤害牌（响应其他牌时除外）。",
+    "misty_terrain": "每回合你首次将受到大于1点的伤害时，此伤害−1。",
+    "spikes": "目标准备阶段，若其装备区没有牌，其失去1点体力。",
+    "stealth_rock": "目标准备阶段，若其装备区至少有两张牌，其须弃置一张装备牌，否则失去1点体力。",
+    "toxic_spikes": "目标结束阶段，若其手牌数不小于体力值，其须弃置一张手牌，否则失去1点体力。",
+    "sticky_web": "目标计算与其他角色的距离时+1，且其出牌阶段不能通过技能增加【杀】的目标数。",
+    "haze": "目标不能通过自身技能增加其造成的伤害或减少其受到的伤害。",
+    "mist": "每回合限一次，当其他角色的技能将令目标区域内的牌离开时，目标可以取消此次移动。",
+    "safeguard": "目标不能成为其他角色的钉子牌的目标；首次进行延时锦囊判定前，目标可以弃置该延时锦囊并移除此光环。",
+    "heal_bell": "目标下个准备阶段，移除其钉子及此光环，然后若其未受伤，其摸一张牌；否则回复1点体力。",
+    "rapid_spin": "移除自己的钉子，然后摸一张牌。（须有自己的钉子才能使用）",
+    "defog": "移除场上的场地；或移除一名角色的全部局部环境。（须有可移除的目标才能使用）",
 }
 
 def _kind(
@@ -173,6 +197,26 @@ CARD_KINDS: tuple[CardKindDefinition, ...] = (
     _kind("dayuan", "大宛", CardCategory.EQUIPMENT, "坐骑，-1马：使自己到其他角色的距离-1。", "horse_minus_one"),
     _kind("zixing", "紫骍", CardCategory.EQUIPMENT, "坐骑，-1马：使自己到其他角色的距离-1。", "horse_minus_one"),
     _kind("hualiu", "骅骝", CardCategory.EQUIPMENT, "坐骑，+1马：使其他角色到自己的距离+1。", "horse_plus_one"),
+    # the pack 万象天境 (C01, the draft's section 7): the fourth kind of card, in four subtypes -- a weather and a
+    # terrain stand over the whole table, a hazard and an aura over one character --, and two tricks that clear them
+    _kind("sunny_day", "大晴天", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的天气槽，持续至你的下个回合结束。每名角色结束阶段，若其已受伤且手牌数不小于体力值，其可以弃置一张手牌并回复1点体力。", "weather"),
+    _kind("rain_dance", "求雨", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的天气槽，持续至你的下个回合结束。每名角色准备阶段，若其手牌数为全场最少，其摸一张牌。", "weather"),
+    _kind("sandstorm", "沙暴", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的天气槽，持续至你的下个回合结束。每名角色准备阶段，若其体力值为全场最高且高于全场最低体力值，其失去1点体力。", "weather"),
+    _kind("snowscape", "雪景", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的天气槽，持续至你的下个回合结束。每名角色准备阶段，若其已受伤、体力值为全场最少且没有护甲，其获得1点护甲。", "weather"),
+    _kind("electric_terrain", "电气场地", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的场地槽，持续至你的下个回合结束。每名角色每个出牌阶段，其使用的第三张牌结算后，其摸一张牌。", "terrain"),
+    _kind("grassy_terrain", "青草场地", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的场地槽，持续至你的下个回合结束。每名角色结束阶段，若其本回合未造成伤害，其可以选择摸一张牌或回复1点体力。", "terrain"),
+    _kind("psychic_terrain", "精神场地", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的场地槽，持续至你的下个回合结束。角色不能于自己的回合外主动使用伤害牌（响应其他牌时除外）。", "terrain"),
+    _kind("misty_terrain", "薄雾场地", CardCategory.ENVIRONMENT, "出牌阶段使用，置于全场的场地槽，持续至你的下个回合结束。每名角色每回合首次将受到大于1点的伤害时，此伤害−1。", "terrain"),
+    _kind("spikes", "撒菱", CardCategory.ENVIRONMENT, "出牌阶段对一名角色使用，置于其钉子槽，持续至其第二个回合结束。目标准备阶段，若其装备区没有牌，其失去1点体力。", "hazard"),
+    _kind("stealth_rock", "隐形岩", CardCategory.ENVIRONMENT, "出牌阶段对一名角色使用，置于其钉子槽，持续至其第二个回合结束。目标准备阶段，若其装备区至少有两张牌，其须弃置一张装备牌，否则失去1点体力。", "hazard"),
+    _kind("toxic_spikes", "毒菱", CardCategory.ENVIRONMENT, "出牌阶段对一名角色使用，置于其钉子槽，持续至其第二个回合结束。目标结束阶段，若其手牌数不小于体力值，其须弃置一张手牌，否则失去1点体力。", "hazard"),
+    _kind("sticky_web", "黏黏网", CardCategory.ENVIRONMENT, "出牌阶段对一名角色使用，置于其钉子槽，持续至其第二个回合结束。目标计算与其他角色的距离时+1，且其出牌阶段不能通过技能增加【杀】的目标数。", "hazard"),
+    _kind("haze", "黑雾", CardCategory.ENVIRONMENT, "出牌阶段对一名角色使用，置于其光环槽，持续至其下个回合结束。目标不能通过自身技能增加其造成的伤害或减少其受到的伤害。", "aura"),
+    _kind("mist", "白雾", CardCategory.ENVIRONMENT, "出牌阶段对一名角色使用，置于其光环槽，持续至其下个回合结束。每回合限一次，当其他角色的技能将令目标区域内的牌离开时，目标可以取消此次移动。", "aura"),
+    _kind("safeguard", "神秘守护", CardCategory.ENVIRONMENT, "出牌阶段对一名角色使用，置于其光环槽，持续至其下个回合结束。目标不能成为其他角色的钉子牌的目标；首次进行延时锦囊判定前，目标可以弃置该延时锦囊并移除此光环。", "aura"),
+    _kind("heal_bell", "治愈铃声", CardCategory.ENVIRONMENT, "出牌阶段对一名角色使用，置于其光环槽。目标下个准备阶段，移除其钉子及此光环，然后若其未受伤，其摸一张牌；否则回复1点体力。", "aura"),
+    _kind("rapid_spin", "高速旋转", CardCategory.TRICK, "出牌阶段使用，须自己的钉子槽有环境。移除自己的钉子，然后摸一张牌。", "immediate"),
+    _kind("defog", "清除浓雾", CardCategory.TRICK, "出牌阶段使用，须场上有可移除的环境。移除场上的场地；或对一名局部环境区有环境的角色使用，移除其全部局部环境。", "immediate"),
 )
 
 CARD_KIND_BY_NAME = {kind.name: kind for kind in CARD_KINDS}
@@ -286,5 +330,43 @@ def _build_card_definitions() -> tuple[CardDefinition, ...]:
     return tuple(definitions)
 
 
+# The prints of the pack 万象天境 (C01): twenty beside the cards of the rules, each by its suit, its rank and its kind's id.
+# The draft (7.7) gives the names and the counts -- the weather, the terrain, 黑雾, 白雾, 神秘守护 and 治愈铃声 one
+# each, 撒菱 and 隐形岩 two, 毒菱 and 黏黏网 one, and the two tricks that clear environments -- and says the suits are
+# the project's to choose: ten red and ten black, spread over the ranks from 6 to the Queen.  They are in the deck only
+# where the pack is on (``engine/match.py``), so a game laid out without it has the deck of the rules alone.
+C01_CARD_TABLE: tuple[tuple[Suit, str, str], ...] = (
+    (Suit.HEARTS, "7", "sunny_day"), (Suit.CLUBS, "8", "rain_dance"),
+    (Suit.DIAMONDS, "9", "sandstorm"), (Suit.SPADES, "10", "snowscape"),
+    (Suit.DIAMONDS, "6", "electric_terrain"), (Suit.CLUBS, "7", "grassy_terrain"),
+    (Suit.HEARTS, "8", "psychic_terrain"), (Suit.SPADES, "7", "misty_terrain"),
+    (Suit.SPADES, "6", "spikes"), (Suit.HEARTS, "6", "spikes"),
+    (Suit.DIAMONDS, "8", "stealth_rock"), (Suit.CLUBS, "9", "stealth_rock"),
+    (Suit.SPADES, "8", "toxic_spikes"), (Suit.SPADES, "9", "sticky_web"),
+    (Suit.SPADES, "J", "haze"), (Suit.HEARTS, "Q", "mist"),
+    (Suit.DIAMONDS, "J", "safeguard"), (Suit.HEARTS, "9", "heal_bell"),
+    (Suit.DIAMONDS, "7", "rapid_spin"), (Suit.CLUBS, "Q", "defog"),
+)
+
+
+def _build_c01_definitions() -> tuple[CardDefinition, ...]:
+    definitions: list[CardDefinition] = []
+    for suit, rank, kind_id in C01_CARD_TABLE:
+        kind = CARD_KIND_BY_ID[kind_id]
+        definitions.append(CardDefinition(
+            definition_id=f"{suit.value}_{rank}_{Edition.C01.value}_1",
+            kind_id=kind.kind_id, name=kind.name, category=kind.category,
+            suit=suit, rank=rank, point=RANK_POINTS[rank],
+            edition=Edition.C01, copy_number=1,
+            asset_key=kind.asset_key,
+        ))
+    return tuple(definitions)
+
+
 CARD_DEFINITIONS = _build_card_definitions()
-CARD_BY_ID = {card.definition_id: card for card in CARD_DEFINITIONS}
+"""The cards of the rules: the 108 as they were taken over and the 军争 52 beside them since 2026-12-23 -- the deck of
+every game that names no card pack, and the first 160 of the deck of a game with a pack of cards on."""
+C01_DEFINITIONS = _build_c01_definitions()
+"""The twenty cards of the pack 万象天境 (C01)."""
+ALL_CARD_DEFINITIONS = (*CARD_DEFINITIONS, *C01_DEFINITIONS)
+CARD_BY_ID = {card.definition_id: card for card in ALL_CARD_DEFINITIONS}

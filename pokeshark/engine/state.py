@@ -35,6 +35,11 @@ class ZoneKind(StrEnum):
     RESPONSE = "response"
     TEMPORARY = "temporary"
     PILE = "pile"
+    ENVIRONMENT = "environment"
+    """An environment area (the draft's 1.8, since 2026-12-23): the weather and the terrain of the whole table, and the
+    hazard and the aura of each character -- one zone a slot (``engine/environment.py``).  Independent of the regular
+    areas and of the piles: a card lies there as what is set over the table, and nothing that reads a hand, an
+    equipment area, a judgement area or a pile reads it."""
 
 
 class Visibility(StrEnum):
@@ -112,6 +117,10 @@ class GameState:
     """The round: one cycle of the fixed seating, normal turns only (an extra turn does not advance it).  A skill
     counts "每轮限 N 次" by it (``rules._scope_key("round")``).  Not in a snapshot: it follows from the game's
     course, and the digests of the recorded games stay what they were."""
+    card_packs: tuple[str, ...] = field(default=(), metadata={"digest": "default"})
+    """The packs of cards the game was laid out with (``data/packs.CARD_PACKS``: 万象天境), by id.  Empty where none is:
+    the deck is the rules' alone, there is no environment area, and the rules count three kinds of cards (the draft's 1.8: 未开启
+    环境模块时仍按原三类计算).  A recorded game names none, so its digest is what it was."""
     event_stack: list[EventFrame] = field(default_factory=list)
     result: str | None = None
     end_reason: str | None = None

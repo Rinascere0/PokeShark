@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from math import comb
 
-from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory, is_kill_kind, KILL_NATURE
+from pokeshark.data.cards import (ALL_CARD_DEFINITIONS, CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory,
+                             is_kill_kind, KILL_NATURE)
 from pokeshark.engine.actions import GameAction
 from pokeshark.engine.ai_beliefs import _team_probability, is_against, simple_beliefs
 from pokeshark.engine.ai_view import _known_allies, _public_equipment, _visible_definition, judgment_kinds
@@ -57,6 +58,9 @@ def card_score(view: ObservationView, action: GameAction, beliefs: dict[str, dic
 
 _IMMEDIATE = frozenset({"duel", "dismantle", "steal", "draw_two", "harvest", "barbarians", "arrows", "peach_garden", "borrow_sword"})
 """The tricks that take effect at once (集智 draws a card for each of them)."""
+_ENVIRONMENT_PLAYS = frozenset(kind.kind_id for kind in CARD_KIND_BY_ID.values()
+                               if kind.category is CardCategory.ENVIRONMENT) | {"rapid_spin", "defog"}
+"""The cards of the pack 万象天境 whose play is worth what ``ai_environment`` says."""
 
 
 def _by_own_skills(view: ObservationView, own: ObservedPlayer, action: GameAction) -> int:
@@ -119,6 +123,12 @@ def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
     if kind_id == "peach_garden":
         return _or_declined(20 * _missing(own) + round(16 * _table_units(
             view, own, beliefs, lambda player: 1.0, counts=lambda player: _missing(player) > 0)))
+    if kind_id in _ENVIRONMENT_PLAYS:
+        # an environment card, 高速旋转 or 清除浓雾 (the pack 万象天境): worth what it does to the table and to the seat
+        # it names (``ai_environment``; said there, for it stands on this module's own words)
+        from pokeshark.engine.ai_environment import environment_score
+
+        return environment_score(view, own, action, beliefs)
     if not targets:
         return 0
     if kind_id == "kill":
@@ -160,9 +170,10 @@ _OF_KIND: dict[str, frozenset[str]] = {}
 
 
 def _of_kind(kind_id: str) -> frozenset[str]:
-    """The cards of the deck that are of a kind, by their physical ids."""
+    """The cards the deck may hold that are of a kind, by their physical ids (the rules' cards, and the prints of the pack
+    万象天境 where it is on)."""
     if kind_id not in _OF_KIND:
-        _OF_KIND[kind_id] = frozenset(f"card:{definition.definition_id}" for definition in CARD_DEFINITIONS
+        _OF_KIND[kind_id] = frozenset(f"card:{definition.definition_id}" for definition in ALL_CARD_DEFINITIONS
                                       if definition.kind_id == kind_id)
     return _OF_KIND[kind_id]
 
@@ -536,6 +547,15 @@ KEPT_WORTH = {
     "guzhu_dao": 4, "zhuque_fan": 3.5,                       # the 军争 weapons kept in hand
     "baiyin_lion": 9, "tengjia": 8.5,                        # the 军争 armours: the cap and the nullity
     "hualiu": 5.5,                                           # the 军争 horse
+    # the pack 万象天境 (2026-12-23; in the deck only where the pack is on): a hazard and an aura are worth as a trick
+    # that names one seat -- what they do is ``ai_environment``'s to say --, a weather and a terrain as any trick of the
+    # middle (worth what the table lets them be used for), and the two that clear environments little: without what they
+    # clear they do nothing
+    "spikes": 5, "toxic_spikes": 5, "stealth_rock": 4, "sticky_web": 3.5,
+    "mist": 4.5, "safeguard": 4.5, "heal_bell": 4, "haze": 3.5,
+    "sunny_day": 3, "rain_dance": 3, "sandstorm": 3, "snowscape": 3,
+    "electric_terrain": 3, "grassy_terrain": 3, "psychic_terrain": 3, "misty_terrain": 3,
+    "rapid_spin": 2, "defog": 2.5,
 }
 """What a card is worth to whoever holds it, by its kind (anything else: 3): what the computer takes when it may
 choose a card it can see, and what it takes away first."""

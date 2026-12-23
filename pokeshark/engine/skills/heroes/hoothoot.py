@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import SHA_KINDS
 from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills.kit import AIMED_TRICKS
 from pokeshark.engine.state import Visibility
 
 FIVE = 5
 
-NAMED = frozenset({"sha", "duel", "dismantle", "steal", "indulgence"})
-"""The cards 立即使用 asks whom they are used at."""
+NAMED = frozenset(AIMED_TRICKS) | SHA_KINDS
+"""The cards 立即使用 asks whom they are used at: those that name a seat, a 杀 in its three kinds (火杀 and 雷杀
+since 2026-12-23) among them."""
 
 
 @register

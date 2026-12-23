@@ -271,7 +271,7 @@ _ODDS: dict[tuple[int, int], float] = {}
 
 def _more_kills(hand_first: int, hand_second: int) -> float:
     """How likely a seat with ``hand_first`` cards holds more 杀 than one with ``hand_second`` (neither hand is seen: a
-    card is a 杀 in 31 of 108).  The seat that has to play 杀 first -- the one that begins a duel -- loses when it has
+    card is a 杀 in the share of the deck that ``_KILL_IN_HAND`` names).  The seat that has to play 杀 first -- the one that begins a duel -- loses when it has
     no more of them than the other."""
     key = (hand_first, hand_second)
     if key not in _ODDS:

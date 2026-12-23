@@ -57,6 +57,9 @@ DAMAGE_HOOKS = frozenset({"before_damage", "damaged", "dealt_damage", "dying", "
                           "damage_amount", "damage_fixed", "damage_floor", "damage_prevented", "damage_nature"})
 DAMAGE_CARDS = frozenset({"sha", "duel", "barbarians", "arrows"})
 """The cards that deal damage by themselves (狙击, 专爱: a 伤害牌)."""
+DAMAGE_AMOUNTS = frozenset({"damage_amount", "damage_fixed"})
+"""The two queries by which a skill says how much the damage is (黑雾 keeps a character's own skill from raising what
+it deals and from lowering what it takes: ``environment.environment_keeps``)."""
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,9 @@ class SkillRules(SkillKit):
         self._skills_dirty = True
         self._running: set[tuple[str, str]] = set()
         """The (skill, hero) being asked now: a skill does not hear of what it does itself."""
+        self._skill_owners: list[str] = []
+        """Whose skill is running, the innermost last (``fire``, ``run_skill``, ``rescue_by_option``): the one whose
+        doing a move of a card is, as 白雾 asks (``environment._environment_mist_keeps``)."""
         self._opened: Started | None = None
         """The active skill the person's button opened and nothing is done of yet (``run_skill``).  Not the
         engine's ``_started``, which says that the game was."""
@@ -192,11 +198,13 @@ class SkillRules(SkillKit):
                 continue
             offer = skill.rescue_option(self, dying_id, rescuer_id)
             if offer is not None and offer[0] == option_id:
+                self._skill_owners.append(rescuer_id)
                 self._running.add((skill, rescuer_id))
                 try:
                     yield from run_skill_method(skill.rescue_apply(self, dying_id, rescuer_id))
                 finally:
                     self._running.discard((skill, rescuer_id))
+                    self._skill_owners.pop()
                 return
 
     # -- keeping: skills had, gained and lost ----------------------------------------------------------------------
@@ -455,6 +463,9 @@ class SkillRules(SkillKit):
                 if (skill.id, owner_id) in self._running or not self._player(owner_id).alive:
                     continue
                 event.who, event.skill = owner_id, skill
+                # under 黑雾 the skill of the one dealt to or dealing the damage raises and lowers nothing (万象天境)
+                amount = event.amount if timing == "before_damage" and self._environments else None
+                self._skill_owners.append(owner_id)
                 self._running.add((skill.id, owner_id))
                 self._depth += 1
                 try:
@@ -462,6 +473,9 @@ class SkillRules(SkillKit):
                 finally:
                     self._depth -= 1
                     self._running.discard((skill.id, owner_id))
+                    self._skill_owners.pop()
+                if amount is not None:
+                    event.amount = self.environment_keeps(timing, event, amount)
                 if self._pending and not self.finished:
                     # what a skill decided where nobody could be asked (a card 破格 earns for a skill it ignored) is
                     # done at once, not at the next place the engine settles
@@ -481,7 +495,10 @@ class SkillRules(SkillKit):
             if (skill.id, owner_id) in self._running or not self._player(owner_id).alive:
                 continue
             event.who, event.skill = owner_id, skill
+            before = event.value
             event.value = getattr(skill, "mod_" + query)(self, event)
+            if query in DAMAGE_AMOUNTS and self._environments:
+                event.value = self.environment_keeps("mod_" + query, event, before)
         return event.value
 
     def so_is(self, query: str, **fields: Any) -> tuple[Skill, str] | None:
@@ -531,7 +548,13 @@ class SkillRules(SkillKit):
         said["nature"] = nature
         amount = max(0, int(self.modify("damage_amount", amount, **said)))
         amount = max(0, int(self.modify("damage_fixed", amount, **said)))
+        # what the environments take off (薄雾场地) comes after the skills said how much and before the least any skill
+        # holds it to, so that 净体 holds of it too (the draft: 环境减伤优先于最终防止，净体额外抵抗环境减伤)
+        was = amount
+        amount = self.environment_cuts(source_id, target_id, amount, card_id, damage_kind)
+        cut = amount
         amount = max(amount, max(0, int(self.modify("damage_floor", 0, **said))))
+        self.environment_cut_told(target_id, was, cut, amount)
         if amount <= 0:
             self._append_log(f"对{self._hero_name(self._player(target_id))}的伤害被防止。")
             return None
@@ -556,6 +579,26 @@ class SkillRules(SkillKit):
         if event.prevented or self.finished:
             return None
         return event.source, event.target, max(0, int(event.amount)), event.nature
+
+    # -- what the environments say (万象天境; ``engine/environment.py`` has the say itself) -----------------------------
+
+    def environment_cuts(self, source_id: str | None, target_id: str, amount: int, card_id: str | None,
+                         damage_kind: DamageKind) -> int:
+        """``amount`` as the environments would have it where damage is dealt: the rules alone have no environments, and
+        it is what came."""
+        return amount
+
+    def environment_cut_told(self, target_id: str, before: int, after_cut: int, after_floor: int) -> None:
+        """The line of what ``environment_cuts`` took off: the rules alone have nothing to say."""
+        return None
+
+    def environment_keeps(self, timing: str, event: Event, before: Any) -> Any:
+        """What a skill's answer is kept at by the environments: the rules alone keep it at what the skill said."""
+        return event.amount if timing == "before_damage" else event.value
+
+    def _skill_target_most(self, skill: Skill, player_id: str) -> int:
+        """How many seats a use of the skill names in all."""
+        return max(1, skill.most_targets(self, player_id))
 
     def settle(self) -> AnyGenerator:
         """Do what was decided where nobody could be asked (``applies``)."""
@@ -979,8 +1022,8 @@ class SkillRules(SkillKit):
             return skill.opens and self._opens_for(intent.actor_id) and bool(seats)
         if not seats or len(set(intent.target_ids)) != len(intent.target_ids):
             return False
-        if not (1 <= len(intent.target_ids) <= max(1, skill.most_targets(self, intent.actor_id))):
-            return False
+        if not (1 <= len(intent.target_ids) <= self._skill_target_most(skill, intent.actor_id)):
+            return False               # 黏黏网 keeps a skill to one seat under it (万象天境)
         return all(seat in seats for seat in intent.target_ids)
 
     def run_skill(self, skill: Skill, player_id: str, target_id: str | None = None,
@@ -1008,6 +1051,7 @@ class SkillRules(SkillKit):
         by_computer = not opened and self._opens_for(player_id)
         outer_by, self._by_computer = self._by_computer, by_computer
         used = not opened
+        self._skill_owners.append(player_id)
         try:
             if len(ids) > 1:
                 yield from run_skill_method(skill.use_seats(self, player_id, ids))
@@ -1016,6 +1060,7 @@ class SkillRules(SkillKit):
         except Declined:
             pass
         finally:
+            self._skill_owners.pop()
             self._by_computer = outer_by
             started, self._opened = self._opened, outer
             if started is not None:

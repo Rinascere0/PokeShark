@@ -12,12 +12,14 @@ _OFFENSIVE_SKILLS = frozenset(skill.id for skill in SKILLS.values() if skill.off
 """The skills of the wild kingdom that harm: what a player did with one is evidence of whose side it is on."""
 
 _HARMING = frozenset({
-    "sha", "duel", "dismantle", "steal", "indulgence", "borrow_sword",
-    "wusheng", "longdan", "serpent_spear", "fanjian", "qixi", "guose", "lijian",
+    "sha", "sha_fire", "sha_thunder", "duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack",
+    "borrow_sword", "wusheng", "longdan", "serpent_spear", "fanjian", "qixi", "guose", "lijian",
 }) | _OFFENSIVE_SKILLS
-"""What a seat does to another that hurts it: cards and the skills of the standard heroes by the kind of their action,
-the skills of the wild kingdom that say they are offensive.  A 闪电 lies in the judgement area of the seat that played
-it and a 杀 asked for in answer names nobody, so no record of either says whom the seat meant to hurt."""
+"""What a seat does to another that hurts it: cards and the skills of the standard heroes by the kind of their action
+(a 火杀 and a 雷杀 as a 杀, 火攻 and 兵粮寸断 as the tricks that hurt: the 军争篇, since 2026-12-23 -- until the evening
+of that day a seat that struck the lord with a 火杀 had shown nothing), the skills of the wild kingdom that say they
+are offensive.  A 闪电 lies in the judgement area of the seat that played it and a 杀 asked for in answer names
+nobody, so no record of either says whom the seat meant to hurt; 铁索连环 and 酒 hurt nobody by themselves."""
 
 _HELPING = frozenset({"qingnang", "rende", "jieyin"})
 """What a seat does to another that helps it: the skills of the standard heroes that heal or give.  桃园结义, 桃 and

@@ -130,7 +130,7 @@ JUDGE_COLOUR = "#b9a0dc"
 MARK_FONT = 9            # the pixel size of a chip's word
 MARK_GAP = 3             # between two chips of a mark
 MARK_PAD = 6             # what a chip adds to the width of its word
-MARK_COLOURS = {"turned": "danger", "cut": "danger", "pile": "accent", "state": "muted"}
+MARK_COLOURS = {"turned": "danger", "cut": "danger", "pile": "accent", "state": "muted", "environment": "environment"}
 HAND_FONT = 12           # the pixel size of how many cards the seat holds
 HAND_ICON = (10, 11)     # the room the shape before that number takes -- two cards, one behind the other -- and how tall they are
 HAND_GAP = 3             # between the shape and the number
@@ -310,7 +310,10 @@ def tooltip_of(seat: dict) -> str:
             lines.append("<br/>".join(f"{where}：{escape(card_words(card))}" for card in cards))
     marks = [mark for mark in seat.get("chips", ()) if mark.get("tip") and mark["tip"] != mark["name"]]
     if marks:
-        lines.append("<br/>".join(f"{escape(mark['name'])}：{escape(mark['tip'])}" for mark in marks))
+        # the word of a chip, then what it says -- unless that says the word itself already (an environment set over the
+        # seat, the pack 万象天境: 撒菱（…放置，剩余2个回合）：…; ``tooltipOfSeat`` of shark.js writes the same)
+        lines.append("<br/>".join(escape(mark["tip"] if mark["tip"].startswith(mark["name"]) else f"{mark['name']}：{mark['tip']}")
+                                  for mark in marks))
     return "<br/><br/>".join(lines)
 
 

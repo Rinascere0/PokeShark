@@ -35,11 +35,73 @@ DONE = "\u2713"
 """The kinds of lines written bold."""
 
 
+class Field(QWidget):
+    """The zone that stands over the whole table while the environment pack is on (万象天境, 2026-12-23), on the line
+    above the table between whose turn it is and the keys: a tile for each of its slots (``table["field"]`` of the model:
+    the weather, the terrain) -- as a chip of a seat is, in the colour of the environment cards: the name of what stands
+    there and how many turns it has left --, or the word of the slot dim where nothing does.  The mouse resting on a tile
+    says what the environment does and who set it (``tip`` of the model).  A game laid out without the pack has no such
+    zone and shows none of it.  (``.sk-field`` of shark.css draws the same.)"""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._tiles: list[QLabel] = []
+        self._shown: list[dict] = []
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
+        self.hide()
+
+    def set_field(self, tiles) -> None:
+        """``tiles`` is ``table["field"]`` of the model (the weather, then the terrain), or nothing where the model has no
+        such key (a game laid out without the pack)."""
+        self._shown = [dict(tile) for tile in (tiles or ())]
+        while len(self._tiles) < len(self._shown):
+            tile = QLabel()
+            self.layout().addWidget(tile)
+            self._tiles.append(tile)
+        for index, label in enumerate(self._tiles):
+            if index >= len(self._shown):
+                label.hide()
+                continue
+            tile = self._shown[index]
+            look = "FieldTile" if tile["kind"] is not None else "FieldEmpty"
+            if label.objectName() != look:
+                label.setObjectName(look)
+                label.style().unpolish(label)
+                label.style().polish(label)
+            label.setText(self._written(tile))
+            label.setToolTip(tile["tip"])
+            label.show()
+        self.setVisible(bool(self._shown))
+
+    def tiles(self) -> list[dict]:
+        """What the tiles say, from the left: the ``id`` of the slot, ``words`` as a tile writes them in plain text
+        (``雪景 2回合``; the word of the slot where nothing stands), ``on`` (whether an environment stands there), the
+        ``name`` and the ``turns`` apart as the web's reading carries them, ``slot`` the word of the slot and ``tip``
+        (``reading.top.field`` of shark.js says the same; the tests compare them)."""
+        return [{"id": tile["id"], "words": self._words(tile), "on": tile["kind"] is not None,
+                 "name": tile["name"], "turns": tile["turns"], "slot": tile["slot_name"], "tip": tile["tip"]}
+                for tile in self._shown]
+
+    @staticmethod
+    def _words(tile: dict) -> str:
+        return tile["slot_name"] if tile["kind"] is None else f"{tile['name']} {tile['turns']}回合"
+
+    def _written(self, tile: dict) -> str:
+        """What a tile writes: its plain words (``_words``), the count of the turns smaller and not bold."""
+        if tile["kind"] is None:
+            return escape(tile["slot_name"])
+        return (f"<b>{escape(tile['name'])}</b>"
+                f"<span style=\"font-size:10px;font-weight:400\"> {tile['turns']}回合</span>")
+
+
 class TopBar(QFrame):
     """The line above the table, in three parts: at the left what is played; in the middle whose turn it is and
     which phase of it (``第 N 回合``, the phases of a turn as chips -- the one the game is in golden, those before it
-    dim -- and the seat whose turn it is); at the right the controls that hold for the whole game.  Resigning and
-    leaving are asked for twice: the first click arms the button for three seconds."""
+    dim -- and the seat whose turn it is), then the zone over the whole table while the environment pack is on
+    (``Field``); at the right the controls that hold for the whole game.  Resigning and leaving are asked for twice:
+    the first click arms the button for three seconds."""
 
     HEIGHT = TOP
     ARM_FOR = 3000
@@ -85,6 +147,8 @@ class TopBar(QFrame):
         row.addStretch(1)
         for widget in (self.lbl_turn, self.phases, self.lbl_who):
             row.addWidget(widget)
+        self.field = Field(self)
+        row.addWidget(self.field)
         row.addStretch(1)
         self.btn_log = QPushButton("战报")
         self.btn_log.setObjectName("Log")
@@ -203,10 +267,16 @@ class TopBar(QFrame):
         else:
             self.lbl_who.setText(model["current_name"])
         self._show_phases(model)
+        self.field.set_field(model["table"].get("field"))
         self.btn_auto.setEnabled(mine["alive"] and not over)
         self.btn_resign.setEnabled(not over and not watching)
         if over or watching:
             self.disarm()
+
+    def field_tiles(self) -> list[dict]:
+        """What the zone over the whole table says (``Field.tiles``): nothing in a game laid out without the environment
+        pack."""
+        return self.field.tiles()
 
     def _show_phases(self, model: dict) -> None:
         """The words of the turn and the chips of its phases: one for each phase in the order of a turn (the theme's,

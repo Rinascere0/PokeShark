@@ -1,4 +1,4 @@
-"""The skills of 贪心栗鼠 (pachirisu): 颊囊."""
+"""The skills of 咚咚鼠 (pachirisu): 颊囊.  The rat was renamed on the draft v0.8.3 (its Dedenne); the id stays."""
 
 from __future__ import annotations
 
