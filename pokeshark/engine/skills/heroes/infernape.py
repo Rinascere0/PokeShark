@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -37,7 +38,8 @@ class Dianran(Skill):
         if ev.player != ev.who:
             return
         g.set_flag(ev.who, "dianran_live", None)
-        if ev.how == "use" and ev.kind == "sha" and g.flag(ev.who, "dianran") and not g.flag(ev.who, "dianran_locked"):
+        if (ev.how == "use" and is_kill_kind(ev.kind) and g.flag(ev.who, "dianran")
+                and not g.flag(ev.who, "dianran_locked")):
             g.set_flag(ev.who, "dianran_live", True, until="turn")
             g.set_flag(ev.who, "dianran", None)
             g.set_state(ev.who, "burn", False)

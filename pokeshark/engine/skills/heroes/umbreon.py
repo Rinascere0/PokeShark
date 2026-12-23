@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.data.cards import CARD_KIND_BY_ID
+from pokeshark.data.cards import CARD_KIND_BY_ID, is_kill_kind
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -54,7 +54,7 @@ class Qizha(Skill):
             g.set_flag(ev.who, "qizha_raise", None)
 
     def on_card_resolved(self, g, ev) -> None:
-        if ev.player == ev.who and ev.kind == "sha":
+        if ev.player == ev.who and is_kill_kind(ev.kind):
             g.unlend(ev.who)
 
     def mod_damage_amount(self, g, ev) -> int:

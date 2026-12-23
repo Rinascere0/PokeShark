@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pokeshark.engine.segments import Declined
-from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, is_damage_card, register
 
 
 @register
@@ -95,7 +95,7 @@ class Wufang(Skill):
     def on_card_committed(self, g, ev) -> None:
         # the phase's FIRST damage card is the marked one; its mark answers this card's resolution alone
         if (ev.player != ev.who or ev.how != "use" or g.finished or g.flag(ev.who, "wufang_first_id")
-                or ev.kind not in ("sha", "duel", "barbarians", "arrows")):
+                or not is_damage_card(ev.kind)):
             return
         g.set_flag(ev.who, "wufang_first_id", ev.cards[0] if ev.cards else ev.kind, until="play")
         g.set_flag(ev.who, "wufang_armed", True, until="resolution")

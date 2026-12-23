@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -19,7 +20,7 @@ class Jiqiao(Skill):
         return int(ev.value) + g.parameter(ev.player, "jiqiao_x", default=1) if ev.player == ev.who else ev.value
 
     def on_card_committed(self, g, ev) -> AnyGenerator:
-        if ev.player != ev.who or ev.kind != "sha" or ev.how != "use" or not ev.cards or g.finished:
+        if ev.player != ev.who or not is_kill_kind(ev.kind) or ev.how != "use" or not ev.cards or g.finished:
             return
         if g.times_used(ev.who, "jiqiao_draw", "turn") >= g.parameter(ev.who, "jiqiao_y", default=1):
             return

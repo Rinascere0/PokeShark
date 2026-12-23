@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
@@ -71,7 +72,7 @@ class Yinhuo(Skill):
     def on_card_committed(self, g, ev) -> AnyGenerator:
         """The next 杀 is this one, dodged or not: the fire is said on the use, and only this kill keeps it --
         the next 杀 of the phase commits after it, and clears what is left of it."""
-        if ev.player != ev.who or ev.kind != "sha":
+        if ev.player != ev.who or not is_kill_kind(ev.kind):
             return
         if g.flag(ev.who, "yinhuo_armed"):
             g.set_flag(ev.who, "yinhuo_armed", None)

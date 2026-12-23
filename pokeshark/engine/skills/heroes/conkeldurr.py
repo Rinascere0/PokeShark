@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.skills import DAMAGE_CARDS, Skill, register
 
 
@@ -21,7 +22,7 @@ class Quanli(Skill):
 
     def on_card_committed(self, g, ev) -> None:
         """The first red 杀 of the turn is the one that deals one more: it is marked where it is committed."""
-        if (ev.player != ev.who or ev.kind != "sha" or ev.how != "use" or not ev.cards
+        if (ev.player != ev.who or not is_kill_kind(ev.kind) or ev.how != "use" or not ev.cards
                 or g.color(ev.cards[0]) != "red" or g.flag(ev.who, "quanli_red")):
             return
         g.set_flag(ev.who, "quanli_red", ev.cards[0], until="turn")

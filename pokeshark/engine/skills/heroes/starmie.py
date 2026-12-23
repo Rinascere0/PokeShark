@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import SHA_KINDS, is_kill_kind
 from pokeshark.engine.segments import Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 from pokeshark.engine.state import GamePhase
@@ -51,7 +52,7 @@ class Faguang(Skill):
         used, a hand card taken, and the two go by different words.  The seat holds the skill not: its prompts are
         named ask:发光 (prompt_of)."""
         choices = []
-        kills = tuple(card_id for card_id in g.cards_of(seat, kinds=("sha",), equipment=False)
+        kills = tuple(card_id for card_id in g.cards_of(seat, kinds=SHA_KINDS, equipment=False)
                       if g.is_kill_target(seat, ev.who, card_id))
         if kills:
             choices.append(("sha", f"对{g.name(ev.who)}使用一张【杀】", "sha"))

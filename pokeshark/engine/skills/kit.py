@@ -24,8 +24,11 @@ ARMOUR_CAP = 5
 """The most armour a player may hold (the draft's 护甲: damage takes it before the vigour)."""
 
 IMMEDIATE_TRICKS = ("duel", "dismantle", "steal", "draw_two", "borrow_sword", "barbarians", "arrows", "peach_garden",
-                    "harvest", "negate")
-"""The tricks that are not delayed (恶作: a red basic card as any of them)."""
+                    "harvest", "negate", "fire_attack", "iron_chain")
+"""The tricks that are not delayed (恶作: a red basic card as any of them).  火攻 and 铁索连环 are among them since
+2026-12-24 (PENDING 125: the 军争 tricks came after the list, and 恶作 could be neither); 兵粮寸断 is delayed and is
+not.  A trick of the list that names seats names one, 铁索连环 one or two (the 段 of 恶作 asks its second seat in a
+place of its own: the most a place takes is one number for the page, whatever way the 段 went)."""
 
 AIMED_TRICKS = ("duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack", "iron_chain")
 """The cards that name whom they are used at, as a card of the hand used as it is (``usable_now``,

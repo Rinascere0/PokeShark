@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
@@ -51,7 +52,7 @@ class Yanggong(Skill):
         if g.finished:
             return
         yield from g.reveal(player_id, card_id)
-        real = g.card_kind(card_id) == "sha"
+        real = is_kill_kind(g.card_kind(card_id))
         g.set_flag(player_id, "yanggong", True)
         if real and not dodged:
             yield from g.use_card(player_id, card_id, (target_id,), skill=self)       # 按杀结算
