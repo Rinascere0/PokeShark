@@ -600,6 +600,15 @@
         return (request.context || {}).segment || null;
     }
 
+    /** Whether the 段 of ``request`` is the settlement of a 过河拆桥 or a 顺手牵羊: every place of it is a pick of
+     * the trick's own (presenter.settling_segment). */
+    function settlingSegment(request) {
+        var told = segmentOf(request);
+        if (!told || !told.length) return false;
+        var kinds = {dismantle_area: true, steal_area: true, dismantle_visible_card: true, steal_visible_card: true};
+        return told.every(function (place) { return kinds[place.kind] === true; });
+    }
+
     /** The way the places before one were filled, as its ``after`` names it. */
     function segmentKey(picks) {
         var ids = [];
@@ -1177,7 +1186,14 @@
         // all the rules ask for, the click is the confirm -- a tray that takes several, or one that arranges, keeps
         // its key, for what one click means is then the player's to say.  What the arrangement is besides the first
         // answer is left for the page to send as the requests come (``traySteps``: 观星, an area whose cards are several)
-        if (request.max === 1 && segmentOf(request) === null) return plan(model, choice).answer;   // a 段 is sent whole by 确定
+        // a 段 is sent whole by 确定 -- but the settlement of 过河拆桥 and 顺手牵羊 is one whose every place is the
+        // trick's own pick, and what its last pick completes is sent at once (2026-12-22, the user's word: 在选择目
+        // 标的牌后不需要点确定，直接生效) -- presenter.click_tray
+        if (segmentOf(request) === null) {
+            if (request.max === 1) return plan(model, choice).answer;
+        } else if (settlingSegment(request)) {
+            return plan(model, choice).answer;          // the settlement's max counts its places, not its answers
+        }
         return null;
     }
 
@@ -2194,6 +2210,11 @@
                         return ids.indexOf(skillId) < ids.indexOf(first) ? skillId : first;
                     });
                 choice.cards = [cardId];
+                // a trick that names everyone it is for by rule is played the moment its card is clicked -- nothing is
+                // chosen after it (2026-12-22, the user's word: 默认全目标的锦囊不要求选择目标); a skill chosen by its
+                // button keeps its own way -- presenter.click_card
+                var whole = choice.by_skill ? null : own.find(function (action) { return action.whole; }) || null;
+                if (whole !== null) return this.cameTo({type: 'action', id: whole.id});
             }
         }
         choice.targets = [];

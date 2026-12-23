@@ -944,7 +944,8 @@
     "target_names": [],
     "cost": [],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "play:dismantle:card:spades_4_standard_1:AI4",
@@ -987,7 +988,8 @@
     ],
     "cost": [],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "play:dismantle:card:spades_4_standard_1:AI1",
@@ -1030,7 +1032,8 @@
     ],
     "cost": [],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "play:dismantle:card:spades_4_standard_1:AI2",
@@ -1073,7 +1076,8 @@
     ],
     "cost": [],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "play:duel:card:spades_A_standard_2:AI4",
@@ -1116,7 +1120,8 @@
     ],
     "cost": [],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "play:duel:card:spades_A_standard_2:AI1",
@@ -1159,7 +1164,8 @@
     ],
     "cost": [],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "play:duel:card:spades_A_standard_2:AI2",
@@ -1202,7 +1208,8 @@
     ],
     "cost": [],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_5_standard_1:AI4",
@@ -1251,7 +1258,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_5_standard_1:AI1",
@@ -1300,7 +1308,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_5_standard_1:AI2",
@@ -1349,7 +1358,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_4_standard_1:AI4",
@@ -1394,7 +1404,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_4_standard_1:AI1",
@@ -1439,7 +1450,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_4_standard_1:AI2",
@@ -1484,7 +1496,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_A_standard_2:AI4",
@@ -1529,7 +1542,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_A_standard_2:AI1",
@@ -1574,7 +1588,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    },
    {
     "id": "skill:qixi:card:spades_A_standard_2:AI2",
@@ -1619,7 +1634,8 @@
      }
     ],
     "choice": null,
-    "most": 1
+    "most": 1,
+    "whole": false
    }
   ]
  },

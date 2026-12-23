@@ -1147,7 +1147,7 @@ class ReadingsTests(unittest.TestCase):
             ("双刃: the card of the contest is sent by 确定", {"models": [live["shuangren_pindian"]], "do": [contest, "use"]}),
             ("双刃: 取消 says 不拼点", {"models": [live["shuangren_pindian"]], "do": ["cancel"]}),
             ("妖吻: what is equipped is on loan among the answers",
-             {"models": [live["yaowen_cost"]], "do": ["card:" + lent(live["yaowen_cost"]), "use"]}),
+             {"models": [live["give"]], "do": ["card:" + lent(live["give"]), "use"]}),
             ("突袭: exactly two of the cards shown, the key dark for one and lit for two",
              {"models": [live["mixuan_cards"]], "do": ["tray:shown:0", "use", "tray:shown:1", "use"]}),
             ("突袭: 取消 is the whole 段 not used, picks and all", {"models": [live["mixuan_cards"]], "do": ["tray:shown:0", "tray:shown:1", "cancel"]}),
@@ -1637,9 +1637,9 @@ class ClientTests(unittest.TestCase):
         cards = [item["id"] for item in discard["hand"] if item.get("option")]
         first, one, other, played = self.play(models=[discard], do=["card:" + cards[0], "card:" + cards[1], "use"])
         self.assertEqual((first["sent"], first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"]), ([], "弃置", False))
-        self.assertEqual((one["state"]["choice"]["chosen"], one["reading"]["bar"]["useTip"]), (["discard:card:spades_A_standard_1"], "闪电 ♠A"))
-        self.assertEqual((other["state"]["choice"]["chosen"], other["reading"]["bar"]["useTip"]), (["discard:card:hearts_A_standard_1"], "桃园结义 ♥A"))
-        self.assertEqual(played["sent"], self.answer_to(discard["request"]["id"], {"type": "choice", "ids": ["discard:card:hearts_A_standard_1"]}))
+        self.assertEqual((one["state"]["choice"]["chosen"], one["reading"]["bar"]["useTip"]), (["discard:card:hearts_6_standard_1"], "桃 ♥6"))
+        self.assertEqual((other["state"]["choice"]["chosen"], other["reading"]["bar"]["useTip"]), (["discard:card:clubs_3_standard_1"], "过河拆桥 ♣3"))
+        self.assertEqual(played["sent"], self.answer_to(discard["request"]["id"], {"type": "choice", "ids": ["discard:card:clubs_3_standard_1"]}))
         # one that takes several keeps what is down, in the order it went down, until its key
         cards = [item["id"] for item in zhiheng["hand"] if item.get("option")]
         one, two, one_again, played, again = self.play(models=[zhiheng], do=["card:" + cards[0], "card:" + cards[1], "card:" + cards[0], "use", "use"])[1:]
@@ -1698,8 +1698,9 @@ class ClientTests(unittest.TestCase):
         played, cancelled, followed = self.play(models=[order], do=arrange + ["use", "cancel"] + takes[:1])[5:]
         self.assertEqual((played["sent"], cancelled["sent"], followed["sent"]),
                          (self.answer_to(order["request"]["id"], plan["answer"]), [], self.answer_to(follow[0]["request"]["id"], rest[0]["answer"])))
-        # 过河拆桥: the settlement is one 段 (2026-12-22) -- the weapon clicked opens the card place in the pick, the card
-        # clicked there is the one taken, and 确定 sends the two in one answer
+        # 过河拆桥: the settlement is one 段 (2026-12-22) -- the weapon clicked opens the card place in the pick, and
+        # the card clicked there is the one taken and sends the two in one answer at once (2026-12-23, the user's word:
+        # 在选择目标的牌后不需要点确定，直接生效)
         table, area = stopped(dict(mode="five_player_identity", difficulty="medium", hero="sunquan", seed=20261218), "dismantle_area")
         target = next(seat for seat in area["seats"] if seat["id"] == area["request"]["context"]["target_id"])
         weapon = target["slots"][0]["card"]["id"]
@@ -1713,13 +1714,13 @@ class ClientTests(unittest.TestCase):
         presenter.click_tray(area, choice, "shown", taken)
         plan = presenter.plan(area, choice)
         self.assertEqual(plan["answer"], {"type": "choice", "ids": ["equipment", "card:" + weapon]})
-        steps = self.play(models=[area], do=["tray:areas:1", "tray:shown:" + str(taken), "use"])
-        clicked, card, played = steps[1:]
+        steps = self.play(models=[area], do=["tray:areas:1", "tray:shown:" + str(taken)])
+        clicked, card = steps[1:]
         self.assertEqual((clicked["reading"]["tray"]["layout"], [item["chosen"] for item in clicked["reading"]["tray"]["zones"][0]["items"]]),
                          ("pick", [False, False]))
         self.assertEqual((card["reading"]["tray"]["layout"], [item["chosen"] for item in card["reading"]["tray"]["zones"][0]["items"]]),
                          ("pick", [True, False]))
-        self.assertEqual((played["sent"], played["state"]["queue"]),
+        self.assertEqual((card["sent"], card["state"]["queue"]),
                          (self.answer_to(area["request"]["id"], plan["answer"]), []))
 
     # what the server says
@@ -2465,7 +2466,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((states[2]["turn"], states[2]["turnPhase"], states[2]["who"], [phase["state"] for phase in states[2]["phases"]]),
                          ("对局结束", "", "", ["none"] * 6))
         self.assertEqual([(states[0]["turn"], states[0]["turnPhase"], states[0]["who"]), (states[1]["turn"], states[1]["turnPhase"], states[1]["who"])],
-                         [("第 45 回合", "弃牌阶段", "张飞"), ("第 31 回合", "准备阶段", "张辽")])
+                         [("第 10 回合", "弃牌阶段", "刘备"), ("第 31 回合", "准备阶段", "张辽")])
         # a model without phases, and one whose phase is none of theirs: no chips, and none on
         bare = dict(opening)
         del bare["phases"]

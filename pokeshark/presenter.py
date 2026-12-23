@@ -794,6 +794,7 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
                 "cost": [card for card_id in action["cost"] if (card := card_view(card_id, theme)) is not None],
                 "choice": action["choice"],
                 "most": action.get("most", 1),
+                "whole": action.get("whole", False),
             } for action in request["actions"]],
         }
 
@@ -1774,6 +1775,17 @@ ORDER_PROMPTS = ("guanxing_order", "guanxing_bottom_order")
 AREA_PROMPTS = ("dismantle_area", "steal_area", "card_choice_area")
 """The prompts that ask for an area of a seat: 过河拆桥, 顺手牵羊 and 寒冰剑 (which asks by the name of its own,
 ``card_choice``)."""
+SETTLEMENT_PROMPTS = ("dismantle_area", "steal_area", "dismantle_visible_card", "steal_visible_card")
+"""The places of the 段 that settles a 过河拆桥 or a 顺手牵羊: which area of the seat, then which of its visible
+cards.  What the last pick of that 段 completes is sent at once (2026-12-22, the user's word: 在选择目标的牌后不
+需要点确定，直接生效) -- 取消 would mean nothing, the trick being already on the table."""
+
+
+def settling_segment(request: Mapping[str, Any] | None) -> bool:
+    """Whether the 段 of ``request`` is the settlement of a 过河拆桥 or a 顺手牵羊: every place of it is a pick of
+    the trick's own."""
+    told = segment_of(request)
+    return told is not None and bool(told) and all(place["kind"] in SETTLEMENT_PROMPTS for place in told)
 TRAY_LABELS = {"hand": "手牌", "equip": "装备", "shown": "展示牌", "top": "牌堆顶", "bottom": "牌堆底", "judge": "判定区"}
 LOAN_LABELS = {"equip": "装备", "judge": "判定"}
 """What says where a card of mine on loan in the row of the hand lies: what I have equipped, what lies in my judgement
@@ -2057,8 +2069,16 @@ def click_tray(model: Mapping[str, Any], choice: Choice, zone_id: str, index: in
         choice.note = note
     _pick(request, choice, item["option"])
     # what the arrangement is besides the first answer is left for the pages to send as the requests come
-    # (``tray_steps``: 观星, an area whose cards are several); a 段 is sent whole by 确定
-    if segment_of(request) is None and request["max"] == 1:
+    # (``tray_steps``: 观星, an area whose cards are several); a 段 is sent whole by 确定 -- but the settlement of
+    # 过河拆桥 and 顺手牵羊 is one whose every place is the trick's own pick, and what its last pick completes is
+    # sent at once (2026-12-22, the user's word: 在选择目标的牌后不需要点确定，直接生效; 取消 would mean nothing,
+    # the trick being already on the table)
+    if segment_of(request) is None:
+        if request["max"] == 1:
+            return plan(model, choice)["answer"]
+    elif settling_segment(request):
+        # the settlement is the person's whole asking: what its last pick completes is the answer, the 段's max
+        # counting its places and not its answers
         return plan(model, choice)["answer"]
     return None
 
@@ -2114,6 +2134,12 @@ def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict |
             choice.skill = None if any(not action["skill"] for action in own) else min(
                 {action["skill"] for action in own}, key=skills.index)   # the first in the region, were there several
             choice.cards = [card_id]
+        # a trick that names everyone it is for by rule is played the moment its card is clicked -- nothing is
+        # chosen after it (2026-12-22, the user's word: 默认全目标的锦囊不要求选择目标); a skill chosen by its
+        # button keeps its own way
+        whole = None if choice.by_skill else next((action for action in own if action.get("whole")), None)
+        if whole is not None:
+            return {"type": "action", "id": whole["id"]}
     choice.targets = []
     return None
 

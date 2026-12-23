@@ -8,7 +8,7 @@ DUEL = ("accelgor", "caocao")
 
 
 class ZhuanaiTests(SkillCase):
-    def test_a_card_of_the_sort_of_the_first_card_of_the_phase_cannot_be_answered(self) -> None:
+    def test_the_first_card_of_the_phase_is_covered_and_no_seat_answers_it_in_any_form(self) -> None:
         engine = self.scene(DUEL)
         self.clear_hand(engine)
         self.equip(engine, "P1", "crossbow")
@@ -18,32 +18,49 @@ class ZhuanaiTests(SkillCase):
         route = Router({"zhuanai": YES, "flash": lambda request: option(request, words="闪")})
         self.fired(engine, "play_started", "P1", route)              # the entry is the play phase's start
         self.assertEqual(self.asked(route), [("P1", "zhuanai")])
-        self.acted(engine, "play:kill", route)                       # the first card: as any 杀
-        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "flash"], ["AI1"])
-        self.assertEqual(self.hp(engine, "AI1"), 4)
-        self.acted(engine, "play:kill", route)                       # the first of its category: covered
-        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "flash"], ["AI1"])
-        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (3, ["shan", "shan"]))
-        self.assertEqual(self.said(engine, "仅有一个目标，不可被响应"), 1)
-        self.told(engine, mark, "迅捷虫发动专爱，进入专爱状态", "此牌与第一张牌类型相同且仅有一个目标，不可被响应",
-                  "曹操受到迅捷虫造成的1点杀伤害")
+        self.acted(engine, "play:kill", route)                       # the first card: of its own category
+        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "flash"], [])
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.acted(engine, "play:kill", route)                       # the second of its category: covered
+        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "flash"], [])
+        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (2, ["shan", "shan", "shan"]))
+        self.assertEqual(self.said(engine, "仅有一个目标，不可被响应"), 2)
+        self.told(engine, mark, "迅捷虫发动专爱，进入专爱状态", "此牌是本阶段首张牌且仅有一个目标，不可被响应",
+                  "曹操受到迅捷虫造成的1点杀伤害", "此牌与第一张牌类型相同且仅有一个目标，不可被响应")
 
-    def test_only_the_first_two_of_the_category_are_covered_and_a_second_target_is_answered(self) -> None:
+    def test_a_covered_kill_is_not_put_to_the_judgement_of_the_bagua_formation(self) -> None:
+        # the user's word of 2026-12-22: 不可被响应即不能以任何形式被闪，八卦阵开不了
+        engine = self.scene(DUEL)
+        self.clear_hand(engine)
+        self.equip(engine, "P1", "crossbow")
+        self.equip(engine, "AI1", "bagua_formation")
+        self.give(engine, "P1", "sha", "sha")
+        self.give(engine, "AI1", "shan", "shan")
+        mark = len(self.texts(engine))
+        route = Router({"zhuanai": YES, "flash": lambda request: option(request, words="闪")})
+        self.fired(engine, "play_started", "P1", route)
+        self.acted(engine, "play:kill", route)                       # the first card: covered
+        self.acted(engine, "play:kill", route)                       # the second of its category: covered
+        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "flash"], [])
+        self.assertEqual([text for text in self.texts(engine)[mark:] if "八卦阵" in text], [])
+        self.assertEqual(self.hp(engine, "AI1"), 2)
+        self.told(engine, mark, "此牌是本阶段首张牌且仅有一个目标，不可被响应", "曹操受到迅捷虫造成的1点杀伤害")
+
+    def test_only_the_first_two_of_the_category_are_covered(self) -> None:
         engine = self.scene(DUEL)
         self.clear_hand(engine)
         self.equip(engine, "P1", "crossbow")
         self.give(engine, "P1", "sha", "sha", "sha", "sha")
         self.give(engine, "AI1", "shan", "shan", "shan", "shan")
-        mark = len(self.texts(engine))
         route = Router({"zhuanai": YES, "flash": lambda request: option(request, words="闪")})
         self.fired(engine, "play_started", "P1", route)
-        self.acted(engine, "play:kill", route)                       # the first card: as any 杀
-        self.acted(engine, "play:kill", route)                       # 1st of its kind: covered
-        self.acted(engine, "play:kill", route)                       # 2nd: covered
-        self.acted(engine, "play:kill", route)                       # 3rd: answered as any 杀
+        self.acted(engine, "play:kill", route)                       # the first card: covered
+        self.acted(engine, "play:kill", route)                       # the second of its category: covered
+        self.acted(engine, "play:kill", route)                       # the third: answered as any 杀
+        self.acted(engine, "play:kill", route)                       # the fourth: answered as any 杀
         self.assertEqual([seat for seat, kind in self.asked(route) if kind == "flash"],
-                         ["AI1", "AI1"])                               # the first card and the third of its kind
-        self.assertEqual(self.hp(engine, "AI1"), 2)                    # only the two covered kills went unanswered
+                         ["AI1", "AI1"])                               # the third and the fourth 杀 alone
+        self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (2, ["shan", "shan"]))
         self.assertEqual(self.said(engine, "仅有一个目标，不可被响应"), 2)
 
     def test_a_card_of_another_sort_costs_a_hand_card(self) -> None:
@@ -55,8 +72,8 @@ class ZhuanaiTests(SkillCase):
         mark = len(self.texts(engine))
         route = Router({"zhuanai": YES, "zhuanai:owe": lambda request: option(request, words="桃")})
         self.fired(engine, "play_started", "P1", route)
-        self.acted(engine, "play:kill", route)                       # basic: the first card
-        self.assertNotIn(("P1", "zhuanai:owe"), self.asked(route))
+        self.acted(engine, "play:kill", route)                       # basic: the first card, covered
+        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "flash"], [])
         self.acted(engine, "play:draw_two", route)                   # a trick: another sort
         self.assertEqual([kind for _, kind in self.asked(route) if kind == "zhuanai:owe"], ["zhuanai:owe"])
         self.assertEqual((self.kinds(engine, "P1"), self.hp(engine, "AI1")), (["sha", "tao"], 3))
@@ -77,20 +94,23 @@ class ZhuanaiTests(SkillCase):
         self.assertIn("axe", self.kinds(engine, "P1", equipment=True))        # the cost came from the hand alone
         self.told(engine, mark, "迅捷虫发动专爱，弃置【桃】。")
 
-    def test_a_card_played_for_another_one_costs_another_card_the_same(self) -> None:
+    def test_a_counter_kill_of_the_first_card_s_sort_neither_costs_nor_is_answered(self) -> None:
         engine = self.scene(DUEL)
         self.clear_hand(engine)
-        self.give(engine, "P1", "duel", "sha", "tao", "tao")
+        self.give(engine, "P1", "sha", "sha", "duel", "tao", "tao")
         self.give(engine, "AI1", "sha", "sha")
         mark = len(self.texts(engine))
         route = Router({"zhuanai": YES, "duel_kill": lambda request: option(request, category="kill"),
                         "zhuanai:owe": lambda request: option(request, words="桃")})
         self.fired(engine, "play_started", "P1", route)
-        self.acted(engine, "play:duel", route)                       # the first card: a trick
-        self.assertEqual([kind for _, kind in self.asked(route) if kind == "zhuanai:owe"], ["zhuanai:owe"])
-        # its 杀 of the duel cost a 桃
-        self.assertEqual((self.kinds(engine, "P1"), self.hp(engine, "P1")), (["tao"], 3))
-        self.told(engine, mark, "曹操为决斗打出第1张【杀】", "迅捷虫发动专爱，弃置【桃】", "迅捷虫为决斗打出第1张【杀】")
+        self.acted(engine, "play:kill", route)                       # the first card: basic, covered
+        self.acted(engine, "play:duel", route)                       # a trick: another sort, the cost is owed
+        # the 杀 of the duel is of the first card's category: it costs nothing, and 曹操 may not answer it
+        self.assertEqual((self.kinds(engine, "P1"), self.hp(engine, "P1"), self.hp(engine, "AI1")),
+                         (["tao"], 4, 2))
+        self.told(engine, mark, "曹操为决斗打出第1张【杀】",
+                  "迅捷虫为决斗打出第1张【杀】", "曹操不可响应此牌，未能打出【杀】",
+                  "曹操受到迅捷虫造成的1点决斗伤害", "迅捷虫发动专爱，弃置【桃】")
 
     def test_a_trick_of_the_sort_of_the_first_card_cannot_be_nullified_nor_answered(self) -> None:
         engine = self.scene(DUEL)
@@ -100,11 +120,13 @@ class ZhuanaiTests(SkillCase):
         mark = len(self.texts(engine))
         route = Router({"zhuanai": YES})
         self.fired(engine, "play_started", "P1", route)
-        self.acted(engine, "play:draw_two", route)                   # a trick: the first card
-        self.acted(engine, "play:duel", route)                       # asked of AI1 for the first card only
-        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "nullification"], ["AI1"])
+        self.acted(engine, "play:draw_two", route)                   # a trick: the first card, covered
+        self.acted(engine, "play:duel", route)                       # of the same sort: covered too
+        self.assertEqual([seat for seat, kind in self.asked(route) if kind == "nullification"], [])
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "AI1")), (3, ["sha", "negate"]))
-        self.told(engine, mark, "迅捷虫使用【决斗】", "此牌与第一张牌类型相同且仅有一个目标，不可被响应", "【决斗】不可被【无懈可击】响应",
+        self.told(engine, mark, "迅捷虫使用【无中生有】", "此牌是本阶段首张牌且仅有一个目标，不可被响应",
+                  "【无中生有】不可被【无懈可击】响应", "迅捷虫使用【决斗】",
+                  "此牌与第一张牌类型相同且仅有一个目标，不可被响应", "【决斗】不可被【无懈可击】响应",
                   "曹操不可响应此牌，未能打出【杀】", "曹操受到迅捷虫造成的1点决斗伤害")
 
     def test_saying_no_leaves_the_phase_free_and_the_first_card_counts_all_the_same(self) -> None:

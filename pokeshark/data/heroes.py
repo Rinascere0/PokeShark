@@ -286,7 +286,7 @@ _hero("porygonz", "3D龙Z", Faction.WILD, Gender.NONE, 3, (
 ))
 _hero("espeon", "太阳精灵", Faction.WILD, Gender.NONE, 3, (
     ("yuanshi", "远视", "锁定技，摸牌阶段开始时若有手牌，跳过该阶段；每回合限两次，失去最后一张手牌后摸两张牌。", False, "locked"),
-    ("wangpai", "王牌", "需要响应时，若仅有一张手牌且与所需牌类别相同，可将其当所需牌使用或打出。", False),
+    ("wangpai", "王牌", "需要使用基本牌或需要响应牌时，若仅有一张手牌且与所需牌类别相同，可将其当所需牌使用或打出。", False),
 ))
 _hero("serperior", "君主蛇", Faction.WILD, Gender.NONE, 4, (
     ("gupi", "孤僻", "锁定技，回合外，每次获得牌后弃置两张牌；每次不因使用或打出而失去牌后摸两张牌。各效果每回合限两次，且不因本技能产生的牌移动触发。", False, "locked"),

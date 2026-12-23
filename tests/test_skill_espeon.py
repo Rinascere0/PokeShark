@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.kinds import DamageKind
+
 from tests.skill_case import YES, Router, SkillCase, drive, option
 
 
@@ -136,3 +138,44 @@ class WangpaiTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "duel")
         self.assertEqual(offered(engine, "shan"), [])                           # a trick is no basic card
+
+    def test_in_the_play_phase_the_only_hand_card_is_offered_as_the_basic_it_is_not(self) -> None:
+        # 出牌阶段需要使用基本牌 (2026-12-22, the user's word): the sole card of the hand as the basic kind it is
+        # not -- a 闪 as a 杀, a 桃 as a 杀, a 杀 as a 桃; no offer for a trick, nor with two cards in the hand
+        engine = self.scene(("espeon", "guanyu"))
+        self.clear_hand(engine)
+        (shan,) = self.give(engine, "P1", "shan")
+        self.assertEqual([(a.action_id, a.label, a.intent.skill_id) for a in engine.available_actions("P1")],
+                         [(f"play:kill:{shan}:AI1", "使用【杀】", "wangpai")])
+        engine = self.scene(("espeon", "guanyu"))
+        self.clear_hand(engine)
+        (tao,) = self.give(engine, "P1", "tao")
+        self.drive(engine, engine._damage("AI1", "P1", 1, None, damage_kind=DamageKind.SKILL), Router())
+        self.assertEqual([(a.action_id, a.label, a.intent.skill_id) for a in engine.available_actions("P1")],
+                         [(f"play:tao:{tao}", "使用【桃】", None),
+                          (f"play:kill:{tao}:AI1", "使用【杀】", "wangpai")])    # its own 桃, and 王牌's 杀
+        engine = self.scene(("espeon", "guanyu"))
+        self.clear_hand(engine)
+        (sha,) = self.give(engine, "P1", "sha")
+        self.drive(engine, engine._damage("AI1", "P1", 1, None, damage_kind=DamageKind.SKILL), Router())
+        self.assertEqual([(a.action_id, a.label, a.intent.skill_id) for a in engine.available_actions("P1")],
+                         [(f"play:kill:{sha}:AI1", "使用【杀】", None),
+                          (f"play:tao:{sha}", "使用【桃】", "wangpai")])         # its own 杀, and 王牌's 桃
+        engine = self.scene(("espeon", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "duel")
+        self.assertEqual([a.intent.skill_id for a in engine.available_actions("P1")], [None])
+        engine = self.scene(("espeon", "guanyu"))
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", "shan")
+        self.assertEqual(engine.available_actions("P1"), ())
+
+    def test_the_only_hand_card_used_as_a_kill_wounds_and_counts_as_the_skill(self) -> None:
+        engine = self.scene(("espeon", "guanyu"))
+        self.clear_hand(engine)
+        (tao,) = self.give(engine, "P1", "tao")
+        mark = len(self.texts(engine))
+        self.acted(engine, f"play:kill:{tao}:AI1", Router())
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.told(engine, mark, "太阳精灵发动远视，失去最后一张手牌，摸两张牌。", "太阳精灵发动王牌，使用【杀】。",
+                   "关羽受到太阳精灵造成的1点杀伤害，体力降至3。")
