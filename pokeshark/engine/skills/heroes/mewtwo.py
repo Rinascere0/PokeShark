@@ -54,9 +54,9 @@ class Jipo(Skill):
             seats=(target_id,) if target_id else ())
         if not card or not seats or not g.alive(seats[0]):
             return
-        category = g.card_category(card)
-        g.say(self, player_id, f"展示并弃置【{g.kind_name(g.card_kind(card))}】", (card,))
-        yield from g.discard((card,))
+        category = g.card_category(card[0])
+        g.say(self, player_id, f"展示并弃置【{g.kind_name(g.card_kind(card[0]))}】", (card[0],))
+        yield from g.discard((card[0],))
         seat = seats[0]
         theirs = [item for item in g.hand(seat) if g.card_category(item) == category]
         if theirs:

@@ -89,8 +89,8 @@ class Yakong(Skill):
         if not card or not seats:
             return
         chosen = seats[0]
-        g.say(self, holder, f"弃置【{g.kind_name(g.card_kind(card))}】，将目标转移至{g.name(chosen)}", (card,))
-        yield from g.discard((card,))
+        g.say(self, holder, f"弃置【{g.kind_name(g.card_kind(card[0]))}】，将目标转移至{g.name(chosen)}", (card[0],))
+        yield from g.discard((card[0],))
         ev.target = chosen                  # the fire reads it back where the card is resolved
         if chosen != holder:
             g.count_use(holder, self.id, "round")

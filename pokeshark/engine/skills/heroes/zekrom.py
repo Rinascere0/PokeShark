@@ -115,7 +115,7 @@ class Leiji(Skill):
         if not card or not seats or not g.alive(seats[0]):
             return
         counted = not g.flag(player_id, FIRED)
-        yield from g.use_as(player_id, "sha", (card,), (seats[0],), skill=self, nature="thunder", counted=counted)
+        yield from g.use_as(player_id, "sha", card[0], (seats[0],), skill=self, nature="thunder", counted=counted)
 
 
 @register

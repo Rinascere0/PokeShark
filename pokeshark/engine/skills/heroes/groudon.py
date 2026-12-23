@@ -86,8 +86,8 @@ class Duanya(Skill):
             return
         seat = seats[0]
         sunny = _is_sunny(g)                     # read where it fires: 伤害结算后 follows the whole settle
-        g.say(self, player_id, f"弃置【{g.kind_name(g.card_kind(card))}】，对{g.name(seat)}造成1点伤害", (card,))
-        yield from g.discard((card,))
+        g.say(self, player_id, f"弃置【{g.kind_name(g.card_kind(card[0]))}】，对{g.name(seat)}造成1点伤害", (card[0],))
+        yield from g.discard((card[0],))
         yield from g.damage(player_id, seat, 1, skill=self)
         if not sunny or not g.alive(seat):
             return

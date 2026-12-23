@@ -53,7 +53,7 @@ class Yingguang(Skill):
             seats=(target_id,) if target_id else ())
         if not card or not seats:
             return
-        yield from g.use_as(player_id, "duel", (card,), (seats[0],), skill=self)
+        yield from g.use_as(player_id, "duel", card[0], (seats[0],), skill=self)
         me = g._player(player_id)
         if me.hp < me.max_hp:
             g.say(self, player_id, "已受伤，回复1点体力")

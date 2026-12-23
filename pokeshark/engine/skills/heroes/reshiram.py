@@ -35,7 +35,7 @@ class Zhenzhi(Skill):
         return g.seats(others_of=player_id)
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        seats = yield from g.ask_segment(
+        seats, = yield from g.ask_segment(
             self, player_id,
             Slot.seats(f"{self.id}:seat", self.name, "指定一名其他角色。", self.targets(g, player_id),
                        pick="enemy", holds=True),

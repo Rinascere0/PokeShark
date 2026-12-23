@@ -79,17 +79,18 @@ class Genyuan(Skill):
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
         blacks = [item for item in g.hand(player_id) if g.color(item) == "black"]
-        card = yield from g.ask_segment(
+        cards, = yield from g.ask_segment(
             self, player_id,
             Slot.cards(f"{self.id}:card", self.name, "弃置一张黑色牌，视为【南蛮入侵】。", blacks,
                        category="use", pick="least"))
-        if not card:
+        if not cards:
             return
+        card = cards[0]
         rain = _is_rainy(g)
         g.say(self, player_id, f"弃置【{g.kind_name(g.card_kind(card))}】，视为使用【南蛮入侵】", (card,))
         stood = {seat: (g._player(seat).hp, g.armour_points(seat)) for seat in g.seats(others_of=player_id)
                  if g.alive(seat)}
-        yield from g.use_as(player_id, "barbarians", (card,), (), skill=self)
+        yield from g.use_as(player_id, "barbarians", card, (), skill=self)
         if not rain:
             return
         untouched = tuple(seat for seat, (hp, armour) in stood.items()

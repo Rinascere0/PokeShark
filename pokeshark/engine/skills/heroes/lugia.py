@@ -58,9 +58,9 @@ class Qixuan(Skill):
         chosen = tuple(seat for seat in seats if g.alive(seat))
         if not chosen:
             return
-        g.say(self, player_id, f"弃置【{g.kind_name(g.card_kind(card))}】，视为对{len(chosen)}名角色使用【杀】", (card,))
+        g.say(self, player_id, f"弃置【{g.kind_name(g.card_kind(card[0]))}】，视为对{len(chosen)}名角色使用【杀】", (card[0],))
         fired = g.times_used(player_id, "shenlin", "round")
-        yield from g.use_as(player_id, "sha", (card,), chosen, skill=self, counted=False)
+        yield from g.use_as(player_id, "sha", card[0], chosen, skill=self, counted=False)
         if fired and g.alive(player_id):
             yield from g.draw(player_id, 1, self.name)
 
