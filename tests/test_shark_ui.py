@@ -304,7 +304,10 @@ def stopped(setup: dict, prompt: str, where=None) -> tuple[Table, dict]:
     empty (as the set-up panel takes it) is the seed's."""
     table = Table(TableSetup(**{key: value for key, value in setup.items() if value != ""}), presentation=True, pace=lambda kind: 1)
     theme, transition, after = presenter.Theme.load(), table.start(), 0
-    while transition.request.prompt != prompt or (where is not None and not where(presenter.game_view(table, theme, after=after))):
+    while transition.request is None or transition.request.prompt != prompt or (
+            where is not None and not where(presenter.game_view(table, theme, after=after))):
+        if transition.request is None:
+            raise AssertionError(f"the game has no stop {prompt}")
         after = presenter.game_view(table, theme, after=after)["seq"]
         transition = table.step(transition.request.id, table.computer_answer(transition.request))
     return table, presenter.game_view(table, theme, after=after)
@@ -416,7 +419,7 @@ class CodexTests(PageCase):
         self.assertEqual(self.shown(), {"tab": "heroes", "group": "B00", "entry": "xatu"})
         reading = self.page.codex.reading()
         self.assertEqual((reading["name"], reading["head"]), ("预言鸟", "hero"))
-        self.assertEqual([fact[0] for fact in reading["facts"]], ["野", "4 点体力"])
+        self.assertEqual([fact[0] for fact in reading["facts"]], ["野", "城都", "4 点体力"])     # the region since the pack L00
 
     def test_its_own_key_and_escape_go_back_to_the_set_up(self):
         self.page.setup_panel.btn_codex.click()
@@ -526,6 +529,7 @@ class SetUpTests(PageCase):
                                    ("中等", "medium", False), ("困难", "hard", False),
                                    ("初始伙伴", "B00", False), ("探索之旅", "E01", False), ("崭露锋芒", "E02", False),
                                    ("蜕变之路", "E03", False), ("玄机百变", "E04", False), ("奇想无界", "E05", False),
+                                   ("七域传说", "L00", False),                       # the thirteen legends (2026-12-24)
                                    ("万象天境", "C01", False),                       # the pack of cards, beside any pool
                                    ("宝可梦", "wild", False), ("三国", "standard", True)])   # which heroes are drawn from: on the row of the heroes; the packs of the Pokémon ones under it
         self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard"})
@@ -3712,12 +3716,21 @@ class HandAnswerTests(PageCase):
 
     CAOCAO = dict(mode="five_player_identity", difficulty="medium", hero="caocao", identity="lord", seed=20261210)
     """A game in which 曹操 is asked for 闪 with 桃园结义 and one 闪 in his hand: 护驾 is an answer too."""
-    YAOWEN = dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261471, hero_pool="all")
-    """A game in which 妖吻 asks 大乔 to give a card: the 闪 is in her hand, the 朱雀羽扇 and the 骅骝 equipped (the 军争 deck, 2026-12-23)."""
-    HUAWU = dict(mode="duel", difficulty="medium", hero="bellossom", seed=20261223, hero_pool="all")
-    """A game in which 花舞 asks for a 花 to be discarded: four lie in the pile, nothing in the hand (the 军争 deck, 2026-12-23)."""
-    QIYUAN = dict(mode="duel", difficulty="medium", hero="ditto", seed=20261624, hero_pool="all")
-    """A game in which 祈愿 asks for a seat: in a duel the person's own is one of the two."""
+    # (20261511 since 2026-12-24, the pack L00: 20261587 no longer asks it with a card of the hand to give; the stop has
+    # one card of the hand -- a 闪电 -- and the 方天画戟 she wears on loan; tmp/scan_give.py of the round's folder)
+    YAOWEN = dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261511, hero_pool="all")
+    """A game in which 妖吻 asks 大乔 to give a card: a 闪电 and a 闪 are in her hand, the 青釭剑 is equipped."""
+    # (20261208 since 2026-12-24, the pack L00: the stop of 20261209 has two cards in the hand; tmp/scan_flower.py of the
+    # round's folder)
+    HUAWU = dict(mode="duel", difficulty="medium", hero="bellossom", seed=20261208, hero_pool="all")
+    """A game in which 花舞 asks for a 花 to be discarded: three lie in the pile, nothing in the hand."""
+    # (20261570 since 2026-12-24, the pack L00: the game of 20261503 no longer asks it with both seats; tmp/scan_wish.py
+    # of the round's folder -- its second stop is the one, the first offering the person's own seat alone)
+    QIYUAN = dict(mode="duel", difficulty="medium", hero="ditto", seed=20261570, hero_pool="all")
+    """A game in which 祈愿 asks for a seat: in a duel the person's own is one of the two.  2026-12-23 the course moved one
+    prompt earlier (百变怪's 半心, answered by the armour); the red card the 段 asks for is the 闪电 ♥Q (the 桃 ♥7 until
+    2026-12-24)."""
+
     ROOMS = ((1136, 772), (1062, 640), (900, 560))
     """The room the lobby's page has in a game, where its head is hidden (2026-12-12), and the least size of the page."""
     LOANED = ("card:clubs_K_standard_1", "card:diamonds_3_standard_2", "card:hearts_K_standard_1", "card:spades_2_standard_2",
@@ -3844,10 +3857,11 @@ class HandAnswerTests(PageCase):
         (a chip at its top right corner, inside the card) and clicked like a card of the hand; the answer goes down and the key
         that confirms sends it.  At real stops: 妖吻 asks for a card to give, 花舞 for a 花 to discard."""
         page, bar = self.page, self.page.action_bar
-        # three cards (one of the hand, two on loan) stay whole at every size -- since 2026-12-20 at the wide card where the page is
-        # tall enough for it (the hand keeps it), at the hand card under it
-        for model, held, word, size_name in ((self.give, [("闪", None)], "装备", ("wide", "hand", "hand")),   # the 军争 deck
-                                             (self.flower, [], "花", ("hand", "hand", "hand"))):   # four 花 on loan: the wide card would leave less than can be read
+        # the cards of the row (two for 妖吻: one of the hand, one on loan; three until 2026-12-24) stay whole at every size -- since
+        # 2026-12-20 at the wide card where the page is tall enough for it (the hand keeps it), at the hand card under it
+        for model, held, word, size_name in ((self.give, [("闪电", None)], "装备", ("wide", "hand", "hand")),
+                                             (self.flower, [], "花", ("wide", "hand", "hand"))):
+
             for index, size in enumerate(self.ROOMS):
                 self.shown(model, size)
                 cards, where = page.hand.cards(), (model["request"]["prompt"], size)
@@ -3876,7 +3890,8 @@ class HandAnswerTests(PageCase):
                 self.assertIsNone(page._card_clicked(loan["id"]))
                 settle()
                 self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), [face._chosen for face in faces], page.keys.btn_use.toolTip()),
-                                 ([loan["option"]], True, [card is loan for card in cards], "朱雀羽扇 ♦A" if model is self.give else "兵粮寸断 ♣4"), where)   # the 军争 deck
+                                 ([loan["option"]], True, [card is loan for card in cards], "方天画戟 ♦Q" if model is self.give else "诸葛连弩 ♣A"), where)
+
                 page._card_clicked(loan["id"])
                 settle()
                 self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled()), ([], False), where)
@@ -3888,7 +3903,8 @@ class HandAnswerTests(PageCase):
         face = page.hand.face(loan["id"])
         QTest.mouseClick(face, Qt.LeftButton, pos=QPoint(face.width() // 2, face.height() // 2))
         settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:diamonds_A_contention_1"], True, True))   # the 军争 deck
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:diamonds_Q_standard_2"], True, True))
+
         self.shown(self.give)
         page._card_clicked(loan["id"])
         page._card_clicked("card:diamonds_2_standard_1")
@@ -3899,10 +3915,11 @@ class HandAnswerTests(PageCase):
         page._card_clicked(loan["id"])
         settle()
         self.assertEqual((page.choice.chosen, [button.text() for button in page.keys.shown()], page.keys.btn_use.toolTip()),
-                         (["give:card:diamonds_2_standard_1", "give:card:diamonds_A_contention_1"], ["确定", "取消"], "闪 ♦2；朱雀羽扇 ♦A"))
+                         (["give:card:hearts_Q_EX_1", "give:card:diamonds_Q_standard_2"], ["确定", "取消"], "闪电 ♥Q；方天画戟 ♦Q"))
         with mock.patch.object(page, "_answer") as answer:
             page.keys.btn_use.click()
-        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:diamonds_2_standard_1", "give:card:diamonds_A_contention_1"]}, queued=True)
+        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:hearts_Q_EX_1", "give:card:diamonds_Q_standard_2"]}, queued=True)
+
         # nothing is on loan where nothing is asked: the play phase shows the hand of the model
         self.shown(self.made["play"])
         self.assertEqual([card["id"] for card in page.hand.cards()], [card["id"] for card in self.made["play"]["hand"]])
@@ -3940,7 +3957,8 @@ class HandAnswerTests(PageCase):
             mine, other = page.my_plate, page.table_view.plate("AI1")
             self.assertEqual((page.tray.isVisible(), page.action_bar.options(), [button.text() for button in page.keys.shown()]), (False, [], ["弃置", "取消"]), size)
             self.assertEqual((mine.targetable(), mine.targeted(), other.targetable(), page.keys.btn_use.isEnabled()), (False, False, False, False), size)
-            page._card_clicked("card:hearts_K_standard_2")   # the cost is the first place: the plates open after it (the 军争 deck)
+            page._card_clicked("card:hearts_Q_EX_1")  # the cost is the first place: the plates open after it
+
             settle()
             self.assertEqual((mine.targetable(), other.targetable(), page.keys.btn_use.isEnabled()), (True, True, False), size)
             # the click puts the answer down -- there is no game behind the model, so it goes nowhere and what is chosen
@@ -3948,25 +3966,27 @@ class HandAnswerTests(PageCase):
             page._seat_clicked("P1")
             settle()
             self.assertEqual((page.choice.chosen, mine.targetable(), mine.targeted(), page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
-                             (["discard:card:hearts_K_standard_2", "target:P1"], True, True, True, "闪 ♥K；百变怪"), size)
+                             (["discard:card:hearts_Q_EX_1", "target:P1"], True, True, True, "闪电 ♥Q；百变怪"), size)
             page._seat_clicked("AI1")
             settle()
             self.assertEqual((page.choice.chosen, mine.targeted(), other.targeted()),
-                             (["discard:card:hearts_K_standard_2", "target:AI1"], False, True), size)
+                             (["discard:card:hearts_Q_EX_1", "target:AI1"], False, True), size)
             with mock.patch.object(page, "_answer", return_value=False) as answer:
                 page.keys.btn_use.click()
             settle()
-            answer.assert_called_once_with({"type": "choice", "ids": ["discard:card:hearts_K_standard_2", "target:AI1"]}, queued=True)
+            answer.assert_called_once_with({"type": "choice", "ids": ["discard:card:hearts_Q_EX_1", "target:AI1"]}, queued=True)
         # the plate itself takes the click of the mouse -- nothing is sent before the key that confirms
         self.shown(self.wish)
         mine = page.my_plate
-        page._card_clicked("card:hearts_K_standard_2")
+        page._card_clicked("card:hearts_Q_EX_1")
+
         settle()
         with mock.patch.object(page, "_answer", return_value=False) as answer:
             QTest.mouseClick(mine, Qt.LeftButton, pos=QPoint(mine.width() // 2, mine.height() // 2))
         settle()
         answer.assert_not_called()
-        self.assertEqual(page.choice.chosen, ["discard:card:hearts_K_standard_2", "target:P1"])
+        self.assertEqual(page.choice.chosen, ["discard:card:hearts_Q_EX_1", "target:P1"])
+
 
 
 # ---- the art of the theme ----------------------------------------------------------------------------------------
@@ -4210,7 +4230,7 @@ class WildKingdomSetUpTests(PageCase):
                          ("wild", 28, "每局从 27 个武将里抽一个。"))            # the base pack alone (PackSetUpTests)
         self.assertEqual([(button.text(), button.property("id"), button.isChecked(), button.toolTip())
                           for button in (self.pool_button("wild"), self.pool_button("standard"))],
-                         [("宝可梦", "wild", True, "以宝可梦命名的七十二个武将"), ("三国", "standard", False, "三国杀的二十五个武将")])
+                         [("宝可梦", "wild", True, "以宝可梦命名的八十五个武将"), ("三国", "standard", False, "三国杀的二十五个武将")])
         self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "",
                                          "pool": "wild+B00", "seed": None})
         self.assertIsNone(self.pool_button("all"))                      # both pools at once is not offered
@@ -4230,7 +4250,7 @@ class WildKingdomSetUpTests(PageCase):
         self.pack_button("E03").click()               # the pack of 重泥挽马: the list grows by its nine
         self.assertEqual((panel.packs(), panel.heroes.count(), panel.lbl_hero.text()), (("B00", "E03"), 37, "每局从 36 个武将里抽一个。"))
         panel.heroes.setCurrentIndex(panel.heroes.findData("mudsdale"))
-        self.assertTrue(panel.lbl_hero.text().startswith("<div>野　重泥挽马　4 点体力<br/><b>【耐力】</b>"))
+        self.assertTrue(panel.lbl_hero.text().startswith("<div>野　阿罗拉　重泥挽马　4 点体力<br/><b>【耐力】</b>"))   # its region since the pack L00
         self.pool_button("standard").click()          # not in this one: one is drawn again
         self.assertEqual((panel.heroes.currentData(), panel.heroes.count(), panel.heroes.findData("mudsdale"),
                           panel.chosen()["pool"], panel.lbl_hero.text()), ("", 26, -1, "standard", "每局从 25 个武将里抽一个。"))
@@ -4242,7 +4262,7 @@ class WildKingdomSetUpTests(PageCase):
         self.start(pool="wild", **WILD_GAME)
         turn(lambda: self.kind() in (PLAY, PROMPT))
         self.assertEqual((self.page.table().setup.hero_pool, self.page.table().setup.hero, self.settings["pool"]),
-                         ("wild+B00+E01+E02+E03+E04+E05", "mudsdale", "wild+B00+E01+E02+E03+E04+E05"))   # kept from before there were packs: every pack
+                         ("wild+B00+E01+E02+E03+E04+E05+L00", "mudsdale", "wild+B00+E01+E02+E03+E04+E05+L00"))   # kept from before there were packs: every pack
         heroes = [seat["hero"]["id"] for seat in self.page.model()["seats"]]
         self.assertEqual(len(heroes), 5)
         self.assertLessEqual(set(heroes), set(presenter.setup_form(presenter.Theme.load())["pools"][0]["heroes"]))
@@ -4253,7 +4273,7 @@ class WildKingdomSetUpTests(PageCase):
         self.page = self.new_page()                   # a page made again with what was kept chooses the pool again
         self.show(self.page)
         self.assertEqual((self.page.setup_panel.pool(), self.page.setup_panel.chosen()["hero"], self.page.setup_panel.heroes.count()),
-                         ("wild", "mudsdale", 73))
+                         ("wild", "mudsdale", 86))
 
     def test_a_game_started_with_the_standard_pool_kept_is_of_the_standard_heroes(self):
         self.start()
@@ -4292,10 +4312,11 @@ class PackSetUpTests(PageCase):
         self.anew({})
         panel = self.page.setup_panel
         form = presenter.setup_form(presenter.Theme.load())
-        # the pack of cards 万象天境 (2026-12-23) stands after the six of heroes: on where nothing is kept
+        # the pack of cards 万象天境 (2026-12-23) stands after the seven of heroes (七域传说 since 2026-12-24): on where
+        # nothing is kept, as a pack of cards is beside any pool
         self.assertEqual([(button.text(), button.property("id"), button.isChecked()) for button in panel._pack_buttons.buttons()],
                          [("初始伙伴", "B00", True), ("探索之旅", "E01", False), ("崭露锋芒", "E02", False), ("蜕变之路", "E03", False),
-                          ("玄机百变", "E04", False), ("奇想无界", "E05", False), ("万象天境", "C01", False)])
+                          ("玄机百变", "E04", False), ("奇想无界", "E05", False), ("七域传说", "L00", False), ("万象天境", "C01", False)])
         self.assertEqual([button.toolTip() for button in panel._pack_buttons.buttons()], [pack["note"] for pack in form["packs"]])
         self.assertEqual([pack["name"] for pack in form["packs"]], [pack.name for pack in pack_data.PACKS])   # the theme says what the data does
         self.assertEqual((self.standing(), panel._packs_line.isVisible()),
@@ -4323,7 +4344,7 @@ class PackSetUpTests(PageCase):
         panel.heroes.setCurrentIndex(panel.heroes.findData("mudsdale"))
         self.pack_button("B00").click()                # off: the hero chosen is in the pack left on
         self.assertEqual(self.standing(), ("wild", ("E03",), "wild+E03", 10, "mudsdale", panel.lbl_hero.text()))
-        self.assertEqual(panel.lbl_hero.text().startswith("<div>野　重泥挽马　4 点体力"), True)
+        self.assertEqual(panel.lbl_hero.text().startswith("<div>野　阿罗拉　重泥挽马　4 点体力"), True)
         self.pack_button("E03").click()                # the last one on stays on
         self.assertEqual((self.standing(), self.pack_button("E03").isChecked()),
                          (("wild", ("E03",), "wild+E03", 10, "mudsdale", panel.lbl_hero.text()), True))
@@ -4354,8 +4375,8 @@ class PackSetUpTests(PageCase):
 
     def test_what_was_kept_says_the_packs_and_a_hero_whose_pack_is_off_gives_way(self):
         self.anew({"pool": "wild"})                   # kept from before there were packs: every pack, as that player had them
-        self.assertEqual(self.standing(), ("wild", ("B00", "E01", "E02", "E03", "E04", "E05"), "wild+B00+E01+E02+E03+E04+E05", 73, "",
-                                           "每局从 72 个武将里抽一个。"))
+        self.assertEqual(self.standing(), ("wild", ("B00", "E01", "E02", "E03", "E04", "E05", "L00"),
+                                           "wild+B00+E01+E02+E03+E04+E05+L00", 86, "", "每局从 85 个武将里抽一个。"))
         self.anew({"pool": "wild+E05", "hero": "ditto"})
         self.assertEqual(self.standing(), ("wild", ("E05",), "wild+E05", 10, "ditto", self.page.setup_panel.lbl_hero.text()))
         self.anew({"pool": "wild+B09", "hero": "ditto"})      # a pack the data no longer has: not on; the hero kept with it gives way
@@ -4386,21 +4407,22 @@ class WildSampleTests(PageCase):
         page = self.page
         page.present(self.wild)
         settle()
-        marked = page.table_view.plate("AI2")
-        self.assertEqual((marked.seat()["hero"]["name"], seat_ui.marks_of(marked.seat())), ("胡地", [("state", "狙")]))   # the 军争 deck: probed again
-        self.assertIn("狙", painted(marked, seat_ui))
-        self.assertEqual((page.my_plate.seat()["hero"]["name"], seat_ui.marks_of(page.my_plate.seat())),
-                         ("重泥挽马", [("pile", "泥")]))
+        hidden = page.table_view.plate("AI1")        # (齿轮怪's 齿 at AI4 until 2026-12-24, the pack L00)
+        self.assertEqual((hidden.seat()["hero"]["name"], seat_ui.marks_of(hidden.seat())), ("迅捷虫", [("state", "专爱")]))
+        self.assertIn("专爱", painted(hidden, seat_ui))
+        self.assertEqual((page.my_plate.seat()["hero"]["name"], seat_ui.marks_of(page.my_plate.seat())), ("重泥挽马", [("pile", "泥")]))
         self.assertIn("泥", painted(page.my_plate, seat_ui))
-        self.assertTrue(page.my_plate.toolTip().endswith("泥：【火攻】（♥2）"))
-        self.assertEqual((page.my_plate.width(), page.my_plate.height(), marked.width(), marked.height()), (146, 182, 310, 166))   # the other seat: a broad card
+        self.assertTrue(page.my_plate.toolTip().endswith("泥：【闪电】（♠A）"))
+        self.assertEqual((page.my_plate.width(), page.my_plate.height(), hidden.width(), hidden.height()), (146, 182, 310, 166))   # the other seat: a broad card
+
 
     def test_the_region_of_my_skills_says_what_each_skill_is_and_the_skill_that_asks_is_the_button(self):
         page = self.page
         page.present(self.wild)
         settle()
-        self.assertEqual(page.skills.entries(), [("naili", "button", True, True), ("mali", "button", False, False)])   # the 军争 deck: 耐力 is the one being asked (probed again)
-        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 限定技"])
+        self.assertEqual(page.skills.entries(), [("naili", "button", True, True), ("mali", "tag", False, False)])   # 马力 was used before this stop
+        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 已用"])
+
         self.assertEqual((self.kind(), self.request()["prompt"], self.request()["max"], keys(page)),
                          (PROMPT, "naili", 1, [("取消", True), ("确定", True)]))
         self.assertNotIn("可以多选", page.action_bar.context())
