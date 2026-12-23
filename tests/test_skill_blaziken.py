@@ -29,6 +29,18 @@ class ShengquanTests(SkillCase):
         # X is 1: the play phase has no second use
         self.assertFalse(self.play(engine, "skill:shengquan:AI1", route))
 
+    def test_the_kill_of_升拳_is_not_the_phase_s_own(self) -> None:
+        """升拳's text says 不计入次数, and `docs/SKILLS.md` ruled so: the 【杀】 it makes of a card leaves the phase's
+        own unused.  (Until 2026-12-24 the `counted` of a 【杀】 made of a card reached a deemed use alone, and 升拳's
+        took the phase's one -- found the day the pack L00's 雷击 needed the same way; what
+        ``tmp/probe_shengquan_count.py`` of the round's folder printed.)"""
+        engine = self.scene(DUEL)
+        self.give(engine, "P1", "dismantle")
+        self.assertTrue(self.play(engine, "skill:shengquan:AI1", Router({"shengquan:card": "first"})))
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        kills = {item.action_id for item in engine.available_actions("P1") if item.action_id.startswith("play:kill:")}
+        self.assertEqual(kills, {"play:kill:card:clubs_9_standard_1:AI1", "play:kill:card:spades_8_standard_1:AI1"})   # both 杀
+
     def test_a_dodged_kill_draws_nothing(self) -> None:
         engine = self.scene(DUEL)
         self.clear_hand(engine, "P1")
