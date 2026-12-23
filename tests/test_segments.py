@@ -21,10 +21,10 @@ import pokeshark.engine.skills.rules as rules
 from pokeshark.engine.actions import ActionIntent
 from pokeshark.engine.segments import BRANCH_MOST, NotAnAnswer, Slot, lay, segment_split
 from pokeshark.engine.skills import SKILLS
-from pokeshark.engine.state import ControlType, snapshot_game_state
+from pokeshark.engine.state import snapshot_game_state
 from pokeshark.table import PLAY, PROMPT, Computed, Refused, Table, TableSetup, fingerprint
 
-from tests.skill_case import FIRST, PASS, Router, SkillCase, asked, clear_hand, equip, give
+from tests.skill_case import FIRST, PASS, Router, SkillCase, asked, clear_hand, equip, give, seated
 
 FIVE = ("terrakion", "guanyu", "zhangfei", "zhaoyun", "lvbu")
 """代拉基翁 with 关羽 and 赵云 next to it, 张飞 and 吕布 across: every other seat is at distance 1 (近战)."""
@@ -36,14 +36,6 @@ no seat with its button and never did (it has no ``targets``): it is one of them
 the pages' tests find it by the same mark (``Skill.opens``, 2026-12-22).  The seven of the pack L00 were written
 as 段 from the first (2026-12-23): 断崖, 根源, 击破, 雷击, 气旋, 影光, 真实."""
 HEROES = Path(__file__).resolve().parent.parent / "pokeshark" / "engine" / "skills" / "heroes"
-
-
-def seated(engine):
-    """The scene's other seats are the computer's and P1 is the person's, with 段 asked of it."""
-    for player in engine.state.players:
-        player.control = ControlType.HUMAN if player.player_id == "P1" else ControlType.AI
-    engine.segments = True
-    return engine
 
 
 def pressed(engine, skill_id: str):

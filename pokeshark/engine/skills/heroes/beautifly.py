@@ -86,7 +86,9 @@ class Tuipi(Skill):
                 # the person: whether the card is made a 【羽】 at all is the 取消 of the one 段 that names whose
                 # card it is laid over -- the hero's own card is among the seats
                 try:
-                    seat = yield from g.ask_segment(
+                    # what comes back is what the one place chose: the seat, in a tuple of its own (until 2026-12-24
+                    # it was read as the seat itself, and the 【羽】 was laid over what was not a seat)
+                    seat, = yield from g.ask_segment(
                         skill, player_id,
                         Slot.seats(g.prompt_of(skill, player_id, step="give"), skill.name,
                                    "可将摸到的牌置为【羽】，置于任意角色处；取消则不置为【羽】。", g.seats(),

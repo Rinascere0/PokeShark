@@ -81,7 +81,10 @@ class Huawu(Skill):
         if not flowers:
             return None
         try:
-            (lost,) = yield from g.ask_segment(
+            # what comes back is what each place chose: the one place's cards (until 2026-12-24 it was read as the
+            # cards themselves, and the 【花】 stayed while a card was drawn for it)
+            lost, = yield from g.ask_segment(
+
                 self, player_id,
                 Slot.cards(g.prompt_of(self, player_id, step=step), self.name, f"弃置一张【花】：{what}。",
                            flowers, category="discard", pick="least",

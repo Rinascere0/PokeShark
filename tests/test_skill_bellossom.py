@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, clear_hand, drive, give, option, scene
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, clear_hand, drive, give, option, scene, seated
 
 HEROES = ("bellossom", "caocao", "simayi", "guanyu", "lvbu")
 """The table of the scenes: 美丽花 with 曹操 next to it (the others ask nothing of their own)."""
@@ -249,3 +249,45 @@ class HuawuTests(SkillCase):
         self.assertEqual(engine.state.current_player_id, "P1")
         self.told(engine, mark, "弃置一张【花】，跳过弃牌并视为使用【五谷丰登】", "视为使用【五谷丰登】",
                   "美丽花的弃牌阶段被取消")
+
+    def test_the_person_s_段_of_a_flower_dropped_throws_the_flower_away_and_names_it_as_a_card(self) -> None:
+        """For the person a 【花】 dropped at a timing is one 段 (2026-12-22): what it gives back is what its one place chose,
+        the 【花】 goes to the discard pile, and the lines name it as every discarded card is named.  (Until 2026-12-24 the
+        place's answer was read as the cards themselves: the 【花】 stayed over the hero's card while its effect was had, and
+        the line of the log carried what was not a card's id -- a page could not draw the game past that line, and the seat
+        played for the person drew its card for nothing.  Found on 2026-12-24 by the tests of the desktop page, where the pack
+        L00 had moved their games; what ``tmp/probe_person_fix.py`` of the round's folder printed.)"""
+        engine = seated(with_huawu("tao", "shan", "sha"))
+        peach, flash, kill = self.pile(engine, "P1", "flower")
+        self.top(engine, "tao", "duel")
+        mark = len(self.texts(engine))
+        route = Router({"huawu:draw": lambda request: f"discard:{peach}"})
+        self.fired(engine, "turn_ended", "P1", route)
+        self.assertEqual([(request.player_id, request.kind, [option.choice_id for option in request.options]) for request in route.asked],
+                         [("P1", "huawu:draw", ["pass", f"discard:{peach}", f"discard:{flash}", f"discard:{kill}"])])
+        self.assertEqual((self.pile(engine, "P1", "flower"), self.zone(engine, peach), self.kinds(engine, "P1")),
+                         ((flash, kill), "discard_pile", ["tao"]))
+        self.told(engine, mark, "美丽花发动花舞，弃置一张【花】，摸一张牌。", "美丽花弃置：【桃】。", "美丽花摸1张牌。")
+        self.assertEqual(engine.logs[mark].cards, (peach,))
+        # the two other effects read their place the same way: the healing in the draw phase, the harvest in the discard phase
+        engine = seated(with_huawu("tao", "shan", "sha"))
+        engine._player("P1").hp = 2
+        mark = len(self.texts(engine))
+        route = Router({"huawu:draw_less": lambda request: f"discard:{flash}"})
+        said = self.fired(engine, "draw_phase", "P1", route, count=2, skip=False)
+        self.assertEqual((said.count, self.hp(engine, "P1"), self.pile(engine, "P1", "flower"), self.zone(engine, flash)),
+                         (1, 3, (peach, kill), "discard_pile"))
+        self.told(engine, mark, "美丽花发动花舞，弃置一张【花】，少摸一张牌并回复1点体力。", "美丽花弃置：【闪】。",
+                  "美丽花回复1点体力，当前3/3。")
+        engine = seated(with_huawu("tao", "shan", "sha"))
+        self.give(engine, "P1", "tao", "tao", "tao", "tao", "tao")           # one more than its vigour
+        for seat in ("AI2", "AI3", "AI4"):
+            self.clear_hand(engine, seat)
+        mark = len(self.texts(engine))
+        route = Router({"huawu:discard": lambda request: f"discard:{peach}"})
+        self.finish_turn(engine, route)
+        self.assertEqual([(seat, kind) for seat, kind in self.asked(route)], [("P1", "huawu:discard"), ("P1", "harvest_pick"),
+                                                                           ("P1", "huawu:draw"), ("P1", "huawu:draw"), ("P1", "huawu:draw_less")])
+        self.assertEqual((self.pile(engine, "P1", "flower"), self.zone(engine, peach)), ((flash, kill), "discard_pile"))
+        self.told(engine, mark, "美丽花发动花舞，弃置一张【花】，跳过弃牌并视为使用【五谷丰登】。", "美丽花弃置：【桃】。",
+                  "美丽花发动花舞，视为使用【五谷丰登】。", "美丽花的弃牌阶段被取消。")
