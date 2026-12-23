@@ -63,8 +63,8 @@ def literals_called_with(tree: ast.AST, names: set[str], position: int | None) -
 
 class RegistryTests(unittest.TestCase):
     def test_every_skill_the_data_names_is_written_once_and_no_other_is(self) -> None:
-        self.assertEqual(len(WILD_HEROES), 72)
-        self.assertEqual(len(WILD_SKILL_IDS), 140)
+        self.assertEqual(len(WILD_HEROES), 85)
+        self.assertEqual(len(WILD_SKILL_IDS), 177)
         self.assertEqual(frozenset(SKILLS), WILD_SKILL_IDS)
         self.assertFalse(frozenset(SKILLS) & STANDARD_SKILL_IDS)       # the standard heroes' are the engine's own
         self.assertFalse(frozenset(SKILLS) & MODE_SKILL_IDS)           # so are the modes' (斗地主's 飞扬/跋扈)

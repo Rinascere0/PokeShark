@@ -38,7 +38,7 @@ class Qixuan(Skill):
     id = "qixuan"
     opens = True
     offensive = True
-    ai_feature = "sha"
+    ai_feature = "kill"
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
         if not [item for item in g.hand(player_id) if g.card_colour(item) == "black"]:

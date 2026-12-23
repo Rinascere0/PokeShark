@@ -95,7 +95,7 @@ class Leiji(Skill):
     id = "leiji"
     opens = True
     offensive = True
-    ai_feature = "sha"
+    ai_feature = "kill"
 
     def ready(self, g, player_id: str) -> bool:
         return bool([item for item in g.hand(player_id) if g.card_colour(item) == "black"]) \

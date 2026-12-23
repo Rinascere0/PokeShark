@@ -20,7 +20,8 @@ def _weiya_window(g, holder: str, responder: str) -> AnyGenerator:
         return
     hand = g.hand(responder)
     answer = yield from g.ask_one(
-        responder, "weiya:pay", "威压", f"弃置一张牌，或令{g.name(holder)}摸一张牌。",
+        responder, g.prompt_of(SKILLS["weiya"], responder, as_other=True, step="pay"), "威压",
+        f"弃置一张牌，或令{g.name(holder)}摸一张牌。",
         (tuple((f"discard:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard") for item in hand)
          + (("draw", f"令{g.name(holder)}摸一张牌", "pass"),)) if hand else (("draw", f"令{g.name(holder)}摸一张牌", "pass"),))
     g.count_use(holder, "weiya", "turn")
