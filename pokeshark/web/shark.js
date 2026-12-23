@@ -154,8 +154,10 @@
             }
         });
         // what the skills of the wild kingdom left on the seat: the chips that say more than their word (a pile's cards)
+        // -- unless what a chip says begins with its own word (an environment set over the seat, the pack 万象天境:
+        // 撒菱（…放置，剩余2个回合）：…), as ``tooltip_of`` of ui/seat.py writes it
         var told = (seat.chips || []).filter(function (chip) { return chip.tip && chip.tip !== chip.name; });
-        if (told.length) lines.push(told.map(function (chip) { return chip.name + '：' + chip.tip; }).join('\n'));
+        if (told.length) lines.push(told.map(function (chip) { return chip.tip.indexOf(chip.name) === 0 ? chip.tip : chip.name + '：' + chip.tip; }).join('\n'));
         return lines.join('\n');
     }
 
@@ -1118,6 +1120,9 @@
             seat.slots.forEach(function (slot) { items.push(area('equipment', slot.id, slot.name, slot.card || null)); });
             if (seat.judge.length) seat.judge.forEach(function (card) { items.push(area('judgment', 'judge', TRAY_LABELS.judge, card)); });
             else items.push(area('judgment', 'judge', TRAY_LABELS.judge, null));
+            // the environments set over the seat (the pack 万象天境), a card each under the word of its slot (钉子, 光环): the area is
+            // among the options only for 过河拆桥 (presenter._areas_zone)
+            (seat.environment || []).forEach(function (item) { if (item.card) items.push(area('environment', 'environment', item.slot_name, item.card)); });
         }
         return {id: 'areas', label: '', items: items};          // the slots are named over their cards; the seat is said in the sentence
     }
@@ -1127,7 +1132,7 @@
         var request = model.request, steps = [], remaining = {}, placed, order, onTop, onBottom;
         if (tray.layout !== 'order') {
             steps.push({prompt: request.prompt, answer: {type: 'choice', ids: choice.chosen.slice()}});
-            if (choice.chosen.length && (choice.chosen[0] === 'equipment' || choice.chosen[0] === 'judgment')) {
+            if (choice.chosen.length && (choice.chosen[0] === 'equipment' || choice.chosen[0] === 'judgment' || choice.chosen[0] === 'environment')) {
                 var cards = tray.zones[0].items.filter(function (item) { return item.option === choice.chosen[0] && item.card; })
                     .map(function (item) { return item.card.id; });
                 if (cards.length > 1 && cards.indexOf(choice.note) >= 0) {
@@ -1394,6 +1399,20 @@
         return model.result !== null && model.result !== undefined;
     }
 
+    /** What the line above the table says of the zone over the whole table (``table.field`` of the model; ``Field.tiles`` of
+     *  ui/panels.py): for each of its slots -- the weather, the terrain -- its ``id``, its ``words`` as the tile writes them
+     *  (the name and how many turns are left; the word of the slot where nothing stands), whether an environment stands there
+     *  (``on``), the ``name`` and the ``turns`` apart for the tile to draw, and its ``tip``.  A game laid out without the
+     *  environment pack (万象天境) has none: a model written before that pack has no such key. */
+    function fieldOf(model) {
+        var field = model.table && model.table.field ? model.table.field : [];
+        return field.map(function (tile) {
+            var on = tile.kind !== null && tile.kind !== undefined;
+            return {id: tile.id, words: on ? tile.name + ' ' + tile.turns + '回合' : tile.slot_name, on: on,
+                    name: tile.name, turns: tile.turns, slot: tile.slot_name, tip: tile.tip || ''};
+        });
+    }
+
     /** What the log shows for ``lines`` at ``level`` (0 the battle, 1 everything), in order (ui/panels.py, ``LogPanel``):
      * over the lines of each turn a head -- ``第 N 回合`` and whose it was, read off the line that opened the turn --, then
      * the lines of it.  The line that opens a turn is never a line of its own. */
@@ -1448,6 +1467,7 @@
                 who: over ? '' : model.current_name,          // the seat whose turn it is (my own card says who I am)
                 // the phases of a turn as chips (ui/panels.py): the one the game is in is ``on``, those before it ``done``
                 phases: phasesOf(model),
+                field: fieldOf(model),                           // the zone over the whole table (the environment pack 万象天境)
                 logOpen: page.logOpen !== null && page.logOpen !== undefined ? !!page.logOpen : null,
                 logLevel: page.logLevel === 0 ? 0 : 1,
                 logTitle: LOG_TITLE, logLevels: LOG_LEVELS.slice(),
@@ -1552,35 +1572,46 @@
      * '' in a form that names no pack (2026-12-15). */
     function packsPool(form) {
         var packs = form && form.packs ? form.packs : [], pools = form && form.pools ? form.pools : [];
-        if (!packs.length || !packs[0].heroes || !packs[0].heroes.length) return '';
-        return (pools.find(function (item) { return item.heroes.indexOf(packs[0].heroes[0]) >= 0; }) || {}).id || '';
+        var first = packs.find(function (item) { return item.heroes && item.heroes.length; });
+        if (!first) return '';
+        return (pools.find(function (item) { return item.heroes.indexOf(first.heroes[0]) >= 0; }) || {}).id || '';
+    }
+
+    /** Whether the pack of the form is one of cards and not of heroes (万象天境, 2026-12-23): it stands beside any pool of
+     * heroes, and no hero is drawn from it. */
+    function isCardPack(form, id) {
+        return (form && form.packs ? form.packs : []).some(function (item) { return item.id === id && !(item.heroes && item.heroes.length); });
     }
 
     /** ``presenter.pool_chosen``: what a page shows as chosen, from the pool it kept -- as a set-up writes a pool
      * (``wild+B00+E01``), or as a page kept it from before there were packs (``wild`` alone): the key of the pool that
      * is on and the packs that are on.  Nothing kept, or a pool the page does not offer: the first pool of the form
      * with the base pack alone.  The wild kingdom with no pack named: every pack, as that player had them.  Another
-     * pool has no packs.  A pack the data no longer has is not on; where that leaves none, the base pack is. */
+     * pool has no packs of heroes.  A pack the data no longer has is not on; where that leaves none of the heroes, the
+     * base pack is.  A pack of cards stands beside any pool and is on where the pool kept names it (``standard+C01``). */
     function poolChosen(kept, form) {
         var pools = form && form.pools ? form.pools : [], packs = form && form.packs ? form.packs : [];
         // the packs as the pool names them (``split_pool``): nothing after the mark names no pack
         var parts = String(kept || '').split(PACK_MARK), pool = parts[0], named = parts.slice(1).filter(Boolean);
         var base = packs.length ? (packs.find(function (item) { return item.base; }) || packs[0]).id : '';
         var ids = packs.map(function (item) { return item.id; });
+        var ofHeroes = function (id) { return !isCardPack(form, id); };
+        var cards = ids.filter(function (id) { return !ofHeroes(id) && named.indexOf(id) >= 0; });
         var first = pools.length ? pools[0].id : '';
-        if (pools.findIndex(function (item) { return item.id === pool; }) < 0) return {pool: first, packs: base ? [base] : []};
-        if (pool !== packsPool(form)) return {pool: pool, packs: []};
-        if (!named.length) return {pool: pool, packs: String(kept).indexOf(PACK_MARK) >= 0 ? [base] : ids.slice()};
-        var on = ids.filter(function (id) { return named.indexOf(id) >= 0; });
-        return {pool: pool, packs: on.length ? on : [base]};
+        if (pools.findIndex(function (item) { return item.id === pool; }) < 0) return {pool: first, packs: base ? [base].concat(cards) : []};
+        if (pool !== packsPool(form)) return {pool: pool, packs: cards};
+        if (!named.length) {
+            return {pool: pool, packs: (String(kept).indexOf(PACK_MARK) >= 0 ? [base] : ids.filter(ofHeroes)).concat(cards)};
+        }
+        var on = ids.filter(function (id) { return named.indexOf(id) >= 0; }), heroes = on.filter(ofHeroes);
+        return {pool: pool, packs: (heroes.length ? heroes : [base]).concat(on.filter(function (id) { return !ofHeroes(id); }))};
     }
 
-    /** ``presenter.pool_written``: how a set-up writes what a page chose -- the pool, with the packs that are on where
-     * it is the wild kingdom's; the packs in the order the form lists them. */
+    /** ``presenter.pool_written``: how a set-up writes what a page chose -- the pool, with the packs that are on (the heroes'
+     * where it is the wild kingdom's, a pack of cards beside any pool); the packs in the order the form lists them. */
     function poolWritten(pool, packs, form) {
-        var items = form && form.packs ? form.packs : [];
-        if (pool !== packsPool(form)) return pool;
-        return pool + items.filter(function (item) { return packs.indexOf(item.id) >= 0; })
+        var items = form && form.packs ? form.packs : [], theirs = pool === packsPool(form);
+        return pool + items.filter(function (item) { return packs.indexOf(item.id) >= 0 && (theirs || isCardPack(form, item.id)); })
             .map(function (item) { return PACK_MARK + item.id; }).join('');
     }
 
@@ -1622,7 +1653,9 @@
             // heroes named after Pokémon are drawn from (ui/setup_panel.py)
             packs: packs.map(function (item) { return [item.id, item.name, packsOn.indexOf(item.id) >= 0]; }),
             packNotes: packs.map(function (item) { return item.note || ''; }),
-            packsShown: !!packs.length && !!pool && pool.id === packsPool(form),
+            // a key of a pack of cards is on the page beside any pool; one of a pack of heroes while it is their pool
+            packShown: packs.map(function (item) { return !!pool && (pool.id === packsPool(form) || isCardPack(form, item.id)); }),
+            packsShown: !!packs.length && !!pool && (pool.id === packsPool(form) || packs.some(function (item) { return isCardPack(form, item.id); })),
             heroes: [['', '随机武将']].concat(offered.map(function (item) {
                 return [item.id, item.kingdom_name + '\u3000' + item.name + '（' + item.hp + (item.half_heart ? '+½' : '') + '）'];
             })),
@@ -1898,7 +1931,8 @@
         // a hero kept that is not in the pool kept (or the form's first) -- among the packs that are on, for the wild
         // kingdom -- gives way to a drawn one, as the desktop's does
         if (this.chosen.hero && !this.heroes().some(function (hero) { return hero.id === this.chosen.hero; }, this)) this.chosen.hero = '';
-        if (this.poolChoice().packs.length) this.packsKept = this.poolChoice().packs.slice();
+        // the packs of heroes that are on (a pack of cards is not kept for the pool of the heroes: it is on beside any)
+        this.packsKept = this.poolChoice().packs.filter(function (id) { return !isCardPack(this.form, id); }, this);
         this.toScreen('setup');
         this.model = null;
         this.choice.reset();
@@ -2044,18 +2078,26 @@
      * (``SetupPanel._pool_changed`` of the desktop page). */
     Client.prototype.choose = function (key, id) {
         if (key === 'pool') {
-            // the pool as a set-up writes it: with the packs that were on last where it is theirs (the base pack where
-            // there were none -- the draft has the base pack on by default)
-            this.chosen.pool = poolWritten(id, id === packsPool(this.form) ? this.basePacks() : [], this.form);
+            // the pool as a set-up writes it: with the packs of heroes that were on last where it is theirs (the base
+            // pack where there were none -- the draft has the base pack on by default), and the packs of cards that are on
+            this.chosen.pool = poolWritten(id, this.cardPacksOn().concat(id === packsPool(this.form) ? this.basePacks() : []), this.form);
         } else if (key === 'pack') {
-            var on = this.packsOn().slice(), at = on.indexOf(id);
+            var on = this.packsOn().slice(), at = on.indexOf(id), cards = this.cardPacksOn();
+            if (isCardPack(this.form, id)) {
+                // a pack of cards: on or off as the player pleases, beside any pool, and no hero is drawn from it
+                this.chosen.pool = poolWritten(this.poolChoice().pool, at >= 0
+                    ? on.filter(function (item) { return item !== id; }) : on.concat([id]), this.form);
+                this.touch();
+                return;
+            }
+            on = on.filter(function (item) { return cards.indexOf(item) < 0; });
             if (at >= 0) {
-                if (on.length === 1) return;             // the last pack on stays on: a pool has heroes
-                on.splice(at, 1);
+                if (on.length === 1) return;             // the last pack of heroes on stays on: a pool has heroes
+                on.splice(on.indexOf(id), 1);
             } else {
                 on.push(id);
             }
-            this.chosen.pool = poolWritten(this.poolChoice().pool, on, this.form);
+            this.chosen.pool = poolWritten(this.poolChoice().pool, on.concat(cards), this.form);
             this.packsKept = on;
         } else {
             this.chosen[key] = id;
@@ -2102,8 +2144,14 @@
     /** The packs that are on: those of the pool chosen where it is theirs; beside it the keys keep what was on last (as
      * the desktop's do, hidden), and nothing is drawn from them. */
     Client.prototype.packsOn = function () {
-        var on = this.poolChoice().packs;
-        return on.length ? on : this.packsKept;
+        var on = this.poolChoice().packs, pool = this.pool();
+        // beside the pool of the packs the keys keep what was on last (hidden); there the packs of cards alone can be on
+        return on.length || !pool || pool.id === packsPool(this.form) ? on : this.packsKept;
+    };
+
+    /** The packs of cards that are on (``packsOn``): beside any pool of heroes. */
+    Client.prototype.cardPacksOn = function () {
+        return this.poolChoice().packs.filter(function (id) { return isCardPack(this.form, id); }, this);
     };
 
     /** The pool as a set-up writes it: the pool chosen, with the packs that are on where it is the wild kingdom's
@@ -3404,6 +3452,12 @@
         nodes.top.appendChild(nodes.phases);
         nodes.who = el('span', 'sk-top-who');
         nodes.top.appendChild(nodes.who);
+        // the zone over the whole table while the environment pack is on (万象天境; ui/panels.py, ``Field``): a tile for the
+        // weather and one for the terrain, drawn by ``drawGame`` -- a DIV, that it is not the last span of the line (the
+        // style sheet breaks the tall phone's line after that one: ``.sk-top-space:last-of-type``).  Nothing without the pack
+        nodes.field = el('div', 'sk-field');
+        nodes.field.hidden = true;
+        nodes.top.appendChild(nodes.field);
         nodes.top.appendChild(el('span', 'sk-top-space'));
         nodes.logKey = button('sk-speed', 'log', '战报');
         nodes.logKey.setAttribute('aria-pressed', 'true');
@@ -3652,6 +3706,7 @@
         else if (act === 'codex-entry') client.codexGo({entry: target.dataset.id}, true);
         else if (act === 'codex-go') client.codexGo({tab: target.dataset.tab, group: target.dataset.group, entry: target.dataset.entry}, true);
         else if (act === 'codex-list') client.codexGo(client.codexView, false);
+        else if (act === 'field') this.peek(FIELD_PEEK + target.dataset.id);     // the box of an environment over the whole table
         else if (act === 'peek-shut') this.peekShut();
         else if (act === 'again') client.again();
         else if (act === 'back') client.leaveGame();
@@ -3672,55 +3727,93 @@
     };
 
     /** A tap anywhere while the skills of a seat are shown: the box goes before the tap does what it was for.  A tap on
-     *  the box itself is left to the box.  One on the plate that is shown keeps the seat in mind, so that ``peek``, which the
-     *  same tap reaches next, shuts the box instead of opening it anew. */
+     *  the box itself is left to the box.  One on the plate that is shown -- or on the tile of the zone over the whole table
+     *  that is shown -- keeps it in mind, so that ``peek``, which the same tap reaches next, shuts the box instead of opening
+     *  it anew. */
     Page.prototype.peekAway = function (event) {
         var peek = this.nodes.peek, target = event.target;
         if (peek.hidden || peek.contains(target)) return;
-        var plate = target && target.closest ? target.closest('.sk-plate') : null;
-        if (!(plate && this.element.contains(plate) && plate.dataset.id === this.peeked)) this.peeked = null;
+        var anchor = target && target.closest ? this.peekAnchor(this.peeked) : null;
+        if (!(anchor && anchor.contains(target) && this.element.contains(anchor))) this.peeked = null;
         peek.hidden = true;
     };
 
-    /** Draw the box of the seat whose skills are shown (``peeked``) where its plate stands -- again at every model (a skill
-     *  may be gained or spent meanwhile) and wherever the table is laid out anew.  Its head says the hero, its kingdom and
-     *  its role, then a skill a line: its name, the words that say what it is (``tag`` of the model: 锁定技, 获得, 已用, ...;
-     *  主公技 for a lord's) and what it does.  Nothing is shown over the end of a game. */
+    var FIELD_PEEK = 'field:';
+    /** ``peeked`` names a seat by its id, or an environment that stands over the whole table by ``field:`` and its slot.  This
+     *  is the node such a thing is shown by: the plate of the seat, or the tile of the slot (``.sk-field-tile``). */
+    Page.prototype.peekAnchor = function (id) {
+        if (!id) return null;
+        if (id.indexOf(FIELD_PEEK) !== 0) return this.plateOf(id);
+        return this.nodes.field.querySelector('.sk-field-tile[data-id="' + id.slice(FIELD_PEEK.length) + '"]');
+    };
+
+    /** Draw the box of what is shown (``peeked``) where its node stands -- again at every model (a skill may be gained or
+     *  spent meanwhile, an environment may be gone) and wherever the table is laid out anew.  For a seat: its head says the
+     *  hero, its kingdom and its role, then a skill a line: its name, the words that say what it is (``tag`` of the model: 锁定技,
+     *  获得, 已用, ...; 主公技 for a lord's) and what it does; then an environment set over it (the pack 万象天境) a line, as
+     *  its chip's tool tip says it.  For the weather or the terrain over the whole table: its name, its slot, and what the
+     *  tile's tool tip says.  Nothing is shown over the end of a game. */
     Page.prototype.showPeek = function () {
         var peek = this.nodes.peek, model = this.client.model;
-        var seat = this.peeked && model && this.client.screen === 'game' ? seatOf(model, this.peeked) : null;
-        if (!seat || !this.nodes.overlay.hidden) {
-            this.peeked = null;                 // the game is over or the seat is gone: a game that follows shows nothing
+        var target = this.peeked && model && this.client.screen === 'game' ? this.peekTarget(this.peeked, model) : null;
+        if (!target || !this.nodes.overlay.hidden) {
+            this.peeked = null;                 // the game is over, or what was shown is gone: a game that follows shows nothing
             peek.hidden = true;
             return;
         }
         peek.replaceChildren();
-        var hero = seat.hero, head = el('div', 'sk-peek-head'), name = el('span', 'sk-peek-name', hero.name);
-        name.style.setProperty('--kingdom', hero.colour);
-        head.appendChild(name);
-        head.appendChild(el('span', 'sk-peek-kingdom', hero.kingdom_name));
-        if (seat.role_name) {
-            head.style.setProperty('--role', seat.role_colour || '#9aa7b9');
-            head.appendChild(el('span', 'sk-peek-role', seat.role_name));
-        }
+        var head = el('div', 'sk-peek-head');
         var shut = button('sk-shut sk-peek-shut', 'peek-shut', '关闭');
         shut.title = TIPS.shut;
-        head.appendChild(shut);
-        peek.appendChild(head);
-        hero.skills.forEach(function (skill) {
-            var line = el('div', 'sk-peek-skill');
-            line.appendChild(el('b', 'sk-peek-skill-name', '【' + skill.name + '】'));
-            var words = [skill.tag].concat(skill.lord ? ['主公技'] : []).filter(Boolean).join('　');
-            if (words) line.appendChild(el('span', 'sk-peek-tag', words));
-            line.appendChild(el('span', 'sk-peek-text', skill.text));
-            peek.appendChild(line);
-        });
+        if (target.field) {
+            var item = target.field;
+            head.appendChild(el('span', 'sk-peek-name is-environment', item.name));
+            head.appendChild(el('span', 'sk-peek-kingdom', item.slot));
+            head.appendChild(shut);
+            peek.appendChild(head);
+            peek.appendChild(el('div', 'sk-peek-skill', item.tip));
+        } else {
+            var seat = target.seat, hero = seat.hero, name = el('span', 'sk-peek-name', hero.name);
+            name.style.setProperty('--kingdom', hero.colour);
+            head.appendChild(name);
+            head.appendChild(el('span', 'sk-peek-kingdom', hero.kingdom_name));
+            if (seat.role_name) {
+                head.style.setProperty('--role', seat.role_colour || '#9aa7b9');
+                head.appendChild(el('span', 'sk-peek-role', seat.role_name));
+            }
+            head.appendChild(shut);
+            peek.appendChild(head);
+            hero.skills.forEach(function (skill) {
+                var line = el('div', 'sk-peek-skill');
+                line.appendChild(el('b', 'sk-peek-skill-name', '【' + skill.name + '】'));
+                var words = [skill.tag].concat(skill.lord ? ['主公技'] : []).filter(Boolean).join('　');
+                if (words) line.appendChild(el('span', 'sk-peek-tag', words));
+                line.appendChild(el('span', 'sk-peek-text', skill.text));
+                peek.appendChild(line);
+            });
+            (seat.environment || []).forEach(function (item) {
+                peek.appendChild(el('div', 'sk-peek-skill is-environment', item.tip));
+            });
+        }
         peek.hidden = false;
         this.placePeek();
     };
 
-    /** Where the box of a seat's skills stands: under its plate, centred on it; over the plate where there is no room under
-     *  it (my own card, at the foot of the page).  Where it fits neither way -- the page is low and the skills are long --,
+    /** What ``peeked`` names in the ``model``: the ``seat`` whose skills are shown, or the ``field`` environment (the pack
+     *  万象天境) that stands over the whole table in the slot its tile is; nothing where the seat is gone or the slot is empty. */
+    Page.prototype.peekTarget = function (id, model) {
+        if (id.indexOf(FIELD_PEEK) === 0) {
+            var slot = id.slice(FIELD_PEEK.length);
+            var tile = fieldOf(model).filter(function (item) { return item.id === slot && item.on; })[0];
+            return tile ? {field: tile} : null;
+        }
+        var seat = seatOf(model, id);
+        return seat ? {seat: seat} : null;
+    };
+
+    /** Where the box stands: under the plate of the seat whose skills are shown (or under the line above the table, centred
+     *  on the tile of an environment over the whole table), centred on it; over the plate where there is no room under it
+     *  (my own card, at the foot of the page).  Where it fits neither way -- the page is low and the skills are long --,
      *  it takes the side that has the more room: under a plate along the top it lies against the foot of the page, over
      *  the console; over my own card it lies against the head of the body, over the table, and my hand stays seen.  Never
      *  past the edge of the centre -- the table and the console, not the log beside them --, and never taller than it:
@@ -3728,7 +3821,7 @@
     Page.prototype.placePeek = function () {
         var peek = this.nodes.peek;
         if (peek.hidden || !this.peeked) return;
-        var plate = this.plateOf(this.peeked);
+        var plate = this.peekAnchor(this.peeked);
         if (!plate) {
             peek.hidden = true;
             return;
@@ -3741,7 +3834,8 @@
         var width = peek.offsetWidth, height = peek.offsetHeight;
         var left = at.left + at.width / 2 - width / 2 - body.left;
         left = Math.max(room.left - body.left + edge, Math.min(left, room.right - body.left - width - edge));
-        var top = at.bottom - body.top + edge;
+        // a tile of the line above the table is over the body: the box stands right under the line there
+        var top = Math.max(edge, at.bottom - body.top + edge);
         if (top + height > room.bottom - body.top - edge) {
             var under = room.bottom - body.top - edge - top, over = at.top - body.top - edge;   // the room under the plate, and over it
             top = over >= height ? at.top - body.top - edge - height
@@ -3831,6 +3925,7 @@
             reading.packs.forEach(function (item, index) {
                 this.setOn(nodes.setupPacks[index], item[2]);
                 nodes.setupPacks[index].title = reading.packNotes[index];
+                nodes.setupPacks[index].hidden = reading.packShown && !reading.packShown[index];     // a pack of heroes beside another pool
             }, this);
         }
     };
@@ -4111,6 +4206,28 @@
                 holder.appendChild(chip);
             });
         });
+        // the zone over the whole table: its tiles, as many as the model has (none while the pack is off, and then the zone
+        // itself is not on the page); the tiles are drawn whole, the style sheet says how large (a phone writes the count of
+        // the turns without its word: ``.sk-field-unit``)
+        this.region('field', reading.top.field, nodes.field, function (holder, field) {
+            field.forEach(function (tile) {
+                var node = el('span', 'sk-field-tile ' + (tile.on ? 'is-on' : 'is-empty'));
+                node.dataset.id = tile.id;
+                node.title = tile.tip;
+                if (tile.on) {
+                    node.dataset.act = 'field';              // a tap shows what it does and who set it (``Page.peek``)
+                    node.appendChild(el('span', 'sk-field-name', tile.name));
+                    var turns = el('span', 'sk-field-turns');
+                    turns.appendChild(el('span', 'sk-field-count', String(tile.turns)));
+                    turns.appendChild(el('span', 'sk-field-unit', '回合'));
+                    node.appendChild(turns);
+                } else {
+                    node.appendChild(el('span', 'sk-field-name', tile.words));
+                }
+                holder.appendChild(node);
+            });
+        });
+        nodes.field.hidden = !reading.top.field.length;
         this.fitLog();
         nodes.auto.disabled = !reading.top.auto;
         nodes.auto.classList.toggle('is-on', reading.top.autoOn);

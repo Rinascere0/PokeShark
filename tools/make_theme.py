@@ -45,6 +45,7 @@ CARD_COLOURS = {
     "basic": "#b5553f",
     "trick": "#4c8a5c",
     "equipment": "#4f6fae",
+    "environment": "#b8862b",
 }
 
 ROLES = {
@@ -143,8 +144,10 @@ END_REASONS = {
 # the game is played and where a beginner begins (``presenter.codex_view``).  The names and the texts of skills and cards
 # are the data's; the rest of the words are here.
 
-CARD_CATEGORIES = {"basic": "基本牌", "trick": "锦囊牌", "equipment": "装备牌"}
-"""The three kinds of cards by name: how the codex groups the cards."""
+CARD_CATEGORIES = {"basic": "基本牌", "trick": "锦囊牌", "equipment": "装备牌", "environment": "环境牌"}
+"""The kinds of cards by name: how the codex groups the cards (the fourth is the pack 万象天境's, 2026-12-23)."""
+ENVIRONMENT_WORDS = {"weather": "天气", "terrain": "场地", "hazard": "钉子", "aura": "光环"}
+"""The four subtypes of an environment card, as a card's small word names them."""
 
 MODE_WINS = {
     "duel": "先打倒对方的一方赢。",
@@ -258,6 +261,19 @@ CODEX = {
             {"name": "蓄力技", "text": "带着蓄力点，发动要花掉点数；点数怎么来、上限多少写在技能里。"},
             {"name": "主公技", "text": "身份局里坐在主公的位子上才有用的技能。"},
         ]},
+        {"id": "environment", "name": "环境牌：天气、场地、钉子、光环", "inline": True, "lines": [
+            {"name": "环境", "text": "开启扩展包「万象天境」后，牌堆里多出 20 张牌：18 张环境牌是第四种牌，另有【高速旋转】【清除浓雾】两张锦囊。"
+                                     "环境牌在出牌阶段使用，放在场上公开的环境区，不判定，也不能被【无懈可击】响应。"},
+            {"name": "天气和场地", "text": "全场各有一个天气槽和一个场地槽，不指定目标。新的天气（场地）会覆盖旧的，旧牌进弃牌堆；"
+                                           "同名的不能重复使用。"},
+            {"name": "钉子和光环", "text": "每名角色各有一个钉子槽和一个光环槽，使用时指定一名角色（可以是自己），没有距离限制；"
+                                           "同样覆盖与不可叠加。带【神秘守护】的角色不能被别人的钉子指定。"},
+            {"name": "持续时间", "text": "天气、场地、光环持续到放置者（钉子是目标）放置后的下一个普通回合结束，钉子是第二个；"
+                                     "正在进行的回合不算，额外回合不推进，翻面跳过的回合照算。设置者阵亡时他放的天气和场地一起消失，"
+                                     "角色阵亡时他身上的钉子和光环一起消失。"},
+            {"name": "怎么清除", "text": "【高速旋转】移除自己的钉子并摸一张牌；【清除浓雾】移除场上的场地或一名角色的全部局部环境；"
+                                     "【过河拆桥】可以拆掉一名角色的一项局部环境（不能拆天气和场地，【顺手牵羊】拿不走）。"},
+        ]},
         # the modes in ``ROUTE``, each named as the data names it (``presenter.codex_view``)
         {"id": "route", "name": "新手推荐：先玩哪个模式"},
         # the heroes of ``RECOMMENDED_HEROES``, each a way to its skills (``presenter.codex_view``)
@@ -268,6 +284,8 @@ CODEX = {
             {"name": "扩展包", "text": "选「宝可梦」时，开局默认只开「初始伙伴」一个包，先用它。五个扩展包各练一套机制"
                                        "（开局页上每个包的说明写着），建议按探索之旅、崭露锋芒、蜕变之路、玄机百变、奇想无界的顺序，"
                                        "打熟一个再开下一个。"},
+            {"name": "环境牌包", "text": "「万象天境」是牌的扩展包，和武将包无关：「宝可梦」「三国」两边都可以开。开启后牌堆多 20 张"
+                                         "环境牌和清场锦囊，规则见「环境牌：天气、场地、钉子、光环」。建议先打熟基本牌再开。"},
         ]},
     ],
 }
@@ -298,6 +316,8 @@ def tag_of(kind: card_data.CardKindDefinition) -> str:
     """The small word under a card's name on its face: the slot an equipment goes into, or what kind of trick it is."""
     if kind.subtype in SLOTS:
         return SLOTS[kind.subtype]
+    if kind.subtype in ENVIRONMENT_WORDS:
+        return ENVIRONMENT_WORDS[kind.subtype]
     return {"delayed": "延时锦囊", "immediate": "锦囊"}.get(kind.subtype or "", "")
 
 

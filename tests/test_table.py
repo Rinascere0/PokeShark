@@ -413,7 +413,10 @@ class TableTests(unittest.TestCase):
                     json.dumps(view)
                     self.assertEqual(view["me"], seat)
                     self.assertEqual(set(view), {"me", "mode", "turn", "phase", "current", "seats", "deck", "discard",
-                                                 "request", "result", "seq"})
+                                                 "request", "result", "seq",
+                                                 # what the environments that stand are said with (the pack 万象天境,
+                                                 # 2026-12-23; a game without it carries both empty)
+                                                 "environment", "card_packs"})
                     self.assertEqual([item["id"] for item in view["seats"]], list(table.seats))
                     seats = {item["id"]: item for item in view["seats"]}
                     for other, item in seats.items():

@@ -523,6 +523,7 @@ class SetUpTests(PageCase):
                                    ("中等", "medium", False), ("困难", "hard", False),
                                    ("初始伙伴", "B00", False), ("探索之旅", "E01", False), ("崭露锋芒", "E02", False),
                                    ("蜕变之路", "E03", False), ("玄机百变", "E04", False), ("奇想无界", "E05", False),
+                                   ("万象天境", "C01", False),                       # the pack of cards, beside any pool
                                    ("宝可梦", "wild", False), ("三国", "standard", True)])   # which heroes are drawn from: on the row of the heroes; the packs of the Pokémon ones under it
         self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard"})
         self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard",
@@ -2027,7 +2028,9 @@ class FaceTests(PageCase):
     @classmethod
     def setUpClass(cls):
         cls.theme = presenter.Theme.load()
-        cls.cards = [before_faces(view) for view in (presenter.card_view(card_id, cls.theme) for card_id in sorted(card_data.CARD_BY_ID))
+        # the 108 of the rules: the twenty of the pack 万象天境 have no face yet and are paper cards (``tests/test_environment_pages.py``)
+        cls.cards = [before_faces(view) for view in (presenter.card_view(card_id, cls.theme)
+                                                    for card_id in sorted(card.definition_id for card in card_data.CARD_DEFINITIONS))
                      if view is not None]
 
     def card_of(self, name: str, suit: str) -> dict:
@@ -2506,7 +2509,9 @@ class FacePictureTests(PageCase):
     @classmethod
     def setUpClass(cls):
         cls.theme = presenter.Theme.load()
-        cls.cards = [view for view in (presenter.card_view(card_id, cls.theme) for card_id in sorted(card_data.CARD_BY_ID))
+        # the 108 of the rules: the twenty of the pack 万象天境 have no face yet (``docs/PENDING_ISSUES.md``)
+        cls.cards = [view for view in (presenter.card_view(card_id, cls.theme)
+                                      for card_id in sorted(card.definition_id for card in card_data.CARD_DEFINITIONS))
                      if view is not None]
 
     def card_of(self, name: str, suit: str) -> dict:
@@ -4194,9 +4199,10 @@ class PackSetUpTests(PageCase):
         self.anew({})
         panel = self.page.setup_panel
         form = presenter.setup_form(presenter.Theme.load())
+        # the pack of cards 万象天境 (2026-12-23) stands after the six of heroes: on where nothing is kept
         self.assertEqual([(button.text(), button.property("id"), button.isChecked()) for button in panel._pack_buttons.buttons()],
                          [("初始伙伴", "B00", True), ("探索之旅", "E01", False), ("崭露锋芒", "E02", False), ("蜕变之路", "E03", False),
-                          ("玄机百变", "E04", False), ("奇想无界", "E05", False)])
+                          ("玄机百变", "E04", False), ("奇想无界", "E05", False), ("万象天境", "C01", False)])
         self.assertEqual([button.toolTip() for button in panel._pack_buttons.buttons()], [pack["note"] for pack in form["packs"]])
         self.assertEqual([pack["name"] for pack in form["packs"]], [pack.name for pack in pack_data.PACKS])   # the theme says what the data does
         self.assertEqual((self.standing(), panel._packs_line.isVisible()),
@@ -4233,17 +4239,25 @@ class PackSetUpTests(PageCase):
         self.pack_button("E03").click()                # off: 重泥挽马 is not among the heroes offered any more
         self.assertEqual(self.standing(), ("wild", ("E01",), "wild+E01", 10, "", "每局从 9 个武将里抽一个。"))
 
-    def test_the_line_is_on_the_page_for_the_pokemon_pool_alone_and_the_packs_are_remembered_beside_it(self):
+    def test_the_line_is_on_the_page_while_a_pack_may_be_switched_and_the_packs_are_remembered_beside_the_wild_pool(self):
         panel = self.page.setup_panel                        # the tests keep the standard pool: it is on
-        self.assertEqual((panel.packs(), panel._packs_line.isVisible()), ((), False))
+        # the keys of the packs of heroes are hidden here; the key of the pack of cards (万象天境) stands beside any pool
+        self.assertEqual((panel.pool(), panel.packs(), panel._packs_line.isVisible()), ("standard", (), True))
+        self.pack_button("C01").click()               # a pack of cards beside the pool of the standard heroes
+        self.assertEqual((panel.packs(), panel.pool_written(), panel.chosen()["pool"], panel.heroes.count(),
+                          panel._packs_line.isVisible()), (("C01",), "standard+C01", "standard+C01", 26, True))
+        self.pack_button("C01").click()               # off again: the pool as it was
+        self.assertEqual((panel.packs(), panel.pool_written(), panel.chosen()["pool"]), ((), "standard", "standard"))
         self.pool_button("wild").click()
         self.assertEqual((panel.packs(), panel.pool_written(), panel._packs_line.isVisible()), (("B00",), "wild+B00", True))
         self.pack_button("E01").click()
-        self.pool_button("standard").click()          # the keys keep what was on, hidden
+        self.pool_button("standard").click()          # the keys keep what was on, hidden; the key of the cards stays shown
         self.assertEqual((panel.pool(), panel.packs(), panel.pool_written(), panel._packs_line.isVisible(),
-                          panel.chosen()["pool"]), ("standard", ("B00", "E01"), "standard", False, "standard"))
+                          panel.chosen()["pool"]), ("standard", ("B00", "E01"), "standard", True, "standard"))
         self.pool_button("wild").click()
         self.assertEqual((panel.packs(), panel.pool_written(), panel._packs_line.isVisible()), (("B00", "E01"), "wild+B00+E01", True))
+        self.pack_button("C01").click()               # beside the wild kingdom too
+        self.assertEqual((panel.packs(), panel.pool_written(), panel.heroes.count()), (("B00", "E01", "C01"), "wild+B00+E01+C01", 37))
 
     def test_what_was_kept_says_the_packs_and_a_hero_whose_pack_is_off_gives_way(self):
         self.anew({"pool": "wild"})                   # kept from before there were packs: every pack, as that player had them

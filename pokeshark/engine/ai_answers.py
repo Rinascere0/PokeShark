@@ -54,7 +54,10 @@ def answer(view: ObservationView, request: DecisionRequest,
     the seats it cannot see (``None``: the simple computer's)."""
     rule = _RULES.get(request.kind)
     if rule is None:
-        return None
+        # the prompts of the environments (the pack 万象天境) have their rules apart; None says the kind is not theirs
+        from pokeshark.engine.ai_environment import environment_answer
+
+        return environment_answer(view, request, beliefs)
     return rule(view, request, beliefs if beliefs is not None else simple_beliefs(view))
 
 

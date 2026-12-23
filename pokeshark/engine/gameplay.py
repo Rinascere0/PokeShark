@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Any, Generator
 
 from pokeshark.engine.actions import ActionIntent, ChoiceOption, DecisionRequest, GameAction
+from pokeshark.engine.environment import LOCAL_KINDS, LOCAL, EnvironmentRules
 from pokeshark.engine.ai import SimpleAI
 from pokeshark.engine.kinds import DamageKind, KillReason
 from pokeshark.engine.observation import ObservationView, PublicActionRecord, make_observation
@@ -65,7 +66,7 @@ class PresentationEvent:
 
 
 
-class GameEngine(SkillRules):
+class GameEngine(EnvironmentRules, SkillRules):
     """Authoritative mutable game state; the UI and AI only submit intents.
 
     What it has for the skills of the wild kingdom (``engine/skills/rules.py``) is mixed in: at each place where the
@@ -133,11 +134,15 @@ class GameEngine(SkillRules):
         self.segments = segments
         self._played = False                       # the action being resolved was the computer's for the person's seat
         self._init_skills()
+        self._init_environments()                   # the environments of 万象天境: nothing where the pack is off
         self._used_any: set[str] = set()            # who used or played a card in the turn going on (蓄气)
-        self._append_log(
-            "正式对局已建立，使用108张标准牌组。" if len(state.cards) == 108
-            else "阶段1固定场景已建立，使用其专用测试牌组。"
-        )
+        if state.card_packs:
+            self._append_log(f"正式对局已建立，使用108张标准牌组和{len(state.cards) - 108}张环境牌包牌（万象天境）。")
+        else:
+            self._append_log(
+                "正式对局已建立，使用108张标准牌组。" if len(state.cards) == 108
+                else "阶段1固定场景已建立，使用其专用测试牌组。"
+            )
         self.open_game()
 
     @property
@@ -191,6 +196,7 @@ class GameEngine(SkillRules):
             public_actions=tuple(self.public_action_history),
             distances_from_viewer=distances,
             delayed_as=self._delayed_as,
+            environments=self.environments_view(),
         )
 
     def _ai_for(self, player_id: str) -> Any:
@@ -326,6 +332,8 @@ class GameEngine(SkillRules):
                 distance -= 1
             if self._has_horse(target_id, "horse_plus_one"):
                 distance += 1
+            if self._environments and self._environment_widens(source_id):
+                distance += 1                 # 黏黏网 over the one who measures (万象天境)
         if not ignore_range_modifiers and self.hooked("distance"):
             # (where the horses are left out, ``kill_targets`` asks the skills itself, after it has counted them)
             distance = self.modify("distance", distance, source=source_id, target=target_id)
@@ -369,6 +377,8 @@ class GameEngine(SkillRules):
             if self._has_horse(target.player_id, "horse_plus_one"):
                 distance += 1
             distance = max(1, distance)
+            if self._environments and self._environment_widens(player_id):
+                distance += 1                 # 黏黏网 over the one whose 杀 it is (万象天境)
             if self.hooked("distance", "kill_ignores_distance"):
                 distance = max(1, self.modify("distance", distance, source=player_id, target=target.player_id))
             attack_range = self.attack_range(player_id)
@@ -435,7 +445,7 @@ class GameEngine(SkillRules):
         if self._has_skill(actor_id, "qixi"):
             for card_id in self._black_sources(actor_id):
                 for target in self.live_players():
-                    if target.player_id != actor_id and self._has_interactable_card(target.player_id):
+                    if target.player_id != actor_id and self._has_interactable_card(target.player_id, environment=True):
                         actions.append(self._action(f"skill:qixi:{card_id}:{target.player_id}", "奇袭：当过河拆桥使用", ActionIntent(actor_id, skill_id="qixi", cost_card_ids=(card_id,), target_ids=(target.player_id,))))
         if self._has_skill(actor_id, "guose"):
             for card_id in self._red_sources(actor_id):
@@ -504,7 +514,7 @@ class GameEngine(SkillRules):
         intent = action.intent
         named = self.skill_named(intent.skill_id) if intent.skill_id else None
         if named is not None:
-            return max(1, named.most_targets(self, actor_id))
+            return self._skill_target_most(named, actor_id)
         if (intent.skill_id is None and intent.card_id is not None and intent.choice is None
                 and intent.card_id in self._zone(self._player(actor_id).hand_zone_id).card_ids
                 and self._definition(intent.card_id).kind_id == "sha"
@@ -579,6 +589,21 @@ class GameEngine(SkillRules):
             found.append(self._action(f"play:lightning:{card_id}", f"使用【{name}】", intent()))
         elif by is None and self._definition(card_id).category is CardCategory.EQUIPMENT:
             found.append(self._action(f"equip:{kind_id}:{card_id}", f"装备【{name}】", intent()))
+        elif CARD_KIND_BY_ID[kind_id].category is CardCategory.ENVIRONMENT:
+            # an environment card (万象天境): the weather and the terrain name nobody, a hazard and an aura one character
+            seats = self.environment_targets(actor_id, kind_id)
+            for target_id in seats or ():
+                found.append(self._action(f"play:{kind_id}:{card_id}:{target_id}", f"使用【{name}】", intent((target_id,))))
+            if seats == ():
+                found.append(self._action(f"play:{kind_id}:{card_id}", f"使用【{name}】", intent()))
+        elif by is None and kind_id == "rapid_spin" and self.environment_cleared_by_spin(actor_id):
+            found.append(self._action(f"play:rapid_spin:{card_id}", f"使用【{name}】", intent()))
+        elif by is None and kind_id == "defog":
+            terrain, anyone = self.environment_clears_defog(actor_id)
+            if terrain:
+                found.append(self._action(f"play:defog:{card_id}", f"使用【{name}】（移除场地）", intent()))
+            for target_id in anyone:
+                found.append(self._action(f"play:defog:{card_id}:{target_id}", f"使用【{name}】", intent((target_id,))))
         return found
 
     def _may_name(self, source_id: str, target_id: str, kind_id: str, card_id: str | None) -> bool:
@@ -604,9 +629,13 @@ class GameEngine(SkillRules):
                          and not self._has_same_delayed(player.player_id, "indulgence"))
         if skill_id == "qixi":
             return tuple(player.player_id for player in self.live_players()
-                         if player.player_id != actor_id and self._has_interactable_card(player.player_id))
+                         if player.player_id != actor_id and self._has_interactable_card(player.player_id, environment=True))
         if definition.kind_id == "sha" or skill_id == "wusheng":
             return self.kill_targets(actor_id, cost_card_ids=cost_card_ids)
+        if definition.category is CardCategory.ENVIRONMENT:
+            return self.environment_targets(actor_id, definition.kind_id) or ()
+        if definition.kind_id == "defog":
+            return self.environment_clears_defog(actor_id)[1]
         if definition.kind_id == "duel":
             return tuple(player.player_id for player in self.live_players()
                          if player.player_id != actor_id
@@ -619,7 +648,9 @@ class GameEngine(SkillRules):
                              and (self._has_skill(actor_id, "qicai") or self.distance(actor_id, player.player_id) == 1)
                              and not self._has_skill(player.player_id, "qianxun")
                              and self._has_interactable_card(player.player_id))
-            return tuple(player.player_id for player in self.live_players() if player.player_id != actor_id and self._has_interactable_card(player.player_id))
+            return tuple(player.player_id for player in self.live_players()
+                         if player.player_id != actor_id
+                         and self._has_interactable_card(player.player_id, environment=definition.kind_id == "dismantle"))
         if definition.kind_id == "indulgence":
             return tuple(player.player_id for player in self.live_players() if player.player_id != actor_id
                          and not self._has_skill(player.player_id, "qianxun")
@@ -639,6 +670,13 @@ class GameEngine(SkillRules):
         """Whether the action uses the card as a card of the kind ``kind_id``: whom it names is whom that kind may
         name, one or none as the kind takes, and a 杀 only while the player may use one."""
         seats = self.card_targets(actor_id, kind_id, card_id)
+        if CARD_KIND_BY_ID[kind_id].category is CardCategory.ENVIRONMENT:
+            # an environment a skill lets a card be used as: set where it may be set (a hazard and an aura at one character)
+            if seats is None:
+                return False
+            if kind_id in LOCAL_KINDS:
+                return len(intent.target_ids) == 1 and intent.target_ids[0] in seats
+            return not intent.target_ids
         if kind_id in {"duel", "dismantle", "steal", "indulgence", "borrow_sword"}:
             return len(intent.target_ids) == 1 and intent.target_ids[0] in seats
         if kind_id == "sha":
@@ -769,6 +807,19 @@ class GameEngine(SkillRules):
         if played_as != definition.kind_id:
             # a skill makes every such card of the hand another kind (全力: a card that deals damage is a 杀)
             return self.card_kind_legal(intent.actor_id, intent.card_id, played_as, intent)
+        if definition.category is CardCategory.ENVIRONMENT:
+            return self._environment_intent_ok(intent.actor_id, definition.kind_id, intent.target_ids)
+        if definition.kind_id == "rapid_spin":
+            return not intent.target_ids and self.environment_cleared_by_spin(intent.actor_id)
+        if definition.kind_id == "defog":
+            # the terrain, or every local environment of one character
+            if len(intent.target_ids) > 1:
+                return False
+            terrain, anyone = self.environment_clears_defog(intent.actor_id)
+            if intent.target_ids:
+                return (intent.target_ids[0] in anyone
+                        and self._may_name(intent.actor_id, intent.target_ids[0], "defog", intent.card_id))
+            return terrain
         if definition.kind_id == "sha":
             seats = intent.target_ids
             if not seats or len(set(seats)) != len(seats):
@@ -959,6 +1010,7 @@ class GameEngine(SkillRules):
             self.state.current_player_id = player.player_id
             self.state.phase = GamePhase.END
             self._append_log(f"{self._hero_name(player)}的武将牌翻回正面，跳过这个回合。")
+            self._environment_turn_skipped(player)    # a normal turn skipped: what lasts by turns is one shorter
             return True
         self.state.current_player_id = player.player_id
         self.state.turn_number += 1
@@ -970,6 +1022,7 @@ class GameEngine(SkillRules):
             if player is head:
                 self.state.round_number += 1
                 yield from self.fire("round_started")          # 神速: the round opens before its first turn does
+        self._environment_turn_begins()             # what each character may do once a turn (万象天境)
         self._next_turn_extra = False
         self._turn_counts[player.player_id] = self._turn_counts.get(player.player_id, 0) + 1
         self._kill_uses[player.player_id] = 0
@@ -989,6 +1042,9 @@ class GameEngine(SkillRules):
         if self.finished or not player.alive:
             return False
         yield from self.fire("preparation", only=player.player_id)
+        yield from self._environment_preparation(player)
+        if self.finished or not player.alive:
+            return False
         if self._turn_ending:
             return self._cut_turn(player)
         if self.finished or not player.alive:
@@ -1253,6 +1309,7 @@ class GameEngine(SkillRules):
             yield from self.fire("turn_ended", player=player.player_id)
             self._last_end_serial = self._phase_serial      # the end phase is closed: what a skill saw after this
             # is "自上个结束阶段结束以来" (the draft's windows), what it saw before is not
+            yield from self._environment_end(player)         # the environments of the end of the turn (万象天境)
 
     def _run_ai_play(self, player: PlayerState) -> Generator[Any, Any, None]:
         iterations = 0
@@ -1398,6 +1455,7 @@ class GameEngine(SkillRules):
         self._expire("turn")
         self.state.phase = GamePhase.END
         self._append_log(f"{self._hero_name(player)}的回合结束。")
+        self._environment_turn_ends(player.player_id)        # counted by turns, after the effects of the end
 
     def _advance_current_player(self) -> None:
         living = self.live_players()
@@ -1664,6 +1722,34 @@ class GameEngine(SkillRules):
                             display_kind: str, by: str | None = None, card_color_override: str | None = None,
                             virtual_card: bool = False, area_choice: str | None = None,
                             nature: str | None = None, counted: bool = True) -> Generator[Any, Any, None]:
+        """What a card does once it has been used, as the environments of 万象天境 have their say about it: 精神场地
+        keeps a character from using a card that deals damage outside its own turn (``_environment_blocks_use``: the
+        card is spent for nothing, and no skill hears of it), and 电气场地 draws for the third card used in a play
+        phase once it is settled (``_environment_card_resolved``).  Where the pack is off it is the settling alone."""
+        if not self.environment_on():
+            yield from self._settle_resolving_card(actor, card_id, material_ids, targets, display_kind=display_kind,
+                                                   by=by, card_color_override=card_color_override,
+                                                   virtual_card=virtual_card, area_choice=area_choice,
+                                                   nature=nature, counted=counted)
+            return
+        if self._environment_blocks_use(actor.player_id, display_kind):
+            self._append_log(f"精神场地：{self._hero_name(actor)}不能于自己的回合外主动使用【{CARD_KIND_BY_ID[display_kind].name}】，"
+                             f"此牌失效。")
+            for material_id in material_ids:
+                if self._zone("resolving").card_ids.count(material_id):
+                    self._discard_card(material_id)
+            return
+        yield from self._settle_resolving_card(actor, card_id, material_ids, targets, display_kind=display_kind,
+                                               by=by, card_color_override=card_color_override,
+                                               virtual_card=virtual_card, area_choice=area_choice,
+                                               nature=nature, counted=counted)
+        if not self.finished:
+            yield from self._environment_card_resolved(actor.player_id, display_kind)
+
+    def _settle_resolving_card(self, actor: PlayerState, card_id: str, material_ids: tuple[str, ...], targets: tuple[str, ...], *,
+                               display_kind: str, by: str | None = None, card_color_override: str | None = None,
+                               virtual_card: bool = False, area_choice: str | None = None,
+                               nature: str | None = None, counted: bool = True) -> Generator[Any, Any, None]:
         """What a card does once it has been used.  The card lies where a used card lies, with the other cards that
         stand for the same one (``material_ids``; a 杀 made of two cards); ``display_kind`` is what it is used as,
         ``targets`` whom it names (a 杀 may name several, answered in turn order), ``by`` the skill it was used by,
@@ -1749,6 +1835,29 @@ class GameEngine(SkillRules):
                                               liuli_resolved=liuli_resolved,
                                               card_color_override=card_color_override, by=by,
                                               virtual_card=virtual_card, nature=nature)
+        elif CARD_KIND_BY_ID[display_kind].category is CardCategory.ENVIRONMENT:
+            # an environment card (万象天境): no judgement and no window of 无懈可击; a hazard and an aura are heard of
+            # as naming their character (掌声), and the card is set in its slot
+            if targets:
+                yield from self.fire("card_targeted", source=actor.player_id, target=targets[0], kind=display_kind,
+                                     cards=tuple(material_ids), by=by)
+            if self.finished or (targets and not self._player(targets[0]).alive):
+                for material_id in material_ids:
+                    if self._zone("resolving").card_ids.count(material_id):
+                        self._discard_card(material_id)
+                return
+            yield from self._environment_use(actor, card_id, display_kind, targets[0] if targets else None)
+        elif display_kind == "rapid_spin":
+            if not (yield from self._nullification_window(actor.player_id, card_id, trick_kind_id=display_kind,
+                                                          source_id=actor.player_id, by=by)):
+                yield from self._environment_spin(actor)
+        elif display_kind == "defog":
+            if targets:
+                yield from self.fire("card_targeted", source=actor.player_id, target=targets[0], kind=display_kind,
+                                     cards=tuple(material_ids), by=by)
+            if not (yield from self._nullification_window(targets[0] if targets else actor.player_id, card_id,
+                                                          trick_kind_id=display_kind, source_id=actor.player_id, by=by)):
+                self._environment_defog(actor, targets[0] if targets else None)
         elif display_kind == "tao":
             yield from self.heal(actor.player_id, 1, reason="tao", source_id=actor.player_id)
         elif display_kind == "duel":
@@ -2666,6 +2775,12 @@ class GameEngine(SkillRules):
             self._append_log(f"{self._hero_name(self._player(target_id))}不能成为【过河拆桥】的目标。")
             return
         selected, area = yield from self._choose_target_card(source_id, target_id, area_choice, "dismantle", "过河拆桥")
+        if selected and area == "environment":
+            # an environment of the character's area (万象天境): it goes with its card, and nobody loses a card by it
+            self._environment_dismantled(target_id, selected)
+            yield from self._present_action("effect", source_id, card_ids=(selected,),
+                                            label=f"移除【{self._definition(selected).name}】")
+            return
         if selected:
             yield from self._discard_with_loss_triggers(selected)
             # 一张被弃置的牌是谁的哪张，战报里说它（2026-12-13，用户的第七份清单）：从隐藏手牌里随机弃置的那张
@@ -2697,9 +2812,11 @@ class GameEngine(SkillRules):
 
     def _choose_target_card(self, source_id: str, target_id: str, area_choice: str | None,
                             prompt_key: str, title: str) -> Generator[Any, Any, tuple[str | None, str | None]]:
-        if not self._player(target_id).alive or not self._has_interactable_card(target_id):
+        # 过河拆桥 may name an environment of the character's area, 顺手牵羊 may not (the draft's 1.8)
+        clears = prompt_key != "steal"
+        if not self._player(target_id).alive or not self._has_interactable_card(target_id, environment=clears):
             return None, None
-        areas = dict(self._interactable_areas(target_id))
+        areas = dict(self._interactable_areas(target_id, environment=clears))
         if self.opens_for(source_id):
             # the person: which area, and which of its visible cards, is one 段 with no 取消 -- the card is used
             # and its settlement must choose (取消 would mean nothing: the trick is already on the table).  A
@@ -2842,6 +2959,12 @@ class GameEngine(SkillRules):
             target = self._player(target_id)
             source = self._player(source_id) if source_id else None
             yield from self.settle()                  # what 破格 earned by a locked skill it ignored
+        elif self._environments:
+            # no skill has a say where damage is dealt; the environments may (薄雾场地, asked inside the gate otherwise):
+            # no skill's least is asked after it here, so what it cut is what the blow is
+            was = amount
+            amount = self.environment_cuts(source_id, target_id, amount, harm, damage_kind)
+            self.environment_cut_told(target_id, was, amount, amount)
         if (source and damage_kind in {DamageKind.KILL, DamageKind.AXE}
                 and self._has_equipment(source_id, "kirin_bow")):
             mounts = tuple(card_id for card_id in self._free_equipment(target_id)
@@ -2883,6 +3006,8 @@ class GameEngine(SkillRules):
         said = dict(amount=amount, cards=cards, kind=CARD_OF_DAMAGE.get(damage_kind), damage_kind=damage_kind, nature=nature, by=skill)
         if source_id and source_id != target_id and not self.finished:
             # whose damage it was hears that it dealt it (贪婪, 迷雾, ...), the dead target no less
+            if self._environments:
+                self._environment_dealt.add(source_id)        # 青草场地 asks who dealt damage in the turn
             yield from self.fire("dealt_damage", only=source_id, target=target_id, source=source_id, **said)
         if not target.alive or self.finished:
             return
@@ -3149,6 +3274,7 @@ class GameEngine(SkillRules):
         for zone in pile_zones(self.state, player):       # what skills laid over its card goes too
             for card_id in tuple(zone.card_ids):
                 self._discard_card(card_id)
+        self._environment_player_dies(player_id)          # its environments go too, and the weather and terrain it set
         terminal = self._check_victory()
         if terminal:
             self._finish(terminal, "normal", f"对局结束：{self._winner_label(terminal)}。")
@@ -3233,6 +3359,8 @@ class GameEngine(SkillRules):
             if self.finished or not player.alive or delayed_id not in zone.card_ids:
                 continue
             kind_id = self._delayed_kind(delayed_id)      # what it is there as: its own kind, or the kind a skill lent it
+            if self._environments and (yield from self._environment_safeguard(player, delayed_id)):
+                continue                                     # 神秘守护: thrown out before it is judged (万象天境)
             cancelled = yield from self._nullification_window(player.player_id, delayed_id, trick_kind_id=kind_id)
             if self.finished:
                 return
@@ -3599,7 +3727,10 @@ class GameEngine(SkillRules):
         """A card moves; the player it was with is asked whether it loses anything by it (连营, 枭姬 -- and the
         skills of the wild kingdom hear that the card left).  ``how`` it left, where that is not where it goes:
         used, discarded, obtained (by another), moved.  A card a skill showed out of a hand loses it where it
-        goes next, not at the show (the show can be taken back)."""
+        goes next, not at the show (the show can be taken back).  Under 白雾 the holder may call off a move another
+        character's skill makes (``_environment_mist_keeps``): the card stays and nothing is heard."""
+        if self._environments and (yield from self._environment_mist_keeps(card_id, how)):
+            return
         source_zone = self._zone(self.state.cards[card_id].zone_id)
         player_id = source_zone.owner_id if source_zone.kind in {ZoneKind.HAND, ZoneKind.EQUIPMENT} else None
         lost_hand = source_zone.kind is ZoneKind.HAND
@@ -3863,10 +3994,12 @@ class GameEngine(SkillRules):
             return kind.subtype
         return None
 
-    def _has_interactable_card(self, player_id: str) -> bool:
-        return any(self._pickable(player_id, area) for area in ("hand", "equipment", "judgment"))
+    def _has_interactable_card(self, player_id: str, *, environment: bool = False) -> bool:
+        """``environment``: an environment of the character's area counts too (过河拆桥 may name one, 顺手牵羊 may not)."""
+        return any(self._pickable(player_id, area) for area in ("hand", "equipment", "judgment", "environment")
+                   if environment or area != "environment")
 
-    def _interactable_areas(self, player_id: str) -> tuple[tuple[str, str], ...]:
+    def _interactable_areas(self, player_id: str, *, environment: bool = False) -> tuple[tuple[str, str], ...]:
         result = []
         if self._pickable(player_id, "hand"):
             result.append(("hand", "随机弃置一张隐藏手牌"))
@@ -3874,6 +4007,8 @@ class GameEngine(SkillRules):
             result.append(("equipment", "弃置一张明置装备"))
         if self._pickable(player_id, "judgment"):
             result.append(("judgment", "弃置一张明置判定牌"))
+        if environment and self._pickable(player_id, "environment"):
+            result.append(("environment", "移除一项局部环境"))
         return tuple(result)
 
     def _pickable(self, player_id: str, area: str) -> tuple[str, ...]:
@@ -3884,6 +4019,11 @@ class GameEngine(SkillRules):
             return self._free_hand(player_id)
         if area == "equipment":
             return self._free_equipment(player_id)
+        if area == "environment":
+            # the environment cards set over the character (万象天境): a hazard, then an aura
+            if not self._environments:
+                return ()
+            return tuple(card_id for subtype in LOCAL for card_id in self.state.zones[f"{player_id}.{subtype}"].card_ids)
         return tuple(self._zone(self._player(player_id).judgment_zone_id).card_ids)
 
     def _delayed_kind(self, card_id: str) -> str:

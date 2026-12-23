@@ -70,6 +70,19 @@ class ObservedPile:
 
 
 @dataclass(frozen=True, slots=True)
+class ObservedEnvironment:
+    """An environment that stands (the pack 万象天境, ``engine/environment.py``): which slot, of what kind, its card where
+    it is one (None where a skill set it), who set it, whom it stands over (None: the whole table) and how many normal
+    turns of its anchor are left before it is gone."""
+    slot: str
+    kind_id: str
+    card_id: str | None
+    setter_id: str
+    target_id: str | None
+    remaining: int
+
+
+@dataclass(frozen=True, slots=True)
 class ObservationView:
     viewer_id: str
     mode_id: str
@@ -81,6 +94,8 @@ class ObservationView:
     draw_pile_count: int
     public_actions: tuple[PublicActionRecord, ...] = ()
     distances_from_viewer: tuple[tuple[str, int], ...] = ()
+    environments: tuple[ObservedEnvironment, ...] = ()
+    """The environments that stand, in the order of the slots: none where the pack is off or nothing is set yet."""
 
 
 def _seen(state: GameState, card_id: str, viewer_id: str) -> bool:
@@ -147,9 +162,12 @@ def make_observation(
     public_actions: tuple[PublicActionRecord, ...] = (),
     distances_from_viewer: tuple[tuple[str, int], ...] = (),
     delayed_as: dict[str, str] | None = None,
+    environments: tuple = (),
 ) -> ObservationView:
     """The view of ``viewer_id``.  ``delayed_as`` is the engine's record of what a card lying in a judgement zone was
-    used as (a skill may lend a card another kind); without it the view tells each card by its own face."""
+    used as (a skill may lend a card another kind); without it the view tells each card by its own face.
+    ``environments`` is what the engine has standing (``environment.environments_view``); without it the view says
+    none stands."""
     viewer = next((player for player in state.players if player.player_id == viewer_id), None)
     if viewer is None:
         raise ValueError(f"unknown viewer: {viewer_id}")
@@ -205,4 +223,5 @@ def make_observation(
         draw_pile_count=len(draw_zone.card_ids) if draw_zone else 0,
         public_actions=public_actions,
         distances_from_viewer=distances_from_viewer,
+        environments=tuple(ObservedEnvironment(*item) for item in environments),
     )

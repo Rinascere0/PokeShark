@@ -316,22 +316,27 @@ def pool_chosen(kept: str) -> tuple[str, tuple[str, ...]]:
     kept it from before there were packs (``wild`` alone): the key of the pool that is on, and the packs of the wild
     kingdom that are on.  Nothing kept, or a pool the page does not offer: the first pool of the form with the base
     pack alone (the draft: the base pack is on by default).  The wild kingdom with no pack named: every pack, as that
-    player had them.  The pool of the standard heroes has no packs.  A pack the data no longer has is not on; where
-    that leaves none, the base pack is."""
+    player had them.  The pool of the standard heroes has no packs of heroes.  A pack the data no longer has is not
+    on; where that leaves none of the heroes, the base pack is.  A pack of cards (万象天境, since 2026-12-23) stands
+    beside any pool and is on where the pool kept names it (``standard+C01``)."""
     pool, packs = mode_data.split_pool(kept or "")
+    cards = tuple(pack.pack_id for pack in pack_data.PACKS if pack.pack_id in packs and not pack.heroes)
     if pool not in mode_data.PAGE_POOLS:
-        return mode_data.PAGE_POOLS[0], (pack_data.BASE_PACK,)
+        return mode_data.PAGE_POOLS[0], (pack_data.BASE_PACK,) + cards
     if pool != mode_data.WILD_POOL:
-        return pool, ()
+        return pool, cards
     if not packs:
-        return pool, tuple(pack.pack_id for pack in pack_data.PACKS) if mode_data.PACK_MARK not in (kept or "") else (pack_data.BASE_PACK,)
-    return pool, tuple(pack.pack_id for pack in pack_data.PACKS if pack.pack_id in packs) or (pack_data.BASE_PACK,)
+        return pool, (tuple(pack.pack_id for pack in pack_data.PACKS if pack.heroes)
+                      if mode_data.PACK_MARK not in (kept or "") else (pack_data.BASE_PACK,))
+    on = tuple(pack.pack_id for pack in pack_data.PACKS if pack.pack_id in packs and pack.heroes) or (pack_data.BASE_PACK,)
+    return pool, on + cards
 
 
 def pool_written(pool: str, packs=()) -> str:
-    """How a set-up writes what a page chose: the pool, with the packs that are on where it is the wild kingdom's
-    (``wild+B00+E01``); the packs in the order the data lists them."""
-    return mode_data.pool_of(pool, packs) if pool == mode_data.WILD_POOL else pool
+    """How a set-up writes what a page chose: the pool, with the packs that are on -- the wild kingdom's with their
+    heroes (``wild+B00+E01``), a pack of cards beside any pool (``standard+C01``) --; the packs in the order the data
+    lists them."""
+    return mode_data.pool_of(pool, packs)
 
 
 def heroes_offered(form: Mapping[str, Any], pool: str, packs=()) -> tuple[str, ...]:
@@ -437,6 +442,8 @@ def _codex_heroes(theme: Theme, words: Mapping[str, Any]) -> list[dict]:
     for the standard heroes."""
     groups = []
     for pack in pack_data.PACKS:
+        if not pack.heroes:
+            continue                         # a pack of cards (万象天境): its cards are the codex's fourth group
         word = theme.data.get("packs", {}).get(pack.pack_id, {})
         groups.append({"id": pack.pack_id, "name": word.get("name", pack.name), "note": word.get("note", pack.note),
                        "entries": [_codex_hero(hero_id, theme, words) for hero_id in pack_data.pack_heroes(pack.pack_id)]})
@@ -449,11 +456,12 @@ def _codex_heroes(theme: Theme, words: Mapping[str, Any]) -> list[dict]:
 
 
 def _codex_cards(theme: Theme) -> list[dict]:
-    """The groups of the cards: one for each of the three kinds (基本牌, 锦囊牌, 装备牌), in the order the data names them, with
-    an entry for each card -- the first of its kind in the deck, as a page draws it, and what it does."""
+    """The groups of the cards: one for each of the kinds (基本牌, 锦囊牌, 装备牌 and, since 2026-12-23, 环境牌 -- the pack
+    万象天境's), in the order the data names them, with an entry for each card -- the first of its kind in the deck, as a
+    page draws it, and what it does."""
     groups: dict[str, dict] = {}
     for kind in card_data.CARD_KINDS:
-        card = card_view(next(item.definition_id for item in card_data.CARD_DEFINITIONS if item.kind_id == kind.kind_id), theme)
+        card = card_view(next(item.definition_id for item in card_data.ALL_CARD_DEFINITIONS if item.kind_id == kind.kind_id), theme)
         entry = _codex_entry(kind.kind_id, card["name"], [_codex_line(text=card["text"])],
                              facts=[{"text": card["tag"]}] if card["tag"] else [], card=card)
         group = groups.setdefault(kind.category.value, {"id": kind.category.value, "name": "", "note": "", "entries": []})
@@ -517,7 +525,8 @@ def _codex_how(theme: Theme, words: Mapping[str, Any]) -> list[dict]:
 def seat_marks(seat: Mapping[str, Any], theme: Theme) -> list[dict]:
     """The ``chips`` of a seat: what stands on its plate beside its hero, one chip for each thing the skills of the
     wild kingdom left on it, in this order -- its card turned over (``turned``), a card of its areas marked 切裂 (``cut``), each of its
-    states (沙隐, 专爱, ...: ``state``), and each of its piles (泥, 气, ...: ``pile``).  A chip has the ``id`` of what
+    states (沙隐, 专爱, ...: ``state``), each of its piles (泥, 气, ...: ``pile``) and each environment set over it (撒菱,
+    黑雾, ...: ``environment``, the pack 万象天境).  A chip has the ``id`` of what
     it stands for, its ``kind``, the short ``name`` it is drawn with (a pile's: its word and, from two cards on, how
     many it holds -- those the seat may not see included) and what the mouse resting on it says (``tip``: a pile's
     cards, as a page writes them, or how many lie there face down).  The words are the theme's."""
@@ -540,7 +549,53 @@ def seat_marks(seat: Mapping[str, Any], theme: Theme) -> list[dict]:
             tip = f"{tip}；{hidden}" if tip else hidden
         marks.append({"id": f"pile:{pile['id']}", "kind": "pile",
                       "name": pile["name"] + (str(count) if count > 1 else ""), "tip": tip or pile["name"]})
+    for environment in seat.get("environment", ()):
+        marks.append({"id": f"environment:{environment['slot']}", "kind": "environment", "name": environment["name"],
+                      "tip": environment["tip"]})
     return marks
+
+
+FIELD_SLOTS = ("weather", "terrain")
+"""The slots of the zone that stands over the whole table (the pack 万象天境), in the order a page shows them: the weather
+and the terrain (``engine.environment.GLOBAL``, which ``tests/test_environment_model.py`` holds these to)."""
+
+
+def slot_word(subtype: str, theme: Theme) -> str:
+    """What a slot of the environments of ``subtype`` is called (天气, 场地, 钉子, 光环): the small word of a card of that
+    subtype (``tag`` of the theme)."""
+    return next((theme.data["cards"].get(kind.kind_id, {}).get("tag") for kind in card_data.CARD_KIND_BY_ID.values()
+                 if kind.subtype == subtype), subtype)
+
+
+def environment_view(environment, names: Mapping[str, str], theme: Theme) -> dict:
+    """An environment that stands (the pack 万象天境): which slot (``slot``: its subtype, ``slot_name`` its word), its name
+    and what it does, its card where it is one (a skill may set one without a card), who set it, whom it stands over
+    (None: the whole table), how many normal turns of its anchor are left before it is gone, and ``tip``: the sentence a
+    page says of it at length -- what the mouse resting on a chip or a tile of it says."""
+    slot, kind_id, card_id, setter_id, target_id, remaining = environment
+    kind = card_data.CARD_KIND_BY_ID[kind_id]
+    word = theme.data["cards"].get(kind_id, {})
+    view = {"id": slot, "slot": kind.subtype, "slot_name": slot_word(kind.subtype, theme), "kind": kind_id,
+            "name": word.get("name") or kind.name, "card": card_view(card_id, theme), "text": word.get("text", ""),
+            "setter": setter_id, "setter_name": names.get(setter_id) or "", "target": target_id, "turns": remaining}
+    view["tip"] = (f"{view['name']}（{view['setter_name']}放置，剩余{remaining}个回合）：{view['text']}" if view["setter_name"]
+                   else f"{view['name']}（剩余{remaining}个回合）：{view['text']}")
+    return view
+
+
+def field_view(view: Mapping[str, Any], names: Mapping[str, str], theme: Theme) -> list[dict]:
+    """The zone that stands over the whole table while the environment pack is on (``table["field"]`` of the model): a tile
+    for each of its slots (``FIELD_SLOTS``: the weather, then the terrain) -- what stands in it (``environment_view``) or,
+    where nothing does, the slot alone (``kind`` None, ``name`` None): a page writes the name and how many turns are left,
+    or the word of the slot dim.  The weather and the terrain are the environments whose target is None."""
+    standing = {item[0]: item for item in view.get("environment", ()) if item[4] is None}
+    tiles = []
+    for subtype in FIELD_SLOTS:
+        item = standing.get(subtype)
+        tiles.append(environment_view(item, names, theme) if item is not None else {
+            "id": subtype, "slot": subtype, "slot_name": slot_word(subtype, theme), "kind": None, "name": None,
+            "card": None, "text": "", "setter": None, "setter_name": None, "target": None, "turns": 0, "tip": ""})
+    return tiles
 
 
 def card_named(card: Mapping[str, Any]) -> str:
@@ -650,6 +705,8 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
             None if player["id"] == seat else theme.data["sides"].get(role))
         equips = [card_view(card_id, theme) for card_id in player["equips"]]
         equips.sort(key=lambda card: EQUIP_SLOTS.index(card["subtype"]) if card["subtype"] in EQUIP_SLOTS else len(EQUIP_SLOTS))
+        # the environments set over the seat (the pack 万象天境: its hazard, then its aura), said only where any stands
+        local = [environment_view(item, names, theme) for item in view.get("environment", ()) if item[4] == player["id"]]
         # the four slots of the seat in the order a page shows them, each with the card in it or without
         slots = [{"id": subtype, "name": theme.data["slots"].get(subtype, subtype), "card": None} for subtype in EQUIP_SLOTS]
         for card in equips:
@@ -690,6 +747,7 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
                        for state_id in player.get("states", ())],
             "turned": bool(player.get("turned")),
             "cut": card_view(player["cut"], theme) if player.get("cut") else None,
+            **({"environment": local} if local else {}),
         })
         seats[-1]["chips"] = seat_marks(seats[-1], theme)
 
@@ -824,6 +882,10 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
             "deck": view["deck"],
             "discard_count": len(view["discard"]),
             "discard_top": card_view(view["discard"][-1], theme) if view["discard"] else None,
+            # the zone that stands over the whole table (the pack 万象天境): a tile for the weather and one for the
+            # terrain, filled or not; said only while a pack of cards is on -- the environment pack --, so the model of
+            # every game without it is what it was
+            **({"field": field_view(view, names, theme)} if view.get("card_packs") else {}),
         },
         "stage": stage,
         "request": asked,
@@ -1998,6 +2060,10 @@ def _areas_zone(model: Mapping[str, Any], choice: Choice) -> dict:
         items += [area("equipment", slot["id"], slot["name"], card=slot["card"]) for slot in seat["slots"]]
         items += [area("judgment", "judge", TRAY_LABELS["judge"], card=card) for card in seat["judge"]] or [
             area("judgment", "judge", TRAY_LABELS["judge"])]
+        # the environments set over the seat (the pack 万象天境), a card each under the word of its slot (钉子, 光环): 过河拆桥
+        # may remove one, 顺手牵羊 and 寒冰剑 may not, so the area is among the options only for the first (``offered``)
+        items += [area("environment", "environment", environment["slot_name"], card=environment["card"])
+                  for environment in seat.get("environment", ()) if environment["card"]]
     return {"id": "areas", "label": "", "items": items}      # the slots are named over their cards; the seat is said in the sentence
 
 
@@ -2011,7 +2077,7 @@ def tray_steps(model: Mapping[str, Any], choice: Choice, tray: Mapping[str, Any]
     request = model["request"]
     if tray["layout"] != "order":
         steps = [{"prompt": request["prompt"], "answer": {"type": "choice", "ids": list(choice.chosen)}}]
-        if choice.chosen and choice.chosen[0] in ("equipment", "judgment"):
+        if choice.chosen and choice.chosen[0] in ("equipment", "judgment", "environment"):
             cards = [item["card"]["id"] for item in tray["zones"][0]["items"]
                      if item["option"] == choice.chosen[0] and item["card"]]
             if len(cards) > 1 and choice.note in cards:

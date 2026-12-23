@@ -119,13 +119,16 @@ class Passive:
         return next((item.choice_id for item in request.options if item.category == "pass"), request.options[0].choice_id)
 
 
-def scene(heroes: tuple[str, ...], *, mode: str | None = None, seed: int = 20261211, turn: int = 3) -> GameEngine:
+def scene(heroes: tuple[str, ...], *, mode: str | None = None, seed: int = 20261211, turn: int = 3,
+          environments: bool = False) -> GameEngine:
     """A game of ``heroes`` (P1's first: two seats play a duel, more play the game of five), laid out from ``seed``,
     stopped in P1's play phase of turn ``turn`` with the hands it was dealt.  Every seat is the test's to play.
     The heroes not named are drawn from the pool, and what only the layout can give stays as it was dealt (索罗亚克
-    as P1 keeps the disguise the layout gave it under ``hero_pool="all"``)."""
+    as P1 keeps the disguise the layout gave it under ``hero_pool="all"``).  ``environments``: laid out with the pack
+    万象天境 (C01), its twenty cards in the deck and its rules on."""
     mode = mode or ("duel" if len(heroes) <= 2 else "five_player_identity")
-    roster = resolve_roster(mode_id=mode, player_hero_id=heroes[0], seed=seed, hero_pool="all")
+    roster = resolve_roster(mode_id=mode, player_hero_id=heroes[0], seed=seed,
+                            hero_pool="all+C01" if environments else "all")
     state = create_match(roster, human_player_ids=frozenset({"P1"}))
     by_id = {player.player_id: player for player in state.players}
     for seat, hero_id in zip(SEATS, heroes, strict=False):

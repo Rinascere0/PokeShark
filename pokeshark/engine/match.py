@@ -6,9 +6,9 @@ from dataclasses import dataclass
 
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.state import CardInstance, ControlType, GamePhase, GameState, PlayerState, Visibility, ZoneKind, ZoneState
-from pokeshark.data.cards import CARD_DEFINITIONS
+from pokeshark.data.cards import ALL_CARD_DEFINITIONS, CARD_DEFINITIONS, Edition
 from pokeshark.data.heroes import HEROES, HERO_BY_ID, STANDARD_HEROES
-from pokeshark.data.modes import ALL_POOLS, STANDARD_POOL, WILD_POOL, Difficulty, Identity, MODE_BY_ID, heroes_of_pool
+from pokeshark.data.modes import ALL_POOLS, STANDARD_POOL, WILD_POOL, Difficulty, Identity, MODE_BY_ID, heroes_of_pool, split_pool
 
 
 HERO_IDS = tuple(hero.hero_id for hero in HEROES)
@@ -31,6 +31,23 @@ class MatchRoster:
     hero_pool: str = "standard"
     disguise_hero_id: str | None = None
     """The second hero 索罗亚克 is dealt to hide behind (幻影); None where there is none at the table."""
+
+
+def deck_of(hero_pool: str) -> tuple[str, ...]:
+    """The card packs the deck has, as the pool names them (``wild+B00+C01``, ``standard+C01``): those of the cards
+    (万象天境); the packs of heroes say nothing of the deck.  None where the pool names none."""
+    from pokeshark.data.packs import CARD_PACKS
+
+    return tuple(pack_id for pack_id in split_pool(hero_pool)[1] if pack_id in CARD_PACKS)
+
+
+def deck_definitions(card_packs: tuple[str, ...] = ()) -> tuple:
+    """The cards of the deck: the 108 of the rules, and the prints of the packs of cards that are on (each print's
+    edition is its pack's id).  No pack: the 108, in the order they were always dealt in."""
+    if not card_packs:
+        return CARD_DEFINITIONS
+    return tuple(definition for definition in ALL_CARD_DEFINITIONS
+                 if definition.edition in (Edition.STANDARD, Edition.EX) or definition.edition.value in card_packs)
 
 
 def random_hero_candidates(random_stream: FixedSeedRandom) -> tuple[str, str, str]:
@@ -133,11 +150,12 @@ def create_match(
         zones[player.hand_zone_id] = ZoneState(player.hand_zone_id, ZoneKind.HAND, player.player_id)
         zones[player.equipment_zone_id] = ZoneState(player.equipment_zone_id, ZoneKind.EQUIPMENT, player.player_id)
         zones[player.judgment_zone_id] = ZoneState(player.judgment_zone_id, ZoneKind.JUDGMENT, player.player_id)
+    card_packs = deck_of(roster.hero_pool)
     cards = {
         f"card:{definition.definition_id}": CardInstance(
             card_id=f"card:{definition.definition_id}", definition_id=definition.definition_id,
             zone_id="draw_pile", visibility=Visibility.HIDDEN,
-        ) for definition in CARD_DEFINITIONS
+        ) for definition in deck_definitions(card_packs)
     }
     if roster.disguise_hero_id:
         # 索罗亚克 hides behind a second hero (幻影): which one is in its state, so that a replay comes to the same
@@ -157,7 +175,7 @@ def create_match(
     state = GameState(
         mode_id=roster.mode_id, players=players, cards=cards, zones=zones,
         random_stream=random_stream, phase=GamePhase.PREPARATION,
-        current_player_id=current_player_id,
+        current_player_id=current_player_id, card_packs=card_packs,
     )
     for player in players:
         hand_count = mode.starting_hand_sizes[player.seat_index]

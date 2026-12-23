@@ -5,7 +5,7 @@ from __future__ import annotations
 from pokeshark.engine.segments import Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
-CATEGORY_WORDS = {"basic": "基本牌", "trick": "锦囊牌", "equipment": "装备牌"}
+CATEGORY_WORDS = {"basic": "基本牌", "trick": "锦囊牌", "equipment": "装备牌", "environment": "环境牌"}
 """Only ever said to the players, never compared."""
 
 

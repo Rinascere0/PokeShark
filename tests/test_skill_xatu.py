@@ -82,3 +82,48 @@ class YuzhiTests(SkillCase):
         self.assertEqual((self.zone(engine, tao), self.zone(engine, sha)), ("draw_pile", "draw_pile"))
         self.assertEqual(self.hand_count(engine, "AI1"), 0)
         self.told(engine, mark, "预言鸟发动预知，将【桃】（hearts:4）、【杀】（spades:7）置于牌堆顶")
+
+    def test_the_fourth_kind_may_be_declared_where_the_deck_has_it(self) -> None:
+        """The pack 万象天境 in the deck: 环境牌 is among the kinds that may be declared (the draft's 7.8), and the
+        card handed over is used at once by the one who got it -- a weather names nobody, so it is used without whom.
+        Without the pack the kinds are the three of before."""
+        engine = self.scene(DUEL, environments=True)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        sun, tao = self.top(engine, "sunny_day", "tao")
+        mark = len(self.texts(engine))
+        route = Router({"yuzhi:say": "environment", "yuzhi:to": "target:AI1", "ask:yuzhi": "yes", "yuzhi:rest": "discard"})
+        self.acted(engine, "skill:yuzhi", route)
+        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("AI1", "ask:yuzhi"),
+                                             ("P1", "yuzhi:rest")])          # the weather names nobody: no targets asked
+        say = route.asked[0]
+        self.assertEqual([(option.choice_id, option.label) for option in say.options],
+                         [("basic", "基本牌"), ("trick", "锦囊牌"), ("equipment", "装备牌"), ("environment", "环境牌")])
+        self.assertEqual((self.zone(engine, sun), self.zone(engine, tao)), ("weather", "discard_pile"))
+        self.assertEqual([item[:2] for item in engine.environments_view()], [("weather", "sunny_day")])   # 曹操 used it at once
+        self.told(engine, mark, "预言鸟发动预知，声明环境牌，亮出【大晴天】（hearts:7）、【桃】（hearts:4）。",
+                  "预言鸟发动预知，将【大晴天】（hearts:7）交给曹操。")
+        engine = self.scene(DUEL)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao")
+        tao, sha = self.top(engine, "tao", "sha")
+        route = Router({"yuzhi:say": "basic"})
+        self.acted(engine, "skill:yuzhi", route)
+        self.assertEqual([(option.choice_id, option.label) for option in route.asked[0].options],
+                         [("basic", "基本牌"), ("trick", "锦囊牌"), ("equipment", "装备牌")])
+
+    def test_an_environment_card_that_may_not_be_set_is_not_handed_over(self) -> None:
+        """The same weather stands already: the one who would get it cannot set it, so the card is not handed over
+        (the draft's 7.8: 须满足合法放置条件) and goes to the rest with the other."""
+        engine = self.scene(DUEL, environments=True)
+        self.clear_hand(engine)
+        self.assertTrue(engine.set_environment("rain_dance", "P1", None))
+        rain, tao = self.top(engine, "rain_dance", "tao")
+        mark = len(self.texts(engine))
+        route = Router({"yuzhi:say": "environment", "yuzhi:to": "target:AI1", "ask:yuzhi": "yes", "yuzhi:rest": "discard"})
+        self.acted(engine, "skill:yuzhi", route)
+        self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("P1", "yuzhi:rest"),
+                                             ("P1", "yuzhi:rest")])
+        self.assertEqual((self.zone(engine, rain), self.zone(engine, tao)), ("discard_pile", "discard_pile"))
+        self.told(engine, mark, "预言鸟发动预知，声明环境牌，亮出【求雨】（clubs:8）、【桃】（hearts:3）。")
+        self.assertNotIn("交给", "".join(self.lines(engine, mark)))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.engine.environment import LOCAL_KINDS
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -70,7 +71,8 @@ class Dongzhi(Skill):
                     if not targets:
                         yield from g.obtain(ev.who, card_id)
                         return
-            elif kind_id in ("duel", "dismantle", "steal", "indulgence", "borrow_sword"):
+            elif kind_id in ("duel", "dismantle", "steal", "indulgence", "borrow_sword") or kind_id in LOCAL_KINDS:
+                # a hazard or an aura too (the pack 万象天境, the draft's 7.8): set where it may be set
                 targets = yield from g.ask_card_targets(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                                         "此牌的目标。", card_id) or ()
             yield from g.use_card(ev.who, card_id, tuple(targets), skill=self)
