@@ -14,6 +14,19 @@ class Faction(StrEnum):
     WILD = "野"
 
 
+class Region(StrEnum):
+    """The seven regions of the wild kingdom's design draft v0.8.3 (the draft's 势力): where the species first
+    appeared.  A hero of the standard kingdoms has none.  The region is beside the identity roles of a game,
+    never instead of them (the draft's rule 1.7); the legendary skills of its L00 pack read it."""
+    KANTO = "关都"
+    JOHTO = "城都"
+    HOENN = "丰缘"
+    SINNOH = "神奥"
+    UNOVA = "合众"
+    KALOS = "卡洛斯"
+    ALOLA = "阿罗拉"
+
+
 class Gender(StrEnum):
     MALE = "男性"
     FEMALE = "女性"
@@ -61,7 +74,13 @@ class HeroDefinition:
     asset_key: str
     armour: int = 0
     """Armour the hero starts a game with (the design draft's 初始护甲): a count beside the vigour that damage
-    takes first.  Every hero of today's tables has none."""
+    takes first."""
+    region: Region | None = None
+    """The draft's region (势力) of a hero of the wild kingdom; the standard heroes have none."""
+    half_heart: bool = False
+    """The draft's 半心 (v0.8.3): an opening choice, made before the game's start skills -- one armour, or one
+    more of vigour上限 (the vigour itself stays as it was dealt, an already-hurt hero).  Gone once chosen; a
+    revived, transformed or copied hero never gains one."""
 
 
 _heroes: list[HeroDefinition] = []
@@ -82,11 +101,14 @@ def _hero(
     base_hp: int,
     skills: tuple[tuple[str, str, str, bool] | tuple[str, str, str, bool, str], ...],
     armour: int = 0,
+    region: Region | None = None,
+    half_heart: bool = False,
 ) -> None:
     skill_ids = tuple(f"{hero_id}.{skill_id}" for skill_id, *_ in skills)
     _heroes.append(HeroDefinition(
         hero_id=hero_id, name=name, faction=faction, gender=gender,
         base_hp=base_hp, skill_ids=skill_ids, asset_key=f"heroes.{hero_id}", armour=armour,
+        region=region, half_heart=half_heart,
     ))
     for skill_id, skill_name, description, is_lord_skill, *kind in skills:
         _define(f"{hero_id}.{skill_id}", hero_id, skill_name, description, is_lord_skill, kind[0] if kind else "common")
@@ -217,290 +239,290 @@ them alone (``tools/corpus.py``)."""
 
 _hero("excadrill", "龙头地鼠", Faction.WILD, Gender.NONE, 4, (
     ("poge", "破格", "锁定技，每当其他角色对你触发锁定技时，你无视之，并摸一张牌。", False, "locked"),
-))
+), region=Region.UNOVA)
 _hero("xatu", "预言鸟", Faction.WILD, Gender.NONE, 4, (
     ("yuzhi", "预知", "出牌阶段限一次，声明一种牌类别并亮出牌堆顶两张牌。你可以将其中一张符合声明的牌交给一名角色，其可以立即使用之。将剩余牌以任意顺序置于牌堆顶或弃牌堆。", False),
-))
+), region=Region.JOHTO)
 _hero("hoothoot", "猫头夜鹰", Faction.WILD, Gender.NONE, 4, (
     ("bumian", "不眠", "出牌阶段限一次，你可展示所有手牌，依次亮出牌堆顶至多五张牌，获得首张当前可使用的牌，其余弃置。若展示时没有可使用的手牌，你可立即使用获得的牌。", False),
-))
+), region=Region.JOHTO)
 _hero("hawlucha", "摔角鹰人", Faction.WILD, Gender.NONE, 3, (
     ("zashua", "杂耍", "你可将区域内任一张牌当【杀】使用或打出，且使用时可为此【杀】增加至多两个额外的目标。若此牌是你装备区内最后一张牌，此【杀】伤害+1。", False),
     ("qingshen", "轻身", "当你失去装备区最后一张牌时，若于你回合内，你于该阶段结束后，可以执行一个额外的出牌阶段；若于你回合外，你可以立即摸两张牌。", False),
-))
+), region=Region.KALOS)
 _hero("kingdra", "刺龙王", Faction.WILD, Gender.NONE, 3, (
     ("juji", "狙击", "出牌阶段，伤害牌对一名角色的效果被其响应抵消后，你可令其获得【狙】。下次以伤害牌指定其为目标时，移除其【狙】，其不可响应此牌。阶段结束时清除你施加的【狙】。", False),
     ("qingkuai", "轻快", "出牌阶段，若你装备区没有牌，则你可以使用任意数量的【杀】，且无视距离。", False, "locked"),
-))
+), region=Region.JOHTO)
 _hero("accelgor", "迅捷虫", Faction.WILD, Gender.NONE, 4, (
     ("zhuanai", "专爱", "出牌阶段开始时，你可进入专爱状态至阶段结束：本阶段前两张与首张牌类别相同的牌，若仅有一个目标，则不可被响应；使用或打出其他类别的牌须额外弃置一张手牌。", False),
-))
+), region=Region.UNOVA)
 _hero("scizor", "巨钳螳螂", Faction.WILD, Gender.NONE, 3, (
     ("jishi", "技师", "你可将【杀】与【决斗】、【闪】与【无懈可击】、【桃】与【桃园结义】互相转化使用或打出。每组每回合限一次。以此法使用的【杀】不可被【闪】响应。", False),
     ("feidan", "飞弹", "限定技，准备阶段，你可弃置一张牌，对攻击范围内一名体力不大于你的其他角色造成1点伤害，然后结束回合。若其因此死亡，重置此技能。", False, "limited"),
-))
+), region=Region.JOHTO)
 _hero("aipom", "长尾怪手", Faction.WILD, Gender.NONE, 4, (
     ("zhencang", "珍藏", "每当一张牌因获得、弃置或移动而离开你的区域时，你可以立刻获得之，然后弃置一张牌。", False),
-))
+), region=Region.JOHTO)
 _hero("mudsdale", "重泥挽马", Faction.WILD, Gender.NONE, 4, (
     ("naili", "耐力", "受到伤害后，你可摸一张牌，再将一张手牌置为【泥】。将受到伤害时，可弃置等同于伤害值的【泥】防止之。准备阶段结束时，将剩余【泥】交给一名角色或弃置。", False),
     ("mali", "马力", "限定技，准备阶段，你可弃置全部【泥】（至少一张），对至多等量的其他角色各造成1点伤害。", False, "limited"),
-))
+), region=Region.ALOLA)
 _hero("chandelure", "水晶灯火灵", Faction.WILD, Gender.NONE, 3, (
     ("chuantou", "穿透", "【杀】造成伤害后，你可视为对受伤角色相邻的一名其他角色使用同属性【杀】，无视距离且不计次数。同一穿透链不得重复指定角色。", False),
     ("yinhuo", "引火", "每回合限一次，将受到火焰伤害时，你可防止之，令下一张【杀】改为火【杀】且伤害+1。", False),
-))
+), half_heart=True, region=Region.UNOVA)
 _hero("clefable", "皮可西", Faction.WILD, Gender.NONE, 3, (
     ("zhangsheng", "掌声", "每回合限一次，当你成为一张牌的目标时，你可令其使用者本回合只能使用与此牌类别相同的牌。", False),
     ("yueguang", "月光", "出牌阶段限一次，你可弃置一张牌并判定：若为红色，令一名角色回复1点体力并摸一张牌；若为黑色，令一名角色获得判定牌。", False),
-))
+), half_heart=True, region=Region.KANTO)
 _hero("sableye", "勾魂眼", Faction.WILD, Gender.NONE, 3, (
     ("ezuo", "恶作", "每回合限一次，你可将一张红色基本牌当任意非延时锦囊使用或打出。此牌结算后，因此受伤的其他角色可依次视为对你使用【杀】。", False),
     ("mozhuang", "魔装", "每回合限一次，成为其他角色单目标非延时锦囊的目标时，你可弃置一张同色手牌，将目标改为使用者；若其不合法，则取消此牌对你的效果。", False),
-))
+), region=Region.HOENN)
 _hero("rotom", "洛托姆", Faction.WILD, Gender.NONE, 3, (
     ("xifa", "戏法", "出牌阶段限一次，选择一名其他角色并选择一项：①交换双方同一装备栏的牌（至少有一张），若仅其有牌，你须交给其一张手牌；②获得其一张手牌，再交给其一张手牌。", False),
     ("guihuo", "鬼火", "结束阶段，你可弃置一张牌并判定。若花色相同，指定一名其他角色，其在你下个回合开始前首次造成的非火焰伤害-1；否则获得判定牌。", False),
-))
+), half_heart=True, region=Region.SINNOH)
 _hero("umbreon", "月精灵", Faction.WILD, Gender.NONE, 4, (
     ("qizha", "欺诈", "【杀】指定目标后，你可令此杀获得其武器技能。若其攻击范围或手牌数大于你，你可改为令此杀对其伤害+1。", False),
     ("yexi", "夜息", "结束阶段，若你本回合未造成伤害，你可弃置一张红色牌，回复1点体力。", False),
-))
+), region=Region.JOHTO)
 _hero("kangaskhan", "袋龙", Faction.WILD, Gender.NONE, 4, (
     ("xuqi", "蓄气", "结束阶段，若本回合未造成伤害，你可摸一张牌，再将一张手牌置为【气】（至多三张）。至少两张时拥有【气魄】，仅一张时拥有【忍气】。", False),
-))
+), region=Region.KANTO)
 _granted("kangaskhan",
          ("qipo", "气魄", "出牌阶段限一次，弃置一张【气】，本回合你的【杀】不可被【闪】响应。", "common"),
          ("renqi", "忍气", "限定技，进入濒死时，你可弃置全部【气】，回复至1点体力。当前回合结束后执行一个额外回合：若造成过伤害，回复至体力上限，失去【蓄气】并获得【轻身】；否则失去1点体力。", "limited"))
 _hero("froslass", "雪妖女", Faction.WILD, Gender.NONE, 4, (
     ("xueyin", "雪隐", "结束阶段，若有手牌，你可将全部手牌置为【雪】。将受到非火焰伤害时，可弃置一张【雪】令伤害-1；回合外可将一张【雪】当【杀】或【闪】使用或打出。准备阶段，获得黑色【雪】并弃置其余【雪】。", False),
     ("baobao", "雹暴", "觉醒技，首次受到火焰伤害后，你可对来源造成等量伤害，然后失去【雪隐】并获得【冰魄】（每轮限一次，将受到不小于当前体力值的非火焰伤害时，你可弃置两张牌防止之）", False, "awaken"),
-))
+), region=Region.SINNOH)
 _granted("froslass", ("bingpo", "冰魄", "每轮限一次，将受到不小于当前体力值的非火焰伤害时，你可弃置两张牌防止之。", "common"))
 _hero("conkeldurr", "修缮老头", Faction.WILD, Gender.NONE, 4, (
     ("quanli", "全力", "锁定技，手牌中的非延时伤害锦囊均视为普通【杀】。黑色【杀】无距离限制，每回合首张红色【杀】伤害+1。出牌阶段可额外使用一张【杀】。", False, "locked"),
-))
+), region=Region.UNOVA)
 _hero("porygonz", "3D龙Z", Faction.WILD, Gender.NONE, 3, (
     ("xiazai", "下载", "准备阶段，你可选择一名攻击范围外的其他角色。若其手牌数大于装备数，获得其一张手牌；否则获得其一张装备牌。", False),
     ("fenxi", "分析", "每回合限一次，摸牌阶段外获得牌后，你可将一张手牌背面置于其他角色处，称为【码】（每人一张，合计两张）。其使用或打出同花色牌时，你可弃置【码】令此牌无效。其结束回合时弃置其【码】。", False),
-))
+), region=Region.SINNOH)
 _hero("espeon", "太阳精灵", Faction.WILD, Gender.NONE, 3, (
     ("yuanshi", "远视", "锁定技，摸牌阶段开始时若有手牌，跳过该阶段；每回合限两次，失去最后一张手牌后摸两张牌。", False, "locked"),
     ("wangpai", "王牌", "需要使用基本牌或需要响应牌时，若仅有一张手牌且与所需牌类别相同，可将其当所需牌使用或打出。", False),
-))
+), region=Region.JOHTO)
 _hero("serperior", "君主蛇", Faction.WILD, Gender.NONE, 4, (
     ("gupi", "孤僻", "锁定技，回合外，每次获得牌后弃置两张牌；每次不因使用或打出而失去牌后摸两张牌。各效果每回合限两次，且不因本技能产生的牌移动触发。", False, "locked"),
-))
+), region=Region.UNOVA)
 _hero("togekiss", "波克基斯", Faction.WILD, Gender.NONE, 3, (
     ("tianen", "天恩", "判定时，你可弃置一张牌，改为亮出牌堆顶两张牌，选择一张作为判定牌并获得另一张。", False),
     ("qiangyun", "强运", "【杀】将造成伤害时，你可判定：红桃，回复1点体力或伤害+1；黑桃，摸一张牌或弃置目标一张牌。", False),
-))
+), half_heart=True, region=Region.SINNOH)
 _hero("donphan", "顿甲", Faction.WILD, Gender.NONE, 4, (
     ("jianying", "坚硬", "限定技，当你将受到一次不小于你体力值的伤害时，你可取消之，将体力降为1，并对伤害来源造成同样的伤害。然后重置【地震】，并且【地震】可以取消任意名目标，目标中体力最多的角色将受到2点伤害。", False, "limited"),
     ("dizhen", "地震", "限定技，出牌阶段，你可对攻击范围内所有其他角色各造成1点无来源伤害。若发动时其中有体力小于你的角色，结算后失去1点体力。强化后可取消任意目标，并令剩余目标中一名体力最高者改为受到2点伤害。", False, "limited"),
-))
+), region=Region.JOHTO)
 _hero("weavile", "玛狃拉", Faction.WILD, Gender.NONE, 3, (
     ("yanggong", "佯攻", "出牌阶段，你可将一张牌背面朝上声明为【杀】并使用，目标可选择是否打出【闪】响应之，然后你明置之。若此【杀】为假，且目标响应，则此【杀】变为真并仍然有效，且不计入使用次数；反之，此牌失效，且计入使用次数。若此【杀】为真，则按【杀】结算之。每阶段限一次。", False),
     ("yapo", "压迫", "锁定技，其他角色每回复一点体力时，须弃置一张牌。", False, "locked"),
-))
+), half_heart=True, region=Region.SINNOH)
 _hero("staraptor", "姆克鹰", Faction.WILD, Gender.NONE, 4, (
     ("sheshen", "舍身", "锁定技，你的【杀】伤害+1。此杀结算后，若造成过伤害，你失去1点体力并摸两张牌。", False, "locked"),
     ("huoming", "豁命", "限定技，进入濒死时，你可对一名其他角色造成2点伤害；若其因此死亡，你回复至1点体力，否则你立即死亡。", False, "limited"),
-))
+), region=Region.SINNOH)
 _hero("emboar", "炎武王", Faction.WILD, Gender.NONE, 4, (
     ("fanquan", "返拳", "每回合限一次，受到其他角色的【杀】造成的伤害后，你可视为对来源使用【决斗】。", False),
     ("shuangren", "双刃", "【决斗】指定目标后，你可与其拼点。点数较小者在此次决斗中受到的伤害+1；若你赢，摸一张牌。", False),
-))
+), region=Region.UNOVA)
 _hero("beautifly", "狩猎凤蝶", Faction.WILD, Gender.NONE, 4, (
     ("tuipi", "蜕皮", "每回合限一次，准备或结束阶段，你可弃置区域内一张牌并摸一张牌。若弃置装备区或判定区的牌，可将摸到的牌置为【羽】。每局首次获得【羽】时，额外摸一张牌。有【羽】的角色选择一项增益：出牌阶段额外使用一张【杀】、手牌上限+1、计算距离-1；【羽】数量变化时可重选。", False),
     ("diewu", "蝶舞", "觉醒技，准备阶段，若有至少两张【羽】，减1点体力上限并获得【轻羽】。此后获得【羽】时，可将其置于任意角色处。", False, "awaken"),
-))
+), region=Region.HOENN)
 _granted("beautifly", ("qingyu", "轻羽", "准备阶段，你可弃置一张【羽】，获得【轻身】、【轻快】至回合结束。", "common"))
 _hero("bellossom", "美丽花", Faction.WILD, Gender.NONE, 4, (
     ("shengzhang", "生长", "使用或打出梅花基本牌或锦囊后，你可摸一张牌，再将一张手牌置为【花】。", False),
     ("maosheng", "茂盛", "觉醒技，准备阶段，若有至少三张【花】，减1点体力上限并获得【花舞】。", False, "awaken"),
-))
+), region=Region.JOHTO)
 _granted("bellossom", ("huawu", "花舞", "每阶段限一次，消耗一张【花】执行对应效果：准备或结束，摸一张牌；判定，以此【花】替换判定牌；摸牌，少摸一张并回复1点体力；出牌，下一张【杀】伤害+1；弃牌，跳过弃牌并视为使用【五谷丰登】。", "common"))
 _hero("starmie", "宝石海星", Faction.WILD, Gender.NONE, 3, (
     ("xunxing", "迅星", "锁定技，若出牌阶段首张使用牌为【杀】，此杀不可被【闪】响应。", False, "locked"),
     ("faguang", "发光", "准备阶段，你可展示所有手牌，令攻击范围内至多三名其他角色依次选择：①对你使用【杀】；②令你摸一张牌；③获得你一张手牌，然后你视为对其使用【杀】。", False),
-))
+), half_heart=True, region=Region.KANTO)
 _hero("meowth", "喵喵", Faction.WILD, Gender.NONE, 3, (
     ("shihuang", "拾荒", "每回合限两次，回合外装备牌因弃置进入弃牌堆后，你可判定，若为黑色且该牌仍在弃牌堆，获得之。", False),
     ("jubao", "聚宝", "出牌阶段使用装备牌后，你可从至多两名体力大于你的其他角色处各获得一张手牌。若此时手牌数大于体力上限，翻面并结束回合。", False),
-))
+), region=Region.KANTO)
 _hero("latias", "拉帝亚斯", Faction.WILD, Gender.NONE, 4, (
     ("miwu", "迷雾", "每回合限两次，对其他角色造成伤害后，你可摸一张牌，再将一张手牌置于其处，称为【雾】（每人至多三张）。有【雾】的角色计算与你的距离+1；有三张时，其每回合首次对你造成的伤害-1。", False),
     ("jinghua", "净化", "限定技，出牌阶段，令任意名有【雾】的角色分别执行你选择的一项：①弃置全部【雾】，若至少三张则翻面，否则弃置等量的牌；②获得其全部【雾】。", False, "limited"),
-))
+), region=Region.HOENN)
 _hero("latios", "拉帝欧斯", Faction.WILD, Gender.NONE, 4, (
     ("liuxing", "流星", "【杀】对其他角色造成伤害后，你可展示一张手牌并判定。若两牌类别或花色不同，可获得其中一张并将另一张置于目标处，称为【星】（每人至多三张）。你计算与其的距离时减去其【星】数。", False),
     ("xingqun", "星群", "限定技，准备阶段，你可减1点体力上限并弃置场上全部【星】（至少一张），对各持有者造成等同于其失去【星】数的伤害，然后结束回合。", False, "limited"),
-))
+), region=Region.HOENN)
 _hero("metagross", "巨金怪", Faction.WILD, Gender.NONE, 4, (
     ("jingti", "净体", "锁定技，你造成的伤害不可被降低。你受到的伤害均视为普通伤害。", False, "locked"),
     ("yingzhao", "硬爪", "你对距离为1的目标使用的【杀】命中后，你可以弃一张基本牌并令此【杀】伤害+1。", False),
-))
+), region=Region.HOENN)
 _hero("talonflame", "烈箭隼", Faction.WILD, Gender.NONE, 3, (
     ("jifeng", "疾风", "每轮限两次，其他角色准备阶段开始或结束阶段结束时，你可对其使用【杀】，同一回合限一次。", False),
     ("menggong", "猛攻", "每轮限两次，需要使用或打出【杀】且手牌无【杀】时，你可展示手牌并亮出牌堆顶一张牌。若为此次可用的【杀】，使用或打出之；否则获得之，本轮此技能失效。", False),
-))
+), half_heart=True, region=Region.KALOS)
 _hero("medicham", "恰雷姆", Faction.WILD, Gender.NONE, 4, (
     ("mingxiang", "冥想", "锁定技，初始为攻势。攻势：你的【杀】伤害+1；守势：每回合首次将受到的伤害-1。每回合首次造成或受到伤害后，切换姿态。", False, "locked"),
     ("zhuanshi", "切换姿态", "出牌阶段限一次，你可弃置一张牌切换姿态。", False),
-))
+), region=Region.HOENN)
 _hero("chansey", "吉利蛋", Faction.WILD, Gender.NONE, 4, (
     ("qiyuan", "祈愿", "结束阶段，你可弃置一张红色牌，令一名角色获得【愿】（每人一枚）。其下个准备阶段移除【愿】：期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。", False),
     ("zhiyu", "治愈", "每轮限一次，拥有你的【愿】的角色进入濒死时，你可移除其【愿】，令其回复1点体力。", False),
-))
+), region=Region.KANTO)
 _hero("gardevoir", "沙奈朵", Faction.WILD, Gender.NONE, 3, (
     ("tegong", "特攻", "每回合限一次，【杀】指定有手牌的目标后，你可随机展示其一张手牌。若与此杀花色相同，其不可用【闪】响应；否则弃置该牌。", False),
     ("gaoyin", "高音", "锁定技，你的【杀】对装备区有有效防具的角色造成的伤害+1。", False, "locked"),
-))
+), half_heart=True, region=Region.HOENN)
 _hero("comfey", "花疗环环", Faction.WILD, Gender.NONE, 4, (
     ("yaowen", "妖吻", "对其他角色造成伤害后，你可令其选择：交给你一张牌，或令你指定的一名已受伤角色回复1点体力。结束阶段，若本回合未造成伤害，你可弃置一张红色牌，令一名其他角色回复1点体力。", False),
-))
+), region=Region.ALOLA)
 _hero("bisharp", "劈斩司令", Faction.WILD, Gender.NONE, 4, (
     ("mixuan", "突袭", "出牌阶段限一次，当你使用【杀】指定唯一目标时，你可选择其两张牌，双方各秘密选择其中至少一张。其弃置自己选择的牌。若双方共同选择的牌数为0，你可令此杀伤害+1或不可被响应；为1，你获得自己选择且未被其选择的牌（若有）；为2，此杀无效，你立即结束本阶段。", False),
-))
+), region=Region.UNOVA)
 _hero("terrakion", "代拉基翁", Faction.WILD, Gender.NONE, 4, (
     ("jinzhan", "近战", "锁定技，你计算与其他角色的距离时-1。", False, "locked"),
     ("yingyong", "英勇", "出牌阶段，你可将手牌中的【杀】当【决斗】使用，目标须与你距离为1。每回合每名角色限一次，合计至多两次。", False),
-))
+), region=Region.UNOVA)
 _hero("kartana", "纸御剑", Faction.WILD, Gender.NONE, 3, (
     ("paper", "纸御", "锁定技，受到普通【杀】造成的伤害后，摸一张牌；将受到其他伤害时，伤害+1。", False, "locked"),
     ("jianren", "剑刃", "出牌阶段每回合限两次，声明使用【杀】时，可弃置一张其他牌并选择一项或两项：①对其中一名目标伤害+1；②此杀不计次数（次数用尽亦可）。背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的普通【杀】。", False),
-))
+), half_heart=True, region=Region.ALOLA)
 _hero("victini", "比克提尼", Faction.WILD, Gender.NONE, 4, (
     ("reyan", "热焰", "出牌阶段限一次，你可选择本局未选择过的一项：①弃置一张牌；②失去1点体力；③翻面。然后对一名其他角色造成1点火焰伤害。若其因此死亡，你摸两张牌。", False),
     ("shengxing", "胜星", "出牌阶段限一次，你可失去1点体力或减1点体力上限，令至多X名角色各摸一张牌（X为【热焰】已选择的选项数）。", False),
-))
+), region=Region.UNOVA)
 _hero("dragonite", "快龙", Faction.WILD, Gender.NONE, 4, (
     ("shensu", "神速", "每轮开始时，你可弃置一张牌，视为使用无距离限制的普通【杀】。若造成伤害，重置【多鳞】。", False),
     ("duolin", "多鳞", "限定技，将受到伤害时，你可令伤害-1；若你未受伤，改为防止此次伤害。", False, "limited"),
-))
+), region=Region.KANTO)
 _hero("machamp", "怪力", Faction.WILD, Gender.NONE, 4, (
     ("baolie", "爆裂", "每回合限一次，【杀】对其他角色造成伤害后，你可弃置其一个区域内至多两张牌（手牌随机）。", False),
     ("wufang", "无防", "锁定技，出牌阶段首张使用的伤害牌不可被目标响应；你不能响应其他角色使用的伤害牌。", False, "locked"),
-))
+), region=Region.KANTO)
 _hero("gallade", "艾路雷朵", Faction.WILD, Gender.NONE, 4, (
     ("buqu", "不屈", "限定技，结束阶段，若本回合满足任一条件，可执行对应效果：①未摸牌，摸两张牌；②未使用牌，可对一名其他角色造成1点伤害。乘势：当前回合结束后，可执行一个额外回合。", False, "limited"),
     ("zhengyi", "正义", "每轮限两次，同一回合限一次。其他角色成为延时或伤害锦囊的唯一目标时，若你可成为其目标，可摸一张牌并代替之。此牌使用结算后，可视为对使用者使用无距离限制且不计次数的【杀】。", False),
-))
+), region=Region.HOENN)
 _hero("aegislash", "坚盾剑怪", Faction.WILD, Gender.NONE, 3, (
     ("zhanzi", "战姿", "初始为盾姿。准备阶段，你可选择剑姿或盾姿：剑姿，你直接以技能造成的伤害及受到的伤害均+1；盾姿，【杀】将对你造成伤害时，使用者须弃置一张手牌，否则伤害-1。", False),
     ("yingqiu", "影球", "每回合限一次，出牌阶段主动使用的伤害牌结算后，你可弃置一张黑色牌，视为对其一名目标使用【杀】（不计次数）。若造成伤害，获得【影袭】至回合结束。", False),
-))
+), region=Region.KALOS)
 _granted("aegislash",
          ("jianzi", "剑姿", "锁定技，你使用技能造成的伤害均+1，你受到的伤害均+1。", "locked"),
          ("dunzi", "盾姿", "锁定技，你被杀命中时，使用者需额外丢弃一张手牌，否则伤害-1。", "locked"),
          ("yingxi", "影袭", "出牌阶段限一次，对攻击范围内一名其他角色造成1点伤害。若其仍存活，其对你造成1点伤害。", "common"))
 _hero("absol", "阿勃梭鲁", Faction.WILD, Gender.NONE, 4, (
     ("zai_e", "灾厄", "对其他角色造成伤害后，你可将一张手牌背面置于其处，称为【厄】（每人至多三张）。若其此前没有【厄】，你摸一张牌。其准备阶段可弃置一张手牌并翻开最上方【厄】：花色相同则获得之并可重复，否则盖回并停止。随后若仍有三张【厄】，其失去3点体力，存活则获得全部【厄】。", False),
-))
+), region=Region.HOENN)
 _hero("mightyena", "大狼犬", Faction.WILD, Gender.NONE, 3, (
     ("zhanhou", "战吼", "出牌阶段开始时，你可弃置一张牌，令本阶段下一次造成的伤害+1。", False),
     ("tanlan", "贪婪", "对其他角色造成伤害后，你摸等同于伤害值的牌（每回合至多两张）。", False),
-))
-_hero("pachirisu", "贪心栗鼠", Faction.WILD, Gender.NONE, 4, (
+), region=Region.HOENN)
+_hero("pachirisu", "咚咚鼠", Faction.WILD, Gender.NONE, 4, (
     ("jianang", "颊囊", "出牌阶段，当你使用【桃】、【酒】或【无中生有】时，你可以选择延迟其作用，并在此阶段后的一个合适时机生效，此效果只可同时存在一次。另外，若于此期间你至少进行了一个回合，你回复一点体力。", False),
-))
+), region=Region.KALOS)
 _hero("infernape", "烈焰猴", Faction.WILD, Gender.NONE, 4, (
     ("dianran", "点燃", "出牌阶段限一次，弃置一张红色牌，令本阶段下一张【杀】改为火【杀】。此杀造成伤害后，可弃置受伤角色一张装备牌。", False),
     ("menghuo", "猛火", "觉醒技，当你处于濒死状态时，你须减一点体力上限并将体力变为等同于全场最少者，然后更新【点燃】（锁定技，你使用【杀】或【万箭齐发】造成的伤害均为火焰伤害），并获得【灼炎】（每当你将造成一次火焰伤害时，若目标体力比你多，你可令该伤害+1）。当前回合结束后，你可以执行一个额外的回合。", False, "awaken"),
-))
+), region=Region.SINNOH)
 _granted("infernape", ("zhuoyan", "灼炎", "每当你将造成一次火焰伤害时，若目标体力比你多，你可令该伤害+1。", "common"))
 _hero("manectric", "雷电兽", Faction.WILD, Gender.NONE, 4, (
     ("bilei", "避雷", "每阶段限一次，当一次雷属性伤害即将生效，你可以选择：1.取消之并回复一点体力 2.转移之。", False),
     ("jingdian", "静电", "出牌阶段，你可以弃置一张牌，令你于本阶段的下一次伤害变为雷属性。", False),
     ("xudian", "蓄电", "觉醒技，当你造成至少3点雷属性伤害时，你须减一点体力上限并更新【静电】（锁定技，你造成的伤害均为雷属性）", False, "awaken"),
-))
+), region=Region.HOENN)
 _hero("flygon", "沙漠蜻蜓", Faction.WILD, Gender.NONE, 3, (
     ("fuyou", "浮游", "锁定技，你不能成为【过河拆桥】的目标。当你处于【沙隐】状态，你亦不能成为【顺手牵羊】的目标。", False, "locked"),
     ("liusha", "流沙", "结束阶段，你可将牌堆顶一张牌置为【沙】（至多三张）。若本回合未造成伤害，进入沙隐至下个回合开始：回合外响应【南蛮入侵】【决斗】【万箭齐发】【杀】时，可将与被响应牌同花色的【沙】当所需【杀】或【闪】。", False),
     ("shayu", "沙狱", "限定技，将受到伤害时，你可弃置全部【沙】（至少一张），防止之。", False, "limited"),
-))
+), region=Region.HOENN)
 _hero("zoroark", "索罗亚克", Faction.WILD, Gender.NONE, 4, (
     ("huanying", "幻影", "选将时，你可选择另一张分发给你的武将牌作为伪装，并复制其一项可复制的非锁定技至解除伪装。首次受到伤害后，公开场上存在幻影；每名其他角色于其下个准备阶段可质疑一名其他存活角色：猜中则解除伪装、质疑者摸一张牌；猜错则质疑者弃置一张手牌。你也可于出牌阶段主动解除伪装。", False),
     ("dahan", "大喊", "限定技，出牌阶段，你可先解除伪装，对攻击范围内所有其他角色各造成1点伤害。随后其中体力小于你的存活角色可依次视为对你使用无距离限制的【杀】。", False, "limited"),
-))
+), region=Region.UNOVA)
 _hero("ditto", "百变怪", Faction.WILD, Gender.NONE, 3, (
     ("bianshen", "变身", "准备阶段，你可复制一名其他角色的一项可复制技能，替换此前以此法获得的技能，至下个回合开始。", False),
     ("tidai", "替代", "每回合限一次，成为其他角色的牌或技能目标后、效果结算前，你可复制来源的一项可复制技能，至此次对你的效果结算完成。", False),
-))
+), half_heart=True, region=Region.KANTO)
 _hero("lucario", "路卡利欧", Faction.WILD, Gender.NONE, 3, (
     ("bodong", "波动", "【杀】指定目标后，你可增加一名与你距离为1的目标。", False),
     ("bodao", "波导", "每回合限一次，当你将造成或受到伤害时，伤害来源可防止之并摸等同于伤害值的牌；若你不是伤害来源，你亦摸一张牌。", False),
-))
+), region=Region.SINNOH)
 _hero("gliscor", "天蝎王", Faction.WILD, Gender.NONE, 4, (
     ("duci", "毒刺", "游戏开始时，你获得唯一的【毒】，初始为阳。每回合限一次，对其他角色造成或受到其造成的伤害后，可将【毒】转移给该角色；若其已有【毒】，可收回至自己。持有者拥有【中毒】。", False),
     ("zhongdu", "中毒", "锁定技，转换技，准备阶段，阳：弃置一张手牌，否则失去1点体力；阴：弃置一张装备区的牌，否则失去1点体力。", False, "locked"),
     ("duliao", "毒疗", "锁定技，你的【中毒】改为：阳，摸一张牌；阴，获得其他角色的一张装备牌。无合法装备牌时仍失去1点体力。", False, "locked"),
-))
+), region=Region.SINNOH)
 _hero("ferrothorn", "坚果哑铃", Faction.WILD, Gender.NONE, 3, (
     ("tieci", "铁棘", "锁定技，每回合每名来源限一次，受到其他角色造成的非反伤伤害后，若场上无你的【种】，令来源获得【种】；若来源拥有你的【种】，对其造成1点反伤。", False, "locked"),
     ("jisheng", "寄生", "锁定技，结束阶段，若无你的【种】，令一名其他角色获得【种】；否则按持有者满足的条件执行：①体力不小于你，其失去1点体力，你回复1点体力；②手牌数不小于你，你获得其一张手牌。乘势：可移除【种】。", False, "locked"),
-))
+), region=Region.UNOVA)
 _hero("garchomp", "烈咬陆鲨", Faction.WILD, Gender.NONE, 4, (
     ("shepi", "蛇皮", "锁定技，每回合限一次，受到其他角色造成的伤害后，其选择失去1点体力或获得一枚【鳞】（每人至多两枚）。有【鳞】的角色手牌上限-1。", False, "locked"),
     ("nilin", "逆鳞", "出牌阶段限一次，选择一名有【鳞】的其他角色，移除其全部【鳞】并弃置其等量的牌。然后选择一项：①对其造成1点伤害，然后翻面；②额外选择至多两名有【鳞】的角色，仅执行移鳞与弃牌。背水：失去此技能。", False),
-))
+), region=Region.SINNOH)
 _hero("klinklang", "齿轮怪", Faction.WILD, Gender.NONE, 3, (
     ("huandang", "换挡", "锁定技，游戏开始时获得两个【齿】。准备阶段，若【齿】不少于2，你可执行一个额外出牌阶段；若不少于1，你摸一张牌。", False, "locked"),
     ("feipan", "飞盘", "出牌阶段，你可移除任意数量的【齿】（至少一个），对一名其他角色造成等量伤害。", False),
-))
+), region=Region.UNOVA)
 _hero("zangoose", "猫鼬斩", Faction.WILD, Gender.NONE, 4, (
     ("silie", "撕裂", "当你使用【杀】造成伤害后，你可令目标一张手牌或装备牌获得【切裂】（每名角色限一张）。", False),
-))
+), region=Region.HOENN)
 _hero("quagsire", "沼王", Faction.WILD, Gender.NONE, 4, (
     ("chidun", "迟钝", "结束阶段，若你本回合未造成伤害，你可摸两张牌，然后选择一项：①弃置一张牌；②翻面。", False),
     ("tianran", "天然", "锁定技，你造成及受到的伤害至多为1。", False, "locked"),
-))
+), region=Region.JOHTO)
 _hero("magearna", "玛机雅娜", Faction.WILD, Gender.NONE, 3, (
     ("jiqiao", "机巧", "出牌阶段，你可额外使用X张【杀】；你的回合内前Y次使用【杀】时，你可摸一张牌。（X、Y初始均为1）", False),
     ("hunxin", "魂心", "当你杀死一名其他角色后，你可令【机巧】的X或Y永久+1。", False),
-), armour=1)
+), armour=1, region=Region.ALOLA)
 _hero("mamoswine", "象牙猪", Faction.WILD, Gender.NONE, 4, (
     ("bingli", "冰砾", "限定技，其他角色准备阶段开始时，你可移除全部护甲（至少1点），对其造成等量普通伤害。若其因此死亡，重置此技能。", False),
     ("houzhi", "厚脂", "转换技，结束阶段，若你自上个结束阶段结束以来：阳，未成为【杀】的目标；阴，未成为其他伤害牌的目标，你获得1点护甲。", False),
-))
+), region=Region.SINNOH)
 _hero("keldeo", "凯鲁迪欧", Faction.WILD, Gender.NONE, 4, (
     ("shenjian", "神剑", "使用【杀】指定目标后，你可令其中任意名目标改为打出【杀】而非【闪】响应此杀。每回合限一次，此法使用的【杀】造成过伤害后，你可摸一张牌。", False),
-))
+), region=Region.UNOVA)
 _hero("greninja", "忍蛙", Faction.WILD, Gender.NONE, 3, (
     ("bianhuan", "变幻", "每回合首个出牌阶段，使用第一张牌时，按类别执行：基本，本回合下一次【杀】伤害或【桃】回复量+1；锦囊，结算后可视为使用无距离限制的【顺手牵羊】；装备，结算后可视为使用无距离限制且不计次数的【杀】。本技能生成的牌不计入首牌。", False),
     ("qianban", "牵绊", "觉醒技，首次杀死一名其他角色后，选择一项：①【变幻】改为前两张，同类别每回合限一次；②加1点体力上限并回复1点体力，此后摸牌阶段多摸一张牌。", False),
-))
+), region=Region.KALOS)
 _hero("meloetta", "美洛耶塔", Faction.WILD, Gender.NONE, 3, (
     ("wubu", "舞步", "转换技，阳：出牌阶段限一次，你可将一张非基本牌当【杀】使用；阴：出牌阶段限一次，你可将一张基本牌当【决斗】使用。", False),
     ("jiepai", "节拍", "每回合限一次，当你第二次使用某一类别的基本牌或锦囊牌时，你可令此牌对其中一名目标额外结算一次。", False),
-))
+), half_heart=True, region=Region.UNOVA)
 _hero("blaziken", "火焰鸡", Faction.WILD, Gender.NONE, 4, (
     ("shengquan", "升拳", "出牌阶段限X次，你可将一张牌当不计入次数的【杀】使用，指定至多Y名体力不小于你的角色。若此杀造成过伤害，你摸Z张牌。（X、Y、Z初始均为1）", False),
     ("jiasu", "加速", "蓄力技（3/3），结束阶段，你可失去1点体力或减1点体力上限，并消耗1点蓄力点，令【升拳】的一项数值+1（每项至多强化两次）。", False),
-))
+), region=Region.HOENN)
 _hero("mew", "梦幻", Faction.WILD, Gender.NONE, 4, (
     ("dongzhi", "动指", "出牌阶段限一次，当你使用的牌结算后，你可亮出牌堆顶一张牌：若其类别已记录，弃置之；若未记录且可使用（无视次数限制），记录其类别并使用之，重复此流程；若未记录但不可使用，令一名角色获得之。未继续使用牌时结束流程，阶段结束时清除记录。", False),
-))
+), region=Region.KANTO)
 _hero("alakazam", "胡地", Faction.WILD, Gender.NONE, 3, (
     ("moshou", "魔守", "锁定技，你只能受到【杀】或【决斗】造成的伤害。", False, "locked"),
     ("qiangnian", "强念", "每回合限一次，当你使用【杀】指定一名目标时，你可各展示你与其一张手牌。若颜色相同，弃置这两张牌且此杀对其伤害+1；否则，你获得其展示的牌。", False),
-))
+), region=Region.KANTO)
 _hero("delphox", "妖火红狐", Faction.WILD, Gender.NONE, 4, (
     ("moshu", "魔术", "当你造成伤害时，你可以获得目标装备区一张牌。若其装备区没有牌，改为弃置其一张手牌。", False),
-))
+), region=Region.KALOS)
 _hero("exeggutor", "椰蛋树", Faction.WILD, Gender.NONE, 3, (
     ("zhadan", "炸蛋", "蓄力技（2/3），出牌阶段【杀】【决斗】各限一次，你可消耗1点蓄力，视为使用一张无距离限制的【杀】或【决斗】。当你的蓄力点降至0时，你回复1点体力；升至3时，你摸一张牌。", False),
     ("shouhuo", "收获", "每回合各限一次，当你造成或受到伤害后，若蓄力未满且有手牌，你可弃置一张手牌，然后获得1点蓄力。", False),
-))
+), region=Region.KANTO)
 _hero("landorus", "土地云", Faction.WILD, Gender.NONE, 4, (
     ("weixia", "威吓", "出牌阶段开始时，你可令至多两名没有【吓】的角色获得【吓】。拥有【吓】的角色获得【受惊】。", False),
-))
+), region=Region.UNOVA)
 _granted("landorus", ("shoujing", "受惊", "锁定技，当你将造成伤害时，此伤害-1并移除【吓】；结束阶段，你摸一张牌并移除【吓】。", "locked"))
 _hero("shaymin", "雪米", Faction.WILD, Gender.NONE, 4, (
     ("huiguang", "辉光", "出牌阶段限一次，你可选择一项并判定，然后指定一名角色执行对应效果：滋养：其摸一张牌，若为红色，其获得判定牌。绽放：若为黑色，视为你对其使用一张【杀】。", False),
     ("ganen", "感恩", "使命技。成功：准备阶段，若你已通过【辉光】造成至少2点伤害，你须减1点体力上限并获得【天恩】，为「绽放」追加：若为红色，视为你对其使用两张【杀】。失败：准备阶段，若你已通过【辉光】令角色累计获得至少五张牌，为「滋养」追加：若为红桃，其回复1点体力。", False, "mission"),
-))
+), region=Region.SINNOH)
 
 WILD_HEROES = tuple(_heroes[len(STANDARD_HEROES):])
 """The fifty heroes of the wild kingdom."""

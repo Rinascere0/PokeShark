@@ -67,6 +67,8 @@
    "colour": "#5b9bd8",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "jianxiong",
@@ -95,6 +97,8 @@
    "colour": "#5b9bd8",
    "hp": 3,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "fankui",
@@ -123,6 +127,8 @@
    "colour": "#5b9bd8",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "ganglie",
@@ -143,6 +149,8 @@
    "colour": "#5b9bd8",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "tuxi",
@@ -163,6 +171,8 @@
    "colour": "#5b9bd8",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "luoyi",
@@ -183,6 +193,8 @@
    "colour": "#5b9bd8",
    "hp": 3,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "tiandu",
@@ -211,6 +223,8 @@
    "colour": "#5b9bd8",
    "hp": 3,
    "gender": "female",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "qingguo",
@@ -239,6 +253,8 @@
    "colour": "#dd6b66",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "rende",
@@ -267,6 +283,8 @@
    "colour": "#dd6b66",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "wusheng",
@@ -287,6 +305,8 @@
    "colour": "#dd6b66",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "paoxiao",
@@ -307,6 +327,8 @@
    "colour": "#dd6b66",
    "hp": 3,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "guanxing",
@@ -335,6 +357,8 @@
    "colour": "#dd6b66",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "longdan",
@@ -355,6 +379,8 @@
    "colour": "#dd6b66",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "mashu",
@@ -383,6 +409,8 @@
    "colour": "#dd6b66",
    "hp": 3,
    "gender": "female",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "jizhi",
@@ -411,6 +439,8 @@
    "colour": "#4fae84",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "zhiheng",
@@ -439,6 +469,8 @@
    "colour": "#4fae84",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "qixi",
@@ -459,6 +491,8 @@
    "colour": "#4fae84",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "keji",
@@ -479,6 +513,8 @@
    "colour": "#4fae84",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "kurou",
@@ -499,6 +535,8 @@
    "colour": "#4fae84",
    "hp": 3,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "yingzi",
@@ -527,6 +565,8 @@
    "colour": "#4fae84",
    "hp": 3,
    "gender": "female",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "guose",
@@ -555,6 +595,8 @@
    "colour": "#4fae84",
    "hp": 3,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "qianxun",
@@ -583,6 +625,8 @@
    "colour": "#4fae84",
    "hp": 3,
    "gender": "female",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "jieyin",
@@ -611,6 +655,8 @@
    "colour": "#a6a6a6",
    "hp": 3,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "jijiu",
@@ -639,6 +685,8 @@
    "colour": "#a6a6a6",
    "hp": 4,
    "gender": "male",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "wushuang",
@@ -659,6 +707,8 @@
    "colour": "#a6a6a6",
    "hp": 3,
    "gender": "female",
+   "region": "",
+   "half_heart": false,
    "skills": [
     {
      "id": "lijian",
@@ -687,6 +737,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "poge",
@@ -707,6 +759,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "yuzhi",
@@ -727,6 +781,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "bumian",
@@ -747,6 +803,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "卡洛斯",
+   "half_heart": false,
    "skills": [
     {
      "id": "zashua",
@@ -775,6 +833,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "juji",
@@ -803,6 +863,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "zhuanai",
@@ -823,6 +885,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "jishi",
@@ -851,6 +915,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "zhencang",
@@ -871,6 +937,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "阿罗拉",
+   "half_heart": false,
    "skills": [
     {
      "id": "naili",
@@ -899,6 +967,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "合众",
+   "half_heart": true,
    "skills": [
     {
      "id": "chuantou",
@@ -927,6 +997,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "关都",
+   "half_heart": true,
    "skills": [
     {
      "id": "zhangsheng",
@@ -955,6 +1027,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "ezuo",
@@ -983,6 +1057,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": true,
    "skills": [
     {
      "id": "xifa",
@@ -1011,6 +1087,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "qizha",
@@ -1039,6 +1117,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "关都",
+   "half_heart": false,
    "skills": [
     {
      "id": "xuqi",
@@ -1059,6 +1139,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "xueyin",
@@ -1087,6 +1169,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "quanli",
@@ -1107,6 +1191,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "xiazai",
@@ -1135,6 +1221,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "yuanshi",
@@ -1163,6 +1251,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "gupi",
@@ -1183,6 +1273,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": true,
    "skills": [
     {
      "id": "tianen",
@@ -1211,6 +1303,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "jianying",
@@ -1239,6 +1333,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": true,
    "skills": [
     {
      "id": "yanggong",
@@ -1267,6 +1363,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "sheshen",
@@ -1295,6 +1393,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "fanquan",
@@ -1323,6 +1423,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "tuipi",
@@ -1351,6 +1453,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "shengzhang",
@@ -1379,6 +1483,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "关都",
+   "half_heart": true,
    "skills": [
     {
      "id": "xunxing",
@@ -1407,6 +1513,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "关都",
+   "half_heart": false,
    "skills": [
     {
      "id": "shihuang",
@@ -1435,6 +1543,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "miwu",
@@ -1463,6 +1573,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "liuxing",
@@ -1491,6 +1603,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "jingti",
@@ -1519,6 +1633,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "卡洛斯",
+   "half_heart": true,
    "skills": [
     {
      "id": "jifeng",
@@ -1547,6 +1663,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "mingxiang",
@@ -1575,6 +1693,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "关都",
+   "half_heart": false,
    "skills": [
     {
      "id": "qiyuan",
@@ -1603,6 +1723,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": true,
    "skills": [
     {
      "id": "tegong",
@@ -1631,6 +1753,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "阿罗拉",
+   "half_heart": false,
    "skills": [
     {
      "id": "yaowen",
@@ -1651,6 +1775,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "mixuan",
@@ -1671,6 +1797,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "jinzhan",
@@ -1699,6 +1827,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "阿罗拉",
+   "half_heart": true,
    "skills": [
     {
      "id": "paper",
@@ -1727,6 +1857,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "reyan",
@@ -1755,6 +1887,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "关都",
+   "half_heart": false,
    "skills": [
     {
      "id": "shensu",
@@ -1783,6 +1917,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "关都",
+   "half_heart": false,
    "skills": [
     {
      "id": "baolie",
@@ -1811,6 +1947,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "buqu",
@@ -1839,6 +1977,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "卡洛斯",
+   "half_heart": false,
    "skills": [
     {
      "id": "zhanzi",
@@ -1867,6 +2007,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "zai_e",
@@ -1887,6 +2029,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "zhanhou",
@@ -1909,12 +2053,14 @@
   },
   {
    "id": "pachirisu",
-   "name": "贪心栗鼠",
+   "name": "咚咚鼠",
    "kingdom": "wild",
    "kingdom_name": "野",
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "卡洛斯",
+   "half_heart": false,
    "skills": [
     {
      "id": "jianang",
@@ -1935,6 +2081,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "dianran",
@@ -1963,6 +2111,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "bilei",
@@ -1999,6 +2149,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "fuyou",
@@ -2035,6 +2187,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "huanying",
@@ -2063,6 +2217,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "关都",
+   "half_heart": true,
    "skills": [
     {
      "id": "bianshen",
@@ -2091,6 +2247,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "bodong",
@@ -2119,6 +2277,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "duci",
@@ -2155,6 +2315,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "tieci",
@@ -2183,6 +2345,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "shepi",
@@ -2211,6 +2375,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "huandang",
@@ -2239,6 +2405,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "silie",
@@ -2259,6 +2427,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "城都",
+   "half_heart": false,
    "skills": [
     {
      "id": "chidun",
@@ -2287,6 +2457,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "阿罗拉",
+   "half_heart": false,
    "skills": [
     {
      "id": "jiqiao",
@@ -2315,6 +2487,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "bingli",
@@ -2343,6 +2517,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "shenjian",
@@ -2363,6 +2539,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "卡洛斯",
+   "half_heart": false,
    "skills": [
     {
      "id": "bianhuan",
@@ -2391,6 +2569,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "合众",
+   "half_heart": true,
    "skills": [
     {
      "id": "wubu",
@@ -2419,6 +2599,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "丰缘",
+   "half_heart": false,
    "skills": [
     {
      "id": "shengquan",
@@ -2447,6 +2629,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "关都",
+   "half_heart": false,
    "skills": [
     {
      "id": "dongzhi",
@@ -2467,6 +2651,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "关都",
+   "half_heart": false,
    "skills": [
     {
      "id": "moshou",
@@ -2495,6 +2681,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "卡洛斯",
+   "half_heart": false,
    "skills": [
     {
      "id": "moshu",
@@ -2515,6 +2703,8 @@
    "colour": "#b07fd6",
    "hp": 3,
    "gender": "none",
+   "region": "关都",
+   "half_heart": false,
    "skills": [
     {
      "id": "zhadan",
@@ -2543,6 +2733,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "合众",
+   "half_heart": false,
    "skills": [
     {
      "id": "weixia",
@@ -2563,6 +2755,8 @@
    "colour": "#b07fd6",
    "hp": 4,
    "gender": "none",
+   "region": "神奥",
+   "half_heart": false,
    "skills": [
     {
      "id": "huiguang",

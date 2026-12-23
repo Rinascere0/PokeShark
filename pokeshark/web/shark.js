@@ -1624,12 +1624,13 @@
             packNotes: packs.map(function (item) { return item.note || ''; }),
             packsShown: !!packs.length && !!pool && pool.id === packsPool(form),
             heroes: [['', '随机武将']].concat(offered.map(function (item) {
-                return [item.id, item.kingdom_name + '\u3000' + item.name + '（' + item.hp + '）'];
+                return [item.id, item.kingdom_name + '\u3000' + item.name + '（' + item.hp + (item.half_heart ? '+½' : '') + '）'];
             })),
             hero: heroIndex,
             roles: [['', '随机身份']].concat(form.roles.map(function (item) { return [item.id, item.name]; })),
             role: roleIndex, rolesOn: !!mode.identities,
-            heroNote: hero ? [hero.kingdom_name + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力'].concat(
+            heroNote: hero ? [hero.kingdom_name + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力' + (hero.half_heart ? ' + ½' : '')].concat(
+                hero.half_heart ? ['半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。'] : []).concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
                 : ['每局从 ' + offered.length + ' 个武将里抽一个。'],
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,

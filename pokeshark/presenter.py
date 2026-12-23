@@ -271,6 +271,8 @@ def hero_view(hero_id: str, theme: Theme) -> dict:
         "colour": theme.colour("kingdoms", kingdom),
         "hp": hero.base_hp,
         "gender": word.get("gender", hero.gender.value),
+        "region": hero.region.value if hero.region else "",
+        "half_heart": hero.half_heart,
         "skills": [skill_view(skill_id, theme) for skill_id in hero.skill_ids],
         "art": theme.art["hero"].get(hero_id),
     }
@@ -425,7 +427,8 @@ def _codex_hero(hero_id: str, theme: Theme, words: Mapping[str, Any]) -> dict:
               for skill in hero_data.SKILLS if skill.hero_id == hero_id and skill.skill_id not in own]
     return _codex_entry(hero_id, hero["name"], lines,
                         facts=[{"text": hero["kingdom_name"], "colour": hero["colour"]},
-                               {"text": str(words.get("vigour", "")).format(hp=hero["hp"])}],
+                               {"text": str(words.get("vigour", "")).format(hp=hero["hp"])},
+                               *([{"text": "半心 ½"}] if definition.half_heart else [])],
                         art=hero["art"], colour=hero["colour"])
 
 

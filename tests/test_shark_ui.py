@@ -3621,7 +3621,8 @@ class HandAnswerTests(PageCase):
     HUAWU = dict(mode="duel", difficulty="medium", hero="bellossom", seed=20261209, hero_pool="all")
     """A game in which 花舞 asks for a 花 to be discarded: three lie in the pile, nothing in the hand."""
     QIYUAN = dict(mode="duel", difficulty="medium", hero="ditto", seed=20261503, hero_pool="all")
-    """A game in which 祈愿 asks for a seat: in a duel the person's own is one of the two."""
+    """A game in which 祈愿 asks for a seat: in a duel the person's own is one of the two.  2026-12-23 the course moved one
+    prompt earlier (百变怪's 半心, answered by the armour) and the red card the 段 asks for is now the 桃 ♥7."""
     ROOMS = ((1136, 772), (1062, 640), (900, 560))
     """The room the lobby's page has in a game, where its head is hidden (2026-12-12), and the least size of the page."""
     LOANED = ("card:clubs_K_standard_1", "card:diamonds_3_standard_2", "card:hearts_K_standard_1", "card:spades_2_standard_2",
@@ -3841,7 +3842,7 @@ class HandAnswerTests(PageCase):
             mine, other = page.my_plate, page.table_view.plate("AI1")
             self.assertEqual((page.tray.isVisible(), page.action_bar.options(), [button.text() for button in page.keys.shown()]), (False, [], ["弃置", "取消"]), size)
             self.assertEqual((mine.targetable(), mine.targeted(), other.targetable(), page.keys.btn_use.isEnabled()), (False, False, False, False), size)
-            page._card_clicked("card:hearts_Q_EX_1")        # the cost is the first place: the plates open after it
+            page._card_clicked("card:hearts_7_standard_1")  # the cost is the first place: the plates open after it
             settle()
             self.assertEqual((mine.targetable(), other.targetable(), page.keys.btn_use.isEnabled()), (True, True, False), size)
             # the click puts the answer down -- there is no game behind the model, so it goes nowhere and what is chosen
@@ -3849,25 +3850,25 @@ class HandAnswerTests(PageCase):
             page._seat_clicked("P1")
             settle()
             self.assertEqual((page.choice.chosen, mine.targetable(), mine.targeted(), page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
-                             (["discard:card:hearts_Q_EX_1", "target:P1"], True, True, True, "闪电 ♥Q；百变怪"), size)
+                             (["discard:card:hearts_7_standard_1", "target:P1"], True, True, True, "桃 ♥7；百变怪"), size)
             page._seat_clicked("AI1")
             settle()
             self.assertEqual((page.choice.chosen, mine.targeted(), other.targeted()),
-                             (["discard:card:hearts_Q_EX_1", "target:AI1"], False, True), size)
+                             (["discard:card:hearts_7_standard_1", "target:AI1"], False, True), size)
             with mock.patch.object(page, "_answer", return_value=False) as answer:
                 page.keys.btn_use.click()
             settle()
-            answer.assert_called_once_with({"type": "choice", "ids": ["discard:card:hearts_Q_EX_1", "target:AI1"]}, queued=True)
+            answer.assert_called_once_with({"type": "choice", "ids": ["discard:card:hearts_7_standard_1", "target:AI1"]}, queued=True)
         # the plate itself takes the click of the mouse -- nothing is sent before the key that confirms
         self.shown(self.wish)
         mine = page.my_plate
-        page._card_clicked("card:hearts_Q_EX_1")
+        page._card_clicked("card:hearts_7_standard_1")
         settle()
         with mock.patch.object(page, "_answer", return_value=False) as answer:
             QTest.mouseClick(mine, Qt.LeftButton, pos=QPoint(mine.width() // 2, mine.height() // 2))
         settle()
         answer.assert_not_called()
-        self.assertEqual(page.choice.chosen, ["discard:card:hearts_Q_EX_1", "target:P1"])
+        self.assertEqual(page.choice.chosen, ["discard:card:hearts_7_standard_1", "target:P1"])
 
 
 # ---- the art of the theme ----------------------------------------------------------------------------------------

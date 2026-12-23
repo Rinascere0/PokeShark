@@ -123,6 +123,14 @@ def _passing(request: DecisionRequest, reason: str) -> tuple[str, str] | None:
     return (option.choice_id, reason) if option else None
 
 
+def _half_heart(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str]:
+    """The draft's 半心 (v0.8.3): one armour, or one more of vigour上限 that starts spent (the hero is dealt its
+    full vigour, so the second route opens already hurt).  The armour is worth a whole blow at once; the upper
+    bound pays out only through heals later.  One rule for every difficulty and every hero, as the choice is
+    a property of the opening and not of the table."""
+    return ("armor", "the_armour_shields_a_whole_blow_at_once")
+
+
 def _forced_kill(view: ObservationView, request: DecisionRequest) -> ObservedPlayer | None:
     """The seat 借刀杀人 makes the computer aim a 杀 at, where that is what is asked for.  The trick's record names
     the seat that holds the weapon first and the one aimed at second; the 杀 it forces out of the former leaves no
@@ -495,5 +503,6 @@ _RULES = {
     "kirin_bow": _kirin_bow,
     "fankui": _fankui,
     "luoyi": _luoyi,
+    "half_heart": _half_heart,
 }
 """The prompts answered here, by kind."""

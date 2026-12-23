@@ -1,4 +1,4 @@
-"""贪心栗鼠 (pachirisu)."""
+"""咚咚鼠 (pachirisu; the draft v0.8.3 renamed the rat, the id stays)."""
 
 from __future__ import annotations
 

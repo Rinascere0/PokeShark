@@ -60,6 +60,8 @@
     "colour": "#4fae84",
     "hp": 4,
     "gender": "male",
+    "region": "",
+    "half_heart": false,
     "skills": [
      {
       "id": "qixi",
@@ -129,6 +131,8 @@
     "colour": "#dd6b66",
     "hp": 4,
     "gender": "male",
+    "region": "",
+    "half_heart": false,
     "skills": [
      {
       "id": "paoxiao",
@@ -260,6 +264,8 @@
     "colour": "#4fae84",
     "hp": 3,
     "gender": "female",
+    "region": "",
+    "half_heart": false,
     "skills": [
      {
       "id": "guose",
@@ -340,6 +346,8 @@
     "colour": "#4fae84",
     "hp": 4,
     "gender": "male",
+    "region": "",
+    "half_heart": false,
     "skills": [
      {
       "id": "zhiheng",
@@ -482,6 +490,8 @@
     "colour": "#4fae84",
     "hp": 3,
     "gender": "male",
+    "region": "",
+    "half_heart": false,
     "skills": [
      {
       "id": "yingzi",

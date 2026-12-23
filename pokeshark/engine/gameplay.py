@@ -100,6 +100,7 @@ class GameEngine(SkillRules):
         self._generator: Generator[Any, Any, Any] | None = None
         self.display_waiting = False
         self._started = False
+        self._initialised = False              # the opening asks (半心) ran once the drive began
         self._fast_forward = False
         self.spectator_waiting = False
         self.spectator_reveal_identities = False
@@ -851,7 +852,38 @@ class GameEngine(SkillRules):
         )
         yield _DISPLAY_PAUSE
 
+    def _settle_half_hearts(self) -> Generator[Any, Any, None]:
+        """The design draft's 半心 (v0.8.3, rule 1.3): every hero that carries one chooses -- one armour, or one
+        more of vigour上限 -- in seat order, before the first turn.  The draft would have it before the initial
+        hands are dealt; here the hands are dealt in ``match.build_state`` before the engine exists, so the choice
+        is the first thing the drive does instead: no skill of today's tables reads armour or vigour between the
+        deal and this point, and the game-start skills fired in ``__init__`` touch neither.  The choice is gone
+        once made (``flags``), public by what the pages show (the armour, the upper bound); a revived, transformed
+        or copied hero never gains one.  A seat answered for a spectator takes the table's default, the armour."""
+        for player in self._clockwise_order(self.state.current_player_id):
+            hero = HERO_BY_ID[player.hero_id]
+            if not hero.half_heart or player.flags.get("half_heart_choice"):
+                continue
+            name = self._hero_name(player)
+            answer = yield from self._ask(
+                player.player_id, "half_heart", "半心",
+                f"{name}的半心：选择一项，选择后半心消失。",
+                (ChoiceOption("armor", "获得1点护甲", "yes"), ChoiceOption("max_hp", "增加1点体力上限", "yes")),
+            )
+            if answer not in ("armor", "max_hp"):
+                answer = "armor"
+            if answer == "max_hp":
+                player.max_hp += 1
+                self._append_log(f"半心：{name} 增加1点体力上限（体力 {player.hp}/{player.max_hp}）。")
+            else:
+                player.armour = min(player.armour + 1, 5)      # the draft's cap of armour
+                self._append_log(f"半心：{name} 获得1点护甲（护甲 {player.armour}）。")
+            player.flags["half_heart_choice"] = answer
+
     def _continue_until_human(self) -> Generator[Any, Any, None]:
+        if not self._initialised:
+            self._initialised = True
+            yield from self._settle_half_hearts()
         while not self.finished:
             if (self.auto_turn_limit is not None
                     and self.state.turn_number >= self.auto_turn_limit):
