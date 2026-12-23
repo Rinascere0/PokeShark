@@ -15,8 +15,8 @@ FIRED = "lixiang_fired"
 
 TASK = "xinian_task"
 DONE = "xinian_done"
-"""The task 信念 laid on another Unova seat this turn, and that the seat has done it.  Cleared where the
-seat's turn ends, either way."""
+"""The task 信念 laid on another Unova seat this turn, and that the seat has done it (kept only once it has: a
+flag holds nothing that is false).  Cleared where the seat's turn ends, either way."""
 
 
 def _same_region(g, one: str, other: str) -> bool:
@@ -131,37 +131,38 @@ class Xinian(Skill):
     kind = "legendary"
     limit = "round"
 
-    def on_preparation(self, g, ev) -> AnyGenerator:
+    def on_turn_started(self, g, ev) -> AnyGenerator:
+        # the seat's preparation phase is heard as its turn begins -- a breath before it (the engine's preparation
+        # timing reaches the seat's own skills only, so the hearing one is this; 时光's second preparation is not
+        # a second ask)
         holder = _holder(g, "xinian")
         if holder is None or not g.leads(holder) or g.times_used(holder, self.id, "round"):
             return
-        seat = ev.who
+        seat = ev.player
         if seat == holder or not g.alive(seat) or not _same_region(g, seat, holder):
             return
         answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="task"), self.name,
                                       "可选择一项作为本回合任务。",
-                                      (("task_damage", "任务①：本回合造成伤害", "first"),
-                                       ("task_use", "任务②：本回合使用一张牌", "first"),
-                                       ("pass", "不接受", "pass")))
-        if not isinstance(answer, str) or answer not in ("task_damage", "task_use"):
+                                      (("task_damage", "任务①：本回合造成伤害", "task"),
+                                       ("task_use", "任务②：本回合使用一张牌", "task")),
+                                      pick="first", optional=True, word="不接受", want=True)
+        if answer not in ("task_damage", "task_use"):
             return
         g.count_use(holder, self.id, "round")
         g.set_flag(seat, TASK, answer)
-        g.set_flag(seat, DONE, False)
         g.say(self, seat, "接受任务：本回合" + ("造成伤害" if answer == "task_damage" else "使用一张牌"))
 
     def on_regional_damage(self, g, ev) -> None:
-        if not ev.source or g.flag(ev.source, TASK) != "task_damage" or g.flag(ev.source, DONE) is not False:
+        if not ev.source or g.flag(ev.source, TASK) != "task_damage" or g.flag(ev.source, DONE):
             return
         g.set_flag(ev.source, DONE, True)
         g.say(self, ev.source, "完成了任务：造成伤害")
 
     def on_card_committed(self, g, ev) -> None:
-        if getattr(ev, "how", "") != "use" or g.flag(ev.player, TASK) != "task_use":
+        if getattr(ev, "how", "") != "use" or g.flag(ev.player, TASK) != "task_use" or g.flag(ev.player, DONE):
             return
-        if g.flag(ev.player, DONE) is False:
-            g.set_flag(ev.player, DONE, True)
-            g.say(self, ev.player, "完成了任务：使用一张牌")
+        g.set_flag(ev.player, DONE, True)
+        g.say(self, ev.player, "完成了任务：使用一张牌")
 
     def on_turn_ended(self, g, ev) -> AnyGenerator:
         seat = ev.player

@@ -47,13 +47,14 @@ class Heiyi(Skill):
         seats = yield from g.ask_seats(ev.who, g.prompt_of(self, ev.who, step="who"), self.name,
                                        "选择至多两名其他角色。", tuple(others), least=1, most=2, pick="enemy")
         for seat in seats or ():
-            hand = [item for item in g.hand(seat) if g.card_kind(item) == "tao"]
-            answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="pay"), self.name,
-                                          f"交给{g.name(ev.who)}一张【桃】，或受到其造成的1点伤害。",
-                                          (tuple((f"give:{item}", f"交给【桃】", "discard") for item in hand)
-                                           + (("hurt", "受到1点伤害", "pass"),)) if hand else (("hurt", "受到1点伤害", "pass"),))
-            if isinstance(answer, str) and answer.startswith("give:"):
-                paid = answer.removeprefix("give:")
+            # a 【桃】 of the hand (the cards are the answers), or the way out: 1 damage (``docs/CHANGELOG.md``:
+            # the draft's 改稿注 -- this runs before the ask for 桃, so a 桃 got here surely saves its holder)
+            peaches = tuple(item for item in g.hand(seat) if g.card_kind(item) == "tao")
+            given = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="pay"), self.name,
+                                           f"交给{g.name(ev.who)}一张【桃】，或受到其造成的1点伤害。", peaches,
+                                           category="give", pick="least", optional=True, word="受到1点伤害", want=True)
+            if given:
+                paid = given[0]
                 got.append(paid)
                 g.say(self, seat, f"将【桃】交给{g.name(ev.who)}", (paid,))
                 yield from g.obtain(ev.who, (paid,))

@@ -43,9 +43,11 @@ class Dikong(Skill):
         every = tuple(g.hand(seat)) + tuple(g.equipment(seat))
         if not every:
             return
+        # one to three, or the way out (``docs/CHANGELOG.md``): a card asked for none of would be chosen by nobody
+        # -- the computer names none where the least is none -- and choosing none here is not setting any
         cards = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="life"), self.name,
-                                       "可将至多三张牌置为【生】。", every, least=0, most=min(3, len(every)),
-                                       optional=True, category="put", pick="least")
+                                       "可将至多三张牌置为【生】。", every, least=1, most=min(3, len(every)),
+                                       optional=True, word="不置入", category="put", pick="least", want=True)
         if cards:
             g.say(self, seat, f"将{len(cards)}张牌置为【生】", tuple(cards))
             yield from g.to_pile(seat, LIFE, tuple(cards))
@@ -71,8 +73,8 @@ class Dikong(Skill):
         if holder is None or not g.alive(holder) or not self._may(g, holder, 1):
             return
         dying = ev.seat
-        if not g.alive(dying) or g._player(dying).hp > 0:
-            return
+        if g._player(dying).hp > 0:
+            return                       # saved already by one that answered before (no seat is `alive` at 0)
         taos = [item for item in g.hand(holder) if g.card_kind(item) == "tao"]
         if not taos:
             return
@@ -167,13 +169,12 @@ class Yongsheng(Skill):
         hand = g.hand(seat)
         if not hand:
             return
-        answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="place"), self.name,
-                                      f"可将一张手牌置为{g.name(holder)}的【生】。",
-                                      tuple((f"put:{item}", f"置入【{g.kind_name(g.card_kind(item))}】", "put")
-                                            for item in hand) + (("pass", "不置入", "pass"),))
-        if not (isinstance(answer, str) and answer.startswith("put:")):
+        placed = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="place"), self.name,
+                                        f"可将一张手牌置为{g.name(holder)}的【生】。", hand,
+                                        category="put", pick="least", optional=True, word="不置入", want=True)
+        if not placed:
             return
-        card = answer.removeprefix("put:")
+        card = placed[0]
         g.count_use(holder, self.id, "round")
         g.say(self, seat, f"将【{g.kind_name(g.card_kind(card))}】置为{g.name(holder)}的【生】", (card,))
         yield from g.to_pile(holder, LIFE, (card,))

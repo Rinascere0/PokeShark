@@ -37,14 +37,12 @@ class Jiangyu(Skill):
             return
         if not every:
             return
-        answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="set"), self.name,
-                                      "场上已有其他天气：须弃置一张牌，将天气设为雨天。",
-                                      tuple((f"set:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard")
-                                            for item in every) + (("pass", "不发动", "pass"),))
-        if isinstance(answer, str) and answer.startswith("set:"):
-            paid = answer.removeprefix("set:")
-            g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid))}】，将天气设为雨天", (paid,))
-            yield from g.discard(paid)
+        paid = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="set"), self.name,
+                                      "场上已有其他天气：须弃置一张牌，将天气设为雨天。", every,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if paid:
+            g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid[0]))}】，将天气设为雨天", (paid[0],))
+            yield from g.discard((paid[0],))
             g.set_environment("rainy", seat)
 
     def on_card_resolved(self, g, ev) -> AnyGenerator:
@@ -74,8 +72,8 @@ class Genyuan(Skill):
         return bool([item for item in g.hand(player_id) if g.color(item) == "black"]) \
             and not g.times_used(player_id, self.id, "turn")
 
-    def targets(self, g, player_id: str) -> tuple[str, ...]:
-        return ()
+    def targets(self, g, player_id: str) -> None:
+        return None                      # the 南蛮入侵 names whom it hits of itself
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
         blacks = [item for item in g.hand(player_id) if g.color(item) == "black"]
@@ -97,24 +95,20 @@ class Genyuan(Skill):
                           if g.alive(seat) and (g._player(seat).hp, g.armour_points(seat)) == (hp, armour))
         if not untouched:
             return
-        answer = yield from g.ask_one(player_id, g.prompt_of(self, player_id, step="take"), self.name,
-                                      "雨天：可令其中一名未受到此牌伤害的角色交给你一张手牌。",
-                                      tuple((f"take:{seat}", g.name(seat), "target") for seat in untouched)
-                                      + (("pass", "不发动", "pass"),))
-        if not (isinstance(answer, str) and answer.startswith("take:")):
+        chosen = yield from g.ask_seats(player_id, g.prompt_of(self, player_id, step="take"), self.name,
+                                        "雨天：可令其中一名未受到此牌伤害的角色交给你一张手牌。", untouched,
+                                        pick="enemy", optional=True, want=True)
+        if not chosen:
             return
-        seat = answer.removeprefix("take:")
+        seat = chosen[0]
         hand = g.hand(seat)
         if not hand:
             return                              # nothing the seat could hand over
-        give = yield from g.ask_one(seat, g.prompt_of(self, seat, step="give"), self.name,
-                                    f"交给{g.name(player_id)}一张手牌。",
-                                    tuple((f"give:{item}", f"交给【{g.kind_name(g.card_kind(item))}】", "discard")
-                                          for item in hand))
-        if isinstance(give, str) and give.startswith("give:"):
-            paid = give.removeprefix("give:")
-            g.say(self, seat, f"将【{g.kind_name(g.card_kind(paid))}】交给{g.name(player_id)}", (paid,))
-            yield from g.obtain(player_id, (paid,))
+        paid = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="give"), self.name,
+                                      f"交给{g.name(player_id)}一张手牌。", hand, category="give", pick="least")
+        if paid:
+            g.say(self, seat, f"将【{g.kind_name(g.card_kind(paid[0]))}】交给{g.name(player_id)}", (paid[0],))
+            yield from g.obtain(player_id, (paid[0],))
 
 
 @register

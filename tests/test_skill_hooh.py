@@ -64,6 +64,7 @@ class HongyuTests(SkillCase):
         engine = self.scene(JOHTO)
         engine.designate_leader("P1")
         self.harm(engine, "AI1", "P1", 1, None, kind=DamageKind.SKILL)   # the cost needs a vigour to lose
+        self.harm(engine, "AI2", "AI1", 1, None, kind=DamageKind.SKILL)  # 洛奇亚's 深鳞 is spent on this one
         mark = len(self.texts(engine))
         route = Router({"hongyu": YES})
         self.harm(engine, "AI2", "AI1", 4, route, kind=DamageKind.SKILL)

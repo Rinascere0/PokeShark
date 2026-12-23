@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pokeshark.data.heroes import HERO_BY_ID
+from pokeshark.engine.segments import Declined
 from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 MARKS = "liekong_marks"
@@ -58,7 +59,7 @@ class Yakong(Skill):
 
     The retarget is ``said.target`` of ``card_targeted``, the way 魔装 turns a card (the 杀's own fire reads it
     back since this pack).  The legality of the new seat is the seat's being alive, not the card's user, and not
-    the one it leaves."""
+    the one it leaves.  The draft marks no 传说技 here: any Palkia acts, a leader is not asked."""
 
     id = "yakong"
     limit = "round"
@@ -69,7 +70,7 @@ class Yakong(Skill):
         if not g.alive(ev.source) or not g.alive(ev.target) or ev.target == ev.source:
             return
         holder = _holder(g, "yakong")
-        if holder is None or not g.leads(holder) or g.times_used(holder, self.id, "round"):
+        if holder is None or g.times_used(holder, self.id, "round"):
             return
         if holder == ev.target or not g.alive(holder) or g.distance(holder, ev.target) > 1:
             return
@@ -81,13 +82,17 @@ class Yakong(Skill):
         cards = tuple(g.hand(holder)) + tuple(g.equipment(holder))
         if not cards:
             return
-        card, seats = yield from g.ask_segment(
-            self, holder,
-            Slot.cards(f"{self.id}:card", self.name, "弃置一张牌，将目标转移。", cards, category="use", pick="least"),
-            Slot.seats(f"{self.id}:seat", self.name, "转移至另一名与你距离不大于1的角色。", others,
-                       pick="enemy", holds=True))
+        try:
+            card, seats = yield from g.ask_segment(
+                self, holder,
+                Slot.cards(f"{self.id}:card", self.name, "弃置一张牌，将目标转移。", cards, category="use", pick="least",
+                           asked={"optional": True, "word": "不发动", "want": True}),
+                Slot.seats(f"{self.id}:seat", self.name, "转移至另一名与你距离不大于1的角色。",
+                           lambda before, named: others if before and before[0] else None, pick="enemy", holds=True))
+        except Declined:
+            return                          # the person's 取消: nothing was paid and the use is not spent
         if not card or not seats:
-            return
+            return                          # the computer's 不发动
         chosen = seats[0]
         g.say(self, holder, f"弃置【{g.kind_name(g.card_kind(card[0]))}】，将目标转移至{g.name(chosen)}", (card[0],))
         yield from g.discard((card[0],))

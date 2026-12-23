@@ -28,6 +28,7 @@ class Jinshu(Skill):
             g.gain_armour(ev.who, 1)
 
     def on_armour_lost(self, g, ev) -> AnyGenerator:
+        g.say(self, ev.who, f"失去{int(getattr(ev, 'lost', 0) or 0)}点护甲，摸一张牌")
         yield from g.draw(ev.who, 1, self.name)
 
 
@@ -47,11 +48,11 @@ class Shanchong(Skill):
         answer = yield from g.ask_one(
             ev.who, g.prompt_of(self, ev.who, step="pierce"), self.name,
             f"可令此【杀】无视{g.name(ev.target)}的防具，并选择其一。",
-            (("pierce_hit", "①无视防具，造成伤害后弃置其一张牌", "first"),
-             *((( "pierce_bonus", "②消耗1点护甲，无视防具且伤害+1", "first"),)
-               if g.armour_points(ev.who) else ()),
-             ("pass", "不发动", "pass")))
-        if not isinstance(answer, str) or answer == "pass":
+            (("pierce_hit", "①无视防具，造成伤害后弃置其一张牌", "hit"),
+             *((( "pierce_bonus", "②消耗1点护甲，无视防具且伤害+1", "bonus"),)
+               if g.armour_points(ev.who) else ())),
+            pick="first", optional=True, word="不发动", want=True)
+        if not answer:
             return
         g.count_use(ev.who, self.id, "turn")
         g.set_flag(ev.who, IGNORE_FLAG, ev.target, until="resolution")
@@ -77,11 +78,8 @@ class Shanchong(Skill):
         theirs = tuple(g.hand(seat)) + tuple(g.equipment(seat))
         if not theirs or not g.alive(seat):
             return
-        answer = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="strip"), self.name,
-                                      f"弃置{g.name(seat)}的一张牌。",
-                                      tuple((f"strip:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard")
-                                            for item in theirs))
-        if isinstance(answer, str) and answer.startswith("strip:"):
-            paid = answer.removeprefix("strip:")
-            g.say(self, ev.who, f"弃置{g.name(seat)}的【{g.kind_name(g.card_kind(paid))}】", (paid,))
-            yield from g.discard(paid)
+        paid = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="strip"), self.name,
+                                      f"弃置{g.name(seat)}的一张牌。", theirs, category="discard", pick="least")
+        if paid:
+            g.say(self, ev.who, f"弃置{g.name(seat)}的【{g.kind_name(g.card_kind(paid[0]))}】", (paid[0],))
+            yield from g.discard((paid[0],))

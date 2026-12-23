@@ -19,16 +19,14 @@ def _weiya_window(g, holder: str, responder: str) -> AnyGenerator:
     if not g.has(holder, "weiya") or g.times_used(holder, "weiya", "turn") or not g.alive(holder):
         return
     hand = g.hand(responder)
-    answer = yield from g.ask_one(
+    paid = yield from g.ask_cards(
         responder, g.prompt_of(SKILLS["weiya"], responder, as_other=True, step="pay"), "威压",
-        f"弃置一张牌，或令{g.name(holder)}摸一张牌。",
-        (tuple((f"discard:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard") for item in hand)
-         + (("draw", f"令{g.name(holder)}摸一张牌", "pass"),)) if hand else (("draw", f"令{g.name(holder)}摸一张牌", "pass"),))
+        f"弃置一张牌，或令{g.name(holder)}摸一张牌。", tuple(hand),
+        category="discard", pick="least", optional=True, word=f"令{g.name(holder)}摸一张牌", want=True)
     g.count_use(holder, "weiya", "turn")
-    if isinstance(answer, str) and answer.startswith("discard:"):
-        paid = answer.removeprefix("discard:")
-        g.say(SKILLS["weiya"], responder, f"弃置【{g.kind_name(g.card_kind(paid))}】", (paid,))
-        yield from g.discard((paid,))
+    if paid:
+        g.say(SKILLS["weiya"], responder, f"弃置【{g.kind_name(g.card_kind(paid[0]))}】", (paid[0],))
+        yield from g.discard((paid[0],))
     else:
         g.say(SKILLS["weiya"], responder, f"令{g.name(holder)}摸一张牌")
         yield from g.draw(holder, 1, "威压")
@@ -61,15 +59,12 @@ class Jipo(Skill):
         seat = seats[0]
         theirs = [item for item in g.hand(seat) if g.card_category(item) == category]
         if theirs:
-            answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="answer"), self.name,
-                                          "弃置一张同类别的手牌，视为响应；或受到1点伤害。",
-                                          tuple((f"discard:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard")
-                                                for item in theirs)
-                                          + (("hurt", "受到1点伤害", "pass"),))
-            if isinstance(answer, str) and answer.startswith("discard:"):
-                paid = answer.removeprefix("discard:")
-                g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid))}】响应", (paid,))
-                yield from g.discard((paid,))
+            paid = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="answer"), self.name,
+                                          "弃置一张同类别的手牌，视为响应；或受到1点伤害。", tuple(theirs),
+                                          category="discard", pick="least", optional=True, word="受到1点伤害", want=True)
+            if paid:
+                g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid[0]))}】响应", (paid[0],))
+                yield from g.discard((paid[0],))
                 yield from _weiya_window(g, player_id, seat)
                 return
         yield from g.damage(player_id, seat, 1, skill=self)
@@ -109,16 +104,12 @@ class Nixi(Skill):
         if seat == holder or source in (None, holder) or not g.alive(source) or not g.alive(seat) or not _same_region(g, seat, holder):
             return
         hand = g.hand(seat)
-        give = None
-        if hand:
-            answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="give"), self.name,
-                                          f"可交给{g.name(holder)}一张牌。",
-                                          tuple((f"give:{item}", f"交给【{g.kind_name(g.card_kind(item))}】", "discard")
-                                                for item in hand) + (("pass", "不交给", "pass"),))
-            if isinstance(answer, str) and answer.startswith("give:"):
-                give = answer.removeprefix("give:")
-        if give is None:
+        given = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="give"), self.name,
+                                       f"可交给{g.name(holder)}一张牌。", tuple(hand),
+                                       category="give", pick="least", optional=True, word="不交给", want=True) if hand else ()
+        if not given:
             return
+        give = given[0]
         g.say(self, seat, f"将【{g.kind_name(g.card_kind(give))}】交给{g.name(holder)}", (give,))
         yield from g.obtain(holder, (give,))
         g.count_use(holder, self.id, "round")

@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
+
+
+def _same_region(g, one: str, other: str) -> bool:
+    mine = HERO_BY_ID[g._player(one).hero_id].region
+    return mine is not None and mine is HERO_BY_ID[g._player(other).hero_id].region
+
 
 
 @register
@@ -20,8 +27,8 @@ class Yingdun(Skill):
         if ev.prevented or int(ev.amount) <= 0:
             return
         me = g._player(ev.who)
-        if me.hp >= me.max_hp:
-            return
+        if me.hp < me.max_hp:
+            return                        # 未受伤: the skill is the unwounded Lunala's
         g.count_use(ev.who, self.id, "round")
         ev.amount = int(ev.amount) - 1
         if int(ev.amount) <= 0:
@@ -77,13 +84,11 @@ class Yuelun(Skill):
             return
         if ev.how not in ("use", "respond") or not ev.cards:
             return
-        from pokeshark.data.cards import CARD_BY_ID
-
-        if all(CARD_BY_ID[card_id.removeprefix("card:")].colour != "black" for card_id in ev.cards):
+        if not _same_region(g, seat, holder):
             return
-        from pokeshark.data.heroes import HERO_BY_ID
-
-        if HERO_BY_ID[g._player(seat).hero_id].region is not HERO_BY_ID[g._player(holder).hero_id].region:
+        if not any(g.color(card_id) == "black" for card_id in ev.cards):
+            return                       # a black card among those the seat used or played out of its turn
+        if not (yield from g.ask_yes(self, seat, f"在回合外使用了黑色牌：可摸一张牌，然后交给{g.name(holder)}一张。")):
             return
         g.count_use(holder, self.id, "round")
         g.say(self, seat, f"在回合外使用了黑色牌：摸一张牌，然后交给{g.name(holder)}一张")
@@ -91,10 +96,7 @@ class Yuelun(Skill):
         hand = g.hand(seat)
         if not hand:
             return
-        answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="give"), self.name,
-                                      f"交给{g.name(holder)}一张手牌。",
-                                      tuple((f"give:{item}", f"交给【{g.kind_name(g.card_kind(item))}】", "discard")
-                                            for item in hand))
-        if isinstance(answer, str) and answer.startswith("give:"):
-            paid = answer.removeprefix("give:")
-            yield from g.obtain(holder, (paid,))
+        paid = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="give"), self.name,
+                                      f"交给{g.name(holder)}一张手牌。", hand, category="give", pick="least")
+        if paid:
+            yield from g.obtain(holder, (paid[0],))

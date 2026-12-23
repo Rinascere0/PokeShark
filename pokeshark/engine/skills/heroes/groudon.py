@@ -36,14 +36,12 @@ class Richao(Skill):
             return
         if not every:
             return                  # another weather stands and no card pays for covering it
-        answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="set"), self.name,
-                                      "场上已有其他天气：须弃置一张牌，将天气设为晴天。",
-                                      tuple((f"set:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard")
-                                            for item in every) + (("pass", "不发动", "pass"),))
-        if isinstance(answer, str) and answer.startswith("set:"):
-            paid = answer.removeprefix("set:")
-            g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid))}】，将天气设为晴天", (paid,))
-            yield from g.discard(paid)
+        paid = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="set"), self.name,
+                                      "场上已有其他天气：须弃置一张牌，将天气设为晴天。", every,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if paid:
+            g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid[0]))}】，将天气设为晴天", (paid[0],))
+            yield from g.discard((paid[0],))
             g.set_environment("sunny", seat)
 
     def on_dealt_damage(self, g, ev) -> AnyGenerator:
@@ -94,14 +92,11 @@ class Duanya(Skill):
         theirs = tuple(g.hand(seat)) + tuple(g.equipment(seat))
         if not theirs:
             return
-        answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="discard"), self.name,
-                                      "晴天时被【断崖】命中：须弃置一张牌。",
-                                      tuple((f"pay:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard")
-                                            for item in theirs))
-        if isinstance(answer, str) and answer.startswith("pay:"):
-            paid = answer.removeprefix("pay:")
-            g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid))}】", (paid,))
-            yield from g.discard(paid)
+        paid = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="discard"), self.name,
+                                      "晴天时被【断崖】命中：须弃置一张牌。", theirs, category="discard", pick="least")
+        if paid:
+            g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid[0]))}】", (paid[0],))
+            yield from g.discard((paid[0],))
 
 
 @register

@@ -99,14 +99,12 @@ class Haishen(Skill):
         if not (yield from g.ask_yes(self, holder, f"可弃置一张牌，令{g.name(seat)}受到的伤害-1。")):
             return
         g.count_use(holder, self.id, "round")
-        answer = yield from g.ask_one(holder, g.prompt_of(self, holder, step="pay"), self.name, "弃置一张牌。",
-                                      tuple((f"pay:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard")
-                                            for item in every))
-        if not (isinstance(answer, str) and answer.startswith("pay:")):
-            return                      # nothing else the ask may answer: treat any other word as a pass
-        paid = answer.removeprefix("pay:")
-        g.say(self, holder, f"弃置【{g.kind_name(g.card_kind(paid))}】，{g.name(seat)}受到的伤害-1", (paid,))
-        yield from g.discard(paid)
+        paid = yield from g.ask_cards(holder, g.prompt_of(self, holder, step="pay"), self.name,
+                                      "弃置一张牌。", every, category="discard", pick="least")
+        if not paid:
+            return
+        g.say(self, holder, f"弃置【{g.kind_name(g.card_kind(paid[0]))}】，{g.name(seat)}受到的伤害-1", (paid[0],))
+        yield from g.discard((paid[0],))
         ev.amount = int(ev.amount) - 1
         if int(ev.amount) <= 0:
             # brought to nothing here is a prevented damage: the engine's word for one never reaches the

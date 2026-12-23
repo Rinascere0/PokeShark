@@ -173,7 +173,11 @@ def _least_kept(view: ObservationView, request, beliefs) -> tuple[str, str] | No
 
 
 def _sunny(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str]:
-    """大晴天: a vigour is worth more than any card of the hand; the card worth the least kept is thrown away."""
+    """大晴天: a vigour is worth more than any card of the hand; the card worth the least kept is thrown away.
+    大地 (the pack L00) offers the same vigour for no card where another 丰缘 seat leads the table: it is taken
+    first (``engine.environment.py`` names the option ``dadi``)."""
+    if any(option.choice_id == "dadi" for option in request.options):
+        return "dadi", "the_vigour_for_no_card"
     return _least_kept(view, request, beliefs) or ("pass", "nothing_to_throw_away")
 
 

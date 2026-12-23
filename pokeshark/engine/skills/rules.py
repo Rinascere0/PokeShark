@@ -1310,8 +1310,11 @@ class SkillRules(SkillKit):
         (视为使用).  ``skill``: whose doing it is (the skills are asked of it as that).  ``said``: the line names the
         skill -- not where another player is made to use a card by it (大喊's revenge, 恶作's).  ``nature``: the nature of the damage a
         deemed 杀 deals (a deemed use has no card to take it from, and the skills of its user are not asked of it --
-        the use being their own doing, they do not hear of it).  ``counted``: whether the use counts toward the
-        once-per-phase limit of its kind; a 杀 whose text says 不计次数 is ``False``.  Returns whether it took effect."""
+        the use being their own doing, they do not hear of it), and of a 杀 made of a card where the skill names
+        it (雷击's thunder; nothing said: the card's own).  ``counted``: whether the use counts toward the
+        once-per-phase limit of its kind; a 杀 whose text says 不计次数 is ``False`` -- of a 杀 made of a card too
+        (until 2026-12-24 the two reached the settlement of a deemed use alone: 升拳's 杀 took the phase's one
+        while its text and ``docs/SKILLS.md`` said it did not).  Returns whether it took effect."""
         ids = (materials,) if isinstance(materials, str) else tuple(materials)
         if not ids and response:
             return False
@@ -1346,7 +1349,7 @@ class SkillRules(SkillKit):
                                             label=f"{self._hero_name(player)}使用【{name}】", effective_name=name)
             yield from self._use_resolving_card(player, ids[0], tuple(ids), tuple(targets), display_kind=kind_id, by=by,
                                                 card_color_override=self._combined_card_color(ids) if len(ids) > 1 else None,
-                                                virtual_card=len(ids) > 1)
+                                                virtual_card=len(ids) > 1, nature=nature, counted=counted)
         if self.finished:
             for card_id in ids:
                 if card_id in self._zone("resolving").card_ids:

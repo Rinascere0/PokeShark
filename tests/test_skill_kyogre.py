@@ -1,0 +1,79 @@
+"""The skills of 盖欧卡 (kyogre): 降雨, 根源, and the legendary 汪洋."""
+
+from __future__ import annotations
+
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, drive, option
+
+HOENN = ("kyogre", "groudon", "caocao", "caocao", "caocao")
+
+
+def weather(engine) -> str | None:
+    return engine.environment_kind(None, "weather")
+
+
+class JiangyuTests(SkillCase):
+    def test_the_preparation_sets_the_rainy_weather(self) -> None:
+        engine = self.scene(HOENN)
+        mark = len(self.texts(engine))
+        self.fired(engine, "preparation", "P1", Router({"jiangyu": YES}))
+        self.told(engine, mark, "将天气设为雨天")
+        self.assertEqual(weather(engine), "rainy")
+
+    def test_the_first_immediate_trick_of_a_rainy_turn_draws(self) -> None:
+        engine = self.scene(HOENN)
+        engine.set_environment("rainy", "P1")
+        self.give(engine, "P1", "dismantle")
+        self.give(engine, "AI1", "tao")
+        before = self.hand_count(engine, "P1")
+        mark = len(self.texts(engine))
+        self.assertTrue(self.play(engine, "play:dismantle", Router({})))
+        self.told(engine, mark, "摸一张牌")
+        self.assertEqual(self.hand_count(engine, "P1"), before)   # the trick spent one, the rain drew one
+
+
+class GenyuanTests(SkillCase):
+    def test_a_black_card_is_a_barbarians(self) -> None:
+        engine = self.scene(HOENN)
+        black = self.give(engine, "P1", "sha", suit="spades")[0]
+        mark = len(self.texts(engine))
+        self.acted(engine, "skill:genyuan", Router({
+            "genyuan:card": lambda r: option(r, value=black),
+        }))
+        self.told(engine, mark, "视为使用【南蛮入侵】")
+
+    def test_rainy_the_untouched_seat_hands_a_card_over(self) -> None:
+        engine = self.scene(HOENN)
+        engine.set_environment("rainy", "P1")
+        black = self.give(engine, "P1", "sha", suit="spades")[0]
+        self.give(engine, "AI1", "sha")          # the 杀 the seat answers with: it stays untouched
+        mine = self.hand_count(engine, "P1")
+        theirs = self.hand_count(engine, "AI1")
+        mark = len(self.texts(engine))
+        route = Router({
+            "genyuan:card": lambda r: option(r, value=black),
+            "AI1:duel_kill": FIRST,               # the seat answers the 南蛮入侵 with the 杀
+            "genyuan:take": lambda r: option(r, category="target"),
+            "ask:genyuan:give": lambda r: option(r, category="give"),
+        })
+        self.acted(engine, "skill:genyuan", route)
+        self.told(engine, mark, "发动根源，将【")
+        self.assertEqual(self.hand_count(engine, "P1"), mine + 1)   # the black card spent; the rain and the handover drew
+        self.assertEqual(self.hand_count(engine, "AI1"), theirs - 2)  # the 杀 spent, one handed over
+
+
+class WangyangTests(SkillCase):
+    def test_the_rainy_min_hand_draws_an_extra_and_pays_one(self) -> None:
+        engine = self.scene(("groudon", "kyogre", "caocao", "caocao", "caocao"))
+        engine.designate_leader("AI1")           # 盖欧卡 at AI1 holds 汪洋
+        engine.set_environment("rainy", "P1")
+        self.clear_hand(engine, "P1")             # the least hand of the table
+        theirs = len(self.cards(engine, "AI1"))
+        mark = len(self.texts(engine))
+        drive(engine, engine._run_preparation(engine._player("P1")), Router({
+            "richao:set": PASS,                   # 固拉多's 日照 would cover the rain for a card: declined
+            "environment_wangyang": YES,
+            "environment_wangyang_give": lambda r: option(r, category="discard"),
+        }))
+        self.told(engine, mark, "求雨", "汪洋：固拉多额外摸一张牌")
+        self.assertEqual(self.hand_count(engine, "P1"), 1)   # drew two, handed one over
+        self.assertEqual(len(self.cards(engine, "AI1")), theirs + 1)

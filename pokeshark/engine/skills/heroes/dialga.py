@@ -69,16 +69,14 @@ class Shilv(Skill):
         every = tuple(g.hand(seat)) + tuple(g.equipment(seat))
         if not every:
             return
-        answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="pay"), self.name,
-                                      "可弃置一张牌。",
-                                      tuple((f"pay:{item}", f"弃置【{g.kind_name(g.card_kind(item))}】", "discard")
-                                            for item in every) + (("pass", "不发动", "pass"),))
-        if not (isinstance(answer, str) and answer.startswith("pay:")):
+        paid = yield from g.ask_cards(seat, g.prompt_of(self, seat, step="pay"), self.name,
+                                      "可弃置一张牌。", every,
+                                      category="discard", pick="least", optional=True, word="不发动", want=True)
+        if not paid:
             return
-        paid = answer.removeprefix("pay:")
         g.count_use(holder, self.id, "round")
-        g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid))}】", (paid,))
-        yield from g.discard(paid)
+        g.say(self, seat, f"弃置【{g.kind_name(g.card_kind(paid[0]))}】", (paid[0],))
+        yield from g.discard((paid[0],))
         choice = yield from g.ask_one(holder, g.prompt_of(self, holder, step="choose"), self.name,
                                       "选择其一。",
                                       (("extra", f"①{g.name(seat)}执行一个额外出牌阶段", "first"),
