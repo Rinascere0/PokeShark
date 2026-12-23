@@ -330,15 +330,12 @@ class TableTests(unittest.TestCase):
         step of the 段 asks the person's seat those of the timing skills and of the two cards' settlement too, and the
         counts are what the probe printed again; the fourth step makes one-seat 段 of the asked single-seat skills
         too, and 洛托姆's count is what the probe printed once more; 2026-12-23 the person's seat is asked of the 八卦阵
-        alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed; the same
-        day the 半心 opened, and the games of 勾魂眼 (it carries one) and 洛托姆 (it does itself) go another way for it; and the 军争
-        deck joined with its rules corrected, and the two pull requests of the same evening after it: the games go another way
-        for those too, the counts again what the suite printed)."""
-        # the 军争 deck: probed again (2026-12-23), and again that evening after the rule fixes and the computer's values moved
-        # the games, and again after #63 and #64 were merged in (洛托姆's eight games put twenty now); and on 2026-12-24, the
-        # 杀 of any kind and the new tricks in the skills of the wild kingdom (PENDING 125): 10 of the 40 games moved, each with
-        # one of the heroes whose skill changed at a seat (代拉基翁, 修缮老头, 凯鲁迪欧, 勾魂眼; ``tmp/probe_table_games.py``)
-        for hero, met in (("terrakion", 16), ("blaziken", 56), ("klinklang", 9), ("sableye", 12), ("rotom", 20)):
+        alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed; the same day the 半心 opened, and the games of 勾魂眼 (its opponent
+        carries one) and 洛托姆 (it does itself) go another way for it, the counts again what the suite printed;
+        2026-12-24 the thirteen legends of the pack L00 joined the pool the opponents are drawn from, and the counts
+        are what the suite printed once more)."""
+        for hero, met in (("terrakion", 32), ("blaziken", 34), ("klinklang", 16), ("sableye", 16), ("rotom", 14)):
+
             seen = 0
             for seed in range(20261300, 20261308):
                 table = Table(TableSetup(mode="duel", difficulty="medium", hero=hero, hero_pool="all", seed=seed))

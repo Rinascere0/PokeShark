@@ -628,7 +628,8 @@ class CutCardTests(SkillCase):
 
     def test_the_raid_takes_no_cut_card(self) -> None:
         """突袭: the one whose only card is marked is no one to take from."""
-        engine = self.scene(("zhangliao", "caocao", "guanyu"), mode="two_heroes")
+        engine = self.scene(("zhangliao", "caocao", "guanyu"), mode="two_heroes",
+                           seed=20261102)             # 张辽 no landlord: no 跋扈 line (the default seed lays him one since 2026-12-24)
         self.clear_hand(engine)
         cut = self.give(engine, "AI1", "tao")[0]
         self.mark(engine, "AI1", cut)
@@ -651,7 +652,7 @@ class CutCardTests(SkillCase):
         self.assertEqual((self.hand_count(engine, "P1"), self.kinds(engine, "AI1")), (2, ["tao"]))
         for cut_first in (True, False):                 # the card is taken at random: it is never the marked one
             with self.subTest(cut_first=cut_first):
-                engine = self.scene(("zhangliao", "caocao", "guanyu"), mode="two_heroes")
+                engine = self.scene(("zhangliao", "caocao", "guanyu"), mode="two_heroes", seed=20261102)
                 self.clear_hand(engine)
                 cut, free = self.give(engine, "AI2", *(("tao", "sha") if cut_first else ("sha", "tao")))
                 if not cut_first:

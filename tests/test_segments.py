@@ -28,11 +28,13 @@ from tests.skill_case import FIRST, PASS, Router, SkillCase, asked, clear_hand, 
 
 FIVE = ("terrakion", "guanyu", "zhangfei", "zhaoyun", "lvbu")
 """代拉基翁 with 关羽 and 赵云 next to it, 张飞 and 吕布 across: every other seat is at distance 1 (近战)."""
-OPENING = ("ezuo", "feipan", "reyan", "shengquan", "xifa", "yanggong", "yingyong", "zhadan", "zashua")
+OPENING = ("duanya", "ezuo", "feipan", "genyuan", "jipo", "leiji", "qixuan", "reyan", "shengquan", "xifa", "yanggong",
+           "yingguang", "yingyong", "zashua", "zhadan", "zhenzhi")
 """The skills whose button opens them, sorted: what the skill's text puts first is asked where its button was
 pressed -- a card, or a choice of several things, then the seat(s) (the 分水岭's 第 1 步 and 第 2 步).  恶作 names
 no seat with its button and never did (it has no ``targets``): it is one of them since its 段 was written, so that
-the pages' tests find it by the same mark (``Skill.opens``, 2026-12-22)."""
+the pages' tests find it by the same mark (``Skill.opens``, 2026-12-22).  The seven of the pack L00 were written
+as 段 from the first (2026-12-23): 断崖, 根源, 击破, 雷击, 气旋, 影光, 真实."""
 HEROES = Path(__file__).resolve().parent.parent / "pokeshark" / "engine" / "skills" / "heroes"
 
 
@@ -930,7 +932,7 @@ class TableTests(unittest.TestCase):
                          (PROMPT, "yingyong:card", "英勇", "将一张【杀】当【决斗】使用。", "P1"))
         self.assertEqual((segment.min_choices, segment.max_choices), (0, 2))
         self.assertEqual([(option["id"], option.get("slot"), option["category"]) for option in segment.options],
-                         [("pass", None, "pass"), ("use:card:spades_7_standard_2", 0, "use"), ("use:card:spades_8_standard_1", 0, "use"),
+                         [("pass", None, "pass"), ("use:card:spades_8_standard_1", 0, "use"), ("use:card:spades_8_standard_2", 0, "use"),
                           ("target:AI4", 1, "target"), ("target:AI3", 1, "target"), ("target:AI1", 1, "target"), ("target:AI2", 1, "target")])
         self.assertEqual([place["kind"] for place in segment.context["segment"]], ["yingyong:card", "yingyong:seat"])
         view = self.table.view("P1")
@@ -939,10 +941,10 @@ class TableTests(unittest.TestCase):
 
     def test_what_is_not_an_answer_of_a_段_is_refused_before_anything_moves(self) -> None:
         before = the_same(self.table)
-        for ids, reason in ((["use:card:spades_7_standard_2"], "bad_count"), (["target:AI1"], "bad_count"),
-                            (["pass", "use:card:spades_7_standard_2"], "bad_count"), (["use:card:none"], "not_offered"),
-                            (["target:AI4", "use:card:spades_7_standard_2", "target:nowhere"], "not_offered"),
-                            (["use:card:spades_7_standard_2", "target:AI4", "target:AI3"], "bad_count")):
+        for ids, reason in ((["use:card:spades_8_standard_2"], "bad_count"), (["target:AI1"], "bad_count"),
+                            (["pass", "use:card:spades_8_standard_2"], "bad_count"), (["use:card:none"], "not_offered"),
+                            (["target:AI4", "use:card:spades_8_standard_2", "target:nowhere"], "not_offered"),
+                            (["use:card:spades_8_standard_2", "target:AI4", "target:AI3"], "bad_count")):
             with self.subTest(ids=ids), self.assertRaises(Refused) as refused:
                 self.table.step(self.segment.id, {"type": "choice", "ids": ids})
             self.assertEqual((refused.exception.reason, refused.exception.request_id), (reason, self.segment.id))

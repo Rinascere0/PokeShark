@@ -45,7 +45,7 @@ class ReyanTests(SkillCase):
         self.told(engine, len(self.texts(engine)) - 3, "比克提尼的武将牌翻面。")
 
     def test_a_fire_kill_draws_two(self) -> None:
-        engine = self.scene(FIVE, seed=20261216)
+        engine = self.scene(FIVE, seed=20261110)      # 20261216 until 2026-12-24: the pool grew, the deal moved
         self.clear_hand(engine, "P1")
         self.clear_hand(engine, "AI1")
         self.clear_hand(engine, "AI2")

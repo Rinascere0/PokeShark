@@ -59,7 +59,7 @@ class BufquTests(SkillCase):
 
 class ZhengyiTests(SkillCase):
     def test_it_takes_a_duel_s_place_and_answers_its_user(self) -> None:
-        engine = self.scene(TABLE, seed=20261220)
+        engine = self.scene(TABLE, seed=20261102)      # 20261220 until 2026-12-24: the pool grew, the deal moved
         self.clear_hand(engine, "P1")
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "duel")
