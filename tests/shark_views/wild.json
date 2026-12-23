@@ -60,6 +60,8 @@
     "colour": "#b07fd6",
     "hp": 4,
     "gender": "none",
+    "region": "城都",
+    "half_heart": false,
     "skills": [
      {
       "id": "shengzhang",
@@ -140,6 +142,8 @@
     "colour": "#b07fd6",
     "hp": 3,
     "gender": "none",
+    "region": "城都",
+    "half_heart": false,
     "skills": [
      {
       "id": "juji",
@@ -220,6 +224,8 @@
     "colour": "#b07fd6",
     "hp": 4,
     "gender": "none",
+    "region": "丰缘",
+    "half_heart": false,
     "skills": [
      {
       "id": "miwu",
@@ -484,6 +490,8 @@
     "colour": "#b07fd6",
     "hp": 3,
     "gender": "none",
+    "region": "合众",
+    "half_heart": false,
     "skills": [
      {
       "id": "huandang",
@@ -638,6 +646,8 @@
     "colour": "#b07fd6",
     "hp": 4,
     "gender": "none",
+    "region": "阿罗拉",
+    "half_heart": false,
     "skills": [
      {
       "id": "naili",

@@ -320,7 +320,7 @@ class SetupPanel(QFrame):
         self.heroes.clear()
         self.heroes.addItem(f"{DRAWN}武将", "")
         for hero in heroes.values():
-            self.heroes.addItem(f"{hero['kingdom_name']}\u3000{hero['name']}（{hero['hp']}）", hero["id"])
+            self.heroes.addItem(f"{hero['kingdom_name']}\u3000{hero['name']}（{hero['hp']}{'+' if hero['half_heart'] else ''}{'½' if hero['half_heart'] else ''}）", hero["id"])
         index = self.heroes.findData(hero_id or "")
         self.heroes.setCurrentIndex(max(index, 0))
         self.heroes.blockSignals(False)
@@ -348,7 +348,11 @@ class SetupPanel(QFrame):
             return
         skills = "<br/>".join(
             f"<b>【{skill['name']}】</b>{'主公技，' if skill['lord'] else ''}{skill['text']}" for skill in hero["skills"])
-        self.lbl_hero.setText(f"<div>{hero['kingdom_name']}\u3000{hero['name']}\u3000{hero['hp']} 点体力<br/>{skills}</div>")
+        heart = "+ ½" if hero["half_heart"] else ""
+        said = f"{hero['kingdom_name']}\u3000{hero['name']}\u3000{hero['hp']} 点体力{heart}"
+        if hero["half_heart"]:
+            said += "<br/>半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。"
+        self.lbl_hero.setText(f"<div>{said}<br/>{skills}</div>")
 
     def _start(self) -> None:
         self.start_clicked.emit(self.setup())

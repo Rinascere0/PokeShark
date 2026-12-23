@@ -4127,7 +4127,8 @@ class WildKingdomTests(unittest.TestCase):
                     first.setdefault("line", (cue["label"], model["stage"]["line"]))
             for words in (model["stage"]["text"], model["stage"]["line"], model["request"]["message"] if model["request"] else ""):
                 self.assertIsNone(presenter.NOTED.search(words), words)
-        self.assertEqual(noted, {"message": 10, "cue": 5})          # what a probe printed for this game
+        self.assertEqual(noted, {"message": 11, "cue": 5})          # what a probe printed for this game (11: the
+        # 半心 of 宝石海星 and 水晶灯火灵 at the AI seats moved the game one prompt further, 2026-12-23)
         self.assertEqual(first["message"], ("获得了【杀】（clubs:3）；可以立即使用之。", "获得了【杀】（♣3）；可以立即使用之。"))
         self.assertEqual(first["cue"], ("预言鸟发动预知，将【决斗】（diamonds:A）置于牌堆顶。", "预言鸟发动预知，将【决斗】（♦A）置于牌堆顶。"))
         self.assertEqual(first["line"], ("预言鸟发动预知，将【决斗】（diamonds:A）置于牌堆顶。", "预言鸟发动预知，将【决斗】（♦A）置于牌堆顶。"))
