@@ -14,15 +14,16 @@ import unittest
 
 import pokeshark.presenter as presenter
 from pokeshark.data.cards import CARD_DEFINITIONS, CARD_KIND_BY_NAME, Edition, KILL_NATURE, Suit, is_kill_kind
-from pokeshark.data.modes import Identity
-from pokeshark.engine import ai_cards
+from pokeshark.data.modes import Difficulty, Identity
+from pokeshark.engine import ai, ai_cards
 from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.ai_beliefs import simple_beliefs
 from pokeshark.engine.ai_cards import DECLINED, NEVER, card_score, kill_value
 from pokeshark.engine.gameplay import GameEngine
 from pokeshark.engine.kinds import DamageKind
+from pokeshark.engine.skills.kit import AIMED_TRICKS, seats_at_most
 from pokeshark.engine.state import Visibility
-from pokeshark.table import Table, TableSetup
+from pokeshark.table import PLAY, PROMPT, Refused, Table, TableSetup
 from tests import frozen_ai, skill_case as sc
 from tests import test_ai_answers as answers, test_ai_identity as identities
 from tests.skill_case import Router
@@ -864,14 +865,15 @@ class TheComputerTests(unittest.TestCase):
 
 
 def whom_it_asks(engine: GameEngine, card_id: str):
-    """What ``ask_card_targets`` comes to for the card: the question it asks (its kind and what it offers), or what it
-    returns without asking one."""
+    """What ``ask_card_targets`` comes to for the card: the question it asks (its kind, what it offers, and how many it
+    takes -- the least and the most), or what it returns without asking one."""
     question = engine.ask_card_targets("P1", "use", "预知", "将牌用于…", card_id)
     try:
         first = next(question)
     except StopIteration as stop:
         return ("returns", stop.value)
-    return ("asks", first.kind, [(option.choice_id, option.category) for option in first.options])
+    return ("asks", first.kind, [(option.choice_id, option.category) for option in first.options],
+            (first.min_choices, first.max_choices))
 
 
 class AKillIsAKillTests(unittest.TestCase):
@@ -884,7 +886,7 @@ class AKillIsAKillTests(unittest.TestCase):
     take 裸衣 on one."""
 
     def test_the_framework_says_of_each_new_card_whether_it_may_be_used_now_and_whom_it_asks_it_of(self) -> None:
-        one_seat = ("asks", "use", [("target:AI1", "target")])
+        one_seat = ("asks", "use", [("target:AI1", "target")], (1, 1))
         for kind, wanted in (
             ("sha", (True, ("AI1",), one_seat)),
             ("sha_fire", (True, ("AI1",), one_seat)),          # a fire kill is a 杀
@@ -893,7 +895,7 @@ class AKillIsAKillTests(unittest.TestCase):
             ("bingliang", (True, ("AI1",), one_seat)),
             ("fire_attack", (False, (), ("returns", None))),   # nobody holds a card to show: no one to name
             ("iron_chain", (True, ("P1", "AI1"),
-                            ("asks", "use", [("target:P1", "target"), ("target:AI1", "target")]))),   # one of the seats here
+                            ("asks", "use", [("target:P1", "target"), ("target:AI1", "target")], (1, 2)))),   # one seat, or two
             ("shan", (False, (), ("returns", ()))),            # what only answers is never usable now
             ("negate", (False, (), ("returns", ()))),
         ):
@@ -986,6 +988,153 @@ class AKillIsAKillTests(unittest.TestCase):
                 self.assertEqual(answers.answer(engine.observation_for("P1"), request),
                                  (taken, "a_kill_or_a_duel_in_the_hand_to_make_stronger" if taken == "yes"
                                   else "nothing_in_the_hand_to_make_stronger"))
+
+
+# -- 铁索连环 used at once: one seat or two (2026-12-24, the user's word) --------------------------------------------------
+
+
+THEIRS = ("caocao", "sunquan", "guanyu", "zhenji")
+"""The other seats of the scenes here, in the order of their ids: 曹操 (AI1), 孙权 (AI2), 关羽 (AI3) and 甄姬 (AI4)."""
+
+SEATS_OFFERED = ["target:P1", "target:AI1", "target:AI2", "target:AI4", "target:AI3"]
+"""The seats each question here offers, in the order the framework lists them (``kit.seats``): the seats alone -- no
+way to recast the card."""
+
+
+def chain_on_the_pile(hero: str, *hand: str) -> tuple[GameEngine, str]:
+    """The play phase of the person's (``hero``, at P1) in five players with ``THEIRS`` at the other seats, every hand
+    empty but the person's ``hand``, and a 【铁索连环】 on the draw pile over a 【桃】.  The card, and its id."""
+    game = sc.scene((hero,) + THEIRS)
+    sc.clear_hand(game)
+    sc.give(game, "P1", *hand)
+    card, _tao = sc.top(game, "iron_chain", "tao")
+    return game, card
+
+
+def seats_of(route: Router, kind: str):
+    """Of the question ``kind`` the route was asked: how many it takes (the least and the most) and the ids it offers."""
+    request = next(item for item in route.asked if item.kind == kind)
+    return (request.min_choices, request.max_choices), [option.choice_id for option in request.options]
+
+
+class TheChainUsedAtOnceTests(unittest.TestCase):
+    """Where a skill has a 铁索连环 used AT ONCE -- 预知 hands it to a seat, 动指 reveals it on the draw pile, 不眠 gains
+    it -- the seat that uses it names ONE character or TWO, as the play phase lets it (the user's word of 2026-12-24:
+    「立即使用」里的铁索连环…使用应该是选择一名/两名角色; until that morning the framework asked for one seat alone
+    and the second named with it was refused).  重铸 is not using the card: none of the three offers it.  The computer,
+    asked the same question, names one -- the enemy lowest in its eyes."""
+
+    def test_the_chain_alone_takes_two_seats_where_a_skill_has_a_card_used_at_once(self) -> None:
+        self.assertEqual(tuple(seats_at_most(kind) for kind in AIMED_TRICKS), (1, 1, 1, 1, 1, 1, 2))
+        self.assertEqual(tuple(seats_at_most(kind) for kind in ("sha", "sha_fire", "sha_thunder", "tao", "draw_two")), (1,) * 5)
+
+    def test_through_yuzhi_the_seat_that_uses_it_names_one_seat_or_two_and_never_three(self) -> None:
+        giving_to_itself = {"yuzhi:say": "trick", "yuzhi:to": "target:P1", "ask:yuzhi": sc.YES, "yuzhi:rest": "top"}
+        handed, used, back = ("预言鸟发动预知，将【铁索连环】（spades:J）交给预言鸟。", "预言鸟使用【铁索连环】。",
+                              "预言鸟发动预知，将【桃】（hearts:4）置于牌堆顶。")
+        for named, chained_seats, turned in ((("target:AI1", "target:AI3"), ["AI1", "AI3"],       # two
+                                              ["曹操横置武将牌，进入连环状态。", "关羽横置武将牌，进入连环状态。"]),
+                                             ("target:AI2", ["AI2"], ["孙权横置武将牌，进入连环状态。"])):   # one, as a page sends one
+            with self.subTest(named=named):
+                game, card = chain_on_the_pile("xatu", "tao")
+                route = Router(dict(giving_to_itself, **{"yuzhi:use": named}))
+                self.assertTrue(sc.play(game, "skill:yuzhi", route))
+                self.assertEqual(sc.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("P1", "ask:yuzhi"),
+                                                   ("P1", "yuzhi:use"), ("P1", "yuzhi:rest")])
+                self.assertEqual(seats_of(route, "yuzhi:use"), ((1, 2), SEATS_OFFERED))
+                self.assertEqual((chained(game), sc.zone(game, card)), (chained_seats, "discard_pile"))
+                self.assertEqual(sc.texts(game)[-(3 + len(turned)):], [handed, used, *turned, back])
+        # handed to another seat, which uses it at once on itself and its neighbour
+        game, card = chain_on_the_pile("xatu", "tao")
+        route = Router({"yuzhi:say": "trick", "yuzhi:to": "target:AI1", "AI1:ask:yuzhi": sc.YES,
+                        "AI1:ask:yuzhi:use": ("target:AI1", "target:AI2"), "yuzhi:rest": "top"})
+        self.assertTrue(sc.play(game, "skill:yuzhi", route))
+        self.assertEqual(sc.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("AI1", "ask:yuzhi"),
+                                           ("AI1", "ask:yuzhi:use"), ("P1", "yuzhi:rest")])
+        self.assertEqual(seats_of(route, "ask:yuzhi:use"), ((1, 2), SEATS_OFFERED))
+        self.assertEqual((chained(game), sc.zone(game, card)), (["AI1", "AI2"], "discard_pile"))
+        self.assertEqual(sc.texts(game)[-5:], [
+            "预言鸟发动预知，将【铁索连环】（spades:J）交给曹操。", "曹操使用【铁索连环】。",
+            "曹操横置武将牌，进入连环状态。", "孙权横置武将牌，进入连环状态。", back])
+        # three: not an answer -- refused before anything moves
+        game, card = chain_on_the_pile("xatu", "tao")
+        route = Router(dict(giving_to_itself, **{"yuzhi:use": ("target:AI1", "target:AI2", "target:AI3")}))
+        with self.assertRaisesRegex(ValueError, "incorrect number of choices"):
+            sc.play(game, "skill:yuzhi", route)
+        self.assertEqual((chained(game), sc.zone(game, card)), ([], "P1.hand"))
+
+    def test_through_dongzhi_the_chain_revealed_is_used_at_one_seat_or_two(self) -> None:
+        said = ["亮出牌堆顶1张牌：【铁索连环】（spades:J）。", "梦幻发动动指，动指：记录铁索连环的类别并使用之。",
+                "梦幻发动动指，使用【铁索连环】。"]
+        for named, chained_seats, turned in ((("target:AI1", "target:AI2"), ["AI1", "AI2"],
+                                              ["曹操横置武将牌，进入连环状态。", "孙权横置武将牌，进入连环状态。"]),
+                                             ("target:AI4", ["AI4"], ["甄姬横置武将牌，进入连环状态。"])):
+            with self.subTest(named=named):
+                game, card = chain_on_the_pile("mew", "draw_two")
+                sc.top(game, "shan", "dilu")                # above them: what 无中生有 draws
+                route = Router({"dongzhi": sc.YES, "dongzhi:target": named})
+                self.assertTrue(sc.play(game, "play:draw_two", route))
+                self.assertEqual(sc.asked(route), [("P1", "dongzhi"), ("P1", "dongzhi:target"), ("P1", "dongzhi:give")])
+                self.assertEqual(seats_of(route, "dongzhi:target"), ((1, 2), SEATS_OFFERED))
+                self.assertEqual((chained(game), sc.zone(game, card)), (chained_seats, "discard_pile"))
+                self.assertEqual(sc.texts(game)[-(5 + len(turned)):-2], [*said, *turned])
+
+    def test_through_bumian_the_person_s_one_question_lets_one_seat_or_two_and_never_three(self) -> None:
+        gained, used = "猫头夜鹰发动不眠，获得【铁索连环】（spades:J），其余0张置入弃牌堆。", "猫头夜鹰发动不眠，使用【铁索连环】。"
+        for named, chained_seats, turned in ((("target:P1", "target:AI2"), ["AI2", "P1"],       # ``chained`` sorts
+                                              ["猫头夜鹰横置武将牌，进入连环状态。", "孙权横置武将牌，进入连环状态。"]),
+                                             ("target:AI3", ["AI3"], ["关羽横置武将牌，进入连环状态。"])):
+            with self.subTest(named=named):
+                game, card = chain_on_the_pile("hoothoot", "shan")
+                game.segments = True                     # as the table lays the engine: the 段 is asked whole
+                route = Router({"bumian:use": named})
+                self.assertTrue(sc.play(game, "skill:bumian", route))
+                self.assertEqual(sc.asked(route), [("P1", "bumian:use")])
+                request = route.asked[0]
+                # the whole 段: 取消 first, then the seats; the place itself takes one or two
+                self.assertEqual(((request.min_choices, request.max_choices), [option.choice_id for option in request.options]),
+                                 ((0, 2), ["pass", *SEATS_OFFERED]))
+                self.assertEqual([(place["kind"], place["least"], place["most"]) for place in dict(request.context)["segment"]],
+                                 [("bumian:use", 1, 2)])
+                self.assertEqual((chained(game), sc.zone(game, card)), (chained_seats, "discard_pile"))
+                self.assertEqual(sc.texts(game)[-(2 + len(turned)):], [gained, used, *turned])
+        game, card = chain_on_the_pile("hoothoot", "shan")
+        game.segments = True
+        route = Router({"bumian:use": ("target:AI1", "target:AI2", "target:AI3")})
+        with self.assertRaisesRegex(ValueError, "incorrect number of choices"):
+            sc.play(game, "skill:bumian", route)
+        self.assertEqual((chained(game), sc.zone(game, card)), ([], "P1.hand"))       # refused before anything moved
+
+    def test_the_computer_names_one_seat_where_it_uses_the_chain_at_once(self) -> None:
+        # the plain question, by its hint
+        game = sc.scene(("xatu", "caocao"))
+        sc.clear_hand(game)
+        card = sc.give(game, "P1", "iron_chain")[0]
+        question = game.ask_card_targets("P1", "use", "预知", "将牌用于…", card)
+        request = next(question)
+        self.assertEqual(ai._by_hint(game.observation_for("P1"), request, dict(request.context)["ai"]), ("target:AI1",))
+        # 预知 hands it to 曹操, a computer's seat: whether, and whom, are the computer's
+        game, card = chain_on_the_pile("xatu", "tao")
+        caocao = ai.make_ai_policies(game.state.players, seed=20261211, difficulty=Difficulty("medium"))["AI1"]
+        route = Router({"yuzhi:say": "trick", "yuzhi:to": "target:AI1",
+                        "AI1:ask:yuzhi": lambda request: caocao.choose_option(game.observation_for("AI1"), request),
+                        "AI1:ask:yuzhi:use": lambda request: caocao.choose_option(game.observation_for("AI1"), request),
+                        "yuzhi:rest": "top"})
+        self.assertTrue(sc.play(game, "skill:yuzhi", route))
+        self.assertEqual(sc.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("AI1", "ask:yuzhi"),
+                                           ("AI1", "ask:yuzhi:use"), ("P1", "yuzhi:rest")])
+        self.assertEqual((chained(game), sc.zone(game, card)), (["AI4"], "discard_pile"))
+        self.assertEqual(sc.texts(game)[-4:-1], ["预言鸟发动预知，将【铁索连环】（spades:J）交给曹操。", "曹操使用【铁索连环】。",
+                                                 "甄姬横置武将牌，进入连环状态。"])
+        # 不眠, the seat not the person's own: asked one after the other, as a computer is
+        game, card = chain_on_the_pile("hoothoot", "shan")
+        me = ai.make_ai_policies(game.state.players, seed=20261211, difficulty=Difficulty("medium"))["P1"]
+        game._by_computer = True
+        route = Router({"bumian": "yes", "bumian:use": lambda request: me.choose_option(game.observation_for("P1"), request)})
+        self.assertTrue(sc.play(game, "skill:bumian", route))
+        self.assertEqual(seats_of(route, "bumian:use"), ((1, 2), SEATS_OFFERED))
+        self.assertEqual((chained(game), sc.zone(game, card)), (["AI4"], "discard_pile"))
+        self.assertEqual(sc.texts(game)[-2:], ["猫头夜鹰发动不眠，使用【铁索连环】。", "甄姬横置武将牌，进入连环状态。"])
 
 
 # -- what a page shows: the two cues of the round -------------------------------------------------------------------
@@ -1111,6 +1260,183 @@ class TheCuesTests(unittest.TestCase):
         last = kept[-1]
         self.assertEqual(([card["name"] for card in last["hand"]], last["stage"]["kind"], last["stage"]["text"]),
                          (["青釭剑", "南蛮入侵", "火攻", "闪"], "result", "重铸【铁索连环】"))
+
+
+# -- what a page shows: a 铁索连环 used at once takes one seat or two ---------------------------------------------------
+
+
+CHAIN_AT_ONCE = {
+    # the person (the lord, so that its turn is the first): its hero, its hand, the top of the draw pile from the top,
+    # the action it plays, what it answers on the way, and the request at which the card is to be used
+    "yuzhi": ("xatu", ("tao",), ("iron_chain", "tao"), "skill:yuzhi",
+              {"yuzhi:say": ["trick"], "yuzhi:to": ["target:P1"], "ask:yuzhi": ["yes"]}, "yuzhi:use"),
+    "dongzhi": ("mew", ("draw_two",), ("shan", "dilu", "iron_chain", "tao"), "play:draw_two", {"dongzhi": ["yes"]},
+                "dongzhi:target"),
+    "bumian": ("hoothoot", ("shan",), ("iron_chain", "tao"), "skill:bumian", {}, "bumian:use"),
+}
+"""Three ways a 铁索连环 comes to be used at once (2026-12-24): 预知 hands the person the card it revealed over a 桃
+and may use at once; 动指 reveals on the draw pile the card that lies under what a 无中生有 drew; 不眠 gains it with
+nothing usable in the hand shown."""
+
+
+def chain_at_once(skill: str) -> Table:
+    """A table of five, stopped where the person says whom a 【铁索连环】 is used at once on (``CHAIN_AT_ONCE``).  The
+    position is laid out by hand around a real game: the person is the lord, so its turn is the first, and the other
+    seats are ``OTHERS`` with nothing.  Walked as a page walks it to the person's play phase, where its hand is what the
+    scene gives and the draw pile has the card where the skill finds it (the opening deal and the draw phase draw from
+    the pile, so both are laid there); then the person's action is played and what it answers on the way is."""
+    hero, hand, pile, action, answers, asked = CHAIN_AT_ONCE[skill]
+    table = Table(TableSetup(mode="five_player_identity", difficulty="medium", hero=hero, identity="lord",
+                             hero_pool="wild", seed=20261207), presentation=True, pace=lambda kind: 1)
+    engine = table._engine
+    for player in engine.state.players:
+        if player.player_id != "P1":
+            set_hero(engine, player.player_id, OTHERS[int(player.player_id[2:]) - 1])
+        for zone_id in (player.hand_zone_id, player.equipment_zone_id, player.judgment_zone_id):
+            for card_id in tuple(engine._zone(zone_id).card_ids):
+                engine._discard_card(card_id)
+    sc.give(engine, "P1", *hand)
+    transition, stops = table.start(), 0
+    while not (transition.request.kind == PLAY and transition.request.seat == "P1"):
+        transition, stops = table.step(transition.request.id, table.computer_answer(transition.request)), stops + 1
+        assert stops < 100, "the person's play phase did not come"
+    for card_id in sc.cards(engine, "P1")[len(hand):]:      # what the draw phase drew (远视 skips it: nothing)
+        engine._discard_card(card_id)
+    sc.top(engine, *pile[2:])                              # what is drawn after the card that is to be shown
+    sc.top(engine, *pile[:2])                              # what is drawn first (the card itself where nothing is)
+    action_id = next(item["id"] for item in transition.request.actions if item["id"].startswith(action))
+    transition = table.step(transition.request.id, {"type": "action", "id": action_id})
+    for _ in range(60):
+        request = transition.request
+        assert request is not None, "the game ended"
+        if request.kind == PROMPT and request.prompt == asked:
+            return table
+        mine = request.kind == PROMPT and request.prompt in answers
+        transition = table.step(request.id, {"type": "choice", "ids": answers[request.prompt]} if mine
+                                else table.computer_answer(request))
+    raise AssertionError(f"never asked {asked}")
+
+
+def chain_models() -> dict[str, dict]:
+    """The models both pages draw at the three requests where a 【铁索连环】 is to be used at once -- ``yuzhi``,
+    ``dongzhi`` and ``bumian`` (``CHAIN_AT_ONCE``); the page tests of the two pages are given them."""
+    theme = presenter.Theme.load()
+    return {skill: presenter.game_view(chain_at_once(skill), theme) for skill in CHAIN_AT_ONCE}
+
+
+def turned_lines(table: Table) -> list[str]:
+    """The lines of the table's log that turn a card (横置 / 重置)."""
+    return [event["text"] for event in table.events("P1") if event["kind"] == "log" and "横置" in event["text"]]
+
+
+def chained_now(table: Table) -> list[str]:
+    return sorted(player.player_id for player in table._engine.state.players if table._engine.in_state(player.player_id, "chained"))
+
+
+class TheChainUsedAtOnceOnThePageTests(unittest.TestCase):
+    """What a page shows where a 铁索连环 is to be used at once (2026-12-24, the user's word: 使用应该是选择一名/两名角色):
+    the request takes ONE seat or TWO -- the seats alone, no 重铸 (重铸不是使用); a click puts a seat down and the key
+    that confirms is on from the first, sending what is down; a third seat takes the place of the first chosen; and the
+    table takes two and refuses three.  What the pages draw of it was looked at, in the pictures of the round."""
+
+    PLATES = [("target:P1", "P1"), ("target:AI4", "AI4"), ("target:AI3", "AI3"), ("target:AI1", "AI1"), ("target:AI2", "AI2")]
+    """The options of each question: the five seats, in the order the framework lists them in this game (``kit.seats``)."""
+    EVERYONE = ["P1", "AI4", "AI3", "AI1", "AI2"]
+    SEVERAL = "（可以多选：选好以后点「确定」）"
+    """What the page adds to the sentence of a question that takes several answers."""
+    USE = "将【铁索连环】（♠J）用于…"
+    PICKS = {"yuzhi": ("AI1", "AI3", "AI2"), "dongzhi": ("AI2", "AI4", "AI1"), "bumian": ("AI2", "P1", "AI3")}
+    """The seats clicked in turn on each question; the third is the one that takes the first's place (or is not for clicking)."""
+    MINE = {"yuzhi": "预言鸟", "dongzhi": "梦幻", "bumian": "猫头夜鹰"}
+    NEXT = {"yuzhi": "yuzhi:rest", "dongzhi": "dongzhi:give", "bumian": "play"}
+    """Where the person is stopped next after the card was used and the game walked on: what is left of the skill, or its play phase."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.theme = presenter.Theme.load()
+        cls.models = chain_models()
+
+    def test_the_request_takes_one_seat_or_two_and_offers_the_seats_alone(self) -> None:
+        plain = [(seat, named, None) for seat, named in self.PLATES]
+        for skill, prompt, title, message, least, options, places in (
+            ("yuzhi", "yuzhi:use", "预知", self.USE, 1, plain, []),
+            ("dongzhi", "dongzhi:target", "动指", "此牌的目标。", 1, plain, []),
+            # 不眠's one 段: 取消 first, then the seats of its one place -- which takes one or two
+            ("bumian", "bumian:use", "不眠", "展示的手牌中没有可以使用的牌；" + self.USE, 0,
+             [("pass", None, None), *[(seat, named, 0) for seat, named in self.PLATES]], [("bumian:use", 1, 2, "seats")]),
+        ):
+            with self.subTest(skill=skill):
+                request = self.models[skill]["request"]
+                self.assertEqual((request["kind"], request["prompt"], request["title"], request["message"], request["min"], request["max"]),
+                                 ("prompt", prompt, title, message, least, 2))
+                self.assertEqual([(option["id"], option["seat"], option.get("slot")) for option in request["options"]], options)
+                self.assertEqual([(place["kind"], place["least"], place["most"], place["sort"]) for place in request["context"].get("segment", ())],
+                                 places)
+
+    def test_a_click_puts_a_seat_down_and_the_key_that_confirms_sends_one_or_two(self) -> None:
+        own = "此牌的目标。" + self.SEVERAL
+        for skill, down in (
+            # per click: the plates marked, the plates still for clicking, the two lines of the hint, what is chosen
+            ("yuzhi", (
+                (["AI1"], self.EVERYONE, ("预知", self.USE + self.SEVERAL), ["target:AI1"]),
+                (["AI3", "AI1"], self.EVERYONE, ("预知", self.USE + self.SEVERAL), ["target:AI1", "target:AI3"]),
+                (["AI3", "AI2"], self.EVERYONE, ("预知", self.USE + self.SEVERAL), ["target:AI3", "target:AI2"]))),   # the third for the first
+            ("dongzhi", (
+                (["AI2"], self.EVERYONE, ("动指", own), ["target:AI2"]),
+                (["AI4", "AI2"], self.EVERYONE, ("动指", own), ["target:AI2", "target:AI4"]),
+                (["AI4", "AI1"], self.EVERYONE, ("动指", own), ["target:AI4", "target:AI1"]))),
+            # the 段: its own words say who is chosen; with two down only those two are for clicking (to let one go)
+            ("bumian", (
+                (["AI2"], self.EVERYONE, ("已选张飞", "点「确定」，或再点一名角色"), ["target:AI2"]),
+                (["P1", "AI2"], ["P1", "AI2"], ("已选张飞、猫头夜鹰", "点「确定」"), ["target:AI2", "target:P1"]),
+                (["P1", "AI2"], ["P1", "AI2"], ("已选张飞、猫头夜鹰", "点「确定」"), ["target:AI2", "target:P1"]))),
+        ):
+            with self.subTest(skill=skill):
+                model = self.models[skill]
+                choice = presenter.Choice()
+                choice.sync(model)
+                view = presenter.plan(model, choice)
+                self.assertEqual((choice.chosen, view["useOn"], view["answer"], view["targetable"], view["targeted"]),
+                                 ([], False, None, self.EVERYONE, []))
+                # no button on the line: the seats are answered on their plates; 取消 is on from the start of a 段 alone
+                self.assertEqual((view["buttons"], view["hint"], view["word"], view["cancelOn"]),
+                                 ([], model["request"]["title"], "确定", skill == "bumian"))
+                for seat, (marked, for_clicking, (hint, detail), chosen) in zip(self.PICKS[skill], down):
+                    self.assertIsNone(presenter.click_seat(model, choice, seat))      # a click answers nothing: 确定 sends it
+                    view = presenter.plan(model, choice)
+                    self.assertEqual((choice.chosen, view["useOn"], view["targeted"], view["targetable"], view["hint"], view["detail"]),
+                                     (chosen, True, marked, for_clicking, hint, detail), seat)
+                    self.assertEqual((view["answer"], view["buttons"]), ({"type": "choice", "ids": chosen}, []), seat)
+                # the way out: 取消 of a plain question declines it; of a 段 it is its pass
+                self.assertEqual(presenter.plan(model, choice)["decline"], {"type": "choice", "ids": ["pass"]} if skill == "bumian" else None)
+
+    def test_the_table_takes_two_seats_and_refuses_three(self) -> None:
+        theirs = {f"AI{index}": self.theme.data["heroes"][hero]["name"] for index, hero in enumerate(OTHERS, start=1)}
+        turned = lambda seat: f"{self.MINE[skill] if seat == 'P1' else theirs[seat]}横置武将牌，进入连环状态。"  # noqa: E731
+        for skill, picks in self.PICKS.items():
+            first, second, third = picks
+            least = 0 if skill == "bumian" else 1
+            # a plain question is answered with its seats in the order it offered them; a 段 in the order they were chosen
+            pair = (first, second) if skill == "bumian" else tuple(seat for seat in self.EVERYONE if seat in (first, second))
+            for named, chained, seats in (((first, second, third), None, None), ((first,), [first], (first,)),
+                                          ((first, second), sorted((first, second)), pair)):
+                with self.subTest(skill=skill, named=named):
+                    table = chain_at_once(skill)
+                    request, before = table.pending, len(turned_lines(table))
+                    if len(named) == 3:
+                        with self.assertRaises(Refused) as refused:
+                            table.step(request.id, {"type": "choice", "ids": [f"target:{seat}" for seat in named]})
+                        self.assertEqual((refused.exception.reason, refused.exception.detail, table.pending.id),
+                                         ("bad_count", f"3 chosen; between {least} and 2", request.id))
+                        self.assertEqual((chained_now(table), turned_lines(table)[before:]), ([], []))
+                        continue
+                    transition = table.step(request.id, {"type": "choice", "ids": [f"target:{seat}" for seat in named]})
+                    for _ in range(40):                      # walked on as a page is, to the person's next stop
+                        if transition.request is None or (transition.request.kind in (PLAY, PROMPT) and transition.request.seat == "P1"):
+                            break
+                        transition = table.step(transition.request.id, table.computer_answer(transition.request))
+                    self.assertEqual((chained_now(table), turned_lines(table)[before:]), (chained, [turned(seat) for seat in seats]))
+                    self.assertEqual(transition.request.prompt if transition.request.kind == PROMPT else "play", self.NEXT[skill])
 
 
 if __name__ == "__main__":
