@@ -4411,10 +4411,17 @@ class GameEngine(EnvironmentRules, SkillRules):
         if area == "equipment":
             return self._free_equipment(player_id)
         if area == "environment":
-            # the environment cards set over the character (万象天境): a hazard, then an aura
+            # the environment cards set over the character (万象天境): a hazard, then an aura.  Where the pack is
+            # off (a virtual weather of the pack L00 stands: its slot was made as it was set) a character's local
+            # slots may never have been made at all
             if not self._environments:
                 return ()
-            return tuple(card_id for subtype in LOCAL for card_id in self.state.zones[f"{player_id}.{subtype}"].card_ids)
+            found: list[str] = []
+            for subtype in LOCAL:
+                zone = self.state.zones.get(f"{player_id}.{subtype}")
+                if zone is not None:
+                    found.extend(zone.card_ids)
+            return tuple(found)
         return tuple(self._zone(self._player(player_id).judgment_zone_id).card_ids)
 
     def _delayed_kind(self, card_id: str) -> str:
