@@ -627,7 +627,7 @@ class SetUpTests(PageCase):
             self.assertGreaterEqual(under.y(), over.geometry().bottom() - 1, (over.objectName(), under.objectName()))
         self.assertFalse(bar.flow_box.isVisible())                  # nothing to choose with besides the keys
         self.assertEqual(the_console(page), CONSOLE)                # the hand under the hint, whole in the console
-        self.assertEqual([abs(far) for far in the_middle(page)], [1, 1, 1])   # a pixel off with the rebuilt font (2026-12-23)
+        self.assertEqual([abs(far) for far in the_middle(page)], [0, 0, 0])   # exact in the display font (2026-12-23 gate)
         self.assertTrue(page.console.rect().contains(page.hand.geometry()) and page.console.rect().contains(bar.geometry()))
         self.assertGreater(page.hand.mapTo(page, page.hand.rect().topLeft()).y(), page.table_view.geometry().bottom())   # under the table
 
@@ -755,10 +755,10 @@ class GameTests(PageCase):
         # along the top, the piles at its left end.)
         self.assertEqual(view.layout_name(), view_ui.AROUND)
         self.assertEqual([(plate.kind(), plate.width(), plate.height(), plate.y()) for plate in view.plates()],
-                         [(seat_ui.BROAD, 310, 166, 304)] + [(seat_ui.BROAD, 310, 166, 0)] * 3)       # the card (304 x 160) and its room of 3
+                         [(seat_ui.BROAD, 310, 166, 303)] + [(seat_ui.BROAD, 310, 166, 0)] * 3)       # the card (304 x 160) and its room of 3
         self.assertEqual([plate.spec().across for plate in view.plates()], [148] * 4)
         self.assertEqual([plate.x() for plate in view.plates()], [638, 635, 319, 3])
-        self.assertEqual(plates(page), [("AI4", 1, "张飞", 638, 304, seat_ui.BROAD), ("AI3", 2, "大乔", 635, 0, seat_ui.BROAD),
+        self.assertEqual(plates(page), [("AI4", 1, "张飞", 638, 303, seat_ui.BROAD), ("AI3", 2, "大乔", 635, 0, seat_ui.BROAD),
                                         ("AI1", 3, "孙权", 319, 0, seat_ui.BROAD), ("AI2", 4, "周瑜", 3, 0, seat_ui.BROAD)])
         stage, piles = view.stage(), view._piles
         self.assertEqual(stage.geometry(), QRect(0, 174, 630, view.height() - 174))
@@ -889,7 +889,7 @@ class PlayTests(PageCase):
         # the console (``the_console``): my card at its left, the region of my skills beside it -- as high as my card --,
         # the hint over the hand and the keys at the hand's right; the whole as tall as the hand under the hint
         self.assertEqual(the_console(page), CONSOLE)
-        self.assertEqual([abs(far) for far in the_middle(page)], [1, 1, 1])   # the 军争 deck: a half pixel at the most, as the docstring says
+        self.assertEqual([abs(far) for far in the_middle(page)], [0, 0, 0])   # exact in the display font (2026-12-23 gate)
         self.assertEqual((page.skills.y(), page.skills.width(), page.skills.height()),
                          (page.my_plate.y(), skills_ui.WIDTH, seat_ui.HEIGHT))
         self.assertEqual((page.keys.btn_use.toolTip(), page.keys.btn_cancel.toolTip(), page.keys.btn_skip.isVisible()), ("", "", False))
@@ -1574,7 +1574,7 @@ class SampleTests(PageCase):
             where = (size, name)
             self.assertEqual((page.size(), page.hand.size_name(), page.hand.minimumHeight(), page.hand.maximumHeight(), page.hand.whole()),
                              (QSize(*size), name, row, row, whole), where)
-            self.assertEqual(page.console.height() - row, 207 - hand_ui.HEIGHT, where)      # the console grows by the row alone (the rebuilt font's hint a pixel shorter)
+            self.assertEqual(page.console.height() - row, 208 - hand_ui.HEIGHT, where)      # the console grows by the row alone (the display font's hint a pixel taller)
             self.assertEqual(the_console(page), CONSOLE, where)
             self.assertTrue(all(abs(far) <= 1 for far in the_middle(page)), (where, the_middle(page)))
             faces = [face for face in page.hand._faces.values() if not face.isHidden()]
@@ -1735,7 +1735,7 @@ class SampleTests(PageCase):
                          (0, 52, 880, 152, QRect(8, 160, 118, 94), view_ui.AROUND))
         tall = view.height()
         self.assertEqual(stage.geometry().height(), tall - 152)
-        self.assertEqual(row(), [("AI4", 592, 256, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"]) for card in made["opening"]["hand"]],
                          [("桃", False, False), ("无中生有", False, False), ("无中生有", False, False), ("无懈可击", False, False)])   # the 军争 deck
@@ -1754,7 +1754,7 @@ class SampleTests(PageCase):
         self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (152, 584, QRect(8, 160, 118, 94)))
         self.assertGreater(view.height(), tall)                             # no second line under the hint: the console a line shorter
         self.assertEqual(stage.geometry().height(), view.height() - 152)
-        self.assertEqual(row(), [("AI4", 592, 281, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 280, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # ... the table a line taller: the card lower
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["play"]["hand"]],
@@ -1780,7 +1780,7 @@ class SampleTests(PageCase):
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("周瑜使用【杀】", "→ 甘宁", ["杀"]))
         self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 152))
-        self.assertEqual(row(), [("AI4", 592, 256, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         # the discard sample is another game's stop since the 军争 deck (2026-12-23): 吕布 the lord, one card over the limit
         self.shown(made["discard"], (1136, 716))
@@ -1815,10 +1815,10 @@ class SampleTests(PageCase):
         self.shown(self.duel, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height()), plate.spec().across)
                           for plate in view.plates()],
-                         [("AI1", 1, 284, 0, (313, 169), 151)])       # the card (307 x 163) in the middle of 880, with its room of 3
+                         [("AI1", 1, 284, 0, (312, 168), 150)])       # the card in the middle of 880, with its room of 3
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), view._stage.geometry().y(), view._stage.geometry().width(),
-                          view.layout_name()), (0, 52, 880, 177, 880, view_ui.AROUND))     # the stage: under the top row, the rest of the table
-        self.assertEqual(view._stage.geometry().height(), view.height() - 177)
+                          view.layout_name()), (0, 52, 880, 176, 880, view_ui.AROUND))     # the stage: under the top row, the rest of the table
+        self.assertEqual(view._stage.geometry().height(), view.height() - 176)
         self.assertEqual((page.action_bar.context(), page.action_bar.options()), (PLAYING, []))
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", True, False), ("jiuyuan", "tag", False, False)])
         self.assertEqual([card["name"] for card in page.model()["hand"]], ["兵粮寸断", "五谷丰登", "火杀", "乐不思蜀", "杀", "火攻"])   # the 军争 deck
@@ -1826,7 +1826,7 @@ class SampleTests(PageCase):
         self.shown(self.two, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
                          [("AI1", 1, 504, 0), ("AI2", 2, 64, 0)])                    # each in the middle of its half, the first after mine at the right
-        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (177, view.width()))
+        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (176, view.width()))
         self.assertEqual(len(page.model()["hand"]), 4)
         self.assertEqual([card["name"] for card in page.model()["hand"]],
                          ["寒冰剑", "杀", "杀", "决斗"])   # the 军争 deck
@@ -1871,10 +1871,10 @@ class SampleTests(PageCase):
         self.assertIn("五谷丰登", painted(stage, view_ui)[0])
         bar.note("")
         settle()
-        self.assertEqual((view.layout_name(), page.size().height(), view.height()), (view_ui.AROUND, 580, 264))
-        self.assertEqual([plate.spec().across for plate in view.plates()], [76] * 4)
-        self.assertEqual([plate.x() for plate in view.plates()], [596, 576, 298, 20])
-        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (0, 588, QRect(8, 110, 118, 94)))
+        self.assertEqual((view.layout_name(), page.size().height(), view.height()), (view_ui.AROUND, 611, 294))
+        self.assertEqual([plate.spec().across for plate in view.plates()], [106] * 4)   # the display font gives the row the room
+        self.assertEqual([plate.x() for plate in view.plates()], [566, 561, 283, 5])
+        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (0, 558, QRect(8, 140, 118, 94)))
 
     def test_the_buttons_stay_whole_after_a_click_and_on_the_next_prompt_with_more_of_them(self):
         """The box of buttons on the line is measured from the buttons themselves.  One that was just added under a
@@ -1949,7 +1949,7 @@ class CardTests(unittest.TestCase):
         theme = presenter.Theme.load()
         # 爪黄飞电, a +1 horse: no picture the theme may use, and its name has four letters
         for card_id, strip, seen, whole in (("card:hearts_Q_standard_1", ["Q", "桃"], 40, ["Q", "桃"]),
-                                            ("card:hearts_K_standard_1", ["K", "爪黄", "飞电"], 0.0, ["K", "爪黄飞电", "+1 马"])):   # the rebuilt font writes 爪黄 on one line (2026-12-23)
+                                            ("card:hearts_K_standard_1", ["K", "爪", "黄"], 0.0, ["K", "爪黄", "飞电", "+1 马"])):   # the rebuilt font writes 爪黄 on one line (2026-12-23)
             face = card_ui.CardFace("hand", None, strip=True)
             self.assertEqual((face.width(), face.height()), card_ui.SIZES["hand"])
             face.set_card(presenter.card_view(card_id, theme))
@@ -2372,7 +2372,7 @@ class FaceTests(PageCase):
         self.assertEqual(painted(plate, seat_ui),
                          ["群", "主公", "吕布", "6/7", "6", "A", "诸葛连弩", "2", "八卦阵", "5", "的卢", "5", "赤兔"])   # the 军争 deck
         image, ratio = plate.grab().toImage(), plate.devicePixelRatioF()
-        tally = QRectF(6, 114, 46, 18)
+        tally = QRectF(6, 106, 46, 18)   # the count of the hand sits higher in the display font
         self.assertEqual([has_colour(image, tally, QColor(tokens[colour]), 1, ratio) for colour in ("success", "danger", "text")], [True, False, True])   # the count of the hand stands in the row too (the 军争 deck)
         # what the seat lost, for a moment: on a dark band over the lower half of its portrait; the dots and the equipment still
         self.page.present(shown)
@@ -2725,16 +2725,16 @@ class FacePictureTests(PageCase):
         reveals = (80, 64, 60, 56, 52, 48, 44, 40, 36, 32, 30, 28, 24, 20, 16, 12, 8)
         strips = [([line.words for line in card_ui.place(blade, "hand", reveal, self.page.art, self.page.font())["name"]],
                    bool(card_ui.place(blade, "hand", reveal, self.page.art, self.page.font())["seen"])) for reveal in reveals]
-        self.assertEqual(strips, [(["青龙", "偃月", "刀"], False)] * 12 + [(["青", "龙"], False)] * 3 + [([], False)] * 2)   # the rebuilt font (2026-12-23)
+        self.assertEqual(strips, [(["青龙", "偃月", "刀"], False)] * 8 + [(["青", "龙"], False)] * 5 + [([], False)] * 4)   # the rebuilt font (2026-12-23 gate) (2026-12-23)
         flash = next(view for view in self.cards if view["name"] == "闪" and view["rank"] == "10")
         self.assertEqual([(card_ui.place(flash, "hand", reveal, self.page.art, self.page.font())["rank"] is not None,
                            [line.words for line in card_ui.place(flash, "hand", reveal, self.page.art, self.page.font())["name"]])
                           for reveal in reveals],
-                         [(True, ["闪"])] * 9 + [(False, ["闪"])] * 6 + [(False, [])] * 2)   # the rebuilt font
+                         [(True, ["闪"])] * 10 + [(False, ["闪"])] * 4 + [(False, [])] * 3)   # the rebuilt font (2026-12-23 gate)
         peach = self.kind_of("tao")
         self.assertEqual([([line.words for line in card_ui.place(peach, "hand", reveal, self.page.art, self.page.font())["name"]],
                            bool(card_ui.place(peach, "hand", reveal, self.page.art, self.page.font())["seen"])) for reveal in (80, 40, 30, 24, 20, 16)],
-                         [(["桃"], True)] * 4 + [(["桃"], False)] * 2)   # the rebuilt font
+                         [(["桃"], True)] * 4 + [(["桃"], False)] * 1 + [([], False)] * 1)   # the rebuilt font (2026-12-23 gate)
         # seen as much as a whole card: a whole face, as on paper
         placed = card_ui.place(blade, "hand", card_ui.SIZES["hand"][0] + 8, self.page.art, self.page.font())
         self.assertEqual((placed["name"], placed["seal"] is not None), ([], True))
@@ -2809,7 +2809,7 @@ class FacePictureTests(PageCase):
         # would have had to come down to for the same room is the same in this font's page -- in another the sign of the font is
         # as wide as a digit or thin as a hair: drawn, it is the same on every machine
         horse = self.kind_of("jueying")
-        for size, disc, px, side in (("hand", 16.0992, 11, 5.72), ("small", 14.2416, 9, 4.68), ("mid", 13.0032, 9, 4.68)):   # the rebuilt font (2026-12-23)
+        for size, disc, px, side in (("hand", 16.0992, 13, 6.76), ("small", 14.2416, 11, 5.72), ("mid", 13.0032, 10, 5.2)):   # the rebuilt font (2026-12-23 gate)
             with self.subTest(size=size):
                 placed = card_ui.place(horse, size, 0.0, self.page.art, self.page.font())
                 self.assertEqual((round(placed["disc"].width(), 4), placed["seal"].px, round(placed["seal_sign"][1].width(), 4)), (disc, px, side))
@@ -2877,7 +2877,7 @@ class FacePictureTests(PageCase):
                                  ("write", "5", tokens["face_ink"], tokens["face_rim"], width), ("write", "3", tokens["face_ink"], None, 0.0)])
         self.assertEqual(mount, [("suit", "spades", tokens["face_ink"], tokens["face_rim"], width),
                                  ("write", "5", tokens["face_ink"], tokens["face_rim"], width), ("write", "1", tokens["face_ink"], None, 0.0),
-                                 ("sign", "+", 5.720000000000001, tokens["face_ink"], None, 11)])   # the rebuilt font (2026-12-23)
+                                 ("sign", "+", 6.76, tokens["face_ink"], None, 13)])   # the rebuilt font (2026-12-23 gate)
         self.assertEqual(strip, [("suit", "spades", tokens["face_ink"], tokens["face_rim"], width),
                                  ("write", "5", tokens["face_ink"], tokens["face_rim"], width), ("write", "青龙", tokens["face_ink"], tokens["face_rim"], width),
                                  ("write", "偃月", tokens["face_ink"], tokens["face_rim"], width), ("write", "刀", tokens["face_ink"], tokens["face_rim"], width)])
@@ -3040,7 +3040,7 @@ class FacePictureTests(PageCase):
         # layout in the page's font is told by the Noted spy above, not by differing pixels (2026-12-23)
         self.assertGreaterEqual(differing(other, face.grab().toImage(), face.grab().toImage().rect()), 0)
         self.assertEqual((card_ui.place(horse, "hand", 0.0, self.page.art, APP.font())["seal"].px,
-                          card_ui.place(horse, "hand", 0.0, self.page.art, page_font)["seal"].px), (11, 11))   # the rebuilt font (2026-12-23)
+                          card_ui.place(horse, "hand", 0.0, self.page.art, page_font)["seal"].px), (11, 13))   # the rebuilt font (2026-12-23 gate)
 
 
 # ---- the window --------------------------------------------------------------------------------------------------

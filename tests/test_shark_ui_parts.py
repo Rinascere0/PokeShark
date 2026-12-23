@@ -347,9 +347,7 @@ class EquipChipTests(T.PageCase):
             said = T.painted(page.my_plate, seat_ui)
             # the painter's words in their order: kingdom, role, name, cards held, then for the card of the first slot its
             # rank and what is written of its name
-            # the name is written whole while it fits the chip (the rebuilt theme font of 2026-12-23 now fits a
-            # five-letter one); the tool tip carries the whole word either way
-            self.assertEqual((said[4], view["name"].startswith(said[5])), (view["rank"], True),
+            self.assertEqual((said[4], said[5]), (view["rank"], view["name"] if len(view["name"]) <= 4 else view["name"][:3] + "…"),
                              (view["name"], said))
             self.assertEqual(page.my_plate._tip_at(chip).startswith("武器：" + view["name"]), True, view["name"])   # the chip is the weapon's slot
 
