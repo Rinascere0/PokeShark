@@ -25,7 +25,7 @@ from tests.skill_case import clear_hand, give
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
-JIANREN_SEED = 20261209             # 剑刃's three prompts in one game of the frozen computer (2026-12-20)
+JIANREN_SEED = 20261200             # 剑刃's three prompts in one game of the frozen computer (2026-12-20; the 军争 deck probed it again 2026-12-23)
 GAME = dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED)
 
 
@@ -249,14 +249,14 @@ class PacingTests(unittest.TestCase):
         self.assertEqual(played[0], played[1])
         self.assertEqual(played[0][0], played[2][0])
         self.assertEqual(played[0][1]["steps"], played[2][1]["steps"])
-        self.assertEqual(len(played[0][1]["steps"]), 48)
+        self.assertEqual(len(played[0][1]["steps"]), 49)   # the 军争 deck
 
     def test_a_shown_game_stops_to_be_seen_and_one_that_is_not_does_not(self):
         theme = Theme.load()
         shown = [request.kind for _, request, _ in walk(five_player(), theme) if request is not None]
         plain = [request.kind for _, request, _ in walk(five_player(shown=False), theme) if request is not None]
-        self.assertEqual((len(shown), shown.count(PRESENT), shown.count(PLAY), shown.count(PROMPT)), (363, 315, 29, 19))
-        self.assertEqual((len(plain), plain.count(PLAY), plain.count(PROMPT)), (48, 29, 19))
+        self.assertEqual((len(shown), shown.count(PRESENT), shown.count(PLAY), shown.count(PROMPT)), (301, 252, 32, 17))   # the 军争 deck
+        self.assertEqual((len(plain), plain.count(PLAY), plain.count(PROMPT)), (49, 32, 17))   # the 军争 deck
 
 
 class CardAndHeroTests(unittest.TestCase):
@@ -381,7 +381,7 @@ class GameViewTests(unittest.TestCase):
 
     def test_every_stop_gives_a_model_that_is_data_a_json_file_can_carry(self):
         models = self.models()
-        self.assertEqual(len(models), 364)      # the cues of draw, discard (2026-12-18), the harvest's show (2026-12-19) and the card a trick acted on (2026-12-19) are stops of their own
+        self.assertEqual(len(models), 302)      # the cues of draw, discard (2026-12-18), the harvest's show (2026-12-19) and the card a trick acted on (2026-12-19) are stops of their own; the 军争 deck runs the game shorter
         for model in models:
             self.assertEqual(set(model), MODEL_KEYS)
             self.assertEqual(json.loads(presenter.dump(model)), model)
@@ -391,7 +391,7 @@ class GameViewTests(unittest.TestCase):
     def test_every_line_is_told_once_and_in_order(self):
         lines = [line for model in self.models() for line in model["log"]]
         events = [event for event in self.table.events(HUMAN) if event["kind"] == "log"]
-        self.assertEqual(len(lines), 346)          # 350 until 2026-12-12: the windows of 无懈可击 at the use of a 乐不思蜀
+        self.assertEqual(len(lines), 287)          # 346 before the 军争 deck: the game runs shorter now (2026-12-23)
         self.assertEqual([(line["seq"], line["turn"], line["text"], line["private"]) for line in lines],
                          [(event["seq"], event["turn"], event["text"], event["private"]) for event in events])
         self.assertEqual(presenter.game_view(self.table, self.theme, after=0)["log"], lines)
@@ -579,20 +579,20 @@ class GameViewTests(unittest.TestCase):
             self.assertEqual(line["level"] == 0, line["kind"] in presenter.BATTLE_KINDS)
         # what this game says, by kind and level, and how much of it is the battle
         self.assertEqual(sorted(collections.Counter((line["kind"], line["level"]) for line in lines).items()),
-                         [(("chain", 1), 53), (("damage", 0), 25), (("discard", 1), 20), (("draw", 1), 11), (("equip", 0), 17),
-                          (("gain", 1), 3), (("heal", 0), 6), (("judgement", 1), 4), (("other", 1), 11), (("response", 0), 13),
-                          (("result", 0), 1), (("skill", 0), 20), (("target", 1), 15), (("turn", 1), 71), (("use", 0), 76)])
-        self.assertEqual(sum(line["level"] == 0 for line in lines), 158)
+                         [(("chain", 1), 29), (("damage", 0), 29), (("discard", 1), 13), (("draw", 1), 13), (("equip", 0), 8),
+                          (("gain", 1), 1), (("heal", 0), 6), (("judgement", 1), 4), (("other", 1), 4), (("response", 0), 16),
+                          (("result", 0), 1), (("skill", 0), 20), (("target", 1), 27), (("turn", 1), 55), (("use", 0), 61)])   # the 军争 deck: the game says less now (2026-12-23)
+        self.assertEqual(sum(line["level"] == 0 for line in lines), 141)
         self.assertEqual(sorted({line["kind"] for line in lines if line["level"] == 0}),
                          ["damage", "equip", "heal", "response", "result", "skill", "use"])
         self.assertEqual([(line["kind"], line["level"], line["text"]) for line in lines[:6]],
-                         [("other", 1, "正式对局已建立，使用108张标准牌组。"), ("turn", 1, "周瑜的回合开始。"), ("skill", 0, "周瑜发动英姿。"),
-                          ("use", 0, "周瑜使用【杀】。"), ("target", 1, "【杀】已锁定孙权为实际目标。"),
-                          ("damage", 0, "孙权受到周瑜造成的1点杀伤害，体力降至3。")])
+                         [("other", 1, "正式对局已建立，使用160张牌组。"), ("turn", 1, "周瑜的回合开始。"), ("skill", 0, "周瑜发动英姿。"),
+                          ("use", 0, "周瑜使用【雷杀】。"), ("target", 1, "【杀】已锁定孙权为实际目标。"),
+                          ("response", 0, "孙权打出或视为打出【闪】。")])   # the 军争 deck: the first 杀 is a 雷杀, and 孙权 answers
         # whose turn a line opens: once a turn, and never a line that closes one
         openings = [line for line in lines if line["owner"] is not None]
-        self.assertEqual(len(openings), 36)
-        self.assertEqual(len([line for line in lines if line["text"].endswith("的回合结束。")]), 35)
+        self.assertEqual(len(openings), 28)   # the 军争 deck: 28 turns (2026-12-23)
+        self.assertEqual(len([line for line in lines if line["text"].endswith("的回合结束。")]), 27)
         self.assertTrue(all(line["kind"] == "turn" and line["owner"] + "的回合开始。" == line["text"] for line in openings))
         self.assertTrue(all("的回合开始。" not in line["text"] for line in lines if line["owner"] is None))
 
@@ -669,7 +669,7 @@ class GameViewTests(unittest.TestCase):
                 self.assertEqual([card["id"] for card in action["cost"]], raw["cost"])
                 self.assertEqual((action["card"] or {}).get("id"), raw["card"])
                 self.assertEqual(len(action["target_names"]), len(raw["targets"]))
-        self.assertEqual(plays, 29)
+        self.assertEqual(plays, 32)   # the 军争 deck: probed again (2026-12-23)
 
     def test_a_prompt_points_at_the_cards_that_answer_it(self):
         asked_for_a_flash = 0
@@ -689,7 +689,7 @@ class GameViewTests(unittest.TestCase):
                               for option in model["request"]["options"]],
                              [(option["id"], option["label"], option["category"], option["card"]) for option in request.options])
             asked_for_a_flash += request.prompt == "flash" and bool(pointing)
-        self.assertEqual((prompts, asked_for_a_flash), (19, 5))
+        self.assertEqual((prompts, asked_for_a_flash), (17, 7))   # the 军争 deck: probed again (2026-12-23)
 
     def test_the_stage_holds_the_last_action_that_was_shown(self):
         pauses = shown = 0
@@ -723,7 +723,7 @@ class GameViewTests(unittest.TestCase):
                     self.assertEqual(stage["line"], presenter.in_signs(said_before(events, model["seq"])))
                     last = stage
             self.assertEqual(model["stage"], last)
-        self.assertEqual((pauses, shown), (315, 255))
+        self.assertEqual((pauses, shown), (252, 211))   # the 军争 deck
 
     def test_the_stage_says_what_the_rules_said_before_the_action(self):
         """``stage["line"]`` (2026-12-11): what the rules said last before the action shown, since the action before it -- the
@@ -740,20 +740,20 @@ class GameViewTests(unittest.TestCase):
             stage = at[seq]["stage"]
             return stage["kind"], stage["text"], stage["line"]
 
-        self.assertEqual(len(at), 255)
-        # 周瑜's 杀 on 孙权: the cue of the damage says ``-1``; the sentence of it is its line
-        self.assertEqual(shown_at(11), ("damage", "−1", "孙权受到周瑜造成的1点杀伤害，体力降至3。"))   # the seqs of the cues sit one later since the draw cue of the first turn (2026-12-18)
+        self.assertEqual(len(at), 211)   # the 军争 deck
+        # 周瑜's 南蛮入侵 on 孙权: the cue of the damage says ``-1``; the sentence of it is its line
+        self.assertEqual(shown_at(30), ("damage", "−1", "孙权受到周瑜造成的1点南蛮入侵伤害，体力降至3。"))   # the 军争 deck: the seqs probed again (2026-12-23)
         # the pause after the damage says that sentence again: nothing was said since the cue of the damage
-        self.assertEqual(shown_at(12), ("result", "孙权受到周瑜造成的1点杀伤害，体力降至3。", ""))
+        self.assertEqual(shown_at(31), ("result", "孙权受到周瑜造成的1点南蛮入侵伤害，体力降至3。", ""))
         # a card put on is one stop (2026-12-13, the user's seventh list): the cue of the slot says the whole of it --
         # its own word, and the sentence of its use as the line (there is no stop of the using itself for an equipment)
-        self.assertEqual(shown_at(34), ("equip", "周瑜装备【赤兔】", "周瑜使用【赤兔】。"))
+        self.assertEqual(shown_at(33), ("equip", "周瑜装备【青釭剑】", "周瑜使用【青釭剑】。"))
         # ... and the pause after it says what the rules said of it: the line and the cue's word are one
-        self.assertEqual(shown_at(36), ("result", "周瑜装备【赤兔】。", "周瑜装备【赤兔】。"))
+        self.assertEqual(shown_at(35), ("result", "周瑜装备【青釭剑】。", "周瑜装备【青釭剑】。"))
         # every cue of a damage in the game carries the sentence of it -- its own, and of the kind ``damage``
         damages = [model["stage"] for model in at.values() if model["stage"]["kind"] == "damage"]
         self.assertEqual((len(damages), sum(bool(stage["line"]) for stage in damages), len({stage["line"] for stage in damages})),
-                         (17, 17, 17))
+                         (21, 21, 21))   # the 军争 deck
         self.assertEqual({presenter.log_kind(stage["line"])[0] for stage in damages}, {"damage"})
         # a suit in a line is its sign, never its word
         self.assertEqual([model["stage"]["line"] for model in self.models() if presenter.NOTED.search(model["stage"]["line"])], [])
@@ -789,7 +789,7 @@ class GameViewTests(unittest.TestCase):
         last = self.models()[-1]
         self.assertIsNone(last["request"])
         self.assertEqual(last["result"], {"outcome": "loss", "result": "lord_side_win", "end_reason": "normal",
-                                          "turns": 36, "outcome_name": "负", "title": "你输了", "text": "主公和忠臣赢了"})
+                                          "turns": 28, "outcome_name": "负", "title": "你输了", "text": "主公和忠臣赢了"})   # the 军争 deck
         self.assertFalse(me(last)["alive"])
 
     def test_spectating_is_told_apart(self):
@@ -816,8 +816,8 @@ class DamageBubbleTests(unittest.TestCase):
                 break
             transition = table.step(transition.request.id, table.computer_answer(transition.request))
         stage = model["stage"]
-        self.assertEqual(stage["line"], "甘宁受到孙权造成的1点万箭齐发伤害，体力降至3。")
-        self.assertEqual(stage["lines"], {"AI1": "受到孙权造成的1点万箭齐发伤害，体力降至3。"})
+        self.assertEqual(stage["line"], "孙权受到甘宁造成的1点雷属性杀伤害，体力降至3。")   # the 军争 deck: the first blow is a 雷杀 (2026-12-23)
+        self.assertEqual(stage["lines"], {"P1": "受到甘宁造成的1点雷属性杀伤害，体力降至3。"})
 
 
 class DrawDiscardCueTests(unittest.TestCase):
@@ -840,16 +840,16 @@ class DrawDiscardCueTests(unittest.TestCase):
         model = self._cue("discard")
         stage = model["stage"]
         self.assertEqual(stage["kind"], "discard")
-        self.assertEqual(stage["text"], "弃置2张牌")
+        self.assertEqual(stage["text"], "弃置3张牌")   # the 军争 deck: three to discard, the cue carries the last two (2026-12-23)
         self.assertEqual([card["id"] for card in stage["cards"]],
-                         ["card:clubs_3_standard_1", "card:hearts_A_standard_2"])
+                         ["card:diamonds_4_contention_1", "card:spades_2_EX_1"])
         self.assertEqual(stage["actor"], model["me"])
         self.assertEqual(model["phase"], "discard")
         self.assertEqual(model["phase_name"], "弃牌阶段")
 
     @staticmethod
     def _cue(kind: str) -> dict:
-        table = Table(TableSetup(mode="duel", difficulty="medium", hero="sunquan", seed=1717),
+        table = Table(TableSetup(mode="duel", difficulty="medium", hero="sunquan", seed=1723),   # the 军争 deck: probed again
                       presentation=True, pace=lambda kind: 1)
         theme, transition, after = Theme.load(), table.start(), 0
         for _ in range(600):
@@ -871,10 +871,10 @@ class HarvestCueTests(unittest.TestCase):
     tray (2026-12-11); the stage itself carries at most two of everything (the user's word of the same day).  A
     无懈可击 played takes the stage with its own ``negate`` cue: the interruption."""
 
-    FIVE = dict(mode="five_player_identity", difficulty="medium", seed=20261208, identity="rebel")
-    DUEL = dict(mode="duel", difficulty="medium", seed=20261219)
-    REVEALED = ["card:diamonds_K_standard_2", "card:spades_Q_standard_1", "card:spades_4_standard_2",
-                "card:diamonds_4_standard_2", "card:diamonds_Q_standard_1"]          # 紫骍, 丈八蛇矛, 顺手牵羊, 顺手牵羊, 桃
+    FIVE = dict(mode="five_player_identity", difficulty="medium", seed=20261203, identity="rebel")   # the 军争 deck: probed again (2026-12-23)
+    DUEL = dict(mode="duel", difficulty="medium", seed=20261200)
+    REVEALED = ["card:clubs_Q_contention_1", "card:hearts_2_standard_2", "card:hearts_8_standard_2",
+                "card:diamonds_A_contention_1", "card:hearts_6_standard_2"]          # 铁索连环, 闪, 无中生有, 朱雀羽扇, 乐不思蜀
 
     def test_the_harvest_shows_its_cards_before_it_asks_anybody(self):
         model = self._walk(self.FIVE, lambda model, request: request.kind == "present"
@@ -883,9 +883,9 @@ class HarvestCueTests(unittest.TestCase):
         self.assertEqual(stage["kind"], "harvest")
         # the trick on the left, the first card it revealed beside it: at most two on the stage (the user's word)
         self.assertEqual([card["id"] for card in stage["cards"]],
-                         ["card:hearts_4_standard_2", "card:diamonds_K_standard_2"])
+                         ["card:hearts_3_standard_2", "card:clubs_Q_contention_1"])
         self.assertEqual(stage["text"], "五谷丰登")
-        self.assertEqual(stage["actor"], "AI2")           # the seat that played the harvest
+        self.assertEqual(stage["actor"], "AI1")           # the seat that played the harvest (the 军争 deck)
 
     def test_the_stage_keeps_the_pair_while_the_seats_pick_and_while_the_window_asks(self):
         # the person's pick: not the first seat to pick, and the stage still shows the trick and the reveal
@@ -893,14 +893,15 @@ class HarvestCueTests(unittest.TestCase):
                           and request.prompt == "harvest_pick")
         self.assertEqual((pick["stage"]["kind"], pick["stage"]["text"]), ("harvest", "五谷丰登"))
         self.assertEqual([card["id"] for card in pick["stage"]["cards"]],
-                         ["card:hearts_4_standard_2", "card:diamonds_K_standard_2"])
+                         ["card:hearts_3_standard_2", "card:clubs_Q_contention_1"])   # the 军争 deck
         self.assertEqual(pick["request"]["prompt"], "harvest_pick")
         # a duel where the harvest's own window of 无懈可击 asks: the pair is still on the stage there
-        duel = self._walk(self.DUEL, lambda model, request: request.kind == "prompt"
-                          and request.prompt == "nullification")
+        duel = self._walk(self.DUEL, lambda model, request: request.kind == "prompt"   # the 军争 deck: this game's
+                          and request.prompt == "nullification"                       # first window is another trick's
+                          and model["stage"]["kind"] == "harvest")
         self.assertEqual((duel["stage"]["kind"], duel["stage"]["text"]), ("harvest", "五谷丰登"))
         self.assertEqual([card["id"] for card in duel["stage"]["cards"]],
-                         ["card:hearts_3_standard_2", "card:spades_J_standard_1"])
+                         ["card:hearts_4_standard_2", "card:clubs_9_standard_2"])   # the 军争 deck
         self.assertEqual(duel["request"]["prompt"], "nullification")
 
     @staticmethod
@@ -1040,24 +1041,25 @@ class SampleTests(unittest.TestCase):
         self.assertEqual((prompt["request"]["kind"], prompt["request"]["prompt"], prompt["stage"]["kind"]),
                          (PROMPT, "flash", "play"))
         self.assertGreaterEqual(len(prompt["hand"]), 1)
-        self.assertTrue(all(card["option"] for card in prompt["hand"]))
+        # the 军争 deck deals a card that cannot answer too (a 火攻 here): the ones that can, answer (2026-12-23)
+        self.assertTrue(any(card["option"] for card in prompt["hand"]))
         discard = made["discard"]
         self.assertEqual((discard["request"]["prompt"], discard["current"], discard["phase"]), ("discard", HUMAN, "discard"))
-        self.assertEqual(len(discard["request"]["options"]), 5)
+        self.assertEqual(len(discard["request"]["options"]), 6)   # the 军争 deck
         self.assertTrue(all(card["option"] for card in discard["hand"]))
         spectate = made["spectate"]
         self.assertEqual((spectate["request"]["kind"], me(spectate)["alive"], spectate["result"]), (SPECTATE, False, None))
         result = made["result"]
         self.assertIsNone(result["request"])
         self.assertEqual((result["result"]["outcome"], result["result"]["title"], result["result"]["turns"]),
-                         ("loss", "你输了", 51))
+                         ("win", "你赢了", 64))   # the 军争 deck
         self.assertTrue(result["log"])
         # what the rules said before the stage of each (``stage["line"]``): the sentence of the play shown -- which the
         # pause after a card was put on says again --, and nothing where the cue before was said of already
         self.assertEqual([(name, made[name]["stage"]["text"], made[name]["stage"]["line"]) for name in ("opening", "prompt", "discard", "wild")],
-                         [("opening", "摸了3张牌", "周瑜发动英姿。"), ("prompt", "张飞使用【杀】", "张飞使用【杀】。"),
-                          ("discard", "摸了2张牌", "刘备摸了2张牌。"),
-                          ("wild", "齿轮怪装备【的卢】。", "齿轮怪装备【的卢】。")])
+                         [("opening", "摸了3张牌", "周瑜发动英姿。"), ("prompt", "周瑜使用【杀】", "周瑜使用【杀】。"),
+                          ("discard", "吕布装备【诸葛连弩】。", "吕布装备【诸葛连弩】。"),
+                          ("wild", "弃置3张牌", "坚果哑铃弃置3张牌：【火攻】、【无懈可击】、【杀】。")])   # the 军争 deck
         # every sample of a game carries the phases of a turn, the same list (the set-up is a form and has none)
         phases = [("preparation", "准备阶段"), ("judgment", "判定阶段"), ("draw", "摸牌阶段"), ("play", "出牌阶段"),
                   ("discard", "弃牌阶段"), ("end", "结束阶段")]
@@ -1226,8 +1228,8 @@ def answered_as_a_page(table: Table, model: dict, plan: dict, theme: Theme) -> l
 DUEL = dict(mode="duel", difficulty="medium", seed=DUEL_SEED)
 FIVE = dict(mode="five_player_identity", difficulty="medium", seed=DUEL_SEED)
 SEGMENT_GAMES = {
-    "yingyong": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED, hero="terrakion", hero_pool="all"),
-    "yanggong": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED, hero="weavile", hero_pool="all"),
+    "yingyong": dict(mode="five_player_identity", difficulty="medium", seed=20261204, hero="terrakion", hero_pool="all"),   # the 军争 deck: probed again (2026-12-23)
+    "yanggong": dict(mode="five_player_identity", difficulty="medium", seed=20261218, hero="weavile", hero_pool="all"),   # the 军争 deck: probed again (2026-12-23)
     "zashua": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED + 5, hero="hawlucha", hero_pool="all"),
     "shengquan": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED + 1, hero="blaziken", hero_pool="all"),
     "feipan": dict(mode="five_player_identity", difficulty="medium", seed=BASE_SEED, hero="klinklang", hero_pool="all"),
@@ -1368,7 +1370,8 @@ class ChoiceTests(unittest.TestCase):
         cls.sunquan = first_stop(dict(DUEL, hero="sunquan"), PLAY)
         cls.guanxing = first_stop(dict(DUEL, hero="zhugeliang"), PROMPT, "guanxing")
         cls.tuxi_targets = first_stop(dict(DUEL, hero="zhangliao"), PROMPT, "tuxi_targets")
-        cls.guanyu_spear = first_stop(dict(DUEL, hero="guanyu"), PLAY, where=lambda model: any(
+        # the 军争 deck shuffles differently: seed 20261211 deals 关羽 the 丈八蛇矛 (20261210 dealt it to nobody)
+        cls.guanyu_spear = first_stop(dict(DUEL, hero="guanyu", seed=20261211), PLAY, where=lambda model: any(
             action["skill"] == "serpent_spear" for action in model["request"]["actions"]))
         cls.ganning_only = first_stop(dict(DUEL, hero="ganning"), PLAY, where=only_by_skill)
         cls.guanyu_only = first_stop(dict(DUEL, hero="guanyu"), PLAY, where=only_by_skill)
@@ -1389,17 +1392,18 @@ class ChoiceTests(unittest.TestCase):
         # where the area has several to take.  The first on a seat with a hand alone, the second on one with an armour
         # and a horse (the seeds of the frozen computer's games where each shape comes, probed)
         cls.harvest = first_stop(FIVE, PROMPT, "harvest_pick")
-        cls.area_hand = first_stop(dict(FIVE, seed=20261216), PROMPT, "dismantle_area")
-        cls.area_full = first_stop(dict(FIVE, seed=20261212), PROMPT, "dismantle_area")
+        # the 军争 deck shuffles differently: the seeds probed again (2026-12-23), the shapes the same
+        cls.area_hand = first_stop(dict(FIVE, seed=20261209), PROMPT, "dismantle_area")
+        cls.area_full = first_stop(dict(FIVE, seed=20261207), PROMPT, "dismantle_area")   # the 军争 deck: probed again (2026-12-23)
         # answered in the hand (2026-12-12, the user's sixth list): my equipment and a pile of mine on loan in its row, a window of
         # 无懈可击 in which one card of the hand answers, and a prompt whose answers are seats, the person's own among them
-        cls.yaowen_give = first_stop(dict(FIVE, hero="daqiao", identity="lord", seed=20261587, hero_pool="all"), PROMPT, "ask:yaowen:give",
+        cls.yaowen_give = first_stop(dict(FIVE, hero="daqiao", identity="lord", seed=20261640, hero_pool="all"), PROMPT, "ask:yaowen:give",   # the 军争 deck: the seed probed again (2026-12-23)
                                      where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
-        cls.huawu_draw = first_stop(dict(DUEL, hero="bellossom", seed=20261210, hero_pool="all"), PROMPT, "huawu:draw")
-        cls.wuxie = first_stop(dict(DUEL, hero="zoroark", seed=20261207, hero_pool="all"), PROMPT, None, lambda model: (
+        cls.huawu_draw = first_stop(dict(DUEL, hero="bellossom", seed=20261200, hero_pool="all"), PROMPT, "huawu:draw")   # the 军争 deck: probed again
+        cls.wuxie = first_stop(dict(DUEL, hero="zoroark", seed=20261200, hero_pool="all"), PROMPT, None, lambda model: (  # the 军争 deck: probed again
             model["request"]["prompt"] == "nullification" and len([card for card in model["hand"] if card.get("option")]) == 1
             and len(model["hand"]) >= 3))
-        cls.qiyuan = first_stop(dict(DUEL, hero="chansey", seed=20261207, hero_pool="all"), PROMPT, "qiyuan:cost",
+        cls.qiyuan = first_stop(dict(DUEL, hero="chansey", seed=20261201, hero_pool="all"), PROMPT, "qiyuan:cost",   # the 军争 deck: probed again
                         where=lambda model: len([o for o in model["request"]["options"] if o.get("seat")]) >= 2
                         and any(o.get("seat") == "P1" for o in model["request"]["options"]))
         # 剑刃 (2026-12-20): the cost is its question, then buttons that answer as they are clicked, then the target --
@@ -1446,18 +1450,18 @@ class ChoiceTests(unittest.TestCase):
 
     def test_in_the_play_phase_a_card_is_clicked_then_its_seat_then_使用(self):
         """A card of the hand is clicked, then the seat it is for, then 使用: the play phase of the sample."""
-        self.made_play = self.made["play"]   # its 决斗 can be for ['AI4', 'AI1', 'AI2']
+        self.made_play = self.made["play"]   # the 军争 deck: its 杀 is for AI4 alone, the 桃 needs no seat (2026-12-23)
         self.walk(self.made_play, [
             # nothing chosen yet (the two 闪 stand dim: alone nothing can be done with them)
             (lambda m, c: None,
              None,
              S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。",
-               clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"], dim=["闪♥K", "闪♦2"])),
+               clickable=["火攻♥2", "桃♥Q", "杀♣J", "借刀杀人♣Q"], dim=["闪♦4", "闪♦8"])),
             # a card that is for a seat
-            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
              None,
-             S("已选【决斗】：点要指定的角色", cards=["决斗♠A"], clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"],
-               dim=["闪♥K", "闪♦2"], targetable=["AI4", "AI1", "AI2"])),
+             S("已选【杀】：点要指定的角色", cards=["杀♣J"], clickable=["火攻♥2", "桃♥Q", "杀♣J", "借刀杀人♣Q"],
+               dim=["闪♦4", "闪♦8"], targetable=["AI4"])),
             # a seat it cannot be for
             (lambda m, c: presenter.click_seat(m, c, "nobody"),
              None,
@@ -1467,28 +1471,28 @@ class ChoiceTests(unittest.TestCase):
              None,
              SAME),
             # the seat it can be for
-            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+            (lambda m, c: presenter.click_seat(m, c, "AI4"),
              None,
-             S("已选【决斗】→ 孙权", cards=["决斗♠A"], targets=["AI1"],
-               clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"], dim=["闪♥K", "闪♦2"],
-               targetable=["AI4", "AI1", "AI2"], targeted=["AI1"],
-               answer=A("play:duel:card:spades_A_standard_2:AI1"))),
+             S("已选【杀】→ 张飞", cards=["杀♣J"], targets=["AI4"],
+               clickable=["火攻♥2", "桃♥Q", "杀♣J", "借刀杀人♣Q"], dim=["闪♦4", "闪♦8"],
+               targetable=["AI4"], targeted=["AI4"],
+               answer=A("play:kill:card:clubs_J_standard_2:AI4"))),
             # the seat clicked again: let go
-            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+            (lambda m, c: presenter.click_seat(m, c, "AI4"),
              None,
-             S("已选【决斗】：点要指定的角色", cards=["决斗♠A"], clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"],
-               dim=["闪♥K", "闪♦2"], targetable=["AI4", "AI1", "AI2"])),
+             S("已选【杀】：点要指定的角色", cards=["杀♣J"], clickable=["火攻♥2", "桃♥Q", "杀♣J", "借刀杀人♣Q"],
+               dim=["闪♦4", "闪♦8"], targetable=["AI4"])),
             # the card clicked again: it comes up
-            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
              None,
              S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。",
-               clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"], dim=["闪♥K", "闪♦2"])),
+               clickable=["火攻♥2", "桃♥Q", "杀♣J", "借刀杀人♣Q"], dim=["闪♦4", "闪♦8"])),
             # a card that needs no seat
-            (lambda m, c: presenter.click_card(m, c, card(m, "青龙偃月刀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]),
              None,
-             S("已选【青龙偃月刀】：点「使用」", cards=["青龙偃月刀♠5"],
-               clickable=["决斗♠A", "过河拆桥♠4", "青龙偃月刀♠5"], dim=["闪♥K", "闪♦2"],
-               answer=A("equip:qinglong_blade:card:spades_5_standard_1"))),
+             S("已选【桃】：点「使用」", cards=["桃♥Q"],
+               clickable=["火攻♥2", "桃♥Q", "杀♣J", "借刀杀人♣Q"], dim=["闪♦4", "闪♦8"],
+               answer=A("play:tao:card:hearts_Q_standard_1"))),
         ])
 
     def test_a_skill_that_takes_a_card_is_chosen_by_its_button_then_a_card_then_a_seat(self):
@@ -1498,21 +1502,21 @@ class ChoiceTests(unittest.TestCase):
             # nothing chosen yet
             (lambda m, c: None,
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["决斗♠A", "雌雄双股剑♠2", "爪黄飞电♥K", "决斗♣A", "杀♦6"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["兵粮寸断♠10", "五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
             # the button of 奇袭: its cards can be clicked, the others are dim
             (lambda m, c: presenter.click_skill(m, c, "qixi"),
              None,
-             S("【奇袭】点一张手牌，再点要指定的角色", active="qixi", skill="qixi", by=True, clickable=["决斗♠A", "雌雄双股剑♠2", "决斗♣A"],
-               dim=["爪黄飞电♥K", "杀♦6"])),
+             S("【奇袭】点一张手牌，再点要指定的角色", active="qixi", skill="qixi", by=True, clickable=["兵粮寸断♠10"],
+               dim=["五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
             # a dim card: nothing
-            (lambda m, c: presenter.click_card(m, c, card(m, "爪黄飞电")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "火攻")["id"]),
              None,
              SAME),
             # a black card
-            (lambda m, c: presenter.click_card(m, c, card(m, "决斗", "clubs")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "兵粮寸断")["id"]),
              None,
-             S("【奇袭】已选【决斗】：点要指定的角色", active="qixi", cards=["决斗♣A"], skill="qixi", by=True,
-               clickable=["决斗♠A", "雌雄双股剑♠2", "决斗♣A"], dim=["爪黄飞电♥K", "杀♦6"], targetable=["AI1"])),
+             S("【奇袭】已选【兵粮寸断】：点要指定的角色", active="qixi", cards=["兵粮寸断♠10"], skill="qixi", by=True,
+               clickable=["兵粮寸断♠10"], dim=["五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"], targetable=["AI1"])),
             # my own seat is not one it can be for
             (lambda m, c: presenter.click_seat(m, c, "P1"),
              None,
@@ -1520,22 +1524,22 @@ class ChoiceTests(unittest.TestCase):
             # the seat
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             S("【奇袭】已选【决斗】→ 黄盖", active="qixi", cards=["决斗♣A"], skill="qixi", by=True, targets=["AI1"],
-               clickable=["决斗♠A", "雌雄双股剑♠2", "决斗♣A"], dim=["爪黄飞电♥K", "杀♦6"], targetable=["AI1"],
-               targeted=["AI1"], answer=A("skill:qixi:card:clubs_A_standard_2:AI1"))),
+             S("【奇袭】已选【兵粮寸断】→ 黄盖", active="qixi", cards=["兵粮寸断♠10"], skill="qixi", by=True, targets=["AI1"],
+               clickable=["兵粮寸断♠10"], dim=["五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"], targetable=["AI1"],
+               targeted=["AI1"], answer=A("skill:qixi:card:spades_10_contention_1:AI1"))),
             # what 使用 answers
             (lambda m, c: presenter.use(m, c),
-             A("skill:qixi:card:clubs_A_standard_2:AI1"),
+             A("skill:qixi:card:spades_10_contention_1:AI1"),
              SAME),
             # the card clicked again: it comes up, the skill stays (it was chosen by its button)
-            (lambda m, c: presenter.click_card(m, c, card(m, "决斗", "clubs")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "兵粮寸断")["id"]),
              None,
-             S("【奇袭】点一张手牌，再点要指定的角色", active="qixi", skill="qixi", by=True, clickable=["决斗♠A", "雌雄双股剑♠2", "决斗♣A"],
-               dim=["爪黄飞电♥K", "杀♦6"])),
+             S("【奇袭】点一张手牌，再点要指定的角色", active="qixi", skill="qixi", by=True, clickable=["兵粮寸断♠10"],
+               dim=["五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
             # the button clicked again: the skill comes up
             (lambda m, c: presenter.click_skill(m, c, "qixi"),
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["决斗♠A", "雌雄双股剑♠2", "爪黄飞电♥K", "决斗♣A", "杀♦6"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["兵粮寸断♠10", "五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
         ])
 
     def test_a_card_is_what_it_is_and_the_skill_button_takes_over_from_it(self):
@@ -1545,23 +1549,23 @@ class ChoiceTests(unittest.TestCase):
             # a card in the plain way: its own use, not the skill's
             (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
              None,
-             S("已选【杀】：点要指定的角色", cards=["杀♦6"], clickable=["决斗♠A", "雌雄双股剑♠2", "爪黄飞电♥K", "决斗♣A", "杀♦6"],
+             S("已选【杀】：点要指定的角色", cards=["杀♥J"], clickable=["兵粮寸断♠10", "五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"],
                targetable=["AI1"])),
             # the seat
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             S("已选【杀】→ 黄盖", cards=["杀♦6"], targets=["AI1"],
-               clickable=["决斗♠A", "雌雄双股剑♠2", "爪黄飞电♥K", "决斗♣A", "杀♦6"], targetable=["AI1"], targeted=["AI1"],
-               answer=A("play:kill:card:diamonds_6_standard_2:AI1"))),
+             S("已选【杀】→ 黄盖", cards=["杀♥J"], targets=["AI1"],
+               clickable=["兵粮寸断♠10", "五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"], targetable=["AI1"], targeted=["AI1"],
+               answer=A("play:kill:card:hearts_J_standard_1:AI1"))),   # the 军争 deck: the 杀 of that hand
             # the skill's button takes over from what the card chose
             (lambda m, c: presenter.click_skill(m, c, "qixi"),
              None,
-             S("【奇袭】点一张手牌，再点要指定的角色", active="qixi", skill="qixi", by=True, clickable=["决斗♠A", "雌雄双股剑♠2", "决斗♣A"],
-               dim=["爪黄飞电♥K", "杀♦6"])),
+             S("【奇袭】点一张手牌，再点要指定的角色", active="qixi", skill="qixi", by=True, clickable=["兵粮寸断♠10"],
+               dim=["五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
             # 取消 puts everything back
             (lambda m, c: presenter.cancel(m, c),
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["决斗♠A", "雌雄双股剑♠2", "爪黄飞电♥K", "决斗♣A", "杀♦6"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["兵粮寸断♠10", "五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
         ])
 
     def test_a_card_that_only_a_skill_can_use_leads_into_that_skill(self):
@@ -1571,16 +1575,18 @@ class ChoiceTests(unittest.TestCase):
             # only the 杀 can be clicked: 奇袭 alone can use it
             (lambda m, c: None,
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["杀♣5"], dim=["桃♥3", "闪♦J"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["雷杀♣7", "火攻♦Q"],
+               dim=["杀♥10", "闪♥K", "杀♦7"])),
             # it is clicked: 奇袭 is what it is used by, its button is lit, the hand is as it was
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "雷杀")["id"]),
              None,
-             S("【奇袭】已选【杀】：点要指定的角色", active="qixi", cards=["杀♣5"], skill="qixi", clickable=["杀♣5"],
-               dim=["桃♥3", "闪♦J"], targetable=["AI1"])),
+             S("【奇袭】已选【雷杀】：点要指定的角色", active="qixi", cards=["雷杀♣7"], skill="qixi", clickable=["雷杀♣7", "火攻♦Q"],
+               dim=["杀♥10", "闪♥K", "杀♦7"], targetable=["AI1"])),
             # clicked again: it comes up and the skill is left
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "雷杀")["id"]),
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["杀♣5"], dim=["桃♥3", "闪♦J"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["雷杀♣7", "火攻♦Q"],
+               dim=["杀♥10", "闪♥K", "杀♦7"])),   # the 军争 deck: probed again (2026-12-23)
         ])
 
     def test_another_card_clicked_leaves_the_skill_a_card_led_into(self):
@@ -1590,12 +1596,12 @@ class ChoiceTests(unittest.TestCase):
             # nothing chosen yet
             (lambda m, c: None,
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["桃♥3", "杀♥J", "闪♦J"])),
-            # a red 桃 at full vigour: only 武圣 can use it
-            (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["绝影♠5", "兵粮寸断♠10", "火杀♥4", "闪♥K", "杀♦7", "火攻♦Q"])),
+            # a red 闪: only 武圣 can use it (the 军争 deck deals this hand, 2026-12-23)
+            (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]),
              None,
-             S("【武圣】已选【桃】：点要指定的角色", active="wusheng", cards=["桃♥3"], skill="wusheng",
-               clickable=["桃♥3", "杀♥J", "闪♦J"], targetable=["AI1"])),
+             S("【武圣】已选【闪】：点要指定的角色", active="wusheng", cards=["闪♥K"], skill="wusheng",
+               clickable=["绝影♠5", "兵粮寸断♠10", "火杀♥4", "闪♥K", "杀♦7", "火攻♦Q"], targetable=["AI1"])),
             # 使用 before a seat: nothing
             (lambda m, c: presenter.use(m, c),
              None,
@@ -1603,17 +1609,18 @@ class ChoiceTests(unittest.TestCase):
             # the seat
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             S("【武圣】已选【桃】→ 黄盖", active="wusheng", cards=["桃♥3"], skill="wusheng", targets=["AI1"],
-               clickable=["桃♥3", "杀♥J", "闪♦J"], targetable=["AI1"], targeted=["AI1"],
-               answer=A("skill:wusheng:card:hearts_3_standard_1:AI1"))),
+             S("【武圣】已选【闪】→ 黄盖", active="wusheng", cards=["闪♥K"], skill="wusheng", targets=["AI1"],
+               clickable=["绝影♠5", "兵粮寸断♠10", "火杀♥4", "闪♥K", "杀♦7", "火攻♦Q"], targetable=["AI1"], targeted=["AI1"],
+               answer=A("skill:wusheng:card:hearts_K_standard_2:AI1"))),
             # what 使用 answers
             (lambda m, c: presenter.use(m, c),
-             A("skill:wusheng:card:hearts_3_standard_1:AI1"),
+             A("skill:wusheng:card:hearts_K_standard_2:AI1"),
              SAME),
             # another card, one that is something by itself: the skill is left
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "diamonds")["id"]),
              None,
-             S("已选【杀】：点要指定的角色", cards=["杀♥J"], clickable=["桃♥3", "杀♥J", "闪♦J"], targetable=["AI1"])),
+             S("已选【杀】：点要指定的角色", cards=["杀♦7"], clickable=["绝影♠5", "兵粮寸断♠10", "火杀♥4", "闪♥K", "杀♦7", "火攻♦Q"],
+               targetable=["AI1"])),
         ])
 
     def test_a_skill_with_nothing_left_to_choose_is_played_at_once_and_leaves_nothing_chosen(self):
@@ -1623,7 +1630,7 @@ class ChoiceTests(unittest.TestCase):
             # nothing chosen yet: 制衡 is on
             (lambda m, c: None,
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["决斗♠A", "雌雄双股剑♠2", "爪黄飞电♥K", "决斗♣A", "杀♦6"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["兵粮寸断♠10", "五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
             # 制衡 has nothing left to choose: it is played at once
             (lambda m, c: presenter.click_skill(m, c, "zhiheng"),
              A("skill:zhiheng:choose"),
@@ -1645,7 +1652,7 @@ class ChoiceTests(unittest.TestCase):
             # nothing chosen yet
             (lambda m, c: None,
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["决斗♠A", "雌雄双股剑♠2", "爪黄飞电♥K", "决斗♣A", "杀♦6"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["兵粮寸断♠10", "五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
             # 仁德 takes a seat and no card: no card can be clicked
             (lambda m, c: presenter.click_skill(m, c, "rende"),
              None,
@@ -1666,7 +1673,7 @@ class ChoiceTests(unittest.TestCase):
             # the button clicked again: it comes up
             (lambda m, c: presenter.click_skill(m, c, "rende"),
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["决斗♠A", "雌雄双股剑♠2", "爪黄飞电♥K", "决斗♣A", "杀♦6"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["兵粮寸断♠10", "五谷丰登♥4", "火杀♥4", "乐不思蜀♥6", "杀♥J", "火攻♦Q"])),
         ])
 
     def test_离间_takes_a_card_and_two_seats(self):
@@ -1676,17 +1683,17 @@ class ChoiceTests(unittest.TestCase):
             # nothing chosen yet
             (lambda m, c: None,
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["无懈可击♠J", "顺手牵羊♠J", "南蛮入侵♠K", "过河拆桥♥Q", "顺手牵羊♦4", "闪♦J"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["闪♥2", "赤兔♥5", "桃♥Q", "八卦阵♣2", "雷杀♣5", "桃♦Q"])),
             # the button of 离间
             (lambda m, c: presenter.click_skill(m, c, "lijian"),
              None,
              S("【离间】点一张手牌，再点两名角色", active="lijian", skill="lijian", by=True,
-               clickable=["无懈可击♠J", "顺手牵羊♠J", "南蛮入侵♠K", "过河拆桥♥Q", "顺手牵羊♦4", "闪♦J"])),
+               clickable=["闪♥2", "赤兔♥5", "桃♥Q", "八卦阵♣2", "雷杀♣5", "桃♦Q"])),
             # a card
             (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]),
              None,
-             S("【离间】已选【闪】：点两名角色", active="lijian", cards=["闪♦J"], skill="lijian", by=True,
-               clickable=["无懈可击♠J", "顺手牵羊♠J", "南蛮入侵♠K", "过河拆桥♥Q", "顺手牵羊♦4", "闪♦J"],
+             S("【离间】已选【闪】：点两名角色", active="lijian", cards=["闪♥2"], skill="lijian", by=True,
+               clickable=["闪♥2", "赤兔♥5", "桃♥Q", "八卦阵♣2", "雷杀♣5", "桃♦Q"],
                targetable=["AI1", "AI3", "AI2", "AI4"])),
             # 使用 before two seats: nothing
             (lambda m, c: presenter.use(m, c),
@@ -1695,36 +1702,36 @@ class ChoiceTests(unittest.TestCase):
             # the first seat
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             S("【离间】已选【闪】→ 吕蒙：再点一名角色", active="lijian", cards=["闪♦J"], skill="lijian", by=True, targets=["AI1"],
-               clickable=["无懈可击♠J", "顺手牵羊♠J", "南蛮入侵♠K", "过河拆桥♥Q", "顺手牵羊♦4", "闪♦J"],
+             S("【离间】已选【闪】→ 吕蒙：再点一名角色", active="lijian", cards=["闪♥2"], skill="lijian", by=True, targets=["AI1"],
+               clickable=["闪♥2", "赤兔♥5", "桃♥Q", "八卦阵♣2", "雷杀♣5", "桃♦Q"],
                targetable=["AI1", "AI3", "AI2", "AI4"], targeted=["AI1"])),
             # the second seat
             (lambda m, c: presenter.click_seat(m, c, "AI3"),
              None,
-             S("【离间】已选【闪】→ 吕蒙、甘宁", active="lijian", cards=["闪♦J"], skill="lijian", by=True,
-               targets=["AI1", "AI3"], clickable=["无懈可击♠J", "顺手牵羊♠J", "南蛮入侵♠K", "过河拆桥♥Q", "顺手牵羊♦4", "闪♦J"],
+             S("【离间】已选【闪】→ 吕蒙、甘宁", active="lijian", cards=["闪♥2"], skill="lijian", by=True,
+               targets=["AI1", "AI3"], clickable=["闪♥2", "赤兔♥5", "桃♥Q", "八卦阵♣2", "雷杀♣5", "桃♦Q"],
                targetable=["AI1", "AI3", "AI2", "AI4"], targeted=["AI1", "AI3"],
-               answer=A("skill:lijian:card:diamonds_J_standard_2:AI1:AI3"))),
+               answer=A("skill:lijian:card:hearts_2_standard_1:AI1:AI3"))),
             # what 使用 answers
             (lambda m, c: presenter.use(m, c),
-             A("skill:lijian:card:diamonds_J_standard_2:AI1:AI3"),
+             A("skill:lijian:card:hearts_2_standard_1:AI1:AI3"),
              SAME),
             # the first seat clicked again: let go
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             S("【离间】已选【闪】→ 甘宁：再点一名角色", active="lijian", cards=["闪♦J"], skill="lijian", by=True, targets=["AI3"],
-               clickable=["无懈可击♠J", "顺手牵羊♠J", "南蛮入侵♠K", "过河拆桥♥Q", "顺手牵羊♦4", "闪♦J"],
+             S("【离间】已选【闪】→ 甘宁：再点一名角色", active="lijian", cards=["闪♥2"], skill="lijian", by=True, targets=["AI3"],
+               clickable=["闪♥2", "赤兔♥5", "桃♥Q", "八卦阵♣2", "雷杀♣5", "桃♦Q"],
                targetable=["AI1", "AI3", "AI2", "AI4"], targeted=["AI3"])),
             # another seat in its place
             (lambda m, c: presenter.click_seat(m, c, "AI2"),
              None,
-             S("【离间】已选【闪】→ 甘宁、张飞", active="lijian", cards=["闪♦J"], skill="lijian", by=True,
-               targets=["AI3", "AI2"], clickable=["无懈可击♠J", "顺手牵羊♠J", "南蛮入侵♠K", "过河拆桥♥Q", "顺手牵羊♦4", "闪♦J"],
+             S("【离间】已选【闪】→ 甘宁、张飞", active="lijian", cards=["闪♥2"], skill="lijian", by=True,
+               targets=["AI3", "AI2"], clickable=["闪♥2", "赤兔♥5", "桃♥Q", "八卦阵♣2", "雷杀♣5", "桃♦Q"],
                targetable=["AI1", "AI3", "AI2", "AI4"], targeted=["AI3", "AI2"],
-               answer=A("skill:lijian:card:diamonds_J_standard_2:AI3:AI2"))),
+               answer=A("skill:lijian:card:hearts_2_standard_1:AI3:AI2"))),
             # what 使用 answers then
             (lambda m, c: presenter.use(m, c),
-             A("skill:lijian:card:diamonds_J_standard_2:AI3:AI2"),
+             A("skill:lijian:card:hearts_2_standard_1:AI3:AI2"),
              SAME),
         ])
 
@@ -1734,26 +1741,26 @@ class ChoiceTests(unittest.TestCase):
             # nothing chosen yet
             (lambda m, c: None,
              None,
-             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["桃♥3", "无中生有♥8", "杀♣J"])),
+             S("出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。", clickable=["杀♣3", "杀♣10", "杀♦9", "桃♦Q", "杀♦K"])),
             # the button of the weapon's skill
             (lambda m, c: presenter.click_skill(m, c, "serpent_spear"),
              None,
              S("【丈八蛇矛】点两张手牌，再点要指定的角色", active="serpent_spear", skill="serpent_spear", by=True,
-               clickable=["桃♥3", "无中生有♥8", "杀♣J"])),
+               clickable=["杀♣3", "杀♣10", "杀♦9", "桃♦Q", "杀♦K"])),
             # one card
             (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]),
              None,
-             S("【丈八蛇矛】已选【桃】：再点一张手牌和它一起用", active="serpent_spear", cards=["桃♥3"], skill="serpent_spear", by=True,
-               clickable=["桃♥3", "无中生有♥8", "杀♣J"])),
+             S("【丈八蛇矛】已选【桃】：再点一张手牌和它一起用", active="serpent_spear", cards=["桃♦Q"], skill="serpent_spear", by=True,
+               clickable=["杀♣3", "杀♣10", "杀♦9", "桃♦Q", "杀♦K"])),
             # a seat before the second card: nothing
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
              SAME),
             # the second card joins the first
-            (lambda m, c: presenter.click_card(m, c, card(m, "无中生有")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "clubs", "10")["id"]),
              None,
-             S("【丈八蛇矛】已选【桃】【无中生有】：点要指定的角色", active="serpent_spear", cards=["桃♥3", "无中生有♥8"],
-               skill="serpent_spear", by=True, clickable=["桃♥3", "无中生有♥8", "杀♣J"], targetable=["AI1"])),
+             S("【丈八蛇矛】已选【桃】【杀】：点要指定的角色", active="serpent_spear", cards=["桃♦Q", "杀♣10"],
+               skill="serpent_spear", by=True, clickable=["杀♣3", "杀♣10", "杀♦9", "桃♦Q", "杀♦K"], targetable=["AI1"])),
             # 使用 before the seat: nothing
             (lambda m, c: presenter.use(m, c),
              None,
@@ -1761,19 +1768,19 @@ class ChoiceTests(unittest.TestCase):
             # the seat
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             S("【丈八蛇矛】已选【桃】【无中生有】→ 黄盖", active="serpent_spear", cards=["桃♥3", "无中生有♥8"], skill="serpent_spear",
-               by=True, targets=["AI1"], clickable=["桃♥3", "无中生有♥8", "杀♣J"], targetable=["AI1"],
+             S("【丈八蛇矛】已选【桃】【杀】→ 张飞", active="serpent_spear", cards=["桃♦Q", "杀♣10"], skill="serpent_spear",
+               by=True, targets=["AI1"], clickable=["杀♣3", "杀♣10", "杀♦9", "桃♦Q", "杀♦K"], targetable=["AI1"],
                targeted=["AI1"],
-               answer=A("skill:serpent_spear:card:hearts_3_standard_1:card:hearts_8_standard_2:AI1"))),
+               answer=A("skill:serpent_spear:card:clubs_10_standard_1:card:diamonds_Q_standard_1:AI1"))),
             # what 使用 answers
             (lambda m, c: presenter.use(m, c),
-             A("skill:serpent_spear:card:hearts_3_standard_1:card:hearts_8_standard_2:AI1"),
+             A("skill:serpent_spear:card:clubs_10_standard_1:card:diamonds_Q_standard_1:AI1"),
              SAME),
             # one of the two cards clicked again: it comes up, the weapon's skill stays
             (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]),
              None,
-             S("【丈八蛇矛】已选【无中生有】：再点一张手牌和它一起用", active="serpent_spear", cards=["无中生有♥8"], skill="serpent_spear",
-               by=True, clickable=["桃♥3", "无中生有♥8", "杀♣J"])),
+             S("【丈八蛇矛】已选【杀】：再点一张手牌和它一起用", active="serpent_spear", cards=["杀♣10"], skill="serpent_spear",
+               by=True, clickable=["杀♣3", "杀♣10", "杀♦9", "桃♦Q", "杀♦K"])),   # the 军争 deck: probed again (2026-12-23)
         ])
 
     def test_a_prompt_that_asks_whether_to_use_a_skill_is_answered_by_the_skill_button(self):
@@ -1813,16 +1820,16 @@ class ChoiceTests(unittest.TestCase):
             # asked for 闪: 护驾 is on and lit, and its answer is no button on the line
             (lambda m, c: None,
              None,
-             S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", clickable=["闪♦J"], dim=["桃园结义♥A"])),
+             S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", clickable=["闪♥2"], dim=["桃♥Q", "桃♦Q"])),
             # the button of 护驾: its answer, at once (no button on the line stands for it)
             (lambda m, c: presenter.click_skill(m, c, "hujia"),
              K(["hujia"]),
-             S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", options=["hujia"], clickable=["闪♦J"], dim=["桃园结义♥A"],
+             S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", options=["hujia"], clickable=["闪♥2"], dim=["桃♥Q", "桃♦Q"],
                answer=K(["hujia"]))),
             # 取消 puts the answer back first: nothing is chosen and nothing is sent
             (lambda m, c: presenter.cancel(m, c),
              None,
-             S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", clickable=["闪♦J"], dim=["桃园结义♥A"])),
+             S("闪响应　曹操需要为【杀】打出第1张【闪】。", active="hujia", clickable=["闪♥2"], dim=["桃♥Q", "桃♦Q"])),
             # 奸雄 is off: its button does nothing
             (lambda m, c: presenter.click_skill(m, c, "jianxiong"),
              None,
@@ -1836,21 +1843,21 @@ class ChoiceTests(unittest.TestCase):
             # 倾国 is lit: its answers are cards of the hand
             (lambda m, c: None,
              None,
-             S("闪响应　甄姬需要为【杀】打出第1张【闪】。", active="qingguo", clickable=["借刀杀人♣Q", "闪♦5"])),
+             S("闪响应　甄姬需要为【杀】打出第1张【闪】。", active="qingguo", clickable=["铁索连环♠J", "雷杀♠8"], dim=["桃♥6"])),
             # its button does nothing: the cards are clicked in the hand
             (lambda m, c: presenter.click_skill(m, c, "qingguo"),
              None,
              SAME),
             # a black card, as a 闪 by 倾国
-            (lambda m, c: presenter.click_card(m, c, card(m, "借刀杀人")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "雷杀")["id"]),
              None,
-             S("闪响应　甄姬需要为【杀】打出第1张【闪】。", active="qingguo", options=["qingguo:card:clubs_Q_standard_1"],
-               clickable=["借刀杀人♣Q", "闪♦5"], answer=K(["qingguo:card:clubs_Q_standard_1"]))),
-            # the 闪 itself, in place of it
-            (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]),
+             S("闪响应　甄姬需要为【杀】打出第1张【闪】。", active="qingguo", options=["qingguo:card:spades_8_contention_1"],
+               clickable=["铁索连环♠J", "雷杀♠8"], dim=["桃♥6"], answer=K(["qingguo:card:spades_8_contention_1"]))),
+            # the other black card, in place of it
+            (lambda m, c: presenter.click_card(m, c, card(m, "铁索连环")["id"]),
              None,
-             S("闪响应　甄姬需要为【杀】打出第1张【闪】。", active="qingguo", options=["flash:card:diamonds_5_standard_1"],
-               clickable=["借刀杀人♣Q", "闪♦5"], answer=K(["flash:card:diamonds_5_standard_1"]))),
+             S("闪响应　甄姬需要为【杀】打出第1张【闪】。", active="qingguo", options=["qingguo:card:spades_J_contention_1"],
+               clickable=["铁索连环♠J", "雷杀♠8"], dim=["桃♥6"], answer=K(["qingguo:card:spades_J_contention_1"]))),   # the 军争 deck: probed again (2026-12-23)
         ])
 
     def test_a_locked_skill_is_a_tag_and_a_lord_skill_is_one_while_I_am_not_the_lord(self):
@@ -1916,9 +1923,9 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([region_of(self.made[name]) for name in ("opening", "spectate", "result")],
                          [
                              [("qixi", "button", False, False, None, "")],
-                             [("qixi", "button", False, False, None, "")],
-                             [("qixi", "button", False, False, None, "")]
-                         ])
+                             [("guanxing", "button", False, False, None, ""), ("kongcheng", "tag", False, False, None, "")],
+                             [("guanxing", "button", False, False, None, ""), ("kongcheng", "tag", False, False, None, "")]
+                         ])   # the 军争 deck: the made games seat different heroes now (2026-12-23)
         region = presenter.plan(self.guanyu_spear, presenter.Choice())["skills"]
         weapon, held = region[1], me(self.guanyu_spear)["slots"][0]["card"]      # 丈八蛇矛, in the slot of the weapon
         self.assertEqual([entry["id"] for entry in region], ["wusheng", "serpent_spear"])
@@ -1945,7 +1952,7 @@ class ChoiceTests(unittest.TestCase):
             with self.subTest(label=label, card=name):
                 self.assertEqual(option_words(label, {"name": name} if name else None), words)
         order = self.guanxing_order
-        self.assertEqual([option["label"] for option in order["request"]["options"]], ["将剩余牌按原顺序置于牌堆底", "下一张牌堆顶：杀 diamonds:6", "下一张牌堆顶：闪 hearts:K"])
+        self.assertEqual([option["label"] for option in order["request"]["options"]], ["将剩余牌按原顺序置于牌堆底", "下一张牌堆顶：五谷丰登 hearts:4", "下一张牌堆顶：乐不思蜀 hearts:6"])   # the 军争 deck
         # the answers that are cards are chosen in the tray and are no longer buttons with pictures on the line (2026-12-11)
         self.assertEqual([(button["id"], button["text"], bool(button["card"])) for button in presenter.plan(order, presenter.Choice())["buttons"]],
                          [("done", "将剩余牌按原顺序置于牌堆底", False)])
@@ -2005,7 +2012,7 @@ class ChoiceTests(unittest.TestCase):
         choice.sync(model)
         plan = presenter.plan(model, choice)
         self.assertEqual((model["request"]["prompt"], model["request"]["min"], model["request"]["max"], plan["word"], shown(plan)),
-                         ("zhiheng_cards", 1, 5, "弃置", []))                 # every answer is a card of the hand
+                         ("zhiheng_cards", 1, 6, "弃置", []))                 # every answer is a card of the hand (the 军争 deck: 6 dealt)
         self.assertTrue(plan["context"].endswith("（可以多选：选好以后点「弃置」）"))
         self.assertEqual((plan["cancelOn"], plan["decline"]), (False, None))    # no way to decline the discard
         cards = [card for card in model["hand"] if card["option"]][:3]
@@ -2062,7 +2069,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([(bool(entry["card"]), entry["checked"]) for entry in plan["buttons"]], [(False, False)])
         done = model["request"]["options"][0]
         self.assertEqual(shown(plan), [(done["id"], done["label"], False)])
-        self.assertEqual([plan["tray"]["layout"], said_tray(plan["tray"])[5][0][2]], ["order", ((None, "杀♦6", ""), (None, "闪♥K", ""))])
+        self.assertEqual([plan["tray"]["layout"], said_tray(plan["tray"])[5][0][2]],
+                         ["order", ((None, "五谷丰登♥4", ""), (None, "乐不思蜀♥6", ""))])   # the 军争 deck
         # an answer goes down by its id wherever the page shows it (``click_button``) and the key that confirms answers it
         take = self.harvest["request"]["options"][0]["id"]
         self.assertEqual(presenter.click_button(self.harvest, choice, take), K([take]))      # one card is all it asks: the click is the answer
@@ -2106,13 +2114,15 @@ class ChoiceTests(unittest.TestCase):
     def test_what_is_chosen_belongs_to_the_request_it_was_chosen_for(self):
         model, choice = self.guanyu, presenter.Choice()
         choice.sync(model)
-        kill = card(model, "杀", "diamonds")
+        kill = card(model, "杀")   # the 军争 deck: the 杀 of that hand is the hearts J
         presenter.click_card(model, choice, kill["id"])
-        self.assertEqual(choice.asked, 2)      # the cue of the draw phase is the game's first request (2026-12-18)
+        self.assertEqual(choice.asked, 11)     # the cue of the draw phase is the game's first request; the 军争 deck adds
+                                       # the discard cue of that turn too (probed again 2026-12-23)
         choice.sync(dict(model))                                                   # the same request again: it stands
         self.assertEqual(choice.cards, [kill["id"]])
         choice.sync(self.made["opening"])                                          # a pause: nothing is kept
-        self.assertEqual(choice.data(), dict(asked=None, cards=[], skill=None, by_skill=False, targets=[], chosen=[], default=None))
+        self.assertEqual(choice.data(), dict(asked=None, cards=[], skill=None, by_skill=False, targets=[], chosen=[], default=None,
+                                             as_kind=None))   # the 王牌 kind menu of the 军争 round
         gone = dict(model, hand=[card for card in model["hand"] if card["id"] != kill["id"]])
         presenter.click_card(model, choice, kill["id"])
         self.assertEqual(presenter.plan(gone, choice)["context"], presenter.PLAYING)   # the model no longer has the card
@@ -2134,43 +2144,43 @@ class ChoiceTests(unittest.TestCase):
              None,
              ("请选择要使用的手牌或技能", "")),
             # a card that is for a seat
-            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
              None,
-             ("请选择【决斗】的目标", "点要指定的角色")),
+             ("请选择【杀】的目标", "点要指定的角色")),
             # a seat it cannot be for: nothing
             (lambda m, c: presenter.click_seat(m, c, "nobody"),
              None,
              SAME),
             # the seat it can be for
-            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+            (lambda m, c: presenter.click_seat(m, c, "AI4"),
              None,
-             ("已选【决斗】→ 孙权", "点「使用」，或换一名角色")),
+             ("已选【杀】→ 张飞", "点「使用」，或换一名角色")),
             # the seat clicked again: let go
-            (lambda m, c: presenter.click_seat(m, c, "AI1"),
+            (lambda m, c: presenter.click_seat(m, c, "AI4"),
              None,
-             ("请选择【决斗】的目标", "点要指定的角色")),
+             ("请选择【杀】的目标", "点要指定的角色")),
             # the card clicked again: it comes up
-            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]),
              None,
              ("请选择要使用的手牌或技能", "")),
             # a card that needs no seat
-            (lambda m, c: presenter.click_card(m, c, card(m, "青龙偃月刀")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]),
              None,
-             ("已选【青龙偃月刀】", "点「使用」")),
-        ], as_said=hinted)
-        self.walk(borrow_offered(dict(FIVE, seed=BASE_SEED, identity="lord")), [
+             ("已选【桃】", "点「使用」")),
+        ], as_said=hinted)   # the 军争 deck: probed again (2026-12-23)
+        self.walk(borrow_offered(dict(FIVE, seed=20261205, identity="lord")), [   # the 军争 deck: the game of the walk above
             # the card: two seats are to be chosen
-            (lambda m, c: presenter.click_card(m, c, "card:clubs_K_standard_1"),
+            (lambda m, c: presenter.click_card(m, c, "card:clubs_Q_standard_1"),
              None,
              ("请选择【借刀杀人】的目标", "点两名角色")),
             # who holds the weapon
-            (lambda m, c: presenter.click_seat(m, c, "AI2"),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"),
              None,
-             ("已选【借刀杀人】→ 周瑜", "再点一名角色")),
+             ("已选【借刀杀人】→ 司马懿", "再点一名角色")),
             # and whom its 杀 is aimed at
-            (lambda m, c: presenter.click_seat(m, c, "AI4"),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             ("已选【借刀杀人】→ 周瑜、张飞", "点「使用」，或换一名角色")),
+             ("已选【借刀杀人】→ 司马懿、黄盖", "点「使用」，或换一名角色")),
         ], as_said=hinted)
 
     def test_the_hint_of_a_skill_says_how_many_cards_and_seats_are_left_to_click(self):
@@ -2184,17 +2194,18 @@ class ChoiceTests(unittest.TestCase):
              None,
              ("请选择要使用的手牌或技能", "【奇袭】点一张手牌，再点要指定的角色")),
             # a dim card: nothing
-            (lambda m, c: presenter.click_card(m, c, card(m, "爪黄飞电")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "火攻")["id"]),
              None,
              SAME),
             # a black card
-            (lambda m, c: presenter.click_card(m, c, card(m, "决斗", "clubs")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "兵粮寸断")["id"]),
              None,
-             ("请选择【决斗】的目标", "点要指定的角色")),
+             ("请选择【兵粮寸断】的目标", "点要指定的角色")),
             # the seat
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             ("已选【决斗】→ 黄盖", "点「使用」，或换一名角色")),
+             ("已选【兵粮寸断】→ 黄盖", "点「使用」，或换一名角色")),
+        # 仁德 takes a seat and no card (the 军争 deck: probed again 2026-12-23)
         ], as_said=hinted)
         # 仁德 takes a seat and no card
         self.walk(self.liubei, [
@@ -2228,13 +2239,13 @@ class ChoiceTests(unittest.TestCase):
             (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]),
              None,
              ("已选【桃】：再点一张手牌和它一起用", "")),
-            (lambda m, c: presenter.click_card(m, c, card(m, "无中生有")["id"]),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "clubs", "10")["id"]),
              None,
-             ("请选择【桃】【无中生有】的目标", "点要指定的角色")),
+             ("请选择【桃】【杀】的目标", "点要指定的角色")),
             (lambda m, c: presenter.click_seat(m, c, "AI1"),
              None,
-             ("已选【桃】【无中生有】→ 黄盖", "点「使用」，或换一名角色")),
-        ], as_said=hinted)
+             ("已选【桃】【杀】→ 张飞", "点「使用」，或换一名角色")),
+        ], as_said=hinted)   # the 军争 deck: probed again (2026-12-23)
 
     def test_the_hint_of_a_prompt_is_what_it_asks_and_under_it_what_it_says_of_it(self):
         """A prompt: the hint is its title and under it its message -- the rules' own words --, with how many answers it
@@ -2250,13 +2261,13 @@ class ChoiceTests(unittest.TestCase):
                  self.harvest, made["wild"], self.jianxiong]
         self.assertEqual([hinted_of(model) for model in asked], [
             ("闪响应", "甘宁需要为【杀】打出第1张【闪】。"),
-            ("弃牌阶段", "手牌上限4张；当前5张，还需弃置1张。"),
+            ("弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。"),   # the 军争 deck
             ("观星", "可查看牌堆顶至多五张牌，并选择牌堆顶顺序。"),
             ("观星排序", "逐张选择要置于牌堆顶的顺序；完成后剩余牌按原顺序置底。"),
             ("突袭", "先选择一至两名目标，再依次随机取得其手牌。"),
             ("制衡", "选择一张或多张手牌与／或装备弃置。（可以多选：选好以后点「弃置」）"),
             ("五谷丰登", "请选择一张展示牌；此效果不能主动放弃。"),
-            ("耐力", "将受到1点伤害，可以弃置1张【泥】防止之。"),
+            ("马力", "准备阶段，可以弃置1张【泥】，对至多1名其他角色各造成1点伤害。"),   # the 军争 deck: the wild sample lands on the 马力 ask
             ("奸雄", "牌造成伤害且曹操存活，可取得仍在结算中的伤害牌。")])
         for model in asked:
             plan = presenter.plan(model, presenter.Choice())
@@ -2294,18 +2305,20 @@ class ChoiceTests(unittest.TestCase):
         are chosen there and are no longer buttons on the line under the hand (2026-12-11)."""
         self.assertEqual([self.tray_shown(model) for model in (self.harvest,)], [
             ("pick", "五谷丰登", "请选择一张展示牌；此效果不能主动放弃。", 1, 1,
-             (("shown", "展示牌", (("take:card:diamonds_8_standard_2", "杀♦8", ""), ("take:card:clubs_A_standard_1", "诸葛连弩♣A", ""))),))])
+             (("shown", "展示牌", ((None, "顺手牵羊♠4", "f"), ("take:card:clubs_K_standard_2", "无懈可击♣K", ""),
+                                   ("take:card:diamonds_4_standard_2", "顺手牵羊♦4", ""), ("take:card:hearts_8_standard_1", "桃♥8", ""),
+                                   ("take:card:clubs_8_standard_2", "杀♣8", ""))),))])   # the 军争 deck: probed again (2026-12-23)
         # 过河拆桥's settlement is one 段 (2026-12-22): its area place is answered in the slots of the seat, and
         # where the area has several to take the card place follows in the pick.  The 段's max counts both places.
         self.assertEqual([self.tray_shown(model) for model in (self.guanxing_order, self.area_hand, self.area_full)], [
             ("order", "观星排序", "逐张选择要置于牌堆顶的顺序；完成后剩余牌按原顺序置底。", 1, 1,
-             (("top", "牌堆顶", ((None, "杀♦6", ""), (None, "闪♥K", ""))), ("bottom", "牌堆底", ()))),
-            ("areas", "过河拆桥", "选择吕蒙的一个有牌区域。", 1, 1,
-             (("areas", "", (("hand", "×2", ""), (None, "[武器]", "f"), (None, "[防具]", "f"), (None, "[+1 马]", "f"),
+             (("top", "牌堆顶", ((None, "五谷丰登♥4", ""), (None, "乐不思蜀♥6", ""))), ("bottom", "牌堆底", ()))),
+            ("areas", "过河拆桥", "选择夏侯惇的一个有牌区域。", 1, 1,
+             (("areas", "", (("hand", "×3", ""), (None, "[武器]", "f"), (None, "[防具]", "f"), (None, "[+1 马]", "f"),
                              (None, "[-1 马]", "f"), (None, "[判定区]", "f"))),)),
-            ("areas", "过河拆桥", "选择孙尚香的一个有牌区域。", 1, 2,
-             (("areas", "", ((None, "[手牌]", "f"), ("equipment", "贯石斧♦5", ""), ("equipment", "[防具]", "f"),
-                             ("equipment", "爪黄飞电♥K", ""), ("equipment", "[-1 马]", "f"), (None, "[判定区]", "f"))),))])   # an empty slot of an area that has cards: not to be chosen
+            ("areas", "过河拆桥", "选择周瑜的一个有牌区域。", 1, 2,
+             (("areas", "", (("hand", "×2", ""), ("equipment", "青釭剑♠6", ""), ("equipment", "[防具]", "f"),
+                             ("equipment", "骅骝♦K", ""), ("equipment", "[-1 马]", "f"), (None, "[判定区]", "f"))),))])   # an empty slot of an area that has cards: not to be chosen (the 军争 deck, 2026-12-23)
         # every card of these is the person's own: no tray, the hand answers
         self.assertEqual([self.tray_shown(model) for model in (self.made["prompt"], self.made["discard"], self.zhiheng_cards, self.caocao_flash)],
                          [None] * 4)
@@ -2343,14 +2356,14 @@ class ChoiceTests(unittest.TestCase):
             plan = presenter.plan(model, presenter.Choice())
             self.assertEqual((plan["tray"], plan["buttons"]), (None, []), model["request"]["prompt"])
         self.assertEqual([said(model, presenter.Choice())[3:5] for model in (flash, discard, self.zhiheng_cards, self.caocao_flash, self.wuxie)], [
-            (("闪♦2", "闪♥K"), ()),
-            (("杀♣10", "借刀杀人♣K", "桃♥6", "过河拆桥♣3", "杀♣10"), ()),
-            (("雌雄双股剑♠2@装备", "爪黄飞电♥K@装备"), ()),                # nothing in the hand at that stop: my equipment, on loan
-            (("闪♦J",), ("桃园结义♥A",)),                                # the card that cannot answer is dimmed
-            (("无懈可击♦Q",), ("万箭齐发♥A", "桃♥7", "贯石斧♦5"))])          # a window of 无懈可击: 无懈可击 alone answers
+            (("闪♦8", "闪♦4"), ("火攻♥2",)),                             # the 军争 deck: probed again (2026-12-23)
+            (("借刀杀人♣K", "闪♦4", "闪♥Q", "桃♥3", "闪♥2", "闪♥2"), ()),   # in the order the prompt offers them
+            (("闪♥K", "闪♦10", "杀♠8", "绝影♠5@装备"), ()),               # the hand answers, and my 绝影 on loan with it
+            (("闪♥2",), ("桃♥Q", "桃♦Q")),                              # the cards that cannot answer are dimmed
+            (("无懈可击♥A",), ("闪♥2", "杀♣J"))])                        # a window of 无懈可击: 无懈可击 alone answers
         self.assertEqual((self.wuxie["request"]["prompt"], self.wuxie["request"]["title"], said(self.wuxie, presenter.Choice())[0],
                           presenter.plan(self.wuxie, presenter.Choice())["cancelTip"]),
-                         ("nullification", "无懈窗口", "无懈窗口　【无中生有】对陆逊的效果。", "不使用无懈"))
+                         ("nullification", "无懈窗口", "无懈窗口　【无中生有】对沙漠蜻蜓的效果。", "不使用无懈"))   # the 军争 deck
 
     def test_in_the_tray_that_picks_a_click_answers_where_one_card_is_asked_and_leaves_a_dim_card_alone(self):
         """``click_tray`` in the tray that picks: where one card is all the rules ask for, the click is the confirm itself
@@ -2366,10 +2379,12 @@ class ChoiceTests(unittest.TestCase):
                          [None] * 3)
         self.assertEqual(choice.chosen, [])
         take = self.harvest["request"]["options"][0]["id"]
-        self.assertEqual(presenter.click_tray(self.harvest, choice, "shown", 0),      # the one that answers: the click is the confirm
-                         {"type": "choice", "ids": [take]})
+        self.assertEqual(presenter.click_tray(self.harvest, choice, "shown", 1),      # the one that answers: the click is the confirm
+                         {"type": "choice", "ids": [take]})   # (the 军争 deck: the taken card stands first, dim)
         self.assertEqual((choice.chosen, presenter.use(self.harvest, choice), self.tray_shown(self.harvest, choice)[5][0][2]),
-                         ([take], {"type": "choice", "ids": [take]}, ((take, "杀♦8", "n"), ("take:card:clubs_A_standard_1", "诸葛连弩♣A", ""))))
+                         ([take], {"type": "choice", "ids": [take]},
+                          ((None, "顺手牵羊♠4", "f"), (take, "无懈可击♣K", "n"), ("take:card:diamonds_4_standard_2", "顺手牵羊♦4", ""),
+                           ("take:card:hearts_8_standard_1", "桃♥8", ""), ("take:card:clubs_8_standard_2", "杀♣8", ""))))   # the 军争 deck
         self.assertIsNone(presenter.cancel(self.harvest, choice))      # 取消 puts back what the tray chose
         self.assertEqual((choice.chosen, presenter.use(self.harvest, choice)), ([], None))
         # nothing is asked of the player: a click in a tray comes to nothing
@@ -2435,8 +2450,9 @@ class ChoiceTests(unittest.TestCase):
         where it stands in the row of the hand, on loan; where nothing is asked of the player a click comes to nothing."""
         flash, choice = self.made["prompt"], presenter.Choice()
         choice.sync(flash)
-        first, second = [card["option"] for card in flash["hand"]]
-        first_id, second_id = [card["id"] for card in flash["hand"]]
+        # the 军争 deck: the first flash stop deals three cards, two of them answer (2026-12-23)
+        first, second = [card["option"] for card in flash["hand"] if card["option"]]
+        first_id, second_id = [card["id"] for card in flash["hand"] if card["option"]]
         self.assertIsNone(presenter.click_card(flash, choice, first_id))
         self.assertEqual((choice.chosen, presenter.cards_down(flash, choice), presenter.use(flash, choice)),
                          ([first], [first_id], {"type": "choice", "ids": [first]}))
@@ -2448,7 +2464,7 @@ class ChoiceTests(unittest.TestCase):
         # a card that cannot answer the prompt is dimmed, and a click on it comes to nothing
         cao = self.caocao_flash
         choice.sync(cao)
-        self.assertIsNone(presenter.click_card(cao, choice, card(cao, "桃园结义")["id"]))
+        self.assertIsNone(presenter.click_card(cao, choice, card(cao, "桃")["id"]))   # the 军争 deck: no 桃园结义 dealt, a 桃 cannot answer
         self.assertEqual((choice.chosen, presenter.use(cao, choice)), ([], None))
         # a card that is neither in the hand nor on loan, and the id of an answer that is a skill
         self.assertEqual([presenter.click_card(cao, choice, card_id) for card_id in ("card:nowhere", "hujia")], [None, None])
@@ -2456,7 +2472,7 @@ class ChoiceTests(unittest.TestCase):
         # an answer that is not a card of the hand: my equipment (制衡 with nothing in the hand), clicked where it stands on loan
         choice.sync(self.zhiheng_cards)
         lent = presenter.loans_of(self.zhiheng_cards)
-        option = self.zhiheng_cards["request"]["options"][0]["id"]
+        option = lent[0]["option"]   # the loan's own answer (the 军争 deck deals the hand cards first)
         self.assertIsNone(presenter.click_card(self.zhiheng_cards, choice, lent[0]["id"]))
         self.assertEqual((choice.chosen, presenter.cards_down(self.zhiheng_cards, choice), presenter.use(self.zhiheng_cards, choice)),
                          ([option], [lent[0]["id"]], {"type": "choice", "ids": [option]}))
@@ -2478,63 +2494,64 @@ class ChoiceTests(unittest.TestCase):
         # 花舞's spend is one 段 (2026-12-22): which 【花】 is the place, 取消 the effect not used
         self.assertEqual([(model["request"]["prompt"], model["request"]["min"], model["request"]["max"]) for model in (give, flower)],
                          [("ask:yaowen:give", 1, 1), ("huawu:draw", 0, 1)])
-        self.assertEqual([label(item) for item in give["hand"]], ["闪电♥Q", "闪♦4"])
+        self.assertEqual([label(item) for item in give["hand"]], ["无懈可击♣K"])   # the 军争 deck: probed again (2026-12-23)
         self.assertEqual([(slot["id"], slot["card"]["id"] if slot["card"] else None) for slot in mine["slots"]],
-                         [("weapon", "card:spades_6_standard_2"), ("armor", None), ("horse_plus_one", None), ("horse_minus_one", None)])
-        self.assertEqual(lent(give), [("青釭剑♠6@装备", "give:card:spades_6_standard_2")])
+                         [("weapon", "card:spades_A_contention_1"), ("armor", None),
+                          ("horse_plus_one", "card:diamonds_K_contention_1"), ("horse_minus_one", None)])
+        self.assertEqual(lent(give), [("古锭刀♠A@装备", "give:card:spades_A_contention_1"), ("骅骝♦K@装备", "give:card:diamonds_K_contention_1")])
         loan = presenter.loans_of(give)[0]
         # the card as the seat has it, with where it lies and the answer it stands for
-        self.assertEqual({key: value for key, value in loan.items() if key not in ("from", "option")}, card_view("card:spades_6_standard_2", self.theme))
-        self.assertEqual((set(loan) - set(card_view("card:spades_6_standard_2", self.theme)), loan["from"], loan["option"]),
-                         ({"from", "option"}, "装备", "give:card:spades_6_standard_2"))
+        self.assertEqual({key: value for key, value in loan.items() if key not in ("from", "option")}, card_view("card:spades_A_contention_1", self.theme))
+        self.assertEqual((set(loan) - set(card_view("card:spades_A_contention_1", self.theme)), loan["from"], loan["option"]),
+                         ({"from", "option"}, "装备", "give:card:spades_A_contention_1"))
         self.assertEqual((presenter.LOAN_LABELS, presenter.plan(give, presenter.Choice())["loans"], presenter.plan(flower, presenter.Choice())["loans"]),
                          ({"equip": "装备", "judge": "判定"}, presenter.loans_of(give), presenter.loans_of(flower)))
         self.assertEqual(said(give, presenter.Choice()),
-                         S("妖吻　交给花疗环环一张牌。", clickable=["闪♦4", "闪电♥Q", "青釭剑♠6@装备"]))
+                         S("妖吻　交给花疗环环一张牌。", clickable=["无懈可击♣K", "骅骝♦K@装备", "古锭刀♠A@装备"]))
         choice = presenter.Choice()
         choice.sync(give)
         self.assertIsNone(presenter.click_card(give, choice, loan["id"]))
         plan = presenter.plan(give, choice)
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), plan["useOn"], plan["useTip"], presenter.use(give, choice)),
-                         (["give:card:spades_6_standard_2"], ["card:spades_6_standard_2"], True, "青釭剑 ♠6", K(["give:card:spades_6_standard_2"])))
+                         (["give:card:spades_A_contention_1"], ["card:spades_A_contention_1"], True, "古锭刀 ♠A", K(["give:card:spades_A_contention_1"])))
         presenter.click_card(give, choice, loan["id"])                 # clicked again: it comes up
         self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.use(give, choice)), ([], [], None))
         # the prompt takes one card: a card of the hand clicked after the loan takes its place, and the loan takes the card's
-        hand = next(item for item in give["hand"] if item["id"] == "card:hearts_Q_EX_1")
-        for first, second, down in ((loan["id"], hand["id"], (["give:card:hearts_Q_EX_1"], ["card:hearts_Q_EX_1"], "闪电 ♥Q")),
-                                    (hand["id"], loan["id"], (["give:card:spades_6_standard_2"], ["card:spades_6_standard_2"], "青釭剑 ♠6"))):
+        hand = next(item for item in give["hand"] if item["id"] == "card:clubs_K_standard_2")
+        for first, second, down in ((loan["id"], hand["id"], (["give:card:clubs_K_standard_2"], ["card:clubs_K_standard_2"], "无懈可击 ♣K")),
+                                    (hand["id"], loan["id"], (["give:card:spades_A_contention_1"], ["card:spades_A_contention_1"], "古锭刀 ♠A"))):
             presenter.click_card(give, choice, first)
             presenter.click_card(give, choice, second)
             self.assertEqual((choice.chosen, presenter.cards_down(give, choice), presenter.plan(give, choice)["useTip"]), down)
         # a card of the hand goes down WITH one on loan where the prompt takes several: the same request made up to take three
         several = dict(give, request=dict(give["request"], max=3))
         self.assertEqual(said(several, presenter.Choice()),
-                         S("妖吻　交给花疗环环一张牌。（可以多选：选好以后点「确定」）", clickable=["闪♦4", "闪电♥Q", "青釭剑♠6@装备"]))
+                         S("妖吻　交给花疗环环一张牌。（可以多选：选好以后点「确定」）", clickable=["无懈可击♣K", "骅骝♦K@装备", "古锭刀♠A@装备"]))
         choice = presenter.Choice()                                # another choice: the request keeps its number, so sync would keep what is down
         choice.sync(several)
         presenter.click_card(several, choice, hand["id"])
         presenter.click_card(several, choice, loan["id"])
         self.assertEqual((choice.chosen, presenter.cards_down(several, choice), presenter.plan(several, choice)["useTip"]),
-                         (["give:card:hearts_Q_EX_1", "give:card:spades_6_standard_2"], ["card:hearts_Q_EX_1", "card:spades_6_standard_2"],
-                          "闪电 ♥Q；青釭剑 ♠6"))
+                         (["give:card:clubs_K_standard_2", "give:card:spades_A_contention_1"], ["card:clubs_K_standard_2", "card:spades_A_contention_1"],
+                          "无懈可击 ♣K；古锭刀 ♠A"))
         # a pile of mine: every card of it that answers, named with the pile's word
         pile = next(pile for pile in me(flower)["piles"] if pile["id"] == "flower")
         self.assertEqual((pile["name"], pile["hidden"], [card["id"] for card in pile["cards"]]),
-                         ("花", 0, ["card:hearts_K_standard_1", "card:hearts_A_standard_2", "card:spades_2_standard_2"]))
-        self.assertEqual(lent(flower), [("爪黄飞电♥K@花", "discard:card:hearts_K_standard_1"), ("万箭齐发♥A@花", "discard:card:hearts_A_standard_2"),
-                                        ("雌雄双股剑♠2@花", "discard:card:spades_2_standard_2")])
+                         ("花", 0, ["card:clubs_2_standard_1", "card:clubs_A_contention_1", "card:clubs_5_standard_1"]))
+        self.assertEqual(lent(flower), [("八卦阵♣2@花", "discard:card:clubs_2_standard_1"), ("白银狮子♣A@花", "discard:card:clubs_A_contention_1"),
+                                        ("的卢♣5@花", "discard:card:clubs_5_standard_1")])
         self.assertEqual(said(flower, presenter.Choice()),
                          S("花舞　弃置一张【花】：摸一张牌。", active="huawu",
-                           clickable=["爪黄飞电♥K@花", "万箭齐发♥A@花", "雌雄双股剑♠2@花"],
-                           dim=["杀♣5", "闪♦J"]))
+                           clickable=["八卦阵♣2@花", "白银狮子♣A@花", "的卢♣5@花"],
+                           dim=["借刀杀人♣K"]))
         # one of the three: the first clicked goes down, the next takes its place
         choice.sync(flower)
         lent_flower = presenter.loans_of(flower)
         presenter.click_card(flower, choice, lent_flower[0]["id"])
-        self.assertEqual((choice.chosen, presenter.use(flower, choice)), (["discard:card:hearts_K_standard_1"], K(["discard:card:hearts_K_standard_1"])))
+        self.assertEqual((choice.chosen, presenter.use(flower, choice)), (["discard:card:clubs_2_standard_1"], K(["discard:card:clubs_2_standard_1"])))
         presenter.click_card(flower, choice, lent_flower[1]["id"])
         self.assertEqual((choice.chosen, presenter.cards_down(flower, choice), presenter.plan(flower, choice)["useTip"]),
-                         (["discard:card:hearts_A_standard_2"], ["card:hearts_A_standard_2"], "万箭齐发 ♥A"))
+                         (["discard:card:clubs_A_contention_1"], ["card:clubs_A_contention_1"], "白银狮子 ♣A"))
         # where the prompt takes several (the same request made up to take three): all three go down, in the order they were clicked
         plenty = dict(flower, request=dict(flower["request"], max=3,
                                            context=dict(flower["request"]["context"],
@@ -2544,10 +2561,10 @@ class ChoiceTests(unittest.TestCase):
         for card in presenter.loans_of(plenty):
             presenter.click_card(plenty, choice, card["id"])
         self.assertEqual((choice.chosen, presenter.cards_down(plenty, choice), presenter.plan(plenty, choice)["useTip"], presenter.use(plenty, choice)),
-                         (["discard:card:hearts_K_standard_1", "discard:card:hearts_A_standard_2", "discard:card:spades_2_standard_2"],
-                          ["card:hearts_K_standard_1", "card:hearts_A_standard_2", "card:spades_2_standard_2"],
-                          "爪黄飞电 ♥K；万箭齐发 ♥A；雌雄双股剑 ♠2",
-                          K(["discard:card:hearts_K_standard_1", "discard:card:hearts_A_standard_2", "discard:card:spades_2_standard_2"])))
+                         (["discard:card:clubs_2_standard_1", "discard:card:clubs_A_contention_1", "discard:card:clubs_5_standard_1"],
+                          ["card:clubs_2_standard_1", "card:clubs_A_contention_1", "card:clubs_5_standard_1"],
+                          "八卦阵 ♣2；白银狮子 ♣A；的卢 ♣5",
+                          K(["discard:card:clubs_2_standard_1", "discard:card:clubs_A_contention_1", "discard:card:clubs_5_standard_1"])))   # the 军争 deck
         # a request made up to have every kind at once, for a real stop with a card of my judgement area offered is rare: a card of
         # the hand, my weapon, a card in my judgement area and one of a pile of mine
         flash, kill, peach = (card_view(f"card:{which}", self.theme) for which in
@@ -2566,8 +2583,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual((presenter.tray_of(model, presenter.Choice()), lent(model)),
                          (None, [("过河拆桥♣3@装备", "discard:card:e1"), ("桃♥4@判定", "discard:card:j1"), ("闪♦2@泥", "discard:card:p1")]))
         self.assertEqual(said(model, presenter.Choice()),
-                         S("弃牌阶段　手牌上限4张；当前5张，还需弃置1张。（可以多选：选好以后点「弃置」）",
-                           clickable=["闪♦2", "过河拆桥♣3@装备", "桃♥4@判定", "闪♦2@泥"], dim=["过河拆桥♣3"]))
+                         S("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。（可以多选：选好以后点「弃置」）",
+                           clickable=["闪♦2", "过河拆桥♣3@装备", "桃♥4@判定", "闪♦2@泥"], dim=["过河拆桥♣3"]))   # the 军争 deck
         choice.sync(model)
         for card_id in ("card:e1", "card:j1", "card:p1"):
             presenter.click_card(model, choice, card_id)
@@ -2600,20 +2617,20 @@ class ChoiceTests(unittest.TestCase):
         self.assertIsNone(presenter.click_seat(model, choice, "AI1"))          # nothing answers at once in a 段
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["targeted"], plan["answer"], plan["useTip"], plan["useOn"], plan["cancelOn"], plan["context"]),
-                         (["AI1"], K(["discard:card:hearts_7_standard_1", "target:AI1"]), "桃 ♥7；预言鸟", True, True,
-                          "【祈愿】已选【桃】→ 预言鸟"))
-        self.assertEqual(presenter.use(model, choice), K(["discard:card:hearts_7_standard_1", "target:AI1"]))
+                         (["AI1"], K(["discard:card:hearts_5_contention_1", "target:AI1"]), "桃 ♥5；黄月英", True, True,
+                          "【祈愿】已选【桃】→ 黄月英"))
+        self.assertEqual(presenter.use(model, choice), K(["discard:card:hearts_5_contention_1", "target:AI1"]))
         own = presenter.Choice()
         own.sync(model)
         presenter.click_card(model, own, peach["id"])
         self.assertIsNone(presenter.click_seat(model, own, "P1"))              # the person's own plate: the answer's place
         plan = presenter.plan(model, own)
         self.assertEqual((plan["targeted"], plan["useTip"], plan["answer"]),
-                         (["P1"], "桃 ♥7；吉利蛋", K(["discard:card:hearts_7_standard_1", "target:P1"])))
+                         (["P1"], "桃 ♥5；吉利蛋", K(["discard:card:hearts_5_contention_1", "target:P1"])))
         self.assertEqual(presenter.cancel(model, own), K(["pass"]))            # 取消 is the whole 段 not used, picks and all
         self.assertEqual((own.chosen, presenter.plan(model, own)["answer"]),
-                         (["discard:card:hearts_7_standard_1", "target:P1"],
-                          K(["discard:card:hearts_7_standard_1", "target:P1"])))
+                         (["discard:card:hearts_5_contention_1", "target:P1"],
+                          K(["discard:card:hearts_5_contention_1", "target:P1"])))
 
     def test_the_cost_of_a_skill_is_its_question_and_its_buttons_answer_as_they_are_clicked(self):
         """剑刃 (2026-12-20, the user's words: 不需要发动技能和弃置牌的两次确定，而是直接可以选择弃置的牌然后点一次确定…
@@ -2630,11 +2647,10 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([place["kind"] for place in model["request"]["context"]["segment"]],
                          ["jianren:cost", "jianren:what", "jianren:target"])
         self.assertEqual([(option["id"], option["category"], bool(option.get("tip"))) for option in model["request"]["options"]],
-                         [("pass", "pass", False), ("discard:card:hearts_5_standard_1", "discard", False),
-                          ("discard:card:hearts_K_standard_1", "discard", False), ("discard:card:hearts_7_standard_2", "discard", False),
-                          ("discard:card:spades_7_standard_1", "discard", False), ("discard:card:hearts_6_standard_1", "discard", False),
+                         [("pass", "pass", False), ("discard:card:clubs_2_contention_1", "discard", False),
+                          ("discard:card:clubs_A_standard_2", "discard", False), ("discard:card:diamonds_10_contention_1", "discard", False),
                           ("boost", "branch", False), ("uncounted", "branch", False), ("both", "branch", True),
-                          ("target:AI2", "target", False)])
+                          ("target:AI3", "target", False)])   # the 军争 deck: three cards dealt (2026-12-23)
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["word"], plan["use"], plan["useOn"], plan["cancelOn"], plan["cancelTip"], plan["decline"],
                           plan["targetable"], plan["tray"]),
@@ -2642,49 +2658,49 @@ class ChoiceTests(unittest.TestCase):
         self.assertIsNone(presenter.use(model, choice))                 # nothing chosen: the key sends no empty choice
         self.assertEqual(said(model, choice),
                          S("剑刃　弃置一张其他牌，然后选择一项：此杀对其中一名目标伤害+1，或此杀不计次数（次数用尽亦可）。",
-                           active="jianren", clickable=["麒麟弓♥5", "爪黄飞电♥K", "无中生有♥7", "南蛮入侵♠7", "桃♥6"]))
+                           active="jianren", clickable=["藤甲♣2", "决斗♣A", "闪♦10"]))   # the 军争 deck
         # a card of the hand goes down and the key says 弃置; the cost takes ONE card (most=1: a second click takes the
         # first's place); clicked again it comes up; 取消 puts it back before it declines
-        peach = next(card for card in model["hand"] if card["name"] == "桃")
-        bow = next(card for card in model["hand"] if card["name"] == "麒麟弓")
+        peach = next(card for card in model["hand"] if card["name"] == "决斗")   # the 军争 deck: this hand's cost card (2026-12-23)
+        bow = next(card for card in model["hand"] if card["name"] == "藤甲")
         self.assertIsNone(presenter.click_card(model, choice, peach["id"]))
         self.assertEqual((choice.chosen, presenter.plan(model, choice)["useOn"], presenter.use(model, choice)),
-                         (["discard:card:hearts_6_standard_1"], False, None))       # the branch and whom are still to come
+                         (["discard:card:clubs_A_standard_2"], False, None))       # the branch and whom are still to come
         presenter.click_card(model, choice, bow["id"])
-        self.assertEqual(choice.chosen, ["discard:card:hearts_5_standard_1"])       # one card: the second takes the first's place
+        self.assertEqual(choice.chosen, ["discard:card:clubs_2_contention_1"])       # one card: the second takes the first's place
         presenter.click_card(model, choice, bow["id"])                              # clicked again it comes up
         self.assertEqual(presenter.use(model, choice), None)
         presenter.click_card(model, choice, peach["id"])
         self.assertEqual(presenter.cancel(model, choice), K(["pass"]))   # the 段's 取消 is the whole 段 not used
-        self.assertEqual(choice.chosen, ["discard:card:hearts_6_standard_1"])       # what was down stays down
+        self.assertEqual(choice.chosen, ["discard:card:clubs_A_standard_2"])       # what was down stays down
         # the branch: chosen in its place; the target's place opens on two of the branches and the seat is clicked on
         # its plate; 确定 sends the three
         plan = presenter.plan(model, choice)
         self.assertEqual([button["id"] for button in plan["buttons"]], ["boost", "uncounted", "both"])
         self.assertEqual([button["tip"] for button in plan["buttons"]],
                          ["", "", "两项都执行。背水（每回合限一次）：此杀结算后，其存活目标可依次视为对你使用无距离限制且不计次数的【杀】。"])
-        self.assertIsNone(presenter.click_seat(model, choice, "AI2"))     # the branch's place is asked first: not open yet
+        self.assertIsNone(presenter.click_seat(model, choice, "AI3"))     # the branch's place is asked first: not open yet
         self.assertEqual(presenter.click_button(model, choice, "nope"), None)
         self.assertIsNone(presenter.click_button(model, choice, "both"))
         plan = presenter.plan(model, choice)
-        self.assertEqual((plan["targetable"], plan["detail"]), (["AI2"], "伤害+1的目标。"))
-        self.assertIsNone(presenter.click_seat(model, choice, "AI2"))
+        self.assertEqual((plan["targetable"], plan["detail"]), (["AI3"], "伤害+1的目标。"))
+        self.assertIsNone(presenter.click_seat(model, choice, "AI3"))
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["useOn"], plan["answer"], plan["useTip"], plan["context"]),
-                         (True, K(["discard:card:hearts_6_standard_1", "both", "target:AI2"]),
-                          "桃 ♥6；背水；雪米", "【剑刃】已选【桃】→ 背水→ 雪米"))
-        self.assertEqual(presenter.use(model, choice), K(["discard:card:hearts_6_standard_1", "both", "target:AI2"]))
+                         (True, K(["discard:card:clubs_A_standard_2", "both", "target:AI3"]),
+                          "决斗 ♣A；背水；勾魂眼", "【剑刃】已选【决斗】→ 背水→ 勾魂眼"))   # the 军争 deck: AI3 is 勾魂眼
+        self.assertEqual(presenter.use(model, choice), K(["discard:card:clubs_A_standard_2", "both", "target:AI3"]))
         # a branch chosen after the target's place was filled: the seat is left with nowhere (and comes down no more)
         own = presenter.Choice()
         own.sync(model)
         presenter.click_card(model, own, peach["id"])
         presenter.click_button(model, own, "boost")
-        presenter.click_seat(model, own, "AI2")
+        presenter.click_seat(model, own, "AI3")
         presenter.click_button(model, own, "uncounted")
         plan = presenter.plan(model, own)
         self.assertEqual((own.chosen, plan["useOn"], plan["answer"]),
-                         (["discard:card:hearts_6_standard_1", "uncounted"], True,
-                          K(["discard:card:hearts_6_standard_1", "uncounted"])))
+                         (["discard:card:clubs_A_standard_2", "uncounted"], True,
+                          K(["discard:card:clubs_A_standard_2", "uncounted"])))   # the 军争 deck
 
     def test_the_costs_of_the_second_batch_are_the_question_of_their_skill_and_a_cost_of_two_is_two_or_nothing(self):
         """The second batch of the same day (the user's word: 检查并优化当前案例里提到的，所有游戏里类似的操作机制): 26 skills
@@ -2703,7 +2719,7 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([next(option["label"] for option in model["request"]["options"] if option["category"] == "pass")
                           for model in (qiyuan, shuangren, yaowen, mixuan)], ["取消", "不拼点", "取消", "取消"])
         # the 段s: the cost is the first place, whom the second -- both sent by the key that confirms
-        for model, first_id, seat in ((qiyuan, "card:hearts_2_standard_1", "P1"), (yaowen, "card:diamonds_5_standard_1", "AI1")):
+        for model, first_id, seat in ((qiyuan, "card:hearts_3_standard_1", "P1"), (yaowen, "card:hearts_4_standard_1", "AI1")):  # the 军争 deck: probed again
             with self.subTest(prompt=model["request"]["prompt"]):
                 answer_of = {card["id"]: card["option"] for card in model["hand"] if card.get("option")}
                 first = answer_of[first_id]
@@ -2731,27 +2747,29 @@ class ChoiceTests(unittest.TestCase):
                 self.assertEqual((plan["useOn"], plan["answer"], presenter.use(model, choice)),
                                  (True, K([first, f"target:{seat}"]), K([first, f"target:{seat}"])))
         self.assertEqual([(option["id"], option["category"]) for option in qiyuan["request"]["options"]],
-                         [("pass", "pass"), ("discard:card:hearts_4_standard_1", "discard"), ("discard:card:hearts_2_standard_1", "discard"),
-                          ("discard:card:hearts_K_standard_2", "discard"), ("discard:card:hearts_7_standard_1", "discard"),
-                          ("target:P1", "target"), ("target:AI1", "target")])
+                         [("pass", "pass"), ("discard:card:hearts_3_standard_1", "discard"), ("discard:card:diamonds_7_standard_1", "discard"),
+                          ("discard:card:diamonds_2_standard_1", "discard"),
+                          ("target:P1", "target"), ("target:AI1", "target")])   # the 军争 deck: three red cards dealt (2026-12-23)
         self.assertEqual(said(qiyuan, presenter.Choice()),
                          S("祈愿　结束阶段，可以弃置一张红色牌，令一名角色获得【愿】：其下个准备阶段移除之，期间累计减少至少2点体力，则回复1点体力并摸一张牌；"
-                           "否则摸两张牌。", active="qiyuan", clickable=["桃♥4", "闪♥2", "闪♥K", "桃♥7"]))
+                           "否则摸两张牌。", active="qiyuan", clickable=["桃♥3", "闪♦7", "闪♦2"], dim=["闪电♠A"]))   # the 军争 deck: probed again
         self.assertEqual(said(shuangren, presenter.Choice()),
                          S("双刃　可以与玛狃拉拼点，点数较小者因此【决斗】受到的伤害+1。", active="shuangren",
-                           clickable=["八卦阵♣2", "决斗♣A", "杀♦K", "方天画戟♦Q"]))
-        # 妖吻: whom comes after the cost; no loan stands at this stop of this game any more (the loans of a 段 are
-        # pinned at the 妖吻's give above, tests.test_shark_presenter's loans test)
-        self.assertEqual([(entry["id"], entry["option"], entry.get("from")) for entry in presenter.loans_of(yaowen)], [])
+                           clickable=["桃♥8", "古锭刀♠A", "麒麟弓♥5"]))   # the 军争 deck: probed again
+        # 妖吻: whom comes after the cost; the 军争 deck (2026-12-23) deals the cost from the hand and the
+        # equipped 方天画戟 and 赤兔 stand on loan (the loans of a 段 are pinned at the 妖吻's give above too)
+        self.assertEqual([(entry["id"], entry["option"], entry.get("from")) for entry in presenter.loans_of(yaowen)],
+                         [("card:diamonds_Q_standard_2", "discard:card:diamonds_Q_standard_2", "装备"),
+                          ("card:hearts_5_standard_2", "discard:card:hearts_5_standard_2", "装备")])
         self.assertEqual(said(yaowen, presenter.Choice()),
                          S("妖吻　本回合没有造成过伤害；可以弃置一张红色牌，令一名其他角色回复1点体力。", active="yaowen",
-                           clickable=["闪♦6", "无懈可击♦Q", "闪♦5"]))
+                           clickable=["桃♥4", "桃♦3", "桃♦Q", "方天画戟♦Q@装备", "赤兔♥5@装备"], dim=["闪电♠A"]))
         choice = presenter.Choice()
-        self.assertIsNone(presenter.click_card(yaowen, choice, "card:diamonds_5_standard_1"))
+        self.assertIsNone(presenter.click_card(yaowen, choice, "card:hearts_4_standard_1"))
         self.assertIsNone(presenter.click_seat(yaowen, choice, "AI1"))
         self.assertEqual((choice.chosen, presenter.use(yaowen, choice)),
-                         (["discard:card:diamonds_5_standard_1", "target:AI1"],
-                          K(["discard:card:diamonds_5_standard_1", "target:AI1"])))
+                         (["discard:card:hearts_4_standard_1", "target:AI1"],
+                          K(["discard:card:hearts_4_standard_1", "target:AI1"])))
         # 突袭: exactly two of the cards shown, in the tray -- the key is dark for one and lit for two; then the secret
         # pick of one of them is the second place, the same card clicked again
         choice = presenter.Choice()
@@ -2762,34 +2780,34 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual((plan["tray"]["layout"], plan["tray"]["min"], plan["tray"]["max"]), ("pick", 0, 4))
         self.assertEqual(plan["context"], "突袭　可以使用突袭：选择君主蛇的两张牌，双方各秘密选择其中至少一张。（要选2张，选好以后点「确定」）")
         self.assertEqual([(zone["id"], [item["option"] for item in zone["items"]]) for zone in plan["tray"]["zones"]],
-                         [("shown", ["name:card:clubs_Q_standard_1", "name:card:hearts_Q_EX_1", "name:card:diamonds_K_standard_2"])])
+                         [("shown", ["name:card:spades_9_contention_1", "name:card:clubs_7_contention_1", "name:card:diamonds_6_contention_1", "name:card:hearts_7_contention_1"])])   # the 军争 deck: four shown
         self.assertIsNone(presenter.click_tray(mixuan, choice, "shown", 0))
         self.assertEqual((choice.chosen, presenter.plan(mixuan, choice)["useOn"], presenter.use(mixuan, choice)),
-                         (["name:card:clubs_Q_standard_1"], False, None))
+                         (["name:card:spades_9_contention_1"], False, None))
         self.assertIsNone(presenter.click_tray(mixuan, choice, "shown", 1))
         self.assertEqual((choice.chosen, presenter.use(mixuan, choice)),                         # whom I pick is still to come
-                         (["name:card:clubs_Q_standard_1", "name:card:hearts_Q_EX_1"], None))
+                         (["name:card:spades_9_contention_1", "name:card:clubs_7_contention_1"], None))
         plan = presenter.plan(mixuan, choice)
         self.assertEqual([(zone["id"], [item["option"] for item in zone["items"]]) for zone in plan["tray"]["zones"]],
-                         [("shown", ["pick:card:clubs_Q_standard_1", "pick:card:hearts_Q_EX_1"])])   # the cards stand once, for the pick now
+                         [("shown", ["pick:card:spades_9_contention_1", "pick:card:clubs_7_contention_1"])])   # the cards stand once, for the pick now
         self.assertIsNone(presenter.click_tray(mixuan, choice, "shown", 0))
         self.assertEqual((choice.chosen, presenter.plan(mixuan, choice)["useOn"], presenter.use(mixuan, choice)),
-                         (["name:card:clubs_Q_standard_1", "name:card:hearts_Q_EX_1", "pick:card:clubs_Q_standard_1"], True,
-                          K(["name:card:clubs_Q_standard_1", "name:card:hearts_Q_EX_1", "pick:card:clubs_Q_standard_1"])))
+                         (["name:card:spades_9_contention_1", "name:card:clubs_7_contention_1", "pick:card:spades_9_contention_1"], True,
+                          K(["name:card:spades_9_contention_1", "name:card:clubs_7_contention_1", "pick:card:spades_9_contention_1"])))
         self.assertIsNone(presenter.click_tray(mixuan, choice, "shown", 1))   # the pick takes both of the named
         self.assertEqual((choice.chosen, presenter.use(mixuan, choice), presenter.plan(mixuan, choice)["useTip"]),
-                         (["name:card:clubs_Q_standard_1", "name:card:hearts_Q_EX_1", "pick:card:clubs_Q_standard_1", "pick:card:hearts_Q_EX_1"],
-                          K(["name:card:clubs_Q_standard_1", "name:card:hearts_Q_EX_1", "pick:card:clubs_Q_standard_1", "pick:card:hearts_Q_EX_1"]),
-                          "借刀杀人 ♣Q；闪电 ♥Q；借刀杀人 ♣Q；闪电 ♥Q"))
+                         (["name:card:spades_9_contention_1", "name:card:clubs_7_contention_1", "pick:card:spades_9_contention_1", "pick:card:clubs_7_contention_1"],
+                          K(["name:card:spades_9_contention_1", "name:card:clubs_7_contention_1", "pick:card:spades_9_contention_1", "pick:card:clubs_7_contention_1"]),
+                          "酒 ♠9；雷杀 ♣7；酒 ♠9；雷杀 ♣7"))   # the 军争 deck
         c2 = presenter.Choice()
         c2.sync(mixuan)
         self.assertIsNone(presenter.click_tray(mixuan, c2, "shown", 0))   # one of two: dark
-        self.assertEqual((c2.chosen, presenter.plan(mixuan, c2)["useOn"]), (["name:card:clubs_Q_standard_1"], False))
+        self.assertEqual((c2.chosen, presenter.plan(mixuan, c2)["useOn"]), (["name:card:spades_9_contention_1"], False))
         self.assertIsNone(presenter.click_tray(mixuan, c2, "shown", 0))   # clicked again it comes up
         self.assertEqual(c2.chosen, [])
         presenter.click_tray(mixuan, c2, "shown", 0)
         presenter.click_tray(mixuan, c2, "shown", 1)
-        self.assertEqual(c2.chosen, ["name:card:clubs_Q_standard_1", "name:card:hearts_Q_EX_1"])
+        self.assertEqual(c2.chosen, ["name:card:spades_9_contention_1", "name:card:clubs_7_contention_1"])
         self.assertEqual(presenter.cancel(mixuan, c2), K(["pass"]))       # the 段's 取消 is the whole 段 not used
         # 冰魄: two cards of the hand, or 不发动
         bingpo = dict(qiyuan, request=dict(qiyuan["request"], prompt="bingpo:pay", min=2, max=2, title="冰魄",
@@ -2805,16 +2823,16 @@ class ChoiceTests(unittest.TestCase):
         plan = presenter.plan(bingpo, choice)
         self.assertEqual((plan["context"], plan["word"], plan["useOn"], plan["cancelOn"], plan["cancelTip"], plan["decline"], plan["tray"]),
                          ("冰魄　你可以弃置两张手牌，防止此伤害。（要选2张，选好以后点「弃置」）", "弃置", False, True, "不发动", K(["pass"]), None))
-        self.assertEqual(said(bingpo, choice), S("冰魄　你可以弃置两张手牌，防止此伤害。（要选2张，选好以后点「弃置」）", clickable=["桃♥4", "闪♥2", "闪♥K", "桃♥7"]))
-        self.assertIsNone(presenter.click_card(bingpo, choice, "card:hearts_2_standard_1"))
-        self.assertEqual((choice.chosen, presenter.use(bingpo, choice)), (["discard:card:hearts_2_standard_1"], None))     # one of two: dark
-        self.assertIsNone(presenter.click_card(bingpo, choice, "card:hearts_4_standard_1"))
+        self.assertEqual(said(bingpo, choice), S("冰魄　你可以弃置两张手牌，防止此伤害。（要选2张，选好以后点「弃置」）", clickable=["桃♥3", "闪♦7", "闪♦2"], dim=["闪电♠A"]))
+        self.assertIsNone(presenter.click_card(bingpo, choice, "card:hearts_3_standard_1"))
+        self.assertEqual((choice.chosen, presenter.use(bingpo, choice)), (["discard:card:hearts_3_standard_1"], None))     # one of two: dark
+        self.assertIsNone(presenter.click_card(bingpo, choice, "card:diamonds_7_standard_1"))
         self.assertEqual((choice.chosen, presenter.use(bingpo, choice), presenter.plan(bingpo, choice)["useTip"]),
-                         (["discard:card:hearts_2_standard_1", "discard:card:hearts_4_standard_1"],
-                          K(["discard:card:hearts_2_standard_1", "discard:card:hearts_4_standard_1"]), "闪 ♥2；桃 ♥4"))
-        self.assertIsNone(presenter.click_card(bingpo, choice, "card:hearts_7_standard_1"))       # a third takes the first's place
+                         (["discard:card:hearts_3_standard_1", "discard:card:diamonds_7_standard_1"],
+                          K(["discard:card:hearts_3_standard_1", "discard:card:diamonds_7_standard_1"]), "桃 ♥3；闪 ♦7"))   # the 军争 deck: probed again
+        self.assertIsNone(presenter.click_card(bingpo, choice, "card:diamonds_2_standard_1"))       # a third takes the first's place
         self.assertEqual((choice.chosen, presenter.use(bingpo, choice)),
-                         (["discard:card:hearts_4_standard_1", "discard:card:hearts_7_standard_1"], K(["discard:card:hearts_4_standard_1", "discard:card:hearts_7_standard_1"])))
+                         (["discard:card:diamonds_7_standard_1", "discard:card:diamonds_2_standard_1"], K(["discard:card:diamonds_7_standard_1", "discard:card:diamonds_2_standard_1"])))
         self.assertIsNone(presenter.cancel(bingpo, choice))
         self.assertEqual((choice.chosen, presenter.use(bingpo, choice)), ([], None))
         self.assertEqual(presenter.cancel(bingpo, choice), K(["pass"]))
@@ -2851,76 +2869,79 @@ class ChoiceTests(unittest.TestCase):
         person's own seat among them.  The play offers one action for each pair; the key that confirms comes on only
         once a whole pair is chosen; after one seat is chosen only the seats that complete an action with it can be
         clicked; either seat may be clicked first (the answer names them as the card does)."""
-        card_id = "card:clubs_K_standard_1"
+        card_id = "card:clubs_Q_standard_1"   # the 军争 deck: the 借刀杀人 of that game
 
         def said(model: dict, choice: presenter.Choice) -> tuple:
             plan = presenter.plan(model, choice)
             return S(plan["context"], targetable=plan["targetable"], targeted=plan["targeted"], answer=plan["answer"])
 
-        five = borrow_offered(dict(FIVE, seed=BASE_SEED, identity="lord"))
+        five = borrow_offered(dict(FIVE, seed=20261205, identity="lord"))   # the 军争 deck: probed again (2026-12-23)
         actions = [action for action in five["request"]["actions"] if action["id"].startswith("play:borrow_sword:")]
         self.assertEqual([(action["targets"], action["target_names"]) for action in actions],
-                         [(["AI2", "P1"], ["周瑜", "甘宁"]), (["AI2", "AI4"], ["周瑜", "张飞"])])
+                         [(["AI3", "AI1"], ["司马懿", "黄盖"]), (["AI3", "AI2"], ["司马懿", "黄月英"]),
+                          (["AI3", "P1"], ["司马懿", "诸葛亮"]), (["AI2", "AI3"], ["黄月英", "司马懿"]),
+                          (["AI2", "P1"], ["黄月英", "诸葛亮"])])   # the 军争 deck: five pairs (2026-12-23)
         self.assertEqual((actions[0]["card"]["name"], actions[0]["card"]["id"], presenter.seats_needed(actions)), ("借刀杀人", card_id, 2))
         choice = presenter.Choice()
         choice.sync(five)
         self.assertIsNone(presenter.click_card(five, choice, card_id))
-        self.assertEqual(said(five, choice), S("已选【借刀杀人】：点两名角色", targetable=["AI2", "P1", "AI4"]))
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】：点两名角色", targetable=["AI3", "AI1", "AI2", "P1"]))
         self.assertIsNone(presenter.use(five, choice))                 # no seat yet: nothing to confirm
-        self.assertIsNone(presenter.click_seat(five, choice, "AI2"))    # who holds the weapon
-        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 周瑜：再点一名角色", targetable=["AI2", "P1", "AI4"], targeted=["AI2"]))
+        self.assertIsNone(presenter.click_seat(five, choice, "AI3"))    # who holds the weapon
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 司马懿：再点一名角色", targetable=["AI3", "AI1", "AI2", "P1"], targeted=["AI3"]))
         self.assertIsNone(presenter.use(five, choice))                 # one seat is not the card: the key that confirms stays off
-        self.assertIsNone(presenter.click_seat(five, choice, "AI1"))    # a seat the card cannot name
-        self.assertEqual(choice.targets, ["AI2"])
-        self.assertIsNone(presenter.click_seat(five, choice, "AI4"))
-        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 周瑜、张飞", targetable=["AI2", "P1", "AI4"], targeted=["AI2", "AI4"],
-                                              answer=A(f"play:borrow_sword:{card_id}:AI2:AI4")))
-        self.assertEqual(presenter.use(five, choice), A(f"play:borrow_sword:{card_id}:AI2:AI4"))
-        self.assertIsNone(presenter.click_seat(five, choice, "AI4"))    # the second seat clicked again: let go
-        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 周瑜：再点一名角色", targetable=["AI2", "P1", "AI4"], targeted=["AI2"]))
+        self.assertIsNone(presenter.click_seat(five, choice, "AI4"))    # a seat the card cannot name
+        self.assertEqual(choice.targets, ["AI3"])
+        self.assertIsNone(presenter.click_seat(five, choice, "AI1"))
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 司马懿、黄盖", targetable=["AI3", "AI1", "AI2", "P1"], targeted=["AI3", "AI1"],
+                                              answer=A(f"play:borrow_sword:{card_id}:AI3:AI1")))
+        self.assertEqual(presenter.use(five, choice), A(f"play:borrow_sword:{card_id}:AI3:AI1"))
+        self.assertIsNone(presenter.click_seat(five, choice, "AI1"))    # the second seat clicked again: let go
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 司马懿：再点一名角色", targetable=["AI3", "AI1", "AI2", "P1"], targeted=["AI3"]))
         self.assertIsNone(presenter.click_seat(five, choice, "P1"))     # the person's own seat is among those in reach
         self.assertEqual((said(five, choice), presenter.plan(five, choice)["useTip"]),
-                         (S("已选【借刀杀人】→ 周瑜、甘宁", targetable=["AI2", "P1", "AI4"], targeted=["AI2", "P1"],
-                            answer=A(f"play:borrow_sword:{card_id}:AI2:P1")), "使用【借刀杀人】　→ 周瑜、甘宁"))
+                         (S("已选【借刀杀人】→ 司马懿、诸葛亮", targetable=["AI3", "AI1", "AI2", "P1"], targeted=["AI3", "P1"],
+                            answer=A(f"play:borrow_sword:{card_id}:AI3:P1")), "使用【借刀杀人】　→ 司马懿、诸葛亮"))
         self.assertIsNone(presenter.cancel(five, choice))
         self.assertEqual(said(five, choice), S(presenter.PLAYING, targetable=[]))
         # the other way round: the one the 杀 is aimed at first; the answer names the seats as the card does
         presenter.click_card(five, choice, card_id)
         presenter.click_seat(five, choice, "P1")
-        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 甘宁：再点一名角色", targetable=["AI2", "P1"], targeted=["P1"]))
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 诸葛亮：再点一名角色", targetable=["AI3", "P1", "AI2"], targeted=["P1"]))   # the 军争 deck: probed again
         self.assertIsNone(presenter.use(five, choice))
         presenter.click_seat(five, choice, "AI2")
-        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 甘宁、周瑜", targetable=["AI2", "P1", "AI4"], targeted=["P1", "AI2"],
-                                              answer=A(f"play:borrow_sword:{card_id}:AI2:P1")))
+        self.assertEqual(said(five, choice), S("已选【借刀杀人】→ 诸葛亮、黄月英", targetable=["AI3", "AI1", "AI2", "P1"], targeted=["P1", "AI2"],
+                                              answer=A(f"play:borrow_sword:{card_id}:AI2:P1")))   # the 军争 deck
         # two wielders, the second reaching one seat only (made up: a shape the games at hand do not come to): once a seat
         # is chosen, only the seats that complete an action with it can be clicked
-        shaped = borrow_offered(dict(FIVE, seed=BASE_SEED, identity="lord"))
+        shaped = borrow_offered(dict(FIVE, seed=20261205, identity="lord"))   # the 军争 deck: the game of the walk above
         extra = dict(actions[0], id=f"play:borrow_sword:{card_id}:AI3:AI4", targets=["AI3", "AI4"], target_names=["大乔", "张飞"])
         shaped["request"]["actions"] = [*shaped["request"]["actions"], extra]
         choice = presenter.Choice()
         choice.sync(shaped)
         presenter.click_card(shaped, choice, card_id)
-        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】：点两名角色", targetable=["AI2", "P1", "AI4", "AI3"]))
+        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】：点两名角色", targetable=["AI3", "AI1", "AI2", "P1", "AI4"]))
         presenter.click_seat(shaped, choice, "AI4")
-        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】→ 张飞：再点一名角色", targetable=["AI2", "AI4", "AI3"], targeted=["AI4"]))
+        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】→ 大乔：再点一名角色", targetable=["AI3", "AI4"], targeted=["AI4"]))   # the 军争 deck: AI4 is 大乔 at that seed
         self.assertIsNone(presenter.click_seat(shaped, choice, "P1"))    # in the reach of the other wielder only: not now
         self.assertEqual(choice.targets, ["AI4"])
         presenter.click_seat(shaped, choice, "AI3")
-        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】→ 张飞、大乔", targetable=["AI2", "P1", "AI4", "AI3"], targeted=["AI4", "AI3"],
+        self.assertEqual(said(shaped, choice), S("已选【借刀杀人】→ 大乔、司马懿", targetable=["AI3", "AI1", "AI2", "P1", "AI4"], targeted=["AI4", "AI3"],
                                                 answer=A(f"play:borrow_sword:{card_id}:AI3:AI4")))
         # a duel: the wielder's reach holds the person alone, and that seat is chosen like any other
         duel = borrow_offered(dict(DUEL, seed=20261208))
         actions = [action for action in duel["request"]["actions"] if action["id"].startswith("play:borrow_sword:")]
         self.assertEqual([(action["targets"], action["target_names"]) for action in actions], [(["AI1", "P1"], ["貂蝉", "吕布"])])
+        duel_id = actions[0]["card"]["id"]   # the 军争 deck: the duel's own 借刀杀人 (clubs_K here, clubs_Q in the game of five)
         choice.sync(duel)
-        presenter.click_card(duel, choice, card_id)
+        presenter.click_card(duel, choice, duel_id)
         self.assertEqual(said(duel, choice), S("已选【借刀杀人】：点两名角色", targetable=["AI1", "P1"]))
         presenter.click_seat(duel, choice, "AI1")
         self.assertEqual(said(duel, choice), S("已选【借刀杀人】→ 貂蝉：再点一名角色", targetable=["AI1", "P1"], targeted=["AI1"]))
         self.assertIsNone(presenter.use(duel, choice))
         presenter.click_seat(duel, choice, "P1")
         self.assertEqual(said(duel, choice), S("已选【借刀杀人】→ 貂蝉、吕布", targetable=["AI1", "P1"], targeted=["AI1", "P1"],
-                                              answer=A(f"play:borrow_sword:{card_id}:AI1:P1")))
+                                              answer=A(f"play:borrow_sword:{duel_id}:AI1:P1")))
 
     def test_the_tray_of_the_harvest_holds_every_card_that_was_revealed_and_a_card_taken_already_is_dimmed(self):
         """五谷丰登 (2026-12-11, the user asked: “五谷丰登的响应栏里，应该一直出现全部初始牌（已被选择的虚化，不可选择）”).  The rules say
@@ -2930,15 +2951,14 @@ class ChoiceTests(unittest.TestCase):
         before.  Until that day the tray held the cards left only."""
         late = first_stop(dict(FIVE, seed=20261208, identity="rebel"), PROMPT, "harvest_pick",
                           where=lambda model: len(model["request"]["options"]) < len(model["request"]["pool"]))
-        shown = ["card:diamonds_K_standard_2", "card:spades_Q_standard_1", "card:spades_4_standard_2",
-                 "card:diamonds_4_standard_2", "card:diamonds_Q_standard_1"]            # 紫骍, 丈八蛇矛, 顺手牵羊, 顺手牵羊, 桃
+        shown = ["card:clubs_A_contention_1", "card:spades_3_contention_1", "card:diamonds_A_standard_1",
+                 "card:hearts_5_standard_1"]            # 白银狮子, 酒, 诸葛连弩, 麒麟弓 (the 军争 deck, 2026-12-23)
         self.assertEqual((late["request"]["context"], [option["id"] for option in late["request"]["options"]]),
-                         ({"pool": shown}, ["take:card:spades_4_standard_2", "take:card:diamonds_4_standard_2",
-                                            "take:card:diamonds_Q_standard_1"]))
+                         ({"pool": shown}, ["take:card:diamonds_A_standard_1", "take:card:hearts_5_standard_1"]))
         self.assertEqual(late["request"]["pool"], [card_view(card_id, self.theme) for card_id in shown])
         self.assertEqual(self.tray_shown(late), ("pick", "五谷丰登", "请选择一张展示牌；此效果不能主动放弃。", 1, 1, (
-            ("shown", "展示牌", ((None, "紫骍♦K", "f"), (None, "丈八蛇矛♠Q", "f"), ("take:card:spades_4_standard_2", "顺手牵羊♠4", ""),
-                              ("take:card:diamonds_4_standard_2", "顺手牵羊♦4", ""), ("take:card:diamonds_Q_standard_1", "桃♦Q", ""))),)))
+            ("shown", "展示牌", ((None, "白银狮子♣A", "f"), (None, "酒♠3", "f"), ("take:card:diamonds_A_standard_1", "诸葛连弩♦A", ""),
+                              ("take:card:hearts_5_standard_1", "麒麟弓♥5", ""))),)))
         choice = presenter.Choice()
         choice.sync(late)
         # the cards taken already: a click comes to nothing; one of those left goes down
@@ -2947,14 +2967,14 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual((choice.chosen, presenter.use(late, choice)), ([], None))
         presenter.click_tray(late, choice, "shown", 3)
         self.assertEqual((choice.chosen, presenter.use(late, choice)),
-                         (["take:card:diamonds_4_standard_2"], {"type": "choice", "ids": ["take:card:diamonds_4_standard_2"]}))
+                         (["take:card:hearts_5_standard_1"], {"type": "choice", "ids": ["take:card:hearts_5_standard_1"]}))
         # a duel, where the other seat takes the first card and one is left
-        duel = first_stop(dict(DUEL, seed=20261209, hero="caocao"), PROMPT, "harvest_pick",
+        duel = first_stop(dict(DUEL, seed=20261201, hero="caocao"), PROMPT, "harvest_pick",   # the 军争 deck: probed again
                           where=lambda model: len(model["request"]["options"]) < len(model["request"]["pool"]))
         self.assertEqual((duel["request"]["context"], [option["id"] for option in duel["request"]["options"]]),
-                         ({"pool": ["card:spades_3_standard_2", "card:spades_A_standard_1"]}, ["take:card:spades_A_standard_1"]))
+                         ({"pool": ["card:spades_J_standard_2", "card:clubs_3_contention_1"]}, ["take:card:clubs_3_contention_1"]))
         self.assertEqual(self.tray_shown(duel), ("pick", "五谷丰登", "请选择一张展示牌；此效果不能主动放弃。", 1, 1, (
-            ("shown", "展示牌", ((None, "顺手牵羊♠3", "f"), ("take:card:spades_A_standard_1", "闪电♠A", ""))),)))
+            ("shown", "展示牌", ((None, "顺手牵羊♠J", "f"), ("take:card:clubs_3_contention_1", "酒♣3", ""))),)))
 
     def test_the_tray_shows_the_whole_hand_and_a_card_that_answers_in_two_ways_with_its_first_answer(self):
         """A request made up to have a shape the games at hand do not come to: among the answers a card of the hand
@@ -2982,7 +3002,7 @@ class ChoiceTests(unittest.TestCase):
         choice = presenter.Choice()
         choice.sync(model)
         self.assertEqual(self.tray_shown(model, choice),
-                         ("pick", "弃牌阶段", "手牌上限4张；当前5张，还需弃置1张。", 1, 2,
+                         ("pick", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", 1, 2,   # the 军争 deck
                           (("hand", "手牌", (("o:flash", "闪♦2", ""), (None, "过河拆桥♣3", "f"))), ("equip", "装备", (("o:equip", "闪♦2", ""),)),
                            ("shown", "展示牌", (("o:s1", "过河拆桥♣3", ""), ("o:s2", "桃♥4", ""))))))
         self.assertEqual((presenter.plan(model, choice)["buttons"], presenter.decline_of(model["request"])["id"]),
@@ -3020,19 +3040,19 @@ class ChoiceTests(unittest.TestCase):
                          ({"type": "choice", "ids": ["top:" + kill]},
                           [{"prompt": "guanxing_order", "answer": {"type": "choice", "ids": ["top:" + flash]}}], True, ""))   # all on top: the rules go on by themselves
         presenter.click_tray(model, choice, "top", 0)                               # marked
-        self.assertEqual((choice.mark, self.tray_shown(model, choice)[5][0][2]), (0, ((None, "杀♦6", "m"), (None, "闪♥K", ""))))
+        self.assertEqual((choice.mark, self.tray_shown(model, choice)[5][0][2]), (0, ((None, "五谷丰登♥4", "m"), (None, "乐不思蜀♥6", ""))))   # the 军争 deck
         presenter.click_tray(model, choice, "top", 0)                               # clicked again: let go
         self.assertEqual((choice.mark, choice.order), (None, [kill, flash]))
         presenter.click_tray(model, choice, "top", 0)
         presenter.click_tray(model, choice, "top", 1)                               # swapped
         self.assertEqual((choice.mark, choice.order, choice.split), (None, [flash, kill], 2))
-        self.assertEqual(self.tray_shown(model, choice)[5][0][2], ((None, "闪♥K", ""), (None, "杀♦6", "")))
+        self.assertEqual(self.tray_shown(model, choice)[5][0][2], ((None, "乐不思蜀♥6", ""), (None, "五谷丰登♥4", "")))
         presenter.click_tray_row(model, choice, "bottom")                           # nothing is marked: nothing comes of it
         self.assertEqual(choice.order, [flash, kill])
         presenter.click_tray(model, choice, "top", 0)                               # marked, then sent to the end of the bottom row
         self.assertIsNone(presenter.click_tray_row(model, choice, "bottom"))
         self.assertEqual((choice.mark, choice.order, choice.split), (None, [kill, flash], 1))
-        self.assertEqual(self.tray_shown(model, choice)[5], (("top", "牌堆顶", ((None, "杀♦6", ""),)), ("bottom", "牌堆底", ((None, "闪♥K", ""),))))
+        self.assertEqual(self.tray_shown(model, choice)[5], (("top", "牌堆顶", ((None, "五谷丰登♥4", ""),)), ("bottom", "牌堆底", ((None, "乐不思蜀♥6", ""),))))   # the 军争 deck
         plan = presenter.plan(model, choice)
         self.assertEqual(([plan["answer"]] + [step["answer"] for step in plan["queue"]], [step["prompt"] for step in plan["queue"]]),
                          ([{"type": "choice", "ids": ["top:" + kill]}, {"type": "choice", "ids": ["done"]}, {"type": "choice", "ids": ["bottom:" + flash]}],
@@ -3050,7 +3070,7 @@ class ChoiceTests(unittest.TestCase):
         # 取消: the arrangement starts over; asked of again, the cards are as they came
         presenter.cancel(model, choice)
         self.assertEqual((choice.order, choice.mark), (None, None))
-        self.assertEqual(self.tray_shown(model, choice)[5][0][2], ((None, "杀♦6", ""), (None, "闪♥K", "")))
+        self.assertEqual(self.tray_shown(model, choice)[5][0][2], ((None, "五谷丰登♥4", ""), (None, "乐不思蜀♥6", "")))   # the 军争 deck
         # what is on top already is locked: at the order of the bottom it stands in the top row and is not moved
         table, model = stopped(dict(DUEL, hero="zhugeliang"), PROMPT, "guanxing_order")
         after = model["seq"]
@@ -3063,7 +3083,7 @@ class ChoiceTests(unittest.TestCase):
         choice.sync(bottom)
         self.assertEqual(self.tray_shown(bottom, choice),
                          ("order", "观星排序", "选择剩余牌依次置于牌堆底的顺序。", 1, 1,
-                          (("top", "牌堆顶", ((None, "杀♦6", "l"),)), ("bottom", "牌堆底", ((None, "闪♥K", ""),)))))
+                          (("top", "牌堆顶", ((None, "五谷丰登♥4", "l"),)), ("bottom", "牌堆底", ((None, "乐不思蜀♥6", ""),)))))   # the 军争 deck
         self.assertIsNone(presenter.click_tray(bottom, choice, "top", 0))
         self.assertEqual((choice.mark, choice.order, choice.split), (None, [kill, flash], 1))
         plan = presenter.plan(bottom, choice)
@@ -3080,7 +3100,8 @@ class ChoiceTests(unittest.TestCase):
         choice.sync(model)
         target = next(seat for seat in model["seats"] if seat["id"] == "AI2")
         weapon, horse = target["slots"][0]["card"]["id"], target["slots"][2]["card"]["id"]
-        self.assertEqual([entry[2] for entry in said_tray(presenter.plan(model, choice)["tray"])[5][0][2]], ["f", "", "f", "", "f", "f"])
+        # the 军争 deck (2026-12-23): the target keeps two hand cards, so the hand answers too
+        self.assertEqual([entry[2] for entry in said_tray(presenter.plan(model, choice)["tray"])[5][0][2]], ["", "", "f", "", "f", "f"])
         presenter.click_tray(model, choice, "areas", 4)                             # −1 马 holds nothing: not to be chosen
         self.assertEqual((choice.chosen, choice.note), ([], None))
         presenter.click_tray(model, choice, "areas", 1)                             # the weapon: the equipment is the area chosen
@@ -3158,20 +3179,20 @@ class ChoiceTests(unittest.TestCase):
     def test_a_段_is_opened_by_the_skill_s_button_and_asks_the_card_then_the_seat_and_使用_sends_the_whole(self):
         """英勇 (将一张【杀】当【决斗】使用): the button is the skill alone -- no seat is named with it in the play phase -- and
         its click opens the 段: the 杀 is chosen, then the seat; 使用 sends both in one answer and the skill does what it does."""
-        table, play, model = opened(SEGMENT_GAMES["yingyong"], "yingyong")
+        table, play, model = opened(SEGMENT_GAMES["yingyong"], "yingyong")   # the 军争 deck: seed 20261204
         self.assertEqual([action["id"] for action in play["request"]["actions"] if action["id"].startswith("skill:yingyong")],
                          ["skill:yingyong"])
         choice = presenter.Choice()
         choice.sync(play)
         self.assertEqual(presenter.click_skill(play, choice, "yingyong"), A("skill:yingyong"))    # the button answers at once: the skill is opened
-        kill = "use:card:diamonds_6_standard_2"
+        kill = "use:card:spades_10_standard_1"   # the 军争 deck: the 杀 of that game
         request = model["request"]
         self.assertEqual((request["kind"], request["prompt"], request["title"], request["min"], request["max"]),
                          (PROMPT, "yingyong:card", "英勇", 0, 2))
         self.assertEqual([(place["kind"], place["least"], place["most"]) for place in presenter.segment_of(request)],
                          [("yingyong:card", 1, 1), ("yingyong:seat", 1, 1)])
         self.assertEqual([(option["id"], option.get("slot")) for option in request["options"]],
-                         [("pass", None), (kill, 0), ("target:AI4", 1), ("target:AI3", 1), ("target:AI1", 1), ("target:AI2", 1)])
+                         [("pass", None), (kill, 0), ("target:AI2", 1), ("target:AI3", 1), ("target:AI4", 1), ("target:AI1", 1)])
         # the two keys stand on the page at every step of a 段 (2026-12-21: the pictures of the first draft showed none --
         # the branch of the 段 came back before the line that puts them there, and no reading was compared with a page)
         choice = presenter.Choice()
@@ -3186,31 +3207,32 @@ class ChoiceTests(unittest.TestCase):
                 self.assertEqual((plan["use"], plan["word"], plan["cancel"]), (True, "使用", True))
         self.walk(model, [
             (lambda m, c: None, None,
-             S("英勇　将一张【杀】当【决斗】使用。", "yingyong", clickable=["杀♦6"], dim=["八卦阵♠2", "南蛮入侵♠K"])),
-            (lambda m, c: presenter.click_seat(m, c, "AI4"), None, SAME),                    # a seat first: its place is not open yet
-            (lambda m, c: presenter.click_card(m, c, card(m, "八卦阵")["id"]), None, SAME),    # a card the place does not take
+             S("英勇　将一张【杀】当【决斗】使用。", "yingyong", clickable=["杀♠10"],
+               dim=["古锭刀♠A", "兵粮寸断♠10", "铁索连环♣10"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI2"), None, SAME),                    # a seat first: its place is not open yet
+            (lambda m, c: presenter.click_card(m, c, card(m, "古锭刀")["id"]), None, SAME),    # a card the place does not take
             (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]), None,
-             S("【英勇】已选【杀】：选择此【决斗】的目标。", "yingyong", options=[kill], clickable=["杀♦6"],
-               dim=["八卦阵♠2", "南蛮入侵♠K"], targetable=["AI4", "AI3", "AI1", "AI2"])),
+             S("【英勇】已选【杀】：选择此【决斗】的目标。", "yingyong", options=[kill], clickable=["杀♠10"],
+               dim=["古锭刀♠A", "兵粮寸断♠10", "铁索连环♣10"], targetable=["AI2", "AI3", "AI4", "AI1"])),
             (lambda m, c: presenter.use(m, c), None, SAME),                                # 使用 before the seat: nothing is sent
-            (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
-             S("【英勇】已选【杀】→ 摔角鹰人", "yingyong", options=[kill, "target:AI4"], clickable=["杀♦6"],
-               dim=["八卦阵♠2", "南蛮入侵♠K"], targetable=["AI4", "AI3", "AI1", "AI2"], targeted=["AI4"],
-               answer=K([kill, "target:AI4"]))),
+            (lambda m, c: presenter.click_seat(m, c, "AI2"), None,
+             S("【英勇】已选【杀】→ 波克基斯", "yingyong", options=[kill, "target:AI2"], clickable=["杀♠10"],
+               dim=["古锭刀♠A", "兵粮寸断♠10", "铁索连环♣10"], targetable=["AI2", "AI3", "AI4", "AI1"], targeted=["AI2"],
+               answer=K([kill, "target:AI2"]))),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None,                          # another seat takes its place
-             S("【英勇】已选【杀】→ 重泥挽马", "yingyong", options=[kill, "target:AI3"], clickable=["杀♦6"],
-               dim=["八卦阵♠2", "南蛮入侵♠K"], targetable=["AI4", "AI3", "AI1", "AI2"], targeted=["AI3"],
+             S("【英勇】已选【杀】→ 马超", "yingyong", options=[kill, "target:AI3"], clickable=["杀♠10"],
+               dim=["古锭刀♠A", "兵粮寸断♠10", "铁索连环♣10"], targetable=["AI2", "AI3", "AI4", "AI1"], targeted=["AI3"],
                answer=K([kill, "target:AI3"]))),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None,                          # clicked again: it comes up
-             S("【英勇】已选【杀】：选择此【决斗】的目标。", "yingyong", options=[kill], clickable=["杀♦6"],
-               dim=["八卦阵♠2", "南蛮入侵♠K"], targetable=["AI4", "AI3", "AI1", "AI2"])),
-        ])
+             S("【英勇】已选【杀】：选择此【决斗】的目标。", "yingyong", options=[kill], clickable=["杀♠10"],
+               dim=["古锭刀♠A", "兵粮寸断♠10", "铁索连环♣10"], targetable=["AI2", "AI3", "AI4", "AI1"])),
+        ])   # the 军争 deck: the walk re-pinned (2026-12-23)
         choice = presenter.Choice()
         choice.sync(model)
         presenter.click_card(model, choice, card(model, "杀")["id"])
         presenter.click_seat(model, choice, "AI3")
         self.assertEqual(presenter.use(model, choice), K([kill, "target:AI3"]))
-        transition = table.step(table.pending.id, K([kill, "target:AI3"]))
+        transition = table.step(table.pending.id, K([kill, "target:AI3"]))   # the 军争 deck: AI3 = 马超
         self.assertIn("代拉基翁发动英勇，使用【决斗】。", [event["text"] for event in transition.events if event["kind"] == "log"])
 
     def test_取消_leaves_a_段_whole_at_any_step_and_the_skill_is_not_used(self):
@@ -3244,24 +3266,24 @@ class ChoiceTests(unittest.TestCase):
         """佯攻 (将一张牌背面朝上声明为【杀】使用): any card of the hand may be the 杀.  A second card takes the first one's
         place, a second seat the first seat's; 使用 sends what is down, in the order it went down (the table reads an answer
         of a 段 by its places, whatever the order)."""
-        cards = ["杀♦6", "杀♣10", "八卦阵♠2", "南蛮入侵♠K"]
-        first, second = "use:card:diamonds_6_standard_2", "use:card:clubs_10_standard_1"
+        cards = ["顺手牵羊♠J", "杀♣2", "闪♦7", "雷杀♣8", "诸葛连弩♣A", "杀♥10"]   # the 军争 deck: the game dealt these (2026-12-23)
+        first, second = "use:card:hearts_10_standard_2", "use:card:clubs_2_standard_2"
         self.walk(opened(SEGMENT_GAMES["yanggong"], "yanggong")[2], [
             (lambda m, c: None, None, S("佯攻　将一张牌背面朝上声明为【杀】使用。", "yanggong", clickable=cards)),
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "diamonds")["id"]), None,
-             S("【佯攻】已选【杀】：选择此【杀】的目标。", "yanggong", options=[first], clickable=cards, targetable=["AI4", "AI2"])),
-            (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
-             S("【佯攻】已选【杀】→ 摔角鹰人", "yanggong", options=[first, "target:AI4"], clickable=cards,
-               targetable=["AI4", "AI2"], targeted=["AI4"], answer=K([first, "target:AI4"]))),
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "hearts")["id"]), None,
+             S("【佯攻】已选【杀】：选择此【杀】的目标。", "yanggong", options=[first], clickable=cards, targetable=["AI1", "AI2"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"), None,
+             S("【佯攻】已选【杀】→ 长尾怪手", "yanggong", options=[first, "target:AI1"], clickable=cards,
+               targetable=["AI1", "AI2"], targeted=["AI1"], answer=K([first, "target:AI1"]))),
             (lambda m, c: presenter.click_card(m, c, card(m, "杀", "clubs")["id"]), None,
-             S("【佯攻】已选【杀】→ 摔角鹰人", "yanggong", options=["target:AI4", second], clickable=cards,
-               targetable=["AI4", "AI2"], targeted=["AI4"], answer=K(["target:AI4", second]))),
+             S("【佯攻】已选【杀】→ 长尾怪手", "yanggong", options=["target:AI1", second], clickable=cards,
+               targetable=["AI1", "AI2"], targeted=["AI1"], answer=K(["target:AI1", second]))),
             (lambda m, c: presenter.click_seat(m, c, "AI2"), None,
-             S("【佯攻】已选【杀】→ 陆逊", "yanggong", options=[second, "target:AI2"], clickable=cards,
-               targetable=["AI4", "AI2"], targeted=["AI2"], answer=K([second, "target:AI2"]))),
-            (lambda m, c: presenter.click_card(m, c, card(m, "南蛮入侵")["id"]), None,                  # a third card
-             S("【佯攻】已选【南蛮入侵】→ 陆逊", "yanggong", options=["target:AI2", "use:card:spades_K_standard_2"], clickable=cards,
-               targetable=["AI4", "AI2"], targeted=["AI2"], answer=K(["target:AI2", "use:card:spades_K_standard_2"]))),
+             S("【佯攻】已选【杀】→ 貂蝉", "yanggong", options=[second, "target:AI2"], clickable=cards,
+               targetable=["AI1", "AI2"], targeted=["AI2"], answer=K([second, "target:AI2"]))),
+            (lambda m, c: presenter.click_card(m, c, card(m, "雷杀")["id"]), None,                  # a third card
+             S("【佯攻】已选【雷杀】→ 貂蝉", "yanggong", options=["target:AI2", "use:card:clubs_8_contention_1"], clickable=cards,
+               targetable=["AI1", "AI2"], targeted=["AI2"], answer=K(["target:AI2", "use:card:clubs_8_contention_1"]))),
         ])
 
     def test_another_card_after_a_seat_keeps_it_where_that_card_reaches_it_and_lets_it_go_where_it_does_not(self):
@@ -3271,41 +3293,41 @@ class ChoiceTests(unittest.TestCase):
         two 杀 and the 南蛮入侵 reach what the game dealt, 摔角鹰人 and 陆逊, and the 八卦阵 陆逊 alone -- for no game at hand
         comes to it (``tmp/seg1/probe_crafted.py`` of the round's folder printed the walks)."""
         model = copy.deepcopy(opened(SEGMENT_GAMES["yanggong"], "yanggong")[2])
-        seats = ["target:AI4", "target:AI2"]
-        spear, reach = "use:card:diamonds_6_standard_2", "use:card:clubs_10_standard_1"
-        formation, horde = "use:card:spades_2_standard_1", "use:card:spades_K_standard_2"
+        seats = ["target:AI1", "target:AI2"]
+        spear, reach = "use:card:hearts_10_standard_2", "use:card:clubs_2_standard_2"
+        formation, horde = "use:card:diamonds_7_standard_1", "use:card:clubs_8_contention_1"
         told = presenter.segment_of(model["request"])
         told[1]["after"] = {spear: seats, horde: seats, reach: ["target:AI2"], formation: ["target:AI2"]}
-        cards = ["杀♦6", "杀♣10", "八卦阵♠2", "南蛮入侵♠K"]
+        cards = ["顺手牵羊♠J", "杀♣2", "闪♦7", "雷杀♣8", "诸葛连弩♣A", "杀♥10"]
         self.walk(model, [
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "diamonds")["id"]), None,
-             S("【佯攻】已选【杀】：选择此【杀】的目标。", "yanggong", options=[spear], clickable=cards, targetable=["AI4", "AI2"])),
-            (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
-             S("【佯攻】已选【杀】→ 摔角鹰人", "yanggong", options=[spear, "target:AI4"], clickable=cards, targetable=["AI4", "AI2"],
-               targeted=["AI4"], answer=K([spear, "target:AI4"]))),
-            # the other 杀 reaches 陆逊 alone: 摔角鹰人 is let go, and a seat is asked for again
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "hearts")["id"]), None,
+             S("【佯攻】已选【杀】：选择此【杀】的目标。", "yanggong", options=[spear], clickable=cards, targetable=["AI1", "AI2"])),
+            (lambda m, c: presenter.click_seat(m, c, "AI1"), None,
+             S("【佯攻】已选【杀】→ 长尾怪手", "yanggong", options=[spear, "target:AI1"], clickable=cards, targetable=["AI1", "AI2"],
+               targeted=["AI1"], answer=K([spear, "target:AI1"]))),
+            # the other 杀 reaches 貂蝉 alone: 长尾怪手 is let go, and a seat is asked for again
             (lambda m, c: presenter.click_card(m, c, card(m, "杀", "clubs")["id"]), None,
              S("【佯攻】已选【杀】：选择此【杀】的目标。", "yanggong", options=[reach], clickable=cards, targetable=["AI2"])),
             (lambda m, c: presenter.click_seat(m, c, "AI2"), None,
-             S("【佯攻】已选【杀】→ 陆逊", "yanggong", options=[reach, "target:AI2"], clickable=cards, targetable=["AI2"],
+             S("【佯攻】已选【杀】→ 貂蝉", "yanggong", options=[reach, "target:AI2"], clickable=cards, targetable=["AI2"],
                targeted=["AI2"], answer=K([reach, "target:AI2"]))),
-            # the 八卦阵 reaches 陆逊 too: the seat chosen stands
-            (lambda m, c: presenter.click_card(m, c, card(m, "八卦阵")["id"]), None,
-             S("【佯攻】已选【八卦阵】→ 陆逊", "yanggong", options=["target:AI2", formation], clickable=cards, targetable=["AI2"],
+            # the 闪 reaches 貂蝉 too: the seat chosen stands
+            (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]), None,
+             S("【佯攻】已选【闪】→ 貂蝉", "yanggong", options=["target:AI2", formation], clickable=cards, targetable=["AI2"],
                targeted=["AI2"], answer=K(["target:AI2", formation]))),
-            # … and so does the 南蛮入侵, which reaches 摔角鹰人 as well: the seat may be changed again
-            (lambda m, c: presenter.click_card(m, c, card(m, "南蛮入侵")["id"]), None,
-             S("【佯攻】已选【南蛮入侵】→ 陆逊", "yanggong", options=["target:AI2", horde], clickable=cards, targetable=["AI4", "AI2"],
+            # … and so does the 雷杀, which reaches 长尾怪手 as well: the seat may be changed again
+            (lambda m, c: presenter.click_card(m, c, card(m, "雷杀")["id"]), None,
+             S("【佯攻】已选【雷杀】→ 貂蝉", "yanggong", options=["target:AI2", horde], clickable=cards, targetable=["AI1", "AI2"],
                targeted=["AI2"], answer=K(["target:AI2", horde]))),
-        ])
+        ])   # the 军争 deck: re-pinned (2026-12-23)
 
     def test_a_place_that_takes_one_to_two_seats_keeps_them_until_it_is_full(self):
         """杂耍 (将一张牌当【杀】使用，可增加至多两个目标): the seat place takes one to two.  The first seat clicked does not
         answer -- the key says 使用 or one more seat --; the second fills the place; a seat clicked again comes up; the cards
         of the hand stay clickable to the end, for the card may be changed (``hinted``: the two lines a page writes by its keys)."""
-        cards = ["杀♠9", "杀♣10", "闪♥K", "闪电♥Q", "南蛮入侵♠7", "过河拆桥♠Q"]
+        cards = ["杀♠10", "青釭剑♠6", "寒冰剑♠2", "闪♥2", "杀♥10", "闪♦3"]   # the 军争 deck: the game dealt these (2026-12-23)
         model = opened(SEGMENT_GAMES["zashua"], "zashua")[2]
-        kill = "use:card:spades_9_standard_2"
+        kill = "use:card:spades_10_standard_2"
         self.assertEqual([(option["id"], option.get("slot")) for option in model["request"]["options"] if option["category"] == "target"],
                          [("target:AI3", 1), ("target:AI1", 1)])
         self.walk(model, [
@@ -3333,24 +3355,24 @@ class ChoiceTests(unittest.TestCase):
             (lambda m, c: presenter.click_seat(m, c, "AI1"), None,
              S("【杂耍】已选【杀】→ 袋龙、花疗环环", "zashua", options=[kill, "target:AI3", "target:AI1"], clickable=cards,
                targetable=["AI3", "AI1"], targeted=["AI3", "AI1"], answer=K([kill, "target:AI3", "target:AI1"]))),
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "clubs")["id"]), None,              # another card: the seats stand
-             S("【杂耍】已选【杀】→ 袋龙、花疗环环", "zashua", options=["target:AI3", "target:AI1", "use:card:clubs_10_standard_1"],
+            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "hearts")["id"]), None,              # another card: the seats stand
+             S("【杂耍】已选【杀】→ 袋龙、花疗环环", "zashua", options=["target:AI3", "target:AI1", "use:card:hearts_10_standard_1"],
                clickable=cards, targetable=["AI3", "AI1"], targeted=["AI3", "AI1"],
-               answer=K(["target:AI3", "target:AI1", "use:card:clubs_10_standard_1"]))),
+               answer=K(["target:AI3", "target:AI1", "use:card:hearts_10_standard_1"]))),   # the 军争 deck
         ])
 
     def test_the_cards_a_段_offers_are_all_that_may_be_chosen_there_and_a_card_changed_keeps_the_seat(self):
         """升拳 (可将一张牌当不计入次数的【杀】使用): any card of the hand is the 杀.  A card changed after the seat keeps the seat."""
-        cards = ["杀♦7", "杀♣3", "无懈可击♠J", "杀♥10", "闪♦10", "决斗♠A", "南蛮入侵♣7"]
-        first, second = "use:card:spades_A_standard_2", "use:card:diamonds_10_standard_1"
+        cards = ["顺手牵羊♦3", "借刀杀人♣K", "赤兔♥5", "闪♦4", "杀♠7", "杀♠8"]   # the 军争 deck: the game dealt these (2026-12-23)
+        first, second = "use:card:diamonds_3_standard_2", "use:card:diamonds_4_standard_1"
         self.walk(opened(SEGMENT_GAMES["shengquan"], "shengquan")[2], [
             (lambda m, c: None, None, S("升拳　将一张牌当不计入次数的【杀】使用。", "shengquan", clickable=cards)),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None, SAME),
-            (lambda m, c: presenter.click_card(m, c, card(m, "决斗")["id"]), None,
-             S("【升拳】已选【决斗】：指定1名体力不小于你的角色。", "shengquan", options=[first], clickable=cards,
+            (lambda m, c: presenter.click_card(m, c, card(m, "顺手牵羊")["id"]), None,
+             S("【升拳】已选【顺手牵羊】：指定1名体力不小于你的角色。", "shengquan", options=[first], clickable=cards,
                targetable=["AI3", "AI1", "AI2", "AI4"])),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None,
-             S("【升拳】已选【决斗】→ 曹操", "shengquan", options=[first, "target:AI3"], clickable=cards,
+             S("【升拳】已选【顺手牵羊】→ 曹操", "shengquan", options=[first, "target:AI3"], clickable=cards,
                targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K([first, "target:AI3"]))),
             (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]), None,
              S("【升拳】已选【闪】→ 曹操", "shengquan", options=["target:AI3", second], clickable=cards,
@@ -3365,33 +3387,33 @@ class ChoiceTests(unittest.TestCase):
         model, lent = with_a_loan(opened(SEGMENT_GAMES["shengquan"], "shengquan")[2], self.theme)
         sword = "青釭剑♠6@装备"
         self.assertEqual([(lent_of["name"], lent_of["from"]) for lent_of in presenter.loans_of(model)], [("青釭剑", "装备")])
-        cards = ["杀♦7", "杀♣3", "无懈可击♠J", "杀♥10", "闪♦10", "决斗♠A", "南蛮入侵♣7"]
-        flash = "use:card:diamonds_10_standard_1"
+        cards = ["顺手牵羊♦3", "借刀杀人♣K", "赤兔♥5", "闪♦4", "杀♠7", "杀♠8"]
+        flash = "use:card:diamonds_4_standard_1"
         self.walk(model, [
-            (lambda m, c: None, None, S("升拳　将一张牌当不计入次数的【杀】使用。", "shengquan", clickable=["杀♦7", sword, *cards[1:]])),
+            (lambda m, c: None, None, S("升拳　将一张牌当不计入次数的【杀】使用。", "shengquan", clickable=["顺手牵羊♦3", sword, *cards[1:]])),
             (lambda m, c: presenter.click_card(m, c, lent["card"]["id"]), None,
-             S("【升拳】已选【青釭剑】：指定1名体力不小于你的角色。", "shengquan", options=[lent["id"]], clickable=["杀♦7", sword, *cards[1:]],
+             S("【升拳】已选【青釭剑】：指定1名体力不小于你的角色。", "shengquan", options=[lent["id"]], clickable=["顺手牵羊♦3", sword, *cards[1:]],
                targetable=["AI3", "AI1", "AI2", "AI4"])),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None,
-             S("【升拳】已选【青釭剑】→ 曹操", "shengquan", options=[lent["id"], "target:AI3"], clickable=["杀♦7", sword, *cards[1:]],
+             S("【升拳】已选【青釭剑】→ 曹操", "shengquan", options=[lent["id"], "target:AI3"], clickable=["顺手牵羊♦3", sword, *cards[1:]],
                targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K([lent["id"], "target:AI3"]))),
             (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]), None,                  # a card of the hand takes its place
-             S("【升拳】已选【闪】→ 曹操", "shengquan", options=["target:AI3", flash], clickable=["杀♦7", sword, *cards[1:]],
+             S("【升拳】已选【闪】→ 曹操", "shengquan", options=["target:AI3", flash], clickable=["顺手牵羊♦3", sword, *cards[1:]],
                targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K(["target:AI3", flash]))),
             (lambda m, c: presenter.click_card(m, c, lent["card"]["id"]), None,                  # … and it the card's
-             S("【升拳】已选【青釭剑】→ 曹操", "shengquan", options=["target:AI3", lent["id"]], clickable=["杀♦7", sword, *cards[1:]],
+             S("【升拳】已选【青釭剑】→ 曹操", "shengquan", options=["target:AI3", lent["id"]], clickable=["顺手牵羊♦3", sword, *cards[1:]],
                targetable=["AI3", "AI1", "AI2", "AI4"], targeted=["AI3"], answer=K(["target:AI3", lent["id"]]))),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None,                              # the seat let go: a card and no seat
-             S("【升拳】已选【青釭剑】：指定1名体力不小于你的角色。", "shengquan", options=[lent["id"]], clickable=["杀♦7", sword, *cards[1:]],
+             S("【升拳】已选【青釭剑】：指定1名体力不小于你的角色。", "shengquan", options=[lent["id"]], clickable=["顺手牵羊♦3", sword, *cards[1:]],
                targetable=["AI3", "AI1", "AI2", "AI4"])),
-        ])
+        ])   # the 军争 deck: re-pinned (2026-12-23)
 
     def test_a_place_of_a_段_that_takes_an_option_of_its_own_is_answered_by_the_buttons_on_the_line(self):
         """飞盘 (移除至多两枚【齿】，对一名其他角色造成等量伤害): the places are 移除几枚 and whom.  The first is answered
         by the buttons on the line -- ONE of a 段; the 段 offers no card, so nothing of the hand is clickable and the key that
         confirms says 确定.  A button clicked again comes up; another button takes the first one's place; a seat before a
         button is down is not taken."""
-        cards = ["八卦阵♠2", "杀♦6"]
+        cards = ["桃♥8", "无中生有♥9", "无中生有♥J", "闪♦4"]   # the 军争 deck: the hand of that game (2026-12-23)
         self.walk(opened(SEGMENT_GAMES["feipan"], "feipan")[2], [
             (lambda m, c: None, None,
              S("飞盘　移除几枚【齿】？", "feipan", clickable=[], dim=cards,
@@ -3435,7 +3457,7 @@ class ChoiceTests(unittest.TestCase):
         """炸蛋 (视为使用无距离限制的【杀】或【决斗】): the message of the place of the seat names what was chosen before
         it -- 选择此【杀】的目标。 on the way of the 杀, 选择此【决斗】的目标。 on the way of the 决斗 -- and what each way
         offers of the seats is what the engine lays for that way (``says`` and ``after`` of a place, per way)."""
-        cards = ["八卦阵♠2", "南蛮入侵♠K", "杀♦6"]
+        cards = ["无中生有♥7", "桃♥8", "无中生有♥9", "无中生有♥J", "闪♦4"]   # the 军争 deck: the hand of that game (2026-12-23)
         self.walk(opened(SEGMENT_GAMES["zhadan"], "zhadan")[2], [
             (lambda m, c: None, None,
              S("炸蛋　视为使用哪一张？", "zhadan", clickable=[], dim=cards,
@@ -3465,8 +3487,8 @@ class ChoiceTests(unittest.TestCase):
         On the ways of 失去1点体力 and 翻面 it is skipped and the 段 asks for the seat; on the way of the discard the card is
         chosen in the hand.  What the key that confirms says follows the way: 弃置 where a card is thrown away, 确定 on the
         ways that take no card (until 2026-12-21 it said 弃置 on every way of the 段, read from the cards one of them takes)."""
-        cards = ["八卦阵♠2", "南蛮入侵♠K", "杀♦6"]              # the hand's order, as dim says it
-        taken = ["杀♦6", "八卦阵♠2", "南蛮入侵♠K"]               # the place of the cost offers them in its order
+        cards = ["无中生有♥7", "桃♥8", "无中生有♥9", "无中生有♥J", "闪♦4"]   # the hand's order, as dim says it (军争, 2026-12-23)
+        taken = ["桃♥8", "无中生有♥J", "无中生有♥9", "闪♦4", "无中生有♥7"]   # the place of the cost offers them in its order
         model = opened(SEGMENT_GAMES["reyan"], "reyan")[2]
         self.assertEqual([(option["id"], option.get("slot")) for option in model["request"]["options"] if not option["card"]
                           and not option.get("seat") and option["category"] != "pass"],
@@ -3499,25 +3521,25 @@ class ChoiceTests(unittest.TestCase):
             (lambda m, c: presenter.click_button(m, c, "discard"), None,
              S("【热焰】已选弃置一张牌：弃置一张牌。", "reyan", options=["discard"], clickable=taken, dim=[],
                buttons=[("discard", "弃置一张牌", False), ("vigour", "失去1点体力", False), ("turn", "翻面", False)])),
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀", "diamonds")["id"]), None,
-             S("【热焰】已选弃置一张牌→ 【杀】：选择此火焰伤害的目标。", "reyan",
-               options=["discard", "discard:card:diamonds_6_standard_2"], clickable=taken, dim=[],
+            (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]), None,
+             S("【热焰】已选弃置一张牌→ 【桃】：选择此火焰伤害的目标。", "reyan",
+               options=["discard", "discard:card:hearts_8_standard_1"], clickable=taken, dim=[],
                targetable=["AI4", "AI3", "AI1", "AI2"],
                buttons=[("discard", "弃置一张牌", False), ("vigour", "失去1点体力", False), ("turn", "翻面", False)])),
             (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
-             S("【热焰】已选弃置一张牌→ 【杀】→ 摔角鹰人", "reyan",
-               options=["discard", "discard:card:diamonds_6_standard_2", "target:AI4"], clickable=taken, dim=[],
+             S("【热焰】已选弃置一张牌→ 【桃】→ 摔角鹰人", "reyan",
+               options=["discard", "discard:card:hearts_8_standard_1", "target:AI4"], clickable=taken, dim=[],
                targetable=["AI4", "AI3", "AI1", "AI2"], targeted=["AI4"],
-               answer=K(["discard", "discard:card:diamonds_6_standard_2", "target:AI4"]),
+               answer=K(["discard", "discard:card:hearts_8_standard_1", "target:AI4"]),
                buttons=[("discard", "弃置一张牌", False), ("vigour", "失去1点体力", False), ("turn", "翻面", False)])),
-        ])
+        ])   # the 军争 deck: re-pinned (2026-12-23)
 
     def test_the_place_of_a_段_that_takes_a_card_of_another_s_is_answered_in_the_tray_once_its_way_is_taken(self):
         """戏法 (指定一名其他角色，然后交换其装备区里相同位置的牌，或获得其一张手牌，然后交给其一张手牌): the place of the
         slot is answered in the tray, and only on the way of the swap -- until then no tray stands (the cards it would hold
         belong to a place the 段 is not asking in yet), and what it holds is what the seat chosen wears, not what the others
         do.  On the way of the trade the 段 has two places and no tray; its message is what the place it is asking in asks."""
-        cards = ["八卦阵♠2", "南蛮入侵♠K", "杀♦6"]
+        cards = ["无中生有♥7", "桃♥8", "无中生有♥9", "无中生有♥J", "闪♦4"]   # the 军争 deck: the hand of that game (2026-12-23)
         model = opened(SEGMENT_GAMES["xifa"], "xifa")[2]
         fresh = presenter.Choice()
         fresh.sync(model)
@@ -3528,12 +3550,12 @@ class ChoiceTests(unittest.TestCase):
             (lambda m, c: presenter.click_seat(m, c, "AI1"), None,
              S("【戏法】已选预言鸟：选择一项。", "xifa", options=["target:AI1"], clickable=[], dim=cards,
                targetable=["AI3", "AI1", "AI2"], targeted=["AI1"],
-               buttons=[("swap", "交换与其装备区里相同位置的牌", False), ("trade", "获得其一张手牌，然后交给其一张手牌", False)])),
+               buttons=[("trade", "获得其一张手牌，然后交给其一张手牌", False)])),   # the 军争 deck: 预言鸟 wears nothing, so no swap here
             (lambda m, c: presenter.click_button(m, c, "trade"), None,                    # no slot on this way: the 段 is whole
              S("【戏法】已选预言鸟→ 获得其一张手牌，然后交给其一张手牌", "xifa", options=["target:AI1", "trade"],
                clickable=[], dim=cards, targetable=["AI3", "AI1", "AI2"], targeted=["AI1"],
                answer=K(["target:AI1", "trade"]),
-               buttons=[("swap", "交换与其装备区里相同位置的牌", False), ("trade", "获得其一张手牌，然后交给其一张手牌", False)])),
+               buttons=[("trade", "获得其一张手牌，然后交给其一张手牌", False)])),
         ])
         table, play, model = opened(SEGMENT_GAMES["xifa"], "xifa")
         choice = presenter.Choice()
@@ -3544,10 +3566,10 @@ class ChoiceTests(unittest.TestCase):
         tray = said_tray(presenter.plan(model, choice)["tray"])
         self.assertEqual((tray[0], tray[1], tray[2]),
                          ("pick", "戏法", "交换相同位置的牌：选择其装备区的一张牌。"))
-        self.assertEqual(tray[5], (("shown", "展示牌", (("take:card:clubs_2_EX_1", "仁王盾♣2", ""),)),))
+        self.assertEqual(tray[5], (("shown", "展示牌", (("take:card:diamonds_A_standard_1", "诸葛连弩♦A", ""),)),))   # the 军争 deck
         presenter.click_tray(model, choice, "shown", 0)
-        self.assertEqual(hinted(model, choice), ("已选重泥挽马→ 交换与其装备区里相同位置的牌→ 【仁王盾】", "点「确定」"))
-        self.assertEqual(presenter.use(model, choice), K(["target:AI3", "swap", "take:card:clubs_2_EX_1"]))
+        self.assertEqual(hinted(model, choice), ("已选重泥挽马→ 交换与其装备区里相同位置的牌→ 【诸葛连弩】", "点「确定」"))
+        self.assertEqual(presenter.use(model, choice), K(["target:AI3", "swap", "take:card:diamonds_A_standard_1"]))
 
     def test_借刀杀人_s_wielder_and_the_aim_of_its_杀_may_name_the_same_seat_and_the_plate_is_the_place_asked_in(self):
         """恶作 (勾魂眼) as 借刀杀人: the wielder and whom its 【杀】 is for can be the same seat -- the ids of the two places
@@ -3559,39 +3581,41 @@ class ChoiceTests(unittest.TestCase):
                          ["ezuo:card", "ezuo:kind", "ezuo:target", "ezuo:target:aim"])
         self.assertEqual(sorted(option["id"] for option in model["request"]["options"] if option.get("seat")
                                 and option["id"].startswith("aim:")),
-                         ["aim:AI3", "aim:AI4", "aim:P1"])
+                         ["aim:AI1", "aim:AI4"])   # the 军争 deck: probed again (2026-12-23)
         self.walk(model, [
             (lambda m, c: None, None,
-             S("恶作　将一张红色基本牌当非延时锦囊使用。", "ezuo", clickable=["桃♥4"], dim=["寒冰剑♠2"])),
-            (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]), None,
-             S("【恶作】已选【桃】：当哪种锦囊牌使用？", "ezuo", options=["use:card:hearts_4_standard_1"],
-               clickable=["桃♥4"], dim=["寒冰剑♠2"],
+             S("恶作　将一张红色基本牌当非延时锦囊使用。", "ezuo", clickable=["闪♦4"], dim=["无中生有♥7", "无中生有♥9", "无中生有♥J"])),
+            (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]), None,
+             S("【恶作】已选【闪】：当哪种锦囊牌使用？", "ezuo", options=["use:card:diamonds_4_standard_1"],
+               clickable=["闪♦4"], dim=["无中生有♥7", "无中生有♥9", "无中生有♥J"],
                buttons=[("duel", "当【决斗】使用", False), ("dismantle", "当【过河拆桥】使用", False),
                         ("draw_two", "当【无中生有】使用", False), ("borrow_sword", "当【借刀杀人】使用", False),
                         ("barbarians", "当【南蛮入侵】使用", False), ("arrows", "当【万箭齐发】使用", False),
                         ("peach_garden", "当【桃园结义】使用", False), ("harvest", "当【五谷丰登】使用", False)])),
             (lambda m, c: presenter.click_button(m, c, "borrow_sword"), None,
-             S("【恶作】已选【桃】→ 当【借刀杀人】使用：将【桃】（♥4）当【借刀杀人】用于…", "ezuo",
-               options=["use:card:hearts_4_standard_1", "borrow_sword"], clickable=["桃♥4"], dim=["寒冰剑♠2"],
-               targetable=["AI2"],
+             S("【恶作】已选【闪】→ 当【借刀杀人】使用：将【闪】（♦4）当【借刀杀人】用于…", "ezuo",
+               options=["use:card:diamonds_4_standard_1", "borrow_sword"], clickable=["闪♦4"],
+               dim=["无中生有♥7", "无中生有♥9", "无中生有♥J"],
+               targetable=["AI3"],
                buttons=[("duel", "当【决斗】使用", False), ("dismantle", "当【过河拆桥】使用", False),
                         ("draw_two", "当【无中生有】使用", False), ("borrow_sword", "当【借刀杀人】使用", False),
                         ("barbarians", "当【南蛮入侵】使用", False), ("arrows", "当【万箭齐发】使用", False),
                         ("peach_garden", "当【桃园结义】使用", False), ("harvest", "当【五谷丰登】使用", False)])),
-            (lambda m, c: presenter.click_seat(m, c, "AI2"), None,
-             S("【恶作】已选【桃】→ 当【借刀杀人】使用→ 陆逊：其【杀】用于…", "ezuo",
-               options=["use:card:hearts_4_standard_1", "borrow_sword", "target:AI2"], clickable=["桃♥4"], dim=["寒冰剑♠2"],
-               targetable=["AI2", "P1", "AI4", "AI3"], targeted=["AI2"],
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None,
+             S("【恶作】已选【闪】→ 当【借刀杀人】使用→ 重泥挽马：其【杀】用于…", "ezuo",
+               options=["use:card:diamonds_4_standard_1", "borrow_sword", "target:AI3"], clickable=["闪♦4"],
+               dim=["无中生有♥7", "无中生有♥9", "无中生有♥J"],
+               targetable=["AI3", "AI4", "AI1"], targeted=["AI3"],
                buttons=[("duel", "当【决斗】使用", False), ("dismantle", "当【过河拆桥】使用", False),
                         ("draw_two", "当【无中生有】使用", False), ("borrow_sword", "当【借刀杀人】使用", False),
                         ("barbarians", "当【南蛮入侵】使用", False), ("arrows", "当【万箭齐发】使用", False),
                         ("peach_garden", "当【桃园结义】使用", False), ("harvest", "当【五谷丰登】使用", False)])),
-            # the aim's place offers P1, 摔角鹰人 and 重泥挽马; the plate of 摔角鹰人 is the aim's, not the wielder's
+            # the aim's place offers 摔角鹰人 and 预言鸟; the plate of 摔角鹰人 is the aim's, not the wielder's
             (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
-             S("【恶作】已选【桃】→ 当【借刀杀人】使用→ 陆逊→ 摔角鹰人", "ezuo",
-               options=["use:card:hearts_4_standard_1", "borrow_sword", "target:AI2", "aim:AI4"], clickable=["桃♥4"],
-               dim=["寒冰剑♠2"], targetable=["AI2", "P1", "AI4", "AI3"], targeted=["AI2", "AI4"],
-               answer=K(["use:card:hearts_4_standard_1", "borrow_sword", "target:AI2", "aim:AI4"]),
+             S("【恶作】已选【闪】→ 当【借刀杀人】使用→ 重泥挽马→ 摔角鹰人", "ezuo",
+               options=["use:card:diamonds_4_standard_1", "borrow_sword", "target:AI3", "aim:AI4"], clickable=["闪♦4"],
+               dim=["无中生有♥7", "无中生有♥9", "无中生有♥J"], targetable=["AI3", "AI4", "AI1"], targeted=["AI3", "AI4"],
+               answer=K(["use:card:diamonds_4_standard_1", "borrow_sword", "target:AI3", "aim:AI4"]),
                buttons=[("duel", "当【决斗】使用", False), ("dismantle", "当【过河拆桥】使用", False),
                         ("draw_two", "当【无中生有】使用", False), ("borrow_sword", "当【借刀杀人】使用", False),
                         ("barbarians", "当【南蛮入侵】使用", False), ("arrows", "当【万箭齐发】使用", False),
@@ -3600,17 +3624,17 @@ class ChoiceTests(unittest.TestCase):
         table, play, model = opened(SEGMENT_GAMES["ezuo"], "ezuo")
         choice = presenter.Choice()
         choice.sync(model)
-        presenter.click_card(model, choice, card(model, "桃")["id"])
+        presenter.click_card(model, choice, card(model, "闪")["id"])
         presenter.click_button(model, choice, "borrow_sword")
-        presenter.click_seat(model, choice, "AI2")
+        presenter.click_seat(model, choice, "AI3")
         presenter.click_seat(model, choice, "AI4")
         self.assertEqual(presenter.use(model, choice),
-                         K(["use:card:hearts_4_standard_1", "borrow_sword", "target:AI2", "aim:AI4"]))
+                         K(["use:card:diamonds_4_standard_1", "borrow_sword", "target:AI3", "aim:AI4"]))   # the 军争 deck
         transition = table.step(table.pending.id, presenter.use(model, choice))
         self.assertIn("勾魂眼发动恶作，使用【借刀杀人】。",
                       [event["text"] for event in transition.events if event["kind"] == "log"])
-        # … and the game goes on past that cue: the trick is settled for both seats (陆逊, asked for a 【杀】 at 摔角鹰人,
-        # gives its weapon up) and the person's play phase is waited for again.  Until 2026-12-22 the aim was left out
+        # … and the game goes on past that cue: the trick is settled for both seats (重泥挽马, asked for a 【杀】 at
+        # 摔角鹰人, gives its weapon up) and the person's play phase is waited for again.  Until 2026-12-22 the aim was left out
         # of the seats the card was used at, and the engine came apart at the cue after the answer -- the server put the
         # page back at the set-up (seen in a real game on the page: there this test stopped at the cue before it).
         # What a probe printed (``tmp/seg2/probe_borrow_table.py`` of the round's folder).
@@ -3622,10 +3646,10 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(stops, [("present", None)] * 3)
         after = game_view(table, self.theme, after=play["seq"])
         self.assertEqual(([item["name"] for item in after["hand"]], after["request"]["kind"], after["request"]["seat"]),
-                         (["寒冰剑", "青釭剑"], "play", "P1"))
+                         (["无中生有", "无中生有", "无中生有", "诸葛连弩"], "play", "P1"))   # the 军争 deck: probed again
         self.assertEqual([line["text"] for line in after["log"][-3:]],
                          ["勾魂眼发动恶作，使用【借刀杀人】。", "无懈响应链结束，当前目标的锦囊效果生效。",
-                          "勾魂眼因借刀杀人取得陆逊的武器；武器收入手牌。"])
+                          "勾魂眼因借刀杀人取得重泥挽马的武器；武器收入手牌。"])
 
     def test_what_the_places_of_a_段_say_come_to_the_page_with_a_suit_as_its_sign(self):
         """A place of a 段 says what it asks in the rules' own words, and at times names the card chosen before it in the
@@ -3640,38 +3664,38 @@ class ChoiceTests(unittest.TestCase):
         told = model["request"]["context"]["segment"]
         # the rules' words name the card the engine's way; the model's are the same words with the sign
         self.assertEqual([place["message"] for place in raw],
-                         ["将一张红色基本牌当非延时锦囊使用。", "当哪种锦囊牌使用？", "将【桃】（hearts:4）当【决斗】用于…", "其【杀】用于…"])
+                         ["将一张红色基本牌当非延时锦囊使用。", "当哪种锦囊牌使用？", "将【闪】（diamonds:4）当【决斗】用于…", "其【杀】用于…"])
         self.assertEqual([place["message"] for place in told],
-                         ["将一张红色基本牌当非延时锦囊使用。", "当哪种锦囊牌使用？", "将【桃】（♥4）当【决斗】用于…", "其【杀】用于…"])
-        self.assertEqual(told[2]["says"], {
-            "duel use:card:hearts_4_standard_1": "将【桃】（♥4）当【决斗】用于…",
-            "dismantle use:card:hearts_4_standard_1": "将【桃】（♥4）当【过河拆桥】用于…",
-            "borrow_sword use:card:hearts_4_standard_1": "将【桃】（♥4）当【借刀杀人】用于…"})
+                         ["将一张红色基本牌当非延时锦囊使用。", "当哪种锦囊牌使用？", "将【闪】（♦4）当【决斗】用于…", "其【杀】用于…"])
+        self.assertEqual(told[2]["says"], {   # the 军争 deck: the card is the 闪♦4 of that game
+            "duel use:card:diamonds_4_standard_1": "将【闪】（♦4）当【决斗】用于…",
+            "dismantle use:card:diamonds_4_standard_1": "将【闪】（♦4）当【过河拆桥】用于…",
+            "borrow_sword use:card:diamonds_4_standard_1": "将【闪】（♦4）当【借刀杀人】用于…"})
         for before, after in zip(raw, told):
             self.assertEqual(after["message"], presenter.in_signs(before["message"]))
             self.assertEqual(after.get("says", {}), {way: presenter.in_signs(said) for way, said in before.get("says", {}).items()})
         # what is read off them, by a page's own reading (the two short lines by the keys): the way of 借刀杀人
         choice = self.walk(model, [
             (lambda m, c: None, None, ("恶作", "将一张红色基本牌当非延时锦囊使用。")),
-            (lambda m, c: presenter.click_card(m, c, card(m, "桃")["id"]), None, ("已选【桃】", "当哪种锦囊牌使用？")),
+            (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]), None, ("已选【闪】", "当哪种锦囊牌使用？")),
             (lambda m, c: presenter.click_button(m, c, "borrow_sword"), None,
-             ("已选【桃】→ 当【借刀杀人】使用", "将【桃】（♥4）当【借刀杀人】用于…")),
+             ("已选【闪】→ 当【借刀杀人】使用", "将【闪】（♦4）当【借刀杀人】用于…")),
         ], as_said=hinted)
         self.assertEqual(presenter.plan(model, choice)["context"],
-                         "【恶作】已选【桃】→ 当【借刀杀人】使用：将【桃】（♥4）当【借刀杀人】用于…")
+                         "【恶作】已选【闪】→ 当【借刀杀人】使用：将【闪】（♦4）当【借刀杀人】用于…")   # the 军争 deck
         # the other ways of the trick's place, the card down alone again before each
         for trick, words in (("duel", "决斗"), ("dismantle", "过河拆桥"), ("borrow_sword", "借刀杀人")):
-            presenter.click_card(model, choice, card(model, "桃")["id"])          # up
-            presenter.click_card(model, choice, card(model, "桃")["id"])          # and down again
+            presenter.click_card(model, choice, card(model, "闪")["id"])          # up
+            presenter.click_card(model, choice, card(model, "闪")["id"])          # and down again
             presenter.click_button(model, choice, trick)
             with self.subTest(trick=trick):
-                self.assertEqual(hinted(model, choice), (f"已选【桃】→ 当【{words}】使用", f"将【桃】（♥4）当【{words}】用于…"))
+                self.assertEqual(hinted(model, choice), (f"已选【闪】→ 当【{words}】使用", f"将【闪】（♦4）当【{words}】用于…"))
                 self.assertEqual(presenter.plan(model, choice)["context"],
-                                 f"【恶作】已选【桃】→ 当【{words}】使用：将【桃】（♥4）当【{words}】用于…")
-        presenter.click_card(model, choice, card(model, "桃")["id"])
-        presenter.click_card(model, choice, card(model, "桃")["id"])
+                                 f"【恶作】已选【闪】→ 当【{words}】使用：将【闪】（♦4）当【{words}】用于…")
+        presenter.click_card(model, choice, card(model, "闪")["id"])
+        presenter.click_card(model, choice, card(model, "闪")["id"])
         presenter.click_button(model, choice, "draw_two")                          # a trick for nobody
-        self.assertEqual(hinted(model, choice), ("已选【桃】→ 当【无中生有】使用", "点「使用」，或换一项"))
+        self.assertEqual(hinted(model, choice), ("已选【闪】→ 当【无中生有】使用", "点「使用」，或换一项"))
         # and nowhere in what the model carries of the 段 is a suit written as its word
         for model_ in (model, game_view(table, self.theme, after=play["seq"])):
             said = json.dumps(model_["request"]["context"]["segment"], ensure_ascii=False)
@@ -3684,11 +3708,11 @@ WINDOWED = ("arrows", "barbarians", "borrow_sword", "dismantle", "draw_two", "du
 """The kinds of card whose picture the theme had until 2026-12-19: the picture in the middle of a card, in a window of the page's
 own card (taken from pixel-sanguosha by ``tools/make_art.py``).  A model written by that theme says ``art`` for them and None for
 the rest; the page draws such a model as it did then, for a picture that is not described in ``faces.json`` is never a face."""
-NOT_YET = ("fire_attack", "fire_sha", "guding_blade", "hualiu", "iron_chain", "jiu", "silver_lion", "supply_shortage", "thunder_sha",
-           "vermilion_fan", "vine_armor")
-"""The faces of the pack that are of cards the rules do not have yet (军争): the theme keeps them for the day they have."""
+NOT_YET: tuple[str, ...] = ()
+"""Empty since 2026-12-23: the 军争 kinds arrived and every face of the pack is a face of a kind of the rules (the
+seven the pack had under other names were renamed to the kind's own id)."""
 SEALED = {"crossbow": 1, "double_swords": 2, "qinggang_sword": 2, "frost_sword": 2, "qinglong_blade": 3, "serpent_spear": 3,
-          "axe": 3, "halberd": 4, "kirin_bow": 5}
+          "axe": 3, "halberd": 4, "kirin_bow": 5, "guzhu_dao": 2, "zhuque_fan": 4}
 """What the seal of a weapon's face says: how far it reaches."""
 
 
@@ -3735,7 +3759,7 @@ class ArtTests(unittest.TestCase):
         the rules do not have yet are the theme's too, and no model carries them."""
         faces = self.theme.art["faces"]
         kinds = [kind.kind_id for kind in card_data.CARD_KINDS]
-        self.assertEqual((len(kinds), len(faces), len(self.theme.art["card"])), (32, 43, 43))
+        self.assertEqual((len(kinds), len(faces), len(self.theme.art["card"])), (43, 43, 43))
         self.assertEqual(sorted(set(faces) - set(kinds)), list(NOT_YET))
         self.assertEqual(sorted(set(kinds) - set(faces)), [])
         self.assertEqual(sorted(set(self.theme.art["card"]) - set(faces)), [])
@@ -3754,7 +3778,8 @@ class ArtTests(unittest.TestCase):
         self.assertEqual([faces[kind]["seal"] for kind in ("halberd", "chitu", "tao")],
                          [[0.8452, 0.8523, 0.0972], [0.8581, 0.8878, 0.0833], None])
         self.assertEqual([self.card_of(kind)["face"]["seal"] is not None for kind in card_data.CARD_KINDS
-                          if kind.subtype in ("weapon", "horse_plus_one", "horse_minus_one", "armor")], [True] * 9 + [False] * 2 + [True] * 6)
+                          if kind.subtype in ("weapon", "horse_plus_one", "horse_minus_one", "armor")],
+                         [True] * 11 + [False] * 4 + [True] * 7)   # the 军争: two weapons more, two armours more, one horse more
         # a card of a kind is told the same wherever the model carries it: in a hand, worn, in a judgement area, in a slot
         model = game_view(five_player(), self.theme)
         carried = [card for seat in model["seats"] for card in [*seat["equips"], *seat["judge"], *(slot["card"] for slot in seat["slots"] if slot["card"])]] + model["hand"]
@@ -3960,13 +3985,14 @@ class WildKingdomTests(unittest.TestCase):
 
     def test_the_seats_say_what_the_skills_left_on_them(self):
         mine = me(self.wild)
-        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:clubs_7_standard_1", self.theme)], "hidden": 0}])
-        self.assertEqual(mine["chips"], [{"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【南蛮入侵】（♣7）"}])
-        self.assertEqual((mine["states"], mine["turned"], mine["cut"], mine["marks"]), ([], False, None, []))
+        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:clubs_6_standard_1", self.theme)], "hidden": 0}])   # the 军争 deck
+        self.assertEqual(mine["chips"], [{"id": "state:zhong", "kind": "state", "name": "种", "tip": "种"},
+                                         {"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【乐不思蜀】（♣6）"}])
+        self.assertEqual((mine["states"], mine["turned"], mine["cut"], mine["marks"]), ([{"id": "zhong", "name": "种"}], False, None, []))
         hidden = next(seat for seat in self.wild["seats"] if seat["hero"]["name"] == "齿轮怪")
         self.assertEqual(hidden["states"], [{"id": "chi", "name": "齿"}])
         self.assertEqual(hidden["chips"], [{"id": "state:chi", "kind": "state", "name": "齿", "tip": "齿"}])
-        self.assertEqual(sum(bool(seat["chips"]) for seat in self.wild["seats"]), 2)
+        self.assertEqual(sum(bool(seat["chips"]) for seat in self.wild["seats"]), 4)   # the 军争 deck
         # of every seat: what it says of what was left on it is a chip for the turn-over, the cut card, each state and each pile
         for seat in self.wild["seats"]:
             self.assertEqual([(chip["kind"], chip["id"]) for chip in seat["chips"]],
@@ -3993,9 +4019,9 @@ class WildKingdomTests(unittest.TestCase):
         plan = presenter.plan(self.wild, presenter.Choice())
         self.assertEqual([(entry["id"], entry["kind"], entry["on"], entry["active"], entry["tag"], entry["spent"], entry["option"])
                           for entry in plan["skills"]],
-                         [("naili", "button", True, True, "", False, "yes"), ("mali", "button", False, False, "限定技", False, None)])
+                         [("naili", "button", False, False, "", False, None), ("mali", "button", True, True, "限定技", False, "target:AI4")])   # the 军争 deck: the sample asks 马力 now (2026-12-23)
         self.assertEqual(plan["word"], "确定")
-        self.assertEqual([presenter.option_words(option["label"], option["card"]) for option in self.wild["request"]["options"]], ["发动耐力", "不发动"])
+        self.assertEqual([presenter.option_words(option["label"], option["card"]) for option in self.wild["request"]["options"]], ["不选择", "坚果哑铃"])
 
     def test_a_spent_skill_is_a_tag_and_never_a_button_again(self):
         model = copy.deepcopy(self.wild)
@@ -4034,7 +4060,7 @@ class WildKingdomTests(unittest.TestCase):
                          (None, [("贯石斧♦5@花", "judge:" + shown["id"])],
                           # nothing of the hand can answer it: the loan alone is clickable, the hand dimmed
                           S("花舞　以哪张【花】作为判定牌？", clickable=["贯石斧♦5@花"],
-                            dim=["杀♥10", "杀♣3", "杀♦7", "紫骍♦K"])))
+                            dim=["闪♥2", "桃♦2", "闪♦J"])))   # the 军争 deck: the sample's hand
         self.assertIsNone(presenter.click_card(model, choice, shown["id"]))
         self.assertEqual((choice.chosen, presenter.use(model, choice)), (["judge:" + shown["id"]], K(["judge:" + shown["id"]])))
         # ... and with a card that is not mine among the answers: the tray, with a zone of the pile and one of the cards shown
@@ -4127,20 +4153,24 @@ class WildKingdomTests(unittest.TestCase):
                     first.setdefault("line", (cue["label"], model["stage"]["line"]))
             for words in (model["stage"]["text"], model["stage"]["line"], model["request"]["message"] if model["request"] else ""):
                 self.assertIsNone(presenter.NOTED.search(words), words)
-        self.assertEqual(noted, {"message": 10, "cue": 5})          # what a probe printed for this game
-        self.assertEqual(first["message"], ("获得了【杀】（clubs:3）；可以立即使用之。", "获得了【杀】（♣3）；可以立即使用之。"))
-        self.assertEqual(first["cue"], ("预言鸟发动预知，将【决斗】（diamonds:A）置于牌堆顶。", "预言鸟发动预知，将【决斗】（♦A）置于牌堆顶。"))
-        self.assertEqual(first["line"], ("预言鸟发动预知，将【决斗】（diamonds:A）置于牌堆顶。", "预言鸟发动预知，将【决斗】（♦A）置于牌堆顶。"))
+        self.assertEqual(noted, {"message": 19, "cue": 9})         # the 军争 deck: what a probe printed for this game (2026-12-23)
+        self.assertEqual(first["message"], ("将【决斗】（diamonds:A）置于牌堆顶或者弃牌堆。", "将【决斗】（♦A）置于牌堆顶或者弃牌堆。"))   # the 军争 deck
+        self.assertEqual(first["cue"], ("预言鸟发动预知，将【决斗】（diamonds:A）、【火攻】（hearts:2）置于牌堆顶。",
+                                        "预言鸟发动预知，将【决斗】（♦A）、【火攻】（♥2）置于牌堆顶。"))
+        self.assertEqual(first["line"], ("预言鸟发动预知，将【决斗】（diamonds:A）、【火攻】（hearts:2）置于牌堆顶。",
+                                         "预言鸟发动预知，将【决斗】（♦A）、【火攻】（♥2）置于牌堆顶。"))
         self.assertEqual(presenter.in_signs("亮出牌堆顶1张牌：【桃】（hearts:8）。"), "亮出牌堆顶1张牌：【桃】（♥8）。")
 
     def test_the_lines_of_the_wild_kingdom_are_of_a_kind_and_a_level_too(self):
         """The kind of a line is told by its words, which the skills of the wild kingdom write as the standard game does
         (``log_kind``): what the sample holds -- the end of a turn and the opening of the next one, whose it is."""
         self.assertEqual([(line["kind"], line["level"], line["owner"], line["text"]) for line in self.wild["log"]],
-                         [("damage", 0, None, "齿轮怪发动飞盘，移除1枚【齿】，对重泥挽马造成1点伤害。")])
+                         [("skill", 0, None, "坚果哑铃发动寄生，重泥挽马获得【种】。"),
+                          ("turn", 1, None, "坚果哑铃的回合结束。"),
+                          ("turn", 1, "重泥挽马", "重泥挽马的回合开始。")])   # the 军争 deck: probed again (2026-12-23)
         self.assertEqual([(phase["id"], phase["name"]) for phase in self.wild["phases"]][:2], [("preparation", "准备阶段"), ("judgment", "判定阶段")])
         self.assertEqual((self.wild["stage"]["kind"], self.wild["stage"]["text"], self.wild["stage"]["line"]),
-                         ("result", "齿轮怪装备【的卢】。", "齿轮怪装备【的卢】。"))
+                         ("discard", "弃置3张牌", "坚果哑铃弃置3张牌：【火攻】、【无懈可击】、【杀】。"))
 
 
 class CodexTests(unittest.TestCase):

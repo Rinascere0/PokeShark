@@ -350,6 +350,7 @@ class GameEngine(SkillRules):
                 "crossbow": 1, "double_swords": 2, "qinggang_sword": 2,
                 "frost_sword": 2, "qinglong_blade": 3, "serpent_spear": 3,
                 "axe": 3, "halberd": 4, "kirin_bow": 5,
+                "guzhu_dao": 2, "zhuque_fan": 4,          # the 军争 weapons (2026-12-23)
             }
             if definition.kind_id in ranges:
                 return ranges[definition.kind_id]
@@ -3238,7 +3239,7 @@ class GameEngine(SkillRules):
                                                 target_ids=(dying_id,), label=f"{self._hero_name(rescuer)}使用【酒】",
                                                 effective_name="桃")
                 yield from self.heal(dying_id, 1, reason="tao", source_id=rescuer.player_id)
-                self._append_log(f"{self._hero_name(rescuer)}对自己使用【酒】，当作【桃】脱离濒死。")
+                self._append_log(f"{self._hero_name(rescuer)}对自己使用【酒】，当作【桃】脱离濒死。", cards=(card_id,))
                 full_round_passed = 0
                 cursor = max(0, cursor - 1)
                 if self._player(dying_id).hp > 0:

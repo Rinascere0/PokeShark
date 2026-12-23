@@ -433,7 +433,7 @@ def _zhuque_fan(view: ObservationView, request: DecisionRequest, beliefs) -> tup
 def _fire_attack_show(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
     """火攻: the card shown to the one who used it: one of another suit where the hand has one (the suit of the
     火攻 lies open on the table), else the first card of the hand."""
-    wanted = (request.context or {}).get("suit")
+    wanted = dict(request.context or {}).get("suit")
     options = [option for option in request.options if option.category == "show" and isinstance(option.value, str)]
     if not options:
         return None

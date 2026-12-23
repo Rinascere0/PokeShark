@@ -81,7 +81,7 @@ class Huawu(Skill):
         if not flowers:
             return None
         try:
-            lost = yield from g.ask_segment(
+            (lost,) = yield from g.ask_segment(
                 self, player_id,
                 Slot.cards(g.prompt_of(self, player_id, step=step), self.name, f"弃置一张【花】：{what}。",
                            flowers, category="discard", pick="least",

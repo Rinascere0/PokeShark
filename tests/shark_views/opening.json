@@ -427,20 +427,50 @@
  ],
  "hand": [
   {
-   "id": "card:spades_6_standard_1",
-   "kind": "indulgence",
-   "name": "乐不思蜀",
+   "id": "card:hearts_8_standard_1",
+   "kind": "tao",
+   "name": "桃",
+   "category": "basic",
+   "subtype": null,
+   "suit": "hearts",
+   "rank": "8",
+   "point": 8,
+   "red": true,
+   "suit_name": "红桃",
+   "colour": "#b5553f",
+   "tag": "",
+   "text": "受伤时可对自己使用并回复1点体力；有人濒死时也可用来救援。",
+   "art": "art/card/tao.png",
+   "face": {
+    "corner": [
+     0.0417,
+     0.0341,
+     0.3671,
+     0.1335
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
+   "usable": false,
+   "n_actions": 0,
+   "option": null
+  },
+  {
+   "id": "card:hearts_9_standard_2",
+   "kind": "draw_two",
+   "name": "无中生有",
    "category": "trick",
-   "subtype": "delayed",
-   "suit": "spades",
-   "rank": "6",
-   "point": 6,
-   "red": false,
-   "suit_name": "黑桃",
+   "subtype": "immediate",
+   "suit": "hearts",
+   "rank": "9",
+   "point": 9,
+   "red": true,
+   "suit_name": "红桃",
    "colour": "#4c8a5c",
-   "tag": "延时锦囊",
-   "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。",
-   "art": "art/card/indulgence.png",
+   "tag": "锦囊",
+   "text": "对自己使用，摸两张牌。",
+   "art": "art/card/draw_two.png",
    "face": {
     "corner": [
      0.0476,
@@ -457,86 +487,56 @@
    "option": null
   },
   {
-   "id": "card:clubs_10_standard_1",
-   "kind": "sha",
-   "name": "杀",
-   "category": "basic",
-   "subtype": null,
+   "id": "card:hearts_J_standard_2",
+   "kind": "draw_two",
+   "name": "无中生有",
+   "category": "trick",
+   "subtype": "immediate",
+   "suit": "hearts",
+   "rank": "J",
+   "point": 11,
+   "red": true,
+   "suit_name": "红桃",
+   "colour": "#4c8a5c",
+   "tag": "锦囊",
+   "text": "对自己使用，摸两张牌。",
+   "art": "art/card/draw_two.png",
+   "face": {
+    "corner": [
+     0.0476,
+     0.0341,
+     0.3671,
+     0.1307
+    ],
+    "seal": null,
+    "round": 0.0754
+   },
+   "seal": "",
+   "usable": false,
+   "n_actions": 0,
+   "option": null
+  },
+  {
+   "id": "card:clubs_K_standard_2",
+   "kind": "negate",
+   "name": "无懈可击",
+   "category": "trick",
+   "subtype": "immediate",
    "suit": "clubs",
-   "rank": "10",
-   "point": 10,
+   "rank": "K",
+   "point": 13,
    "red": false,
    "suit_name": "梅花",
-   "colour": "#b5553f",
-   "tag": "",
-   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-   "art": "art/card/sha.png",
+   "colour": "#4c8a5c",
+   "tag": "锦囊",
+   "text": "锦囊效果生效前使用，抵消它对一名目标的效果。",
+   "art": "art/card/negate.png",
    "face": {
     "corner": [
-     0.0496,
-     0.0369,
-     0.4147,
-     0.1264
-    ],
-    "seal": null,
-    "round": 0.0754
-   },
-   "seal": "",
-   "usable": false,
-   "n_actions": 0,
-   "option": null
-  },
-  {
-   "id": "card:diamonds_2_standard_2",
-   "kind": "shan",
-   "name": "闪",
-   "category": "basic",
-   "subtype": null,
-   "suit": "diamonds",
-   "rank": "2",
-   "point": 2,
-   "red": true,
-   "suit_name": "方块",
-   "colour": "#b5553f",
-   "tag": "",
-   "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
-   "art": "art/card/shan.png",
-   "face": {
-    "corner": [
-     0.0496,
-     0.0384,
-     0.3591,
-     0.1321
-    ],
-    "seal": null,
-    "round": 0.0754
-   },
-   "seal": "",
-   "usable": false,
-   "n_actions": 0,
-   "option": null
-  },
-  {
-   "id": "card:diamonds_6_standard_2",
-   "kind": "sha",
-   "name": "杀",
-   "category": "basic",
-   "subtype": null,
-   "suit": "diamonds",
-   "rank": "6",
-   "point": 6,
-   "red": true,
-   "suit_name": "方块",
-   "colour": "#b5553f",
-   "tag": "",
-   "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-   "art": "art/card/sha.png",
-   "face": {
-    "corner": [
-     0.0496,
-     0.0369,
-     0.4147,
-     0.1264
+     0.0456,
+     0.0398,
+     0.3631,
+     0.1293
     ],
     "seal": null,
     "round": 0.0754
@@ -548,7 +548,7 @@
   }
  ],
  "table": {
-  "deck": 85,
+  "deck": 137,
   "discard_count": 0,
   "discard_top": null
  },
@@ -581,10 +581,10 @@
   {
    "seq": 1,
    "turn": 0,
-   "text": "正式对局已建立，使用108张标准牌组。",
+   "text": "正式对局已建立，使用160张牌组。",
    "private": false,
    "parts": [
-    "正式对局已建立，使用108张标准牌组。"
+    "正式对局已建立，使用160张牌组。"
    ],
    "kind": "other",
    "level": 1,

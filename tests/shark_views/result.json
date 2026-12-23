@@ -5,7 +5,7 @@
  "mode_name": "尔虞我诈：五人身份局",
  "difficulty": "medium",
  "difficulty_name": "中等",
- "seed": 20261209,
+ "seed": 20261213,
  "identities": true,
  "art": {
   "table": "art/table.png",
@@ -14,7 +14,7 @@
   "key_gold": null,
   "font": "art/display.ttf"
  },
- "turn": 51,
+ "turn": 64,
  "phase": "end",
  "phase_name": "结束阶段",
  "phases": [
@@ -43,109 +43,51 @@
    "name": "结束阶段"
   }
  ],
- "current": "AI1",
- "current_name": "孙权",
+ "current": "AI2",
+ "current_name": "吕布",
  "seats": [
   {
-   "id": "AI2",
-   "index": 0,
-   "order": 4,
-   "me": false,
-   "control": "ai",
-   "hero": {
-    "id": "zhangliao",
-    "name": "张辽",
-    "kingdom": "wei",
-    "kingdom_name": "魏",
-    "colour": "#5b9bd8",
-    "hp": 4,
-    "gender": "male",
-    "skills": [
-     {
-      "id": "tuxi",
-      "name": "突袭",
-      "text": "摸牌阶段开始前，可完全放弃正常摸牌，改为选择一至两名有手牌的其他角色，并从每名目标随机获得一张手牌；必须先选完目标再依次取牌。",
-      "lord": false,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     }
-    ],
-    "art": "art/hero/zhangliao.png"
-   },
-   "hp": 0,
-   "max_hp": 4,
-   "alive": false,
-   "role": "turncoat",
-   "role_name": "内奸",
-   "role_colour": "#ad91e9",
-   "hand": 0,
-   "equips": [],
-   "slots": [
-    {
-     "id": "weapon",
-     "name": "武器",
-     "card": null
-    },
-    {
-     "id": "armor",
-     "name": "防具",
-     "card": null
-    },
-    {
-     "id": "horse_plus_one",
-     "name": "+1 马",
-     "card": null
-    },
-    {
-     "id": "horse_minus_one",
-     "name": "-1 马",
-     "card": null
-    }
-   ],
-   "judge": [],
-   "marks": [],
-   "distance": null,
-   "current": false,
-   "piles": [],
-   "states": [],
-   "turned": false,
-   "cut": null,
-   "chips": []
-  },
-  {
    "id": "P1",
-   "index": 1,
+   "index": 0,
    "order": 0,
    "me": true,
    "control": "human",
    "hero": {
-    "id": "ganning",
-    "name": "甘宁",
-    "kingdom": "wu",
-    "kingdom_name": "吴",
-    "colour": "#4fae84",
-    "hp": 4,
+    "id": "zhugeliang",
+    "name": "诸葛亮",
+    "kingdom": "shu",
+    "kingdom_name": "蜀",
+    "colour": "#dd6b66",
+    "hp": 3,
     "gender": "male",
     "skills": [
      {
-      "id": "qixi",
-      "name": "奇袭",
-      "text": "出牌阶段可将一张黑色手牌或装备区牌当过河拆桥使用；转换后按过河拆桥接受无懈响应。",
+      "id": "guanxing",
+      "name": "观星",
+      "text": "回合开始阶段可查看牌堆顶X张牌，X为存活角色数与5中的较小值；将任意张按自定顺序置于牌堆顶，其余按自定顺序置于牌堆底。",
       "lord": false,
       "locked": false,
       "kind": "common",
       "gained": false,
       "spent": false,
       "tag": ""
+     },
+     {
+      "id": "kongcheng",
+      "name": "空城",
+      "text": "锁定效果；没有手牌时不能成为杀或决斗的目标。已经合法成为目标后才失去最后手牌，不撤销既有目标。",
+      "lord": false,
+      "locked": true,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": "锁定技"
      }
     ],
-    "art": "art/hero/ganning.png"
+    "art": "art/hero/zhugeliang.png"
    },
    "hp": 0,
-   "max_hp": 4,
+   "max_hp": 3,
    "alive": false,
    "role": "rebel",
    "role_name": "反贼",
@@ -185,9 +127,193 @@
    "chips": []
   },
   {
-   "id": "AI1",
-   "index": 2,
+   "id": "AI2",
+   "index": 1,
    "order": 1,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "lvbu",
+    "name": "吕布",
+    "kingdom": "qun",
+    "kingdom_name": "群",
+    "colour": "#a6a6a6",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "wushuang",
+      "name": "无双",
+      "text": "锁定效果；吕布使用杀时，目标须连续提供两张闪才抵消；与吕布进行决斗的另一方每轮须连续打出两张杀。只提供一张时该牌已被使用但整组响应失败。",
+      "lord": false,
+      "locked": true,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": "锁定技"
+     }
+    ],
+    "art": "art/hero/lvbu.png"
+   },
+   "hp": 4,
+   "max_hp": 4,
+   "alive": true,
+   "role": null,
+   "role_name": null,
+   "role_colour": null,
+   "hand": 1,
+   "equips": [
+    {
+     "id": "card:spades_2_contention_1",
+     "kind": "tengjia",
+     "name": "藤甲",
+     "category": "equipment",
+     "subtype": "armor",
+     "suit": "spades",
+     "rank": "2",
+     "point": 2,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4f6fae",
+     "tag": "防具",
+     "text": "防具；【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；受到的火焰伤害+1。",
+     "art": "art/card/tengjia.png",
+     "face": {
+      "corner": [
+       0.0417,
+       0.0384,
+       0.375,
+       0.1378
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
+    },
+    {
+     "id": "card:clubs_5_standard_1",
+     "kind": "dilu",
+     "name": "的卢",
+     "category": "equipment",
+     "subtype": "horse_plus_one",
+     "suit": "clubs",
+     "rank": "5",
+     "point": 5,
+     "red": false,
+     "suit_name": "梅花",
+     "colour": "#4f6fae",
+     "tag": "+1 马",
+     "text": "+1马；其他角色到你的距离+1。",
+     "art": "art/card/dilu.png",
+     "face": {
+      "corner": [
+       0.0417,
+       0.0327,
+       0.371,
+       0.1307
+      ],
+      "seal": [
+       0.8661,
+       0.8928,
+       0.0794
+      ],
+      "round": 0.0754
+     },
+     "seal": "+1"
+    }
+   ],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": {
+      "id": "card:spades_2_contention_1",
+      "kind": "tengjia",
+      "name": "藤甲",
+      "category": "equipment",
+      "subtype": "armor",
+      "suit": "spades",
+      "rank": "2",
+      "point": 2,
+      "red": false,
+      "suit_name": "黑桃",
+      "colour": "#4f6fae",
+      "tag": "防具",
+      "text": "防具；【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；受到的火焰伤害+1。",
+      "art": "art/card/tengjia.png",
+      "face": {
+       "corner": [
+        0.0417,
+        0.0384,
+        0.375,
+        0.1378
+       ],
+       "seal": null,
+       "round": 0.0754
+      },
+      "seal": ""
+     }
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": {
+      "id": "card:clubs_5_standard_1",
+      "kind": "dilu",
+      "name": "的卢",
+      "category": "equipment",
+      "subtype": "horse_plus_one",
+      "suit": "clubs",
+      "rank": "5",
+      "point": 5,
+      "red": false,
+      "suit_name": "梅花",
+      "colour": "#4f6fae",
+      "tag": "+1 马",
+      "text": "+1马；其他角色到你的距离+1。",
+      "art": "art/card/dilu.png",
+      "face": {
+       "corner": [
+        0.0417,
+        0.0327,
+        0.371,
+        0.1307
+       ],
+       "seal": [
+        0.8661,
+        0.8928,
+        0.0794
+       ],
+       "round": 0.0754
+      },
+      "seal": "+1"
+     }
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": true,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
+  },
+  {
+   "id": "AI4",
+   "index": 2,
+   "order": 2,
    "me": false,
    "control": "ai",
    "hero": {
@@ -224,156 +350,7 @@
     ],
     "art": "art/hero/sunquan.png"
    },
-   "hp": 5,
-   "max_hp": 5,
-   "alive": true,
-   "role": "lord",
-   "role_name": "主公",
-   "role_colour": "#e2b23a",
-   "hand": 0,
-   "equips": [],
-   "slots": [
-    {
-     "id": "weapon",
-     "name": "武器",
-     "card": null
-    },
-    {
-     "id": "armor",
-     "name": "防具",
-     "card": null
-    },
-    {
-     "id": "horse_plus_one",
-     "name": "+1 马",
-     "card": null
-    },
-    {
-     "id": "horse_minus_one",
-     "name": "-1 马",
-     "card": null
-    }
-   ],
-   "judge": [],
-   "marks": [],
-   "distance": null,
-   "current": true,
-   "piles": [],
-   "states": [],
-   "turned": false,
-   "cut": null,
-   "chips": []
-  },
-  {
-   "id": "AI4",
-   "index": 3,
-   "order": 2,
-   "me": false,
-   "control": "ai",
-   "hero": {
-    "id": "liubei",
-    "name": "刘备",
-    "kingdom": "shu",
-    "kingdom_name": "蜀",
-    "colour": "#dd6b66",
-    "hp": 4,
-    "gender": "male",
-    "skills": [
-     {
-      "id": "rende",
-      "name": "仁德",
-      "text": "出牌阶段可分次将任意张手牌交给其他角色；本阶段累计首次达到两张时立即回复1点体力。即使当时满体力导致没有实际回复，本阶段之后也不再次触发回复。",
-      "lord": false,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     },
-     {
-      "id": "jijiang",
-      "name": "激将",
-      "text": "需要使用或打出杀时，可令其他蜀势力角色按行动顺序依次选择是否提供一张合法杀；首个成功提供者结束询问，该杀视为刘备使用或打出，伤害来源与奖惩归刘备。",
-      "lord": true,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     }
-    ],
-    "art": "art/hero/liubei.png"
-   },
-   "hp": 0,
-   "max_hp": 4,
-   "alive": false,
-   "role": "rebel",
-   "role_name": "反贼",
-   "role_colour": "#dd6b66",
-   "hand": 0,
-   "equips": [],
-   "slots": [
-    {
-     "id": "weapon",
-     "name": "武器",
-     "card": null
-    },
-    {
-     "id": "armor",
-     "name": "防具",
-     "card": null
-    },
-    {
-     "id": "horse_plus_one",
-     "name": "+1 马",
-     "card": null
-    },
-    {
-     "id": "horse_minus_one",
-     "name": "-1 马",
-     "card": null
-    }
-   ],
-   "judge": [],
-   "marks": [],
-   "distance": null,
-   "current": false,
-   "piles": [],
-   "states": [],
-   "turned": false,
-   "cut": null,
-   "chips": []
-  },
-  {
-   "id": "AI3",
-   "index": 4,
-   "order": 3,
-   "me": false,
-   "control": "ai",
-   "hero": {
-    "id": "xiahoudun",
-    "name": "夏侯惇",
-    "kingdom": "wei",
-    "kingdom_name": "魏",
-    "colour": "#5b9bd8",
-    "hp": 4,
-    "gender": "male",
-    "skills": [
-     {
-      "id": "ganglie",
-      "name": "刚烈",
-      "text": "每次受到一次伤害并存活后，可判定；最终结果不是红桃时，伤害来源选择同时弃两张手牌，否则受到夏侯惇造成的1点伤害。来源不足两张手牌时只能受伤。",
-      "lord": false,
-      "locked": false,
-      "kind": "common",
-      "gained": false,
-      "spent": false,
-      "tag": ""
-     }
-    ],
-    "art": "art/hero/xiahoudun.png"
-   },
-   "hp": 3,
+   "hp": 2,
    "max_hp": 4,
    "alive": true,
    "role": null,
@@ -474,33 +451,355 @@
    "turned": false,
    "cut": null,
    "chips": []
+  },
+  {
+   "id": "AI1",
+   "index": 3,
+   "order": 3,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "zhangliao",
+    "name": "张辽",
+    "kingdom": "wei",
+    "kingdom_name": "魏",
+    "colour": "#5b9bd8",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "tuxi",
+      "name": "突袭",
+      "text": "摸牌阶段开始前，可完全放弃正常摸牌，改为选择一至两名有手牌的其他角色，并从每名目标随机获得一张手牌；必须先选完目标再依次取牌。",
+      "lord": false,
+      "locked": false,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": ""
+     }
+    ],
+    "art": "art/hero/zhangliao.png"
+   },
+   "hp": 4,
+   "max_hp": 4,
+   "alive": true,
+   "role": null,
+   "role_name": null,
+   "role_colour": null,
+   "hand": 1,
+   "equips": [
+    {
+     "id": "card:spades_2_EX_1",
+     "kind": "frost_sword",
+     "name": "寒冰剑",
+     "category": "equipment",
+     "subtype": "weapon",
+     "suit": "spades",
+     "rank": "2",
+     "point": 2,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4f6fae",
+     "tag": "武器",
+     "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
+     "art": "art/card/frost_sword.png",
+     "face": {
+      "corner": [
+       0.0536,
+       0.0426,
+       0.4067,
+       0.1477
+      ],
+      "seal": [
+       0.8373,
+       0.8764,
+       0.0952
+      ],
+      "round": 0.0754
+     },
+     "seal": "2"
+    },
+    {
+     "id": "card:diamonds_K_contention_1",
+     "kind": "hualiu",
+     "name": "骅骝",
+     "category": "equipment",
+     "subtype": "horse_plus_one",
+     "suit": "diamonds",
+     "rank": "K",
+     "point": 13,
+     "red": true,
+     "suit_name": "方块",
+     "colour": "#4f6fae",
+     "tag": "+1 马",
+     "text": "+1马；其他角色到你的距离+1。",
+     "art": "art/card/hualiu.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0369,
+       0.3651,
+       0.1364
+      ],
+      "seal": [
+       0.8661,
+       0.8601,
+       0.0823
+      ],
+      "round": 0.0754
+     },
+     "seal": "+1"
+    },
+    {
+     "id": "card:hearts_5_standard_2",
+     "kind": "chitu",
+     "name": "赤兔",
+     "category": "equipment",
+     "subtype": "horse_minus_one",
+     "suit": "hearts",
+     "rank": "5",
+     "point": 5,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#4f6fae",
+     "tag": "-1 马",
+     "text": "-1马；你到其他角色的距离−1。",
+     "art": "art/card/chitu.png",
+     "face": {
+      "corner": [
+       0.0516,
+       0.0355,
+       0.377,
+       0.1193
+      ],
+      "seal": [
+       0.8581,
+       0.8878,
+       0.0833
+      ],
+      "round": 0.0754
+     },
+     "seal": "-1"
+    }
+   ],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": {
+      "id": "card:spades_2_EX_1",
+      "kind": "frost_sword",
+      "name": "寒冰剑",
+      "category": "equipment",
+      "subtype": "weapon",
+      "suit": "spades",
+      "rank": "2",
+      "point": 2,
+      "red": false,
+      "suit_name": "黑桃",
+      "colour": "#4f6fae",
+      "tag": "武器",
+      "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
+      "art": "art/card/frost_sword.png",
+      "face": {
+       "corner": [
+        0.0536,
+        0.0426,
+        0.4067,
+        0.1477
+       ],
+       "seal": [
+        0.8373,
+        0.8764,
+        0.0952
+       ],
+       "round": 0.0754
+      },
+      "seal": "2"
+     }
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": {
+      "id": "card:diamonds_K_contention_1",
+      "kind": "hualiu",
+      "name": "骅骝",
+      "category": "equipment",
+      "subtype": "horse_plus_one",
+      "suit": "diamonds",
+      "rank": "K",
+      "point": 13,
+      "red": true,
+      "suit_name": "方块",
+      "colour": "#4f6fae",
+      "tag": "+1 马",
+      "text": "+1马；其他角色到你的距离+1。",
+      "art": "art/card/hualiu.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0369,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8661,
+        0.8601,
+        0.0823
+       ],
+       "round": 0.0754
+      },
+      "seal": "+1"
+     }
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": {
+      "id": "card:hearts_5_standard_2",
+      "kind": "chitu",
+      "name": "赤兔",
+      "category": "equipment",
+      "subtype": "horse_minus_one",
+      "suit": "hearts",
+      "rank": "5",
+      "point": 5,
+      "red": true,
+      "suit_name": "红桃",
+      "colour": "#4f6fae",
+      "tag": "-1 马",
+      "text": "-1马；你到其他角色的距离−1。",
+      "art": "art/card/chitu.png",
+      "face": {
+       "corner": [
+        0.0516,
+        0.0355,
+        0.377,
+        0.1193
+       ],
+       "seal": [
+        0.8581,
+        0.8878,
+        0.0833
+       ],
+       "round": 0.0754
+      },
+      "seal": "-1"
+     }
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
+  },
+  {
+   "id": "AI3",
+   "index": 4,
+   "order": 4,
+   "me": false,
+   "control": "ai",
+   "hero": {
+    "id": "zhangfei",
+    "name": "张飞",
+    "kingdom": "shu",
+    "kingdom_name": "蜀",
+    "colour": "#dd6b66",
+    "hp": 4,
+    "gender": "male",
+    "skills": [
+     {
+      "id": "paoxiao",
+      "name": "咆哮",
+      "text": "出牌阶段使用杀没有次数限制；距离、目标和其他限制不变。",
+      "lord": false,
+      "locked": true,
+      "kind": "common",
+      "gained": false,
+      "spent": false,
+      "tag": "锁定技"
+     }
+    ],
+    "art": "art/hero/zhangfei.png"
+   },
+   "hp": 0,
+   "max_hp": 5,
+   "alive": false,
+   "role": "lord",
+   "role_name": "主公",
+   "role_colour": "#e2b23a",
+   "hand": 0,
+   "equips": [],
+   "slots": [
+    {
+     "id": "weapon",
+     "name": "武器",
+     "card": null
+    },
+    {
+     "id": "armor",
+     "name": "防具",
+     "card": null
+    },
+    {
+     "id": "horse_plus_one",
+     "name": "+1 马",
+     "card": null
+    },
+    {
+     "id": "horse_minus_one",
+     "name": "-1 马",
+     "card": null
+    }
+   ],
+   "judge": [],
+   "marks": [],
+   "distance": null,
+   "current": false,
+   "piles": [],
+   "states": [],
+   "turned": false,
+   "cut": null,
+   "chips": []
   }
  ],
  "hand": [],
  "table": {
-  "deck": 77,
-  "discard_count": 29,
+  "deck": 7,
+  "discard_count": 144,
   "discard_top": {
-   "id": "card:spades_K_standard_2",
-   "kind": "barbarians",
-   "name": "南蛮入侵",
-   "category": "trick",
-   "subtype": "immediate",
-   "suit": "spades",
-   "rank": "K",
-   "point": 13,
+   "id": "card:clubs_6_contention_1",
+   "kind": "sha_thunder",
+   "name": "雷杀",
+   "category": "basic",
+   "subtype": null,
+   "suit": "clubs",
+   "rank": "6",
+   "point": 6,
    "red": false,
-   "suit_name": "黑桃",
-   "colour": "#4c8a5c",
-   "tag": "锦囊",
-   "text": "其他角色依次打出【杀】；未打出者受到此牌使用者造成的1点伤害。",
-   "art": "art/card/barbarians.png",
+   "suit_name": "梅花",
+   "colour": "#b5553f",
+   "tag": "",
+   "text": "出牌阶段，选攻击范围内的一名其他角色；以【闪】抵消，否则1点雷电伤害。",
+   "art": "art/card/sha_thunder.png",
    "face": {
     "corner": [
-     0.0476,
-     0.0398,
-     0.3631,
-     0.1321
+     0.0496,
+     0.0369,
+     0.4008,
+     0.125
     ],
     "seal": null,
     "round": 0.0754
@@ -510,30 +809,57 @@
  },
  "stage": {
   "kind": "discard",
-  "text": "弃置1张牌",
-  "actor": "AI3",
+  "text": "弃置2张牌",
+  "actor": "AI2",
   "cards": [
    {
-    "id": "card:spades_A_standard_1",
-    "kind": "lightning",
-    "name": "闪电",
-    "category": "trick",
-    "subtype": "delayed",
-    "suit": "spades",
-    "rank": "A",
-    "point": 1,
+    "id": "card:clubs_9_contention_1",
+    "kind": "jiu",
+    "name": "酒",
+    "category": "basic",
+    "subtype": null,
+    "suit": "clubs",
+    "rank": "9",
+    "point": 9,
     "red": false,
-    "suit_name": "黑桃",
-    "colour": "#4c8a5c",
-    "tag": "延时锦囊",
-    "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
-    "art": "art/card/lightning.png",
+    "suit_name": "梅花",
+    "colour": "#b5553f",
+    "tag": "",
+    "text": "出牌阶段限一次：本回合下一张【杀】伤害+1；濒死时对自己使用，当作【桃】。",
+    "art": "art/card/jiu.png",
     "face": {
      "corner": [
       0.0476,
       0.0398,
       0.3651,
-      0.1349
+      0.1335
+     ],
+     "seal": null,
+     "round": 0.0754
+    },
+    "seal": ""
+   },
+   {
+    "id": "card:spades_9_contention_1",
+    "kind": "jiu",
+    "name": "酒",
+    "category": "basic",
+    "subtype": null,
+    "suit": "spades",
+    "rank": "9",
+    "point": 9,
+    "red": false,
+    "suit_name": "黑桃",
+    "colour": "#b5553f",
+    "tag": "",
+    "text": "出牌阶段限一次：本回合下一张【杀】伤害+1；濒死时对自己使用，当作【桃】。",
+    "art": "art/card/jiu.png",
+    "face": {
+     "corner": [
+      0.0476,
+      0.0398,
+      0.3651,
+      0.1335
      ],
      "seal": null,
      "round": 0.0754
@@ -544,137 +870,25 @@
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "夏侯惇弃置1张牌：【闪电】。"
+  "line": "吕布弃置2张牌：【酒】、【酒】。"
  },
  "request": null,
  "log": [
   {
-   "seq": 524,
-   "turn": 31,
-   "text": "夏侯惇的回合结束。",
+   "seq": 454,
+   "turn": 28,
+   "text": "吕布的回合结束。",
    "private": false,
    "parts": [
-    "夏侯惇的回合结束。"
+    "吕布的回合结束。"
    ],
    "kind": "turn",
    "level": 1,
    "owner": null
   },
   {
-   "seq": 525,
-   "turn": 32,
-   "text": "张辽的回合开始。",
-   "private": false,
-   "parts": [
-    "张辽的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "张辽"
-  },
-  {
-   "seq": 527,
-   "turn": 32,
-   "text": "张辽使用【顺手牵羊】。",
-   "private": false,
-   "parts": [
-    "张辽使用【顺手牵羊】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "4"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 528,
-   "turn": 32,
-   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
-   "private": false,
-   "parts": [
-    "无懈响应链结束，当前目标的锦囊效果生效。"
-   ],
-   "kind": "chain",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 530,
-   "turn": 32,
-   "text": "张辽使用【诸葛连弩】。",
-   "private": false,
-   "parts": [
-    "张辽使用【诸葛连弩】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "A"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 531,
-   "turn": 32,
-   "text": "张辽装备【诸葛连弩】。",
-   "private": false,
-   "parts": [
-    "张辽装备【诸葛连弩】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "A"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "equip",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 532,
-   "turn": 32,
-   "text": "张辽弃置1张牌：【闪】。",
-   "private": false,
-   "parts": [
-    "张辽弃置1张牌：【闪】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "2"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "discard",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 533,
-   "turn": 32,
-   "text": "张辽的回合结束。",
-   "private": false,
-   "parts": [
-    "张辽的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 534,
-   "turn": 33,
+   "seq": 455,
+   "turn": 29,
    "text": "孙权的回合开始。",
    "private": false,
    "parts": [
@@ -685,699 +899,12 @@
    "owner": "孙权"
   },
   {
-   "seq": 536,
-   "turn": 33,
-   "text": "孙权使用【杀】。",
+   "seq": 457,
+   "turn": 29,
+   "text": "孙权使用【雷杀】。",
    "private": false,
    "parts": [
-    "孙权使用【杀】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "8"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 537,
-   "turn": 33,
-   "text": "【杀】已锁定夏侯惇为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "8"
-    },
-    "）",
-    "已锁定夏侯惇为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 538,
-   "turn": 33,
-   "text": "夏侯惇打出或视为打出【闪】。",
-   "private": false,
-   "parts": [
-    "夏侯惇打出或视为打出【闪】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "2"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "response",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 539,
-   "turn": 33,
-   "text": "孙权使用【青釭剑】。",
-   "private": false,
-   "parts": [
-    "孙权使用【青釭剑】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "6"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 540,
-   "turn": 33,
-   "text": "孙权装备【青釭剑】。",
-   "private": false,
-   "parts": [
-    "孙权装备【青釭剑】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "6"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "equip",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 541,
-   "turn": 33,
-   "text": "孙权发动制衡，弃置1张牌（【青釭剑】）并摸牌。",
-   "private": false,
-   "parts": [
-    "孙权发动制衡，弃置1张牌（【青釭剑】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "6"
-    },
-    "）",
-    "）并摸牌。"
-   ],
-   "kind": "skill",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 542,
-   "turn": 33,
-   "text": "孙权的回合结束。",
-   "private": false,
-   "parts": [
-    "孙权的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 543,
-   "turn": 34,
-   "text": "夏侯惇的回合开始。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "夏侯惇"
-  },
-  {
-   "seq": 545,
-   "turn": 34,
-   "text": "夏侯惇使用【杀】。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【杀】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "10"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 546,
-   "turn": 34,
-   "text": "【杀】已锁定张辽为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "10"
-    },
-    "）",
-    "已锁定张辽为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 547,
-   "turn": 34,
-   "text": "张辽打出或视为打出【闪】。",
-   "private": false,
-   "parts": [
-    "张辽打出或视为打出【闪】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "5"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "response",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 548,
-   "turn": 34,
-   "text": "夏侯惇的回合结束。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 549,
-   "turn": 35,
-   "text": "张辽的回合开始。",
-   "private": false,
-   "parts": [
-    "张辽的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "张辽"
-  },
-  {
-   "seq": 551,
-   "turn": 35,
-   "text": "张辽使用【杀】。",
-   "private": false,
-   "parts": [
-    "张辽使用【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "J"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 552,
-   "turn": 35,
-   "text": "【杀】已锁定夏侯惇为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "J"
-    },
-    "）",
-    "已锁定夏侯惇为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 553,
-   "turn": 35,
-   "text": "夏侯惇打出或视为打出【闪】。",
-   "private": false,
-   "parts": [
-    "夏侯惇打出或视为打出【闪】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "K"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "response",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 554,
-   "turn": 35,
-   "text": "张辽的回合结束。",
-   "private": false,
-   "parts": [
-    "张辽的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 555,
-   "turn": 36,
-   "text": "孙权的回合开始。",
-   "private": false,
-   "parts": [
-    "孙权的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "孙权"
-  },
-  {
-   "seq": 557,
-   "turn": 36,
-   "text": "孙权使用【杀】。",
-   "private": false,
-   "parts": [
-    "孙权使用【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "8"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 558,
-   "turn": 36,
-   "text": "【杀】已锁定夏侯惇为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "8"
-    },
-    "）",
-    "已锁定夏侯惇为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 559,
-   "turn": 36,
-   "text": "夏侯惇受到孙权造成的1点杀伤害，体力降至3。",
-   "private": false,
-   "parts": [
-    "夏侯惇受到孙权造成的1点杀伤害，体力降至3。"
-   ],
-   "kind": "damage",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 560,
-   "turn": 36,
-   "text": "夏侯惇不发动刚烈。",
-   "private": false,
-   "parts": [
-    "夏侯惇不发动刚烈。"
-   ],
-   "kind": "skill",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 561,
-   "turn": 36,
-   "text": "孙权使用【乐不思蜀】。",
-   "private": false,
-   "parts": [
-    "孙权使用【乐不思蜀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "6"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 562,
-   "turn": 36,
-   "text": "孙权的回合结束。",
-   "private": false,
-   "parts": [
-    "孙权的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 563,
-   "turn": 37,
-   "text": "夏侯惇的回合开始。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "夏侯惇"
-  },
-  {
-   "seq": 565,
-   "turn": 37,
-   "text": "夏侯惇使用【桃】。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【桃】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "9"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 566,
-   "turn": 37,
-   "text": "夏侯惇回复1点体力，当前4/4。",
-   "private": false,
-   "parts": [
-    "夏侯惇回复1点体力，当前4/4。"
-   ],
-   "kind": "heal",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 567,
-   "turn": 37,
-   "text": "夏侯惇使用【杀】。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【杀】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "9"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 568,
-   "turn": 37,
-   "text": "【杀】已锁定张辽为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "9"
-    },
-    "）",
-    "已锁定张辽为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 569,
-   "turn": 37,
-   "text": "张辽打出或视为打出【闪】。",
-   "private": false,
-   "parts": [
-    "张辽打出或视为打出【闪】",
-    "（",
-    {
-     "suit": "diamonds",
-     "rank": "4"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "response",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 570,
-   "turn": 37,
-   "text": "夏侯惇的回合结束。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 571,
-   "turn": 38,
-   "text": "张辽的回合开始。",
-   "private": false,
-   "parts": [
-    "张辽的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "张辽"
-  },
-  {
-   "seq": 572,
-   "turn": 38,
-   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
-   "private": false,
-   "parts": [
-    "无懈响应链结束，当前目标的锦囊效果生效。"
-   ],
-   "kind": "chain",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 573,
-   "turn": 38,
-   "text": "张辽进行乐不思蜀判定，翻开【桃】（hearts:3）。",
-   "private": false,
-   "parts": [
-    "张辽进行乐不思蜀判定，翻开【桃】（",
-    {
-     "suit": "hearts",
-     "rank": "3"
-    },
-    "）。"
-   ],
-   "kind": "judgement",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 574,
-   "turn": 38,
-   "text": "乐不思蜀判定为红桃，不跳过出牌阶段。",
-   "private": false,
-   "parts": [
-    "乐不思蜀判定为红桃，不跳过出牌阶段。"
-   ],
-   "kind": "judgement",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 576,
-   "turn": 38,
-   "text": "张辽使用【桃】。",
-   "private": false,
-   "parts": [
-    "张辽使用【桃】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "4"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 577,
-   "turn": 38,
-   "text": "张辽回复1点体力，当前4/4。",
-   "private": false,
-   "parts": [
-    "张辽回复1点体力，当前4/4。"
-   ],
-   "kind": "heal",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 578,
-   "turn": 38,
-   "text": "张辽的回合结束。",
-   "private": false,
-   "parts": [
-    "张辽的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 579,
-   "turn": 39,
-   "text": "孙权的回合开始。",
-   "private": false,
-   "parts": [
-    "孙权的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "孙权"
-  },
-  {
-   "seq": 580,
-   "turn": 39,
-   "text": "牌堆不足，弃牌堆洗回牌堆后重新检查。",
-   "private": false,
-   "parts": [
-    "牌堆不足，弃牌堆洗回牌堆后重新检查。"
-   ],
-   "kind": "other",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 582,
-   "turn": 39,
-   "text": "孙权使用【杀】。",
-   "private": false,
-   "parts": [
-    "孙权使用【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "J"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 583,
-   "turn": 39,
-   "text": "【杀】已锁定夏侯惇为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "J"
-    },
-    "）",
-    "已锁定夏侯惇为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 584,
-   "turn": 39,
-   "text": "夏侯惇受到孙权造成的1点杀伤害，体力降至3。",
-   "private": false,
-   "parts": [
-    "夏侯惇受到孙权造成的1点杀伤害，体力降至3。"
-   ],
-   "kind": "damage",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 585,
-   "turn": 39,
-   "text": "夏侯惇不发动刚烈。",
-   "private": false,
-   "parts": [
-    "夏侯惇不发动刚烈。"
-   ],
-   "kind": "skill",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 586,
-   "turn": 39,
-   "text": "孙权使用【绝影】。",
-   "private": false,
-   "parts": [
-    "孙权使用【绝影】",
+    "孙权使用【雷杀】",
     "（",
     {
      "suit": "spades",
@@ -1391,566 +918,31 @@
    "owner": null
   },
   {
-   "seq": 587,
-   "turn": 39,
-   "text": "孙权装备【绝影】。",
+   "seq": 458,
+   "turn": 29,
+   "text": "【杀】已锁定张飞为实际目标。",
    "private": false,
    "parts": [
-    "孙权装备【绝影】",
+    "【杀】",
     "（",
     {
      "suit": "spades",
      "rank": "5"
     },
     "）",
-    "。"
-   ],
-   "kind": "equip",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 588,
-   "turn": 39,
-   "text": "孙权发动制衡，弃置1张牌（【绝影】）并摸牌。",
-   "private": false,
-   "parts": [
-    "孙权发动制衡，弃置1张牌（【绝影】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "5"
-    },
-    "）",
-    "）并摸牌。"
-   ],
-   "kind": "skill",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 589,
-   "turn": 39,
-   "text": "孙权使用【赤兔】。",
-   "private": false,
-   "parts": [
-    "孙权使用【赤兔】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "5"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 590,
-   "turn": 39,
-   "text": "孙权装备【赤兔】。",
-   "private": false,
-   "parts": [
-    "孙权装备【赤兔】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "5"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "equip",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 591,
-   "turn": 39,
-   "text": "孙权的回合结束。",
-   "private": false,
-   "parts": [
-    "孙权的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 592,
-   "turn": 40,
-   "text": "夏侯惇的回合开始。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "夏侯惇"
-  },
-  {
-   "seq": 594,
-   "turn": 40,
-   "text": "夏侯惇使用【杀】。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "5"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 595,
-   "turn": 40,
-   "text": "【杀】已锁定张辽为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "5"
-    },
-    "）",
-    "已锁定张辽为实际目标。"
+    "已锁定张飞为实际目标。"
    ],
    "kind": "target",
    "level": 1,
    "owner": null
   },
   {
-   "seq": 596,
-   "turn": 40,
-   "text": "张辽打出或视为打出【闪】。",
+   "seq": 459,
+   "turn": 29,
+   "text": "张飞打出或视为打出【闪】。",
    "private": false,
    "parts": [
-    "张辽打出或视为打出【闪】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "2"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "response",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 597,
-   "turn": 40,
-   "text": "夏侯惇的回合结束。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 598,
-   "turn": 41,
-   "text": "张辽的回合开始。",
-   "private": false,
-   "parts": [
-    "张辽的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "张辽"
-  },
-  {
-   "seq": 600,
-   "turn": 41,
-   "text": "张辽的回合结束。",
-   "private": false,
-   "parts": [
-    "张辽的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 601,
-   "turn": 42,
-   "text": "孙权的回合开始。",
-   "private": false,
-   "parts": [
-    "孙权的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "孙权"
-  },
-  {
-   "seq": 603,
-   "turn": 42,
-   "text": "孙权使用【桃】。",
-   "private": false,
-   "parts": [
-    "孙权使用【桃】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "4"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 604,
-   "turn": 42,
-   "text": "孙权回复1点体力，当前5/5。",
-   "private": false,
-   "parts": [
-    "孙权回复1点体力，当前5/5。"
-   ],
-   "kind": "heal",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 605,
-   "turn": 42,
-   "text": "孙权使用【杀】。",
-   "private": false,
-   "parts": [
-    "孙权使用【杀】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "10"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 606,
-   "turn": 42,
-   "text": "【杀】已锁定张辽为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "10"
-    },
-    "）",
-    "已锁定张辽为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 607,
-   "turn": 42,
-   "text": "张辽受到孙权造成的1点杀伤害，体力降至3。",
-   "private": false,
-   "parts": [
-    "张辽受到孙权造成的1点杀伤害，体力降至3。"
-   ],
-   "kind": "damage",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 608,
-   "turn": 42,
-   "text": "孙权发动制衡，弃置1张牌（【赤兔】）并摸牌。",
-   "private": false,
-   "parts": [
-    "孙权发动制衡，弃置1张牌（【赤兔】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "5"
-    },
-    "）",
-    "）并摸牌。"
-   ],
-   "kind": "skill",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 609,
-   "turn": 42,
-   "text": "孙权的回合结束。",
-   "private": false,
-   "parts": [
-    "孙权的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 610,
-   "turn": 43,
-   "text": "夏侯惇的回合开始。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "夏侯惇"
-  },
-  {
-   "seq": 612,
-   "turn": 43,
-   "text": "夏侯惇使用【杀】。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "10"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 613,
-   "turn": 43,
-   "text": "【杀】已锁定张辽为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "10"
-    },
-    "）",
-    "已锁定张辽为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 614,
-   "turn": 43,
-   "text": "张辽受到夏侯惇造成的1点杀伤害，体力降至2。",
-   "private": false,
-   "parts": [
-    "张辽受到夏侯惇造成的1点杀伤害，体力降至2。"
-   ],
-   "kind": "damage",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 615,
-   "turn": 43,
-   "text": "夏侯惇使用【五谷丰登】。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【五谷丰登】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "4"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 616,
-   "turn": 43,
-   "text": "五谷丰登展示：闪 diamonds:J、青龙偃月刀 spades:5、杀 spades:10。",
-   "private": false,
-   "parts": [
-    "五谷丰登展示：闪 ",
-    {
-     "suit": "diamonds",
-     "rank": "J"
-    },
-    "、青龙偃月刀 ",
-    {
-     "suit": "spades",
-     "rank": "5"
-    },
-    "、杀 ",
-    {
-     "suit": "spades",
-     "rank": "10"
-    },
-    "。"
-   ],
-   "kind": "other",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 617,
-   "turn": 43,
-   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
-   "private": false,
-   "parts": [
-    "无懈响应链结束，当前目标的锦囊效果生效。"
-   ],
-   "kind": "chain",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 619,
-   "turn": 43,
-   "text": "夏侯惇使用【无懈可击】；响应链当前抵消原效果。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【无懈可击】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "Q"
-    },
-    "）",
-    "；响应链当前抵消原效果。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 620,
-   "turn": 43,
-   "text": "无懈响应链结束，当前目标的锦囊效果被抵消。",
-   "private": false,
-   "parts": [
-    "无懈响应链结束，当前目标的锦囊效果被抵消。"
-   ],
-   "kind": "chain",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 621,
-   "turn": 43,
-   "text": "张辽的五谷目标被无懈，跳过取牌。",
-   "private": false,
-   "parts": [
-    "张辽的五谷目标被无懈，跳过取牌。"
-   ],
-   "kind": "other",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 622,
-   "turn": 43,
-   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
-   "private": false,
-   "parts": [
-    "无懈响应链结束，当前目标的锦囊效果生效。"
-   ],
-   "kind": "chain",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 624,
-   "turn": 43,
-   "text": "夏侯惇的回合结束。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 625,
-   "turn": 44,
-   "text": "张辽的回合开始。",
-   "private": false,
-   "parts": [
-    "张辽的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "张辽"
-  },
-  {
-   "seq": 627,
-   "turn": 44,
-   "text": "张辽使用【杀】。",
-   "private": false,
-   "parts": [
-    "张辽使用【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "9"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 628,
-   "turn": 44,
-   "text": "【杀】已锁定夏侯惇为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "9"
-    },
-    "）",
-    "已锁定夏侯惇为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 629,
-   "turn": 44,
-   "text": "夏侯惇打出或视为打出【闪】。",
-   "private": false,
-   "parts": [
-    "夏侯惇打出或视为打出【闪】",
+    "张飞打出或视为打出【闪】",
     "（",
     {
      "suit": "diamonds",
@@ -1964,94 +956,8 @@
    "owner": null
   },
   {
-   "seq": 630,
-   "turn": 44,
-   "text": "张辽的回合结束。",
-   "private": false,
-   "parts": [
-    "张辽的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 631,
-   "turn": 45,
-   "text": "孙权的回合开始。",
-   "private": false,
-   "parts": [
-    "孙权的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "孙权"
-  },
-  {
-   "seq": 633,
-   "turn": 45,
-   "text": "孙权使用【杀】。",
-   "private": false,
-   "parts": [
-    "孙权使用【杀】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "8"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 634,
-   "turn": 45,
-   "text": "【杀】已锁定夏侯惇为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "spades",
-     "rank": "8"
-    },
-    "）",
-    "已锁定夏侯惇为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 635,
-   "turn": 45,
-   "text": "夏侯惇受到孙权造成的1点杀伤害，体力降至2。",
-   "private": false,
-   "parts": [
-    "夏侯惇受到孙权造成的1点杀伤害，体力降至2。"
-   ],
-   "kind": "damage",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 636,
-   "turn": 45,
-   "text": "夏侯惇不发动刚烈。",
-   "private": false,
-   "parts": [
-    "夏侯惇不发动刚烈。"
-   ],
-   "kind": "skill",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 637,
-   "turn": 45,
+   "seq": 460,
+   "turn": 29,
    "text": "孙权使用【青龙偃月刀】。",
    "private": false,
    "parts": [
@@ -2069,8 +975,8 @@
    "owner": null
   },
   {
-   "seq": 638,
-   "turn": 45,
+   "seq": 461,
+   "turn": 29,
    "text": "孙权装备【青龙偃月刀】。",
    "private": false,
    "parts": [
@@ -2088,199 +994,8 @@
    "owner": null
   },
   {
-   "seq": 639,
-   "turn": 45,
-   "text": "孙权发动制衡，弃置1张牌（【万箭齐发】）并摸牌。",
-   "private": false,
-   "parts": [
-    "孙权发动制衡，弃置1张牌（【万箭齐发】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "A"
-    },
-    "）",
-    "）并摸牌。"
-   ],
-   "kind": "skill",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 640,
-   "turn": 45,
-   "text": "孙权的回合结束。",
-   "private": false,
-   "parts": [
-    "孙权的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 641,
-   "turn": 46,
-   "text": "夏侯惇的回合开始。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "夏侯惇"
-  },
-  {
-   "seq": 643,
-   "turn": 46,
-   "text": "夏侯惇使用【桃】。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【桃】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "7"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 644,
-   "turn": 46,
-   "text": "夏侯惇回复1点体力，当前3/4。",
-   "private": false,
-   "parts": [
-    "夏侯惇回复1点体力，当前3/4。"
-   ],
-   "kind": "heal",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 645,
-   "turn": 46,
-   "text": "夏侯惇的回合结束。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 646,
-   "turn": 47,
-   "text": "张辽的回合开始。",
-   "private": false,
-   "parts": [
-    "张辽的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "张辽"
-  },
-  {
-   "seq": 648,
-   "turn": 47,
-   "text": "张辽的回合结束。",
-   "private": false,
-   "parts": [
-    "张辽的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 649,
-   "turn": 48,
-   "text": "孙权的回合开始。",
-   "private": false,
-   "parts": [
-    "孙权的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "孙权"
-  },
-  {
-   "seq": 651,
-   "turn": 48,
-   "text": "孙权使用【杀】。",
-   "private": false,
-   "parts": [
-    "孙权使用【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "10"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 652,
-   "turn": 48,
-   "text": "【杀】已锁定张辽为实际目标。",
-   "private": false,
-   "parts": [
-    "【杀】",
-    "（",
-    {
-     "suit": "clubs",
-     "rank": "10"
-    },
-    "）",
-    "已锁定张辽为实际目标。"
-   ],
-   "kind": "target",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 653,
-   "turn": 48,
-   "text": "张辽受到孙权造成的1点杀伤害，体力降至1。",
-   "private": false,
-   "parts": [
-    "张辽受到孙权造成的1点杀伤害，体力降至1。"
-   ],
-   "kind": "damage",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 654,
-   "turn": 48,
-   "text": "孙权使用【乐不思蜀】。",
-   "private": false,
-   "parts": [
-    "孙权使用【乐不思蜀】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "6"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 655,
-   "turn": 48,
+   "seq": 462,
+   "turn": 29,
    "text": "孙权发动制衡，弃置1张牌（【青龙偃月刀】）并摸牌。",
    "private": false,
    "parts": [
@@ -2298,8 +1013,8 @@
    "owner": null
   },
   {
-   "seq": 656,
-   "turn": 48,
+   "seq": 463,
+   "turn": 29,
    "text": "孙权的回合结束。",
    "private": false,
    "parts": [
@@ -2310,63 +1025,8 @@
    "owner": null
   },
   {
-   "seq": 657,
-   "turn": 49,
-   "text": "夏侯惇的回合开始。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合开始。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": "夏侯惇"
-  },
-  {
-   "seq": 659,
-   "turn": 49,
-   "text": "夏侯惇使用【桃】。",
-   "private": false,
-   "parts": [
-    "夏侯惇使用【桃】",
-    "（",
-    {
-     "suit": "hearts",
-     "rank": "6"
-    },
-    "）",
-    "。"
-   ],
-   "kind": "use",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 660,
-   "turn": 49,
-   "text": "夏侯惇回复1点体力，当前4/4。",
-   "private": false,
-   "parts": [
-    "夏侯惇回复1点体力，当前4/4。"
-   ],
-   "kind": "heal",
-   "level": 0,
-   "owner": null
-  },
-  {
-   "seq": 661,
-   "turn": 49,
-   "text": "夏侯惇的回合结束。",
-   "private": false,
-   "parts": [
-    "夏侯惇的回合结束。"
-   ],
-   "kind": "turn",
-   "level": 1,
-   "owner": null
-  },
-  {
-   "seq": 662,
-   "turn": 50,
+   "seq": 464,
+   "turn": 30,
    "text": "张辽的回合开始。",
    "private": false,
    "parts": [
@@ -2377,12 +1037,353 @@
    "owner": "张辽"
   },
   {
-   "seq": 663,
-   "turn": 50,
-   "text": "张辽使用【无懈可击】；响应链当前抵消原效果。",
+   "seq": 466,
+   "turn": 30,
+   "text": "张辽弃置1张牌：【火攻】。",
    "private": false,
    "parts": [
-    "张辽使用【无懈可击】",
+    "张辽弃置1张牌：【火攻】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "Q"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 467,
+   "turn": 30,
+   "text": "张辽的回合结束。",
+   "private": false,
+   "parts": [
+    "张辽的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 468,
+   "turn": 31,
+   "text": "张飞的回合开始。",
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
+  },
+  {
+   "seq": 470,
+   "turn": 31,
+   "text": "张飞使用【顺手牵羊】。",
+   "private": false,
+   "parts": [
+    "张飞使用【顺手牵羊】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "4"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 471,
+   "turn": 31,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 473,
+   "turn": 31,
+   "text": "张飞使用【杀】。",
+   "private": false,
+   "parts": [
+    "张飞使用【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "10"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 474,
+   "turn": 31,
+   "text": "【杀】已锁定吕布为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "10"
+    },
+    "）",
+    "已锁定吕布为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 475,
+   "turn": 31,
+   "text": "藤甲使普通【杀】对吕布无效。",
+   "private": false,
+   "parts": [
+    "藤甲使普通【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "10"
+    },
+    "）",
+    "对吕布无效。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 476,
+   "turn": 31,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 477,
+   "turn": 32,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 479,
+   "turn": 32,
+   "text": "吕布使用【火杀】。",
+   "private": false,
+   "parts": [
+    "吕布使用【火杀】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "5"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 480,
+   "turn": 32,
+   "text": "【杀】已锁定张飞为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "5"
+    },
+    "）",
+    "已锁定张飞为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 481,
+   "turn": 32,
+   "text": "张飞打出或视为打出【闪】。",
+   "private": false,
+   "parts": [
+    "张飞打出或视为打出【闪】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "2"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "response",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 482,
+   "turn": 32,
+   "text": "张飞进行八卦阵判定，翻开【麒麟弓】（hearts:5）。",
+   "private": false,
+   "parts": [
+    "张飞进行八卦阵判定，翻开【麒麟弓】（",
+    {
+     "suit": "hearts",
+     "rank": "5"
+    },
+    "）。"
+   ],
+   "kind": "judgement",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 483,
+   "turn": 32,
+   "text": "八卦阵判定为红色，视为打出一张无色闪。",
+   "private": false,
+   "parts": [
+    "八卦阵判定为红色，视为打出一张无色闪。"
+   ],
+   "kind": "response",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 484,
+   "turn": 32,
+   "text": "吕布的回合结束。",
+   "private": false,
+   "parts": [
+    "吕布的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 485,
+   "turn": 33,
+   "text": "孙权的回合开始。",
+   "private": false,
+   "parts": [
+    "孙权的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "孙权"
+  },
+  {
+   "seq": 487,
+   "turn": 33,
+   "text": "孙权使用【杀】。",
+   "private": false,
+   "parts": [
+    "孙权使用【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "8"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 488,
+   "turn": 33,
+   "text": "【杀】已锁定吕布为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "8"
+    },
+    "）",
+    "已锁定吕布为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 489,
+   "turn": 33,
+   "text": "藤甲使普通【杀】对吕布无效。",
+   "private": false,
+   "parts": [
+    "藤甲使普通【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "8"
+    },
+    "）",
+    "对吕布无效。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 490,
+   "turn": 33,
+   "text": "孙权使用【无中生有】。",
+   "private": false,
+   "parts": [
+    "孙权使用【无中生有】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "8"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 491,
+   "turn": 33,
+   "text": "张飞使用【无懈可击】；响应链当前抵消原效果。",
+   "private": false,
+   "parts": [
+    "张飞使用【无懈可击】",
     "（",
     {
      "suit": "clubs",
@@ -2396,28 +1397,109 @@
    "owner": null
   },
   {
-   "seq": 664,
-   "turn": 50,
-   "text": "无懈响应链结束，当前目标的锦囊效果被抵消。",
+   "seq": 492,
+   "turn": 33,
+   "text": "吕布使用【无懈可击】；响应链当前恢复原效果。",
    "private": false,
    "parts": [
-    "无懈响应链结束，当前目标的锦囊效果被抵消。"
+    "吕布使用【无懈可击】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "Q"
+    },
+    "）",
+    "；响应链当前恢复原效果。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 493,
+   "turn": 33,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
    ],
    "kind": "chain",
    "level": 1,
    "owner": null
   },
   {
-   "seq": 666,
-   "turn": 50,
-   "text": "张辽弃置1张牌：【借刀杀人】。",
+   "seq": 494,
+   "turn": 33,
+   "text": "孙权使用【爪黄飞电】。",
    "private": false,
    "parts": [
-    "张辽弃置1张牌：【借刀杀人】",
+    "孙权使用【爪黄飞电】",
     "（",
     {
-     "suit": "clubs",
+     "suit": "hearts",
      "rank": "K"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 495,
+   "turn": 33,
+   "text": "孙权装备【爪黄飞电】。",
+   "private": false,
+   "parts": [
+    "孙权装备【爪黄飞电】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "K"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "equip",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 496,
+   "turn": 33,
+   "text": "孙权的回合结束。",
+   "private": false,
+   "parts": [
+    "孙权的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 497,
+   "turn": 34,
+   "text": "张辽的回合开始。",
+   "private": false,
+   "parts": [
+    "张辽的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张辽"
+  },
+  {
+   "seq": 499,
+   "turn": 34,
+   "text": "张辽弃置1张牌：【闪电】。",
+   "private": false,
+   "parts": [
+    "张辽弃置1张牌：【闪电】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "Q"
     },
     "）",
     "。"
@@ -2427,8 +1509,8 @@
    "owner": null
   },
   {
-   "seq": 667,
-   "turn": 50,
+   "seq": 500,
+   "turn": 34,
    "text": "张辽的回合结束。",
    "private": false,
    "parts": [
@@ -2439,28 +1521,28 @@
    "owner": null
   },
   {
-   "seq": 668,
-   "turn": 51,
-   "text": "孙权的回合开始。",
+   "seq": 501,
+   "turn": 35,
+   "text": "张飞的回合开始。",
    "private": false,
    "parts": [
-    "孙权的回合开始。"
+    "张飞的回合开始。"
    ],
    "kind": "turn",
    "level": 1,
-   "owner": "孙权"
+   "owner": "张飞"
   },
   {
-   "seq": 670,
-   "turn": 51,
-   "text": "孙权使用【杀】。",
+   "seq": 503,
+   "turn": 35,
+   "text": "张飞使用【无中生有】。",
    "private": false,
    "parts": [
-    "孙权使用【杀】",
+    "张飞使用【无中生有】",
     "（",
     {
      "suit": "hearts",
-     "rank": "10"
+     "rank": "J"
     },
     "）",
     "。"
@@ -2470,31 +1552,155 @@
    "owner": null
   },
   {
-   "seq": 671,
-   "turn": 51,
-   "text": "【杀】已锁定夏侯惇为实际目标。",
+   "seq": 504,
+   "turn": 35,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 505,
+   "turn": 35,
+   "text": "张飞使用【桃】。",
+   "private": false,
+   "parts": [
+    "张飞使用【桃】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "5"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 506,
+   "turn": 35,
+   "text": "张飞回复1点体力，当前5/5。",
+   "private": false,
+   "parts": [
+    "张飞回复1点体力，当前5/5。"
+   ],
+   "kind": "heal",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 507,
+   "turn": 35,
+   "text": "张飞使用【白银狮子】。",
+   "private": false,
+   "parts": [
+    "张飞使用【白银狮子】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 508,
+   "turn": 35,
+   "text": "张飞装备【白银狮子】。",
+   "private": false,
+   "parts": [
+    "张飞装备【白银狮子】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "equip",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 509,
+   "turn": 35,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 510,
+   "turn": 36,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 512,
+   "turn": 36,
+   "text": "吕布使用【杀】。",
+   "private": false,
+   "parts": [
+    "吕布使用【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "8"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 513,
+   "turn": 36,
+   "text": "【杀】已锁定张飞为实际目标。",
    "private": false,
    "parts": [
     "【杀】",
     "（",
     {
-     "suit": "hearts",
-     "rank": "10"
+     "suit": "clubs",
+     "rank": "8"
     },
     "）",
-    "已锁定夏侯惇为实际目标。"
+    "已锁定张飞为实际目标。"
    ],
    "kind": "target",
    "level": 1,
    "owner": null
   },
   {
-   "seq": 672,
-   "turn": 51,
-   "text": "夏侯惇打出或视为打出【闪】。",
+   "seq": 514,
+   "turn": 36,
+   "text": "张飞打出或视为打出【闪】。",
    "private": false,
    "parts": [
-    "夏侯惇打出或视为打出【闪】",
+    "张飞打出或视为打出【闪】",
     "（",
     {
      "suit": "diamonds",
@@ -2508,16 +1714,1343 @@
    "owner": null
   },
   {
-   "seq": 673,
-   "turn": 51,
-   "text": "孙权发动制衡，弃置1张牌（【杀】）并摸牌。",
+   "seq": 515,
+   "turn": 36,
+   "text": "张飞受到吕布造成的1点杀伤害，体力降至4。",
    "private": false,
    "parts": [
-    "孙权发动制衡，弃置1张牌（【杀】",
+    "张飞受到吕布造成的1点杀伤害，体力降至4。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 516,
+   "turn": 36,
+   "text": "吕布使用【乐不思蜀】。",
+   "private": false,
+   "parts": [
+    "吕布使用【乐不思蜀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "6"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 517,
+   "turn": 36,
+   "text": "吕布的回合结束。",
+   "private": false,
+   "parts": [
+    "吕布的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 518,
+   "turn": 37,
+   "text": "孙权的回合开始。",
+   "private": false,
+   "parts": [
+    "孙权的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "孙权"
+  },
+  {
+   "seq": 520,
+   "turn": 37,
+   "text": "孙权使用【杀】。",
+   "private": false,
+   "parts": [
+    "孙权使用【杀】",
     "（",
     {
      "suit": "diamonds",
+     "rank": "8"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 521,
+   "turn": 37,
+   "text": "【杀】已锁定吕布为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "8"
+    },
+    "）",
+    "已锁定吕布为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 522,
+   "turn": 37,
+   "text": "藤甲使普通【杀】对吕布无效。",
+   "private": false,
+   "parts": [
+    "藤甲使普通【杀】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "8"
+    },
+    "）",
+    "对吕布无效。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 523,
+   "turn": 37,
+   "text": "孙权弃置1张牌：【闪电】。",
+   "private": false,
+   "parts": [
+    "孙权弃置1张牌：【闪电】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 524,
+   "turn": 37,
+   "text": "孙权的回合结束。",
+   "private": false,
+   "parts": [
+    "孙权的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 525,
+   "turn": 38,
+   "text": "张辽的回合开始。",
+   "private": false,
+   "parts": [
+    "张辽的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张辽"
+  },
+  {
+   "seq": 527,
+   "turn": 38,
+   "text": "张辽弃置1张牌：【闪】。",
+   "private": false,
+   "parts": [
+    "张辽弃置1张牌：【闪】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "2"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 528,
+   "turn": 38,
+   "text": "张辽的回合结束。",
+   "private": false,
+   "parts": [
+    "张辽的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 529,
+   "turn": 39,
+   "text": "张飞的回合开始。",
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
+  },
+  {
+   "seq": 530,
+   "turn": 39,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 531,
+   "turn": 39,
+   "text": "张飞进行乐不思蜀判定，翻开【杀】（spades:7）。",
+   "private": false,
+   "parts": [
+    "张飞进行乐不思蜀判定，翻开【杀】（",
+    {
+     "suit": "spades",
+     "rank": "7"
+    },
+    "）。"
+   ],
+   "kind": "judgement",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 532,
+   "turn": 39,
+   "text": "乐不思蜀判定非红桃，张飞跳过本回合出牌阶段。",
+   "private": false,
+   "parts": [
+    "乐不思蜀判定非红桃，张飞跳过本回合出牌阶段。"
+   ],
+   "kind": "judgement",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 534,
+   "turn": 39,
+   "text": "张飞因【乐不思蜀】跳过出牌阶段。",
+   "private": false,
+   "parts": [
+    "张飞因【乐不思蜀】跳过出牌阶段。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 535,
+   "turn": 39,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 536,
+   "turn": 40,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 538,
+   "turn": 40,
+   "text": "吕布使用【火杀】。",
+   "private": false,
+   "parts": [
+    "吕布使用【火杀】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "4"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 539,
+   "turn": 40,
+   "text": "【杀】已锁定张飞为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "4"
+    },
+    "）",
+    "已锁定张飞为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 540,
+   "turn": 40,
+   "text": "张飞打出或视为打出【闪】。",
+   "private": false,
+   "parts": [
+    "张飞打出或视为打出【闪】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "2"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "response",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 541,
+   "turn": 40,
+   "text": "张飞受到吕布造成的1点火属性杀伤害，体力降至3。",
+   "private": false,
+   "parts": [
+    "张飞受到吕布造成的1点火属性杀伤害，体力降至3。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 542,
+   "turn": 40,
+   "text": "吕布的回合结束。",
+   "private": false,
+   "parts": [
+    "吕布的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 543,
+   "turn": 41,
+   "text": "孙权的回合开始。",
+   "private": false,
+   "parts": [
+    "孙权的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "孙权"
+  },
+  {
+   "seq": 545,
+   "turn": 41,
+   "text": "孙权使用【诸葛连弩】。",
+   "private": false,
+   "parts": [
+    "孙权使用【诸葛连弩】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 546,
+   "turn": 41,
+   "text": "孙权装备【诸葛连弩】。",
+   "private": false,
+   "parts": [
+    "孙权装备【诸葛连弩】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "equip",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 547,
+   "turn": 41,
+   "text": "孙权弃置1张牌：【借刀杀人】。",
+   "private": false,
+   "parts": [
+    "孙权弃置1张牌：【借刀杀人】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "K"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 548,
+   "turn": 41,
+   "text": "孙权的回合结束。",
+   "private": false,
+   "parts": [
+    "孙权的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 549,
+   "turn": 42,
+   "text": "张辽的回合开始。",
+   "private": false,
+   "parts": [
+    "张辽的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张辽"
+  },
+  {
+   "seq": 551,
+   "turn": 42,
+   "text": "张辽弃置1张牌：【闪】。",
+   "private": false,
+   "parts": [
+    "张辽弃置1张牌：【闪】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "J"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 552,
+   "turn": 42,
+   "text": "张辽的回合结束。",
+   "private": false,
+   "parts": [
+    "张辽的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 553,
+   "turn": 43,
+   "text": "张飞的回合开始。",
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
+  },
+  {
+   "seq": 555,
+   "turn": 43,
+   "text": "张飞使用【杀】。",
+   "private": false,
+   "parts": [
+    "张飞使用【杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "9"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 556,
+   "turn": 43,
+   "text": "【杀】已锁定吕布为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "9"
+    },
+    "）",
+    "已锁定吕布为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 557,
+   "turn": 43,
+   "text": "藤甲使普通【杀】对吕布无效。",
+   "private": false,
+   "parts": [
+    "藤甲使普通【杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "9"
+    },
+    "）",
+    "对吕布无效。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 558,
+   "turn": 43,
+   "text": "张飞使用【乐不思蜀】。",
+   "private": false,
+   "parts": [
+    "张飞使用【乐不思蜀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "6"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 559,
+   "turn": 43,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 560,
+   "turn": 44,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 562,
+   "turn": 44,
+   "text": "吕布使用【的卢】。",
+   "private": false,
+   "parts": [
+    "吕布使用【的卢】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "5"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 563,
+   "turn": 44,
+   "text": "吕布装备【的卢】。",
+   "private": false,
+   "parts": [
+    "吕布装备【的卢】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "5"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "equip",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 564,
+   "turn": 44,
+   "text": "吕布的回合结束。",
+   "private": false,
+   "parts": [
+    "吕布的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 565,
+   "turn": 45,
+   "text": "孙权的回合开始。",
+   "private": false,
+   "parts": [
+    "孙权的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "孙权"
+  },
+  {
+   "seq": 566,
+   "turn": 45,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 567,
+   "turn": 45,
+   "text": "孙权进行乐不思蜀判定，翻开【顺手牵羊】（spades:3）。",
+   "private": false,
+   "parts": [
+    "孙权进行乐不思蜀判定，翻开【顺手牵羊】（",
+    {
+     "suit": "spades",
+     "rank": "3"
+    },
+    "）。"
+   ],
+   "kind": "judgement",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 568,
+   "turn": 45,
+   "text": "乐不思蜀判定非红桃，孙权跳过本回合出牌阶段。",
+   "private": false,
+   "parts": [
+    "乐不思蜀判定非红桃，孙权跳过本回合出牌阶段。"
+   ],
+   "kind": "judgement",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 570,
+   "turn": 45,
+   "text": "孙权因【乐不思蜀】跳过出牌阶段。",
+   "private": false,
+   "parts": [
+    "孙权因【乐不思蜀】跳过出牌阶段。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 571,
+   "turn": 45,
+   "text": "孙权弃置2张牌：【铁索连环】、【无中生有】。",
+   "private": false,
+   "parts": [
+    "孙权弃置2张牌：【铁索连环】",
+    "（",
+    {
+     "suit": "clubs",
      "rank": "10"
+    },
+    "）",
+    "、【无中生有】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "7"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 572,
+   "turn": 45,
+   "text": "孙权的回合结束。",
+   "private": false,
+   "parts": [
+    "孙权的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 573,
+   "turn": 46,
+   "text": "张辽的回合开始。",
+   "private": false,
+   "parts": [
+    "张辽的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张辽"
+  },
+  {
+   "seq": 575,
+   "turn": 46,
+   "text": "张辽弃置1张牌：【闪】。",
+   "private": false,
+   "parts": [
+    "张辽弃置1张牌：【闪】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "9"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 576,
+   "turn": 46,
+   "text": "张辽的回合结束。",
+   "private": false,
+   "parts": [
+    "张辽的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 577,
+   "turn": 47,
+   "text": "张飞的回合开始。",
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
+  },
+  {
+   "seq": 579,
+   "turn": 47,
+   "text": "张飞使用【杀】。",
+   "private": false,
+   "parts": [
+    "张飞使用【杀】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "J"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 580,
+   "turn": 47,
+   "text": "【杀】已锁定吕布为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "J"
+    },
+    "）",
+    "已锁定吕布为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 581,
+   "turn": 47,
+   "text": "藤甲使普通【杀】对吕布无效。",
+   "private": false,
+   "parts": [
+    "藤甲使普通【杀】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "J"
+    },
+    "）",
+    "对吕布无效。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 582,
+   "turn": 47,
+   "text": "张飞使用【决斗】。",
+   "private": false,
+   "parts": [
+    "张飞使用【决斗】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 583,
+   "turn": 47,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 584,
+   "turn": 47,
+   "text": "孙权未能打出【杀】，受到张飞造成的1点伤害。",
+   "private": false,
+   "parts": [
+    "孙权未能打出【杀】，受到张飞造成的1点伤害。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 585,
+   "turn": 47,
+   "text": "孙权受到张飞造成的1点决斗伤害，体力降至3。",
+   "private": false,
+   "parts": [
+    "孙权受到张飞造成的1点决斗伤害，体力降至3。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 586,
+   "turn": 47,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 587,
+   "turn": 48,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 589,
+   "turn": 48,
+   "text": "吕布使用【过河拆桥】。",
+   "private": false,
+   "parts": [
+    "吕布使用【过河拆桥】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "Q"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 590,
+   "turn": 48,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 591,
+   "turn": 48,
+   "text": "过河拆桥弃置孙权的【桃】。",
+   "private": false,
+   "parts": [
+    "过河拆桥弃置孙权的【桃】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "Q"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 592,
+   "turn": 48,
+   "text": "吕布的回合结束。",
+   "private": false,
+   "parts": [
+    "吕布的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 593,
+   "turn": 49,
+   "text": "孙权的回合开始。",
+   "private": false,
+   "parts": [
+    "孙权的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "孙权"
+  },
+  {
+   "seq": 595,
+   "turn": 49,
+   "text": "孙权弃置2张牌：【雷杀】、【杀】。",
+   "private": false,
+   "parts": [
+    "孙权弃置2张牌：【雷杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "7"
+    },
+    "）",
+    "、【杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "10"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 596,
+   "turn": 49,
+   "text": "孙权的回合结束。",
+   "private": false,
+   "parts": [
+    "孙权的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 597,
+   "turn": 50,
+   "text": "张辽的回合开始。",
+   "private": false,
+   "parts": [
+    "张辽的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张辽"
+  },
+  {
+   "seq": 599,
+   "turn": 50,
+   "text": "张辽弃置1张牌：【闪】。",
+   "private": false,
+   "parts": [
+    "张辽弃置1张牌：【闪】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "6"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 600,
+   "turn": 50,
+   "text": "张辽的回合结束。",
+   "private": false,
+   "parts": [
+    "张辽的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 601,
+   "turn": 51,
+   "text": "张飞的回合开始。",
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
+  },
+  {
+   "seq": 603,
+   "turn": 51,
+   "text": "张飞使用【诸葛连弩】。",
+   "private": false,
+   "parts": [
+    "张飞使用【诸葛连弩】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 604,
+   "turn": 51,
+   "text": "张飞装备【诸葛连弩】。",
+   "private": false,
+   "parts": [
+    "张飞装备【诸葛连弩】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "equip",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 605,
+   "turn": 51,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 606,
+   "turn": 52,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 608,
+   "turn": 52,
+   "text": "吕布使用【杀】。",
+   "private": false,
+   "parts": [
+    "吕布使用【杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "9"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 609,
+   "turn": 52,
+   "text": "【杀】已锁定张飞为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "9"
+    },
+    "）",
+    "已锁定张飞为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 610,
+   "turn": 52,
+   "text": "张飞受到吕布造成的1点杀伤害，体力降至2。",
+   "private": false,
+   "parts": [
+    "张飞受到吕布造成的1点杀伤害，体力降至2。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 611,
+   "turn": 52,
+   "text": "吕布的回合结束。",
+   "private": false,
+   "parts": [
+    "吕布的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 612,
+   "turn": 53,
+   "text": "孙权的回合开始。",
+   "private": false,
+   "parts": [
+    "孙权的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "孙权"
+  },
+  {
+   "seq": 614,
+   "turn": 53,
+   "text": "孙权使用【丈八蛇矛】。",
+   "private": false,
+   "parts": [
+    "孙权使用【丈八蛇矛】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "Q"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 615,
+   "turn": 53,
+   "text": "孙权装备【丈八蛇矛】。",
+   "private": false,
+   "parts": [
+    "孙权装备【丈八蛇矛】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "Q"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "equip",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 616,
+   "turn": 53,
+   "text": "孙权使用【火杀】。",
+   "private": false,
+   "parts": [
+    "孙权使用【火杀】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "4"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 617,
+   "turn": 53,
+   "text": "【杀】已锁定张飞为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "4"
+    },
+    "）",
+    "已锁定张飞为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 618,
+   "turn": 53,
+   "text": "张飞受到孙权造成的1点火属性杀伤害，体力降至1。",
+   "private": false,
+   "parts": [
+    "张飞受到孙权造成的1点火属性杀伤害，体力降至1。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 619,
+   "turn": 53,
+   "text": "孙权发动制衡，弃置1张牌（【爪黄飞电】）并摸牌。",
+   "private": false,
+   "parts": [
+    "孙权发动制衡，弃置1张牌（【爪黄飞电】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "K"
     },
     "）",
     "）并摸牌。"
@@ -2527,16 +3060,734 @@
    "owner": null
   },
   {
-   "seq": 674,
-   "turn": 51,
-   "text": "孙权使用【南蛮入侵】。",
+   "seq": 620,
+   "turn": 53,
+   "text": "孙权弃置1张牌：【闪】。",
    "private": false,
    "parts": [
-    "孙权使用【南蛮入侵】",
+    "孙权弃置1张牌：【闪】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "7"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 621,
+   "turn": 53,
+   "text": "孙权的回合结束。",
+   "private": false,
+   "parts": [
+    "孙权的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 622,
+   "turn": 54,
+   "text": "张辽的回合开始。",
+   "private": false,
+   "parts": [
+    "张辽的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张辽"
+  },
+  {
+   "seq": 624,
+   "turn": 54,
+   "text": "张辽使用【杀】。",
+   "private": false,
+   "parts": [
+    "张辽使用【杀】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "10"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 625,
+   "turn": 54,
+   "text": "【杀】已锁定孙权为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "10"
+    },
+    "）",
+    "已锁定孙权为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 626,
+   "turn": 54,
+   "text": "孙权打出或视为打出【闪】。",
+   "private": false,
+   "parts": [
+    "孙权打出或视为打出【闪】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "J"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "response",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 627,
+   "turn": 54,
+   "text": "张辽的回合结束。",
+   "private": false,
+   "parts": [
+    "张辽的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 628,
+   "turn": 55,
+   "text": "张飞的回合开始。",
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
+  },
+  {
+   "seq": 630,
+   "turn": 55,
+   "text": "张飞使用【雷杀】。",
+   "private": false,
+   "parts": [
+    "张飞使用【雷杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "5"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 631,
+   "turn": 55,
+   "text": "【杀】已锁定孙权为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "5"
+    },
+    "）",
+    "已锁定孙权为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 632,
+   "turn": 55,
+   "text": "孙权打出或视为打出【闪】。",
+   "private": false,
+   "parts": [
+    "孙权打出或视为打出【闪】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "Q"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "response",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 633,
+   "turn": 55,
+   "text": "张飞使用【过河拆桥】。",
+   "private": false,
+   "parts": [
+    "张飞使用【过河拆桥】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "4"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 634,
+   "turn": 55,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 635,
+   "turn": 55,
+   "text": "过河拆桥弃置吕布的【古锭刀】。",
+   "private": false,
+   "parts": [
+    "过河拆桥弃置吕布的【古锭刀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "A"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 636,
+   "turn": 55,
+   "text": "张飞弃置2张牌：【铁索连环】、【铁索连环】。",
+   "private": false,
+   "parts": [
+    "张飞弃置2张牌：【铁索连环】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "Q"
+    },
+    "）",
+    "、【铁索连环】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "Q"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 637,
+   "turn": 55,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 638,
+   "turn": 56,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 640,
+   "turn": 56,
+   "text": "吕布使用【南蛮入侵】。",
+   "private": false,
+   "parts": [
+    "吕布使用【南蛮入侵】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "7"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 641,
+   "turn": 56,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 642,
+   "turn": 56,
+   "text": "孙权受到吕布造成的1点南蛮入侵伤害，体力降至2。",
+   "private": false,
+   "parts": [
+    "孙权受到吕布造成的1点南蛮入侵伤害，体力降至2。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 643,
+   "turn": 56,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 644,
+   "turn": 56,
+   "text": "张辽受到吕布造成的1点南蛮入侵伤害，体力降至3。",
+   "private": false,
+   "parts": [
+    "张辽受到吕布造成的1点南蛮入侵伤害，体力降至3。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 645,
+   "turn": 56,
+   "text": "张飞使用【无懈可击】；响应链当前抵消原效果。",
+   "private": false,
+   "parts": [
+    "张飞使用【无懈可击】",
     "（",
     {
      "suit": "spades",
      "rank": "K"
+    },
+    "）",
+    "；响应链当前抵消原效果。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 646,
+   "turn": 56,
+   "text": "无懈响应链结束，当前目标的锦囊效果被抵消。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果被抵消。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 647,
+   "turn": 56,
+   "text": "吕布的回合结束。",
+   "private": false,
+   "parts": [
+    "吕布的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 648,
+   "turn": 57,
+   "text": "孙权的回合开始。",
+   "private": false,
+   "parts": [
+    "孙权的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "孙权"
+  },
+  {
+   "seq": 650,
+   "turn": 57,
+   "text": "孙权使用【杀】。",
+   "private": false,
+   "parts": [
+    "孙权使用【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "3"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 651,
+   "turn": 57,
+   "text": "【杀】已锁定张飞为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "3"
+    },
+    "）",
+    "已锁定张飞为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 652,
+   "turn": 57,
+   "text": "张飞受到孙权造成的1点杀伤害，体力降至0。",
+   "private": false,
+   "parts": [
+    "张飞受到孙权造成的1点杀伤害，体力降至0。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 653,
+   "turn": 57,
+   "text": "张飞回复1点体力，当前1/5。",
+   "private": false,
+   "parts": [
+    "张飞回复1点体力，当前1/5。"
+   ],
+   "kind": "heal",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 654,
+   "turn": 57,
+   "text": "张辽使用桃救援张飞。",
+   "private": false,
+   "parts": [
+    "张辽使用桃救援张飞。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 655,
+   "turn": 57,
+   "text": "张飞脱离濒死。",
+   "private": false,
+   "parts": [
+    "张飞脱离濒死。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 656,
+   "turn": 57,
+   "text": "孙权使用【绝影】。",
+   "private": false,
+   "parts": [
+    "孙权使用【绝影】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "5"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 657,
+   "turn": 57,
+   "text": "孙权装备【绝影】。",
+   "private": false,
+   "parts": [
+    "孙权装备【绝影】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "5"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "equip",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 658,
+   "turn": 57,
+   "text": "孙权发动制衡，弃置1张牌（【绝影】）并摸牌。",
+   "private": false,
+   "parts": [
+    "孙权发动制衡，弃置1张牌（【绝影】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "5"
+    },
+    "）",
+    "）并摸牌。"
+   ],
+   "kind": "skill",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 659,
+   "turn": 57,
+   "text": "孙权使用【过河拆桥】。",
+   "private": false,
+   "parts": [
+    "孙权使用【过河拆桥】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "4"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 660,
+   "turn": 57,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 661,
+   "turn": 57,
+   "text": "过河拆桥弃置张飞的【紫骍】。",
+   "private": false,
+   "parts": [
+    "过河拆桥弃置张飞的【紫骍】",
+    "（",
+    {
+     "suit": "diamonds",
+     "rank": "K"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 662,
+   "turn": 57,
+   "text": "孙权的回合结束。",
+   "private": false,
+   "parts": [
+    "孙权的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 663,
+   "turn": 58,
+   "text": "张辽的回合开始。",
+   "private": false,
+   "parts": [
+    "张辽的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张辽"
+  },
+  {
+   "seq": 665,
+   "turn": 58,
+   "text": "张辽使用【桃】。",
+   "private": false,
+   "parts": [
+    "张辽使用【桃】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "8"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 666,
+   "turn": 58,
+   "text": "张辽回复1点体力，当前4/4。",
+   "private": false,
+   "parts": [
+    "张辽回复1点体力，当前4/4。"
+   ],
+   "kind": "heal",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 667,
+   "turn": 58,
+   "text": "张辽的回合结束。",
+   "private": false,
+   "parts": [
+    "张辽的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 668,
+   "turn": 59,
+   "text": "张飞的回合开始。",
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
+  },
+  {
+   "seq": 670,
+   "turn": 59,
+   "text": "张飞弃置1张牌：【铁索连环】。",
+   "private": false,
+   "parts": [
+    "张飞弃置1张牌：【铁索连环】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "K"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 671,
+   "turn": 59,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 672,
+   "turn": 60,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 674,
+   "turn": 60,
+   "text": "吕布使用【万箭齐发】。",
+   "private": false,
+   "parts": [
+    "吕布使用【万箭齐发】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "A"
     },
     "）",
     "。"
@@ -2547,7 +3798,7 @@
   },
   {
    "seq": 675,
-   "turn": 51,
+   "turn": 60,
    "text": "无懈响应链结束，当前目标的锦囊效果生效。",
    "private": false,
    "parts": [
@@ -2559,31 +3810,45 @@
   },
   {
    "seq": 676,
-   "turn": 51,
-   "text": "夏侯惇受到孙权造成的1点南蛮入侵伤害，体力降至3。",
+   "turn": 60,
+   "text": "孙权打出或视为打出【闪】。",
    "private": false,
    "parts": [
-    "夏侯惇受到孙权造成的1点南蛮入侵伤害，体力降至3。"
+    "孙权打出或视为打出【闪】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "J"
+    },
+    "）",
+    "。"
    ],
-   "kind": "damage",
+   "kind": "response",
    "level": 0,
    "owner": null
   },
   {
    "seq": 677,
-   "turn": 51,
-   "text": "夏侯惇不发动刚烈。",
+   "turn": 60,
+   "text": "孙权为万箭齐发打出【闪】。",
    "private": false,
    "parts": [
-    "夏侯惇不发动刚烈。"
+    "孙权为万箭齐发打出【闪】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "J"
+    },
+    "）",
+    "。"
    ],
-   "kind": "skill",
+   "kind": "response",
    "level": 0,
    "owner": null
   },
   {
    "seq": 678,
-   "turn": 51,
+   "turn": 60,
    "text": "无懈响应链结束，当前目标的锦囊效果生效。",
    "private": false,
    "parts": [
@@ -2595,35 +3860,398 @@
   },
   {
    "seq": 679,
-   "turn": 51,
-   "text": "张辽受到孙权造成的1点南蛮入侵伤害，体力降至0。",
+   "turn": 60,
+   "text": "张辽打出或视为打出【闪】。",
    "private": false,
    "parts": [
-    "张辽受到孙权造成的1点南蛮入侵伤害，体力降至0。"
+    "张辽打出或视为打出【闪】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "8"
+    },
+    "）",
+    "。"
    ],
-   "kind": "damage",
+   "kind": "response",
    "level": 0,
    "owner": null
   },
   {
    "seq": 680,
-   "turn": 51,
-   "text": "张辽阵亡，身份公开。",
+   "turn": 60,
+   "text": "张辽为万箭齐发打出【闪】。",
    "private": false,
    "parts": [
-    "张辽阵亡，身份公开。"
+    "张辽为万箭齐发打出【闪】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "8"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "response",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 681,
+   "turn": 60,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 682,
+   "turn": 60,
+   "text": "张飞受到吕布造成的1点万箭齐发伤害，体力降至0。",
+   "private": false,
+   "parts": [
+    "张飞受到吕布造成的1点万箭齐发伤害，体力降至0。"
    ],
    "kind": "damage",
    "level": 0,
    "owner": null
   },
   {
-   "seq": 681,
-   "turn": 51,
-   "text": "对局结束：主公与忠臣胜利。",
+   "seq": 683,
+   "turn": 60,
+   "text": "张飞回复1点体力，当前1/5。",
    "private": false,
    "parts": [
-    "对局结束：主公与忠臣胜利。"
+    "张飞回复1点体力，当前1/5。"
+   ],
+   "kind": "heal",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 684,
+   "turn": 60,
+   "text": "张辽使用桃救援张飞。",
+   "private": false,
+   "parts": [
+    "张辽使用桃救援张飞。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 685,
+   "turn": 60,
+   "text": "张飞脱离濒死。",
+   "private": false,
+   "parts": [
+    "张飞脱离濒死。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 686,
+   "turn": 60,
+   "text": "吕布的回合结束。",
+   "private": false,
+   "parts": [
+    "吕布的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 687,
+   "turn": 61,
+   "text": "孙权的回合开始。",
+   "private": false,
+   "parts": [
+    "孙权的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "孙权"
+  },
+  {
+   "seq": 689,
+   "turn": 61,
+   "text": "孙权发动制衡，弃置1张牌（【铁索连环】）并摸牌。",
+   "private": false,
+   "parts": [
+    "孙权发动制衡，弃置1张牌（【铁索连环】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "J"
+    },
+    "）",
+    "）并摸牌。"
+   ],
+   "kind": "skill",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 690,
+   "turn": 61,
+   "text": "孙权使用【杀】。",
+   "private": false,
+   "parts": [
+    "孙权使用【杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "8"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 691,
+   "turn": 61,
+   "text": "【杀】已锁定张飞为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "8"
+    },
+    "）",
+    "已锁定张飞为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 692,
+   "turn": 61,
+   "text": "张飞受到孙权造成的1点杀伤害，体力降至0。",
+   "private": false,
+   "parts": [
+    "张飞受到孙权造成的1点杀伤害，体力降至0。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 693,
+   "turn": 61,
+   "text": "张飞回复1点体力，当前1/5。",
+   "private": false,
+   "parts": [
+    "张飞回复1点体力，当前1/5。"
+   ],
+   "kind": "heal",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 694,
+   "turn": 61,
+   "text": "张辽使用桃救援张飞。",
+   "private": false,
+   "parts": [
+    "张辽使用桃救援张飞。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 695,
+   "turn": 61,
+   "text": "张飞脱离濒死。",
+   "private": false,
+   "parts": [
+    "张飞脱离濒死。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 696,
+   "turn": 61,
+   "text": "孙权的回合结束。",
+   "private": false,
+   "parts": [
+    "孙权的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 697,
+   "turn": 62,
+   "text": "张辽的回合开始。",
+   "private": false,
+   "parts": [
+    "张辽的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张辽"
+  },
+  {
+   "seq": 699,
+   "turn": 62,
+   "text": "张辽的回合结束。",
+   "private": false,
+   "parts": [
+    "张辽的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 700,
+   "turn": 63,
+   "text": "张飞的回合开始。",
+   "private": false,
+   "parts": [
+    "张飞的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "张飞"
+  },
+  {
+   "seq": 702,
+   "turn": 63,
+   "text": "张飞弃置2张牌：【火杀】、【兵粮寸断】。",
+   "private": false,
+   "parts": [
+    "张飞弃置2张牌：【火杀】",
+    "（",
+    {
+     "suit": "hearts",
+     "rank": "7"
+    },
+    "）",
+    "、【兵粮寸断】",
+    "（",
+    {
+     "suit": "spades",
+     "rank": "10"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "discard",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 703,
+   "turn": 63,
+   "text": "张飞的回合结束。",
+   "private": false,
+   "parts": [
+    "张飞的回合结束。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 704,
+   "turn": 64,
+   "text": "吕布的回合开始。",
+   "private": false,
+   "parts": [
+    "吕布的回合开始。"
+   ],
+   "kind": "turn",
+   "level": 1,
+   "owner": "吕布"
+  },
+  {
+   "seq": 706,
+   "turn": 64,
+   "text": "吕布使用【雷杀】。",
+   "private": false,
+   "parts": [
+    "吕布使用【雷杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "6"
+    },
+    "）",
+    "。"
+   ],
+   "kind": "use",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 707,
+   "turn": 64,
+   "text": "【杀】已锁定张飞为实际目标。",
+   "private": false,
+   "parts": [
+    "【杀】",
+    "（",
+    {
+     "suit": "clubs",
+     "rank": "6"
+    },
+    "）",
+    "已锁定张飞为实际目标。"
+   ],
+   "kind": "target",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 708,
+   "turn": 64,
+   "text": "张飞受到吕布造成的1点雷属性杀伤害，体力降至0。",
+   "private": false,
+   "parts": [
+    "张飞受到吕布造成的1点雷属性杀伤害，体力降至0。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 709,
+   "turn": 64,
+   "text": "张飞阵亡，身份公开。",
+   "private": false,
+   "parts": [
+    "张飞阵亡，身份公开。"
+   ],
+   "kind": "damage",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 710,
+   "turn": 64,
+   "text": "对局结束：反贼阵营胜利。",
+   "private": false,
+   "parts": [
+    "对局结束：反贼阵营胜利。"
    ],
    "kind": "result",
    "level": 0,
@@ -2632,13 +4260,13 @@
  ],
  "sounds": [],
  "result": {
-  "outcome": "loss",
-  "result": "lord_side_win",
+  "outcome": "win",
+  "result": "rebel_side_win",
   "end_reason": "normal",
-  "turns": 51,
-  "outcome_name": "负",
-  "title": "你输了",
-  "text": "主公和忠臣赢了"
+  "turns": 64,
+  "outcome_name": "胜",
+  "title": "你赢了",
+  "text": "反贼赢了"
  },
- "seq": 681
+ "seq": 710
 }

@@ -17,7 +17,10 @@ SEED = 20261207
 OUTCOMES = {"win", "loss", "draw", "unfinished"}
 
 
-def fresh(mode: str = "duel", seed: int | None = SEED, *, presentation: bool = False, pace=None, **setup) -> Table:
+def fresh(mode: str = "duel", seed: int | None = None, *, presentation: bool = False, pace=None, **setup) -> Table:
+    # the 军争 deck: two_heroes at SEED ends inside the first turns, before the person's play phase
+    # (2026-12-23), so that mode asks for its own seed (probed: it reaches the play phase there)
+    seed = {**dict.fromkeys(MODES, SEED), "two_heroes": 20261218}.get(mode) if seed is None else seed
     return Table(TableSetup(mode=mode, seed=seed, **setup), presentation=presentation, pace=pace)
 
 
@@ -328,7 +331,7 @@ class TableTests(unittest.TestCase):
         counts are what the probe printed again; the fourth step makes one-seat 段 of the asked single-seat skills
         too, and 洛托姆's count is what the probe printed once more; 2026-12-23 the person's seat is asked of the 八卦阵
         alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed)."""
-        for hero, met in (("terrakion", 25), ("blaziken", 36), ("klinklang", 11), ("sableye", 11), ("rotom", 38)):
+        for hero, met in (("terrakion", 14), ("blaziken", 57), ("klinklang", 10), ("sableye", 15), ("rotom", 27)):   # the 军争 deck: probed again (2026-12-23)
             seen = 0
             for seed in range(20261300, 20261308):
                 table = Table(TableSetup(mode="duel", difficulty="medium", hero=hero, hero_pool="all", seed=seed))
