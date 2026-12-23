@@ -41,10 +41,10 @@ TIMINGS = (
     "card_left", "before_discard", "equipped",
     # harm
     "before_damage", "damaged", "dealt_damage", "dying", "recovered",
-    # the two the pack L00's legendaries read (2026-12-23): the armour a damage took off a seat, and the damage a
-    # seat of the table took -- fired to the whole table (no only=), for 逆袭 hears the harm done to another seat
-    # of its region, which the per-seat `damaged` does not carry
-    "armour_lost", "regional_damage",
+    # the four the pack L00's legendaries read (2026-12-23): the armour a damage took off a seat, the damage a
+    # seat of the table took, another seat's dying, and the hand a seat threw away in its discard phase -- fired
+    # to the whole table (no only=), for the per-seat `damaged` and `dying` carry their seat alone
+    "armour_lost", "regional_damage", "any_dying", "hand_lost",
     # judgement
     "before_judgement", "judgement_shown",
 )

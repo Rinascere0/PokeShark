@@ -1537,6 +1537,11 @@ class GameEngine(EnvironmentRules, SkillRules):
         if discarded:
             yield from self._present_action("discard", player.player_id, card_ids=tuple(discarded),
                                             label=f"弃置{len(discarded)}张牌")
+        if discarded and not self.finished:
+            # the news every table hears (no only=): the legendary skills of the pack L00 read the hand another
+            # seat threw away (地控's third choice); the costs a seat paid and the cards others took from it are
+            # not here -- its window is the discard phase alone (``docs/CHANGELOG.md``)
+            yield from self.fire("hand_lost", player=player.player_id, count=len(discarded))
 
     def _end_turn(self, player: PlayerState) -> None:
         if self.finished:
@@ -2094,7 +2099,11 @@ class GameEngine(EnvironmentRules, SkillRules):
         cards = (card_id,) if card_id else ()
         # the skills that act where a 杀 names its target come first: one may lend its user a weapon (欺诈), and a lent
         # 青釭剑 ignores the armour as the sword itself does
-        yield from self.fire("card_targeted", source=source_id, target=actual_target_id, kind="sha", cards=cards, by=by)
+        said = yield from self.fire("card_targeted", source=source_id, target=actual_target_id, kind="sha", cards=cards, by=by)
+        if said.target is not None and said.target != actual_target_id and self._player(said.target).alive:
+            # a skill turned it to another (亚空, the pack L00), as the tricks' fires above read 魔装's
+            actual_target_id = said.target
+            target = self._player(actual_target_id)
         if self.finished or not target.alive:
             return
         ignore_armor = (self._has_equipment(source_id, "qinggang_sword")
@@ -3376,6 +3385,10 @@ class GameEngine(EnvironmentRules, SkillRules):
         order = self._clockwise_order(self.state.current_player_id or dying_id)
         yield from self.settle()
         said = yield from self.fire("dying", only=dying_id, doomed=False)
+        if not self.finished:
+            # the news every table hears (no only=): the legendary skills of the pack L00 read another seat's
+            # dying (地控's 桃), which the per-seat `dying` (only=) does not carry
+            yield from self.fire("any_dying", seat=dying_id)
         if self.finished:
             return self._player(dying_id).hp > 0
         if self._player(dying_id).hp > 0:

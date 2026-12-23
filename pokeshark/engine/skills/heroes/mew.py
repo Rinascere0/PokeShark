@@ -79,3 +79,97 @@ class Dongzhi(Skill):
                 targets = yield from g.ask_card_targets(ev.who, g.prompt_of(self, ev.who, step="target"), self.name,
                                                         "此牌的目标。", card_id) or ()
             yield from g.use_card(ev.who, card_id, tuple(targets), skill=self)
+
+
+@register
+class Shizu(Skill):
+    """始祖 (传说技): 每轮限一次，其他关都角色使用其出牌阶段第二种类别的牌结算后，其可亮出牌堆顶一张牌。
+    若为本阶段尚未使用的类别，其可立即使用之；若未使用，你获得此牌。
+
+    The second category of the play phase is kept on a flag as the seat commits its cards (``shizu_cats``, the
+    second the one that made two distinct); it lives as long as the play phase (``until="play"``).  The use of
+    the revealed card is asked for its targets the way 动指 asks, and counts as the seat's."""
+
+    id = "shizu"
+    kind = "legendary"
+    limit = "round"
+
+    def on_card_committed(self, g, ev) -> None:
+        if getattr(ev, "how", "") != "use" or ev.by == self.id or not g.in_own_turn(ev.player):
+            return
+        cats = list(g.flag(ev.player, "shizu_cats", ()) or ())
+        from pokeshark.data.cards import CARD_KIND_BY_ID
+
+        kind = CARD_KIND_BY_ID.get(ev.kind)
+        if kind is None:
+            return
+        category = kind.category.value
+        if category in cats:
+            return
+        cats.append(category)
+        g.set_flag(ev.player, "shizu_cats", tuple(cats), until="play")
+        if len(cats) == 2:
+            g.set_flag(ev.player, "shizu_second", category, until="play")
+
+    def on_card_resolved(self, g, ev) -> AnyGenerator:
+        if getattr(ev, "how", "") != "use" or ev.by == self.id or not g.alive(ev.player):
+            return
+        if g.flag(ev.player, "shizu_second") != self._category_of(ev.kind):
+            return
+        holder = next((seat for seat in g.seats() if "shizu" in g.skills_of(seat)), None)
+        if holder is None or not g.leads(holder) or g.times_used(holder, self.id, "round"):
+            return
+        seat = ev.player
+        if seat == holder or not g.alive(holder) or not self._same_region(g, seat, holder):
+            return
+        if not (yield from g.ask_yes(self, seat, "可亮出牌堆顶一张牌。")):
+            return
+        g.count_use(holder, self.id, "round")
+        shown = g.reveal_top(1, self.name)
+        if not shown:
+            return
+        card_id = shown[0]
+        kind_id = g.card_kind(card_id)
+        cats = tuple(g.flag(seat, "shizu_cats", ()) or ())
+        if self._category_of(kind_id) not in cats:
+            if not (yield from g.ask_yes(self, seat, f"【{g.kind_name(kind_id)}】是本阶段尚未使用的类别：可立即使用之。")):
+                g.say(self, holder, f"{g.name(seat)}未使用，{g.name(holder)}获得此牌", (card_id,))
+                yield from g.obtain(holder, card_id)
+                return
+            g.say(self, seat, f"立即使用【{g.kind_name(kind_id)}】")
+            targets = yield from self._targets_of(g, seat, kind_id, card_id)
+            if targets is None:
+                g.say(self, holder, f"{g.name(seat)}未使用，{g.name(holder)}获得此牌", (card_id,))
+                yield from g.obtain(holder, card_id)
+                return
+            yield from g.use_card(seat, card_id, tuple(targets), skill=self)
+            return
+        g.say(self, holder, f"【{g.kind_name(kind_id)}】的类别本阶段已使用，{g.name(holder)}获得此牌", (card_id,))
+        yield from g.obtain(holder, card_id)
+
+    @staticmethod
+    def _category_of(kind_id: str) -> str | None:
+        from pokeshark.data.cards import CARD_KIND_BY_ID
+
+        kind = CARD_KIND_BY_ID.get(kind_id)
+        return kind.category.value if kind is not None else None
+
+    def _same_region(self, g, one: str, other: str) -> bool:
+        from pokeshark.data.heroes import HERO_BY_ID
+
+        mine = HERO_BY_ID[g._player(one).hero_id].region
+        return mine is not None and mine is HERO_BY_ID[g._player(other).hero_id].region
+
+    def _targets_of(self, g, seat: str, kind_id: str, card_id: str) -> AnyGenerator:
+        if kind_id == "sha":
+            seats = g.card_targets(seat, "sha", card_id)
+            if not seats:
+                return None
+            answer = yield from g.ask_seats(seat, g.prompt_of(self, seat, step="target"), self.name,
+                                            "此【杀】的目标。", seats, least=1, most=1, pick="enemy")
+            return answer or None
+        if kind_id in ("duel", "dismantle", "steal", "indulgence", "borrow_sword") or kind_id in LOCAL_KINDS:
+            answer = yield from g.ask_card_targets(seat, g.prompt_of(self, seat, step="target"), self.name,
+                                                   "此牌的目标。", card_id)
+            return answer or None
+        return ()
