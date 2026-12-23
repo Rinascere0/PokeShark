@@ -76,7 +76,9 @@ PAGE = ROOT / "pokeshark" / "web" / "index.html"
 BASE_SEED = 20261207
 GAP = chr(0x3000)                  # the full-width space the page writes between two things
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning", "identity": "rebel", "seed": BASE_SEED}
-JIANREN_SEED = 20261200             # 剑刃's three prompts in one game of the frozen computer (2026-12-20; the 军争 deck probed it again 2026-12-23)
+JIANREN_SEED = 20261210             # 剑刃's three prompts in one game of the frozen computer (2026-12-20;
+                                    # rescanned 2026-12-23: the pool of ``all`` grew the pack 七域传说)
+
 JIANREN = {"mode": "five_player_identity", "difficulty": "medium", "seed": JIANREN_SEED, "hero": "kartana", "hero_pool": "all"}
 THE_END = {"outcome": "loss", "result": "turncoat_side_win", "end_reason": "normal", "turns": 65}
 STATS = {"games": 3, "win": 1, "loss": 1, "draw": 1, "unfinished": 0}
@@ -947,7 +949,8 @@ class ReadingsTests(unittest.TestCase):
         found["use"] = _stop_of(_wild_games(hero="hawlucha"), PROMPT, "zashua:card")
         # answered in the hand (2026-12-12, the user's sixth list): what 大乔 has equipped, offered by 妖吻; 曹操 asked for 闪 with
         # 桃园结义 in his hand; 祈愿 of 百变怪 asking for a seat, the person's own among them
-        found["give"] = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261471,
+        found["give"] = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261507,
+
                                    hero_pool="all"), PROMPT, "ask:yaowen:give",
                               where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"])
                               and not next(seat for seat in model["seats"] if seat["me"])["judge"])
@@ -1854,7 +1857,7 @@ class ClientTests(unittest.TestCase):
         base, third = form["packs"][0]["heroes"], next(pack["heroes"] for pack in form["packs"] if pack["id"] == "E03")
         both = [hero_id for hero_id in wild["heroes"] if hero_id in set(base) | set(third)]      # the pool's order
         keys = [["B00", "初始伙伴"], ["E01", "探索之旅"], ["E02", "崭露锋芒"], ["E03", "蜕变之路"], ["E04", "玄机百变"], ["E05", "奇想无界"],
-                ["C01", "万象天境"]]
+                ["L00", "七域传说"], ["C01", "万象天境"]]
         first, third_on, mudsdale, other, back, started = self.play(form=self.form, store={}, do=[
             "pack:E03", "hero:mudsdale", "pool:standard", "pool:wild", "start"])
         # the key of the pack of cards (万象天境) beside the pool of the standard heroes: on where it is clicked and
@@ -1866,11 +1869,11 @@ class ClientTests(unittest.TestCase):
         self.assertEqual([item[0] for item in card_on["reading"]["heroes"][1:]], standard["heroes"])
         self.assertEqual(started_on["sent"][0]["pool"], "standard+C01")
         self.assertEqual((first["reading"]["pools"], first["reading"]["poolNotes"]),
-                         ([["wild", "宝可梦", True], ["standard", "三国", False]], ["以宝可梦命名的七十二个武将", "三国杀的二十五个武将"]))
+                         ([["wild", "宝可梦", True], ["standard", "三国", False]], ["以宝可梦命名的八十五个武将", "三国杀的二十五个武将"]))
         # the base pack alone where nothing is kept: its heroes, in the order of the form, and the line counts them
         self.assertEqual((first["reading"]["packs"], first["reading"]["packsShown"], len(first["reading"]["heroes"]), first["reading"]["hero"],
                           first["reading"]["heroNote"]),
-                         ([[*key, on] for key, on in zip(keys, [True, False, False, False, False, False, False])], True, 1 + len(base), 0,
+                         ([[*key, on] for key, on in zip(keys, [True, False, False, False, False, False, False, False])], True, 1 + len(base), 0,
                           ["每局从 27 个武将里抽一个。"]))
         self.assertEqual([item[0] for item in first["reading"]["heroes"][1:]], base)
         # a pack switched on: its heroes join the list, in the order of the form, and the line counts them
@@ -1908,10 +1911,10 @@ class ClientTests(unittest.TestCase):
         # pack on, as that player had them
         reading = self.play(form=self.form, store={"pokeshark.settings.pool": "wild+E03", "pokeshark.settings.hero": "mudsdale"})[0]["reading"]
         self.assertEqual(([item[0] for item in reading["packs"] if item[2]], [item[0] for item in reading["heroes"][1:]], reading["hero"],
-                          reading["heroNote"][0]), (["E03"], third, 1 + third.index("mudsdale"), "野　重泥挽马　4 点体力"))
+                          reading["heroNote"][0]), (["E03"], third, 1 + third.index("mudsdale"), "野　阿罗拉　重泥挽马　4 点体力"))
         reading = self.play(form=self.form, store={"pokeshark.settings.pool": "wild"})[0]["reading"]
         self.assertEqual(([item[0] for item in reading["packs"] if item[2]], len(reading["heroes"]), reading["heroNote"]),
-                         (["B00", "E01", "E02", "E03", "E04", "E05"], 1 + len(wild["heroes"]), ["每局从 72 个武将里抽一个。"]))
+                         (["B00", "E01", "E02", "E03", "E04", "E05", "L00"], 1 + len(wild["heroes"]), ["每局从 85 个武将里抽一个。"]))
         # a mark with no pack after it, and a pack the data no longer has: the base pack alone
         for kept in ("wild+", "wild+B09"):
             reading = self.play(form=self.form, store={"pokeshark.settings.pool": kept})[0]["reading"]
@@ -1926,7 +1929,7 @@ class ClientTests(unittest.TestCase):
         bare = dict(self.form, form={key: value for key, value in form.items() if key != "pools"})
         first, hero, started = self.play(form=bare, do=["hero:mudsdale", "start"])
         self.assertEqual((first["reading"]["pools"], first["reading"]["poolNotes"], len(first["reading"]["heroes"]),
-                          first["reading"]["heroNote"]), ([], [], 1 + len(form["heroes"]), ["每局从 97 个武将里抽一个。"]))
+                          first["reading"]["heroNote"]), ([], [], 1 + len(form["heroes"]), ["每局从 110 个武将里抽一个。"]))
         self.assertEqual((started["sent"][0]["hero"], "pool" in started["sent"][0]), ("mudsdale", False))
 
     def test_the_wild_kingdom_is_read_chips_tags_and_all(self):
@@ -1950,7 +1953,7 @@ class ClientTests(unittest.TestCase):
             self.assertEqual((shown["turned"], [slot["cut"] for slot in shown["slots"]]), (False, [False] * 4))
         self.assertEqual([skill["text"] for skill in first["reading"]["skills"]],
                          [skill["name"] + (" " + skill["tag"] if skill["tag"] else "") for skill in mine["hero"]["skills"]])
-        self.assertTrue({"限定技"} <= {skill["tag"] for skill in mine["hero"]["skills"]}, "my skills carry the tags")
+        self.assertTrue({"已用"} <= {skill["tag"] for skill in mine["hero"]["skills"]}, "my skills carry the tags")
         # its button is the yes of the prompt, which the page put down itself: a click on it is the yes, answered at once
         # (2026-12-20: a prompt that takes one answer is answered by the click; until then the click took the yes up and
         # the key sent it) -- each request once; and without a click 取消 declines the question
@@ -2044,8 +2047,9 @@ class ClientTests(unittest.TestCase):
         option = next(option for option in off["request"]["options"] if option["card"])
         self.assertEqual((chosen["state"]["choice"]["chosen"], chosen["reading"]["bar"]["useTip"]), ([option["id"]], option["words"]))
         self.assertEqual((cleared["state"]["choice"]["chosen"], cleared["sent"]), ([], []))
-        # what 大乔 has equipped is offered by 妖吻: the 朱雀羽扇 and the 骅骝 stand in the row of the hand on loan, after the cards of her hand
-        give = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261471, hero_pool="all"),
+        # what 大乔 has equipped is offered by 妖吻: the 青龙偃月刀 and the 紫骍 stand in the row of the hand on loan, after the cards of her hand
+        give = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261507, hero_pool="all"),
+
                      PROMPT, "ask:yaowen:give",
                      where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
         loans = presenter.loans_of(give)
@@ -2567,9 +2571,10 @@ class ClientTests(unittest.TestCase):
         def first_seat(model):
             return self.play(models=[model], sprites="/assets/pkm/")[0]["reading"]["seats"][0]
 
-        self.assertEqual(plates(self.play(models=[wild], sprites="/assets/pkm/")[0]["reading"]), [   # the 军争 deck (2026-12-23; probed again)
-            ("迅捷虫", None, "/assets/pkm/accelgor.gif"), ("刺龙王", None, "/assets/pkm/kingdra.gif"),
-            ("沙奈朵", None, "/assets/pkm/gardevoir.gif"), ("胡地", None, "/assets/pkm/alakazam.gif"),
+        self.assertEqual(plates(self.play(models=[wild], sprites="/assets/pkm/")[0]["reading"]), [
+            ("火焰鸡", None, "/assets/pkm/blaziken.gif"), ("帝牙卢卡", None, "/assets/pkm/dialga.gif"),
+            ("迅捷虫", None, "/assets/pkm/accelgor.gif"), ("凯鲁迪欧", None, "/assets/pkm/keldeo.gif"),
+
             ("重泥挽马", None, "/assets/pkm/mudsdale.gif")])
         self.assertEqual([sprite for _, _, sprite in plates(self.play(models=[wild])[0]["reading"])], [None] * 5)
         with_sprites = self.play(models=[opening], sprites="/assets/pkm/")[0]["reading"]
@@ -2592,7 +2597,8 @@ class ClientTests(unittest.TestCase):
         self.assertEqual([item[2] for item in named(_hero_of(aliased, unnamed), "3D龙Z")], [None])
         # the host's address is used as the lobby gives it (a slash at its end) and as it comes without one
         again = self.play(models=[wild], sprites="/assets/pkm")[0]["reading"]
-        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/accelgor.gif", "/assets/pkm/mudsdale.gif"))   # the 军争 deck
+        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/blaziken.gif", "/assets/pkm/mudsdale.gif"))
+
 
     def test_the_hint_over_the_hand_says_what_to_do_next_and_under_it_what_is_chosen(self):
         """Over the hand a short line says what to do next -- a card, then whom it is for --, and under it what is chosen and

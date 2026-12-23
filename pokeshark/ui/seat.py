@@ -296,6 +296,7 @@ def tooltip_of(seat: dict) -> str:
     """What the seat says when the mouse rests on it, as rich text."""
     hero = seat["hero"]
     lines = [f"<b>{escape(hero['name'])}</b>　{escape(hero['kingdom_name'])}"
+             + (f"　{escape(hero['region'])}" if hero.get("region") else "")
              + (f"　{escape(seat['role_name'])}" if seat["role_name"] else ""),
              f"体力 {seat['hp']}/{seat['max_hp']}"
              + (f"　护甲 {seat['armour']}" if seat.get("armour") else "")

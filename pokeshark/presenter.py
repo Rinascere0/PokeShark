@@ -253,7 +253,7 @@ def skill_standing(skill: dict, theme: Theme, gained: bool, used: bool) -> dict:
     spent = used and skill["kind"] in ("limited", "awaken", "mission")
     words = theme.data.get("skill_kinds", {})
     tag = (words.get("locked", "") if skill["locked"] else words.get("spent", "") if spent
-           else words.get(skill["kind"], "") if skill["kind"] in ("limited", "awaken", "mission")
+           else words.get(skill["kind"], "") if skill["kind"] in ("limited", "awaken", "mission", "legendary")
            else words.get("gained", "") if gained else "")
     return dict(skill, gained=gained, spent=spent, tag=tag)
 
@@ -433,6 +433,7 @@ def _codex_hero(hero_id: str, theme: Theme, words: Mapping[str, Any]) -> dict:
               for skill in hero_data.SKILLS if skill.hero_id == hero_id and skill.skill_id not in own]
     return _codex_entry(hero_id, hero["name"], lines,
                         facts=[{"text": hero["kingdom_name"], "colour": hero["colour"]},
+                               *([{"text": hero["region"]}] if hero["region"] else []),
                                {"text": str(words.get("vigour", "")).format(hp=hero["hp"])},
                                *([{"text": "半心 ½"}] if definition.half_heart else [])],
                         art=hero["art"], colour=hero["colour"])
