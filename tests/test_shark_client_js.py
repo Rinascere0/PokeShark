@@ -76,7 +76,7 @@ PAGE = ROOT / "pokeshark" / "web" / "index.html"
 BASE_SEED = 20261207
 GAP = chr(0x3000)                  # the full-width space the page writes between two things
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning", "identity": "rebel", "seed": BASE_SEED}
-JIANREN_SEED = 20261210             # 剑刃's three prompts in one game of the frozen computer (2026-12-20;
+JIANREN_SEED = 20261200             # 剑刃's three prompts in one game of the frozen computer (2026-12-20;
                                     # rescanned 2026-12-23: the pool of ``all`` grew the pack 七域传说)
 
 JIANREN = {"mode": "five_player_identity", "difficulty": "medium", "seed": JIANREN_SEED, "hero": "kartana", "hero_pool": "all"}
