@@ -31,7 +31,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from pokeshark.data.cards import CARD_KIND_BY_ID, KILL_NATURE, is_kill_kind
-from pokeshark.data.heroes import SKILL_BY_NAME
+from pokeshark.data.heroes import HERO_BY_ID, SKILL_BY_ID, SKILL_BY_NAME
 from pokeshark.data.marks import STATES
 from pokeshark.data.words import damage_kind_label
 from pokeshark.engine.actions import ActionIntent, ChoiceOption, DecisionRequest, GameAction
@@ -220,6 +220,27 @@ class SkillRules(SkillKit):
     def skills_of(self, player_id: str) -> tuple[str, ...]:
         """The skills the player has now, by the names the rules know them by."""
         return skills_of(self._player(player_id))
+
+    def designate_leader(self, seat: str) -> None:
+        """The seat is designated its region's leader (the draft's 1.7): its legendary skills are enabled from
+        then on.  Who designates is the table's to say (a set-up, a mode); the engine only keeps it."""
+        if seat not in self.state.leaders:
+            self.state.leaders = (*self.state.leaders, seat)
+
+    def leads(self, seat: str) -> bool:
+        """Whether the legendary skills of ``seat`` are enabled (the draft's 1.7, 2026-12-23): the seat is alive,
+        its hero carries one, and it is the lord or was designated its region's leader.  A legendary skill asks
+        here at its every door, so a non-leader's 传说技 stands written but never acts."""
+        player = self._player(seat)
+        if not player.alive or not (player.identity == "lord" or seat in self.state.leaders):
+            return False
+        return any(SKILL_BY_ID[skill_id].kind == "legendary" for skill_id in HERO_BY_ID[player.hero_id].skill_ids)
+
+    def legendary_skills(self, seat: str) -> tuple[str, ...]:
+        """The legendary skills of ``seat``'s hero, whether they are enabled or not (a page shows them; the
+        region of skills says what each is)."""
+        return tuple(full.rsplit(".", 1)[-1] for full in HERO_BY_ID[self._player(seat).hero_id].skill_ids
+                     if SKILL_BY_ID[full].kind == "legendary")
 
     def has(self, player_id: str, skill_id: str) -> bool:
         return skill_id in self.skills_of(player_id)

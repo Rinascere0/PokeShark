@@ -51,6 +51,9 @@ PACKS = (
     # 18 3D龙Z, 26 狩猎凤蝶, 27 美丽花, 38 劈斩司令, 40 坚盾剑怪, 47 索罗亚克, 48 百变怪, 65 梦幻, 72 雪米
     PackDefinition("E05", "奇想无界", "扩展包五，9 名：使命、秘密同步选择、身份伪装、动态复制、复杂派生技能",
                    ("porygonz", "beautifly", "bellossom", "bisharp", "aegislash", "zoroark", "ditto", "mew", "shaymin")),
+    PackDefinition("L00", "七域传说", "传说包，13 名：七地区各两位代表（关都为超梦与梦幻），传说技随领袖启用",
+                   ("mewtwo", "hooh", "lugia", "groudon", "kyogre", "dialga", "palkia", "reshiram", "zekrom",
+                    "xerneas", "yveltal", "solgaleo", "lunala")),
     PackDefinition("C01", "万象天境", "环境牌包，20 张：天气、场地、钉子、光环四类环境牌与两张清场锦囊", ()),
 )
 """The packs, in the order the draft lists them: the base pack, then the expansions.  A hero is in one of them only,

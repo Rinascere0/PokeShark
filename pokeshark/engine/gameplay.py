@@ -3201,6 +3201,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         absorbed = min(target.armour, amount)      # the armour takes the damage first (the draft's 护甲: even a
         if absorbed:                               # full absorb is still this damage: the lines and the timings run)
             target.armour -= absorbed
+            yield from self.fire("armour_lost", only=target_id, lost=absorbed)
         lost = amount - absorbed
         target.hp -= lost
         if absorbed:
@@ -3231,6 +3232,10 @@ class GameEngine(EnvironmentRules, SkillRules):
                 yield from self._carry_the_chain(source_id, target_id, amount, harm, damage_kind, nature, skill)
             return
         yield from self.fire("damaged", only=target_id, source=source_id, **said)
+        if not self.finished:
+            # the news every table hears (no only=): the legendary skills of the pack L00 read the damage done to
+            # OTHER seats of their region (逆袭), which the per-seat `damaged` (only=) does not carry
+            yield from self.fire("regional_damage", target=target_id, source=source_id, **said)
         if not target.alive or self.finished:
             return
         if self._has_skill(target_id, "jianxiong") and card_id and self._zone("resolving").card_ids.count(card_id):

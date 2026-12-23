@@ -21,6 +21,8 @@ PILES = {
     "doom": "厄",
     "analysis": "析",
     "snow": "雪",
+    "dream": "梦",
+    "life": "生",
 }
 """The piles, by the id the rules know them by.  ``analysis`` is the card 3D龙Z lays face down over another hero's
 card (分析), which the user's text calls only 武将牌上方的牌.  ``snow`` is the hand 雪妖女 lays over its card as

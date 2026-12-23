@@ -48,6 +48,22 @@ GLOBAL = ("weather", "terrain")
 LOCAL = ("hazard", "aura")
 """The subtypes that stand over one character: one slot of each over each."""
 TURNS = {"weather": 1, "terrain": 1, "aura": 1, "hazard": 2}
+
+VIRTUAL_WEATHERS = {
+    "sunny": "晴天",
+    "rainy": "雨天",
+}
+"""The weathers a skill sets without a card (the pack L00, 2026-12-23): 固拉多's 日照 sets 晴天, 盖欧卡's 降雨 sets
+雨天.  They carry the table effect of the card of the same weather (晴天 of 大晴天, 雨天 of 求雨 -- the draft's
+大地 reads the 晴天回复效果), stand in the weather slot as any weather, and need no pack of cards: the draft's 1.8
+heads the environments that come by CARD, and the two legends carry their own."""
+
+
+def environment_name(kind_id: str) -> str:
+    """The name of an environment of ``kind_id``: a card kind's own, or the virtual weather's."""
+    if kind_id in VIRTUAL_WEATHERS:
+        return VIRTUAL_WEATHERS[kind_id]
+    return CARD_KIND_BY_ID[kind_id].name
 """How many normal turns of its anchor an environment lasts: the next one after it was set, or the second (a hazard)."""
 SLOT_WORDS = {"weather": "天气", "terrain": "场地", "hazard": "钉子", "aura": "光环"}
 """What the slots are called in what the rules say."""
@@ -87,7 +103,7 @@ class Environment:
 
     @property
     def name(self) -> str:
-        return CARD_KIND_BY_ID[self.kind_id].name
+        return environment_name(self.kind_id)
 
     @property
     def anchor(self) -> str:
@@ -122,8 +138,9 @@ class EnvironmentRules:
         return (*GLOBAL, *(f"{player.player_id}.{subtype}" for player in self.state.players for subtype in LOCAL))
 
     def environment_on(self) -> bool:
-        """Whether the game was laid out with the pack of environments: a skill that sets one asks here first."""
-        return bool(self.state.card_packs)
+        """Whether the rules of the environments are on: the pack of environments (万象天境) in the deck, or a
+        virtual weather standing (the pack L00's 日照/降雨 need no pack)."""
+        return bool(self.state.card_packs) or bool(self._environments)
 
     @staticmethod
     def environment_slot(subtype: str, target_id: str | None) -> str:
@@ -176,14 +193,20 @@ class EnvironmentRules:
         ``card_id``, which goes to the slot's zone, or none where a skill sets it.  What stood in the slot of another
         name is gone first, whole (the draft: the old one leaves before the new one is there).  Of the same name it is
         not set: False, and nothing has moved."""
-        kind = CARD_KIND_BY_ID[kind_id]
-        subtype = kind.subtype
+        kind = CARD_KIND_BY_ID.get(kind_id)
+        if kind is None:
+            if kind_id not in VIRTUAL_WEATHERS:
+                raise ValueError(f"unknown kind of environment: {kind_id}")
+            subtype, name = "weather", VIRTUAL_WEATHERS[kind_id]
+            card_id = None                       # a virtual weather takes no card: it is said, not moved
+        else:
+            subtype, name = kind.subtype, kind.name
         slot = self.environment_slot(subtype, target_id)
         old = self._environments.get(slot)
         if old is not None:
             if old.kind_id == kind_id:
                 return False
-            self._environment_leaves(old, f"被【{kind.name}】覆盖")
+            self._environment_leaves(old, f"被【{name}】覆盖")
         self._environment_serial += 1
         environment = Environment(kind_id, subtype, setter_id, target_id, card_id, TURNS[subtype],
                                   self.state.turn_number, self._environment_serial)
@@ -195,7 +218,7 @@ class EnvironmentRules:
             where = f"全场的{SLOT_WORDS[subtype]}槽"
         else:
             where = f"{self._hero_name(self._player(target_id))}的{SLOT_WORDS[subtype]}槽"
-        self._append_log(f"【{kind.name}】置于{where}（{self._hero_name(self._player(setter_id))}放置，"
+        self._append_log(f"【{name}】置于{where}（{self._hero_name(self._player(setter_id))}放置，"
                          f"{self._environment_lasts(environment)}）。")
         return True
 
@@ -294,7 +317,7 @@ class EnvironmentRules:
         player_id = player.player_id
         name = self._hero_name(player)
         living = self.live_players()
-        if weather.kind_id == "rain_dance":
+        if weather.kind_id in ("rain_dance", "rainy"):
             mine = len(self._zone(player.hand_zone_id).card_ids)
             if mine == min(len(self._zone(other.hand_zone_id).card_ids) for other in living):
                 weather.settled.add(player_id)
@@ -360,7 +383,7 @@ class EnvironmentRules:
         player_id = player.player_id
         name = self._hero_name(player)
         weather = self._environments.get("weather")
-        if (weather is not None and weather.kind_id == "sunny_day" and player_id not in weather.settled
+        if (weather is not None and weather.kind_id in ("sunny_day", "sunny") and player_id not in weather.settled
                 and player.hp < player.max_hp and len(self._zone(player.hand_zone_id).card_ids) >= player.hp):
             hand = self._free_hand(player_id)
             if hand:
