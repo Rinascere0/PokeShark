@@ -65,7 +65,7 @@ with another seed, `返回开局` goes back to the set-up.
 
 Three modes: `duel` (one against one), `two_heroes` (one against two) and `five_player_identity` (five
 players with hidden identities).  Three difficulties: `simple`, `medium`, `hard`.  Twenty-five heroes of the Three Kingdoms and fifty of the wild
-kingdom, and 108 cards.
+kingdom, and 160 cards (the 108 of the standard game and, since 2026-12-23, the 52 of the 军争 expansion).
 
 Each game that ended is kept in `saves/records.jsonl` (one line of JSON: the seed, the set-up and the
 answers, so that it can be played again); the set-up shows how many were won, lost and drawn.  The speed
