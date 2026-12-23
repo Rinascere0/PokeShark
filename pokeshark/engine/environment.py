@@ -38,6 +38,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory, is_kill_kind
+from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.state import GamePhase, PlayerState, Visibility, ZoneKind, ZoneState
 
@@ -311,6 +312,19 @@ class EnvironmentRules:
         if hazard is not None:
             yield from self._hazard_in_preparation(hazard, player)
 
+    def _legendary_holder(self, seat_id: str, skill_id: str) -> str | None:
+        """The seat whose legendary skill of the pack L00 may act for ``seat_id`` now: another character of the same
+        region that leads and has not used it this round (the pack L00's windows hard-wired here read this)."""
+        holder = next((item.player_id for item in self.live_players()
+                       if skill_id in self.skills_of(item.player_id)), None)
+        if holder is None or holder == seat_id or not self.leads(holder) or self.times_used(holder, skill_id, "round"):
+            return None
+        mine = HERO_BY_ID[self._player(holder).hero_id].region
+        theirs = HERO_BY_ID[self._player(seat_id).hero_id].region
+        if mine is None or mine is not theirs:
+            return None
+        return holder
+
     def _weather_in_preparation(self, weather: Environment, player: PlayerState) -> AnyGenerator:
         """求雨, 沙暴 and 雪景 read the table as it is now: the hands and the vigour of every character alive, the least
         and the most among them ties included (the draft: 最高、最低均允许并列)."""
@@ -322,6 +336,26 @@ class EnvironmentRules:
             if mine == min(len(self._zone(other.hand_zone_id).card_ids) for other in living):
                 weather.settled.add(player_id)
                 yield from self._environment_draw(player, 1, weather.name, f"求雨：{name}的手牌数为全场最少，摸一张牌。")
+                holder = self._legendary_holder(player_id, "wangyang")
+                if holder is not None:
+                    answer = yield from self._ask(
+                        player_id, "environment_wangyang", "汪洋",
+                        f"可额外摸一张牌，然后交给{self._hero_name(self._player(holder))}一张牌。",
+                        (ChoiceOption("yes", "额外摸一张牌", "yes"), ChoiceOption("pass", "不发动", "pass")))
+                    if answer == "yes" and not self.finished and player.alive:
+                        self.count_use(holder, "wangyang", "round")
+                        self._append_log(f"汪洋：{self._hero_name(self._player(holder))}发动，{name}额外摸一张牌。")
+                        yield from self._environment_draw(player, 1, "汪洋", f"汪洋：{name}额外摸一张牌。")
+                        hand = self._free_hand(player_id)
+                        if hand:
+                            give = yield from self._ask(
+                                player_id, "environment_wangyang_give", "汪洋",
+                                f"须交给{self._hero_name(self._player(holder))}一张手牌。",
+                                tuple(ChoiceOption(f"give:{card_id}", self._card_label(card_id), "discard", card_id)
+                                      for card_id in hand))
+                            if isinstance(give, str) and give.startswith("give:"):
+                                card_id = give.removeprefix("give:")
+                                yield from self.obtain(holder, (card_id,))
         elif weather.kind_id == "sandstorm":
             vigour = [other.hp for other in living]
             if player.hp == max(vigour) and max(vigour) > min(vigour):
@@ -387,17 +421,29 @@ class EnvironmentRules:
                 and player.hp < player.max_hp and len(self._zone(player.hand_zone_id).card_ids) >= player.hp):
             hand = self._free_hand(player_id)
             if hand:
+                holder = self._legendary_holder(player_id, "dadi")
                 answer = yield from self._ask(
                     player_id, "environment_sunny", "大晴天",
                     "你已受伤且手牌数不小于体力值：可弃置一张手牌并回复1点体力。",
                     (ChoiceOption("pass", "不弃置", "pass"),
-                     *(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id) for card_id in hand)),
+                     *(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id) for card_id in hand),
+                     *((
+                         ChoiceOption("dadi", f"不弃置手牌，回复1点体力（{self._hero_name(self._player(holder))}的大地）", "heal"),)
+                       if holder is not None else ()),
+                    ),
                 )
                 if isinstance(answer, str) and answer.startswith("discard:"):
                     weather.settled.add(player_id)
                     card_id = answer.removeprefix("discard:")
                     yield from self._discard_with_loss_triggers(card_id)
                     self._append_log(f"大晴天：{name}弃置一张手牌并回复1点体力。", cards=(card_id,))
+                    if not self.finished and player.alive:
+                        yield from self.heal(player_id, 1)
+                elif answer == "dadi" and holder is not None:
+                    # 大地 (the pack L00): the cost is waived, the heal stays
+                    weather.settled.add(player_id)
+                    self.count_use(holder, "dadi", "round")
+                    self._append_log(f"大地：{self._hero_name(self._player(holder))}发动，{name}不弃置手牌回复1点体力。")
                     if not self.finished and player.alive:
                         yield from self.heal(player_id, 1)
         if self.finished or not player.alive:
