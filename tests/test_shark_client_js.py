@@ -971,7 +971,9 @@ class ReadingsTests(unittest.TestCase):
 
         found["qiyuan_cost"] = _stop(dict(duel, seed=BASE_SEED + 4, hero="chansey", hero_pool="all"), PROMPT, "qiyuan:cost", three)
         found["shuangren_pindian"] = _stop(dict(duel, seed=BASE_SEED + 22, hero="emboar", hero_pool="all"), PROMPT, "shuangren:pindian", three)
-        found["yaowen_cost"] = _stop(dict(duel, seed=BASE_SEED + 1, hero="comfey", hero_pool="all"), PROMPT, "yaowen:cost", three)
+        # (+ 3 since 2026-12-24, the pack L00: the duel of + 1 asks 妖吻's cost with two cards of the hand alone; the stop of
+        # the presenter's tests)
+        found["yaowen_cost"] = _stop(dict(duel, seed=BASE_SEED + 3, hero="comfey", hero_pool="all"), PROMPT, "yaowen:cost", three)
         found["mixuan_cards"] = _stop(dict(duel, seed=BASE_SEED + 2, hero="bisharp", hero_pool="all"), PROMPT, "mixuan:cards")
         # a 段 (2026-12-21): the play phase where 英勇's button is on, and the 段 it opens -- 英勇's and 杂耍's, each in a game of five
         found["yingyong_play"] = _stop(SEGMENT_GAMES["yingyong"], PLAY, None, where=lambda model: "skill:yingyong" in {
@@ -1053,7 +1055,8 @@ class ReadingsTests(unittest.TestCase):
         # a 火杀 and a 雷杀 are 【杀】 to 英勇 since 2026-12-24: that game's first stop holds the two and no plain 杀
         yingyong_kill = "card:" + next(card["id"] for card in live["yingyong"]["hand"] if card["name"] == "火杀")
         zashua_kill = "card:" + next(card["id"] for card in live["zashua"]["hand"] if card["name"] == "杀")
-        ezuo_card = "card:" + next(card["id"] for card in live["ezuo"]["hand"] if card.get("option"))   # the 军争 deck: the 闪 pays
+        ezuo_card = "card:" + next(card["id"] for card in live["ezuo"]["hand"] if card.get("option"))    # its red basic card
+
         # … and one that offers what is equipped, on loan in the row of the hand (the model made up as the presenter's tests make it)
         loaned, loaned_option = with_a_loan(live["shengquan"], self.theme)
         loaned_flash = "card:" + next(card["id"] for card in loaned["hand"] if card["name"] == "闪")
@@ -2047,30 +2050,34 @@ class ClientTests(unittest.TestCase):
         option = next(option for option in off["request"]["options"] if option["card"])
         self.assertEqual((chosen["state"]["choice"]["chosen"], chosen["reading"]["bar"]["useTip"]), ([option["id"]], option["words"]))
         self.assertEqual((cleared["state"]["choice"]["chosen"], cleared["sent"]), ([], []))
-        # what 大乔 has equipped is offered by 妖吻: the 青龙偃月刀 and the 紫骍 stand in the row of the hand on loan, after the cards of her hand
+        # what 大乔 has equipped is offered by 妖吻: it stands in the row of the hand on loan, after the cards of her hand (the
+        # 爪黄飞电 since 2026-12-24, the pack L00; a 青釭剑 until then)
         give = _stop(dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261507, hero_pool="all"),
 
                      PROMPT, "ask:yaowen:give",
                      where=lambda model: presenter.loans_of(model) and any(item.get("option") for item in model["hand"]))
         loans = presenter.loans_of(give)
-        self.assertEqual([(card["name"], card["from"]) for card in loans], [("朱雀羽扇", "装备"), ("骅骝", "装备")])   # the 军争 deck
+        self.assertEqual([(card["name"], card["from"]) for card in loans], [("爪黄飞电", "装备")])
         first, chosen, up, held, instead, played = self.play(models=[give], do=["card:" + loans[0]["id"], "card:" + loans[0]["id"], "card:" + give["hand"][0]["id"],
                                                                            "card:" + loans[0]["id"], "use"])
         self.assertEqual((first["reading"]["tray"], [(item["name"], item["from"], item["clickable"]) for item in first["reading"]["hand"]], first["reading"]["bar"]["word"]),
-                         (None, [("闪", None, True), ("朱雀羽扇", "装备", True), ("骅骝", "装备", True)], "确定"))   # the 军争 deck
+                         (None, [("闪", None, True), ("闪", None, True), ("桃", None, True), ("爪黄飞电", "装备", True)], "确定"))
         self.assertEqual((chosen["state"]["choice"]["chosen"], [item["chosen"] for item in chosen["reading"]["hand"]], chosen["reading"]["bar"]["useTip"]),
-                         ([loans[0]["option"]], [False, True, False], "朱雀羽扇 ♦A"))
+                         ([loans[0]["option"]], [False, False, False, True], "爪黄飞电 ♥K"))
+
         self.assertEqual((up["state"]["choice"]["chosen"], up["reading"]["bar"]["useOn"]), ([], False))
-        self.assertEqual((held["state"]["choice"]["chosen"], [item["chosen"] for item in held["reading"]["hand"]]), ([give["hand"][0]["option"]], [True, False, False]))
+        self.assertEqual((held["state"]["choice"]["chosen"], [item["chosen"] for item in held["reading"]["hand"]]), ([give["hand"][0]["option"]], [True, False, False, False]))
         # the prompt asks for ONE card (2026-12-20: until then every card offered could be put down): the loan takes the card's place
-        self.assertEqual((instead["state"]["choice"]["chosen"], instead["reading"]["bar"]["useTip"]), ([loans[0]["option"]], "朱雀羽扇 ♦A"))
+        self.assertEqual((instead["state"]["choice"]["chosen"], instead["reading"]["bar"]["useTip"]), ([loans[0]["option"]], "爪黄飞电 ♥K"))
+
         self.assertEqual(played["sent"], self.answer_to(give["request"]["id"], {"type": "choice", "ids": [loans[0]["option"]]}))
         # where the prompt takes several (the same request made up to take three): a card of the hand goes down with one on loan,
         # and the key that confirms sends both
         several = dict(give, request=dict(give["request"], max=3))
         first, held, both, played = self.play(models=[several], do=["card:" + give["hand"][0]["id"], "card:" + loans[0]["id"], "use"])
         self.assertEqual((first["reading"]["bar"]["word"], held["state"]["choice"]["chosen"]), ("确定", [give["hand"][0]["option"]]))
-        self.assertEqual((both["state"]["choice"]["chosen"], both["reading"]["bar"]["useTip"]), ([give["hand"][0]["option"], loans[0]["option"]], "闪 ♦2；朱雀羽扇 ♦A"))
+        self.assertEqual((both["state"]["choice"]["chosen"], both["reading"]["bar"]["useTip"]), ([give["hand"][0]["option"], loans[0]["option"]], "闪 ♥2；爪黄飞电 ♥K"))
+
         self.assertEqual(played["sent"], self.answer_to(give["request"]["id"], {"type": "choice", "ids": [give["hand"][0]["option"], loans[0]["option"]]}))
 
     def test_in_a_prompt_whose_answers_are_seats_the_person_s_own_plate_is_clicked_like_any_other(self):
@@ -2163,7 +2170,8 @@ class ClientTests(unittest.TestCase):
         # 祈愿 and 妖吻 are one 段 since 2026-12-22: the cost is the first place, whom the second, both sent by 确定
         qiyuan = _stop(dict(mode="duel", difficulty="medium", seed=BASE_SEED + 4, hero="chansey", hero_pool="all"), PROMPT, "qiyuan:cost", three)
         number = qiyuan["request"]["id"]
-        card = next(card for card in qiyuan["hand"] if card["id"] == "card:hearts_3_standard_1")   # the 军争 deck
+        card = next(card for card in qiyuan["hand"] if card["id"] == "card:hearts_6_standard_1")
+
         words = next(option["words"] for option in qiyuan["request"]["options"] if option["id"] == card["option"])
         seat = next(option for option in qiyuan["request"]["options"] if option.get("seat"))
         steps = self.play(models=[qiyuan], do=["card:" + card["id"], "seat:" + seat["seat"], "use"])
@@ -2180,16 +2188,19 @@ class ClientTests(unittest.TestCase):
         mixuan = _stop(dict(mode="duel", difficulty="medium", seed=BASE_SEED + 2, hero="bisharp", hero_pool="all"), PROMPT, "mixuan:cards")
         number = mixuan["request"]["id"]
         names = [option["id"] for option in mixuan["request"]["options"] if option["category"] == "name"]
-        picks = [option["id"] for option in mixuan["request"]["options"] if option["category"] == "pick"]
-        self.assertEqual((len(names), mixuan["request"]["min"], mixuan["request"]["max"]), (4, 0, 4))   # the 军争 deck
+        self.assertEqual((len(names), mixuan["request"]["min"], mixuan["request"]["max"]), (6, 0, 4))     # 艾路雷朵's six cards (3 until 2026-12-24)
+
         steps = self.play(models=[mixuan], do=["tray:shown:0", "use", "tray:shown:1"])
         first, one, dark, two = steps[0], steps[1], steps[2], steps[3]
         self.assertEqual((first["reading"]["bar"]["word"], first["reading"]["bar"]["useOn"], first["reading"]["bar"]["cancelTip"], first["sent"]),
                          ("确定", False, "取消", []))
         self.assertEqual((one["state"]["choice"]["chosen"], dark["sent"]), ([names[0]], []))          # one of two: nothing is sent
         self.assertEqual((two["state"]["choice"]["chosen"], two["reading"]["bar"]["useOn"]), (names[:2], False))   # whom I pick is still to come
+        # the third click is the first card of the zone as it stands for the pick -- the first of the two named, whichever
+        # the request lists first among the picks (until 2026-12-24 the two orders were the same by the cards the game dealt)
         self.assertEqual(self.play(models=[mixuan], do=["tray:shown:0", "tray:shown:1", "tray:shown:0", "use"])[4]["sent"],
-                         self.answer_to(number, {"type": "choice", "ids": names[:2] + ["pick:card:spades_9_contention_1"]}))   # the 军争 deck
+                         self.answer_to(number, {"type": "choice", "ids": names[:2] + ["pick:" + names[0][len("name:"):]]}))
+
         steps = self.play(models=[mixuan], do=["tray:shown:0", "cancel", "cancel"])
         one, declined, again = steps[1], steps[2], steps[3]
         self.assertEqual((one["sent"], one["state"]["choice"]["chosen"]), ([], [names[0]]))        # the 段's 取消 leaves what is down down
@@ -2260,8 +2271,8 @@ class ClientTests(unittest.TestCase):
         first, early, down, too_soon, aimed, let_go, other, sent, again = self.play(
             models=[yingyong], do=["seat:AI4", "card:" + kill["id"], "use", "seat:AI4", "seat:AI4", "seat:AI3", "use", "use"])
         self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["tray"], bar(first)["buttons"]), ([], nothing, None, []))
-        self.assertEqual(hand(first), [(True, False, False), (False, True, False), (False, True, False), (True, False, False),
-                                       (False, True, False), (False, True, False)])   # six cards: the 雷杀 and the 火杀 are lit
+        self.assertEqual(hand(first), [(False, True, False), (True, False, False), (False, True, False), (False, True, False)])
+
         self.assertEqual((seats(first, "targetable"), seats(first, "targeted")), (nobody, nobody))
         self.assertEqual((bar(first)["use"], bar(first)["cancel"], bar(first)["word"], bar(first)["useOn"], bar(first)["useTip"],
                           bar(first)["cancelOn"], bar(first)["cancelTip"]), (True, True, "使用", False, "", True, "取消"))
@@ -2269,17 +2280,18 @@ class ClientTests(unittest.TestCase):
                          ("英勇" + GAP + "将一张【杀】当【决斗】使用。", "英勇", "将一张【杀】当【决斗】使用。"))
         self.assertEqual((early["sent"], early["state"]["choice"], seats(early, "targetable")), ([], nothing, seats(first, "targetable")))
         self.assertEqual((down["sent"], down["state"]["choice"]["chosen"], hand(down), bar(down)["useOn"]),
-                         ([], [kill["option"]], [(True, False, False), (False, True, False), (False, True, False), (True, False, True),
-                                                 (False, True, False), (False, True, False)], False))
-        self.assertEqual((bar(down)["hint"], bar(down)["detail"]), ("已选【火杀】", "选择此【决斗】的目标。"))
-        self.assertEqual((set(seats(down, "targetable").values()), set(seats(down, "targeted").values())), ({True}, {False}))
+                         ([], [kill["option"]], [(False, True, False), (True, False, True), (False, True, False), (False, True, False)], False))
+        self.assertEqual((bar(down)["hint"], bar(down)["detail"]), ("已选【杀】", "选择此【决斗】的目标。"))
+        # (大狼犬 is down at this stop since 2026-12-24, the pack L00: its plate is in the reading, and is not to be clicked)
+        self.assertEqual((set(seats(down, "targetable").values()), set(seats(down, "targeted").values())), ({True, False}, {False}))
         self.assertEqual((too_soon["sent"], bar(too_soon)["useOn"]), ([], False))
         self.assertEqual((aimed["sent"], aimed["state"]["choice"]["chosen"], [seat for seat, flag in seats(aimed, "targeted").items() if flag],
                           bar(aimed)["hint"], bar(aimed)["detail"], bar(aimed)["useOn"], bar(aimed)["useTip"]),
-                         ([], [kill["option"], "target:AI4"], ["AI4"], "已选【火杀】→ 椰蛋树", "点「使用」，或换一名角色", True, words + "；椰蛋树"))   # the 军争 deck: the game's seats (probed again)
+                         ([], [kill["option"], "target:AI4"], ["AI4"], "已选【杀】→ 劈斩司令", "点「使用」，或换一名角色", True, words + "；劈斩司令"))
         self.assertEqual((let_go["state"]["choice"]["chosen"], bar(let_go)["useOn"]), ([kill["option"]], False))
         self.assertEqual((other["state"]["choice"]["chosen"], bar(other)["hint"], bar(other)["useTip"]),
-                         ([kill["option"], "target:AI3"], "已选【火杀】→ 郭嘉", words + "；郭嘉"))
+                         ([kill["option"], "target:AI3"], "已选【杀】→ 郭嘉", words + "；郭嘉"))
+
         self.assertEqual([(bar(step)["use"], bar(step)["cancel"]) for step in (early, down, aimed, other)], [(True, True)] * 4)
         self.assertEqual((sent["sent"], again["sent"]),
                          (self.answer_to(number, {"type": "choice", "ids": [kill["option"], "target:AI3"]}), []))
@@ -2299,8 +2311,8 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((bar(down)["context"], bar(down)["useOn"]),
                          ("【杂耍】已选【杀】：选择此【杀】的目标，可再点至多两名角色。（可以多选：选好以后点「使用」）", False))
         self.assertEqual([(bar(step)["hint"], bar(step)["detail"]) for step in (one, two, one_again, two_again)], [
-            ("已选【杀】→ 袋龙", "点「使用」，或再点一名角色"), ("已选【杀】→ 袋龙、花疗环环", "点「使用」"),
-            ("已选【杀】→ 花疗环环", "点「使用」，或再点一名角色"), ("已选【杀】", "选择此【杀】的目标，可再点至多两名角色。（可以多选：选好以后点「使用」）")])
+            ("已选【杀】→ 猫头夜鹰", "点「使用」，或再点一名角色"), ("已选【杀】→ 猫头夜鹰、椰蛋树", "点「使用」"),
+            ("已选【杀】→ 椰蛋树", "点「使用」，或再点一名角色"), ("已选【杀】", "选择此【杀】的目标，可再点至多两名角色。（可以多选：选好以后点「使用」）")])
         self.assertEqual([(bar(step)["useOn"], step["sent"]) for step in (one, two, one_again, two_again)],
                          [(True, []), (True, []), (True, []), (False, [])])
         self.assertEqual(sent["sent"], [])                                                # nothing down: the key sends nothing
@@ -2827,7 +2839,8 @@ class MirrorTests(unittest.TestCase):
         kill = "card:" + next(card["id"] for card in yingyong["hand"] if card["name"] == "火杀")   # 2026-12-24
         zashua = _segment(SEGMENT_GAMES["zashua"], "zashua")
         reyan = _segment(SEGMENT_GAMES["reyan"], "reyan")
-        reyan_kill = "card:" + next(card["id"] for card in reyan["hand"] if card.get("option"))   # the 军争 deck: no 杀 in the hand, the 桃 pays
+        reyan_card = "card:" + reyan["hand"][0]["id"]            # the cost is any card of the hand (a 杀 until 2026-12-24,
+
         loaned, loaned_option = with_a_loan(_segment(SEGMENT_GAMES["shengquan"], "shengquan"), presenter.Theme.load())
         loaned = dict(loaned, log=[], sounds=[])
         sword = "card:" + loaned_option["card"]["id"]
@@ -2836,7 +2849,7 @@ class MirrorTests(unittest.TestCase):
             # 热焰: the place of the cost on the way of the discard alone, skipped on the way of 翻面 -- and the key that
             # confirms says 弃置 on the first way and 确定 on the second
             {"model": reyan, "steps": ["button:turn", "seat:AI4", "cancel"]},
-            {"model": reyan, "steps": ["button:discard", reyan_kill, "seat:AI4", "cancel"]},
+            {"model": reyan, "steps": ["button:discard", reyan_card, "seat:AI4", "cancel"]},    # the pack L00 dealt another hand)
             {"model": yingyong, "steps": ["seat:AI4", "card:nope", kill, "use", "seat:AI4", "skill:yingyong", "seat:AI3", "seat:AI3",
                                            "seat:AI3", "use"]},
             {"model": yingyong, "steps": [kill, "seat:AI4", "cancel"]},
