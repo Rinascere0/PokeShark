@@ -2400,7 +2400,12 @@ class GameEngine(EnvironmentRules, SkillRules):
                 choices: list[ChoiceOption] = [ChoiceOption("pass", "放弃响应", "pass")]
                 hand = self._free_hand(target_id)
                 choices.extend(self.response_options(target_id, "shan"))
+                forbidden = tuple(self.flag(target_id, "forbidden_response", ()) or ())
                 for card_id in hand:
+                    if card_id in forbidden:
+                        # 青焰/真理 (the pack L00): the cards they chose are not this 杀's to be answered by,
+                        # a card turned into a 闪 by a skill with them
+                        continue
                     kind_id = self._definition(card_id).kind_id
                     if kind_id == "shan":
                         choices.append(ChoiceOption(f"flash:{card_id}", f"打出【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
