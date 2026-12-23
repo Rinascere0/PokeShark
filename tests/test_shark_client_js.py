@@ -52,6 +52,7 @@ from tests.test_shark_presenter import SEGMENT_GAMES, with_a_loan             # 
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
 from pokeshark.table import PLAY, PROMPT, HUMAN, Refused, Table, TableSetup, fingerprint  # noqa: E402
 from tests import frozen_ai, sample_views                                     # noqa: E402
+from tests.test_environment_pages import dismantle_model as _env_dismantle, models as _env_models  # noqa: E402
 
 try:
     from PyQt5.QtGui import QPainter, QPixmap
@@ -664,6 +665,9 @@ def _reading(page, sprites=SPRITES):
                 # whether the player last had the log open or shut (nothing kept: None), and at which level it is shown
                 "logOpen": page._log_choice, "logLevel": log.level(), "logTitle": log.lbl_title.text(),
                 "logLevels": [log.btn_battle.text(), log.btn_all.text()],
+                # the zone that stands over the whole table (the environment pack 万象天境; ``Field.tiles`` of
+                # ui/panels.py and ``fieldOf`` of shark.js say the same; the tests compare them)
+                "field": top.field_tiles(),
                 "auto": top.btn_auto.isEnabled(), "autoOn": top.btn_auto.isChecked(), "resign": top.btn_resign.isEnabled(),
                 "armed": top.armed(), "resignText": top.btn_resign.text(), "leaveText": top.btn_leave.text(), "speed": top.speed(),
                 "tips": dict(tips, speed=top.btn_speed.toolTip())},
@@ -743,10 +747,12 @@ def _form_reading(page):
         # the pools of heroes: a checkable button for each, saying the pool's name; its note is the button's tool tip
         "pools": [[button.property("id"), button.text(), button.isChecked()] for button in panel._pool_buttons.buttons()],
         "poolNotes": [button.toolTip() for button in panel._pool_buttons.buttons()],
-        # the packs of the wild kingdom: a checkable button for each, saying the pack's name; its note is the tool tip;
-        # the line is on the page while it is the pool they belong to that is drawn from
+        # the packs of the wild kingdom, and the pack of cards beside any pool (万象天境, 2026-12-23): a checkable button
+        # for each, saying the pack's name; its note is the tool tip; a key of a pack of heroes is on the page while it is
+        # their pool that is drawn from, one of a pack of cards beside any pool (``packShown`` per key, ``packsShown`` the line)
         "packs": [[button.property("id"), button.text(), button.isChecked()] for button in panel._pack_buttons.buttons()],
         "packNotes": [button.toolTip() for button in panel._pack_buttons.buttons()],
+        "packShown": [button.isVisible() for button in panel._pack_buttons.buttons()],
         "packsShown": panel._packs_line.isVisible(),
             "heroes": [[heroes.itemData(index), heroes.itemText(index)] for index in range(heroes.count())], "hero": heroes.currentIndex(),
             "roles": [[roles.itemData(index), roles.itemText(index)] for index in range(roles.count())], "role": roles.currentIndex(),
@@ -833,6 +839,7 @@ class ReadingsTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
         cls.theme = presenter.Theme.load()
         cls.made = sample_views.build(cls.theme)
+        cls.made.update(env=cls.models_of_the_pack())
         cls.live = cls.models_made_live()
         cls.room = Path(tempfile.mkdtemp(prefix="shark_readings_"))
         # the records of the room's data directory: the page re-reads them whenever it comes back to the set-up (the key
@@ -853,6 +860,13 @@ class ReadingsTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.room, ignore_errors=True)
+
+    @classmethod
+    def models_of_the_pack(cls):
+        """The models of games with the pack 万象天境 on (``tests/test_environment_pages.py`` builds them): what
+        stands over the whole table and over a seat, and the 过河拆桥 asked over a seat whose areas hold one."""
+        made = _env_models()
+        return {"five": made.five, "duel": made.duel, "empty": made.empty, "dismantle": _env_dismantle()}
 
     @classmethod
     def models_made_live(cls):
@@ -1045,6 +1059,13 @@ class ReadingsTests(unittest.TestCase):
             ("discard", {"models": [made["discard"]], "do": ["card:" + made["discard"]["hand"][0]["id"]]}),
             ("spectate", {"models": [made["spectate"]]}),
             ("result", {"models": [made["result"]]}),
+            # the pack 万象天境 (2026-12-23): the zone over the whole table, the chips of the environments over a seat --
+            # and its absence where nothing stands yet
+            ("environments over the table", {"models": [made["env"]["five"]]}),
+            ("environments in a duel", {"models": [made["env"]["duel"]]}),
+            ("environments nowhere yet", {"models": [made["env"]["empty"]]}),
+            ("过河拆桥 may name an environment", {"models": [made["env"]["dismantle"]],
+                                               "do": [place(made["env"]["dismantle"], "environment"), "tray:shown:0"]}),
             ("制衡 is played by its button", {"models": [live["duel"]], "do": ["card:" + live["duel"]["hand"][0]["id"], "cancel", "skill:zhiheng"]}),
             ("what 制衡 goes on to ask", {"models": [live["zhiheng"]], "do": ["card:" + cards[0], "card:" + cards[1], "cancel", "use"]}),
             ("奇袭 by its button, a card, and a seat", {"models": [ganning], "do": ["skill:qixi", "card:" + club, "seat:" + other, "cancel"]}),
@@ -1246,6 +1267,29 @@ class ReadingsTests(unittest.TestCase):
         if "settings" in test:
             test["store"] = {"pokeshark.settings." + key: value for key, value in test.pop("settings").items()}
         return _run([dict(test, name="case", sprites=SPRITES)])["case"]     # the host keeps its sprites where the desktop's were put
+
+    def test_the_web_reads_the_zone_over_the_whole_table_as_the_desktop_shows_it(self):
+        """``fieldOf`` of shark.js: a tile for each slot of the zone (the weather, the terrain), what stands in it
+        said whole -- the name, how many turns, the tip --, or the word of the slot where nothing does.  The mirror
+        holds it to the desktop page; this says what it is."""
+        for name in ("five", "duel", "empty"):
+            model = self.made["env"][name]
+            reading = self.page_steps({"models": [model]})[0]["reading"]
+            self.assertEqual(reading["top"]["field"],
+                             [{"id": tile["id"],
+                               "words": (f"{tile['name']} {tile['turns']}回合" if tile["kind"] else tile["slot_name"]),
+                               "on": tile["kind"] is not None, "name": tile["name"], "turns": tile["turns"],
+                               "slot": tile["slot_name"], "tip": tile["tip"]}
+                              for tile in model["table"]["field"]], name)
+        # the tool tip of a seat ends with what its environment chips say that say more than their word
+        model = self.made["env"]["five"]
+        reading = self.page_steps({"models": [model]})[0]["reading"]
+        for seat in reading["seats"] + [reading["me"]]:
+            source = next(item for item in model["seats"] + ([model["me"]] if isinstance(model["me"], dict) else [])
+                          if item["id"] == seat["id"])
+            told = [chip["tip"] for chip in source.get("chips", ()) if chip["kind"] == "environment"]
+            if told:
+                self.assertTrue(all(tip in seat["tip"] for tip in told), (seat["id"], seat["tip"][-120:]))
 
     def test_the_stage_shows_the_pair_the_model_carries_and_never_a_third(self):
         """The stage carries at most TWO cards (2026-12-19, the user's word: 每次只要显示最多两张): the model keeps the pair
@@ -1793,15 +1837,24 @@ class ClientTests(unittest.TestCase):
         wild, standard = form["pools"]
         base, third = form["packs"][0]["heroes"], next(pack["heroes"] for pack in form["packs"] if pack["id"] == "E03")
         both = [hero_id for hero_id in wild["heroes"] if hero_id in set(base) | set(third)]      # the pool's order
-        keys = [["B00", "初始伙伴"], ["E01", "探索之旅"], ["E02", "崭露锋芒"], ["E03", "蜕变之路"], ["E04", "玄机百变"], ["E05", "奇想无界"]]
+        keys = [["B00", "初始伙伴"], ["E01", "探索之旅"], ["E02", "崭露锋芒"], ["E03", "蜕变之路"], ["E04", "玄机百变"], ["E05", "奇想无界"],
+                ["C01", "万象天境"]]
         first, third_on, mudsdale, other, back, started = self.play(form=self.form, store={}, do=[
             "pack:E03", "hero:mudsdale", "pool:standard", "pool:wild", "start"])
+        # the key of the pack of cards (万象天境) beside the pool of the standard heroes: on where it is clicked and
+        # written in the pool a game is opened from; no hero is drawn from it (the list is the pool's still)
+        card_on, started_on = self.play(form=self.form, store={}, do=["pool:standard", "pack:C01", "start"])[2:4]
+        self.assertEqual((card_on["reading"]["packsShown"], len(card_on["reading"]["heroes"]),
+                          [item[0] for item in card_on["reading"]["packs"] if item[2]]),
+                         (True, 1 + len(standard["heroes"]), ["C01"]))
+        self.assertEqual([item[0] for item in card_on["reading"]["heroes"][1:]], standard["heroes"])
+        self.assertEqual(started_on["sent"][0]["pool"], "standard+C01")
         self.assertEqual((first["reading"]["pools"], first["reading"]["poolNotes"]),
                          ([["wild", "宝可梦", True], ["standard", "三国", False]], ["以宝可梦命名的七十二个武将", "三国杀的二十五个武将"]))
         # the base pack alone where nothing is kept: its heroes, in the order of the form, and the line counts them
         self.assertEqual((first["reading"]["packs"], first["reading"]["packsShown"], len(first["reading"]["heroes"]), first["reading"]["hero"],
                           first["reading"]["heroNote"]),
-                         ([[*key, on] for key, on in zip(keys, [True, False, False, False, False, False])], True, 1 + len(base), 0,
+                         ([[*key, on] for key, on in zip(keys, [True, False, False, False, False, False, False])], True, 1 + len(base), 0,
                           ["每局从 27 个武将里抽一个。"]))
         self.assertEqual([item[0] for item in first["reading"]["heroes"][1:]], base)
         # a pack switched on: its heroes join the list, in the order of the form, and the line counts them
@@ -1809,10 +1862,13 @@ class ClientTests(unittest.TestCase):
                           third_on["reading"]["heroNote"]), (["B00", "E03"], 1 + len(both), ["每局从 36 个武将里抽一个。"]))
         self.assertEqual([item[0] for item in third_on["reading"]["heroes"][1:]], both)
         self.assertEqual(mudsdale["reading"]["hero"], 1 + both.index("mudsdale"))
-        # another pool: its heroes, the hero chosen gives way where it is not among them, and the keys of the packs are not shown
+        # another pool: its heroes, and the hero chosen gives way where it is not among them; the keys of the packs of
+        # heroes are hidden, and the key of the pack of cards (万象天境) stands beside any pool (2026-12-23).  The hidden
+        # keys keep what was on, as the desktop's do
         self.assertEqual(([item[0] for item in other["reading"]["pools"] if item[2]], other["reading"]["hero"],
-                          len(other["reading"]["heroes"]), other["reading"]["heroNote"], other["reading"]["packsShown"]),
-                         (["standard"], 0, 1 + len(standard["heroes"]), ["每局从 25 个武将里抽一个。"], False))
+                          len(other["reading"]["heroes"]), other["reading"]["heroNote"], other["reading"]["packsShown"],
+                          [item[0] for item in other["reading"]["packs"] if item[2]]),
+                         (["standard"], 0, 1 + len(standard["heroes"]), ["每局从 25 个武将里抽一个。"], True, ["B00", "E03"]))
         self.assertEqual([item[0] for item in other["reading"]["heroes"][1:]], standard["heroes"])
         # back to the Pokémon: the packs as they were left, and nothing is remembered of the hero that gave way
         self.assertEqual((back["reading"]["hero"], len(back["reading"]["heroes"]), back["reading"]["heroNote"],
@@ -1846,9 +1902,10 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(([item[0] for item in reading["packs"] if item[2]], [item[0] for item in reading["heroes"][1:]], reading["heroNote"]),
                              (["B00"], base, ["每局从 27 个武将里抽一个。"]), kept)
         # 再来一局 opens the game with the pool it was begun with, its packs and its hero
-        steps = self.play(form=self.form, do=["pack:E03", "hero:mudsdale", "start", "take:" + self.table(self.samples["wild"]), "again"])
-        self.assertEqual((steps[3]["sent"][0]["pool"], steps[3]["sent"][0]["hero"]), ("wild+B00+E03", "mudsdale"))
-        self.assertEqual(steps[-1]["sent"], steps[3]["sent"])
+        steps = self.play(form=self.form, do=["pack:E03", "pack:C01", "hero:mudsdale", "start",
+                                              "take:" + self.table(self.samples["wild"]), "again"])
+        self.assertEqual((steps[4]["sent"][0]["pool"], steps[4]["sent"][0]["hero"]), ("wild+B00+E03+C01", "mudsdale"))
+        self.assertEqual(steps[-1]["sent"], steps[4]["sent"])
         # a form that names no pool: no button, every hero offered, no pool sent
         bare = dict(self.form, form={key: value for key, value in form.items() if key != "pools"})
         first, hero, started = self.play(form=bare, do=["hero:mudsdale", "start"])

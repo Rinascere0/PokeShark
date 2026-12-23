@@ -57,3 +57,29 @@ class DongzhiTests(SkillCase):
         card_id = [card for card in self.cards(engine, "P1") if engine.card_kind(card) == "sha"][0]
         self.drive(engine, engine.use_as("P1", "sha", (card_id,), ("AI1",)), route)
         self.assertEqual(sum(1 for request in route.asked if request.kind == "dongzhi"), 1)
+
+    def test_a_hazard_of_the_chain_is_set_where_it_may_be_set(self) -> None:
+        """A hazard revealed by the chain (the pack 万象天境): it may be used, and whom it stands over is its own
+        question (``usable_now`` says of a hazard whether there is whom it may be set on)."""
+        engine = self.scene(DUEL, environments=True)
+        self.give(engine, "P1", "sha")
+        self.give(engine, "AI1", "tao")
+        self.give(engine, "AI1", "shan")
+        spikes, tao = self.top(engine, "spikes", "tao")
+        mark = len(self.texts(engine))
+        route = Router({"AI1:flash": "pass", "dongzhi": "yes", "dongzhi:target": "target:AI1",
+                        "dongzhi:give": "target:P1"})
+        self.assertTrue(self.play(engine, "play:kill", route))
+        self.assertEqual([request.kind for request in route.asked],
+                         ["flash", "jianxiong", "dongzhi", "dongzhi:target", "dongzhi:give"])
+        self.assertEqual([(option.choice_id, option.label) for option in route.asked[3].options],
+                         [("target:P1", "梦幻"), ("target:AI1", "曹操")])
+        self.assertEqual([item[:5] for item in engine.environments_view()],
+                         [("AI1.hazard", "spikes", spikes, "P1", "AI1")])
+        self.assertEqual(self.zone(engine, tao), "P1.hand")           # the 桃 of a full hand is not usable: it was given
+        self.assertEqual([line for line in self.lines(engine, mark) if "动指" in line or "亮出" in line], [
+            "亮出牌堆顶1张牌：【撒菱】（spades:6）。",
+            "梦幻发动动指，动指：记录撒菱的类别并使用之。",
+            "梦幻发动动指，使用【撒菱】。",
+            "亮出牌堆顶1张牌：【桃】（hearts:4）。",
+            "梦幻发动动指，动指：桃不可使用。"])

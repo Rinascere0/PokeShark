@@ -143,8 +143,12 @@ class ServeTests(unittest.TestCase):
         theme = presenter.Theme.load()
         self.assertEqual(len(theme.art["card"]), 43)          # a face for every card of the rules, and for eleven the rules do not have yet
         self.assertEqual(sorted(theme.art["card"])[:4], ["arrows", "axe", "bagua_formation", "barbarians"])
+        # ... but for the twenty of the pack 万象天境: none of them has a face yet (docs/PENDING_ISSUES.md), so they are
+        # drawn as paper cards
+        pack = {card.kind_id for card in card_data.C01_DEFINITIONS}
+        self.assertEqual((len(pack), sorted(pack)[:3]), (18, ["defog", "electric_terrain", "grassy_terrain"]))
         self.assertEqual(sorted(kind.kind_id for kind in card_data.CARD_KINDS if kind.kind_id in theme.art["card"]),
-                         sorted(kind.kind_id for kind in card_data.CARD_KINDS))
+                         sorted(kind.kind_id for kind in card_data.CARD_KINDS if kind.kind_id not in pack))
         self.assertEqual(len(theme.art["hero"]), len(hero_data.STANDARD_HEROES))     # the wild kingdom has no portraits yet
         # the table is the UI kit's picture since 2026-12-20 (``art/table.png``), and the frames of the keys are gone with the kit
         for address in ("art/table.png", "art/card/tao.png", "art/hero/guanyu.png", "art/card_back.png", "art/display.ttf"):

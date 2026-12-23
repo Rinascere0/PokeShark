@@ -56,6 +56,8 @@ class Dunzi(Skill):
     def on_before_damage(self, g, ev) -> AnyGenerator:
         if ev.target != ev.who or ev.kind != "sha" or ev.source in (None, ev.who) or not g.applies(self, ev.who, ev.source):
             return
+        if g.environment_kind(ev.who, "aura") == "haze":
+            return                      # 黑雾 keeps its own lowering of what it takes: nothing is asked of the user
         if not g.hand(ev.source):
             ev.amount = max(0, int(ev.amount) - 1)
             return

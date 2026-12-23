@@ -84,7 +84,8 @@ class RuleKeysTests(unittest.TestCase):
         self.assertGreater(checked, 5)
 
     def test_the_words_are_in_the_data_where_the_scan_leaves_them(self) -> None:
-        self.assertEqual(len(CARD_KINDS), 32)
+        self.assertEqual(len(CARD_KINDS), 50)          # the 32 of the rules, and the 18 of the pack 万象天境
+        # (16 environments and the two tricks that clear them, 2026-12-23; tests/test_environment_data.py)
         self.assertEqual(CARD_KIND_BY_ID["sha"].name, "杀")
         self.assertEqual(len(SKILLS), 182)          # the 40 of the twenty-five standard heroes, the 140 of the wild
         # kingdom, and the 2 the landlord's mode grants (斗地主's 飞扬 and 跋扈, under the landlord namespace)

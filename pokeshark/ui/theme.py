@@ -54,6 +54,7 @@ TOKENS = {
     "skill": "#c2a1ce",           # a line of the log that tells of a skill
     "judgement": "#b9a0dc",      # one that tells of a judgement
     "tooltip": "#0e2823",
+    "environment": "#b8862b",    # an environment set over a seat or the table (the pack 万象天境, 2026-12-23)
 }
 PICTURE = {
     "primary": "qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #e3bb69, stop:1 #b6873d)",
@@ -92,6 +93,13 @@ QLabel#PhaseOn { color: @on_primary@; background: #d5ac61; border: 1px solid #d5
                 padding: 0 7px; font-size: 11px; font-weight: 700; }
 QLabel#PhaseDone { color: @disabled@; background: transparent; border: 1px solid transparent; border-radius: 9px;
                   padding: 0 7px; font-size: 11px; }
+/* the zone over the whole table while the environment pack is on (万象天境; ``Field`` of ui/panels.py, ``.sk-field`` of
+   shark.css): a tile for the weather and one for the terrain, as a chip of a seat is -- the colour of the environment
+   cards and white words --; a slot where nothing stands is a dashed outline with its word dim */
+QLabel#FieldTile { color: #ffffff; background: @environment@; border: 1px solid @environment@; border-radius: 11px;
+                   padding: 0 8px; font-size: 11px; font-weight: 700; }
+QLabel#FieldEmpty { color: @disabled@; background: transparent; border: 1px dashed @accent_dim@; border-radius: 11px;
+                    padding: 0 8px; font-size: 11px; }
 QPushButton#Level { padding: 2px 8px; min-height: 14px; font-size: 11px; }
 QPushButton#Shut { padding: 2px 0; min-width: 20px; }
 QLabel#Hint { color: @muted@; font-size: 12px; }

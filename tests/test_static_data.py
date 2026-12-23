@@ -101,7 +101,9 @@ class CardCatalogTests(unittest.TestCase):
                 self.assertEqual(ex, [expected[2]] if expected[2] else [], f"{suit.value} {rank} EX")
                 self.assertEqual({card.point for card in cards}, {standard[0].point})
 
-        self.assertEqual(len(CARD_KINDS), 32)
+        # the 32 kinds of the rules as they were taken over, and the 18 of the pack 万象天境 (16 environments and the two
+        # tricks that clear them, 2026-12-23): their prints are in no deck that names no pack (``tests/test_environment_data.py``)
+        self.assertEqual(len(CARD_KINDS), 50)
 
 
 class HeroCatalogTests(unittest.TestCase):

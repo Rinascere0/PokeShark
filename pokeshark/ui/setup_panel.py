@@ -46,10 +46,16 @@ class SetupPanel(QFrame):
         of the Three Kingdoms; the first is chosen where nothing is); none in a form that has no ``pools``: then every
         hero is offered and no pool is sent."""
         self._packs = tuple(form.get("packs", ()))
-        """The packs of the wild kingdom the form names, in the form's order (2026-12-15); none in a form that has no
-        ``packs``: then the pool is every hero of the pool chosen, as before there were packs."""
+        """The packs the form names, in the form's order (2026-12-15): those of the wild kingdom's heroes, and a pack of
+        cards (万象天境, 2026-12-23); none in a form that has no ``packs``: then the pool is every hero of the pool
+        chosen, as before there were packs."""
+        self._hero_packs = tuple(pack["id"] for pack in self._packs if pack["heroes"])
+        """The packs of heroes: theirs is the wild kingdom's pool, one at least stays on, and the list of heroes is theirs."""
+        self._card_packs = tuple(pack["id"] for pack in self._packs if not pack["heroes"])
+        """The packs of cards: beside any pool of heroes, on or off as the player pleases, and no hero is drawn from them."""
+        first = next((pack for pack in self._packs if pack["heroes"]), None)
         self._packs_pool = next((pool_id for pool_id, pool in self._pools.items()
-                                 if self._packs and self._packs[0]["heroes"] and self._packs[0]["heroes"][0] in pool["heroes"]), "")
+                                 if first and first["heroes"][0] in pool["heroes"]), "")
         """The pool the packs belong to (the heroes named after Pokémon); empty where there are no packs."""
         self._packs_kept: list[str] = []
         """The packs that were on last while the pool they belong to was chosen: what is on again when the player comes
@@ -275,11 +281,14 @@ class SetupPanel(QFrame):
         of the packs that are on."""
         return presenter.heroes_offered(self._form, self.pool(), self.packs())
 
-    def _set_packs(self, packs) -> None:
-        """The packs that are on; nothing is asked of the list of heroes on the way (the caller refills it)."""
+    def _set_packs(self, packs, *, only=None) -> None:
+        """The packs that are on; nothing is asked of the list of heroes on the way (the caller refills it).
+        ``only``: the ids of the packs whose keys are set (the heroes' alone, where a pack of cards keeps its own)."""
         if packs:
-            self._packs_kept = list(packs)
+            self._packs_kept = [pack_id for pack_id in packs if pack_id in self._hero_packs]
         for pack in self._packs:
+            if only is not None and pack["id"] not in only:
+                continue
             button = self._pack_buttons.button(self._id("pack:" + pack["id"]))
             button.blockSignals(True)
             button.setChecked(pack["id"] in set(packs))
@@ -289,24 +298,40 @@ class SetupPanel(QFrame):
         """Another pool of heroes is chosen: the line of the packs is shown while it is the one they belong to, the
         list of heroes is the pool's, and the hero chosen stays chosen where it is in this pool (else one is drawn
         again)."""
-        if self._packs and self.pool() == self._packs_pool:
-            # coming to the pool of the packs with none on: those that were on last, else the base pack (the draft has
-            # the base pack on by default); a pool has heroes
-            self._set_packs(self.packs() or self._packs_kept or [next(pack["id"] for pack in self._packs if pack["base"])])
-        self._packs_line.setVisible(bool(self._packs) and self.pool() == self._packs_pool)
+        if self._hero_packs and self.pool() == self._packs_pool:
+            # coming to the pool of the packs with none of the heroes on: those that were on last, else the base pack
+            # (the draft has the base pack on by default); a pool has heroes
+            on = [pack_id for pack_id in self.packs() if pack_id in self._hero_packs]
+            self._set_packs(on or self._packs_kept or [next(pack["id"] for pack in self._packs if pack["base"])],
+                            only=self._hero_packs)
+        self._show_packs()
         was = self.heroes.currentData() if keep is None else keep
         self._fill_heroes(was if was in self._offered_ids() else "")
         self._hero_changed()                     # the list is blocked while it is filled: the line under it is written here
 
+    def _show_packs(self) -> None:
+        """Which keys of the packs are on the page: those of the cards always, those of the heroes while it is their pool
+        that is drawn from (a pack of cards stands beside any pool)."""
+        theirs = bool(self._packs_pool) and self.pool() == self._packs_pool
+        for pack in self._packs:
+            self._pack_buttons.button(self._id("pack:" + pack["id"])).setVisible(pack["id"] in self._card_packs or theirs)
+        self._packs_line.setVisible(bool(self._packs) and (theirs or bool(self._card_packs)))
+
     def _packs_changed(self, button) -> None:
         """A pack is switched on or off: the list of heroes is that of the packs that are on, and the hero chosen stays
-        chosen where it is among them (else one is drawn again).  The last pack on stays on: a pool has heroes."""
-        if not any(other.isChecked() for other in self._pack_buttons.buttons()):
+        chosen where it is among them (else one is drawn again).  The last pack of heroes on stays on: a pool has heroes;
+        a pack of cards may be off."""
+        pack_id = button.property("id")
+        if pack_id not in self._hero_packs:
+            self._pool_changed()               # the row is shown as the pool has it; no hero is drawn from the pack
+            return
+        if not any(other.isChecked() for other in self._pack_buttons.buttons()
+                   if other.property("id") in self._hero_packs):
             button.blockSignals(True)
             button.setChecked(True)
             button.blockSignals(False)
             return
-        self._packs_kept = list(self.packs())
+        self._packs_kept = [pack_id_ for pack_id_ in self.packs() if pack_id_ in self._hero_packs]
         self._pool_changed()
 
     def _fill_heroes(self, hero_id: str) -> None:

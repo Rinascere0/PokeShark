@@ -15,6 +15,7 @@ from typing import Any
 
 from pokeshark.data.cards import CARD_BY_ID, CARD_KIND_BY_ID
 from pokeshark.data.marks import PILES
+from pokeshark.engine.environment import LOCAL_KINDS
 from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.skills.base import SKILLS, Skill
 from pokeshark.engine.state import Visibility, pile_zones
@@ -140,7 +141,9 @@ class SkillKit:
     def usable_now(self, player_id: str, card_id: str, *, as_kind: str | None = None) -> bool:
         """Whether the player could use the card now, in its play phase: a 杀 while it may and someone is in reach,
         a 桃 while it is wounded, a trick while there is whom it may name, what needs no one -- never a card that
-        only answers (闪, 无懈可击)."""
+        only answers (闪, 无懈可击).  An environment card while it may be set where it would go (a weather and a
+        terrain of a name that does not stand, a hazard and an aura at someone), and the two tricks that clear
+        environments while there is what they clear (万象天境)."""
         kind_id = as_kind or self.card_is(player_id, card_id)
         player = self._player(player_id)
         if self.is_cut(player_id, card_id):
@@ -156,6 +159,19 @@ class SkillKit:
                        and self._borrow_sword_targets(target.player_id, player_id) for target in self.live_players())
         if kind_id == "lightning":
             return not self._has_same_delayed(player_id, "lightning")
+        if self.environment_on():
+            if self.card_category(card_id) == "environment":
+                # a hazard and an aura name someone: they may be used while there is whom they may stand over
+                # (the play phase's actions are one a target, ``gameplay.environment_targets``); the weather and
+                # the terrain name nobody
+                if kind_id in LOCAL_KINDS:
+                    return bool(self.environment_targets(player_id, kind_id))
+                return self._environment_intent_ok(player_id, kind_id, ())
+            if kind_id == "rapid_spin":
+                return self.environment_cleared_by_spin(player_id)
+            if kind_id == "defog":
+                terrain, anyone = self.environment_clears_defog(player_id)
+                return terrain or bool(anyone)
         return kind_id in ("draw_two", "barbarians", "arrows", "peach_garden", "harvest") or self.card_category(card_id) == "equipment"
 
     def ask_card_targets(self, player_id: str, kind: str, title: str, message: str, card_id: str, *,
@@ -187,6 +203,13 @@ class SkillKit:
             if not second:
                 return None
             return (wielder[0], second[0])
+        if kind_id in LOCAL_KINDS:
+            # a hazard or an aura (万象天境): whom it may be set on
+            seats = self.environment_targets(player_id, kind_id) or ()
+            if not seats:
+                return None
+            return (yield from self.ask_seats(player_id, kind, title, message, seats, least=1, most=1,
+                                               pick="ally" if CARD_KIND_BY_ID[kind_id].subtype == "aura" else "enemy"))
         if kind_id == "tao" and self._player(player_id).hp >= self._player(player_id).max_hp:
             return None
         return ()
@@ -208,6 +231,11 @@ class SkillKit:
         elif kind_id == "indulgence":
             seats = tuple(seat for seat in self.seats(others_of=player_id)
                           if "qianxun" not in self.skills_of(seat) and not self._has_same_delayed(seat, "indulgence"))
+        elif self.environment_on() and (kind_id in LOCAL_KINDS or kind_id == "defog"):
+            # a hazard or an aura, or 清除浓雾 (万象天境): whom the environment may be set on or cleared of
+            seats = self.environment_targets(player_id, kind_id) if kind_id in LOCAL_KINDS \
+                else self.environment_clears_defog(player_id)[1]
+            return tuple(seat) if seats else ()
         else:
             return ()
         if self.hooked("untargetable"):
@@ -219,7 +247,7 @@ class SkillKit:
         return self._definition(card_id).kind_id
 
     def card_category(self, card_id: str) -> str:
-        """``basic``, ``trick`` or ``equipment``."""
+        """``basic``, ``trick``, ``equipment`` or ``environment`` (the fourth kind, the pack 万象天境)."""
         return CARD_BY_ID[self._definition(card_id).definition_id].category.value
 
     def card_subtype(self, card_id: str) -> str | None:

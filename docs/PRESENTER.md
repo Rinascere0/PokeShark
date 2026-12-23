@@ -92,7 +92,7 @@
 | `turn`、`phase`、`phase_name`、`current`、`current_name` | 第几回合、什么阶段、轮到谁 |
 | `seats` | 每个座位一条：`id`、`index`、`order`（从我看起第几个出牌，我是 0）、`me`、`control`、`hero`、`hp`、`max_hp`、`alive`、`role`、`role_name`（不知道的身份是 None）、`role_colour`、`hand`（几张）、`armour`（护甲，设计稿 v0.6.3；为 0 不带这个键）、`equips`（`card_view`，按装备格排好）、`slots`（四个装备栏，按栏位的次序：`id`、`name`、`card`——里面那张牌的 `card_view`，空栏是 None；座位牌在栏里写着这张牌的花色符号、点数和牌名）、`judge`、`marks`（引擎公开的标记）、`distance`、`current`；2026-12-11 起另有 `skills`、`gained`、`lost`、`used`、`piles`、`states`、`turned`、`cut`、`chips`（第 3.2 节） |
 | `hand` | 我的手牌，按花色和点数排好。每张是 `card_view` 加 `usable`（出牌阶段能不能拿它做一件事）、`n_actions`（能做几件）、`option`（应答里它对应哪个选项） |
-| `table` | `deck`（牌堆还剩几张）、`discard_count`、`discard_top` |
+| `table` | `deck`（牌堆还剩几张）、`discard_count`、`discard_top`；开了环境牌包（万象天境）还有 `field`：全场区，天气、场地各一块砖（空的写槽名、`kind` 是 None），砖带 `name`、`turns`、`slot_name`、`card`、`setter_name` 和 `tip`（「名字（谁放置，剩余N个回合）：效果」）；座位条带 `environment`（钉子、光环，同砖的字段），`chips` 里各多一枚 `environment` 类的签（第 3.5 节） |
 | `stage` | 舞台正展示的动作：`kind`、`text`（规则说过的一行，花色写符号，见下面“战报里的花色和点数”）、`actor`、`cards`、`targets`、`damage`、`name`、`line`（这一下之前规则最后说的一句，2026-12-11）和 `lines`（2026-12-13，只在伤害：同一句按目标去掉了它自己的名字——卡是它自己的；旁边的 `line` 照旧带全句） |
 | `request` | 对局对象此刻在等什么：`id`、`kind`、`seat`、`prompt`、`title`、`message`、`min`、`max`、`ms`、`options`（各带 `card` 和 `words`——牌边写的那几个字，花色写作符号；答案是角色的时候另有 `seat`，它点名的那一个）、`context`（提问带的说明：观星是 `pool` 和 `top`——看到的牌和已经在顶上的；选牌区是 `target_id`；五谷丰登的取牌是 `pool`——展示过的全部牌，按展示的次序（2026-12-11））。说明不进指纹和摘要；借刀杀人出牌以后不再问第二个目标——两个座位随牌一起选，见下面 `plan` 的一条）、`pool`（规则说“整份给人看”的那些牌，各是 `card_view`：观星看到的牌，五谷丰登展示的牌）、`actions`（各带 `card`、`skill_name`、`skill_text`、`targets`、`target_names`、`cost`、`choice`）。对局结束了是 None |
 | `log` | 新说的战报行：`seq`、`turn`、`text`、`private`（只对我说的）、`cards`（这一行点到的牌，各是 `card_view`）、`parts`（这一行切开来的样子：文字的片段和花色点数 `{"suit": …, "rank": …}` 交替，两端照它画） |
@@ -208,6 +208,17 @@
   - **牌托的两副摆法**（`tray_of` 的段读法）：现在问的这一格要是座位的一个**区域**（过河拆桥：手牌/装备/判定，隐藏手牌也在其中——「随机弃置一张隐藏手牌」），牌托摆那一座位的格子（3.1 的 areas 摆法）；要是选一张牌（突袭自己至少一张、下载拿哪张），托摆**这条路现在能选的牌**，一张牌在两格里都出现时按现在问的那一格算。托上的话写这一格的问话（格子的 `says`）。确定以前点托上的牌不送出，和手牌一个读法。
   - **格子的上下文**：段的每一格可带 `context`（顺着发给页面，页面的牌托据此认牌是哪一座的）；没有技能作底的段（两处结算）`title` 就是牌的名字（「过河拆桥」），页面的牌托、按钮照同一套读。
 - **第 4 步（2026-12-22，决策①：点名牌 → 确定）**：只有「选一名角色」一件事的段（变幻、波动、穿透、豁命、节拍、聚宝、神剑、幻影的质疑、寄生、月光、鬼火、辉光、胜星）也是一段——点名牌落格、「确定」亮、按下才发动；原来「点一下名牌就发动」的读法在这些技能上不再适用（「点一下就是答案」只属于不是段的提问）。其中代价已经发生的（月光、鬼火、辉光、胜星、寄生）没有「取消」，「确定」亮之前「取消」暗着；还有退路的（其余八个）「取消」是整段不做。页面为这类段不用改任何读法：一格的段就是段的读法少一格。
+
+### 3.5 环境牌包 万象天境（2026-12-23）
+
+开了包 C01（牌堆 128 张）模型才带这些；不开它一条都没有（`table` 没有 `field`，座位没有 `environment`，顶栏没有全场区）——包是自选的，模型的版本不变。
+
+- **模型**：`table.field` 两块砖（`presenter.FIELD_SLOTS`＝引擎的 `GLOBAL`：天气、场地），`environment_view` 造砖的字段，`field_view` 补空槽；座位条 `environment`（钉子、光环的顺序），`seat_marks` 给每枚环境签（`id` `environment:hazard`／`environment:aura`，工具提示同砖的 `tip`）。
+- **桌面**（`ui/panels.py` 的 `Field`）：顶栏「谁的回合」与按键之间一行砖——名字加粗、回合数小字（`雪景 1回合`），空的写槽名、灰底（样式表 `QLabel#FieldTile`／`FieldEmpty`）。鼠标停在砖上说 `tip`。`page.top_bar.field_tiles()` 与网页 `reading.top.field` 逐字段相同（`tests/test_shark_client_js.py` 的镜像钉着）。
+- **网页**（`shark.js` 的 `fieldOf`、`region('field', …)`；`shark.css` 的 `.sk-field*`）：同样的砖（`.sk-field-tile`，`is-on`／`is-empty`），手机竖屏 20px、横屏 22px、单位字隐藏。点一块砖出说明盒（`field:` peek，名字、槽、`tip`）——和点角色牌的那只盒同一个。
+- **开局页**：包键分两家——武将包只在自己的池下显示（`SetupPanel._hero_packs`），**牌包键常显**、随任何池开关；`panel.packs()` 返回所有开着的键，`pool_written()` 写成 `standard+C01` 一类。网页同读（`readForm` 的 `packShown` 每键、`packsShown` 一行）。
+- **图鉴**：牌页第四组「环境牌」（每类一张卡，facts 写槽名），玩法页加一篇，新手推荐加一句；词都出自 `tools/make_theme.py`（`CARD_CATEGORIES`、`ENVIRONMENT_WORDS`、`CODEX`），`--check` 守着。
+- **托盘**：过河拆桥的区格里多了「钉子」「光环」两格（`_areas_zone`，卡在上、槽名当标签；天气、场地不给）；第二格明牌照两击即答（第 3.4 节的结算段）。
 
 ## 4. 节奏
 

@@ -390,6 +390,15 @@ def _simple_option(
             if area:
                 return area, "the_area_worth_most"
     elif request.kind in {"dismantle_visible_card", "steal_visible_card", "harvest_pick"}:
+        if request.kind == "dismantle_visible_card":
+            # the environments of the seat's area (the pack 万象天境) are chosen by what they do to the seat they stand
+            # over -- a hazard off one on the computer's side, an aura that protects off one against it (``ai_environment``;
+            # imported as the other rules of the pack are, for nothing here is asked without it)
+            from pokeshark.engine.ai_environment import environment_taken_first
+
+            taken = environment_taken_first(view, request, beliefs)
+            if taken is not None:
+                return taken
         best = max((option for option in request.options if option.category in {"card", "take"}),
                    key=lambda option: (worth_taking(option.value), option.choice_id), default=None)
         if best:

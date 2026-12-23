@@ -52,6 +52,22 @@ class ZhangshengTests(SkillCase):
         self.give(engine, "AI1", "sha")
         self.assertTrue(self.play(engine, "play:kill", Router(), seat="AI1"))
 
+    def test_an_environment_card_holds_the_user_to_the_fourth_kind(self) -> None:
+        """A hazard names its character (the pack 万象天境): being made its target may hold the user to 环境牌."""
+        engine = self.scene(("clefable", "guanyu"), environments=True)
+        self.clear_hand(engine)
+        self.give(engine, "AI1", "sticky_web", "sha")
+        engine._player("P1").max_hp = 4
+        engine._player("P1").hp = 4                       # the 杀 would land without a flash
+        self.it_is_the_turn_of(engine, "AI1")
+        mark = len(self.texts(engine))
+        route = Router({"zhangsheng": YES})
+        self.play(engine, "play:sticky_web", route, seat="AI1")
+        self.assertEqual(self.asked(route), [("P1", "zhangsheng")])
+        self.assertEqual(engine.flag("AI1", "zhangsheng_category"), "environment")
+        self.told(engine, mark, "皮可西发动掌声，关羽本回合只能使用环境牌。")
+        self.assertFalse(self.play(engine, "play:kill", Router(), seat="AI1"))    # a basic is closed now
+
 
 class YueguangTests(SkillCase):
     """月光: once a play phase, a card is discarded and judged; red heals and draws for a chosen player, black gives

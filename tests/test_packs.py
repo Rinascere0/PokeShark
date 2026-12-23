@@ -1,6 +1,7 @@
 """The packs of the wild kingdom (2026-12-15, the draft's section 6): a base pack and five expansions, every hero in one
 of them; a game is laid out from the heroes of the packs that are on (a pool written ``wild+B00+E01``), and nothing else
-of the game changes -- a set-up that names no pack gets the pool as before."""
+of the game changes -- a set-up that names no pack gets the pool as before.  Since 2026-12-23 one pack is of cards
+(万象天境): it turns no hero on and is ``tests/test_environment_data.py``'s."""
 
 from __future__ import annotations
 
@@ -20,9 +21,10 @@ def union(*packs: str) -> set[str]:
 class PackDataTests(unittest.TestCase):
     def test_a_base_pack_of_twenty_seven_and_five_expansions_of_nine_hold_every_hero_once(self) -> None:
         wild = [hero.hero_id for hero in HEROES if hero not in STANDARD_HEROES]
-        self.assertEqual([pack.pack_id for pack in pack_data.PACKS], ["B00", "E01", "E02", "E03", "E04", "E05"])
-        self.assertEqual([pack.name for pack in pack_data.PACKS], ["初始伙伴", "探索之旅", "崭露锋芒", "蜕变之路", "玄机百变", "奇想无界"])
-        self.assertEqual([len(pack.heroes) for pack in pack_data.PACKS], [27, 9, 9, 9, 9, 9])
+        # ... and beside them one pack of cards, which holds no hero (万象天境, 2026-12-23: tests/test_environment_data.py)
+        self.assertEqual([pack.pack_id for pack in pack_data.PACKS], ["B00", "E01", "E02", "E03", "E04", "E05", "C01"])
+        self.assertEqual([pack.name for pack in pack_data.PACKS], ["初始伙伴", "探索之旅", "崭露锋芒", "蜕变之路", "玄机百变", "奇想无界", "万象天境"])
+        self.assertEqual([len(pack.heroes) for pack in pack_data.PACKS], [27, 9, 9, 9, 9, 9, 0])
         self.assertEqual(pack_data.BASE_PACK, "B00")
         # each hero of the wild kingdom in one pack only, and the heroes the draft names (its tables of section 6)
         seated = [hero_id for pack in pack_data.PACKS for hero_id in pack.heroes]

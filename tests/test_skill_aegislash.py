@@ -80,6 +80,21 @@ class DunziTests(SkillCase):
         self.assertEqual(self.hp(engine, "P1"), 1)
         self.assertEqual(self.lines(engine, mark), ["坚盾剑怪受到曹操造成的1点技能伤害，体力降至1。"])
 
+    def test_the_fog_keeps_the_user_from_paying_and_keeps_the_damage_whole(self) -> None:
+        """黑雾 over the hero (the pack 万象天境): 盾姿's own lowering of what it takes is gone -- the user is not
+        asked and the damage lands whole (the draft's 7.8)."""
+        engine = self.scene(HEROES, environments=True)
+        self.clear_hand(engine)
+        self.give(engine, "AI1", "tao")
+        self.assertTrue(engine.set_environment("haze", "P1", "P1"))
+        mark = len(self.texts(engine))
+        route = Router()
+        self.harm(engine, "AI1", "P1", 2, route, kind=DamageKind.KILL)
+        self.assertEqual(self.asked(route), [])                       # not asked: the fog is its own
+        self.assertEqual(self.hp(engine, "P1"), 1)                    # the whole two
+        self.assertEqual(self.kinds(engine, "AI1"), ["tao"])
+        self.assertEqual(self.lines(engine, mark), ["坚盾剑怪受到曹操造成的2点杀伤害，体力降至1。"])
+
 
 class JianziTests(SkillCase):
     """剑姿: the damage the hero deals by a skill and the damage it takes from another hand are one more; what it

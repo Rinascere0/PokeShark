@@ -9,8 +9,13 @@ from pokeshark.engine.skills import AnyGenerator, Skill, register
 @register
 class Bianhuan(Skill):
     """变幻: 每回合首个出牌阶段，使用第一张牌时，按类别执行：基本，本回合下一次【杀】伤害或【桃】回复量+1；
-    锦囊，结算后可视为使用无距离限制的【顺手牵羊】；装备，结算后可视为使用无距离限制且不计次数的【杀】。
-    本技能生成的牌不计入首牌。
+    锦囊，结算后可视为使用无距离限制的【顺手牵羊】；装备，结算后可视为使用无距离限制且不计次数的【杀】；
+    环境，结算后可令一名角色摸一张牌，然后可将一张局部环境移至另一名合法角色处。本技能生成的牌不计入首牌。
+
+    The branch of the fourth kind (the pack 万象天境, the draft's 7.8: 关闭环境包时仍只有旧三类 -- no environment
+    card is in a deck without the pack) is two 段 of one place each: whom to have draw (取消: nobody, and the move
+    is not offered either), then which local environment to move and to whom.  A computer gives the draw and moves
+    nothing: no rule of the computer's says when a move is worth it (``docs/CHANGELOG.md``).
 
     The first play phase of the turn is marked at ``play_started`` (an extra play phase of the same turn hears the
     mark and stays out).  Without the awakening only the first card of the phase is covered; awakened (牵绊 ①),
@@ -34,7 +39,7 @@ class Bianhuan(Skill):
         if ev.player != ev.who or ev.how != "use" or ev.by == self.id or g.finished or not g.alive(ev.who):
             return
         category = g.card_category(ev.cards[0]) if ev.cards else None
-        if category not in ("basic", "trick", "equipment") or not self._covered(g, ev.who, category):
+        if category not in ("basic", "trick", "equipment", "environment") or not self._covered(g, ev.who, category):
             return
         g.count_use(ev.who, f"bianhuan:{category}", "turn")
         g.set_flag(ev.who, "bianhuan_spent", True, until="turn")
@@ -84,6 +89,8 @@ class Bianhuan(Skill):
                 return
             if seat:
                 yield from g.use_as(ev.who, "steal", (), (seat[0],), skill=self)
+        elif category == "environment":
+            yield from self._environment(g, ev)
         else:
             targets = tuple(seat for seat in g.seats(others_of=ev.who) if g.alive(seat))
             if not targets:
@@ -99,6 +106,43 @@ class Bianhuan(Skill):
                 return
             if seat:
                 yield from g.use_as(ev.who, "sha", (), (seat[0],), skill=self, counted=False)
+
+    def _environment(self, g, ev) -> AnyGenerator:
+        """The branch of an environment card: one character draws (取消: none, and nothing is moved)."""
+        try:
+            (seat,) = yield from g.ask_segment(
+                self, ev.who,
+                Slot.seats(g.prompt_of(self, ev.who, step="draw"), self.name, "结算后可令一名角色摸一张牌。", g.seats(),
+                           least=1, most=1, pick="ally", asked={"optional": True, "word": "不令其摸牌", "want": True}),
+            )
+        except Declined:
+            return
+        if not seat or not g.alive(seat[0]):
+            return
+        g.say(self, ev.who, f"令{g.name(seat[0])}摸一张牌")
+        yield from g.draw(seat[0], 1, self.name)
+        yield from self._move_environment(g, ev)
+
+    def _move_environment(self, g, ev) -> AnyGenerator:
+        """The branch of an environment card, after the draw: one local environment to another character (取消: none).
+        What may be moved and where is the engine's (``environment.environments_movable``)."""
+        movable = g.environments_movable()
+        if not movable:
+            return
+        try:
+            taken = yield from g.ask_segment(
+                self, ev.who,
+                Slot.one(f"{self.id}:move", self.name, "可将一张局部环境移至另一名合法角色处。",
+                         tuple((slot, f"{g.kind_name(kind)}（{g.name(holder)}）", "move") for slot, kind, holder in movable),
+                         out=("pass", "不移动", "pass"), asked={"optional": True, "want": False}),
+                Slot.seats(f"{self.id}:to", self.name, "移至另一名合法角色处。",
+                           lambda before, named: g.environment_move_targets(before[0][0]) if before and before[0] else None,
+                           least=1, most=1, pick="enemy", prefix="move:", asked={"optional": True, "word": "不移动", "want": True}),
+            )
+        except Declined:
+            return
+        if len(taken) > 1 and taken[0] and taken[1]:
+            g.move_environment(taken[0][0], taken[1][0])
 
 
 @register
