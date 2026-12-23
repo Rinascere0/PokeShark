@@ -464,7 +464,7 @@ KEPT = {
     "WIDE_READABLE": "WIDE_READABLE", "BROAD_FRAME": "BROAD_FRAME", "BROAD_ROOM": "BROAD_ROOM", "BROAD_DOWN": "BROAD_DOWN",
     "BROAD_LEAST": "BROAD_LEAST", "BROAD_MOST": "BROAD_MOST", "BROAD_STEP": "BROAD_STEP", "PILL": "PILL", "STAGE_SIDE": "STAGE_SIDE",
     "UP_SIDE": "UP_SIDE", "aroundSplit": "aroundSplit", "stageLeast": "stageLeast", "STAGE_ROOM": "STAGE_ROOM",
-    "STAGE_WIDE": "STAGE_WIDE", "STAGE_HAND": "STAGE_HAND",
+    "STAGE_WIDE": "STAGE_WIDE", "STAGE_HAND": "STAGE_HAND", "SPRITE_ALIASES": "SPRITE_ALIASES",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -2604,6 +2604,10 @@ class ClientTests(unittest.TestCase):
         # 土地云 here is the therian form (灵兽形态): the bare name is the incarnate form's
         therian = _hero_of(wild, presenter.hero_view("landorus", theme))
         self.assertEqual([item[2] for item in named(therian, "土地云")], ["/assets/pkm/landorus-therian.gif"])
+        # 凤王 (the pack L00, 2026-12-24) is Ho-Oh in the assets; the two pages read one table of these names
+        hooh = _hero_of(wild, presenter.hero_view("hooh", theme))
+        self.assertEqual([item[2] for item in named(hooh, "凤王")], ["/assets/pkm/ho-oh.gif"])
+        self.assertEqual(_inside(["SPRITE_ALIASES"])["kept"]["SPRITE_ALIASES"], seat_ui.SPRITE_ALIASES)
         unnamed = dict(presenter.hero_view("porygonz", theme), id="Porygon-Z")
         # the seat replaced with an id that is no sprite's name draws none
         self.assertEqual([item[2] for item in named(_hero_of(aliased, unnamed), "3D龙Z")], [None])

@@ -45,9 +45,9 @@
     var LOG_TITLE = '对战记录', LOG_LEVELS = ['战斗', '全部'];
     /* the two levels of the log (the user's UI review of 2026-12-11): 0 the battle -- cards played, damage, healing,
        equipment, skills --, 1 everything the rules say; the rules have no third, more detailed level */
-    var SPRITE_ALIASES = {porygonz: 'porygon-z', landorus: 'landorus-therian'};
+    var SPRITE_ALIASES = {porygonz: 'porygon-z', landorus: 'landorus-therian', hooh: 'ho-oh'};
     /* the heroes of the wild kingdom whose sprite the host keeps under another name (ui/seat.py): 土地云 here is
-       the therian form -- the assets keep the incarnate form under the bare name */
+       the therian form -- the assets keep the incarnate form under the bare name --; 凤王 is Ho-Oh in the assets */
     var NO_CUE = '对局开始';
     var GAP = '\u3000';             // the full-width space the page writes between two things
     /* between the number of a turn and whose it was, over the lines of a turn in the log: the desktop page writes it into rich
