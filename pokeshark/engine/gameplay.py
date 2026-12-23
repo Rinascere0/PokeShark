@@ -2098,7 +2098,8 @@ class GameEngine(EnvironmentRules, SkillRules):
         if self.finished or not target.alive:
             return
         ignore_armor = (self._has_equipment(source_id, "qinggang_sword")
-                        or self._lent.get(source_id) == "qinggang_sword")
+                        or self._lent.get(source_id) == "qinggang_sword"
+                        or self.flag(source_id, "shanchong_ignore") == actual_target_id)
         if self._has_equipment(actual_target_id, "renwang_shield") and card_color == "black" and not ignore_armor:
             self._append_log(f"仁王盾使黑色【杀】对{self._hero_name(target)}无效。", cards=(card_id,) if card_id else ())
             return

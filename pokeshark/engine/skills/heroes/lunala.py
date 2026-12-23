@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pokeshark.engine.skills import AnyGenerator, Skill, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
 @register
@@ -12,18 +12,20 @@ class Yingdun(Skill):
     id = "yingdun"
     kind = "locked"
 
-    def mod_damage_amount(self, g, ev):
+    def on_before_damage(self, g, ev) -> AnyGenerator:
+        # the whole skill lives here: a damage brought to nothing is "prevented" before the engine's word, and the
+        # per-seat `damaged` timing never hears one -- so the draw on the prevention is made at the same moment
         if ev.target != ev.who or g.times_used(ev.who, self.id, "round"):
-            return ev.value
-        if g._player(ev.who).hp >= g._player(ev.who).max_hp:
-            return ev.value
-        if int(ev.value) <= 0:
-            return ev.value
+            return
+        if ev.prevented or int(ev.amount) <= 0:
+            return
+        me = g._player(ev.who)
+        if me.hp >= me.max_hp:
+            return
         g.count_use(ev.who, self.id, "round")
-        return int(ev.value) - 1
-
-    def on_damaged(self, g, ev) -> AnyGenerator:
-        if ev.amount <= 0 and g.times_used(ev.who, self.id, "round"):
+        ev.amount = int(ev.amount) - 1
+        if int(ev.amount) <= 0:
+            g.say(self, ev.who, "伤害被防止，摸一张牌")
             yield from g.draw(ev.who, 1, self.name)
 
 
@@ -77,8 +79,7 @@ class Yuelun(Skill):
             return
         from pokeshark.data.cards import CARD_BY_ID
 
-        if all(CARD_BY_ID[card_id.removeprefix("card:")].colour not in ("red", "black") or
-               CARD_BY_ID[card_id.removeprefix("card:")].colour != "black" for card_id in ev.cards):
+        if all(CARD_BY_ID[card_id.removeprefix("card:")].colour != "black" for card_id in ev.cards):
             return
         from pokeshark.data.heroes import HERO_BY_ID
 
