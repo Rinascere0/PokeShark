@@ -1,4 +1,4 @@
-"""Private, deterministic AI personality tendencies: the 25 standard heroes and the 72 of the wild kingdom.
+"""Private, deterministic AI personality tendencies: the 25 standard heroes, the 72 of the wild kingdom's six packs, and the 13 of 七域传说.
 
 The tendency of a hero of the wild kingdom is read off what its skills do (aggression: attacks; control: takes and
 discards; support: heals and gives; stockpiling: draws and keeps; caution: defends and keeps its own).  It is a
@@ -124,4 +124,18 @@ PERSONALITIES_BY_HERO: dict[str, PersonalityDefinition] = {
     "victini": PersonalityDefinition(Personality.CONTROL, Personality.STOCKPILING),
     "dragonite": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
     "machamp": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    # the thirteen of 七域传说 (the pack L00, 2026-12-23), read off their skills as the others were
+    "mewtwo": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "hooh": PersonalityDefinition(Personality.SUPPORT, Personality.AGGRESSION),
+    "lugia": PersonalityDefinition(Personality.CAUTION, Personality.CONTROL),
+    "groudon": PersonalityDefinition(Personality.AGGRESSION, Personality.STOCKPILING),
+    "kyogre": PersonalityDefinition(Personality.CONTROL, Personality.SUPPORT),
+    "dialga": PersonalityDefinition(Personality.CONTROL, Personality.SUPPORT),
+    "palkia": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "reshiram": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "zekrom": PersonalityDefinition(Personality.STOCKPILING, Personality.AGGRESSION),
+    "xerneas": PersonalityDefinition(Personality.SUPPORT, Personality.STOCKPILING),
+    "yveltal": PersonalityDefinition(Personality.AGGRESSION, Personality.CONTROL),
+    "solgaleo": PersonalityDefinition(Personality.AGGRESSION, Personality.CAUTION),
+    "lunala": PersonalityDefinition(Personality.CONTROL, Personality.SUPPORT),
 }
