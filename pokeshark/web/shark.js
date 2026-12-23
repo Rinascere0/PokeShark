@@ -391,6 +391,20 @@
 
     /** The actions of a play that are chosen among now: those of the skill that was chosen; or, with no skill, what
      * can be done without one -- unless nothing can be done with the cards that are down but by a skill. */
+    var PLAIN_KIND_OF = {kill: 'sha', tao: 'tao', jiu: 'jiu'};
+    /** The kind a plain action of the play phase is of, by the head of its id (王牌's menu, 2026-12-23). */
+    var KIND_ORDER = ['sha_fire', 'sha_thunder', 'sha', 'jiu', 'tao'];
+    /** The menu's order: the user's list (火杀 雷杀 杀 酒 桃). */
+    function ownKindOf(model, wanted) {
+        var actions = (model.request || {}).actions || [];
+        for (var i = 0; i < actions.length; i += 1) {
+            if (!actions[i].skill && !actions[i].choice && sameSet(cardsOf(actions[i]), wanted)) {
+                return PLAIN_KIND_OF[actions[i].id.split(':')[1]] || null;
+            }
+        }
+        return null;
+    }
+
     function scopeOf(request, choice) {
         var actions = request.actions;
         if (choice.skill !== null) return actions.filter(function (action) { return action.skill === choice.skill; });
@@ -418,11 +432,13 @@
         this.split = 0;                    // ... and how many of them are on top
         this.mark = null;                  // the card of it that was clicked and waits for the one it swaps with
         this.note = null;                  // the tray of a seat's slots: the card clicked in the area chosen
+        this.asKind = null;                // the kind a menu of kinds picked for the cards chosen (王牌)
     };
 
     Choice.prototype.data = function () {
         return {asked: this.asked, cards: this.cards.slice(), skill: this.skill, by_skill: this.by_skill,
-                targets: this.targets.slice(), chosen: this.chosen.slice(), default: this.default};
+                targets: this.targets.slice(), chosen: this.chosen.slice(), default: this.default,
+                as_kind: this.asKind};
     };
 
     /** Drop what was chosen for another request, or for a time the page answers by itself. */
@@ -485,6 +501,13 @@
         choice.by_skill = choice.by_skill && choice.skill !== null;
         var every = request.actions.filter(function (action) { return ofTheHand(model, action); });
         var scope = scopeOf(request, choice).filter(function (action) { return ofTheHand(model, action); });
+        if (choice.asKind !== null) {
+            // the menu picked a kind: only the actions of that kind are chosen among now (王牌, 2026-12-23)
+            scope = scope.filter(function (action) {
+                return action.choice === choice.asKind
+                    || (!action.skill && !action.choice && PLAIN_KIND_OF[action.id.split(':')[1]] === choice.asKind);
+            });
+        }
         var kept = choice.cards.filter(function (cardId) {
             return scope.some(function (action) { return cardsOf(action).indexOf(cardId) >= 0; });
         });
@@ -582,6 +605,31 @@
             view.context = lead + '已选' + what + '：点' + seatWords(seatsNeeded(offering));
             view.hint = HINT_CARD_SEATS.replace('{}', what);
             view.detail = HINT_CLICK_SEATS.replace('{}', seatWords(seatsNeeded(offering)));
+        }
+        // a skill and the cards chosen that several kinds answer offer the menu of them (王牌, 2026-12-23,
+        // the user's word: 点哪个变哪个 -- nothing is answered while it stands): the card's own use among them
+        var menu = [];
+        if (choice.skill !== null && choice.asKind === null && !choice.targets.length && choice.cards.length) {
+            var kinds = {};
+            every.concat(scope).forEach(function (action) {
+                if (!sameSet(cardsOf(action), choice.cards)) return;
+                var kindId = action.choice || PLAIN_KIND_OF[action.id.split(':')[1]];
+                if (kindId && kinds[kindId] === undefined) kinds[kindId] = action.label.replace('使用', '');
+            });
+            var names = Object.keys(kinds);
+            if (names.length >= 2) {
+                names.sort(function (one, two) {
+                    return (KIND_ORDER.indexOf(one) < 0 ? 99 : KIND_ORDER.indexOf(one))
+                         - (KIND_ORDER.indexOf(two) < 0 ? 99 : KIND_ORDER.indexOf(two));
+                });
+                menu = names.map(function (kindId) {
+                    return {id: 'as_kind:' + kindId, text: kinds[kindId], card: null, look: '', checked: false, tip: ''};
+                });
+                view.buttons = menu;
+                view.answer = null; view.useOn = false; view.targetable = []; view.targeted = [];
+                view.hint = '选择当作哪种牌';
+                view.detail = menu.map(function (item) { return item.text; }).join('、');
+            }
         }
     }
 
@@ -2259,7 +2307,21 @@
      * where the prompt takes one answer, the click is the answer (``answeredNow``). */
     Client.prototype.clickButton = function (buttonId) {
         var model = this.model;
-        if (!model || !waitsForPerson(model) || model.request.kind !== PROMPT) return this.cameTo(null);
+        if (!model || !waitsForPerson(model)) return this.cameTo(null);
+        if (model.request.kind === PLAY) {
+            // the menu of kinds (王牌, 2026-12-23): the kind goes down, and where nothing more is needed
+            // the click is the use
+            if (buttonId.indexOf('as_kind:') !== 0) return this.cameTo(null);
+            var kindId = buttonId.split(':').slice(1).join(':');
+            if (kindId === ownKindOf(model, this.choice.cards)) {
+                this.choice.skill = null; this.choice.by_skill = false;   // its own kind: the plain use from here on
+            }
+            this.choice.asKind = kindId;
+            var view = plan(model, this.choice);
+            if (view.useOn && view.answer !== null && !view.targetable.length) return this.cameToWord(view.answer);
+            return this.cameTo(null);
+        }
+        if (model.request.kind !== PROMPT) return this.cameTo(null);
         if (!model.request.options.some(function (option) { return option.id === buttonId; })) return this.cameTo(null);
         if (segmentOf(model.request) === null && model.request.max === 1) return this.cameToWord(answeredNow(model, this.choice, buttonId));
         pick(model.request, this.choice, buttonId);
@@ -2359,6 +2421,7 @@
         choice.targets = [];
         choice.chosen = [];
         choice.default = null;
+        choice.asKind = null;
         choice.by_skill = false;
         choice.order = null;                  // the arrangement of a tray starts over
         choice.mark = null;

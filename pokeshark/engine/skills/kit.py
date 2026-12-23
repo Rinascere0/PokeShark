@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from typing import Any
 
-from pokeshark.data.cards import CARD_BY_ID, CARD_KIND_BY_ID
+from pokeshark.data.cards import CARD_BY_ID, CARD_KIND_BY_ID, is_kill_kind
 from pokeshark.data.marks import PILES
 from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.skills.base import SKILLS, Skill
@@ -195,7 +195,7 @@ class SkillKit:
         """Whom the player may name with a card of the kind ``kind_id`` (used as itself or through a skill): a 杀 by
         how far it reaches, a 决斗 by who may be dueled, 过河拆桥 and 顺手牵羊 by who has a card to lose -- and
         never whom a skill says cannot be named by it (浮游)."""
-        if kind_id == "sha":
+        if is_kill_kind(kind_id):
             seats = self.kill_targets(player_id, cost_card_ids=(card_id,) if card_id else ())
         elif kind_id == "duel":
             seats = tuple(seat for seat in self.seats(others_of=player_id)
@@ -208,6 +208,13 @@ class SkillKit:
         elif kind_id == "indulgence":
             seats = tuple(seat for seat in self.seats(others_of=player_id)
                           if "qianxun" not in self.skills_of(seat) and not self._has_same_delayed(seat, "indulgence"))
+        elif kind_id == "bingliang":
+            seats = tuple(seat for seat in self.seats(others_of=player_id)
+                          if "qianxun" not in self.skills_of(seat) and not self._has_same_delayed(seat, "bingliang"))
+        elif kind_id == "fire_attack":
+            seats = tuple(seat for seat in self.seats(others_of=player_id) if self.hand(seat))
+        elif kind_id == "iron_chain":
+            seats = self.seats()
         else:
             return ()
         if self.hooked("untargetable"):

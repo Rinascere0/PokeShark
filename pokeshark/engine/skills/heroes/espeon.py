@@ -45,7 +45,10 @@ class Wangpai(Skill):
         kind = g.card_kind(card_id)
         if CARD_KIND_BY_ID[kind].category is not CardCategory.BASIC:
             return ()
-        return tuple(as_kind for as_kind in ("sha", "tao") if as_kind != kind)
+        # the kinds of the 军争 deck included (2026-12-23, the user's word: 应该出选项 火杀 雷杀 杀 酒 桃,
+        # 其中合法的才显示——the legality is the action builder's: a 杀 only where one may be used and whom,
+        # the 桃 while wounded, the 酒 once a turn).  The order is the user's list
+        return tuple(as_kind for as_kind in ("sha_fire", "sha_thunder", "sha", "jiu", "tao") if as_kind != kind)
 
     def as_response(self, g, player_id: str, kind: str) -> tuple[tuple[str, str], ...]:
         hand = g.hand(player_id)

@@ -1,4 +1,5 @@
-"""Canonical early-standard 108-card catalog transcribed from the rules appendix."""
+"""The card catalog: the early-standard 108 cards and the 军争 52 (2026-12-23, the user's word), transcribed from the
+rules appendix."""
 
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ class CardCategory(StrEnum):
 class Edition(StrEnum):
     STANDARD = "standard"
     EX = "EX"
+    CONTENTION = "contention"
+    """军争篇: the 52 cards of the expansion (2026-12-23, the user's word), one of each suit and rank."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +88,17 @@ _CARD_FACE_SUMMARIES: dict[str, str] = {
     "dilu": "+1马；其他角色到你的距离+1。",
     "zhuahuangfeidian": "+1马；其他角色到你的距离+1。",
     "chitu": "-1马；你到其他角色的距离−1。",
+    "sha_fire": "出牌阶段，选攻击范围内的一名其他角色；以【闪】抵消，否则1点火焰伤害。",
+    "sha_thunder": "出牌阶段，选攻击范围内的一名其他角色；以【闪】抵消，否则1点雷电伤害。",
+    "jiu": "出牌阶段限一次：本回合下一张【杀】伤害+1；濒死时对自己使用，当作【桃】。",
+    "bingliang": "置入一名其他角色的判定区；判定非红桃时，其跳过该回合的摸牌阶段。",
+    "fire_attack": "对一名有手牌的其他角色使用；其展示一张手牌，与此牌花色相同则受到1点火焰伤害。",
+    "iron_chain": "选择一至两名角色横置或重置；也可弃置此牌摸一张牌（重铸）。连环者受到属性伤害时传导。",
+    "guzhu_dao": "范围2；你使用的【杀】对没有手牌的角色造成伤害时，此伤害+1。",
+    "zhuque_fan": "范围4；你可以将一张普通【杀】当火【杀】使用。",
+    "baiyin_lion": "防具；受到大于1点的伤害时防止多余的伤害；失去时回复1点体力。",
+    "tengjia": "防具；【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；受到的火焰伤害+1。",
+    "hualiu": "+1马；其他角色到你的距离+1。",
     "dayuan": "-1马；你到其他角色的距离−1。",
     "zixing": "-1马；你到其他角色的距离−1。",
 }
@@ -142,10 +156,39 @@ CARD_KINDS: tuple[CardKindDefinition, ...] = (
     _kind("chitu", "赤兔", CardCategory.EQUIPMENT, "坐骑，-1马：使自己到其他角色的距离-1。", "horse_minus_one"),
     _kind("dayuan", "大宛", CardCategory.EQUIPMENT, "坐骑，-1马：使自己到其他角色的距离-1。", "horse_minus_one"),
     _kind("zixing", "紫骍", CardCategory.EQUIPMENT, "坐骑，-1马：使自己到其他角色的距离-1。", "horse_minus_one"),
+    _kind("sha_fire", "火杀", CardCategory.BASIC,
+          "出牌阶段对攻击范围内一名其他角色使用；目标以一张【闪】抵消，否则受到1点火焰伤害。"),
+    _kind("sha_thunder", "雷杀", CardCategory.BASIC,
+          "出牌阶段对攻击范围内一名其他角色使用；目标以一张【闪】抵消，否则受到1点雷电伤害。"),
+    _kind("jiu", "酒", CardCategory.BASIC,
+          "出牌阶段限一次对自己使用：本回合你使用的下一张【杀】伤害+1；你濒死时也可以对自己使用，当作一张【桃】。"),
+    _kind("bingliang", "兵粮寸断", CardCategory.TRICK,
+          "出牌阶段置于一名其他角色的判定区；其判定阶段判定，若结果不是红桃，其跳过该回合的摸牌阶段。"),
+    _kind("fire_attack", "火攻", CardCategory.TRICK,
+          "对一名有手牌的其他角色使用。目标展示一张手牌，若展示的牌与此牌花色相同，其受到1点火焰伤害。"),
+    _kind("iron_chain", "铁索连环", CardCategory.TRICK,
+          "出牌阶段选择一至两名角色，横置或重置其武将牌（横置即连环）。也可重铸：弃置此牌并摸一张牌。处于连环状态的角色受到属性伤害时，该伤害以同来源、同程度传导至所有其他处于连环状态的角色，然后所有人解除连环。"),
+    _kind("guzhu_dao", "古锭刀", CardCategory.EQUIPMENT, "武器，攻击范围2：你使用的【杀】对没有手牌的角色造成伤害时，此伤害+1。", "weapon", reach=2),
+    _kind("zhuque_fan", "朱雀羽扇", CardCategory.EQUIPMENT, "武器，攻击范围4：你可以将一张普通【杀】当火【杀】使用。", "weapon", reach=4),
+    _kind("baiyin_lion", "白银狮子", CardCategory.EQUIPMENT, "防具：你受到大于1点的伤害时，防止多余的伤害；你失去装备区里的白银狮子时，回复1点体力。", "armor"),
+    _kind("tengjia", "藤甲", CardCategory.EQUIPMENT, "防具：【南蛮入侵】、【万箭齐发】和普通【杀】对你无效；你受到的火焰伤害+1。", "armor"),
+    _kind("hualiu", "骅骝", CardCategory.EQUIPMENT, "坐骑，+1马：使其他角色到自己的距离+1。", "horse_plus_one"),
 )
 
 CARD_KIND_BY_NAME = {kind.name: kind for kind in CARD_KINDS}
 CARD_KIND_BY_ID = {kind.kind_id: kind for kind in CARD_KINDS}
+
+SHA_KINDS = frozenset({"sha", "sha_fire", "sha_thunder"})
+"""Every kind of 杀: a fire or thunder one is a 杀 wherever the rules read one (responses, limits, windows)."""
+
+
+def is_kill_kind(kind_id: str) -> bool:
+    """Whether the kind is a 杀 of any attribute."""
+    return kind_id in SHA_KINDS
+
+
+KILL_NATURE = {"sha_fire": "fire", "sha_thunder": "thunder"}
+"""The damage nature a 杀 of the kind deals; a plain one is normal (None in the engine's terms)."""
 
 # Each row is the rules appendix's two standard prints and optional EX print.
 _CARD_TABLE: dict[Suit, dict[str, tuple[str, str, str | None]]] = {
@@ -184,6 +227,27 @@ _CARD_TABLE: dict[Suit, dict[str, tuple[str, str, str | None]]] = {
     },
 }
 
+# 军争篇 (the 52 cards of 2026-12-23, the user's word): one card of each suit and rank.  The suits each hold
+# thirteen, so a rank maps to one kind and the expansion is one full bridge of its own.
+_CONTENTION_TABLE: dict[Suit, dict[str, str]] = {
+    Suit.SPADES: {
+        "A": "古锭刀", "2": "藤甲", "3": "酒", "4": "雷杀", "5": "雷杀", "6": "雷杀", "7": "雷杀",
+        "8": "雷杀", "9": "酒", "10": "兵粮寸断", "J": "铁索连环", "Q": "铁索连环", "K": "无懈可击",
+    },
+    Suit.HEARTS: {
+        "A": "无懈可击", "2": "火攻", "3": "火攻", "4": "火杀", "5": "桃", "6": "桃", "7": "火杀",
+        "8": "闪", "9": "闪", "10": "火杀", "J": "闪", "Q": "闪", "K": "无懈可击",
+    },
+    Suit.DIAMONDS: {
+        "A": "朱雀羽扇", "2": "桃", "3": "桃", "4": "火杀", "5": "火杀", "6": "闪", "7": "闪",
+        "8": "闪", "9": "酒", "10": "闪", "J": "闪", "Q": "火攻", "K": "骅骝",
+    },
+    Suit.CLUBS: {
+        "A": "白银狮子", "2": "藤甲", "3": "酒", "4": "兵粮寸断", "5": "雷杀", "6": "雷杀", "7": "雷杀",
+        "8": "雷杀", "9": "酒", "10": "铁索连环", "J": "铁索连环", "Q": "铁索连环", "K": "铁索连环",
+    },
+}
+
 RANK_POINTS = {rank: point for point, rank in enumerate(("A", *map(str, range(2, 11)), "J", "Q", "K"), start=1)}
 
 
@@ -209,6 +273,16 @@ def _build_card_definitions() -> tuple[CardDefinition, ...]:
                     edition=Edition.EX, copy_number=1,
                     asset_key=kind.asset_key,
                 ))
+    for suit in Suit:
+        for rank, name in _CONTENTION_TABLE[suit].items():
+            kind = CARD_KIND_BY_NAME[name]
+            definitions.append(CardDefinition(
+                definition_id=f"{suit.value}_{rank}_{Edition.CONTENTION.value}_1",
+                kind_id=kind.kind_id, name=name, category=kind.category,
+                suit=suit, rank=rank, point=RANK_POINTS[rank],
+                edition=Edition.CONTENTION, copy_number=1,
+                asset_key=kind.asset_key,
+            ))
     return tuple(definitions)
 
 

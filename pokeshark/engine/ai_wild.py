@@ -208,7 +208,7 @@ def _as_deemed(view, own, action, beliefs, actions) -> int:
     intent = action.intent
     if not intent.card_id or not intent.choice:
         return None
-    deemed = "kill" if intent.choice == "sha" else intent.choice
+    deemed = "kill" if intent.choice in ("sha", "sha_fire", "sha_thunder") else intent.choice
     targets = "".join(f":{named}" for named in intent.target_ids)
     shadow = GameAction(f"play:{deemed}:{intent.card_id}{targets}", action.label,
                         ActionIntent(intent.actor_id, intent.card_id, target_ids=intent.target_ids))

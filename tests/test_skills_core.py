@@ -351,7 +351,7 @@ class GameBeginTests(SkillCase):
         engine = self.scene(("aegislash", "guanyu"))            # the game begins with 盾姿
         self.assertEqual(engine.skills_of("P1"), ("zhanzi", "yingqiu", "dunzi"))
         self.assertIn("坚盾剑怪获得【盾姿】。", self.texts(engine))
-        self.assertEqual(self.texts(engine).index("正式对局已建立，使用108张标准牌组。"),
+        self.assertEqual(self.texts(engine).index("正式对局已建立，使用160张牌组。"),
                          len(self.texts(engine)) - 2)
 
     def test_a_hero_without_a_disguise_has_only_its_own_skills(self) -> None:

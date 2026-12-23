@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from math import comb
 
-from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory
+from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory, is_kill_kind
 from pokeshark.engine.actions import DecisionRequest, GameAction
 from pokeshark.engine.ai_beliefs import _team_probability, is_against, simple_beliefs
 from pokeshark.engine.ai_cards import (
@@ -96,7 +96,7 @@ def kept_here(view: ObservationView, own: ObservedPlayer, card_id: str, beliefs)
         return worth + 10
     if kind_id == "tao" and len(hand) == 1:
         return worth + 10
-    if kind_id == "sha" and len(hand) > 1 and "crossbow" not in worn and "paoxiao" not in own.skills:
+    if is_kill_kind(kind_id) and len(hand) > 1 and "crossbow" not in worn and "paoxiao" not in own.skills:
         return 3                                   # 咆哮 (张飞) lets him play as many as he holds
     if definition.category is CardCategory.EQUIPMENT:
         # worse than what the computer wears in its slot -- the same kind, or one worth no more there

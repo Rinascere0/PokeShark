@@ -419,6 +419,31 @@ def _qinglong_followup(view: ObservationView, request: DecisionRequest, beliefs)
     return spear, "two_cards_as_the_kill"
 
 
+def _zhuque_fan(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
+    """朱雀羽扇: the plain 杀 used as a fire one -- only where the seat it strikes wears the 藤甲 (the fire
+    is one more against it, where the plain one is void)."""
+    target = _struck_seat(view)
+    if target is None:
+        return None
+    wears_tengjia = any((definition := _visible_definition(card_id)) is not None and definition.kind_id == "tengjia"
+                        for card_id in target.equipment_card_ids or ())
+    return ("yes", "the_struck_seat_wears_the_tengjia") if wears_tengjia else ("pass", "nothing_the_fire_makes_of_it")
+
+
+def _fire_attack_show(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
+    """火攻: the card shown to the one who used it: one of another suit where the hand has one (the suit of the
+    火攻 lies open on the table), else the first card of the hand."""
+    wanted = (request.context or {}).get("suit")
+    options = [option for option in request.options if option.category == "show" and isinstance(option.value, str)]
+    if not options:
+        return None
+    for option in options:
+        definition = _visible_definition(option.value)
+        if definition is not None and definition.suit.value != wanted:
+            return option.choice_id, "a_card_of_another_suit"
+    return options[0].choice_id, "the_first_card_of_the_hand"
+
+
 def _kirin_bow(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
     """麒麟弓: before the 杀's damage, a horse of the seat may be thrown away: the one worth most to the seat."""
     mounts = [option for option in request.options if option.category == "mount" and isinstance(option.value, str)]
@@ -493,6 +518,8 @@ _RULES = {
     "axe_payment": _axe_payment,
     "qinglong_followup": _qinglong_followup,
     "kirin_bow": _kirin_bow,
+    "zhuque_fan": _zhuque_fan,
+    "fire_attack_show": _fire_attack_show,
     "fankui": _fankui,
     "luoyi": _luoyi,
 }
