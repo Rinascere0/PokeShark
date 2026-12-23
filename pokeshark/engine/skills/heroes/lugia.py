@@ -24,8 +24,8 @@ class Shenlin(Skill):
         if int(ev.value) <= 0:
             return ev.value               # a query of the amount: nothing here of whether it is prevented
         me = g._player(ev.who)
-        if me.hp >= me.max_hp:
-            return ev.value
+        if me.hp < me.max_hp:
+            return ev.value               # 未受伤: the skill is the unwounded Lugia's
         g.count_use(ev.who, self.id, "round")
         return int(ev.value) - 1
 
@@ -45,14 +45,24 @@ class Qixuan(Skill):
             return ()
         return g.seats(others_of=player_id)
 
+    def most_targets(self, g, player_id: str) -> int:
+        return 2
+
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
+        yield from self._use(g, player_id, (target_id,) if target_id else ())
+
+    def use_seats(self, g, player_id: str, target_ids: tuple[str, ...]) -> AnyGenerator:
+        """The seats came named with the action (the two of them, from the first click): none more is asked."""
+        yield from self._use(g, player_id, tuple(dict.fromkeys(target_ids)))
+
+    def _use(self, g, player_id: str, named: tuple[str, ...]) -> AnyGenerator:
         blacks = [item for item in g.hand(player_id) if g.color(item) == "black"]
         card, seats = yield from g.ask_segment(
             self, player_id,
             Slot.cards(f"{self.id}:card", self.name, "弃置一张黑色牌，视为【杀】。", blacks, category="use", pick="least"),
             Slot.seats(f"{self.id}:seat", self.name, "选择此【杀】的一至两名目标（无距离限制）。", self.targets(g, player_id),
                        pick="enemy", least=1, most=2, holds=True),
-            seats=(target_id,) if target_id else ())
+            seats=named)
         if not card or not seats:
             return
         chosen = tuple(seat for seat in seats if g.alive(seat))
