@@ -41,12 +41,12 @@ class Qixuan(Skill):
     ai_feature = "kill"
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
-        if not [item for item in g.hand(player_id) if g.card_colour(item) == "black"]:
+        if not [item for item in g.hand(player_id) if g.color(item) == "black"]:
             return ()
         return g.seats(others_of=player_id)
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        blacks = [item for item in g.hand(player_id) if g.card_colour(item) == "black"]
+        blacks = [item for item in g.hand(player_id) if g.color(item) == "black"]
         card, seats = yield from g.ask_segment(
             self, player_id,
             Slot.cards(f"{self.id}:card", self.name, "弃置一张黑色牌，视为【杀】。", blacks, category="use", pick="least"),

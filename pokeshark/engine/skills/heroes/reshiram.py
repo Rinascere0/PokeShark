@@ -89,7 +89,7 @@ class Qingyan(Skill):
                                           "选择其展示或未展示的全部手牌。",
                                           (("shown", "其展示的手牌", "show"), ("hidden", "其未展示的手牌", "pass")))
             group = shown if answer == "shown" else rest
-        reds = sum(1 for item in group if g.card_colour(item) == "red")
+        reds = sum(1 for item in group if g.color(item) == "red")
         blacks = len(group) - reds
         words = []
         if reds >= blacks:

@@ -67,7 +67,7 @@ class Duanya(Skill):
     offensive = True
 
     def ready(self, g, player_id: str) -> bool:
-        return bool([item for item in g.hand(player_id) if g.card_colour(item) == "red"]) \
+        return bool([item for item in g.hand(player_id) if g.color(item) == "red"]) \
             and not g.times_used(player_id, self.id, "turn")
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
@@ -75,7 +75,7 @@ class Duanya(Skill):
                      if g.alive(seat) and g.distance(player_id, seat) == 1)
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        reds = [item for item in g.hand(player_id) if g.card_colour(item) == "red"]
+        reds = [item for item in g.hand(player_id) if g.color(item) == "red"]
         card, seats = yield from g.ask_segment(
             self, player_id,
             Slot.cards(f"{self.id}:card", self.name, "弃置一张红色牌。", reds, category="use", pick="least"),

@@ -98,14 +98,14 @@ class Leiji(Skill):
     ai_feature = "kill"
 
     def ready(self, g, player_id: str) -> bool:
-        return bool([item for item in g.hand(player_id) if g.card_colour(item) == "black"]) \
+        return bool([item for item in g.hand(player_id) if g.color(item) == "black"]) \
             and not g.times_used(player_id, self.id, "turn")
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
         return g.seats(others_of=player_id)
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
-        blacks = [item for item in g.hand(player_id) if g.card_colour(item) == "black"]
+        blacks = [item for item in g.hand(player_id) if g.color(item) == "black"]
         card, seats = yield from g.ask_segment(
             self, player_id,
             Slot.cards(f"{self.id}:card", self.name, "将一张黑色牌当雷【杀】使用。", blacks, category="use", pick="least"),
