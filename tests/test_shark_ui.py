@@ -3716,20 +3716,12 @@ class HandAnswerTests(PageCase):
 
     CAOCAO = dict(mode="five_player_identity", difficulty="medium", hero="caocao", identity="lord", seed=20261210)
     """A game in which 曹操 is asked for 闪 with 桃园结义 and one 闪 in his hand: 护驾 is an answer too."""
-    # (20261511 since 2026-12-24, the pack L00: 20261587 no longer asks it with a card of the hand to give; the stop has
-    # one card of the hand -- a 闪电 -- and the 方天画戟 she wears on loan; tmp/scan_give.py of the round's folder)
-    YAOWEN = dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261511, hero_pool="all")
-    """A game in which 妖吻 asks 大乔 to give a card: a 闪电 and a 闪 are in her hand, the 青釭剑 is equipped."""
-    # (20261208 since 2026-12-24, the pack L00: the stop of 20261209 has two cards in the hand; tmp/scan_flower.py of the
-    # round's folder)
-    HUAWU = dict(mode="duel", difficulty="medium", hero="bellossom", seed=20261208, hero_pool="all")
-    """A game in which 花舞 asks for a 花 to be discarded: three lie in the pile, nothing in the hand."""
-    # (20261570 since 2026-12-24, the pack L00: the game of 20261503 no longer asks it with both seats; tmp/scan_wish.py
-    # of the round's folder -- its second stop is the one, the first offering the person's own seat alone)
-    QIYUAN = dict(mode="duel", difficulty="medium", hero="ditto", seed=20261570, hero_pool="all")
-    """A game in which 祈愿 asks for a seat: in a duel the person's own is one of the two.  2026-12-23 the course moved one
-    prompt earlier (百变怪's 半心, answered by the armour); the red card the 段 asks for is the 闪电 ♥Q (the 桃 ♥7 until
-    2026-12-24)."""
+    YAOWEN = dict(mode="five_player_identity", difficulty="medium", hero="daqiao", identity="lord", seed=20261494, hero_pool="all")   # the pool of 110 (2026-12-24)
+    """A game in which 妖吻 asks 大乔 to give a card: the 闪 is in her hand, the 朱雀羽扇 and the 骅骝 equipped (the 军争 deck, 2026-12-23)."""
+    HUAWU = dict(mode="duel", difficulty="medium", hero="bellossom", seed=20261224, hero_pool="all")   # the pool of 110: the hand spent (+1, 2026-12-24)
+    """A game in which 花舞 asks for a 花 to be discarded: four lie in the pile, nothing in the hand (the 军争 deck, 2026-12-23)."""
+    QIYUAN = dict(mode="duel", difficulty="medium", hero="ditto", seed=20261624, hero_pool="all")   # probed (the pool of 110)
+    """A game in which 祈愿 asks for a seat: in a duel the person's own is one of the two."""
 
     ROOMS = ((1136, 772), (1062, 640), (900, 560))
     """The room the lobby's page has in a game, where its head is hidden (2026-12-12), and the least size of the page."""
@@ -4407,21 +4399,22 @@ class WildSampleTests(PageCase):
         page = self.page
         page.present(self.wild)
         settle()
-        hidden = page.table_view.plate("AI1")        # (齿轮怪's 齿 at AI4 until 2026-12-24, the pack L00)
-        self.assertEqual((hidden.seat()["hero"]["name"], seat_ui.marks_of(hidden.seat())), ("迅捷虫", [("state", "专爱")]))
-        self.assertIn("专爱", painted(hidden, seat_ui))
-        self.assertEqual((page.my_plate.seat()["hero"]["name"], seat_ui.marks_of(page.my_plate.seat())), ("重泥挽马", [("pile", "泥")]))
+        marked = page.table_view.plate("AI2")
+        self.assertEqual((marked.seat()["hero"]["name"], seat_ui.marks_of(marked.seat())), ("凯鲁迪欧", []))   # the pool of 110: nobody wears a state here (2026-12-24)
+        self.assertIn("骅骝", painted(marked, seat_ui))   # the pool of 110: the state is gone, the equips say the plate (2026-12-24)
+        self.assertEqual((page.my_plate.seat()["hero"]["name"], seat_ui.marks_of(page.my_plate.seat())),
+                         ("重泥挽马", [("pile", "泥")]))
         self.assertIn("泥", painted(page.my_plate, seat_ui))
-        self.assertTrue(page.my_plate.toolTip().endswith("泥：【闪电】（♠A）"))
-        self.assertEqual((page.my_plate.width(), page.my_plate.height(), hidden.width(), hidden.height()), (146, 182, 310, 166))   # the other seat: a broad card
+        self.assertTrue(page.my_plate.toolTip().endswith("泥：【闪】（♦2）"))   # the pool of 110 (2026-12-24)
+        self.assertEqual((page.my_plate.width(), page.my_plate.height(), marked.width(), marked.height()), (146, 182, 310, 166))   # the other seat: a broad card
 
 
     def test_the_region_of_my_skills_says_what_each_skill_is_and_the_skill_that_asks_is_the_button(self):
         page = self.page
         page.present(self.wild)
         settle()
-        self.assertEqual(page.skills.entries(), [("naili", "button", True, True), ("mali", "tag", False, False)])   # 马力 was used before this stop
-        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 已用"])
+        self.assertEqual(page.skills.entries(), [("naili", "button", True, True), ("mali", "tag", False, False)])   # the pool of 110: 马力 spent in this game (2026-12-24)
+        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 限定技"])
 
         self.assertEqual((self.kind(), self.request()["prompt"], self.request()["max"], keys(page)),
                          (PROMPT, "naili", 1, [("取消", True), ("确定", True)]))
