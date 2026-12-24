@@ -22,7 +22,8 @@ from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.state import Visibility
 
 REBEL_TABLE = ("lord", "rebel", "rebel", "rebel", "loyalist")
-"""P1 the lord; AI1, AI2 and AI3 rebels, AI4 a loyalist -- the sides are public, so every rule sees them."""
+"""Zipped over the seats as create_match lays them out -- AI1, AI2, AI4, AI3, P1 --: AI1 the lord, AI2, AI4
+and AI3 rebels, P1 a loyalist -- the sides are public, so every rule sees them."""
 WHOLE_TABLE = ("lord", "rebel", "rebel", "rebel", "rebel")
 """Everyone but the lord a rebel: what the reach rules of 大喊 and 地震 need to go off."""
 
@@ -304,6 +305,34 @@ class AnswerTests(WildCase):
         self.assertEqual(answer(view, request), ("swap", "swaps_where_it_wears_nothing"))
         put_equipment(engine, "P1", "qinggang_sword")
         self.assertEqual(answer(engine.observation_for("P1"), request), ("trade", "trades_a_card_of_the_hand"))
+
+    def test_the_chooser_of_faguang_goes_by_whose_side_the_hero_stands_on(self):
+        """发光 asks each seat the hero named, and the hint took its first: a friend holding a 杀 struck the
+        hero, an enemy without one let it draw.  The chooser is asked in the hero's turn, so the hero is the
+        current player (P1) -- 2026-12-24, the AI line's owed follow-up."""
+        # five_wild zips the roles over the seats as create_match laid them out (AI1, AI2, AI4, AI3, P1):
+        # AI1, AI2 and AI3 rebels, AI4 a loyalist, P1 the lord -- all public
+        engine = whole(five_wild("starmie", roles=("rebel", "rebel", "loyalist", "rebel", "lord")))
+        for seat in ("AI1", "AI4"):
+            for card_id in tuple(engine._zone(f"{seat}.hand").card_ids):
+                engine._move(card_id, "draw_pile", owner_id=None, controller_id=None,
+                             visibility=Visibility.HIDDEN)
+        every = asked("ask:faguang:choose", option("sha", "sha"), option("draw", "draw"),
+                      option("take", "take"))
+        no_kill = asked("ask:faguang:choose", option("draw", "draw"), option("take", "take"))
+        # an enemy strikes where a 杀 can be had
+        put_hand(engine, "AI1", "sha")
+        self.assertEqual(answer(engine.observation_for("AI1"), every), ("sha", "strikes_the_enemy_hero"))
+        # without one it takes a card of the shown hand
+        self.assertEqual(answer(engine.observation_for("AI1"), no_kill), ("take", "takes_a_card_of_the_enemy"))
+        # where the deemed 杀 back could end it -- a vigour left, no 闪 to answer with -- it lets the hero draw
+        engine._player("AI1").hp = 1
+        self.assertEqual(answer(engine.observation_for("AI1"), no_kill), ("draw", "lets_the_hero_draw"))
+        put_hand(engine, "AI1", "shan")
+        self.assertEqual(answer(engine.observation_for("AI1"), no_kill), ("take", "takes_a_card_of_the_enemy"))
+        # a friend lets the hero draw, a 杀 of its own or not
+        put_hand(engine, "AI4", "sha")
+        self.assertEqual(answer(engine.observation_for("AI4"), every), ("draw", "lets_the_hero_draw"))
 
     def test_the_vigour_stars_pay_the_ceiling(self):
         engine = whole(five())

@@ -378,7 +378,28 @@ def _shengxing_pay(view, own, request, beliefs):
     return None
 
 
+def _faguang_choose(view, own, request, beliefs):
+    """发光 shows the hero's hand and lets each seat it named take one of three ways.  The hint took its first,
+    so a friend holding a 杀 struck the hero and an enemy without one let it draw.  The chooser goes by whose
+    side the hero stands on: an enemy is struck where a 杀 can be had, else a card of the shown hand is taken --
+    where the deemed 杀 back could end the chooser (a vigour left, no 闪 to answer with) it lets the hero draw
+    instead; a friend or a seat unknown lets the hero draw.  (2026-12-24, the AI line's owed follow-up.)"""
+    hero = _seat(view, view.current_player_id)
+    if hero is None:
+        return None
+    offered = {option.choice_id for option in request.options}
+    if is_against(view, own, hero, beliefs):
+        if "sha" in offered:
+            return "sha", "strikes_the_enemy_hero"
+        if "take" in offered and not (own.hp <= 1 and not _holds(view, own, "shan")):
+            return "take", "takes_a_card_of_the_enemy"
+    if "draw" in offered:
+        return "draw", "lets_the_hero_draw"
+    return None
+
+
 _ANSWERS: dict[str, object] = {
+    "ask:faguang:choose": _faguang_choose,
     "shengquan:card": _shengquan_card,
     "zashua:extra": _zashua_extra,
     "ezuo:target": _ezuo_target,

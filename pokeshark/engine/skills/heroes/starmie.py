@@ -61,8 +61,11 @@ class Faguang(Skill):
             choices.append(("take", f"获得{g.name(ev.who)}一张手牌，然后其视为对你使用一张【杀】", "take"))
         taken, used, gained = yield from g.ask_segment(
             self, seat,
+            # pick="side": the hint ranks nothing here -- the chooser's answer is the ai_wild rule's, by whose
+            # side the hero stands on (2026-12-24: the hint's first choice struck the hero for a friend that
+            # held a 杀, and let an enemy without one off)
             Slot.one(g.prompt_of(self, seat, step="choose"), self.name, "选择一项执行。", tuple(choices),
-                     pick="first"),
+                     pick="side"),
             Slot.cards(g.prompt_of(self, seat, step="sha"), self.name, f"对{g.name(ev.who)}使用一张【杀】。",
                        lambda before, named: kills if before and before[0][0] == "sha" else None,
                        category="use", pick="least"),
