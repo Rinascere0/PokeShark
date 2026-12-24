@@ -17,7 +17,7 @@ from pokeshark.engine.ai_beliefs import infer_public_identities
 from pokeshark.engine.ai_cards import DECLINED
 from pokeshark.engine.ai_wild import answer, score
 from tests.test_ai_skills import asked, option, seat
-from tests.test_stage2_rules import make_engine, put_equipment, put_hand
+from tests.test_stage2_rules import PassAI, make_engine, put_equipment, put_hand
 from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.state import Visibility
 
@@ -33,6 +33,29 @@ def five(hero: str = "caocao", roles: tuple[str, ...] = REBEL_TABLE) -> object:
     for player, role in zip(engine.state.players, roles):
         player.identity = role
         player.identity_public = True
+    for card_id in tuple(engine._zone("P1.hand").card_ids):
+        engine._move(card_id, "draw_pile", owner_id=None, controller_id=None, visibility=Visibility.HIDDEN)
+    return engine
+
+
+def five_wild(hero: str, roles: tuple[str, ...] = REBEL_TABLE) -> object:
+    """``five`` with a hero of the wild kingdom (``make_engine`` reads the standard pool alone): the identities are
+    public, the dealt hand goes back under the pile -- the scenes lay their own."""
+    from pokeshark.engine.gameplay import GameEngine
+    from pokeshark.engine.match import create_match, resolve_roster
+    from pokeshark.engine.state import GamePhase
+    roster = resolve_roster(mode_id="five_player_identity", player_hero_id=hero, seed=20260925, hero_pool="all")
+    state = create_match(roster, human_player_ids=frozenset({"P1"}))
+    for player, role in zip(state.players, roles):
+        player.identity = role
+        player.identity_public = True
+    state.players.sort(key=lambda player: (player.player_id != "P1", player.player_id))
+    for index, player in enumerate(state.players):
+        player.seat_index = index
+    state.current_player_id = "P1"
+    state.phase = GamePhase.PLAY
+    state.turn_number = 3
+    engine = GameEngine(state, ai=PassAI())
     for card_id in tuple(engine._zone("P1.hand").card_ids):
         engine._move(card_id, "draw_pile", owner_id=None, controller_id=None, visibility=Visibility.HIDDEN)
     return engine
@@ -108,6 +131,24 @@ class ButtonsOfTheirOwnTests(WildCase):
         self.assertEqual(score(view, button("jingdian"), None, ()), 15)
         bare = whole(five(roles=REBEL_TABLE))
         self.assertEqual(score(bare.observation_for("P1"), button("jingdian"), None, ()), DECLINED)
+
+    def test_the_arms_take_a_kill_of_any_kind(self):
+        """PENDING 125 (2026-12-24): the five arms asked for the plain 杀 alone, and a hand of nothing but a 火杀
+        or a 雷杀 laid none of them.  The values are what a probe printed (the round's folder) -- the same numbers
+        the plain kind's hand scores, for either of the two new ones, alone in the hand."""
+        for kind in ("sha_fire", "sha_thunder"):
+            with self.subTest(kind=kind):
+                engine = whole(five_wild("infernape"))
+                for _ in range(3):
+                    pile(engine, "P1", "qi", "tao")
+                put_hand(engine, "P1", kind)
+                engine.set_state("P1", "gongshi")
+                engine.set_state("P1", "shoushi")
+                engine.set_state("P1", "gongshi", on=False)     # the stance scenes above
+                view = engine.observation_for("P1")
+                self.assertEqual((score(view, button("dianran"), None, ()), score(view, button("huawu"), None, ()),
+                                  score(view, button("jingdian"), None, ()), score(view, button("qipo"), None, ()),
+                                  score(view, button("zhuanshi"), None, ())), (25, 40, 15, 18, 8))
 
     def test_the_strike_that_is_returned_is_worth_the_blow_only_where_it_ends_the_target(self):
         view = self.view

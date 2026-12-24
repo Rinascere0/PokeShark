@@ -3224,8 +3224,10 @@ class GameEngine(EnvironmentRules, SkillRules):
                 self._environment_dealt.add(source_id)        # 青草场地 asks who dealt damage in the turn
             yield from self.fire("dealt_damage", only=source_id, target=target_id, source=source_id, **said)
         if not target.alive or self.finished:
-            # the seat died of the blow: the chain carries it on all the same, before anything else
-            if chained and not self.finished:
+            # the seat died of the blow: the chain carries it on all the same, before anything else -- an attribute
+            # blow only (the gate's suite drew a game where a chained seat died of a plain 杀 and the engine came
+            # apart here, 2026-12-24: the live path below asked the nature, this one did not)
+            if chained and nature in {"fire", "thunder"} and not self.finished:
                 yield from self._carry_the_chain(source_id, target_id, amount, harm, damage_kind, nature, skill)
             return
         yield from self.fire("damaged", only=target_id, source=source_id, **said)
