@@ -1254,10 +1254,10 @@ class GameEngine(EnvironmentRules, SkillRules):
             self._append_log(f"兵粮寸断使{self._hero_name(player)}跳过本回合摸牌阶段。")
             if self._turn_ending:
                 return self._cut_turn(player)
-            self.state.phase = GamePhase.PLAY
-            self._play_serial += 1
-            self._phase_serial += 1
-            yield from self.fire("play_started", only=player.player_id)
+            # the handoff to the play phase is the caller's, as it is after any draw: 时光's question comes first
+            # there and a 乐不思蜀 judged for this same turn is heard.  (On master, from the day the deck 军争 joined
+            # until 2026-12-24, this branch began the play phase itself: a seat whose indulgence was judged for the
+            # same turn played all the same, and skipped its play phase a turn late.)
             return False
         if self.hooked("draw_phase", "skip_draw"):
             # the skills of the player have their say on its draw phase: how many cards, or none (远视)
