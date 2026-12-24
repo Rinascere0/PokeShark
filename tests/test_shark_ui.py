@@ -3720,7 +3720,7 @@ class HandAnswerTests(PageCase):
     """A game in which 妖吻 asks 大乔 to give a card: the 闪 is in her hand, the 朱雀羽扇 and the 骅骝 equipped (the 军争 deck, 2026-12-23)."""
     HUAWU = dict(mode="duel", difficulty="medium", hero="bellossom", seed=20261224, hero_pool="all")   # the pool of 110: the hand spent (+1, 2026-12-24)
     """A game in which 花舞 asks for a 花 to be discarded: four lie in the pile, nothing in the hand (the 军争 deck, 2026-12-23)."""
-    QIYUAN = dict(mode="duel", difficulty="medium", hero="ditto", seed=20261624, hero_pool="all")   # probed (the pool of 110)
+    QIYUAN = dict(mode="duel", difficulty="medium", hero="ditto", seed=20261659, hero_pool="all")   # probed (the pool of 110; 20261624 now runs past 下载 and never asks, 2026-12-24)
     """A game in which 祈愿 asks for a seat: in a duel the person's own is one of the two."""
 
     ROOMS = ((1136, 772), (1062, 640), (900, 560))
@@ -3849,17 +3849,20 @@ class HandAnswerTests(PageCase):
         (a chip at its top right corner, inside the card) and clicked like a card of the hand; the answer goes down and the key
         that confirms sends it.  At real stops: 妖吻 asks for a card to give, 花舞 for a 花 to discard."""
         page, bar = self.page, self.page.action_bar
-        # the cards of the row (two for 妖吻: one of the hand, one on loan; three until 2026-12-24) stay whole at every size -- since
-        # 2026-12-20 at the wide card where the page is tall enough for it (the hand keeps it), at the hand card under it
-        for model, held, word, size_name in ((self.give, [("闪电", None)], "装备", ("wide", "hand", "hand")),
-                                             (self.flower, [], "花", ("wide", "hand", "hand"))):
+        # the hand cards keep whole while they fit, the loans whole after them (a wider gap first): 妖吻's game (the pool
+        # of 110, 2026-12-24) deals three in the hand beside the three on loan -- they step down a size a room and overlap
+        # past the hand card --, and 花舞's keeps the one card of the pile whole at the wide card where the room is there
+        for model, whole, held, word, size_name in ((self.give, False,
+                                                     [("火攻", None), ("桃", None), ("闪", None)], "装备",
+                                                     ("small", "hand", "mid")),
+                                                    (self.flower, True, [], "花", ("wide", "hand", "hand"))):
 
             for index, size in enumerate(self.ROOMS):
                 self.shown(model, size)
                 cards, where = page.hand.cards(), (model["request"]["prompt"], size)
                 loans = [card for card in cards if card.get("from")]
                 self.assertEqual((page.tray.isVisible(), bar.options(), page.hand.whole(), [(card["name"], card.get("from")) for card in cards]),
-                                 (False, [], True, held + [(card["name"], word) for card in loans]), where)
+                                 (False, [], whole, held + [(card["name"], word) for card in loans]), where)
                 faces = [page.hand.face(card["id"]) for card in cards]
                 self.assertEqual((page.hand.size_name(), {face.size_name() for face in faces}, {face.geometry().bottom() for face in faces}),
                                  (size_name[index], {size_name[index]}, {hand_ui.row_height(size_name[index]) - hand_ui.BOTTOM - 1}), where)
@@ -3882,7 +3885,7 @@ class HandAnswerTests(PageCase):
                 self.assertIsNone(page._card_clicked(loan["id"]))
                 settle()
                 self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), [face._chosen for face in faces], page.keys.btn_use.toolTip()),
-                                 ([loan["option"]], True, [card is loan for card in cards], "方天画戟 ♦Q" if model is self.give else "诸葛连弩 ♣A"), where)
+                                 ([loan["option"]], True, [card is loan for card in cards], "诸葛连弩 ♦A" if model is self.give else "丈八蛇矛 ♠Q"), where)   # the pool of 110 (2026-12-24)
 
                 page._card_clicked(loan["id"])
                 settle()
@@ -3895,22 +3898,22 @@ class HandAnswerTests(PageCase):
         face = page.hand.face(loan["id"])
         QTest.mouseClick(face, Qt.LeftButton, pos=QPoint(face.width() // 2, face.height() // 2))
         settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:diamonds_Q_standard_2"], True, True))
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), face._chosen), (["give:card:diamonds_A_standard_1"], True, True))   # the pool of 110 (2026-12-24)
 
         self.shown(self.give)
         page._card_clicked(loan["id"])
-        page._card_clicked("card:diamonds_2_standard_1")
+        page._card_clicked("card:hearts_6_standard_1")
         settle()
-        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()), (["give:card:diamonds_2_standard_1"], True, "闪 ♦2"))
+        self.assertEqual((page.choice.chosen, page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()), (["give:card:hearts_6_standard_1"], True, "桃 ♥6"))
         self.shown(dict(self.give, request=dict(self.give["request"], max=3)))
-        page._card_clicked("card:diamonds_2_standard_1")
+        page._card_clicked("card:hearts_6_standard_1")
         page._card_clicked(loan["id"])
         settle()
         self.assertEqual((page.choice.chosen, [button.text() for button in page.keys.shown()], page.keys.btn_use.toolTip()),
-                         (["give:card:hearts_Q_EX_1", "give:card:diamonds_Q_standard_2"], ["确定", "取消"], "闪电 ♥Q；方天画戟 ♦Q"))
+                         (["give:card:hearts_6_standard_1", "give:card:diamonds_A_standard_1"], ["确定", "取消"], "桃 ♥6；诸葛连弩 ♦A"))
         with mock.patch.object(page, "_answer") as answer:
             page.keys.btn_use.click()
-        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:hearts_Q_EX_1", "give:card:diamonds_Q_standard_2"]}, queued=True)
+        answer.assert_called_once_with({"type": "choice", "ids": ["give:card:hearts_6_standard_1", "give:card:diamonds_A_standard_1"]}, queued=True)
 
         # nothing is on loan where nothing is asked: the play phase shows the hand of the model
         self.shown(self.made["play"])
@@ -3949,7 +3952,7 @@ class HandAnswerTests(PageCase):
             mine, other = page.my_plate, page.table_view.plate("AI1")
             self.assertEqual((page.tray.isVisible(), page.action_bar.options(), [button.text() for button in page.keys.shown()]), (False, [], ["弃置", "取消"]), size)
             self.assertEqual((mine.targetable(), mine.targeted(), other.targetable(), page.keys.btn_use.isEnabled()), (False, False, False, False), size)
-            page._card_clicked("card:hearts_Q_EX_1")  # the cost is the first place: the plates open after it
+            page._card_clicked("card:diamonds_2_standard_1")   # the cost is the first place: the plates open after it (the pool of 110, 2026-12-24)
 
             settle()
             self.assertEqual((mine.targetable(), other.targetable(), page.keys.btn_use.isEnabled()), (True, True, False), size)
@@ -3958,26 +3961,26 @@ class HandAnswerTests(PageCase):
             page._seat_clicked("P1")
             settle()
             self.assertEqual((page.choice.chosen, mine.targetable(), mine.targeted(), page.keys.btn_use.isEnabled(), page.keys.btn_use.toolTip()),
-                             (["discard:card:hearts_Q_EX_1", "target:P1"], True, True, True, "闪电 ♥Q；百变怪"), size)
+                             (["discard:card:diamonds_2_standard_1", "target:P1"], True, True, True, "闪 ♦2；百变怪"), size)
             page._seat_clicked("AI1")
             settle()
             self.assertEqual((page.choice.chosen, mine.targeted(), other.targeted()),
-                             (["discard:card:hearts_Q_EX_1", "target:AI1"], False, True), size)
+                             (["discard:card:diamonds_2_standard_1", "target:AI1"], False, True), size)
             with mock.patch.object(page, "_answer", return_value=False) as answer:
                 page.keys.btn_use.click()
             settle()
-            answer.assert_called_once_with({"type": "choice", "ids": ["discard:card:hearts_Q_EX_1", "target:AI1"]}, queued=True)
+            answer.assert_called_once_with({"type": "choice", "ids": ["discard:card:diamonds_2_standard_1", "target:AI1"]}, queued=True)
         # the plate itself takes the click of the mouse -- nothing is sent before the key that confirms
         self.shown(self.wish)
         mine = page.my_plate
-        page._card_clicked("card:hearts_Q_EX_1")
+        page._card_clicked("card:diamonds_2_standard_1")
 
         settle()
         with mock.patch.object(page, "_answer", return_value=False) as answer:
             QTest.mouseClick(mine, Qt.LeftButton, pos=QPoint(mine.width() // 2, mine.height() // 2))
         settle()
         answer.assert_not_called()
-        self.assertEqual(page.choice.chosen, ["discard:card:hearts_Q_EX_1", "target:P1"])
+        self.assertEqual(page.choice.chosen, ["discard:card:diamonds_2_standard_1", "target:P1"])
 
 
 
@@ -4414,7 +4417,7 @@ class WildSampleTests(PageCase):
         page.present(self.wild)
         settle()
         self.assertEqual(page.skills.entries(), [("naili", "button", True, True), ("mali", "tag", False, False)])   # the pool of 110: 马力 spent in this game (2026-12-24)
-        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 限定技"])
+        self.assertEqual([widget.text() for widget, *_ in page.skills._shown], ["耐力", "马力 已用"])   # the pool of 110: spent in this game (2026-12-24)
 
         self.assertEqual((self.kind(), self.request()["prompt"], self.request()["max"], keys(page)),
                          (PROMPT, "naili", 1, [("取消", True), ("确定", True)]))
