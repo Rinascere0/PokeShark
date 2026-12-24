@@ -240,16 +240,24 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual((card["id"], card["suit"], card["rank"], card["point"], card["red"], card["suit_name"]),
                          ("hearts_7_C01_1", "hearts", "7", 7, True, "红桃"))
         self.assertEqual((card["tag"], card["text"]), ("天气", theme.data["cards"]["sunny_day"]["text"]))
-        self.assertEqual((card["colour"], card["art"], card["face"], card["seal"]), ("#b8862b", None, None, ""))
+        self.assertEqual(card["colour"], "#b8862b")
+        self.assertEqual(card["art"], "art/card/sunny_day.png")          # the face the user gave (2026-12-25)
+        self.assertEqual(card["face"], theme.art["faces"]["sunny_day"])
+        self.assertEqual(card["seal"], "")
         trick = presenter.card_view("diamonds_7_C01_1", theme)
         self.assertEqual((trick["name"], trick["category"], trick["tag"], trick["colour"]),
                          ("高速旋转", "trick", "锦囊", "#4c8a5c"))
         self.assertEqual(trick["text"], theme.data["cards"]["rapid_spin"]["text"])
-        # the pack has no face yet: no card of it is among the pictures of the theme, and every other kind has one
-        # (``docs/PENDING_ISSUES.md``) -- the 军争篇's kinds among them since 2026-12-23
+        # the sixteen environments have their faces since 2026-12-25; the two tricks of the pack wait for theirs
+        # (``docs/PENDING_ISSUES.md``) -- the 军争篇's kinds have had theirs since 2026-12-23
         pack_kinds = {kind for kind, _, _ in PRINTS}
         self.assertEqual([kind_id for kind_id in theme.art["card"] if kind_id in pack_kinds], [])
-        self.assertEqual((len(theme.art["card"]), sum(1 for kind in card_data.CARD_KINDS if kind.kind_id in theme.art["card"])), (43, 43))
+        pack_kind_ids = {entry[2] for entry in PRINTS}
+        self.assertEqual(sorted(kind_id for kind_id in theme.art["card"] if kind_id in pack_kind_ids),
+                         sorted({"sunny_day", "rain_dance", "sandstorm", "snowscape", "electric_terrain", "grassy_terrain",
+                                 "psychic_terrain", "misty_terrain", "spikes", "stealth_rock", "toxic_spikes", "sticky_web",
+                                 "haze", "mist", "safeguard", "heal_bell"}))
+        self.assertEqual((len(theme.art["card"]), sum(1 for kind in card_data.CARD_KINDS if kind.kind_id in theme.art["card"])), (59, 59))
 
 
 class CodexOfThePackTests(unittest.TestCase):

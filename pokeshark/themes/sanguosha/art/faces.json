@@ -25,7 +25,6 @@
  "faces": {
   "arrows": {
    "file": "card/arrows.png",
-   "source": "trick/archery_attack.png",
    "sha256": "903aeb7fd0b1862c979b5dcd7cdfdec4f2c2d2e077f8ad6b16bbe4b7a26d67f2",
    "corner": [
     24,
@@ -37,7 +36,6 @@
   },
   "axe": {
    "file": "card/axe.png",
-   "source": "weapon/stone_cleaving_axe.png",
    "sha256": "817dff36532f44d876b311c87d2468b1ea9822de682e1ba05d48ad292a300e0d",
    "corner": [
     23,
@@ -53,7 +51,6 @@
   },
   "bagua_formation": {
    "file": "card/bagua_formation.png",
-   "source": "armor/eight_diagram.png",
    "sha256": "217cab9c7dc8e5a60c476907fbe3011c9728a05059e449276274597955675194",
    "corner": [
     21,
@@ -65,7 +62,6 @@
   },
   "baiyin_lion": {
    "file": "card/baiyin_lion.png",
-   "source": "armor/silver_lion.png",
    "sha256": "ca141d22a0375c99abf1f04ee036377165eb467d1616767dbbf852c3a035dc18",
    "corner": [
     24,
@@ -77,7 +73,6 @@
   },
   "barbarians": {
    "file": "card/barbarians.png",
-   "source": "trick/barbarian_invasion.png",
    "sha256": "78a8133c967be6e16a71fbf74ef3826fde24cef8087027dd07cb370f0a00e892",
    "corner": [
     24,
@@ -89,7 +84,6 @@
   },
   "bingliang": {
    "file": "card/bingliang.png",
-   "source": "trick/supply_shortage.png",
    "sha256": "748f07d5de4191e0bb85795fe8099148271ab89c10c15a546e7c568d762216fd",
    "corner": [
     26,
@@ -101,7 +95,6 @@
   },
   "borrow_sword": {
    "file": "card/borrow_sword.png",
-   "source": "trick/collateral.png",
    "sha256": "cd57ca05aac85a7417676acc9648e4cc02eecd298d23b008a2965de26bf452c4",
    "corner": [
     24,
@@ -113,7 +106,6 @@
   },
   "chitu": {
    "file": "card/chitu.png",
-   "source": "mount/chitu.png",
    "sha256": "ea7060139371e69e7d364d83b78aaa4127ddcee09ab8939069c3a5fa8dc0c263",
    "corner": [
     26,
@@ -129,7 +121,6 @@
   },
   "crossbow": {
    "file": "card/crossbow.png",
-   "source": "weapon/crossbow.png",
    "sha256": "04bb7340313e57f3d8087c0128281ace8e6a1a2769cddbec358e043438d5862e",
    "corner": [
     25,
@@ -145,7 +136,6 @@
   },
   "dayuan": {
    "file": "card/dayuan.png",
-   "source": "mount/dayuan.png",
    "sha256": "5487c3307597d499a2a34f96cb8fbb023223f9abd51ef3d6fad7d6799c395146",
    "corner": [
     26,
@@ -161,7 +151,6 @@
   },
   "dilu": {
    "file": "card/dilu.png",
-   "source": "mount/dilu.png",
    "sha256": "2095a83c13aa16a9caae5c605ca044f0622b9bb6ba6c2820f9f66a4ee842cb69",
    "corner": [
     21,
@@ -177,7 +166,6 @@
   },
   "dismantle": {
    "file": "card/dismantle.png",
-   "source": "trick/dismantle.png",
    "sha256": "653ad62e5ee2ae7c62cf0f6133a82f85760e473f7e5770cac2cbf05d362de9b3",
    "corner": [
     25,
@@ -189,7 +177,6 @@
   },
   "double_swords": {
    "file": "card/double_swords.png",
-   "source": "weapon/double_swords.png",
    "sha256": "d2fb6d6f8efb0be16f9be2570b89233bde00277adfd025a5a0acdd6dbe21b2d7",
    "corner": [
     23,
@@ -205,7 +192,6 @@
   },
   "draw_two": {
    "file": "card/draw_two.png",
-   "source": "trick/ex_nihilo.png",
    "sha256": "a0687435f1c028669632aebdaed01ccfee17f51ad01f8514fd92bede04617e95",
    "corner": [
     24,
@@ -217,7 +203,6 @@
   },
   "duel": {
    "file": "card/duel.png",
-   "source": "trick/duel.png",
    "sha256": "8980d16a9e7bf487cb4d85ec3595acc33c52e726d6b17bd8e4a6595862823ce9",
    "corner": [
     25,
@@ -227,9 +212,20 @@
    ],
    "seal": null
   },
+  "electric_terrain": {
+   "file": "card/electric_terrain.png",
+   "source": "environment/terrain/electric_terrain.png",
+   "sha256": "6af675cc11ce38548010ab5f3854754809501c8b619f6a74f61ba3e6dcdc5ec3",
+   "corner": [
+    25,
+    26,
+    196,
+    89
+   ],
+   "seal": null
+  },
   "fire_attack": {
    "file": "card/fire_attack.png",
-   "source": "trick/fire_attack.png",
    "sha256": "c7f3678f5b6d9fe80a89f075e8a393e0071bf93117dbdcf9cba4dbe3a4f14b00",
    "corner": [
     28,
@@ -241,7 +237,6 @@
   },
   "frost_sword": {
    "file": "card/frost_sword.png",
-   "source": "weapon/ice_sword.png",
    "sha256": "99513495ac8dc08a5ddead575b0b36e2bbfd2908d52b6b30bd0ca03bd1a3d364",
    "corner": [
     27,
@@ -255,9 +250,20 @@
     48.0
    ]
   },
+  "grassy_terrain": {
+   "file": "card/grassy_terrain.png",
+   "source": "environment/terrain/grassy_terrain.png",
+   "sha256": "622de32b72ce5a1cb6c86beedb9674bcdb37036a1d1055df79fa0d81012f8421",
+   "corner": [
+    25,
+    27,
+    195,
+    89
+   ],
+   "seal": null
+  },
   "guzhu_dao": {
    "file": "card/guzhu_dao.png",
-   "source": "weapon/guding_blade.png",
    "sha256": "a8d40f1c4138ff33f4bb25eb22ddd017a5306531653baa0dfd7b8ada0ff0e7dc",
    "corner": [
     25,
@@ -273,7 +279,6 @@
   },
   "halberd": {
    "file": "card/halberd.png",
-   "source": "weapon/halberd.png",
    "sha256": "3d83721708b832418f130e6ef8a9a57385e25c241cc03077a27a2992a0888e7d",
    "corner": [
     24,
@@ -289,7 +294,6 @@
   },
   "harvest": {
    "file": "card/harvest.png",
-   "source": "trick/amazing_grace.png",
    "sha256": "e577468a010af238faebf586854ac253227bd789d7b11d2f4ae9b6f3192219db",
    "corner": [
     23,
@@ -299,9 +303,32 @@
    ],
    "seal": null
   },
+  "haze": {
+   "file": "card/haze.png",
+   "source": "environment/aura/haze.png",
+   "sha256": "18e7c42fcd0b796bb1c165aee760b3927df95933fc66a19248717fce29975c46",
+   "corner": [
+    24,
+    27,
+    207,
+    91
+   ],
+   "seal": null
+  },
+  "heal_bell": {
+   "file": "card/heal_bell.png",
+   "source": "environment/aura/heal_bell.png",
+   "sha256": "56dad6a9c4b4c9d88556859a54147ec5ec114b8b855215d45764e15dfd6c8a9a",
+   "corner": [
+    25,
+    27,
+    207,
+    91
+   ],
+   "seal": null
+  },
   "hualiu": {
    "file": "card/hualiu.png",
-   "source": "mount/hualiu.png",
    "sha256": "00d2e97ac3b01d7c291220b123d1644cae3444b40623bc2ff843340182391094",
    "corner": [
     25,
@@ -317,7 +344,6 @@
   },
   "indulgence": {
    "file": "card/indulgence.png",
-   "source": "trick/indulgence.png",
    "sha256": "d8e4bdbcf9f2e648ee859d25c995bcbb859691b51f9b7253f71f8acf53dba600",
    "corner": [
     24,
@@ -329,7 +355,6 @@
   },
   "iron_chain": {
    "file": "card/iron_chain.png",
-   "source": "trick/iron_chain.png",
    "sha256": "d9b442b1411ca6ce4e095a34089b279497682aacb8a5f3a44bb86a3395bd1ec3",
    "corner": [
     27,
@@ -341,7 +366,6 @@
   },
   "jiu": {
    "file": "card/jiu.png",
-   "source": "basic/wine.png",
    "sha256": "8ac44ef3ec6f565c1e7d43f82646729fa23eff80c4496b5df2e5561398c443d5",
    "corner": [
     24,
@@ -353,7 +377,6 @@
   },
   "jueying": {
    "file": "card/jueying.png",
-   "source": "mount/jueying.png",
    "sha256": "0487cab5f3948158443c227c66b3b11a56260bdaaadea2c4df6e48cb22c88cc6",
    "corner": [
     19,
@@ -369,7 +392,6 @@
   },
   "kirin_bow": {
    "file": "card/kirin_bow.png",
-   "source": "weapon/kylin_bow.png",
    "sha256": "fc0f3ef527ce2e2ae634071ce6f2560d342646446eea682eafd4b3c0f089cd4f",
    "corner": [
     23,
@@ -385,7 +407,6 @@
   },
   "lightning": {
    "file": "card/lightning.png",
-   "source": "trick/lightning.png",
    "sha256": "10813ba603c32de269d25dd8a8407251f1464c3c45fe2f9f71a6de9ad2c6659f",
    "corner": [
     24,
@@ -395,9 +416,32 @@
    ],
    "seal": null
   },
+  "mist": {
+   "file": "card/mist.png",
+   "source": "environment/aura/mist.png",
+   "sha256": "2a45b2abd254fc88da2567dedc345670d342e42567a3061224d0f5de010055d1",
+   "corner": [
+    25,
+    27,
+    206,
+    91
+   ],
+   "seal": null
+  },
+  "misty_terrain": {
+   "file": "card/misty_terrain.png",
+   "source": "environment/terrain/misty_terrain.png",
+   "sha256": "5159fc286786a3eeafb8f3c6d181e04f2ecc7baea62e69f2fdcb7ea815d10e81",
+   "corner": [
+    25,
+    27,
+    195,
+    91
+   ],
+   "seal": null
+  },
   "negate": {
    "file": "card/negate.png",
-   "source": "trick/nullification.png",
    "sha256": "30b109831b6780e0d264a84c303279dde856afdb978736fd58b028bb6218e9cd",
    "corner": [
     23,
@@ -409,7 +453,6 @@
   },
   "peach_garden": {
    "file": "card/peach_garden.png",
-   "source": "trick/god_salvation.png",
    "sha256": "aca0f9c16e1c535cfd560fe4aa315e5933493393ee3feacdb5e1b994ee4fb4a6",
    "corner": [
     25,
@@ -419,9 +462,20 @@
    ],
    "seal": null
   },
+  "psychic_terrain": {
+   "file": "card/psychic_terrain.png",
+   "source": "environment/terrain/psychic_terrain.png",
+   "sha256": "c6742fdf9b0ed4f5fe37f978ccc336e2199534dcd1c344e5b3eb033a311c2eea",
+   "corner": [
+    25,
+    27,
+    197,
+    92
+   ],
+   "seal": null
+  },
   "qinggang_sword": {
    "file": "card/qinggang_sword.png",
-   "source": "weapon/qinggang_sword.png",
    "sha256": "039fb5bef03446686b9a525f95a6d52e015be9a190076c2a6e15e4937ee4d11c",
    "corner": [
     26,
@@ -437,7 +491,6 @@
   },
   "qinglong_blade": {
    "file": "card/qinglong_blade.png",
-   "source": "weapon/green_dragon_blade.png",
    "sha256": "6979a6671cea018c87b25d607c8a4f9b0487949e6a32cf548a27a78433c69d79",
    "corner": [
     25,
@@ -451,9 +504,20 @@
     42.0
    ]
   },
+  "rain_dance": {
+   "file": "card/rain_dance.png",
+   "source": "environment/weather/rain_dance.png",
+   "sha256": "c84a22379c0225c4f748037963e228902cb26d0cc57507420a9ec36948ab0125",
+   "corner": [
+    23,
+    26,
+    187,
+    87
+   ],
+   "seal": null
+  },
   "renwang_shield": {
    "file": "card/renwang_shield.png",
-   "source": "armor/renwang_shield.png",
    "sha256": "fdd6ab26efb4c147884bdcce8aa756448829540742e4b4c1a771c61426c4b290",
    "corner": [
     17,
@@ -463,9 +527,32 @@
    ],
    "seal": null
   },
+  "safeguard": {
+   "file": "card/safeguard.png",
+   "source": "environment/aura/safeguard.png",
+   "sha256": "22e7da2c395247a894215ccb73b559c3a103ba3ae90d308eb608498925566d4b",
+   "corner": [
+    24,
+    27,
+    208,
+    92
+   ],
+   "seal": null
+  },
+  "sandstorm": {
+   "file": "card/sandstorm.png",
+   "source": "environment/weather/sandstorm.png",
+   "sha256": "7818217d4baf90010a8ebb8e2e447d29cc289a96f44da73b2642c76908c5359c",
+   "corner": [
+    24,
+    25,
+    186,
+    87
+   ],
+   "seal": null
+  },
   "serpent_spear": {
    "file": "card/serpent_spear.png",
-   "source": "weapon/serpent_spear.png",
    "sha256": "24471728b66ab37c3319ffb16e6d8093b0762acbb6bd51c080a2aaa4c494c5b1",
    "corner": [
     24,
@@ -481,7 +568,6 @@
   },
   "sha": {
    "file": "card/sha.png",
-   "source": "basic/slash.png",
    "sha256": "0ea0cd36e4cfd7fa37dfac1a44f0b34fe965180f53c845dfbd237453a05fa648",
    "corner": [
     25,
@@ -493,7 +579,6 @@
   },
   "sha_fire": {
    "file": "card/sha_fire.png",
-   "source": "basic/fire_slash.png",
    "sha256": "1f05669ab23a0fe6ffa84d80abd83f67cdc10e4b2040d287c7d78ad21ebcda05",
    "corner": [
     26,
@@ -505,7 +590,6 @@
   },
   "sha_thunder": {
    "file": "card/sha_thunder.png",
-   "source": "basic/thunder_slash.png",
    "sha256": "4f4846e09226e71cc5a35b4002229cd9f05ccb3d1583b47ea70158318b280649",
    "corner": [
     25,
@@ -517,7 +601,6 @@
   },
   "shan": {
    "file": "card/shan.png",
-   "source": "basic/dodge.png",
    "sha256": "1c8e597f6476275be4a4607c08ea61afc3d74cb8c78f516190ac21919393f306",
    "corner": [
     25,
@@ -527,9 +610,32 @@
    ],
    "seal": null
   },
+  "snowscape": {
+   "file": "card/snowscape.png",
+   "source": "environment/weather/snowscape.png",
+   "sha256": "e3394d5ba636c68e3c9e3f93b37888f9003b1d01dd5456fd5c528e68e2c7f440",
+   "corner": [
+    24,
+    21,
+    189,
+    86
+   ],
+   "seal": null
+  },
+  "spikes": {
+   "file": "card/spikes.png",
+   "source": "environment/hazard/spikes.png",
+   "sha256": "d425801ed585b9d982abc23f68f520e322bf77d371e008bb5eb24955b5302ba6",
+   "corner": [
+    24,
+    28,
+    180,
+    93
+   ],
+   "seal": null
+  },
   "steal": {
    "file": "card/steal.png",
-   "source": "trick/snatch.png",
    "sha256": "bdece1c221929b798dce009ff7b6849f020731632fc293116ab1d68319a100a7",
    "corner": [
     19,
@@ -539,9 +645,44 @@
    ],
    "seal": null
   },
+  "stealth_rock": {
+   "file": "card/stealth_rock.png",
+   "source": "environment/hazard/stealth_rock.png",
+   "sha256": "7532522b93d3412cc68e288217ce9d3dc9cc0bbc61d49bbf1f463d1342cbf51b",
+   "corner": [
+    22,
+    28,
+    182,
+    91
+   ],
+   "seal": null
+  },
+  "sticky_web": {
+   "file": "card/sticky_web.png",
+   "source": "environment/hazard/sticky_web.png",
+   "sha256": "17ff4a12aa719b3262edd4023f2b8bf4caf0a693803c7de5a2e144d3779f04ba",
+   "corner": [
+    23,
+    24,
+    181,
+    90
+   ],
+   "seal": null
+  },
+  "sunny_day": {
+   "file": "card/sunny_day.png",
+   "source": "environment/weather/sunny_day.png",
+   "sha256": "1280142836c673bed6cfe479cc8b448f8fcdc6aacc888b5a2bd73975381023a0",
+   "corner": [
+    24,
+    25,
+    186,
+    85
+   ],
+   "seal": null
+  },
   "tao": {
    "file": "card/tao.png",
-   "source": "basic/peach.png",
    "sha256": "878b379de4a6b35e7a104dd61fb3c8552f49f4baf1320a9355a264858213e4ec",
    "corner": [
     21,
@@ -553,7 +694,6 @@
   },
   "tengjia": {
    "file": "card/tengjia.png",
-   "source": "armor/vine_armor.png",
    "sha256": "8c7dffb36d23c2333d8a521fe8e977b4379a9b291d7d631cda87641bf99eb270",
    "corner": [
     21,
@@ -563,9 +703,20 @@
    ],
    "seal": null
   },
+  "toxic_spikes": {
+   "file": "card/toxic_spikes.png",
+   "source": "environment/hazard/toxic_spikes.png",
+   "sha256": "38aeecb33465a54a8ff336dec5f5b81b8002189bd52806dd8008bbe7c4ca290b",
+   "corner": [
+    24,
+    28,
+    184,
+    90
+   ],
+   "seal": null
+  },
   "zhuahuangfeidian": {
    "file": "card/zhuahuangfeidian.png",
-   "source": "mount/zhuahuangfeidian.png",
    "sha256": "609639c105f0676aad8a496e2a8ca3261498d52a513102cc4e29196524e2dccb",
    "corner": [
     27,
@@ -581,7 +732,6 @@
   },
   "zhuque_fan": {
    "file": "card/zhuque_fan.png",
-   "source": "weapon/vermilion_fan.png",
    "sha256": "0011318bd6583334ed3b7715ac796efeb4d80f072a0333d2e98314391216b6c9",
    "corner": [
     26,
@@ -597,7 +747,6 @@
   },
   "zixing": {
    "file": "card/zixing.png",
-   "source": "mount/zixing.png",
    "sha256": "8b83750189c64b7db59e4e372800e2cda4468a330f18a5e7d0db7840b5bf0f77",
    "corner": [
     26,
