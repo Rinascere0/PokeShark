@@ -14,7 +14,7 @@ are judged like every other worth by the arena, not by this file."""
 
 from __future__ import annotations
 
-from pokeshark.data.cards import CARD_BY_ID
+from pokeshark.data.cards import CARD_BY_ID, SHA_KINDS
 from pokeshark.engine.actions import DecisionRequest, GameAction, ActionIntent
 from pokeshark.engine.observation import ObservationView, ObservedPlayer
 from pokeshark.engine.skills import SKILLS
@@ -50,6 +50,12 @@ def _pile_count(player: ObservedPlayer, pile_id: str) -> int:
 
 def _holds(view: ObservationView, own: ObservedPlayer, kind: str) -> bool:
     return any(_kind_of(card_id) == kind for card_id in own.own_hand_card_ids or ())
+
+
+def _holds_a_kill(view: ObservationView, own: ObservedPlayer) -> bool:
+    """Whether the hand holds a 杀 of any of its kinds -- a plain, a fire or a thunder one (PENDING 125, 2026-12-24:
+    the five arms below took the plain kind alone, and a hand of nothing but 属性杀 laid none of them)."""
+    return any(_kind_of(card_id) in SHA_KINDS for card_id in own.own_hand_card_ids or ())
 
 
 def _reach(view: ObservationView, own: ObservedPlayer) -> int:
@@ -111,11 +117,11 @@ def _dizhen(view, own, action, beliefs, actions) -> int:
 def _dianran(view, own, action, beliefs, actions) -> int:
     """点燃 arms the computer's next 杀 with fire for a card of its hand: without a 杀 the arm is laid and
     nothing swings it."""
-    return 25 if _holds(view, own, "sha") else DECLINED
+    return 25 if _holds_a_kill(view, own) else DECLINED
 
 
 def _huawu(view, own, action, beliefs, actions) -> int:
-    return 40 if _holds(view, own, "sha") else DECLINED
+    return 40 if _holds_a_kill(view, own) else DECLINED
 
 
 
@@ -144,7 +150,7 @@ def _zhadan(view, own, action, beliefs, actions) -> int:
 
 def _jingdian(view, own, action, beliefs, actions) -> int:
     """静电 arms one blow of this phase as thunder: worth the card where a 杀 is held to strike with."""
-    return 15 if _holds(view, own, "sha") else DECLINED
+    return 15 if _holds_a_kill(view, own) else DECLINED
 
 
 def _nilin(view, own, action, beliefs, actions) -> int:
@@ -157,7 +163,7 @@ def _qipo(view, own, action, beliefs, actions) -> int:
     """气魄 spends a 气 to make the computer's own 杀 of the turn unanswerable.  Below three 气 the spend leaves
     the hero 忍气 -- the rescue of a dying seat -- and where the pile runs dry it leaves it with neither; it is
     laid only while the pile keeps 气魄 and the computer holds a 杀 to arm."""
-    if _pile_count(own, "qi") >= 3 and _holds(view, own, "sha"):
+    if _pile_count(own, "qi") >= 3 and _holds_a_kill(view, own):
         return 18
     return DECLINED
 
@@ -176,7 +182,7 @@ def _jinghua(view, own, action, beliefs, actions) -> int:
 def _zhuanshi(view, own, action, beliefs, actions) -> int:
     """切换姿态 costs a card to turn 守势 into 攻势: worth the blow it arms where the computer holds a 杀, and
     never the way back to 守势."""
-    if "shoushi" in own.states and _holds(view, own, "sha"):
+    if "shoushi" in own.states and _holds_a_kill(view, own):
         return 8
     return DECLINED
 

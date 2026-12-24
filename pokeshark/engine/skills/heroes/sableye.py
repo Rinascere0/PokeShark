@@ -9,7 +9,9 @@ from pokeshark.engine.skills.kit import IMMEDIATE_TRICKS
 NAMED = ("duel", "dismantle", "steal", "indulgence", "borrow_sword", "fire_attack", "iron_chain")
 """The tricks of 恶作 that name somebody when they are used (the others name nobody: the place of their targets
 is not on that way of the 段).  火攻 and 铁索连环 are among them since 2026-12-24 (PENDING 125: the 军争 tricks were
-not among what the skill could be): 火攻 names one seat, 铁索连环 one and may name one more (``whom_else``)."""
+not among what the skill could be): 火攻 names one seat, 铁索连环 one and may name one more (``whom_else``).  The same
+day the chain came to name its seats (the user's word: 铁索应该有目标), so 魔装 turns it where it names the hero alone
+where it names the hero alone."""
 
 
 @register
@@ -128,8 +130,14 @@ class Mozhuang(Skill):
 
     def on_card_targeted(self, g, ev) -> AnyGenerator:
         if (ev.target != ev.who or ev.source in (None, ev.who)
-                or ev.kind not in ("duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack")
                 or g.times_used(ev.who, self.id, "turn") or not ev.cards or not g.alive(ev.source)):
+            return
+        if ev.kind == "iron_chain":
+            # the chain names its seats since 2026-12-24 (the user's word: 铁索应该有目标); only where it names the
+            # hero alone is it a 单目标非延时锦囊 -- one that names two is not turned
+            if len(getattr(ev, "targets", ()) or (ev.target,)) != 1:
+                return
+        elif ev.kind not in ("duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack"):
             return
         same = g.cards_of(ev.who, color=g.color(ev.cards[0]), hand=True, equipment=False)
         if not same:

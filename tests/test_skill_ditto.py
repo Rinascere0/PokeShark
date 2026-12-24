@@ -70,6 +70,22 @@ class TidaiTests(SkillCase):
         self.told(engine, mark, "长尾怪手使用【过河拆桥】。", "百变怪获得【珍藏】。", "百变怪发动珍藏，获得【桃】（hearts:3）",
                   "百变怪发动珍藏，弃置【杀】。", "过河拆桥弃置百变怪的【桃】。", "百变怪不再拥有【珍藏】。")
 
+    def test_a_chain_that_names_the_hero_is_heard(self) -> None:
+        """铁索连环 names its seats since 2026-12-24 (the user's word: 铁索应该有目标), so 替代 hears it as it hears
+        the cards that named the hero before: a skill of the source's is had until the card is done."""
+        engine = self.scene(TABLE)
+        self.clear_hand(engine)
+        self.give(engine, "P1", "tao", suit="hearts")
+        chain = self.give(engine, "AI1", "iron_chain")[0]
+        self.it_is_the_turn_of(engine, "AI1")
+        mark = len(self.texts(engine))
+        route = Router({"tidai:skill": FIRST})
+        self.acted(engine, f"play:iron_chain:{chain}:P1", route, seat="AI1")
+        self.assertEqual(self.asked(route), [("P1", "tidai:skill")])
+        self.assertEqual((engine.skills_of("P1"), engine.in_state("P1", "chained")), (("bianshen", "tidai"), True))
+        self.assertEqual(self.lines(engine, mark), [
+            "长尾怪手使用【铁索连环】。", "百变怪获得【珍藏】。", "百变怪横置武将牌，进入连环状态。", "百变怪不再拥有【珍藏】。"])
+
     def test_saying_no_keeps_the_card_lost_and_nothing_is_asked_where_the_source_has_no_skill_to_take(self) -> None:
         engine = self.scene(TABLE)
         self.clear_hand(engine)

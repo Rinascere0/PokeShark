@@ -11,7 +11,7 @@ of the prompts; None says that the kind is not answered here.
 
 from __future__ import annotations
 
-from pokeshark.data.cards import is_kill_kind
+from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory, is_kill_kind
 from pokeshark.engine.actions import DecisionRequest
 from pokeshark.engine.ai_beliefs import is_against, simple_beliefs
 from pokeshark.engine.ai_cards import (
@@ -94,13 +94,19 @@ def _worth_of(card_id: str) -> float:
 
 
 def _lent_as_kill(view: ObservationView, own: ObservedPlayer, option) -> bool:
-    """Whether the option names a card of the hand that 武圣 (a red card) or 龙胆 (a 闪) lends as a 杀: the engine
-    offers these among the 杀 it offers, by the card alone."""
+    """Whether the option names a card of the hand that a skill lends as a 杀: 武圣 (a red card) or 龙胆 (a 闪) --
+    or 王牌, the sole card of the hand standing for what is asked for (2026-12-24, PENDING 125: the ace's card was
+    taken for a 杀 of the hand, and the blade's window never chose it as the spare).  The engine offers these among
+    the 杀 it offers, by the card alone."""
     definition = _visible_definition(option.value) if isinstance(option.value, str) else None
     if definition is None:                     # the 杀 of the hand are taken before this is asked
         return False
-    return ("wusheng" in own.skills and definition.suit.value in {"hearts", "diamonds"}
-            or "longdan" in own.skills and definition.kind_id == "shan")
+    if ("wusheng" in own.skills and definition.suit.value in {"hearts", "diamonds"}
+            or "longdan" in own.skills and definition.kind_id == "shan"):
+        return True
+    return ("wangpai" in own.skills and own.hand_count == 1
+            and CARD_KIND_BY_ID[definition.kind_id].category is CardCategory.BASIC
+            and not is_kill_kind(definition.kind_id))
 
 
 def _is_a_kill(option) -> bool:
@@ -195,7 +201,10 @@ def _hurt(view: ObservationView, target: ObservedPlayer, kind: str) -> float:
     if kind == "arrows":
         return _wound_worth(target) * _no_dodge(target)
     if kind == "lightning":
-        return _wound_worth(target) * 3 * 8 / 108        # three vigour where the judgement is a spade from 2 to 9
+        # three vigour where the judgement is a spade from 2 to 9: 25 of the rules' 160-card deck since the 军争
+        # deck joined it (it was 8 of the upstream's 108; a pack on lays 4 more in -- 29 of 180, this prior is
+        # half a point shy there)
+        return _wound_worth(target) * 3 * 25 / 160
     return 12.0                                           # 借刀杀人: the seat's weapon, or a 杀 it did not mean to play
 
 

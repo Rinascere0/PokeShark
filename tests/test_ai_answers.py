@@ -15,8 +15,9 @@ from pokeshark.engine.actions import ActionIntent, ChoiceOption, DecisionRequest
 from pokeshark.engine.ai_answers import answer as by_rule
 from pokeshark.engine.ai_cards import card_score
 from pokeshark.engine.ai_view import judgment_kinds
-from pokeshark.engine.observation import PublicActionRecord, make_observation
+from pokeshark.engine.observation import PublicActionRecord, Visibility, make_observation
 from tests.test_ai_cards import believes, card_of, five, play, scene, set_players
+from tests.test_ai_wild import five_wild
 from tests.test_ai_skills import answer, asked, hero, option, policies, seated, seat
 from tests.test_stage2_rules import make_engine, put_equipment, put_hand, set_hero, submit
 
@@ -63,9 +64,9 @@ class NullificationTests(unittest.TestCase):
         self.assertEqual(answer(self.view, window(me, "indulgence", card)), (f"negate:{card}", NEGATES))      # the turn and two skills: 28
         self.assertEqual(answer(self.view, window(me, "arrows", card)), (f"negate:{card}", NEGATES))          # 26 by the chance of no 闪 in two cards
         self.assertEqual(answer(self.view, window(me, "borrow_sword", card)), (f"negate:{card}", NEGATES))
-        self.assertEqual(answer(self.view, window(me, "lightning", card)), ("pass", PASS))                    # three vigour in 8 of 108: 6
+        self.assertEqual(answer(self.view, window(me, "lightning", card)), (f"negate:{card}", NEGATES))       # three vigour in 25 of the rules' 160 (2026-12-24): 12
         one_left = set_players(self.view, P1={"hp": 1})
-        self.assertEqual(answer(one_left, window(me, "lightning", card)), (f"negate:{card}", NEGATES))        # the seat's life rides on it: 12
+        self.assertEqual(answer(one_left, window(me, "lightning", card)), (f"negate:{card}", NEGATES))        # the seat's life rides on it: 26
 
     def test_what_a_duel_a_barbarians_or_an_arrows_takes_is_weighed_by_the_cards_the_seat_holds(self):
         me, card = "P1", self.negate
@@ -106,9 +107,9 @@ class NullificationTests(unittest.TestCase):
         place, beliefs = believed(0, 1.0)
         self.assertEqual(by_rule(place, window("AI2", "steal", card), beliefs), ("pass", PASS))                   # nothing to take: 4 for the taker
         place, beliefs = believed(1, seen, hp=1)
-        self.assertEqual(by_rule(place, window("AI2", "lightning", card), beliefs), ("pass", PASS))               # its last vigour in 8 of 108: 6.2
+        self.assertEqual(by_rule(place, window("AI2", "lightning", card), beliefs), (f"negate:{card}", NEGATES))   # its last vigour in 25 of 160 (2026-12-24): 13.1
         place, beliefs = believed(1, 1.0, hp=1)
-        self.assertEqual(by_rule(place, window("AI2", "lightning", card), beliefs), (f"negate:{card}", NEGATES))   # 12.4
+        self.assertEqual(by_rule(place, window("AI2", "lightning", card), beliefs), (f"negate:{card}", NEGATES))   # 26.3
 
     def test_the_negate_worth_the_least_kept_goes_and_one_lent_by_a_skill_is_worth_a_card_not_seen(self):
         lent = ChoiceOption("negate:wild", "a skill lends it", "negate", None)                 # as a skill of the wild kingdom offers it: no card of its own
@@ -481,6 +482,32 @@ class EquipmentTests(unittest.TestCase):
         self.assertEqual(answer(set_players(ally, AI1={"equipment_card_ids": (horse,)}), bow), ("pass", "the_seat_is_on_the_computer_s_side"))
         self.assertEqual(answer(set_players(struck(view, "AI1"), AI1={"equipment_card_ids": (horse,)}), bow), ("pass", "the_seat_is_on_the_computer_s_side"))
         self.assertEqual(answer(set_players(forced(view, "AI2", "AI3"), AI2={"equipment_card_ids": (horse,)}), bow), (f"mount:{horse}", "the_mount_worth_most_to_the_seat_wearing_it"))
+
+    def test_the_blade_takes_the_card_wangpai_lends_where_the_computer_is_low(self):
+        """王牌's sole card stands for the 杀 asked for (PENDING 125, 2026-12-24: the ace's card was taken for a
+        杀 of the hand, and the blade's window never chose it as the spare).  At two vigour the 桃 goes; at four it
+        is worth more kept.  What a probe printed (the round's folder)."""
+        engine = five_wild("espeon")
+        card = put_hand(engine, "P1", "tao")
+        engine._player("P1").hp = 2
+        view = struck(engine.observation_for("P1"), "AI3", actor="AI2")
+        blade = asked("qinglong_followup", option("stop", "pass"), option(f"continue:{card}", "continue", card))
+        self.assertEqual(answer(view, blade), (f"continue:{card}", "a_card_lent_its_kind"))
+        engine = five_wild("espeon")
+        card = put_hand(engine, "P1", "tao")
+        view = struck(engine.observation_for("P1"), "AI3", actor="AI2")
+        blade = asked("qinglong_followup", option("stop", "pass"), option(f"continue:{card}", "continue", card))
+        self.assertEqual(answer(view, blade), ("stop", "pass_optional_choice"))       # the 桃 is worth more kept: the way out, as the hint says
+
+    def test_the_bolt_is_weighed_by_the_deck_that_is_in_the_game_now(self):
+        """PENDING 125 (2026-12-24): the window read the bolt by the upstream's 8 of 108 spades from 2 to 9; the
+        deck is the rules' 160 now, 25 of them that.  What a probe printed (the round's folder)."""
+        bolt = put_hand(engine := five_wild("caocao"), "AI1", "lightning")
+        engine._move(bolt, engine._player("AI1").judgment_zone_id, owner_id="AI1", controller_id="AI1",
+                     visibility=Visibility.PUBLIC)
+        view = engine.observation_for("P1")
+        target = next(player for player in view.players if player.player_id == "AI1")
+        self.assertEqual(round(ai_answers._hurt(view, target, "lightning"), 2), 12.19)
 
     def test_the_blade_goes_on_with_the_kill_worth_the_least_kept_then_what_a_skill_lends_then_two_cards_only_where_they_are_worth_less_than_the_damage(self):
         spear = ChoiceOption("continue:serpent_spear", "丈八蛇矛：两张手牌当【杀】", "continue")        # as the engine offers it: no card of its own

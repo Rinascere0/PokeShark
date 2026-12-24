@@ -6,13 +6,13 @@ from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
-RE_RESOLVABLE = ("sha", "duel", "dismantle", "steal", "barbarians", "arrows", "tao", "fire_attack")
+RE_RESOLVABLE = ("sha", "duel", "dismantle", "steal", "barbarians", "arrows", "tao", "fire_attack", "iron_chain")
 """The kinds whose settlement can be run once more against one seat (节拍).  借刀杀人 names two seats and the
 delayed tricks settle at their judgement: neither is among them.  The 桃 joined on 2026-12-17 (the user's word:
 舞步杀后使用桃没有结算两次桃) -- its settlement heals its user, so the extra one heals again.  The 火攻 joined on
 2026-12-24 (PENDING 125): its seat shows a card once more, and the user may throw one of that suit away for the
-damage again.  铁索连环 is not among them: settled a second time it unties what the first settlement tied, and
-whether 节拍 is to offer that waits for the user's word (docs/PENDING_ISSUES.md)."""
+damage again.  铁索连环 joined on 2026-12-24 (the user's word: 发动): settled a second time it unties what the
+first settlement tied -- which is what settling the card once more does."""
 
 BASIC_KINDS = ("sha", "sha_fire", "sha_thunder", "shan", "tao")
 TRICK_KINDS = ("duel", "dismantle", "steal", "indulgence", "bingliang", "borrow_sword", "lightning",

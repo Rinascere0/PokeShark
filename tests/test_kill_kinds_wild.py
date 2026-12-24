@@ -35,7 +35,7 @@ class WhatIsAKillTests(SkillCase):
                          ["sha", "sha_fire", "sha_thunder", "duel", "barbarians", "arrows", "fire_attack"])
         self.assertEqual([kind for kind in ("sha", "sha_fire", "sha_thunder", "duel", "fire_attack", "tao", "iron_chain",
                                             "bingliang", "borrow_sword", "jiu") if is_resolvable(kind)],
-                         ["sha", "sha_fire", "sha_thunder", "duel", "fire_attack", "tao"])
+                         ["sha", "sha_fire", "sha_thunder", "duel", "fire_attack", "tao", "iron_chain"])   # 发动, 2026-12-24
         # 兵粮寸断 is delayed: 恶作 may not be it
         self.assertEqual((IMMEDIATE_TRICKS[-2:], "bingliang" in IMMEDIATE_TRICKS), (("fire_attack", "iron_chain"), False))
 
@@ -422,19 +422,22 @@ class TheTricksAmongTheListsTests(SkillCase):
             ("AI1", "fire_attack_show"), ("AI1", "jianxiong")])
         self.assertEqual((self.hp(engine, "AI1"), engine.times_used("P1", "jiepai:trick", "turn")), (2, 2))
         self.told(engine, mark, "美洛耶塔发动节拍，节拍：对曹操额外结算一次。", "【火攻】对曹操额外结算一次。")
-        # 铁索连环 is a trick that is counted; settled a second time it would untie what the first settlement tied,
-        # so it is not offered (the user's word is waited for: docs/PENDING_ISSUES.md)
+        # 铁索连环 is counted and settled a second time since 2026-12-24 (the user's word: 发动): the extra
+        # settlement unties the one -- what settling the card once more is (test_skill_meloetta pins both ways)
         engine = self.scene(("meloetta", "caocao"))
         self.clear_hand(engine, "P1", "AI1")
         trick, chain = self.give(engine, "P1", "dismantle", "iron_chain")
         self.give(engine, "AI1", "tao")
-        route = Router({"dismantle_area": "hand"})
+        route = Router({"dismantle_area": "hand", "jiepai:target": FIRST})
         self.assertTrue(self.play(engine, f"play:dismantle:{trick}:AI1", route))
         mark = len(self.texts(engine))
         self.assertTrue(self.play(engine, f"play:iron_chain:{chain}:AI1", route))
-        self.assertEqual(self.asked(route), [("P1", "dismantle_area")])
-        self.assertEqual(engine.times_used("P1", "jiepai:trick", "turn"), 2)
-        self.assertEqual(self.lines(engine, mark), ["美洛耶塔使用【铁索连环】。", "曹操横置武将牌，进入连环状态。"])
+        self.assertEqual(self.asked(route), [("P1", "dismantle_area"), ("P1", "jiepai:target")])
+        self.assertEqual((engine.in_state("AI1", "chained"), engine.times_used("P1", "jiepai:trick", "turn")),
+                         (False, 2))
+        self.assertEqual(self.lines(engine, mark), [
+            "美洛耶塔使用【铁索连环】。", "曹操横置武将牌，进入连环状态。", "美洛耶塔发动节拍，节拍：对曹操额外结算一次。",
+            "【铁索连环】对曹操额外结算一次。", "曹操重置武将牌，脱离连环状态。"])
 
     def test_ezuo_may_be_a_fire_attack_and_the_one_it_hurts_uses_a_kill_back(self) -> None:
         engine = self.scene(("sableye", "guanyu"))

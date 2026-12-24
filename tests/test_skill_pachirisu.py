@@ -26,6 +26,37 @@ class JianangTests(SkillCase):
         self.assertIsNone(engine.flag("P1", "jianang"))
         self.told(engine, mark, "经过了一个回合：延迟的【桃】生效", "回复1点体力，当前3/4", "回复1点体力，当前4/4")
 
+    def test_a_wine_that_is_delayed_strengthens_the_next_kill_of_the_turn_it_takes_effect_in(self) -> None:
+        """颊囊 delays a 酒 too (2026-12-24, the user's word: 酒的持续时间只有当回合，效果为当回合伤害+1): at the
+        start of the hero's next turn it recovers one (a turn has gone by) and the drink takes effect for THAT turn --
+        the next 杀 of it deals one more, and only that one.  The once-a-phase count of the drink is spent by the
+        delayed one (the draft v0.8.3: 该牌按已使用计，次数照常), so a second 酒 of the same phase is not lawful."""
+        engine = self.scene(("pachirisu", "caocao"))
+        self.clear_hand(engine)
+        wine = self.give(engine, "P1", "jiu")[0]
+        engine._player("P1").hp = 2
+        mark = len(self.texts(engine))
+        self.acted(engine, f"play:jiu:{wine}", Router({"jianang": YES}))
+        self.assertEqual(self.hp(engine, "P1"), 2)                     # nothing now: the card is void
+        self.assertEqual((engine.flag("P1", "jianang"), engine.in_state("P1", "pouch")), ("jiu", True))
+        self.assertTrue(engine._jiu_spent("P1"))                       # 次数照常: the phase's 酒 is the delayed one
+        self.told(engine, mark, "使用【酒】", "发动颊囊，延迟【酒】的作用", "【酒】失效")
+        mark = len(self.texts(engine))
+        self.fired(engine, "turn_started", "P1", Router())
+        self.assertEqual((self.hp(engine, "P1"), engine.flag("P1", "jianang")), (3, None))
+        self.assertTrue("P1" in engine._drunk)                         # the drink of the turn that now begins
+        self.told(engine, mark, "经过了一个回合：延迟的【酒】生效", "回复1点体力，当前3/4", "本回合下一张【杀】伤害+1")
+        self.equip(engine, "P1", "crossbow")                           # so a second 杀 of the phase is lawful
+        kill = self.give(engine, "P1", "sha")[0]
+        mark = len(self.texts(engine))
+        self.acted(engine, f"play:kill:{kill}:AI1", Router({"flash": PASS}))
+        self.assertEqual((self.hp(engine, "AI1"), "P1" in engine._drunk), (2, False))   # 4 - (1 + 1), the drink spent
+        self.told(engine, mark, "喝过的【酒】发作，此【杀】伤害+1", "曹操受到咚咚鼠造成的2点杀伤害，体力降至2")
+        kill = self.give(engine, "P1", "sha")[0]
+        mark = len(self.texts(engine))
+        self.acted(engine, f"play:kill:{kill}:AI1", Router({"flash": PASS}))
+        self.assertEqual(self.hp(engine, "AI1"), 1)                    # the second 杀 of the turn is plain
+
     def test_a_draw_two_that_is_delayed_is_drawn_at_the_start_of_the_next_turn(self) -> None:
         engine = self.scene(("pachirisu", "caocao"))
         self.clear_hand(engine)
