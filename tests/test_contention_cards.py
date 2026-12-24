@@ -289,51 +289,90 @@ class JiuTests(unittest.TestCase):
 # ---- 火攻 ---------------------------------------------------------------------------------------------------------
 
 
-def fire_scene(*, armour: bool = False, fire_suit: str = "hearts", shown_suit: str = "hearts"):
+SPARE_KIND = {"hearts": "shan", "diamonds": "jiu", "spades": "jiu", "clubs": "jiu"}
+"""A kind the deck has of each suit, for the card the user of the trick pays with: there is no hearts 酒
+(the deck's four are ♠3 ♠9 ♣3 ♦9)."""
+
+
+def fire_scene(*, armour: bool = False, fire_suit: str = "diamonds", shown_suit: str = "hearts",
+               shown_kind: str = "tao", pay: bool = True, pay_suit: str | None = None):
+    """A 火攻 of the person at 关羽, who shows ``shown_kind`` of ``shown_suit``; the person holds one card of the
+    same suit to pay with, where ``pay`` (2026-12-25: the trick's flow asks the user of it for that card)."""
     engine = scene()
     fire = put_hand(engine, "P1", "fire_attack", suit=fire_suit)
-    shown = put_hand(engine, "AI1", "tao", suit=shown_suit)
+    shown = put_hand(engine, "AI1", shown_kind, suit=shown_suit)
     if armour:
         put_equipment(engine, "AI1", "tengjia")
     full(engine, "AI1")
+    spare = put_hand(engine, "P1", SPARE_KIND[pay_suit or shown_suit], suit=pay_suit or shown_suit) if pay else None
     engine.ai = RouteAI(lambda _view, request: f"show:{shown}" if request.kind == "fire_attack_show" else None)
-    return engine, fire, shown
+    return engine, fire, shown, spare
+
+
+def pays(request):
+    """The person pays: the first card the ask offers."""
+    return next(option.choice_id for option in request.options if option.category == "discard")
 
 
 class FireAttackTests(unittest.TestCase):
 
-    def test_a_card_of_the_fire_attacks_suit_costs_the_target_one_fire_damage(self) -> None:
-        engine, fire, shown = fire_scene()
+    def test_a_card_of_the_suit_shown_thrown_deals_one_fire_damage(self) -> None:
+        engine, fire, shown, spare = fire_scene()
         mark = len(engine.logs)
-        seen = dealt_by(engine, lambda: submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire)))
+        seen = dealt_by(engine, lambda: submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire),
+                                               choose=pays))
         self.assertEqual((hp(engine, "AI1"), seen), ((3,), ["AI1:1:fire:fire_attack"]))
         self.assertEqual(said(engine, mark), [
             "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
-            "展示的牌与【火攻】花色相同，关羽受到1点火焰伤害。", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。",
+            "孙权弃置【闪】，关羽受到1点火焰伤害。", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。",
         ])
-        # the card shown is back its holder's own: in the hand, seen by its holder alone
+        # the card shown is back its holder's own: in the hand, seen by its holder alone; the card paid and the
+        # trick are in the discard pile
         self.assertEqual((engine.state.cards[shown].zone_id, engine.state.cards[shown].visibility),
                          ("AI1.hand", Visibility.OWNER_ONLY))
-        self.assertEqual(engine.state.cards[fire].zone_id, "discard_pile")
+        self.assertEqual((engine.state.cards[spare].zone_id, engine.state.cards[fire].zone_id),
+                         ("discard_pile", "discard_pile"))
 
-    def test_a_card_of_another_suit_costs_nothing(self) -> None:
-        engine, fire, _shown = fire_scene(fire_suit="diamonds")       # the 火攻 of diamonds is ♦Q
+    def test_the_user_who_declines_deals_nothing(self) -> None:
+        """Without the discard there is no effect (2026-12-25, the user's word: 否则无后续效果).  On the old flow,
+        where the damage read the trick's own suit and no discard was asked, this deals the damage."""
+        engine, fire, shown, spare = fire_scene()
         mark = len(engine.logs)
-        seen = dealt_by(engine, lambda: submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire)))
+        seen = dealt_by(engine, lambda: submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire),
+                                               choose=lambda request: "pass"))
         self.assertEqual((hp(engine, "AI1"), seen), ((4,), []))
         self.assertEqual(said(engine, mark), [
             "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
-            "展示的牌与【火攻】花色不同，没有伤害。",
+            "孙权没有弃置红桃♥的手牌，【火攻】没有效果。",
+        ])
+        self.assertEqual((engine.state.cards[spare].zone_id, engine.state.cards[fire].zone_id),
+                         ("P1.hand", "discard_pile"))
+        self.assertEqual((engine.state.cards[shown].zone_id, engine.state.cards[shown].visibility),
+                         ("AI1.hand", Visibility.OWNER_ONLY))
+
+    def test_without_a_card_of_the_suit_shown_there_is_no_ask_and_no_damage(self) -> None:
+        engine, fire, shown, _spare = fire_scene(pay=False, fire_suit="hearts")
+        asked = []
+        engine.ai = RouteAI(lambda _view, request: asked.append(request.kind)
+                            or (f"show:{shown}" if request.kind == "fire_attack_show" else None))
+        mark = len(engine.logs)
+        seen = dealt_by(engine, lambda: submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire),
+                                               choose=lambda request: asked.append(("P1", request.kind))))
+        self.assertEqual((hp(engine, "AI1"), seen), ((4,), []))
+        self.assertEqual(asked, ["fire_attack_show"])          # only the target was asked: nobody asked the person
+        self.assertEqual(said(engine, mark), [
+            "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
+            "孙权没有红桃♥的手牌，【火攻】没有效果。",
         ])
 
     def test_its_fire_damage_is_one_more_at_the_vine_armour(self) -> None:
-        engine, fire, _shown = fire_scene(armour=True)
+        engine, fire, _shown, _spare = fire_scene(armour=True)
         mark = len(engine.logs)
-        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire))
+        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire), choose=pays)
         self.assertEqual(hp(engine, "AI1"), (2,))
         self.assertEqual(said(engine, mark), [
             "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
-            "展示的牌与【火攻】花色相同，关羽受到1点火焰伤害。", "藤甲使关羽受到的火焰伤害+1。",
+            "孙权弃置【闪】，关羽受到1点火焰伤害。", "藤甲使关羽受到的火焰伤害+1。",
             "关羽受到孙权造成的2点火属性火攻伤害，体力降至2。",
         ])
 
@@ -515,13 +554,14 @@ class IronChainTests(unittest.TestCase):
         five_chained(engine)
         fire = put_hand(engine, "P1", "fire_attack", suit="hearts")
         shown = put_hand(engine, "AI1", "tao", suit="hearts")
+        put_hand(engine, "P1", "shan", suit="hearts")          # the card of the suit shown that pays for it
         engine.ai = RouteAI(lambda _view, request: f"show:{shown}" if request.kind == "fire_attack_show" else None)
         mark = len(engine.logs)
-        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire))
+        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire), choose=pays)
         self.assertEqual(hp(engine, "AI1", "AI3"), (3, 3))
         self.assertEqual(said(engine, mark), [
             "孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。",
-            "展示的牌与【火攻】花色相同，关羽受到1点火焰伤害。", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。",
+            "孙权弃置【闪】，关羽受到1点火焰伤害。", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。",
             "连环状态传导此火伤害至赵云。", "赵云受到孙权造成的1点火属性火攻伤害，体力降至3。", "赵云与关羽解除连环状态。",
         ])
 
@@ -646,9 +686,9 @@ class NatureOfTheKillTests(unittest.TestCase):
                 submit(other, action(other, kind_id=kind, card_id=card))
                 self.assertEqual((hp(other, "AI1"), said(other, mark)[:2]),
                                  ((4,), [f"孙权使用【{name}】。", f"藤甲使【{name}】对关羽无效。"]))
-        engine, fire, _shown = fire_scene(armour=True)
+        engine, fire, _shown, _spare = fire_scene(armour=True)
         put_equipment(engine, "P1", "qinggang_sword")
-        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire))
+        submit(engine, action(engine, kind_id="fire_attack", target_id="AI1", card_id=fire), choose=pays)
         self.assertEqual(hp(engine, "AI1"), (2,))
 
     def test_lightning_deals_three_thunder_damage(self) -> None:
@@ -1169,8 +1209,9 @@ def setUpModule() -> None:
 
 
 class TheCuesTests(unittest.TestCase):
-    """The card a 【火攻】 showed stands beside the trick, and the 【铁索连环】 a 重铸 throws away is shown: read off
-    the model both pages draw, at the stop itself and as other seats read it."""
+    """The card a 【火攻】 showed stands beside the trick -- and the person is then asked to pay one hand card of the
+    suit it showed (2026-12-25), which shows its own card --, and the 【铁索连环】 a 重铸 throws away is shown: read
+    off the model both pages draw, at the stop itself and as other seats read it."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -1178,7 +1219,8 @@ class TheCuesTests(unittest.TestCase):
 
     def laid(self) -> Table:
         """A five-player table whose position is laid out by hand before the start: the person (孙权, the lord, whose
-        turn comes first) holds a hearts 【火攻】 and an 【铁索连环】, 关羽 (AI1) one hearts 【桃】, nobody else anything."""
+        turn comes first) holds a hearts 【火攻】, an 【铁索连环】 and a hearts 【桃】 to pay it with, 关羽 (AI1) one
+        hearts 【桃】, nobody else anything."""
         table = Table(TableSetup(mode="five_player_identity", difficulty="medium", hero="sunquan", identity="lord",
                                  seed=20261207), presentation=True, pace=lambda kind: 1)
         engine = table._engine
@@ -1191,6 +1233,7 @@ class TheCuesTests(unittest.TestCase):
         self.fire = put_hand(engine, "P1", "fire_attack", suit="hearts")
         self.chain = put_hand(engine, "P1", "iron_chain")
         self.shown = put_hand(engine, "AI1", "tao", suit="hearts")
+        self.pay_card = put_hand(engine, "P1", "tao", suit="hearts")
         return table
 
     def to_the_play(self, table: Table):
@@ -1229,13 +1272,12 @@ class TheCuesTests(unittest.TestCase):
         table = self.laid()
         transition, after, model, seen = self.to_the_play(table)
         self.assertEqual(seen, [(5, "draw")])                # the lord's draw, then the person's play phase
-        self.assertEqual([card["name"] for card in model["hand"]], ["青釭剑", "铁索连环", "火攻", "闪"])
+        self.assertEqual([card["name"] for card in model["hand"]], ["青釭剑", "铁索连环", "火攻", "桃", "闪"])
         action_id = next(item["id"] for item in transition.request.actions if item["id"].startswith("play:fire_attack:"))
         self.assertEqual(action_id, f"play:fire_attack:{self.fire}:AI1")
         kept, there = self.follow(table, transition, after, action_id, "effect")
         self.assertEqual([(m["stage"]["kind"], m["request"]["kind"]) for m in kept],
-                         [("play", "present"), ("effect", "present"), ("damage", "present"), ("result", "present"),
-                          ("result", "play")])
+                         [("play", "present"), ("effect", "present"), ("effect", "prompt")])
         stage = kept[1]["stage"]
         self.assertEqual({key: stage[key] for key in ("kind", "text", "line", "actor", "targets", "damage", "name")},
                          {"kind": "effect", "text": "关羽展示【桃】", "line": "关羽展示【桃】。", "actor": "AI1",
@@ -1250,18 +1292,60 @@ class TheCuesTests(unittest.TestCase):
         self.assertEqual([card["id"] for card in there["AI1"]["hand"]], [self.shown])     # shown, and still its own
         self.assertEqual([line["text"] for line in there["P1"]["log"][-3:]],
                          ["孙权使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【桃】。"])
-        self.assertEqual((kept[2]["stage"]["kind"], kept[2]["stage"]["text"], kept[2]["stage"]["targets"], kept[2]["stage"]["damage"]),
-                         ("damage", "−1", ["AI1"], True))
-        self.assertEqual(kept[2]["stage"]["line"], "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。")
-        last = kept[-1]
-        self.assertEqual(([card["name"] for card in last["hand"]], last["stage"]["kind"], last["stage"]["text"],
-                          last["request"]["kind"]),
-                         (["青釭剑", "铁索连环", "闪"], "result", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。", "play"))
+        # the person is asked to pay one hand card of the hearts the 桃 showed, or not to (2026-12-25)
+        request = kept[-1]["request"]
+        self.assertEqual((request["kind"], request["prompt"], request["title"]),
+                         ("prompt", "fire_attack_discard", "火攻"))
+        self.assertEqual([(option["category"], option["label"]) for option in request["options"]],
+                         [("pass", "不弃置"), ("discard", "弃置【桃】（hearts:4）")])
+        transition = table.step(request["id"], {"type": "choice", "ids": [f"discard:{self.pay_card}"]})
+        after = kept[-1]["seq"]
+        rest = []
+        for _ in range(100):
+            step_request = transition.request
+            model = presenter.game_view(table, self.theme, after=after)
+            after = model["seq"]
+            rest.append(model)
+            if step_request is None or (step_request.kind == "play" and step_request.seat == "P1"):
+                break
+            transition = table.step(step_request.id, table.computer_answer(step_request))
+        self.assertEqual([(m["stage"]["kind"], m["stage"]["text"]) for m in rest],
+                         [("discard", "孙权弃置【桃】"), ("damage", "−1"),
+                          ("result", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。"),
+                          ("result", "关羽受到孙权造成的1点火属性火攻伤害，体力降至3。")])
+        last = rest[-1]
+        self.assertEqual(([card["name"] for card in last["hand"]], last["request"]["kind"]),
+                         (["青釭剑", "铁索连环", "闪"], "play"))
+
+    def test_the_fire_attack_declined_ends_without_a_damage(self) -> None:
+        """The person answers 不弃置: the stage keeps the pair the show laid down, and the result says there was no
+        effect (2026-12-25)."""
+        table = self.laid()
+        transition, after, _model, _seen = self.to_the_play(table)
+        action_id = next(item["id"] for item in transition.request.actions if item["id"].startswith("play:fire_attack:"))
+        kept, _there = self.follow(table, transition, after, action_id, "effect")
+        request = kept[-1]["request"]
+        transition = table.step(request["id"], {"type": "choice", "ids": ["pass"]})
+        after = kept[-1]["seq"]
+        rest = []
+        for _ in range(100):
+            step_request = transition.request
+            model = presenter.game_view(table, self.theme, after=after)
+            after = model["seq"]
+            rest.append(model)
+            if step_request is None or (step_request.kind == "play" and step_request.seat == "P1"):
+                break
+            transition = table.step(step_request.id, table.computer_answer(step_request))
+        self.assertEqual([(m["stage"]["kind"], m["stage"]["text"], [card["name"] for card in m["stage"]["cards"]])
+                          for m in rest],
+                         [("result", "孙权没有弃置红桃♥的手牌，【火攻】没有效果。", ["火攻", "桃"]),
+                          ("result", "孙权没有弃置红桃♥的手牌，【火攻】没有效果。", ["火攻", "桃"])])
+        self.assertEqual([card["name"] for card in rest[-1]["hand"]], ["青釭剑", "铁索连环", "桃", "闪"])
 
     def test_the_chain_a_recast_throws_away_is_shown_for_every_seat(self) -> None:
         table = self.laid()
         transition, after, model, _seen = self.to_the_play(table)
-        self.assertEqual([card["name"] for card in model["hand"]], ["青釭剑", "铁索连环", "火攻", "闪"])
+        self.assertEqual([card["name"] for card in model["hand"]], ["青釭剑", "铁索连环", "火攻", "桃", "闪"])
         action_id = next(item["id"] for item in transition.request.actions if item["id"].startswith("recast:"))
         self.assertEqual(action_id, f"recast:{self.chain}")
         kept, there = self.follow(table, transition, after, action_id, "discard")
@@ -1279,7 +1363,7 @@ class TheCuesTests(unittest.TestCase):
                          ["孙权的回合开始。", "孙权摸了2张牌。", "孙权重铸【铁索连环】，摸一张牌。"])
         last = kept[-1]
         self.assertEqual(([card["name"] for card in last["hand"]], last["stage"]["kind"], last["stage"]["text"]),
-                         (["青釭剑", "南蛮入侵", "火攻", "闪"], "result", "重铸【铁索连环】"))
+                         (["青釭剑", "南蛮入侵", "火攻", "桃", "闪"], "result", "重铸【铁索连环】"))
 
 
 # -- what a page shows: a 铁索连环 used at once takes one seat or two ---------------------------------------------------

@@ -1,5 +1,5 @@
 """How the computer answers the prompts that are not a skill's question (``engine/ai_answers.py``): 无懈可击, 救援,
-the calls of the lord, the questions of the equipment cards and of 反馈, 裸衣.
+the calls of the lord, the questions of the equipment cards and of 反馈, 裸衣, the two questions of the 火攻.
 
 The values here are what a probe printed in these scenes (the probe is not a test run: the module was run with its
 assertions made soft and what it printed was copied here).  What is pinned is what each rule answers and why, and that
@@ -575,6 +575,36 @@ class EquipmentTests(unittest.TestCase):
             engine, (card,) = seated(hero_id, cards)
             self.assertEqual(answer(engine.observation_for("P1"), request),
                              (expected, "a_kill_or_a_duel_in_the_hand_to_make_stronger" if expected == "yes" else "nothing_in_the_hand_to_make_stronger"))
+
+
+class FireAttackTests(unittest.TestCase):
+    """The 火攻 (2026-12-25, the flow of the discard): what the target shows cannot be told -- the hand of the user
+    is not seen, and no suit is safer than another --, so the first card of the hand is shown; a card of the suit it
+    showed is thrown away where the wound is worth more than that card is to keep, and never at a seat on the
+    computer's side."""
+
+    def test_the_first_card_of_the_hand_is_shown(self):
+        engine, _cards = seated("caocao", [("tao", None)])
+        request = asked("fire_attack_show", option("show:first", "show"), option("show:second", "show"))
+        self.assertEqual(answer(engine.observation_for("P1"), request), ("show:first", "the_first_card_of_the_hand"))
+
+    def payment(self, *cards: str) -> DecisionRequest:
+        return asked("fire_attack_discard", option("pass", "pass"),
+                     *(option(f"discard:{card}", "discard", card) for card in cards), target_id="AI1")
+
+    def test_the_card_is_thrown_where_the_wound_is_worth_more_than_it(self):
+        engine, (one, other) = seated("caocao", [("sha", None), ("sha", None)])
+        self.assertEqual(answer(struck(engine.observation_for("P1"), "AI1"), self.payment(one, other)),
+                         (f"discard:{min(one, other)}", "the_damage_is_worth_more_than_the_card_kept"))    # two 杀: 6 against 26
+        engine, (peach, flash) = seated("caocao", [("tao", None), ("shan", None)])
+        self.assertEqual(answer(struck(engine.observation_for("P1"), "AI1"), self.payment(peach, flash)),
+                         (f"discard:{flash}", "the_damage_is_worth_more_than_the_card_kept"))               # the 闪 before the last 桃
+
+    def test_it_is_not_paid_at_a_seat_on_the_computer_s_side(self):
+        engine, (one, other) = seated("zhangfei", [("sha", None), ("sha", None)],
+                                      mode="five_player_identity", roles=FIVE)
+        self.assertEqual(answer(struck(engine.observation_for("P1"), "AI1"), self.payment(one, other)),
+                         ("pass", "the_seat_is_on_the_computer_s_side"))
 
 
 class UsedAsTests(unittest.TestCase):
