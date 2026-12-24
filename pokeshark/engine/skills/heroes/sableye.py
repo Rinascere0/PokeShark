@@ -6,9 +6,10 @@ from pokeshark.data.cards import CARD_KIND_BY_ID
 from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 from pokeshark.engine.skills.kit import IMMEDIATE_TRICKS
 
-NAMED_BY_ONE = ("duel", "dismantle", "steal", "indulgence", "borrow_sword")
+NAMED = ("duel", "dismantle", "steal", "indulgence", "borrow_sword", "fire_attack", "iron_chain")
 """The tricks of 恶作 that name somebody when they are used (the others name nobody: the place of their targets
-is not on that way of the 段)."""
+is not on that way of the 段).  火攻 and 铁索连环 are among them since 2026-12-24 (PENDING 125: the 军争 tricks were
+not among what the skill could be): 火攻 names one seat, 铁索连环 one and may name one more (``whom_else``)."""
 
 
 @register
@@ -41,9 +42,17 @@ class Ezuo(Skill):
             card_id, kind = before[0][0], before[1][0]
             if kind == "borrow_sword":
                 return g._borrow_sword_wielders(player_id)
-            if kind in NAMED_BY_ONE:
+            if kind in NAMED:
                 return g.card_targets(player_id, kind, card_id)
             return None                            # a trick that names nobody: the place is not on that way
+
+        def whom_else(before, named):
+            """铁索连环 names one seat or two (the rules: 1 <= the seats it names <= 2): a second may be named
+            beside the first -- the 段's last place, on that way alone (2026-12-24)."""
+            if len(before) > 2 and before[2] and before[1][0] == "iron_chain":
+                return tuple(seat for seat in g.card_targets(player_id, "iron_chain", before[0][0])
+                             if seat != before[2][0])
+            return None
 
         places = yield from g.ask_segment(
             self, player_id,
@@ -59,7 +68,11 @@ class Ezuo(Skill):
             Slot.seats(f"{self.id}:target:aim", self.name, "其【杀】用于…",
                        lambda before, named: g._borrow_sword_targets(before[2][0], player_id)
                        if len(before) > 2 and before[2] and before[1][0] == "borrow_sword" else None, pick="enemy",
-                       prefix="aim:"))
+                       prefix="aim:"),
+            # 铁索连环's second seat (可不选): asked after the first, on that way of the 段 alone
+            Slot.seats(f"{self.id}:target:more", self.name, "再指名一名角色（可不选）。", whom_else, least=0, most=1,
+                       pick="enemy", prefix="more:"),
+        )
         card_id = places[0][0] if places and places[0] else None
         kind = places[1][0] if places and len(places) > 1 and places[1] else None
         targets = places[2] if places and len(places) > 2 else ()
@@ -71,9 +84,11 @@ class Ezuo(Skill):
             targets = (*targets, *(places[3] if len(places) > 3 else ()))
             if len(targets) < 2:
                 return
+        if kind == "iron_chain" and len(places) > 4:
+            targets = (*targets, *places[4])       # the second seat of 铁索连环, where one was named
         if card_id is None or kind is None:
             return
-        if kind in NAMED_BY_ONE and not targets:
+        if kind in NAMED and not targets:
             return
         g.set_flag(player_id, "ezuo_card", card_id, until="turn")
         g.set_flag(player_id, "ezuo_hurt", (), until="turn")
@@ -113,7 +128,7 @@ class Mozhuang(Skill):
 
     def on_card_targeted(self, g, ev) -> AnyGenerator:
         if (ev.target != ev.who or ev.source in (None, ev.who)
-                or ev.kind not in ("duel", "dismantle", "steal", "indulgence")
+                or ev.kind not in ("duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack")
                 or g.times_used(ev.who, self.id, "turn") or not ev.cards or not g.alive(ev.source)):
             return
         same = g.cards_of(ev.who, color=g.color(ev.cards[0]), hand=True, equipment=False)

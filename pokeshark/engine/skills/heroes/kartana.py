@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
@@ -53,7 +54,7 @@ class Jianren(Skill):
     offensive = True
 
     def on_card_committed(self, g, ev) -> AnyGenerator:
-        if (ev.player != ev.who or ev.kind != "sha" or ev.how != "use" or not ev.targets
+        if (ev.player != ev.who or not is_kill_kind(ev.kind) or ev.how != "use" or not ev.targets
                 or g.times_used(ev.who, "jianren:uses", "turn") >= 2 or not g.alive(ev.who) or g.finished
                 or not g.areas(ev.who)):
             return
@@ -136,7 +137,7 @@ class Jianren(Skill):
         return ev.value + 1
 
     def on_card_resolved(self, g, ev) -> AnyGenerator:
-        if ev.player != ev.who or ev.kind != "sha" or not g.flag(ev.who, "jianren_back") or g.finished:
+        if ev.player != ev.who or not is_kill_kind(ev.kind) or not g.flag(ev.who, "jianren_back") or g.finished:
             return
         g.set_flag(ev.who, "jianren_back", None)
         g.set_flag(ev.who, "jianren_boost", None)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
 
@@ -24,7 +25,7 @@ class Jifeng(Skill):
                 or g.times_used(ev.who, self.id, "round") >= 2 or g.times_used(ev.who, self.id, "turn")):
             return
         kills = tuple(card_id for card_id in g.hand(ev.who)
-                      if g.card_kind(card_id) == "sha" and g.is_kill_target(ev.who, seat, card_id))
+                      if is_kill_kind(g.card_kind(card_id)) and g.is_kill_target(ev.who, seat, card_id))
         if not kills:
             return
         chosen = yield from g.ask_cards(ev.who, g.prompt_of(self, ev.who, step="card"), self.name,
@@ -55,7 +56,7 @@ class Menggong(Skill):
                 and g.flag(player_id, "menggong_off") != g.state.round_number + 1)
 
     def _bare(self, g, player_id: str) -> bool:
-        return all(g.card_kind(card_id) != "sha" for card_id in g.hand(player_id))
+        return all(not is_kill_kind(g.card_kind(card_id)) for card_id in g.hand(player_id))
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
         if not self._free(g, player_id) or not self._bare(g, player_id) or not g._can_use_kill(player_id):
@@ -73,7 +74,7 @@ class Menggong(Skill):
         card_id = yield from self._reveal(g, player_id)
         if card_id is None or not g.alive(player_id):
             return
-        if g.card_kind(card_id) == "sha" and target_id and g.alive(target_id):
+        if is_kill_kind(g.card_kind(card_id)) and target_id and g.alive(target_id):
             yield from g.use_card(player_id, card_id, (target_id,), said=False)
         elif g.in_resolving(card_id):
             yield from g.obtain(player_id, (card_id,))
@@ -90,7 +91,7 @@ class Menggong(Skill):
         shown = yield from self._reveal(g, player_id)
         if shown is None:
             return None
-        if g.card_kind(shown) == "sha":
+        if is_kill_kind(g.card_kind(shown)):
             return shown                  # it lies where a used card lies: the engine pays it as the answer
         yield from g.obtain(player_id, (shown,))
         g.set_flag(player_id, "menggong_off", g.state.round_number + 1)

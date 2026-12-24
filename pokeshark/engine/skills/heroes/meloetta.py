@@ -2,18 +2,31 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
-RE_RESOLVABLE = ("sha", "duel", "dismantle", "steal", "barbarians", "arrows", "tao")
+RE_RESOLVABLE = ("sha", "duel", "dismantle", "steal", "barbarians", "arrows", "tao", "fire_attack")
 """The kinds whose settlement can be run once more against one seat (节拍).  借刀杀人 names two seats and the
 delayed tricks settle at their judgement: neither is among them.  The 桃 joined on 2026-12-17 (the user's word:
-舞步杀后使用桃没有结算两次桃) -- its settlement heals its user, so the extra one heals again."""
+舞步杀后使用桃没有结算两次桃) -- its settlement heals its user, so the extra one heals again.  The 火攻 joined on
+2026-12-24 (PENDING 125): its seat shows a card once more, and the user may throw one of that suit away for the
+damage again.  铁索连环 is not among them: settled a second time it unties what the first settlement tied, and
+whether 节拍 is to offer that waits for the user's word (docs/PENDING_ISSUES.md)."""
 
-BASIC_KINDS = ("sha", "shan", "tao")
-TRICK_KINDS = ("duel", "dismantle", "steal", "indulgence", "borrow_sword", "lightning",
-               "draw_two", "barbarians", "arrows", "peach_garden", "harvest", "negate")
-"""The kind of a use with no card of its own (视为使用): these are the game's basic kinds and its tricks."""
+BASIC_KINDS = ("sha", "sha_fire", "sha_thunder", "shan", "tao")
+TRICK_KINDS = ("duel", "dismantle", "steal", "indulgence", "bingliang", "borrow_sword", "lightning",
+               "draw_two", "barbarians", "arrows", "peach_garden", "harvest", "negate", "fire_attack", "iron_chain")
+"""The kinds of a use with no card of its own (视为使用): the game's basic kinds -- the 火杀 and the 雷杀 are 【杀】
+since 2026-12-24 (PENDING 125: a use is resolved under the card's own kind, and neither was counted) -- and its
+tricks, 兵粮寸断, 火攻 and 铁索连环 among them."""
+
+
+def is_resolvable(kind_id: str) -> bool:
+    """Whether a card used as ``kind_id`` may be settled once more (节拍): a 杀 of any of its kinds, or one of
+    ``RE_RESOLVABLE``.  A 火杀 and a 雷杀 are settled again as the fire and the thunder they are (the rules read it
+    off the kind)."""
+    return is_kill_kind(kind_id) or kind_id in RE_RESOLVABLE
 
 
 def _category(g, ev) -> str | None:
@@ -76,7 +89,7 @@ class Jiepai(Skill):
         if category not in ("basic", "trick"):
             return
         g.count_use(ev.who, f"jiepai:{category}", "turn")
-        if (g.times_used(ev.who, f"jiepai:{category}", "turn") != 2 or ev.kind not in RE_RESOLVABLE
+        if (g.times_used(ev.who, f"jiepai:{category}", "turn") != 2 or not is_resolvable(ev.kind)
                 or g.times_used(ev.who, "jiepai:go", "turn")):
             return
         if ev.kind == "tao":

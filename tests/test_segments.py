@@ -561,8 +561,10 @@ class SecondStepTests(SkillCase):
         request = engine.pending_request
         self.assertEqual((request.kind, request.title), ("ezuo:card", "恶作"))
         told = dict(request.context)["segment"]
+        # 火攻 and 铁索连环 are among the tricks since 2026-12-24 (PENDING 125); 借刀杀人 is not offered where nobody
+        # holds a weapon
         self.assertEqual(told[1]["after"]["*"], ["duel", "dismantle", "steal", "draw_two", "barbarians", "arrows",
-                                                 "peach_garden", "harvest"])
+                                                 "peach_garden", "harvest", "fire_attack", "iron_chain"])
         mark = len(self.texts(engine))
         engine.answer_prompt((f"use:{mine[0]}", "draw_two"))
         route = Router(default=PASS)
@@ -582,6 +584,8 @@ class SecondStepTests(SkillCase):
         self.assertEqual(told[2]["after"], {f"duel use:{mine[0]}": others, f"dismantle use:{mine[0]}": others,
                                             f"steal use:{mine[0]}": ["target:AI1", "target:AI3"],          # 顺手牵羊: who has a card to lose
                                             f"borrow_sword use:{mine[0]}": None,          # 借刀杀人: nobody holds a weapon
+                                            f"fire_attack use:{mine[0]}": others,         # 火攻: who holds a card (2026-12-24)
+                                            f"iron_chain use:{mine[0]}": ["target:P1", *others],   # 铁索连环: anybody, itself included
                                             **{f"{kind} use:{mine[0]}": None for kind in
                                                ("draw_two", "barbarians", "arrows", "peach_garden", "harvest")}})
         self.assertEqual(told[2]["says"][f"duel use:{mine[0]}"], "将【桃】（hearts:4）当【决斗】用于…")
@@ -605,7 +609,8 @@ class SecondStepTests(SkillCase):
         before = standing(engine)
         request = pressed(engine, "ezuo")
         told = dict(request.context)["segment"]
-        self.assertEqual([place["kind"] for place in told], ["ezuo:card", "ezuo:kind", "ezuo:target", "ezuo:target:aim"])
+        self.assertEqual([place["kind"] for place in told],
+                         ["ezuo:card", "ezuo:kind", "ezuo:target", "ezuo:target:aim", "ezuo:target:more"])
         self.assertEqual(told[2]["after"][f"borrow_sword use:{mine[0]}"], ["target:AI1"])
         self.assertEqual({way: ids for way, ids in told[3]["after"].items() if ids},
                          {f"borrow_sword target:AI1 use:{mine[0]}": ["aim:AI2", "aim:AI4", "aim:AI3", "aim:P1"]})
@@ -616,6 +621,50 @@ class SecondStepTests(SkillCase):
         self.assertEqual((self.zone(engine, mine[0]), self.zone(engine, weapon[0])), ("discard_pile", "P1.hand"))
         self.told(engine, mark, "勾魂眼发动恶作，使用【借刀杀人】。", "勾魂眼因借刀杀人取得关羽的武器；武器收入手牌。")
         self.assertEqual(engine.public_action_history[-1].target_ids, ("AI1", "AI2"))
+
+    def test_恶作_as_铁索连环_names_one_seat_or_two(self) -> None:
+        """恶作 as 铁索连环 (among its tricks since 2026-12-24, PENDING 125) names ONE character or TWO, as the card does
+        in the play phase (the user's word of that day: 使用应该是选择一名/两名角色).  The second seat is the 段's last
+        place, on that way alone: it may be left empty, and it takes one -- two there are refused before anything moves.
+        What a probe printed (``tmp/probe_b.py`` of the round's folder)."""
+        seats = ("P1", "AI1", "AI2", "AI4", "AI3")
+
+        def opened():
+            engine = seated(self.scene(("sableye", "guanyu", "zhangfei", "zhaoyun", "lvbu")))
+            clear_hand(engine, "P1")
+            mine = give(engine, "P1", "tao")
+            return engine, mine, pressed(engine, "ezuo")
+
+        engine, mine, request = opened()
+        told = dict(request.context)["segment"]
+        self.assertEqual([(place["kind"], place["least"], place["most"]) for place in told],
+                         [("ezuo:card", 1, 1), ("ezuo:kind", 1, 1), ("ezuo:target", 1, 1), ("ezuo:target:aim", 1, 1),
+                          ("ezuo:target:more", 0, 1)])
+        self.assertEqual((request.min_choices, request.max_choices), (0, 5))
+        self.assertEqual(told[4]["message"], "再指名一名角色（可不选）。")
+        self.assertEqual({way: ids for way, ids in told[4]["after"].items() if ids},
+                         {f"iron_chain target:{first} use:{mine[0]}": [f"more:{seat}" for seat in seats if seat != first]
+                          for first in seats})
+        # two seats, both in one answer; and the first alone, where the last place is left empty
+        for chosen, turned in ((("target:AI1", "more:AI2"), ["关羽横置武将牌，进入连环状态。", "张飞横置武将牌，进入连环状态。"]),
+                               (("target:AI1",), ["关羽横置武将牌，进入连环状态。"])):
+            with self.subTest(chosen=chosen):
+                engine, mine, _ = opened()
+                mark = len(self.texts(engine))
+                engine.answer_prompt((f"use:{mine[0]}", "iron_chain", *chosen))
+                self.assertEqual((engine.pending_request, engine.segment_pending), (None, False))
+                self.assertEqual(self.zone(engine, mine[0]), "discard_pile")
+                self.assertEqual([player.player_id for player in engine.state.players
+                                  if engine.in_state(player.player_id, "chained")], [seat.split(":")[-1] for seat in chosen])
+                self.assertEqual(engine.public_action_history[-1].target_ids, tuple(seat.split(":")[-1] for seat in chosen))
+                self.assertEqual([line for line in self.lines(engine, mark) if "横置" in line], turned)
+        # two in the last place: not an answer, and nothing moved
+        engine, mine, _ = opened()
+        before = standing(engine)
+        with self.assertRaisesRegex(ValueError, "2 chosen for ezuo:target:more"):
+            engine.answer_prompt((f"use:{mine[0]}", "iron_chain", "target:AI1", "more:AI2", "more:AI3"))
+        self.assertEqual((standing(engine), engine.segment_pending), (before, True))
+        self.assertEqual(self.zone(engine, mine[0]), engine._player("P1").hand_zone_id)
 
     def test_取消_at_恶作_s_段_uses_nothing(self) -> None:
         engine = seated(self.scene(("sableye", "guanyu", "zhangfei", "zhaoyun", "lvbu")))

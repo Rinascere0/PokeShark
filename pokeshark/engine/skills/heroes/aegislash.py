@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pokeshark.engine.segments import Declined
-from pokeshark.engine.skills import DAMAGE_CARDS, AnyGenerator, Skill, Slot, register
+from pokeshark.engine.skills import AnyGenerator, Skill, Slot, is_damage_card, register
 
 STANCES = ("jianzi", "dunzi")
 
@@ -84,7 +84,7 @@ class Yingqiu(Skill):
         both in one 段 -- the card, the target, 确定 -- and 取消 before that and nothing was paid.  A computer seat
         is asked the card (its way to choose nothing among its options) and then whom, as it always was: the seat's
         place is not on the way where no card was paid."""
-        if (ev.player != ev.who or ev.how != "use" or ev.kind not in DAMAGE_CARDS or ev.by == self.id
+        if (ev.player != ev.who or ev.how != "use" or not is_damage_card(ev.kind) or ev.by == self.id
                 or not g.in_own_turn(ev.who) or g.times_used(ev.who, self.id, "turn")):
             return
         black = g.cards_of(ev.who, color="black")

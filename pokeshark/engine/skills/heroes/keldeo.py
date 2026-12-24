@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import is_kill_kind
 from pokeshark.engine.segments import Declined, Slot
 from pokeshark.engine.skills import AnyGenerator, Skill, register
 
@@ -15,7 +16,7 @@ class Shenjian(Skill):
     offensive = True
 
     def on_card_committed(self, g, ev) -> AnyGenerator:
-        if (ev.player != ev.who or ev.kind != "sha" or ev.how != "use" or not ev.targets
+        if (ev.player != ev.who or not is_kill_kind(ev.kind) or ev.how != "use" or not ev.targets
                 or g.times_used(ev.who, "shenjian:mark", "turn") or not g.alive(ev.who)):
             return
         try:

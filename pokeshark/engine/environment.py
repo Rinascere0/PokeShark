@@ -37,7 +37,7 @@ from collections.abc import Generator
 from dataclasses import dataclass, field
 from typing import Any
 
-from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory
+from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory, is_kill_kind
 from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.state import GamePhase, PlayerState, Visibility, ZoneKind, ZoneState
 
@@ -51,7 +51,7 @@ TURNS = {"weather": 1, "terrain": 1, "aura": 1, "hazard": 2}
 """How many normal turns of its anchor an environment lasts: the next one after it was set, or the second (a hazard)."""
 SLOT_WORDS = {"weather": "天气", "terrain": "场地", "hazard": "钉子", "aura": "光环"}
 """What the slots are called in what the rules say."""
-DAMAGE_CARDS = frozenset({"sha", "duel", "barbarians", "arrows"})
+DAMAGE_CARDS = frozenset({"sha", "duel", "barbarians", "arrows", "fire_attack"})
 """The cards that deal damage by being used -- the skills' own ``DAMAGE_CARDS`` (``skills/rules.py``), said here too
 that this module stands on the data and the state alone: 精神场地 keeps a character from using one of them outside its
 own turn."""
@@ -505,7 +505,8 @@ class EnvironmentRules:
         card -- the 杀 of a 决斗, of a 南蛮入侵, of a 借刀杀人, a rescue -- is played by the rules and never comes
         here; a card a skill has its owner use does (the draft: 限制回合外进攻和反击)."""
         terrain = self._environments.get("terrain")
-        return (terrain is not None and terrain.kind_id == "psychic_terrain" and display_kind in DAMAGE_CARDS
+        return (terrain is not None and terrain.kind_id == "psychic_terrain"
+                and (is_kill_kind(display_kind) or display_kind in DAMAGE_CARDS)
                 and player_id != self.state.current_player_id)
 
     # -- what is asked of the table -------------------------------------------------------------------------------

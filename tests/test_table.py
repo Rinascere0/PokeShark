@@ -335,8 +335,10 @@ class TableTests(unittest.TestCase):
         deck joined with its rules corrected, and the two pull requests of the same evening after it: the games go another way
         for those too, the counts again what the suite printed)."""
         # the 军争 deck: probed again (2026-12-23), and again that evening after the rule fixes and the computer's values moved
-        # the games, and again after #63 and #64 were merged in (洛托姆's eight games put twenty now)
-        for hero, met in (("terrakion", 12), ("blaziken", 59), ("klinklang", 10), ("sableye", 15), ("rotom", 20)):
+        # the games, and again after #63 and #64 were merged in (洛托姆's eight games put twenty now); and on 2026-12-24, the
+        # 杀 of any kind and the new tricks in the skills of the wild kingdom (PENDING 125): 10 of the 40 games moved, each with
+        # one of the heroes whose skill changed at a seat (代拉基翁, 修缮老头, 凯鲁迪欧, 勾魂眼; ``tmp/probe_table_games.py``)
+        for hero, met in (("terrakion", 16), ("blaziken", 56), ("klinklang", 9), ("sableye", 12), ("rotom", 20)):
             seen = 0
             for seed in range(20261300, 20261308):
                 table = Table(TableSetup(mode="duel", difficulty="medium", hero=hero, hero_pool="all", seed=seed))

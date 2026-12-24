@@ -52,6 +52,7 @@ from tests.test_shark_presenter import SEGMENT_GAMES, with_a_loan             # 
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
 from pokeshark.table import PLAY, PROMPT, HUMAN, Refused, Table, TableSetup, fingerprint  # noqa: E402
 from tests import frozen_ai, sample_views                                     # noqa: E402
+from tests.test_contention_cards import chain_models as _chain_models  # noqa: E402
 from tests.test_environment_pages import dismantle_model as _env_dismantle, models as _env_models  # noqa: E402
 
 try:
@@ -981,6 +982,10 @@ class ReadingsTests(unittest.TestCase):
         found["reyan"] = _segment(SEGMENT_GAMES["reyan"], "reyan")
         found["xifa"] = _segment(SEGMENT_GAMES["xifa"], "xifa")
         found["ezuo"] = _segment(SEGMENT_GAMES["ezuo"], "ezuo")
+        # 铁索连环 used at once takes one seat or two (2026-12-24): 预知's question, 动指's, and 不眠's 段 -- laid out by hand
+        # around a real game (tests/test_contention_cards.py, ``chain_at_once``)
+        chain = _chain_models()
+        found["chain_yuzhi"], found["chain_dongzhi"], found["chain_bumian"] = chain["yuzhi"], chain["dongzhi"], chain["bumian"]
         return found
 
     def cases(self):
@@ -1042,7 +1047,8 @@ class ReadingsTests(unittest.TestCase):
         wish_red = "card:" + next(card["id"] for card in live["wish"]["hand"] if card.get("option"))
         contest = "card:" + next(card["id"] for card in live["shuangren_pindian"]["hand"] if card.get("option"))
         # a 段 (2026-12-21): the one 杀 of 英勇's and the first 杀 of 杂耍's
-        yingyong_kill = "card:" + next(card["id"] for card in live["yingyong"]["hand"] if card["name"] == "杀")
+        # a 火杀 and a 雷杀 are 【杀】 to 英勇 since 2026-12-24: that game's first stop holds the two and no plain 杀
+        yingyong_kill = "card:" + next(card["id"] for card in live["yingyong"]["hand"] if card["name"] == "火杀")
         zashua_kill = "card:" + next(card["id"] for card in live["zashua"]["hand"] if card["name"] == "杀")
         ezuo_card = "card:" + next(card["id"] for card in live["ezuo"]["hand"] if card.get("option"))   # the 军争 deck: the 闪 pays
         # … and one that offers what is equipped, on loan in the row of the hand (the model made up as the presenter's tests make it)
@@ -1099,6 +1105,11 @@ class ReadingsTests(unittest.TestCase):
              {"models": [live["xifa"]], "do": ["seat:AI3", "button:swap", "tray:shown:0", "use"]}),
             ("恶作: the wielder, then whom its 杀 is for", {"models": [live["ezuo"]],
                                                           "do": [ezuo_card, "button:borrow_sword", "seat:AI2", "seat:AI4", "use"]}),
+            # 铁索连环's second seat is a place of its own that may be left empty (2026-12-24): two seats, or the first alone
+            ("恶作: 铁索连环 names one seat or two", {"models": [live["ezuo"]],
+                                                   "do": [ezuo_card, "button:iron_chain", "seat:AI2", "seat:AI3", "use"]}),
+            ("恶作: 铁索连环's second seat is left empty", {"models": [live["ezuo"]],
+                                                        "do": [ezuo_card, "button:iron_chain", "seat:AI1", "use"]}),
             # answered in the hand, with no tray (2026-12-12; until that day the same clicks in a tray that showed the hand): a card
             # down, another in its place, the first again, and 取消 puts it back
             ("a prompt is answered in the hand", {"models": [made["prompt"]], "do": ["card:" + flash, "card:" + made["prompt"]["hand"][1]["id"], "card:" + flash, "cancel"]}),
@@ -1202,6 +1213,12 @@ class ReadingsTests(unittest.TestCase):
             # in the words of the turn, the line above the table being too narrow for its chips), a card that writes x/y for the
             # vigour, the sprite of a hero the theme has no portrait of -- under the name the assets keep it, and none where its
             # id is no name a file may have --, the log opened and shut by its keys, at its two levels, and as it was kept
+            # 铁索连环 used at once takes one seat or two (2026-12-24): one seat down and the key that confirms on, a second,
+            # and a third that takes the first's place -- 预知's question, 动指's, and 不眠's 段 (with two down only they are for clicking)
+            ("铁索连环 used at once: 预知 names one seat, then two, then the third for the first",
+             {"models": [live["chain_yuzhi"]], "do": ["seat:AI1", "seat:AI3", "seat:AI2", "use"]}),
+            ("铁索连环 used at once: 动指 names one seat", {"models": [live["chain_dongzhi"]], "do": ["seat:AI2", "seat:nope", "use"]}),
+            ("铁索连环 used at once: 不眠's 段 names two", {"models": [live["chain_bumian"]], "do": ["seat:AI2", "seat:P1", "seat:AI3", "use"]}),
             ("the least size of the page: compact cards, the phase in the words of the turn", {"models": [play], "size": (900, 560)}),
             ("the least size of the page in the wild kingdom", {"models": [made["wild"]], "size": (900, 560)}),
             ("a seat with more points of vigour than its card holds as dots", {"models": [tall]}),
@@ -2222,7 +2239,7 @@ class ClientTests(unittest.TestCase):
         段 left, sent at once -- not what was chosen put back first and the 段 left by a second 取消."""
         yingyong = _segment(SEGMENT_GAMES["yingyong"], "yingyong")
         number = yingyong["request"]["id"]
-        kill = next(card for card in yingyong["hand"] if card["name"] == "杀")
+        kill = next(card for card in yingyong["hand"] if card["name"] == "火杀")   # 2026-12-24: the stop of the 火杀 and the 雷杀
         words = next(option["words"] for option in yingyong["request"]["options"] if option["id"] == kill["option"])
 
         def bar(step):
@@ -2239,7 +2256,8 @@ class ClientTests(unittest.TestCase):
         first, early, down, too_soon, aimed, let_go, other, sent, again = self.play(
             models=[yingyong], do=["seat:AI4", "card:" + kill["id"], "use", "seat:AI4", "seat:AI4", "seat:AI3", "use", "use"])
         self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["tray"], bar(first)["buttons"]), ([], nothing, None, []))
-        self.assertEqual(hand(first), [(False, True, False), (False, True, False), (False, True, False), (True, False, False)])   # the 军争 deck: four cards, the 杀 the last
+        self.assertEqual(hand(first), [(True, False, False), (False, True, False), (False, True, False), (True, False, False),
+                                       (False, True, False), (False, True, False)])   # six cards: the 雷杀 and the 火杀 are lit
         self.assertEqual((seats(first, "targetable"), seats(first, "targeted")), (nobody, nobody))
         self.assertEqual((bar(first)["use"], bar(first)["cancel"], bar(first)["word"], bar(first)["useOn"], bar(first)["useTip"],
                           bar(first)["cancelOn"], bar(first)["cancelTip"]), (True, True, "使用", False, "", True, "取消"))
@@ -2247,16 +2265,17 @@ class ClientTests(unittest.TestCase):
                          ("英勇" + GAP + "将一张【杀】当【决斗】使用。", "英勇", "将一张【杀】当【决斗】使用。"))
         self.assertEqual((early["sent"], early["state"]["choice"], seats(early, "targetable")), ([], nothing, seats(first, "targetable")))
         self.assertEqual((down["sent"], down["state"]["choice"]["chosen"], hand(down), bar(down)["useOn"]),
-                         ([], [kill["option"]], [(False, True, False), (False, True, False), (False, True, False), (True, False, True)], False))
-        self.assertEqual((bar(down)["hint"], bar(down)["detail"]), ("已选【杀】", "选择此【决斗】的目标。"))
+                         ([], [kill["option"]], [(True, False, False), (False, True, False), (False, True, False), (True, False, True),
+                                                 (False, True, False), (False, True, False)], False))
+        self.assertEqual((bar(down)["hint"], bar(down)["detail"]), ("已选【火杀】", "选择此【决斗】的目标。"))
         self.assertEqual((set(seats(down, "targetable").values()), set(seats(down, "targeted").values())), ({True}, {False}))
         self.assertEqual((too_soon["sent"], bar(too_soon)["useOn"]), ([], False))
         self.assertEqual((aimed["sent"], aimed["state"]["choice"]["chosen"], [seat for seat, flag in seats(aimed, "targeted").items() if flag],
                           bar(aimed)["hint"], bar(aimed)["detail"], bar(aimed)["useOn"], bar(aimed)["useTip"]),
-                         ([], [kill["option"], "target:AI4"], ["AI4"], "已选【杀】→ 椰蛋树", "点「使用」，或换一名角色", True, words + "；椰蛋树"))   # the 军争 deck: the game's seats (probed again)
+                         ([], [kill["option"], "target:AI4"], ["AI4"], "已选【火杀】→ 椰蛋树", "点「使用」，或换一名角色", True, words + "；椰蛋树"))   # the 军争 deck: the game's seats (probed again)
         self.assertEqual((let_go["state"]["choice"]["chosen"], bar(let_go)["useOn"]), ([kill["option"]], False))
         self.assertEqual((other["state"]["choice"]["chosen"], bar(other)["hint"], bar(other)["useTip"]),
-                         ([kill["option"], "target:AI3"], "已选【杀】→ 郭嘉", words + "；郭嘉"))   # the 军争 deck
+                         ([kill["option"], "target:AI3"], "已选【火杀】→ 郭嘉", words + "；郭嘉"))
         self.assertEqual([(bar(step)["use"], bar(step)["cancel"]) for step in (early, down, aimed, other)], [(True, True)] * 4)
         self.assertEqual((sent["sent"], again["sent"]),
                          (self.answer_to(number, {"type": "choice", "ids": [kill["option"], "target:AI3"]}), []))
@@ -2799,7 +2818,7 @@ class MirrorTests(unittest.TestCase):
         ``tmp/seg1/probe_scenes.py`` of the round's folder walked, the steps its walks, with what cannot be clicked among them.
         A walk ends with the answer: the page answers a request once."""
         yingyong = _segment(SEGMENT_GAMES["yingyong"], "yingyong")
-        kill = "card:" + next(card["id"] for card in yingyong["hand"] if card["name"] == "杀")
+        kill = "card:" + next(card["id"] for card in yingyong["hand"] if card["name"] == "火杀")   # 2026-12-24
         zashua = _segment(SEGMENT_GAMES["zashua"], "zashua")
         reyan = _segment(SEGMENT_GAMES["reyan"], "reyan")
         reyan_kill = "card:" + next(card["id"] for card in reyan["hand"] if card.get("option"))   # the 军争 deck: no 杀 in the hand, the 桃 pays
@@ -2839,6 +2858,37 @@ class MirrorTests(unittest.TestCase):
         self.assertEqual((words(want[1]), words(have[1])), (["弃置"] * 4, ["弃置"] * 4))
         # … and 弃置 before anything is chosen: the way is open that throws a card away
         self.assertEqual(words(_python_walk(reyan, ["button:nope"])), ["弃置"])
+
+    def test_a_chain_used_at_once_names_one_seat_or_two_on_both_pages(self):
+        """铁索连环 used at once (2026-12-24): the question takes one seat or two -- the models are those of
+        ``tests/test_contention_cards.py`` (``chain_models``): 预知's plain question, 动指's and 不眠's 段.  A click puts a seat
+        down and the key that confirms is on from the first; a second is added; a third takes the first's place; the key sends
+        what is down.  取消 of a plain question lets the seat go and sends nothing; of a 段 it sends its pass."""
+        chain = {skill: dict(model, log=[], sounds=[]) for skill, model in _chain_models().items()}
+        first, second, third = "AI1", "AI3", "AI2"
+        cases = [
+            {"model": chain["yuzhi"], "steps": ["seat:nope", "seat:" + first, "use"]},
+            {"model": chain["yuzhi"], "steps": ["seat:" + first, "seat:" + second, "seat:" + third, "use"]},
+            {"model": chain["yuzhi"], "steps": ["seat:" + first, "seat:" + first, "use"]},            # let go again: nothing to send
+            {"model": chain["dongzhi"], "steps": ["seat:AI2", "seat:AI4", "seat:AI1", "cancel", "use"]},
+            {"model": chain["bumian"], "steps": ["seat:AI2", "seat:P1", "seat:AI3", "use"]},
+            {"model": chain["bumian"], "steps": ["seat:AI2", "cancel"]},
+            {"model": chain["bumian"], "steps": ["cancel"]},
+        ]
+        want = [_python_walk(case["model"], case["steps"]) for case in cases]
+        have = _run(cases, WALKS, WALK_RUN)
+        self.assertEqual(differences(want, have, "step"), [])
+        self.assertEqual([[answer for step in record for answer in step["answers"]] for record in want], [
+            [{"type": "choice", "ids": ["target:AI1"]}],
+            [{"type": "choice", "ids": ["target:AI3", "target:AI2"]}],
+            [],                                                   # one down, let go again: the key that confirms does nothing
+            [],                                                   # 取消 of a plain question lets the seat go: nothing is sent, nothing chosen
+            [{"type": "choice", "ids": ["target:AI2", "target:P1"]}],
+            [{"type": "choice", "ids": ["pass"]}],                # 取消 of a 段 is its pass
+            [{"type": "choice", "ids": ["pass"]}]])
+        # the key that confirms is off while nothing is down, on after one seat and after two; its tool tip names who is chosen
+        self.assertEqual([step["plan"]["useOn"] for record in want[:2] for step in record], [False, True, True, True, True, True, True])
+        self.assertEqual([record[1]["plan"]["useTip"] for record in want[:2]], ["关羽", "关羽；赵云"])
 
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]

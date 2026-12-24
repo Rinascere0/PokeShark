@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pokeshark.data.cards import SHA_KINDS, is_kill_kind
 from pokeshark.engine.skills import AnyGenerator, Skill, Slot, register
 
 
@@ -35,7 +36,7 @@ class Yingyong(Skill):
         return not g.times_used(player_id, f"{self.id}:{seat}", "turn") and g.times_used(player_id, f"{self.id}:all", "turn") < 2
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
-        if not g.cards_of(player_id, kinds=("sha",), equipment=False):
+        if not g.cards_of(player_id, kinds=SHA_KINDS, equipment=False):
             return ()
         return tuple(seat for seat in g.seats(others_of=player_id)
                      if g.distance(player_id, seat) <= 1 and self._left(g, player_id, seat))
@@ -45,7 +46,7 @@ class Yingyong(Skill):
         and their word on this very skill: 点技能触发选牌，选完牌选合法座位，然后点确定即发动): for the person both in
         one 段 -- 点「英勇」, a 杀, a seat, 确定 -- and 取消 before that and nothing was used.  A computer names the seat with the button, as it always did, and
         is asked for the card."""
-        kills = g.cards_of(player_id, kinds=("sha",), equipment=False)
+        kills = g.cards_of(player_id, kinds=SHA_KINDS, equipment=False)
         card, seats = yield from g.ask_segment(
             self, player_id,
             Slot.cards(f"{self.id}:card", self.name,

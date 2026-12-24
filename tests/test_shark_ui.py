@@ -47,6 +47,7 @@ from pokeshark.ui import tray as tray_ui
 from pokeshark.ui.page import MARGIN, MINIMUM_SIZE, SharkPage
 
 from tests import frozen_ai, sample_views
+from tests.test_contention_cards import chain_models
 from tests.test_shark_presenter import before_faces
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -3273,6 +3274,86 @@ class KeysTests(PageCase):
                 settle()
 
 # ---- the tray -----------------------------------------------------------------------------------------------------
+
+
+class ChainUsedAtOnceTests(PageCase):
+    """铁索连环 used at once takes ONE seat or TWO on the desktop page (2026-12-24, the user's word: 使用应该是选择一名/两名角色).
+    The models are those of ``tests/test_contention_cards.py`` (``chain_models``): 预知's question and 动指's -- which take
+    several answers -- and 不眠's 段.  Every plate can be clicked; the first click puts a seat down and the key that confirms
+    is on from then: it sends that one seat; a second is added and the key sends both; a third takes the first's place (in a
+    段, with two down, only those two are for clicking).  Until that morning the question took one seat and the click was
+    the whole answer."""
+
+    SEVERAL = "（可以多选：选好以后点「确定」）"
+    """What the page adds to the sentence of a question that takes several answers."""
+    BETWEEN = chr(0x3000)
+    EVERYONE = ["AI4", "AI3", "AI1", "AI2", "P1"]
+    """The plates that can be clicked, in the order of the table (mine last)."""
+
+    def plates_on(self) -> tuple[list, list]:
+        """The plates marked as chosen (in the order of the table), and those that can be clicked."""
+        on = [(plate.seat()["id"], plate.targetable(), plate.targeted())
+              for plate in [*self.page.table_view.plates(), self.page.my_plate]]
+        return [seat for seat, _on, chosen in on if chosen], [seat for seat, clickable, _chosen in on if clickable]
+
+    def draw(self, model: dict, size: tuple) -> None:
+        page = self.page
+        page.resize(*size)
+        APP.processEvents()
+        page.log.clear()                # a game of its own: the panel keeps no line of the model before
+        page.present(dict(model))
+        settle()
+
+    def test_one_seat_or_two_are_clicked_and_the_key_that_confirms_sends_them(self):
+        page = self.page
+        use = "将【铁索连环】（♠J）用于…"
+        off, on = [("取消", False), ("确定", False)], [("取消", True), ("确定", True)]
+        chain = chain_models()
+        for size in ((1136, 716), (900, 560)):
+            for skill, said, at_first, clicks, sent in (
+                    # what the sentence over the hand says; then per click: the seat, the plates marked (in the order of
+                    # the table), and the tool tip of the key that confirms (who is chosen)
+                    ("yuzhi", use + self.SEVERAL, off, (
+                        ("AI1", ["AI1"], "关羽"), ("AI3", ["AI3", "AI1"], "关羽；赵云"), ("AI2", ["AI3", "AI2"], "赵云；张飞")),
+                    ["target:AI3", "target:AI2"]),
+                    ("dongzhi", "此牌的目标。" + self.SEVERAL, off, (
+                        ("AI2", ["AI2"], "张飞"), ("AI4", ["AI4", "AI2"], "张飞；吕蒙"), ("AI1", ["AI4", "AI1"], "吕蒙；关羽")),
+                    ["target:AI4", "target:AI1"]),
+                    # the 段 says who is chosen in its sentence (names joined by 、; the tool tip joins them by ；); with two
+                    # down only those two are for clicking.  Per click a fourth thing: what the sentence says then
+                    ("bumian", "展示的手牌中没有可以使用的牌；" + use + self.SEVERAL, [("取消", True), ("确定", False)], (
+                        ("AI2", ["AI2"], "张飞", "已选张飞"), ("P1", ["AI2", "P1"], "张飞；猫头夜鹰", "已选张飞、猫头夜鹰"),
+                        ("AI3", ["AI2", "P1"], "张飞；猫头夜鹰", "已选张飞、猫头夜鹰")),
+                    ["target:AI2", "target:P1"]),
+            ):
+                with self.subTest(skill=skill, size=size):
+                    self.draw(chain[skill], size)
+                    self.assertIn(said, page.action_bar.context())
+                    self.assertEqual((keys(page), self.plates_on(), page.keys.btn_use.toolTip()), (at_first, ([], self.EVERYONE), ""))
+                    with mock.patch.object(page, "_answer", return_value=False) as answer:
+                        page._use_clicked()                   # nothing is down: the key answers nothing
+                        settle()
+                        answer.assert_not_called()
+                        for at, (seat, marked, tip, *then) in enumerate(clicks):
+                            page._seat_clicked(seat)
+                            settle()
+                            # whether the sentence has the skill's name before 【不眠】已选… is a matter of the room the page
+                            # has, not of the rule: what it says of the choice is looked for in it
+                            self.assertIn(then[0] if then else said, page.action_bar.context())
+                            for_clicking = ["AI2", "P1"] if len(marked) == 2 and skill == "bumian" else self.EVERYONE
+                            self.assertEqual((keys(page), self.plates_on(), page.keys.btn_use.toolTip()),
+                                             (on, (marked, for_clicking), tip), (skill, seat, size))
+                        page._use_clicked()
+                        settle()
+                        answer.assert_called_once_with({"type": "choice", "ids": sent}, queued=True)
+                    # one seat alone is a whole answer: the key sends it
+                    self.draw(chain[skill], size)
+                    with mock.patch.object(page, "_answer", return_value=False) as answer:
+                        page._seat_clicked(clicks[0][0])
+                        settle()
+                        page._use_clicked()
+                        settle()
+                        answer.assert_called_once_with({"type": "choice", "ids": ["target:" + clicks[0][0]]}, queued=True)
 
 
 class TrayTests(PageCase):

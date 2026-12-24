@@ -30,7 +30,7 @@ from collections.abc import Generator
 from dataclasses import dataclass, replace
 from typing import Any
 
-from pokeshark.data.cards import CARD_KIND_BY_ID
+from pokeshark.data.cards import CARD_KIND_BY_ID, KILL_NATURE, is_kill_kind
 from pokeshark.data.heroes import SKILL_BY_NAME
 from pokeshark.data.marks import STATES
 from pokeshark.data.words import damage_kind_label
@@ -55,8 +55,16 @@ NATURES = {"fire": "火属性", "thunder": "雷属性"}
 
 DAMAGE_HOOKS = frozenset({"before_damage", "damaged", "dealt_damage", "dying", "after_death", "recovered",
                           "damage_amount", "damage_fixed", "damage_floor", "damage_prevented", "damage_nature"})
-DAMAGE_CARDS = frozenset({"sha", "duel", "barbarians", "arrows"})
-"""The cards that deal damage by themselves (狙击, 专爱: a 伤害牌)."""
+DAMAGE_CARDS = frozenset({"sha", "duel", "barbarians", "arrows", "fire_attack"})
+"""The cards that deal damage by themselves (狙击, 专爱: a 伤害牌): the plain 杀 by its own name, and 火攻 since
+2026-12-24 (PENDING 125).  Whether a card is one is asked of ``is_damage_card``, which counts every kind of 杀."""
+
+
+def is_damage_card(kind_id: str) -> bool:
+    """Whether a card of the kind ``kind_id`` is a 伤害牌: a 杀 of any of its kinds -- a use is committed and
+    resolved under the card's own kind (``sha_fire``, ``sha_thunder``), where 全力, 影球 and 无防 read it --, 决斗,
+    南蛮入侵, 万箭齐发 or 火攻 (2026-12-24, PENDING 125)."""
+    return is_kill_kind(kind_id) or kind_id in DAMAGE_CARDS
 DAMAGE_AMOUNTS = frozenset({"damage_amount", "damage_fixed"})
 """The two queries by which a skill says how much the damage is (黑雾 keeps a character's own skill from raising what
 it deals and from lowering what it takes: ``environment.environment_keeps``)."""
@@ -1345,8 +1353,9 @@ class SkillRules(SkillKit):
                    skill: Skill | None = None) -> AnyGenerator:
         """The card of the kind ``kind_id`` is settled once more against the one ``target_id`` (节拍's extra
         settlement, 2026-12-15, stage 4): the slice a settlement gives one target goes again -- a 杀's dodge and
-        damage, a 决斗's answer, a 过河拆桥 or a 顺手牵羊 against the one, one seat's slice of a 南蛮入侵 or a
-        万箭齐发, and since 2026-12-17 a 桃's heal to its user (the user's word: the 桃 heals twice).  ``cards``:
+        damage (of every kind of 杀: a 火杀 or a 雷杀 as the fire or the thunder it is, 2026-12-24), a 决斗's answer, a 过河拆桥 or a 顺手牵羊 against the one, one seat's slice of a 南蛮入侵 or a
+        万箭齐发, since 2026-12-17 a 桃's heal to its user (the user's word: the 桃 heals twice), and since 2026-12-24 a
+        火攻 against the one (PENDING 125).  ``cards``:
         the cards the first settlement used (the 杀 that is settled again says so).  The card itself lies wherever
         its first settlement left it; nothing is committed again -- the skills hear of the settlement's moments
         (card_targeted, card_dodged, the damage) as they would of the card's own."""
@@ -1354,8 +1363,10 @@ class SkillRules(SkillKit):
         by = skill.id if skill is not None else None
         self._append_log(f"【{CARD_KIND_BY_ID[kind_id].name}】对{self._hero_name(self._player(target_id))}额外结算一次。",
                          cards=(card_id,) if card_id else ())
-        if kind_id == "sha":
-            yield from self._resolve_kill(source_id, target_id, card_id, active_play=False, by=by)
+        if kind_id == "sha" or is_kill_kind(kind_id):
+            # a 火杀 or a 雷杀 is settled again as the fire or the thunder it is (2026-12-24, PENDING 125)
+            yield from self._resolve_kill(source_id, target_id, card_id, active_play=False, by=by,
+                                          nature=KILL_NATURE.get(kind_id))
         elif kind_id == "duel":
             yield from self._resolve_duel(source_id, target_id, card_id)
         elif kind_id == "dismantle":
@@ -1368,6 +1379,8 @@ class SkillRules(SkillKit):
             yield from self._arrows_on(source_id, target_id, card_id, by=by)
         elif kind_id == "tao":
             yield from self.heal(source_id, 1, reason="tao", source_id=source_id)
+        elif kind_id == "fire_attack":
+            yield from self._resolve_fire_attack(source_id, target_id, card_id)     # the seat shows a card once more
 
 
 def run_skill_method(work: Any) -> AnyGenerator:
