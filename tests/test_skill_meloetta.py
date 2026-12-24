@@ -67,6 +67,35 @@ class JiepaiTests(SkillCase):
         self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI1")), (["negate", "tao", "shan"], []))
         self.assertIn("【顺手牵羊】对曹操额外结算一次。", self.texts(engine))
 
+    def test_a_chain_as_the_second_trick_is_settled_once_more_and_unties_its_seat(self) -> None:
+        """节拍 may settle a 铁索连环 once more (2026-12-24, the user's word: 发动): the seat it named is untied --
+        what settling the card again is.  Settled once more against a seat that is not chained, it ties that one,
+        the same toggle the card's own settlement is."""
+        engine = self.scene(DUEL)
+        self.clear_hand(engine, "P1", "AI1")
+        trick, chain = self.give(engine, "P1", "dismantle", "iron_chain")
+        self.give(engine, "AI1", "tao")
+        route = Router({"dismantle_area": "hand", "jiepai:target": FIRST})
+        self.assertTrue(self.play(engine, f"play:dismantle:{trick}:AI1", route))
+        mark = len(self.texts(engine))
+        self.assertTrue(self.play(engine, f"play:iron_chain:{chain}:AI1", route))
+        self.assertEqual(self.asked(route), [("P1", "dismantle_area"), ("P1", "jiepai:target")])
+        self.assertEqual((engine.in_state("AI1", "chained"), engine.times_used("P1", "jiepai:trick", "turn")),
+                         (False, 2))                                   # the extra settlement untied the one
+        self.assertEqual(self.lines(engine, mark), [
+            "美洛耶塔使用【铁索连环】。", "曹操横置武将牌，进入连环状态。", "美洛耶塔发动节拍，节拍：对曹操额外结算一次。",
+            "【铁索连环】对曹操额外结算一次。", "曹操重置武将牌，脱离连环状态。"])
+        engine = self.scene(DUEL)
+        self.clear_hand(engine, "P1", "AI1")
+        trick, chain = self.give(engine, "P1", "dismantle", "iron_chain")
+        self.give(engine, "AI1", "tao")
+        engine.set_state("AI1", "chained", True)                      # the seat is chained before the card is used
+        route = Router({"dismantle_area": "hand", "jiepai:target": FIRST})
+        self.assertTrue(self.play(engine, f"play:dismantle:{trick}:AI1", route))
+        self.assertTrue(self.play(engine, f"play:iron_chain:{chain}:AI1", route))
+        self.assertTrue(engine.in_state("AI1", "chained"))            # untied by the use, tied by the extra one
+        self.told(engine, mark, "曹操重置武将牌，脱离连环状态。", "【铁索连环】对曹操额外结算一次。", "曹操横置武将牌，进入连环状态。")
+
     def test_where_the_skill_is_declined_the_card_settles_once_alone(self) -> None:
         engine = self.scene(DUEL)
         self.clear_hand(engine, "P1", "AI1")

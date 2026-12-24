@@ -111,6 +111,38 @@ class MozhuangTests(SkillCase):
         self.assertEqual([kind for _, kind in self.asked(route) if "mozhuang" in kind], [])
         self.assertEqual(self.kinds(engine, "AI1"), [])
 
+    def test_a_chain_that_names_one_seat_is_turned_and_one_that_names_two_is_not(self) -> None:
+        """铁索连环 names its seats since 2026-12-24 (the user's word: 铁索应该有目标), so 魔装 hears it: where the
+        chain names the hero alone it is a 单目标非延时锦囊 and is turned for a same-colour hand card; a chain that
+        names two seats is not (群锦囊不改)."""
+        engine = self.scene(("guanyu", "sableye"))
+        self.clear_hand(engine)
+        chain = self.give(engine, "P1", "iron_chain", suit="spades")[0]
+        self.give(engine, "P1", "tao")
+        duel = self.give(engine, "AI1", "duel", suit="clubs")[0]
+        mark = len(self.texts(engine))
+        route = Router({"mozhuang:cost": FIRST})
+        self.acted(engine, f"play:iron_chain:{chain}:AI1", route)
+        self.assertEqual(self.asked(route), [("AI1", "mozhuang:cost")])
+        self.assertEqual((engine.in_state("AI1", "chained"), engine.in_state("P1", "chained")), (False, True))
+        self.assertEqual((self.zone(engine, duel), engine.times_used("AI1", "mozhuang", "turn")), ("discard_pile", 1))
+        self.assertEqual(self.lines(engine, mark), [
+            "关羽使用【铁索连环】。", "勾魂眼发动魔装，弃置【决斗】。", "勾魂眼发动魔装，将目标转移为关羽。",
+            "关羽横置武将牌，进入连环状态。"])
+        engine = self.scene(("guanyu", "sableye"))
+        self.clear_hand(engine)
+        chain = self.give(engine, "P1", "iron_chain", suit="spades")[0]
+        self.give(engine, "P1", "tao")
+        duel = self.give(engine, "AI1", "duel", suit="clubs")[0]
+        mark = len(self.texts(engine))
+        route = Router({"mozhuang:cost": FIRST})
+        self.acted(engine, f"play:iron_chain:{chain}:P1:AI1", route)   # the chain names both seats of the duel
+        self.assertEqual(self.asked(route), [])
+        self.assertEqual((engine.in_state("AI1", "chained"), engine.in_state("P1", "chained")), (True, True))
+        self.assertEqual((self.zone(engine, duel), engine.times_used("AI1", "mozhuang", "turn")), ("AI1.hand", 0))
+        self.assertEqual(self.lines(engine, mark), [
+            "关羽使用【铁索连环】。", "关羽横置武将牌，进入连环状态。", "勾魂眼横置武将牌，进入连环状态。"])
+
     def test_a_sha_is_not_turned(self) -> None:
         engine = self.scene(("guanyu", "sableye"))
         self.clear_hand(engine)

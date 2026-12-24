@@ -77,6 +77,18 @@ class SkillKit:
         return tuple(player.player_id for player in self._clockwise_order(start)
                      if player.alive and player.player_id != others_of)
 
+    def set_drunk(self, player_id: str) -> None:
+        """The 酒 its hero drinks by a skill's hand (颊囊's delayed one, 2026-12-24, the user's word: 酒的持续时间只有
+        当回合，效果为当回合伤害+1): the next 杀 of this turn deals one more, and what is left of it goes with the
+        turn, as of a 酒 drunk now."""
+        self._drunk.add(player_id)
+
+    def spend_jiu(self, player_id: str) -> None:
+        """The once-a-play-phase count of the 酒 is spent by what a skill had its hero use (颊囊's delayed one: the
+        draft v0.8.3's 该牌按已使用计，次数照常 -- the card is made void as it was committed, and the engine keeps
+        its counts after that, 2026-12-24)."""
+        self._jiu_used[player_id] = self._play_serial
+
     def answered_card(self) -> str | None:
         """The card a player is being asked to answer now (the 杀, the trick), where there is one."""
         return self._answer_to

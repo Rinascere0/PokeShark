@@ -1355,7 +1355,8 @@ class SkillRules(SkillKit):
         settlement, 2026-12-15, stage 4): the slice a settlement gives one target goes again -- a 杀's dodge and
         damage (of every kind of 杀: a 火杀 or a 雷杀 as the fire or the thunder it is, 2026-12-24), a 决斗's answer, a 过河拆桥 or a 顺手牵羊 against the one, one seat's slice of a 南蛮入侵 or a
         万箭齐发, since 2026-12-17 a 桃's heal to its user (the user's word: the 桃 heals twice), and since 2026-12-24 a
-        火攻 against the one (PENDING 125).  ``cards``:
+        火攻 against the one (PENDING 125), and a 铁索连环, whose seat the extra settlement unties (2026-12-24,
+        the user's word: 发动).  ``cards``:
         the cards the first settlement used (the 杀 that is settled again says so).  The card itself lies wherever
         its first settlement left it; nothing is committed again -- the skills hear of the settlement's moments
         (card_targeted, card_dodged, the damage) as they would of the card's own."""
@@ -1381,6 +1382,12 @@ class SkillRules(SkillKit):
             yield from self.heal(source_id, 1, reason="tao", source_id=source_id)
         elif kind_id == "fire_attack":
             yield from self._resolve_fire_attack(source_id, target_id, card_id)     # the seat shows a card once more
+        elif kind_id == "iron_chain":
+            # settled once more, the chain unties the one it tied (2026-12-24, the user's word: 发动)
+            on = not self.in_state(target_id, "chained")
+            self.set_state(target_id, "chained", on)
+            self._append_log(f"{self._hero_name(self._player(target_id))}{'横置' if on else '重置'}武将牌，"
+                             f"{'进入' if on else '脱离'}连环状态。")
 
 
 def run_skill_method(work: Any) -> AnyGenerator:

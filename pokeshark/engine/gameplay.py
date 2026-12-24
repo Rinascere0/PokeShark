@@ -2059,7 +2059,12 @@ class GameEngine(EnvironmentRules, SkillRules):
             self._move(card_id, self._player(target_id).judgment_zone_id,
                        owner_id=target_id, controller_id=target_id, visibility=Visibility.PUBLIC)
         elif display_kind == "iron_chain":
+            # the chain names its seats (2026-12-24, the user's word: 铁索应该有目标): one event each, and what the
+            # whole use named rides along (魔装 turns a chain that names one seat, never one that names two)
             for seat_id in targets:
+                said = yield from self.fire("card_targeted", source=actor.player_id, target=seat_id, kind=display_kind,
+                                            cards=tuple(material_ids), by=by, targets=tuple(targets))
+                seat_id = said.target if said.target is not None else seat_id
                 on = not self.in_state(seat_id, "chained")
                 self.set_state(seat_id, "chained", on)
                 self._append_log(f"{self._hero_name(self._player(seat_id))}{'横置' if on else '重置'}武将牌，"
