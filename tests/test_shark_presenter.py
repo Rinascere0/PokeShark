@@ -2835,11 +2835,11 @@ class ChoiceTests(unittest.TestCase):
                 self.assertEqual((plan["useOn"], plan["answer"], presenter.use(model, choice)),
                                  (True, K([first, f"target:{seat}"]), K([first, f"target:{seat}"])))
         self.assertEqual([(option["id"], option["category"]) for option in qiyuan["request"]["options"]],
-                         [("pass", "pass"), ("discard:card:diamonds_9_standard_1", "discard"), ("discard:card:hearts_6_standard_1", "discard"),
-                          ("discard:card:diamonds_Q_EX_1", "discard"), ("target:P1", "target"), ("target:AI1", "target")])
+                         [("pass", "pass"), ("discard:card:hearts_3_standard_1", "discard"), ("discard:card:diamonds_7_standard_1", "discard"),
+                          ("discard:card:diamonds_2_standard_1", "discard"), ("target:P1", "target"), ("target:AI1", "target")])   # the rebase's #67/#69 moved the deal (2026-12-24)
         self.assertEqual(said(qiyuan, presenter.Choice()),
                          S("祈愿　结束阶段，可以弃置一张红色牌，令一名角色获得【愿】：其下个准备阶段移除之，期间累计减少至少2点体力，则回复1点体力并摸一张牌；"
-                           "否则摸两张牌。", active="qiyuan", clickable=["闪♦9", "桃♥6", "无懈可击♦Q"], dim=("杀♣J",)))
+                           "否则摸两张牌。", active="qiyuan", clickable=["桃♥3", "闪♦7", "闪♦2"], dim=("闪电♠A",)))   # the rebase's #67/#69 moved the deal (2026-12-24)
         self.assertEqual(said(shuangren, presenter.Choice()),
                          S("双刃　可以与马超拼点，点数较小者因此【决斗】受到的伤害+1。", active="shuangren",
                            clickable=["桃♥8", "闪♦5", "桃♥5"]))   # the pool of 110 (2026-12-24)
@@ -2913,17 +2913,17 @@ class ChoiceTests(unittest.TestCase):
         plan = presenter.plan(bingpo, choice)
         self.assertEqual((plan["context"], plan["word"], plan["useOn"], plan["cancelOn"], plan["cancelTip"], plan["decline"], plan["tray"]),
                          ("冰魄　你可以弃置两张手牌，防止此伤害。（要选2张，选好以后点「弃置」）", "弃置", False, True, "不发动", K(["pass"]), None))
-        self.assertEqual(said(bingpo, choice), S("冰魄　你可以弃置两张手牌，防止此伤害。（要选2张，选好以后点「弃置」）", clickable=["闪♦9", "桃♥6", "无懈可击♦Q"], dim=("杀♣J",)))
-        self.assertIsNone(presenter.click_card(bingpo, choice, "card:hearts_6_standard_1"))
-        self.assertEqual((choice.chosen, presenter.use(bingpo, choice)), (["discard:card:hearts_6_standard_1"], None))     # one of two: dark
-        self.assertIsNone(presenter.click_card(bingpo, choice, "card:diamonds_9_standard_1"))
+        self.assertEqual(said(bingpo, choice), S("冰魄　你可以弃置两张手牌，防止此伤害。（要选2张，选好以后点「弃置」）", clickable=["桃♥3", "闪♦7", "闪♦2"], dim=("闪电♠A",)))   # 祈愿's hand moved with the deal (2026-12-24)
+        self.assertIsNone(presenter.click_card(bingpo, choice, "card:hearts_3_standard_1"))
+        self.assertEqual((choice.chosen, presenter.use(bingpo, choice)), (["discard:card:hearts_3_standard_1"], None))     # one of two: dark
+        self.assertIsNone(presenter.click_card(bingpo, choice, "card:diamonds_7_standard_1"))
         self.assertEqual((choice.chosen, presenter.use(bingpo, choice), presenter.plan(bingpo, choice)["useTip"]),
-                         (["discard:card:hearts_6_standard_1", "discard:card:diamonds_9_standard_1"],
-                          K(["discard:card:hearts_6_standard_1", "discard:card:diamonds_9_standard_1"]), "桃 ♥6；闪 ♦9"))
-        self.assertIsNone(presenter.click_card(bingpo, choice, "card:hearts_7_standard_1"))       # a third takes the first's place
+                         (["discard:card:hearts_3_standard_1", "discard:card:diamonds_7_standard_1"],
+                          K(["discard:card:hearts_3_standard_1", "discard:card:diamonds_7_standard_1"]), "桃 ♥3；闪 ♦7"))   # 祈愿's hand moved with the deal (2026-12-24)
+        self.assertIsNone(presenter.click_card(bingpo, choice, "card:diamonds_2_standard_1"))       # a third takes the first's place
 
         self.assertEqual((choice.chosen, presenter.use(bingpo, choice)),
-                         (["discard:card:hearts_6_standard_1", "discard:card:diamonds_9_standard_1"], K(["discard:card:hearts_6_standard_1", "discard:card:diamonds_9_standard_1"])))
+                         (["discard:card:diamonds_7_standard_1", "discard:card:diamonds_2_standard_1"], K(["discard:card:diamonds_7_standard_1", "discard:card:diamonds_2_standard_1"])))
 
         self.assertIsNone(presenter.cancel(bingpo, choice))
         self.assertEqual((choice.chosen, presenter.use(bingpo, choice)), ([], None))
@@ -3279,7 +3279,7 @@ class ChoiceTests(unittest.TestCase):
         choice = presenter.Choice()
         choice.sync(play)
         self.assertEqual(presenter.click_skill(play, choice, "yingyong"), A("skill:yingyong"))    # the button answers at once: the skill is opened
-        kill = "use:card:spades_9_standard_2"   # the pool of 110: the 杀 of that game (♠9, 2026-12-24)
+        kill = "use:card:hearts_10_contention_1"   # the pool of 110: the 火杀 of that game (♥10, 2026-12-24; the rebase's #67/#69 moved the deal again)
 
         request = model["request"]
         self.assertEqual((request["kind"], request["prompt"], request["title"], request["min"], request["max"]),
@@ -3287,8 +3287,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([(place["kind"], place["least"], place["most"]) for place in presenter.segment_of(request)],
                          [("yingyong:card", 1, 1), ("yingyong:seat", 1, 1)])
         self.assertEqual([(option["id"], option.get("slot")) for option in request["options"]],
-                         [("pass", None), (kill, 0), ("use:card:diamonds_6_standard_2", 0),
-                          ("target:AI2", 1), ("target:AI4", 1), ("target:AI3", 1)])   # the pool of 110 (2026-12-24)
+                         [("pass", None), (kill, 0), ("use:card:spades_6_contention_1", 0),
+                          ("target:AI1", 1), ("target:AI2", 1), ("target:AI4", 1), ("target:AI3", 1)])   # the pool of 110 (2026-12-24)
 
         # the two keys stand on the page at every step of a 段 (2026-12-21: the pictures of the first draft showed none --
         # the branch of the 段 came back before the line that puts them there, and no reading was compared with a page)
@@ -3304,24 +3304,26 @@ class ChoiceTests(unittest.TestCase):
                 self.assertEqual((plan["use"], plan["word"], plan["cancel"]), (True, "使用", True))
         self.walk(model, [
             (lambda m, c: None, None,
-             S("英勇　将一张【杀】当【决斗】使用。", "yingyong", clickable=["杀♠9", "杀♦6"], dim=["古锭刀♠A", "火攻♥2"])),
+             S("英勇　将一张【杀】当【决斗】使用。", "yingyong", clickable=["火杀♥10", "雷杀♠6"], dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"])),
             (lambda m, c: presenter.click_seat(m, c, "AI2"), None, SAME),                    # a seat first: its place is not open yet
             (lambda m, c: presenter.click_card(m, c, card(m, "火攻")["id"]), None, SAME),    # a card the place does not take (the pool of 110)
-            (lambda m, c: presenter.click_card(m, c, card(m, "杀")["id"]), None,
-             S("【英勇】已选【杀】：选择此【决斗】的目标。", "yingyong", options=["use:card:spades_9_standard_2"], clickable=["杀♠9", "杀♦6"],
-             dim=["古锭刀♠A", "火攻♥2"], targetable=["AI2", "AI4", "AI3"])),
+            (lambda m, c: presenter.click_card(m, c, card(m, "火杀")["id"]), None,
+             S("【英勇】已选【火杀】：选择此【决斗】的目标。", "yingyong", options=["use:card:hearts_10_contention_1"],
+             clickable=["火杀♥10", "雷杀♠6"], dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"],
+             targetable=["AI1", "AI2", "AI4", "AI3"])),
             (lambda m, c: presenter.use(m, c), None, SAME),                                # 使用 before the seat: nothing is sent
             (lambda m, c: presenter.click_seat(m, c, "AI2"), None,
-             S("【英勇】已选【杀】→ 捷克罗姆", "yingyong", options=["use:card:spades_9_standard_2", "target:AI2"],
-             clickable=["杀♠9", "杀♦6"], dim=["古锭刀♠A", "火攻♥2"], targetable=["AI2", "AI4", "AI3"], targeted=["AI2"],
-             answer=K(["use:card:spades_9_standard_2", "target:AI2"]))),
-            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, S("【英勇】已选【杀】→ 月精灵", "yingyong",
-              options=["use:card:spades_9_standard_2", "target:AI3"], clickable=["杀♠9", "杀♦6"], dim=["古锭刀♠A", "火攻♥2"],
-              targetable=["AI2", "AI4", "AI3"], targeted=["AI3"],
-              answer=K(["use:card:spades_9_standard_2", "target:AI3"]))),
-            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, S("【英勇】已选【杀】：选择此【决斗】的目标。", "yingyong",
-              options=["use:card:spades_9_standard_2"], clickable=["杀♠9", "杀♦6"], dim=["古锭刀♠A", "火攻♥2"],
-              targetable=["AI2", "AI4", "AI3"])),
+             S("【英勇】已选【火杀】→ 捷克罗姆", "yingyong", options=["use:card:hearts_10_contention_1", "target:AI2"],
+             clickable=["火杀♥10", "雷杀♠6"], dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"],
+             targetable=["AI1", "AI2", "AI4", "AI3"], targeted=["AI2"],
+             answer=K(["use:card:hearts_10_contention_1", "target:AI2"]))),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, S("【英勇】已选【火杀】→ 月精灵", "yingyong",
+              options=["use:card:hearts_10_contention_1", "target:AI3"], clickable=["火杀♥10", "雷杀♠6"],
+              dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"], targetable=["AI1", "AI2", "AI4", "AI3"], targeted=["AI3"],
+              answer=K(["use:card:hearts_10_contention_1", "target:AI3"]))),
+            (lambda m, c: presenter.click_seat(m, c, "AI3"), None, S("【英勇】已选【火杀】：选择此【决斗】的目标。", "yingyong",
+              options=["use:card:hearts_10_contention_1"], clickable=["火杀♥10", "雷杀♠6"],
+              dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"], targetable=["AI1", "AI2", "AI4", "AI3"])),
         ])   # the 军争 deck: the walk re-pinned (2026-12-23)
 
         choice = presenter.Choice()
@@ -3699,29 +3701,29 @@ class ChoiceTests(unittest.TestCase):
             (lambda m, c: presenter.click_card(m, c, card(m, "闪")["id"]), None,
              S("【恶作】已选【闪】：当哪种锦囊牌使用？", "ezuo", options=["use:card:diamonds_10_contention_1"], clickable=["火杀♦4", "闪♦10"],
              dim=["赤兔♥5", "顺手牵羊♦3"],
-             buttons=[('duel', '当【决斗】使用', False), ('dismantle', '当【过河拆桥】使用', False), ('steal', '当【顺手牵羊】使用', False), ('draw_two', '当【无中生有】使用', False), ('borrow_sword', '当【借刀杀人】使用', False), ('barbarians', '当【南蛮入侵】使用', False), ('arrows', '当【万箭齐发】使用', False), ('peach_garden', '当【桃园结义】使用', False), ('harvest', '当【五谷丰登】使用', False)])),
+             buttons=[('duel', '当【决斗】使用', False), ('dismantle', '当【过河拆桥】使用', False), ('steal', '当【顺手牵羊】使用', False), ('draw_two', '当【无中生有】使用', False), ('borrow_sword', '当【借刀杀人】使用', False), ('barbarians', '当【南蛮入侵】使用', False), ('arrows', '当【万箭齐发】使用', False), ('peach_garden', '当【桃园结义】使用', False), ('harvest', '当【五谷丰登】使用', False), ('fire_attack', '当【火攻】使用', False), ('iron_chain', '当【铁索连环】使用', False)])),
             (lambda m, c: presenter.click_button(m, c, "borrow_sword"), None,
              S("【恶作】已选【闪】→ 当【借刀杀人】使用：将【闪】（♦10）当【借刀杀人】用于…", "ezuo",
              options=["use:card:diamonds_10_contention_1", "borrow_sword"], clickable=["火杀♦4", "闪♦10"],
              dim=["赤兔♥5", "顺手牵羊♦3"], targetable=["AI2", "AI4"],
-             buttons=[('duel', '当【决斗】使用', False), ('dismantle', '当【过河拆桥】使用', False), ('steal', '当【顺手牵羊】使用', False), ('draw_two', '当【无中生有】使用', False), ('borrow_sword', '当【借刀杀人】使用', False), ('barbarians', '当【南蛮入侵】使用', False), ('arrows', '当【万箭齐发】使用', False), ('peach_garden', '当【桃园结义】使用', False), ('harvest', '当【五谷丰登】使用', False)])),
+             buttons=[('duel', '当【决斗】使用', False), ('dismantle', '当【过河拆桥】使用', False), ('steal', '当【顺手牵羊】使用', False), ('draw_two', '当【无中生有】使用', False), ('borrow_sword', '当【借刀杀人】使用', False), ('barbarians', '当【南蛮入侵】使用', False), ('arrows', '当【万箭齐发】使用', False), ('peach_garden', '当【桃园结义】使用', False), ('harvest', '当【五谷丰登】使用', False), ('fire_attack', '当【火攻】使用', False), ('iron_chain', '当【铁索连环】使用', False)])),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None,
              S("【恶作】已选【闪】→ 当【借刀杀人】使用：将【闪】（♦10）当【借刀杀人】用于…", "ezuo",
              options=["use:card:diamonds_10_contention_1", "borrow_sword"], clickable=["火杀♦4", "闪♦10"],
              dim=["赤兔♥5", "顺手牵羊♦3"], targetable=["AI2", "AI4"],
-             buttons=[('duel', '当【决斗】使用', False), ('dismantle', '当【过河拆桥】使用', False), ('steal', '当【顺手牵羊】使用', False), ('draw_two', '当【无中生有】使用', False), ('borrow_sword', '当【借刀杀人】使用', False), ('barbarians', '当【南蛮入侵】使用', False), ('arrows', '当【万箭齐发】使用', False), ('peach_garden', '当【桃园结义】使用', False), ('harvest', '当【五谷丰登】使用', False)])),
+             buttons=[('duel', '当【决斗】使用', False), ('dismantle', '当【过河拆桥】使用', False), ('steal', '当【顺手牵羊】使用', False), ('draw_two', '当【无中生有】使用', False), ('borrow_sword', '当【借刀杀人】使用', False), ('barbarians', '当【南蛮入侵】使用', False), ('arrows', '当【万箭齐发】使用', False), ('peach_garden', '当【桃园结义】使用', False), ('harvest', '当【五谷丰登】使用', False), ('fire_attack', '当【火攻】使用', False), ('iron_chain', '当【铁索连环】使用', False)])),
             # the aim's place offers 摔角鹰人 and 预言鸟; the plate of 摔角鹰人 is the aim's, not the wielder's
             (lambda m, c: presenter.click_seat(m, c, "AI4"), None,
              S("【恶作】已选【闪】→ 当【借刀杀人】使用→ 洛托姆：其【杀】用于…", "ezuo",
              options=["use:card:diamonds_10_contention_1", "borrow_sword", "target:AI4"], clickable=["火杀♦4", "闪♦10"],
              dim=["赤兔♥5", "顺手牵羊♦3"], targetable=["AI2", "AI4", "AI3", "AI1", "P1", "AI2"], targeted=["AI4"],
-             buttons=[('duel', '当【决斗】使用', False), ('dismantle', '当【过河拆桥】使用', False), ('steal', '当【顺手牵羊】使用', False), ('draw_two', '当【无中生有】使用', False), ('borrow_sword', '当【借刀杀人】使用', False), ('barbarians', '当【南蛮入侵】使用', False), ('arrows', '当【万箭齐发】使用', False), ('peach_garden', '当【桃园结义】使用', False), ('harvest', '当【五谷丰登】使用', False)])),
+             buttons=[('duel', '当【决斗】使用', False), ('dismantle', '当【过河拆桥】使用', False), ('steal', '当【顺手牵羊】使用', False), ('draw_two', '当【无中生有】使用', False), ('borrow_sword', '当【借刀杀人】使用', False), ('barbarians', '当【南蛮入侵】使用', False), ('arrows', '当【万箭齐发】使用', False), ('peach_garden', '当【桃园结义】使用', False), ('harvest', '当【五谷丰登】使用', False), ('fire_attack', '当【火攻】使用', False), ('iron_chain', '当【铁索连环】使用', False)])),
 
         ])
         table, play, model = opened(SEGMENT_GAMES["ezuo"], "ezuo")
         choice = presenter.Choice()
         choice.sync(model)
-        presenter.click_card(model, choice, card(model, "杀", "hearts")["id"])
+        presenter.click_card(model, choice, card(model, "闪")["id"])
 
         presenter.click_button(model, choice, "borrow_sword")
         presenter.click_seat(model, choice, "AI2")
@@ -3765,18 +3767,24 @@ class ChoiceTests(unittest.TestCase):
         told = model["request"]["context"]["segment"]
         # the rules' words name the card the engine's way; the model's are the same words with the sign
         self.assertEqual([place["message"] for place in raw],
-                         ["将一张红色基本牌当非延时锦囊使用。", "当哪种锦囊牌使用？", "将【火杀】（diamonds:4）当【决斗】用于…", "其【杀】用于…"])
+                         ["将一张红色基本牌当非延时锦囊使用。", "当哪种锦囊牌使用？", "将【火杀】（diamonds:4）当【决斗】用于…", "其【杀】用于…",
+                          "再指名一名角色（可不选）。"])   # the rebase's 借刀杀人 asks its extra seat in the same 段 (2026-12-24)
         self.assertEqual([place["message"] for place in told],
-                         ["将一张红色基本牌当非延时锦囊使用。", "当哪种锦囊牌使用？", "将【火杀】（♦4）当【决斗】用于…", "其【杀】用于…"])
-        self.assertEqual(told[2]["says"], {   # the pool of 110: both red basic cards of the hand, four ways each (2026-12-24)
+                         ["将一张红色基本牌当非延时锦囊使用。", "当哪种锦囊牌使用？", "将【火杀】（♦4）当【决斗】用于…", "其【杀】用于…",
+                          "再指名一名角色（可不选）。"])
+        self.assertEqual(told[2]["says"], {   # the pool of 110: both red basic cards of the hand, six ways each (2026-12-24)
             "duel use:card:diamonds_4_contention_1": "将【火杀】（♦4）当【决斗】用于…",
             "dismantle use:card:diamonds_4_contention_1": "将【火杀】（♦4）当【过河拆桥】用于…",
             "steal use:card:diamonds_4_contention_1": "将【火杀】（♦4）当【顺手牵羊】用于…",
             "borrow_sword use:card:diamonds_4_contention_1": "将【火杀】（♦4）当【借刀杀人】用于…",
+            "fire_attack use:card:diamonds_4_contention_1": "将【火杀】（♦4）当【火攻】用于…",
+            "iron_chain use:card:diamonds_4_contention_1": "将【火杀】（♦4）当【铁索连环】用于…",
             "duel use:card:diamonds_10_contention_1": "将【闪】（♦10）当【决斗】用于…",
             "dismantle use:card:diamonds_10_contention_1": "将【闪】（♦10）当【过河拆桥】用于…",
             "steal use:card:diamonds_10_contention_1": "将【闪】（♦10）当【顺手牵羊】用于…",
-            "borrow_sword use:card:diamonds_10_contention_1": "将【闪】（♦10）当【借刀杀人】用于…"})
+            "borrow_sword use:card:diamonds_10_contention_1": "将【闪】（♦10）当【借刀杀人】用于…",
+            "fire_attack use:card:diamonds_10_contention_1": "将【闪】（♦10）当【火攻】用于…",
+            "iron_chain use:card:diamonds_10_contention_1": "将【闪】（♦10）当【铁索连环】用于…"})
 
         for before, after in zip(raw, told):
             self.assertEqual(after["message"], presenter.in_signs(before["message"]))

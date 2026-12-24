@@ -334,8 +334,9 @@ class TableTests(unittest.TestCase):
         carries one) and 洛托姆 (it does itself) go another way for it, the counts again what the suite printed; the 军争 deck joined with its rules
         corrected, and the pull requests of the evenings after it, and #63 and #64 merged in: the games go another way for those too, the
         counts again what the suite printed; 2026-12-24 the thirteen legends of the pack L00 joined the pool the opponents are drawn
-        from, and the counts are what the suite printed once more)."""
-        for hero, met in (("terrakion", 19), ("blaziken", 33), ("klinklang", 14), ("sableye", 23), ("rotom", 39)):
+        from, and the counts are what the suite printed once more; the same day the branch took master again (#67, #69 --
+        the tricks and the computer that knows the deck's cards), and 代拉基翁's eight duels put one 段 more)."""
+        for hero, met in (("terrakion", 20), ("blaziken", 33), ("klinklang", 14), ("sableye", 23), ("rotom", 39)):
 
             seen = 0
             for seed in range(20261300, 20261308):

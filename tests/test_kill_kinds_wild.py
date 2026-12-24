@@ -170,7 +170,9 @@ class TheHooksThatReadAUseTests(SkillCase):
         self.harm(engine, "AI1", "P1", 1, Router({"yinhuo": YES}), nature="fire")
         route = Router({"chuantou:seat": PASS})
         self.assertTrue(kill_at(engine, fire, route))
-        self.assertEqual(self.asked(route), [("AI1", "flash"), ("P1", "chuantou:seat"), ("AI1", "jianxiong")])
+        # the pool of ``all`` grew the pack L00 and the scene's drawn identities moved with it (2026-12-24): 曹操 is no
+        # more the lord, 护驾's window is not opened, and no 闪 is asked of him
+        self.assertEqual(self.asked(route), [("P1", "chuantou:seat"), ("AI1", "jianxiong")])
         self.assertEqual((self.hp(engine, "AI1"), engine.flag("P1", "yinhuo_armed"), engine.flag("P1", "yinhuo_spent")),
                          (2, None, True))
         self.assertEqual(self.lines(engine, mark), [

@@ -14,7 +14,7 @@
   "key_gold": null,
   "font": "art/display.ttf"
  },
- "turn": 26,
+ "turn": 30,
  "phase": "play",
  "phase_name": "出牌阶段",
  "phases": [
@@ -88,71 +88,71 @@
     ],
     "art": null
    },
-   "hp": 3,
+   "hp": 1,
    "max_hp": 4,
    "alive": true,
    "role": "rebel",
    "role_name": "反贼",
    "role_colour": "#dd6b66",
-   "hand": 1,
+   "hand": 0,
    "equips": [
     {
-     "id": "card:spades_2_standard_2",
-     "kind": "double_swords",
-     "name": "雌雄双股剑",
+     "id": "card:diamonds_Q_standard_2",
+     "kind": "halberd",
+     "name": "方天画戟",
      "category": "equipment",
      "subtype": "weapon",
-     "suit": "spades",
-     "rank": "2",
-     "point": 2,
-     "red": false,
-     "suit_name": "黑桃",
-     "colour": "#4f6fae",
-     "tag": "武器",
-     "text": "范围2；杀指定异性角色后，目标可弃1张手牌，或让你摸1张牌。",
-     "art": "art/card/double_swords.png",
-     "face": {
-      "corner": [
-       0.0456,
-       0.0341,
-       0.369,
-       0.1321
-      ],
-      "seal": [
-       0.8671,
-       0.8913,
-       0.0794
-      ],
-      "round": 0.0754
-     },
-     "seal": "2"
-    },
-    {
-     "id": "card:diamonds_K_standard_2",
-     "kind": "zixing",
-     "name": "紫骍",
-     "category": "equipment",
-     "subtype": "horse_minus_one",
      "suit": "diamonds",
-     "rank": "K",
-     "point": 13,
+     "rank": "Q",
+     "point": 12,
      "red": true,
      "suit_name": "方块",
      "colour": "#4f6fae",
+     "tag": "武器",
+     "text": "范围4；最后一张手牌当【杀】使用时，可额外指定至多两名合法目标。",
+     "art": "art/card/halberd.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0398,
+       0.373,
+       0.1392
+      ],
+      "seal": [
+       0.8452,
+       0.8523,
+       0.0972
+      ],
+      "round": 0.0754
+     },
+     "seal": "4"
+    },
+    {
+     "id": "card:hearts_5_standard_2",
+     "kind": "chitu",
+     "name": "赤兔",
+     "category": "equipment",
+     "subtype": "horse_minus_one",
+     "suit": "hearts",
+     "rank": "5",
+     "point": 5,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#4f6fae",
      "tag": "-1 马",
      "text": "-1马；你到其他角色的距离−1。",
-     "art": "art/card/zixing.png",
+     "art": "art/card/chitu.png",
      "face": {
       "corner": [
        0.0516,
        0.0355,
-       0.375,
+       0.377,
        0.1193
       ],
       "seal": [
-       0.8522,
-       0.8885,
-       0.0843
+       0.8581,
+       0.8878,
+       0.0833
       ],
       "round": 0.0754
      },
@@ -164,35 +164,35 @@
      "id": "weapon",
      "name": "武器",
      "card": {
-      "id": "card:spades_2_standard_2",
-      "kind": "double_swords",
-      "name": "雌雄双股剑",
+      "id": "card:diamonds_Q_standard_2",
+      "kind": "halberd",
+      "name": "方天画戟",
       "category": "equipment",
       "subtype": "weapon",
-      "suit": "spades",
-      "rank": "2",
-      "point": 2,
-      "red": false,
-      "suit_name": "黑桃",
+      "suit": "diamonds",
+      "rank": "Q",
+      "point": 12,
+      "red": true,
+      "suit_name": "方块",
       "colour": "#4f6fae",
       "tag": "武器",
-      "text": "范围2；杀指定异性角色后，目标可弃1张手牌，或让你摸1张牌。",
-      "art": "art/card/double_swords.png",
+      "text": "范围4；最后一张手牌当【杀】使用时，可额外指定至多两名合法目标。",
+      "art": "art/card/halberd.png",
       "face": {
        "corner": [
-        0.0456,
-        0.0341,
-        0.369,
-        0.1321
+        0.0476,
+        0.0398,
+        0.373,
+        0.1392
        ],
        "seal": [
-        0.8671,
-        0.8913,
-        0.0794
+        0.8452,
+        0.8523,
+        0.0972
        ],
        "round": 0.0754
       },
-      "seal": "2"
+      "seal": "4"
      }
     },
     {
@@ -209,31 +209,31 @@
      "id": "horse_minus_one",
      "name": "-1 马",
      "card": {
-      "id": "card:diamonds_K_standard_2",
-      "kind": "zixing",
-      "name": "紫骍",
+      "id": "card:hearts_5_standard_2",
+      "kind": "chitu",
+      "name": "赤兔",
       "category": "equipment",
       "subtype": "horse_minus_one",
-      "suit": "diamonds",
-      "rank": "K",
-      "point": 13,
+      "suit": "hearts",
+      "rank": "5",
+      "point": 5,
       "red": true,
-      "suit_name": "方块",
+      "suit_name": "红桃",
       "colour": "#4f6fae",
       "tag": "-1 马",
       "text": "-1马；你到其他角色的距离−1。",
-      "art": "art/card/zixing.png",
+      "art": "art/card/chitu.png",
       "face": {
        "corner": [
         0.0516,
         0.0355,
-        0.375,
+        0.377,
         0.1193
        ],
        "seal": [
-        0.8522,
-        0.8885,
-        0.0843
+        0.8581,
+        0.8878,
+        0.0833
        ],
        "round": 0.0754
       },
@@ -241,7 +241,35 @@
      }
     }
    ],
-   "judge": [],
+   "judge": [
+    {
+     "id": "card:hearts_6_standard_2",
+     "kind": "indulgence",
+     "name": "乐不思蜀",
+     "category": "trick",
+     "subtype": "delayed",
+     "suit": "hearts",
+     "rank": "6",
+     "point": 6,
+     "red": true,
+     "suit_name": "红桃",
+     "colour": "#4c8a5c",
+     "tag": "延时锦囊",
+     "text": "置入一名其他角色的判定区；判定非红桃时，其跳过出牌阶段。",
+     "art": "art/card/indulgence.png",
+     "face": {
+      "corner": [
+       0.0476,
+       0.0341,
+       0.3671,
+       0.1307
+      ],
+      "seal": null,
+      "round": 0.0754
+     },
+     "seal": ""
+    }
+   ],
    "marks": [],
    "distance": 0,
    "current": false,
@@ -251,26 +279,26 @@
      "name": "泥",
      "cards": [
       {
-       "id": "card:spades_A_standard_1",
-       "kind": "lightning",
-       "name": "闪电",
-       "category": "trick",
-       "subtype": "delayed",
-       "suit": "spades",
-       "rank": "A",
-       "point": 1,
-       "red": false,
-       "suit_name": "黑桃",
-       "colour": "#4c8a5c",
-       "tag": "延时锦囊",
-       "text": "置入自己的判定区；判定为黑桃2—9时受到3点伤害，否则传给下一名角色。",
-       "art": "art/card/lightning.png",
+       "id": "card:diamonds_2_standard_1",
+       "kind": "shan",
+       "name": "闪",
+       "category": "basic",
+       "subtype": null,
+       "suit": "diamonds",
+       "rank": "2",
+       "point": 2,
+       "red": true,
+       "suit_name": "方块",
+       "colour": "#b5553f",
+       "tag": "",
+       "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
+       "art": "art/card/shan.png",
        "face": {
         "corner": [
-         0.0476,
-         0.0398,
-         0.3651,
-         0.1349
+         0.0496,
+         0.0384,
+         0.3591,
+         0.1321
         ],
         "seal": null,
         "round": 0.0754
@@ -289,7 +317,7 @@
      "id": "pile:mud",
      "kind": "pile",
      "name": "泥",
-     "tip": "【闪电】（♠A）"
+     "tip": "【闪】（♦2）"
     }
    ]
   },
@@ -428,13 +456,13 @@
     ],
     "art": null
    },
-   "hp": 3,
+   "hp": 2,
    "max_hp": 4,
    "alive": true,
    "role": "lord",
    "role_name": "主公",
    "role_colour": "#e2b23a",
-   "hand": 1,
+   "hand": 0,
    "equips": [],
    "slots": [
     {
@@ -499,7 +527,7 @@
     ],
     "art": null
    },
-   "hp": 4,
+   "hp": 3,
    "max_hp": 4,
    "alive": true,
    "role": null,
@@ -508,66 +536,35 @@
    "hand": 4,
    "equips": [
     {
-     "id": "card:diamonds_Q_standard_2",
-     "kind": "halberd",
-     "name": "方天画戟",
+     "id": "card:spades_2_standard_2",
+     "kind": "double_swords",
+     "name": "雌雄双股剑",
      "category": "equipment",
      "subtype": "weapon",
-     "suit": "diamonds",
-     "rank": "Q",
-     "point": 12,
-     "red": true,
-     "suit_name": "方块",
-     "colour": "#4f6fae",
-     "tag": "武器",
-     "text": "范围4；最后一张手牌当【杀】使用时，可额外指定至多两名合法目标。",
-     "art": "art/card/halberd.png",
-     "face": {
-      "corner": [
-       0.0476,
-       0.0398,
-       0.373,
-       0.1392
-      ],
-      "seal": [
-       0.8452,
-       0.8523,
-       0.0972
-      ],
-      "round": 0.0754
-     },
-     "seal": "4"
-    },
-    {
-     "id": "card:spades_K_standard_1",
-     "kind": "dayuan",
-     "name": "大宛",
-     "category": "equipment",
-     "subtype": "horse_minus_one",
      "suit": "spades",
-     "rank": "K",
-     "point": 13,
+     "rank": "2",
+     "point": 2,
      "red": false,
      "suit_name": "黑桃",
      "colour": "#4f6fae",
-     "tag": "-1 马",
-     "text": "-1马；你到其他角色的距离−1。",
-     "art": "art/card/dayuan.png",
+     "tag": "武器",
+     "text": "范围2；杀指定异性角色后，目标可弃1张手牌，或让你摸1张牌。",
+     "art": "art/card/double_swords.png",
      "face": {
       "corner": [
-       0.0516,
-       0.0298,
-       0.375,
-       0.1207
+       0.0456,
+       0.0341,
+       0.369,
+       0.1321
       ],
       "seal": [
-       0.8601,
-       0.8878,
-       0.0833
+       0.8671,
+       0.8913,
+       0.0794
       ],
       "round": 0.0754
      },
-     "seal": "-1"
+     "seal": "2"
     }
    ],
    "slots": [
@@ -575,35 +572,35 @@
      "id": "weapon",
      "name": "武器",
      "card": {
-      "id": "card:diamonds_Q_standard_2",
-      "kind": "halberd",
-      "name": "方天画戟",
+      "id": "card:spades_2_standard_2",
+      "kind": "double_swords",
+      "name": "雌雄双股剑",
       "category": "equipment",
       "subtype": "weapon",
-      "suit": "diamonds",
-      "rank": "Q",
-      "point": 12,
-      "red": true,
-      "suit_name": "方块",
+      "suit": "spades",
+      "rank": "2",
+      "point": 2,
+      "red": false,
+      "suit_name": "黑桃",
       "colour": "#4f6fae",
       "tag": "武器",
-      "text": "范围4；最后一张手牌当【杀】使用时，可额外指定至多两名合法目标。",
-      "art": "art/card/halberd.png",
+      "text": "范围2；杀指定异性角色后，目标可弃1张手牌，或让你摸1张牌。",
+      "art": "art/card/double_swords.png",
       "face": {
        "corner": [
-        0.0476,
-        0.0398,
-        0.373,
-        0.1392
+        0.0456,
+        0.0341,
+        0.369,
+        0.1321
        ],
        "seal": [
-        0.8452,
-        0.8523,
-        0.0972
+        0.8671,
+        0.8913,
+        0.0794
        ],
        "round": 0.0754
       },
-      "seal": "4"
+      "seal": "2"
      }
     },
     {
@@ -619,37 +616,7 @@
     {
      "id": "horse_minus_one",
      "name": "-1 马",
-     "card": {
-      "id": "card:spades_K_standard_1",
-      "kind": "dayuan",
-      "name": "大宛",
-      "category": "equipment",
-      "subtype": "horse_minus_one",
-      "suit": "spades",
-      "rank": "K",
-      "point": 13,
-      "red": false,
-      "suit_name": "黑桃",
-      "colour": "#4f6fae",
-      "tag": "-1 马",
-      "text": "-1马；你到其他角色的距离−1。",
-      "art": "art/card/dayuan.png",
-      "face": {
-       "corner": [
-        0.0516,
-        0.0298,
-        0.375,
-        0.1207
-       ],
-       "seal": [
-        0.8601,
-        0.8878,
-        0.0833
-       ],
-       "round": 0.0754
-      },
-      "seal": "-1"
-     }
+     "card": null
     }
    ],
    "judge": [],
@@ -705,14 +672,77 @@
     ],
     "art": null
    },
-   "hp": 0,
+   "hp": 4,
    "max_hp": 4,
-   "alive": false,
-   "role": "rebel",
-   "role_name": "反贼",
-   "role_colour": "#dd6b66",
-   "hand": 0,
-   "equips": [],
+   "alive": true,
+   "role": null,
+   "role_name": null,
+   "role_colour": null,
+   "hand": 3,
+   "equips": [
+    {
+     "id": "card:diamonds_K_contention_1",
+     "kind": "hualiu",
+     "name": "骅骝",
+     "category": "equipment",
+     "subtype": "horse_plus_one",
+     "suit": "diamonds",
+     "rank": "K",
+     "point": 13,
+     "red": true,
+     "suit_name": "方块",
+     "colour": "#4f6fae",
+     "tag": "+1 马",
+     "text": "+1马；其他角色到你的距离+1。",
+     "art": "art/card/hualiu.png",
+     "face": {
+      "corner": [
+       0.0496,
+       0.0369,
+       0.3651,
+       0.1364
+      ],
+      "seal": [
+       0.8661,
+       0.8601,
+       0.0823
+      ],
+      "round": 0.0754
+     },
+     "seal": "+1"
+    },
+    {
+     "id": "card:spades_K_standard_1",
+     "kind": "dayuan",
+     "name": "大宛",
+     "category": "equipment",
+     "subtype": "horse_minus_one",
+     "suit": "spades",
+     "rank": "K",
+     "point": 13,
+     "red": false,
+     "suit_name": "黑桃",
+     "colour": "#4f6fae",
+     "tag": "-1 马",
+     "text": "-1马；你到其他角色的距离−1。",
+     "art": "art/card/dayuan.png",
+     "face": {
+      "corner": [
+       0.0516,
+       0.0298,
+       0.375,
+       0.1207
+      ],
+      "seal": [
+       0.8601,
+       0.8878,
+       0.0833
+      ],
+      "round": 0.0754
+     },
+     "seal": "-1"
+    }
+   ],
    "slots": [
     {
      "id": "weapon",
@@ -727,17 +757,77 @@
     {
      "id": "horse_plus_one",
      "name": "+1 马",
-     "card": null
+     "card": {
+      "id": "card:diamonds_K_contention_1",
+      "kind": "hualiu",
+      "name": "骅骝",
+      "category": "equipment",
+      "subtype": "horse_plus_one",
+      "suit": "diamonds",
+      "rank": "K",
+      "point": 13,
+      "red": true,
+      "suit_name": "方块",
+      "colour": "#4f6fae",
+      "tag": "+1 马",
+      "text": "+1马；其他角色到你的距离+1。",
+      "art": "art/card/hualiu.png",
+      "face": {
+       "corner": [
+        0.0496,
+        0.0369,
+        0.3651,
+        0.1364
+       ],
+       "seal": [
+        0.8661,
+        0.8601,
+        0.0823
+       ],
+       "round": 0.0754
+      },
+      "seal": "+1"
+     }
     },
     {
      "id": "horse_minus_one",
      "name": "-1 马",
-     "card": null
+     "card": {
+      "id": "card:spades_K_standard_1",
+      "kind": "dayuan",
+      "name": "大宛",
+      "category": "equipment",
+      "subtype": "horse_minus_one",
+      "suit": "spades",
+      "rank": "K",
+      "point": 13,
+      "red": false,
+      "suit_name": "黑桃",
+      "colour": "#4f6fae",
+      "tag": "-1 马",
+      "text": "-1马；你到其他角色的距离−1。",
+      "art": "art/card/dayuan.png",
+      "face": {
+       "corner": [
+        0.0516,
+        0.0298,
+        0.375,
+        0.1207
+       ],
+       "seal": [
+        0.8601,
+        0.8878,
+        0.0833
+       ],
+       "round": 0.0754
+      },
+      "seal": "-1"
+     }
     }
    ],
    "judge": [],
    "marks": [],
-   "distance": null,
+   "distance": 1,
    "current": false,
    "piles": [],
    "states": [],
@@ -746,18 +836,21 @@
    "chips": []
   }
  ],
- "hand": [
-  {
-   "id": "card:hearts_2_standard_1",
+ "hand": [],
+ "table": {
+  "deck": 69,
+  "discard_count": 76,
+  "discard_top": {
+   "id": "card:diamonds_8_standard_1",
    "kind": "shan",
    "name": "闪",
    "category": "basic",
    "subtype": null,
-   "suit": "hearts",
-   "rank": "2",
-   "point": 2,
+   "suit": "diamonds",
+   "rank": "8",
+   "point": 8,
    "red": true,
-   "suit_name": "红桃",
+   "suit_name": "方块",
    "colour": "#b5553f",
    "tag": "",
    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
@@ -772,69 +865,62 @@
     "seal": null,
     "round": 0.0754
    },
-   "seal": "",
-   "usable": false,
-   "n_actions": 0,
-   "option": null
-  }
- ],
- "table": {
-  "deck": 33,
-  "discard_count": 63,
-  "discard_top": {
-   "id": "card:clubs_A_standard_2",
-   "kind": "duel",
-   "name": "决斗",
-   "category": "trick",
-   "subtype": "immediate",
-   "suit": "clubs",
-   "rank": "A",
-   "point": 1,
-   "red": false,
-   "suit_name": "梅花",
-   "colour": "#4c8a5c",
-   "tag": "锦囊",
-   "text": "目标先打出【杀】，之后双方轮流打；先不能或不愿继续的一方受到对方1点伤害。",
-   "art": "art/card/duel.png",
-   "face": {
-    "corner": [
-     0.0496,
-     0.0384,
-     0.3591,
-     0.1293
-    ],
-    "seal": null,
-    "round": 0.0754
-   },
    "seal": ""
   }
  },
  "stage": {
-  "kind": "play",
-  "text": "迅捷虫使用【杀】",
-  "actor": "AI1",
+  "kind": "response",
+  "text": "凯鲁迪欧打出【闪】",
+  "actor": "AI2",
   "cards": [
    {
-    "id": "card:spades_8_standard_1",
-    "kind": "sha",
-    "name": "杀",
+    "id": "card:hearts_A_standard_2",
+    "kind": "arrows",
+    "name": "万箭齐发",
+    "category": "trick",
+    "subtype": "immediate",
+    "suit": "hearts",
+    "rank": "A",
+    "point": 1,
+    "red": true,
+    "suit_name": "红桃",
+    "colour": "#4c8a5c",
+    "tag": "锦囊",
+    "text": "其他角色依次打出【闪】；未打出者受到此牌使用者造成的1点伤害。",
+    "art": "art/card/arrows.png",
+    "face": {
+     "corner": [
+      0.0476,
+      0.0398,
+      0.3611,
+      0.1321
+     ],
+     "seal": null,
+     "round": 0.0754
+    },
+    "seal": ""
+   },
+   {
+    "id": "card:diamonds_8_standard_1",
+    "kind": "shan",
+    "name": "闪",
     "category": "basic",
     "subtype": null,
-    "suit": "spades",
+    "suit": "diamonds",
     "rank": "8",
     "point": 8,
-    "red": false,
-    "suit_name": "黑桃",
+    "red": true,
+    "suit_name": "方块",
     "colour": "#b5553f",
     "tag": "",
-    "text": "出牌阶段，选攻击范围内的一名其他角色。对方可打出【闪】抵消，否则受到1点伤害。",
-    "art": "art/card/sha.png",
+    "text": "规则要求使用或打出【闪】时响应；通常用于抵消【杀】。",
+    "art": "art/card/shan.png",
     "face": {
      "corner": [
       0.0496,
-      0.0369,
-      0.4147,
-      0.1264
+      0.0384,
+      0.3591,
+      0.1321
      ],
      "seal": null,
      "round": 0.0754
@@ -842,15 +928,13 @@
     "seal": ""
    }
   ],
-  "targets": [
-   "P1"
-  ],
+  "targets": [],
   "damage": false,
-  "name": "杀",
-  "line": "迅捷虫发动专爱，此牌是本阶段首张牌且仅有一个目标，不可被响应。"
+  "name": "闪",
+  "line": "凯鲁迪欧打出或视为打出【闪】。"
  },
  "request": {
-  "id": 194,
+  "id": 228,
   "kind": "prompt",
   "seat": "P1",
   "prompt": "naili",
@@ -887,26 +971,38 @@
  },
  "log": [
   {
-   "seq": 422,
-   "turn": 26,
-   "text": "【杀】已锁定重泥挽马为实际目标。",
+   "seq": 496,
+   "turn": 30,
+   "text": "凯鲁迪欧为万箭齐发打出【闪】。",
    "private": false,
    "parts": [
-    "【杀】",
+    "凯鲁迪欧为万箭齐发打出【闪】",
     "（",
     {
-     "suit": "spades",
+     "suit": "diamonds",
      "rank": "8"
     },
     "）",
-    "已锁定重泥挽马为实际目标。"
+    "。"
    ],
-   "kind": "target",
+   "kind": "response",
+   "level": 0,
+   "owner": null
+  },
+  {
+   "seq": 497,
+   "turn": 30,
+   "text": "无懈响应链结束，当前目标的锦囊效果生效。",
+   "private": false,
+   "parts": [
+    "无懈响应链结束，当前目标的锦囊效果生效。"
+   ],
+   "kind": "chain",
    "level": 1,
    "owner": null
   }
  ],
  "sounds": [],
  "result": null,
- "seq": 422
+ "seq": 497
 }

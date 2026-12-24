@@ -1141,9 +1141,11 @@ class TheChainUsedAtOnceTests(unittest.TestCase):
         self.assertTrue(sc.play(game, "skill:yuzhi", route))
         self.assertEqual(sc.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("AI1", "ask:yuzhi"),
                                            ("AI1", "ask:yuzhi:use"), ("P1", "yuzhi:rest")])
-        self.assertEqual((chained(game), sc.zone(game, card)), (["AI4"], "discard_pile"))
+        # the pool of ``all`` grew the pack L00 and the scene's drawn identities moved with it (2026-12-24): 曹操 reads
+        # 孙权 as of its side no more, and chains him, not 甄姬
+        self.assertEqual((chained(game), sc.zone(game, card)), (["AI2"], "discard_pile"))
         self.assertEqual(sc.texts(game)[-4:-1], ["预言鸟发动预知，将【铁索连环】（spades:J）交给曹操。", "曹操使用【铁索连环】。",
-                                                 "甄姬横置武将牌，进入连环状态。"])
+                                                 "孙权横置武将牌，进入连环状态。"])
         # 不眠, the seat not the person's own: asked one after the other, as a computer is
         game, card = chain_on_the_pile("hoothoot", "shan")
         me = ai.make_ai_policies(game.state.players, seed=20261211, difficulty=Difficulty("medium"))["P1"]
