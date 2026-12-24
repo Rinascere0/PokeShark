@@ -39,6 +39,7 @@ class JinshuTests(SkillCase):
 class ShanchongTests(SkillCase):
     def test_without_it_the_black_kill_dies_on_the_shield(self) -> None:
         engine = self.scene(ALOLA)
+        self.clear_hand(engine, "P1")            # the deal of the deck 军争 holds a 火杀: the play takes its action
         self.equip(engine, "AI1", "renwang_shield")
         self.clear_hand(engine, "AI1")
         self.give(engine, "P1", "sha", suit="spades")
@@ -49,6 +50,7 @@ class ShanchongTests(SkillCase):
 
     def test_pierced_the_shield_is_ignored(self) -> None:
         engine = self.scene(ALOLA)
+        self.clear_hand(engine, "P1")
         self.equip(engine, "AI1", "renwang_shield")
         self.clear_hand(engine, "AI1")
         self.give(engine, "P1", "sha", suit="spades")
@@ -59,6 +61,7 @@ class ShanchongTests(SkillCase):
 
     def test_pierced_for_a_card_the_hit_seat_loses_one_after_the_damage(self) -> None:
         engine = self.scene(ALOLA)
+        self.clear_hand(engine, "P1")
         self.clear_hand(engine, "AI1")
         theirs = self.give(engine, "AI1", "tao")[0]
         self.give(engine, "P1", "sha")
@@ -71,6 +74,7 @@ class ShanchongTests(SkillCase):
 
     def test_a_point_of_armour_buys_one_more_damage(self) -> None:
         engine = self.scene(ALOLA)
+        self.clear_hand(engine, "P1")            # the deal of the deck 军争 holds a 火杀: the play takes its action
         engine.gain_armour("P1", 1)
         self.clear_hand(engine, "AI1")
         self.give(engine, "P1", "sha")

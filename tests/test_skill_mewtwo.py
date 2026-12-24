@@ -13,6 +13,7 @@ KANTO = ("mewtwo", "mew", "caocao", "caocao", "caocao")
 class JipoTests(SkillCase):
     def test_the_answer_of_the_same_category_answers_and_knocks_the_window_of_weiya(self) -> None:
         engine = self.scene(DUEL)
+        self.clear_hand(engine, "AI1")                       # 曹操 answers with what it holds: only the 桃
         tao = self.give(engine, "P1", "tao")[0]              # 桃: the card shown and thrown away
         theirs = self.give(engine, "AI1", "tao")[0]
         mark = len(self.texts(engine))

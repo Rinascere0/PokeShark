@@ -62,6 +62,7 @@ class DikongTests(SkillCase):
 
     def test_a_hit_is_one_more_for_a_life(self) -> None:
         engine = self.scene(KALOS)
+        self.clear_hand(engine, "P1")            # the deal of the deck 军争 holds a 火杀: the play takes its action
         life_card = self.give(engine, "P1", "shan")[0]
         self.set_life(engine, life_card)
         self.clear_hand(engine, "AI1")

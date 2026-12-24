@@ -107,7 +107,7 @@ class ShizuTests(SkillCase):
         self.assertTrue(self.play(engine, "play:dismantle", route))
         self.assertTrue(self.play(engine, "play:kill", route))
         self.assertEqual([line for line in self.lines(engine, mark) if "始祖" in line or "亮出" in line], [
-            "亮出牌堆顶1张牌：【桃】（hearts:3）。",
+            "亮出牌堆顶1张牌：【桃】（hearts:4）。",       # the first 桃 of the draw pile: ♥4 since the 军争篇 merged in
             "梦幻发动始祖，【桃】的类别本阶段已使用，梦幻获得此牌。"])
         self.assertIn(shown, self.cards(engine, "AI1"))
         self.assertEqual(engine.times_used("AI1", "shizu", "round"), 1)

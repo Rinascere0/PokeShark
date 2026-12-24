@@ -924,7 +924,7 @@ class TableTests(unittest.TestCase):
                          (PROMPT, "yingyong:card", "英勇", "将一张【杀】当【决斗】使用。", "P1"))
         self.assertEqual((segment.min_choices, segment.max_choices), (0, 2))
         self.assertEqual([(option["id"], option.get("slot"), option["category"]) for option in segment.options],
-                         [("pass", None, "pass"), ("use:card:spades_8_standard_1", 0, "use"), ("use:card:spades_8_standard_2", 0, "use"),
+                         [("pass", None, "pass"), ("use:card:spades_7_standard_2", 0, "use"), ("use:card:spades_8_standard_1", 0, "use"),
                           ("target:AI4", 1, "target"), ("target:AI3", 1, "target"), ("target:AI1", 1, "target"), ("target:AI2", 1, "target")])
         self.assertEqual([place["kind"] for place in segment.context["segment"]], ["yingyong:card", "yingyong:seat"])
         view = self.table.view("P1")
@@ -933,10 +933,10 @@ class TableTests(unittest.TestCase):
 
     def test_what_is_not_an_answer_of_a_段_is_refused_before_anything_moves(self) -> None:
         before = the_same(self.table)
-        for ids, reason in ((["use:card:spades_8_standard_2"], "bad_count"), (["target:AI1"], "bad_count"),
-                            (["pass", "use:card:spades_8_standard_2"], "bad_count"), (["use:card:none"], "not_offered"),
-                            (["target:AI4", "use:card:spades_8_standard_2", "target:nowhere"], "not_offered"),
-                            (["use:card:spades_8_standard_2", "target:AI4", "target:AI3"], "bad_count")):
+        for ids, reason in ((["use:card:spades_8_standard_1"], "bad_count"), (["target:AI1"], "bad_count"),
+                            (["pass", "use:card:spades_8_standard_1"], "bad_count"), (["use:card:none"], "not_offered"),
+                            (["target:AI4", "use:card:spades_8_standard_1", "target:nowhere"], "not_offered"),
+                            (["use:card:spades_8_standard_1", "target:AI4", "target:AI3"], "bad_count")):
             with self.subTest(ids=ids), self.assertRaises(Refused) as refused:
                 self.table.step(self.segment.id, {"type": "choice", "ids": ids})
             self.assertEqual((refused.exception.reason, refused.exception.request_id), (reason, self.segment.id))

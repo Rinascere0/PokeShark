@@ -15,12 +15,14 @@ def every_card(request) -> tuple[str, ...]:
 class ZhenzhiTests(SkillCase):
     def test_the_seat_that_shows_ends_with_both_hands_open(self) -> None:
         engine = self.scene(UNOVA)
-        self.give(engine, "P1", "tao")
+        self.clear_hand(engine, "P1")            # the shown hands are pinned whole: dealt hands of the deck 军争
+        self.clear_hand(engine, "AI1")
+        self.give(engine, "P1", "tao", "shan")
         mark = len(self.texts(engine))
         self.acted(engine, "skill:zhenzhi", Router({"ask:zhenzhi:answer": "show"}))
         self.assertEqual([line for line in self.lines(engine, mark) if "展示所有手牌" in line][:2], [
-            "莱希拉姆展示所有手牌：【杀】（clubs:10）、【青龙偃月刀】（spades:5）、【顺手牵羊】（spades:4）、【杀】（spades:8）、【桃】（hearts:4）。",
-            "曹操展示所有手牌：【杀】（clubs:9）、【寒冰剑】（spades:2）、【八卦阵】（clubs:2）、【大宛】（spades:K）。"])
+            "莱希拉姆展示所有手牌：【桃】（hearts:4）、【闪】（hearts:2）。",
+            "曹操展示所有手牌：。"])
 
     def test_the_seat_that_gives_draws_the_holder_two(self) -> None:
         engine = self.scene(UNOVA)
@@ -34,6 +36,7 @@ class ZhenzhiTests(SkillCase):
 class QingyanTests(SkillCase):
     def test_reds_not_fewer_than_blacks_the_blow_hurts_one_more(self) -> None:
         engine = self.scene(UNOVA)
+        self.clear_hand(engine, "P1")            # the deal of the deck 军争 holds a 火杀: the play takes its action
         self.give(engine, "P1", "sha")
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "tao")          # red, and nothing to answer with
@@ -45,6 +48,7 @@ class QingyanTests(SkillCase):
 
     def test_blacks_not_fewer_the_shown_cards_answer_nothing(self) -> None:
         engine = self.scene(UNOVA)
+        self.clear_hand(engine, "P1")
         self.give(engine, "P1", "sha")
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "shan")

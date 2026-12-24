@@ -331,10 +331,11 @@ class TableTests(unittest.TestCase):
         counts are what the probe printed again; the fourth step makes one-seat 段 of the asked single-seat skills
         too, and 洛托姆's count is what the probe printed once more; 2026-12-23 the person's seat is asked of the 八卦阵
         alone before any 闪, the games of 代拉基翁, 火焰鸡 and 齿轮怪 go another way, and the counts are what the suite printed; the same day the 半心 opened, and the games of 勾魂眼 (its opponent
-        carries one) and 洛托姆 (it does itself) go another way for it, the counts again what the suite printed;
-        2026-12-24 the thirteen legends of the pack L00 joined the pool the opponents are drawn from, and the counts
-        are what the suite printed once more)."""
-        for hero, met in (("terrakion", 32), ("blaziken", 34), ("klinklang", 16), ("sableye", 16), ("rotom", 14)):
+        carries one) and 洛托姆 (it does itself) go another way for it, the counts again what the suite printed; the 军争 deck joined with its rules
+        corrected, and the pull requests of the evenings after it, and #63 and #64 merged in: the games go another way for those too, the
+        counts again what the suite printed; 2026-12-24 the thirteen legends of the pack L00 joined the pool the opponents are drawn
+        from, and the counts are what the suite printed once more)."""
+        for hero, met in (("terrakion", 19), ("blaziken", 33), ("klinklang", 14), ("sableye", 23), ("rotom", 39)):
 
             seen = 0
             for seed in range(20261300, 20261308):

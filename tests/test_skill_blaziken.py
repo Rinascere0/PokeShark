@@ -35,11 +35,12 @@ class ShengquanTests(SkillCase):
         took the phase's one -- found the day the pack L00's 雷击 needed the same way; what
         ``tmp/probe_shengquan_count.py`` of the round's folder printed.)"""
         engine = self.scene(DUEL)
-        self.give(engine, "P1", "dismantle")
+        self.clear_hand(engine, "P1")                # the kills pinned below are the hand's own: the deck 军争's deal
+        self.give(engine, "P1", "dismantle", "sha", "sha")
         self.assertTrue(self.play(engine, "skill:shengquan:AI1", Router({"shengquan:card": "first"})))
         self.assertEqual(self.hp(engine, "AI1"), 3)
         kills = {item.action_id for item in engine.available_actions("P1") if item.action_id.startswith("play:kill:")}
-        self.assertEqual(kills, {"play:kill:card:clubs_9_standard_1:AI1", "play:kill:card:spades_8_standard_1:AI1"})   # both 杀
+        self.assertEqual(len(kills), 2, kills)   # both 杀 of the hand, neither spent by 升拳's own
 
     def test_a_dodged_kill_draws_nothing(self) -> None:
         engine = self.scene(DUEL)
