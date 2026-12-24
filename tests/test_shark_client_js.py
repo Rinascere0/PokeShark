@@ -1825,7 +1825,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(started["sent"], [dict(opened, hero=None, seed=None, pool="wild+B00")])
         # only what changed is kept: the pool of heroes is kept as the mode and the difficulty are
         self.assertEqual(started["kept"], {"pokeshark.settings.mode": "duel", "pokeshark.settings.difficulty": "simple",
-                                           "pokeshark.settings.pool": "wild+B00"})
+                                           "pokeshark.settings.pool": "wild+B00", "pokeshark.settings.pick": "0"})
 
     def test_what_was_played_last_time_is_chosen_again_and_what_is_not_known_any_more_is_the_first(self):
         kept = {"pokeshark.settings.mode": "five_player_identity", "pokeshark.settings.difficulty": "hard",
@@ -1898,10 +1898,12 @@ class ClientTests(unittest.TestCase):
                          (0, 1 + len(both), ["每局从 36 个武将里抽一个。"], ["B00", "E03"]))
         opened = {"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": None, "identity": None,
                   "seed": None, "pool": "wild+B00+E03"}
+        # the pick is off and is said in nothing: the message of a page of before there was the pick would do
         self.assertEqual((started["sent"], started["state"]["last"]), ([opened], {"mode": "duel", "difficulty": "simple", "hero": None,
-                                                                                "identity": None, "seed": None, "pool": "wild+B00+E03"}))
+                                                                                "identity": None, "seed": None, "pool": "wild+B00+E03",
+                                                                                "pick": False}))
         self.assertEqual(started["kept"], {"pokeshark.settings.mode": "duel", "pokeshark.settings.difficulty": "simple",
-                                           "pokeshark.settings.pool": "wild+B00+E03"})
+                                           "pokeshark.settings.pool": "wild+B00+E03", "pokeshark.settings.pick": "0"})
         # what was played last time: the pool and a hero of it are chosen again; a hero that is not in the pool gives way
         reading = self.play(form=self.form, store={"pokeshark.settings.pool": "standard", "pokeshark.settings.hero": "caocao"})[0]["reading"]
         self.assertEqual(([item[0] for item in reading["pools"] if item[2]], reading["hero"]),

@@ -197,6 +197,79 @@
 .sk-actions { display: flex; align-items: center; gap: 10px; }
 .sk-actions-space { flex: 1; }
 
+/* the pick of heroes (选将, 2026-12-25; shark.js ``drawDraft``, ui/draft.py): the screen a game of the pick shows
+   before its table is laid out.  A panel as the set-up's is: what the request says at its head, the picks already
+   made as chips under it, then the candidates -- a card of a hero each, a portrait, its kingdom as a badge over it,
+   its name, its vigour and the names of its skills --, and at the foot the keys: 离开 at the left, 确定 at the
+   right, dark until a candidate is clicked.  A candidate another seat's pick has taken is dim and says 已被选 */
+.sk-draft {
+    flex: 1 1 auto; min-height: 0; padding: 12px; overflow: auto;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+}
+.sk-draft-panel {
+    width: 100%; max-width: 900px; min-height: 0; padding: 18px 22px;
+    color: var(--sk-text); background: var(--sk-panel-picture); border: 1px solid var(--sk-border); border-radius: 8px;
+    display: flex; flex-direction: column; gap: 10px;
+}
+.sk-draft-title { margin: 0; font-size: 20px; font-weight: 700; }
+.sk.has-font .sk-draft-title { font-family: var(--sk-display); }
+.sk-draft-message { margin: 0; color: var(--sk-muted); font-size: 13px; }
+.sk-draft-taken { display: flex; flex-wrap: wrap; gap: 8px; }
+.sk-draft-chip {
+    padding: 4px 10px; border: 1px solid var(--sk-border); border-radius: 14px; font-size: 12px;
+    color: var(--sk-text); background: var(--sk-card);
+}
+.sk-draft-cards {
+    flex: 1 1 auto; min-height: 0; display: flex; flex-wrap: wrap; gap: 10px;
+    justify-content: center; align-content: flex-start; overflow: auto; padding: 4px 2px;
+}
+.sk-candidate {
+    position: relative; width: 150px; padding: 10px 8px 8px; min-height: 40px;
+    color: var(--sk-text); background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 8px;
+    font: inherit; line-height: inherit; text-align: center; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.sk-candidate:hover:not(:disabled) { border-color: var(--sk-highlight); background: var(--sk-hover); }
+.sk-candidate.is-picked {
+    border-color: var(--sk-highlight); border-width: 2px; padding: 9px 7px 7px; font-weight: 700;
+    background: var(--sk-hover);
+}
+.sk-candidate:focus-visible { border-color: var(--sk-accent); outline: none; }
+.sk-candidate-portrait {
+    position: relative; width: 96px; height: 96px; border: 1px solid var(--sk-border); border-radius: 6px;
+    overflow: hidden; isolation: isolate; background: var(--sk-surface);
+    background-image: var(--sk-portrait, none); background-position: center top; background-size: cover;
+}
+@supports (background-image: linear-gradient(color-mix(in srgb, red 40%, blue))) {
+    .sk-candidate-portrait {
+        background-image: var(--sk-portrait, none),
+            linear-gradient(color-mix(in srgb, var(--kingdom, #9a9a9a) 38%, #000000), var(--sk-surface));
+        background-size: cover, auto;
+    }
+}
+.sk-candidate-sprite { max-width: calc(100% - 8px); max-height: calc(100% - 8px); margin: auto; object-fit: contain; }
+.sk-candidate-badge {
+    position: absolute; left: 0; top: 0; padding: 1px 6px; font-size: 10px; font-weight: 700;
+    color: var(--sk-on-primary); background: var(--kingdom, var(--sk-border)); border-radius: 0 0 6px 0;
+}
+.sk-candidate-name { font-size: 15px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk.has-font .sk-candidate-name { font-family: var(--sk-display); }
+.sk-candidate-vigour { font-size: 11px; color: var(--sk-muted); }
+.sk-candidate-skills { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; min-height: 20px; }
+.sk-candidate-skill {
+    padding: 1px 6px; font-size: 11px; font-weight: 700; color: var(--sk-text);
+    background: var(--sk-surface); border: 1px solid var(--sk-edge-dim); border-radius: 4px;
+}
+.sk-candidate-skill.is-more { color: var(--sk-muted); font-weight: 400; }
+.sk-candidate.is-dim { cursor: default; }
+.sk-candidate.is-dim .sk-candidate-portrait { filter: grayscale(0.8) brightness(0.6); }
+.sk-candidate-taken {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--sk-muted); font-size: 13px; font-weight: 700;
+}
+.sk-draft-foot { flex: none; display: flex; align-items: center; gap: 10px; }
+.sk-draft-room { flex: 1; }
+
 /* the codex (图鉴, 2026-12-17; shark.js ``drawCodex``, ui/codex.py): the reference the set-up's key opens, left by its own key.
    A panel as tall as the page and as wide as the desktop page's (960): its head -- the name, a key for each tab, and the key
    that goes back --; under it, at the left, the groups of the tab on their keys, what the group shown is about, and an entry

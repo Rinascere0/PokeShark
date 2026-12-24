@@ -4045,7 +4045,8 @@ class ArtTests(unittest.TestCase):
         games the key that confirms says one of ``KEY_WORDS``."""
         words = presenter.display_words(self.theme)
         self.assertEqual(words, [self.theme.data["cards"][kind.kind_id]["name"] for kind in card_data.CARD_KINDS]
-                         + [self.theme.data["heroes"][hero.hero_id]["name"] for hero in hero_data.HEROES] + list(presenter.KEY_WORDS))
+                         + [self.theme.data["heroes"][hero.hero_id]["name"] for hero in hero_data.HEROES]
+                         + list(presenter.KEY_WORDS) + list(presenter.DRAFT_WORDS))
         self.assertEqual(presenter.KEY_WORDS, ("结束回合", "取消", "直接看结局", "使用", "弃置", "确定"))
         said = set()
         for setup in (GAME, dict(mode="duel", difficulty="medium", seed=BASE_SEED), dict(mode="two_heroes", difficulty="hard", seed=5)):

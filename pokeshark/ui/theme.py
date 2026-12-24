@@ -142,6 +142,9 @@ QPushButton#Skill:checked { background: __PRIMARY_PICTURE__; border-color: @high
 QLabel#SkillTag { color: @muted@; background: @card@; border: 1px solid @border@; border-radius: 6px; font-size: 12px; }
 QPushButton#Option { padding: 4px 10px; text-align: left; }
 QPushButton#Pack { padding: 5px 8px; font-size: 12px; }     /* the keys of the packs: six in one line of the set-up */
+/* the screen of the pick of heroes (ui/draft.py): the row of the candidates scrolls where a lord's eight do not fit */
+QScrollArea#DraftScroll { background: transparent; border: none; }
+QWidget#DraftHolder { background: transparent; }
 /* the codex (ui/codex.py): the lines of the entry shown; the keys of the groups of a tab are the keys of the packs, and an
    entry is a small key -- the colour of a hero's kingdom along the left of it is the page's to set */
 QPushButton#CodexEntry { padding: 5px 9px; font-size: 12px; }
@@ -163,6 +166,11 @@ QScrollBar::handle:vertical { background: @edge_dim@; border-radius: 4px; min-he
 QScrollBar::handle:vertical:hover { background: @border@; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
+QScrollBar:horizontal { background: transparent; height: 8px; margin: 2px; }
+QScrollBar::handle:horizontal { background: @edge_dim@; border-radius: 4px; min-width: 24px; }
+QScrollBar::handle:horizontal:hover { background: @border@; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
 QToolTip { background: @tooltip@; color: @text@; border: 1px solid @border@; padding: 5px 7px; font-size: 12px; }
 """
 

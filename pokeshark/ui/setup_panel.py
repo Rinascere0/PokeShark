@@ -21,6 +21,10 @@ DRAWN = "随机"
 LEAVE = "返回大厅"
 PACKS = "扩展包"
 CODEX = "图鉴"
+PICK = "选将"
+"""The key that turns the pick of heroes on (2026-12-25, ``engine/draft.py``): the heroes are not drawn -- the game
+asks its modes' candidates and the person (and, for the computer seats, the seed) chooses one each.  Off where
+nothing was kept: a game that does not ask for the pick is laid out as it always was."""
 
 
 class SetupPanel(QFrame):
@@ -154,6 +158,17 @@ class SetupPanel(QFrame):
         self.heroes = QComboBox()
         self.heroes.setMinimumWidth(300)
         hero_row.addWidget(self.heroes, 1)
+        # the pick of heroes (选将, 2026-12-25): the list of heroes names the hero drawn for the person, and is
+        # not asked of a game of the pick -- its screen (``ui/draft.py``) asks the candidates instead.  Off where
+        # nothing was kept: a game that does not ask for the pick is laid out as it always was (the corpus, the
+        # records); the key is kept once it is pressed.
+        self.btn_pick = QPushButton(PICK)
+        self.btn_pick.setCheckable(True)
+        self.btn_pick.setChecked(False)
+        self.btn_pick.setMinimumHeight(34)
+        self.btn_pick.setToolTip("选将：开局先抽各模式的候选武将，你和电脑各选一名（不勾就按这个列表抽武将）")
+        self.btn_pick.toggled.connect(lambda _on=False: self._pick_changed())
+        hero_row.addWidget(self.btn_pick)
         self.lbl_hero = WrappedLabel(least=58)
         self.lbl_hero.setObjectName("Hint")
         box.addWidget(self.lbl_hero)
@@ -244,6 +259,8 @@ class SetupPanel(QFrame):
         index = self.roles.findData(chosen.get("identity", ""))
         self.roles.setCurrentIndex(max(index, 0))
         self.seed.setText("")
+        # the pick of heroes: off where nothing was kept (the key is off as it is made)
+        self.btn_pick.setChecked(bool(chosen.get("pick", False)))
         if self._pools:
             pool, packs = (presenter.pool_chosen(str(chosen.get("pool", ""))) if self._packs
                            else (str(chosen.get("pool", "")), ()))
@@ -256,10 +273,17 @@ class SetupPanel(QFrame):
 
     def chosen(self) -> dict:
         chosen = {"mode": self._chosen(self._mode_buttons), "difficulty": self._chosen(self._difficulty_buttons),
-                  "hero": self.heroes.currentData(), "identity": self.roles.currentData()}
+                  "hero": self.heroes.currentData(), "identity": self.roles.currentData(),
+                  "pick": self.btn_pick.isChecked()}
         if self._pools:
             chosen["pool"] = self.pool_written()
         return chosen
+
+    def _pick_changed(self) -> None:
+        """The pick of heroes came on or went off: the list of heroes answers only a game of the drawn heroes,
+        and the line under the row says what the game will ask instead."""
+        self.heroes.setEnabled(not self.btn_pick.isChecked())
+        self._hero_changed()
 
     def pool(self) -> str:
         """The pool of heroes chosen (the first where none is); empty where the form names none."""
@@ -368,6 +392,10 @@ class SetupPanel(QFrame):
 
     def _hero_changed(self) -> None:
         hero = self._heroes.get(self.heroes.currentData())
+        if self.btn_pick.isChecked():
+            self.lbl_hero.setText("选将开启：开局按模式抽候选武将——斗将和地主5选1、农民3选1；欢乐成双你和队友共用10个；"
+                                  "身份局先抽身份再5选1，主公额外抽3个传说宝可梦、先选。")
+            return
         if hero is None:
             self.lbl_hero.setText(f"每局从 {self._offered} 个武将里抽一个。")
             return

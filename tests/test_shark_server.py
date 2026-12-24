@@ -204,7 +204,7 @@ class LinkTests(LinkCase):
             ({"request": number, "answer": {"type": "choice", "ids": ["nope"]}}, (1, "not_allowed", takes + "'choice'")),
             ({"request": number, "answer": {"type": "end"}}, (1, "not_allowed", takes + "'end'")),
             ({"request": number, "answer": {"type": "resign", "why": "x"}}, (1, "bad_answer", "a resign answer has the keys type")),
-            ({"request": number, "answer": {"type": AUTO}}, (1, "not_allowed", "the computer answers for the player's own play or prompt only")),
+            ({"request": number, "answer": {"type": AUTO}}, (1, "not_allowed", "the computer answers for the player's own play, prompt or pick only")),
             ({"request": number, "answer": "presented"}, (1, "bad_answer", "an answer is an object with a type")),
             ({"request": number, "answer": {"type": "presented"}, "more": 1}, (None, "message", keys_word)),
             ({"request": number}, (None, "message", keys_word)),

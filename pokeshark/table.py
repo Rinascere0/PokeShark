@@ -44,16 +44,18 @@ from enum import Enum
 from typing import Any
 
 import pokeshark
+from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.data.modes import Difficulty, Identity, MODE_BY_ID, heroes_of_pool
 from pokeshark.engine.actions import DecisionRequest
 from pokeshark.engine.ai import make_ai_policies
+from pokeshark.engine.draft import AUTO_SALT, Draft
 from pokeshark.engine.gameplay import GameEngine, PresentationEvent
 from pokeshark.engine.match import HERO_IDS, create_match, resolve_roster
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.segments import NotAnAnswer, segment_split
 from pokeshark.engine.state import snapshot_game_state
 
-PLAY, PROMPT, PRESENT, SPECTATE = "play", "prompt", "present", "spectate"
+PLAY, PROMPT, PRESENT, SPECTATE, PICK = "play", "prompt", "present", "spectate", "pick"
 HUMAN = "P1"                     # the engine seats one person; everything here is already per seat
 TURN_LIMIT = 300                 # a game that gets this far ends as unfinished
 RECORD_VERSION = 1
@@ -67,6 +69,8 @@ ANSWERS: dict[str, dict[str, tuple[str, ...]]] = {
     PROMPT: {"choice": ("type", "ids"), "resign": ("type",)},
     PRESENT: {"presented": ("type",), "resign": ("type",)},
     SPECTATE: {"next": ("type",), "skip": ("type",), "leave": ("type",), "resign": ("type",)},
+    PICK: {"pick": ("type", "hero")},
+    # the pick of heroes (``engine/draft.py``): no resign in a game that has not begun -- the page leaves it
 }
 
 
@@ -89,7 +93,9 @@ class Refused(Exception):
 
 @dataclass(frozen=True, slots=True)
 class TableSetup:
-    """How a game is laid out.  ``hero``, ``identity`` and ``seed`` left empty are drawn, and kept in the record."""
+    """How a game is laid out.  ``hero``, ``identity`` and ``seed`` left empty are drawn, and kept in the record.
+    ``pick`` on (2026-12-25): the heroes are not drawn -- the pick of heroes chooses them
+    (``engine/draft.py``), the person's own by its answer."""
 
     mode: str = "duel"
     difficulty: str = "medium"
@@ -97,6 +103,7 @@ class TableSetup:
     identity: str | None = None      # five_player_identity only; None: drawn
     seed: int | None = None          # None: drawn now
     hero_pool: str = "standard"      # which heroes are drawn from: standard (the 25), wild (the 50) or all
+    pick: bool = False               # the pick of heroes (选将) instead of the drawn ones
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,20 +195,25 @@ class Table:
         if setup.hero is not None and setup.hero not in heroes:
             raise ValueError(f"the hero is not in this pool of heroes: {setup.hero}")
         seed = secrets.randbelow(1 << 62) if setup.seed is None else setup.seed
-        hero = setup.hero or FixedSeedRandom(seed ^ HERO_DRAW_SALT).choice(heroes)
+        if setup.pick:
+            # the pick of heroes (``engine/draft.py``): no hero is drawn -- the draft's own stream (the seed with
+            # its salt) deals the candidates and answers for the computer seats; the engine begins once the pick
+            # is made (``_begin_game``)
+            hero = None
+            self._draft: Draft | None = Draft(setup.mode, seed, setup.hero_pool, identity)
+        else:
+            hero = setup.hero or FixedSeedRandom(seed ^ HERO_DRAW_SALT).choice(heroes)
+            self._draft = None
         self.setup = TableSetup(setup.mode, difficulty.value, hero,
-                                identity.value if identity is not None else None, seed, setup.hero_pool)
+                                identity.value if identity is not None else None, seed, setup.hero_pool, setup.pick)
         self.presentation = presentation
         self._pace = pace or (lambda cue: 0)
-        roster = resolve_roster(mode_id=setup.mode, player_hero_id=hero, seed=seed,
-                                player_identity=identity, difficulty=difficulty, hero_pool=setup.hero_pool)
-        state = create_match(roster, human_player_ids=frozenset({HUMAN}))
-        self._engine = GameEngine(
-            state, ai_by_player=make_ai_policies(state.players, seed=seed, difficulty=difficulty),
-            auto_turn_limit=TURN_LIMIT, display_pacing_enabled=presentation, presentation_enabled=presentation,
-            segments=True,
-        )
-        self.seats = tuple(player.player_id for player in sorted(state.players, key=lambda item: item.seat_index))
+        self._engine: GameEngine | None = None
+        if self._draft is None:
+            self._begin_drawn(hero, identity, difficulty)
+        self.seats = (self._draft.seats if self._draft is not None
+                      else tuple(player.player_id for player in sorted(
+                          self._engine.state.players, key=lambda item: item.seat_index)))
         self._started = False
         self._ids = 0               # the number of the last request made
         self._seq = 0               # the number of the last event told
@@ -213,6 +225,37 @@ class Table:
         self._log_mark: object = None
         self._cue_serial = 0
         self._sound_serial = 0
+        self._draft_said = 0        # how many of the draft's lines have been told
+        self._said_lines: list[str] = []   # the lines of a draft that is done (the game it chose is on)
+
+    def _begin_drawn(self, hero: str, identity: Identity | None, difficulty: Difficulty) -> None:
+        """Lay the game out the drawn way (no pick): the roster from the seed, the engine over it."""
+        roster = resolve_roster(mode_id=self.setup.mode, player_hero_id=hero, seed=self.setup.seed,
+                                player_identity=identity, difficulty=difficulty, hero_pool=self.setup.hero_pool)
+        self._begin_engine(roster)
+
+    def _begin_game(self) -> None:
+        """The pick is made: lay the game out from what was chosen (``engine/draft.py``) and start the engine.
+        The game's own draws do not move: ``create_match`` seats and shuffles from the seed as it always did."""
+        draft = self._draft
+        roster = resolve_roster(mode_id=self.setup.mode, player_hero_id=None, seed=self.setup.seed,
+                                player_identity=draft.player_identity, difficulty=Difficulty(self.setup.difficulty),
+                                hero_pool=self.setup.hero_pool, hero_ids=draft.hero_ids,
+                                identities=draft.identity_by_player)
+        self._said_lines = draft.lines              # the draft's lines are told though the draft itself is done
+        self._draft = None
+        self._begin_engine(roster)
+        self.setup = replace(self.setup, hero=roster.hero_ids[0])
+        self._engine.start()
+
+    def _begin_engine(self, roster) -> None:
+        difficulty = Difficulty(self.setup.difficulty)
+        state = create_match(roster, human_player_ids=frozenset({HUMAN}))
+        self._engine = GameEngine(
+            state, ai_by_player=make_ai_policies(state.players, seed=self.setup.seed, difficulty=difficulty),
+            auto_turn_limit=TURN_LIMIT, display_pacing_enabled=self.presentation, presentation_enabled=self.presentation,
+            segments=True,
+        )
 
     # -- pushing the game -------------------------------------------------------------------------------------
 
@@ -227,9 +270,12 @@ class Table:
         return self._result
 
     def start(self) -> Transition:
-        """Lay out the game and play up to the first stop.  Called again, it tells that same stop again."""
+        """Lay out the game and play up to the first stop.  Called again, it tells that same stop again.  A game
+        of the pick begins at its draft: the request is the person's choice of hero (``engine/draft.py``)."""
         if not self._started:
             self._started = True
+            if self._engine is None:
+                return self._settle()
             self._engine.start()
             return self._settle()
         return Transition((), self._request, self._result)
@@ -284,6 +330,11 @@ class Table:
             return Computed({"type": "presented"})
         if request.kind == SPECTATE:
             return Computed({"type": "next"})
+        if request.kind == PICK:
+            # the pick of heroes: one of the candidates, from the seed with the pick's own salt (a draw of its
+            # own, so that a call now and a call after read the same)
+            offered = [option["id"] for option in request.options]
+            return Computed({"type": "pick", "hero": FixedSeedRandom(self.setup.seed ^ AUTO_SALT).choice(offered)})
         engine = self._engine
         policy = engine.ai_by_player.get(request.seat, engine.ai)
         view = engine.observation_for(request.seat)
@@ -322,9 +373,20 @@ class Table:
 
     def view(self, seat: str) -> dict:
         """What ``seat`` can see now: the seats (its own hand whole, the others as counts), the piles, the request
-        when it is this seat's or everyone's, the result.  Data JSON can carry."""
+        when it is this seat's or everyone's, the result.  Data JSON can carry.  While the pick of heroes waits,
+        there is no game yet: the view carries the draft (``engine/draft.py``) and the request alone."""
         if seat not in self.seats:
             raise ValueError(f"unknown seat: {seat}")
+        if self._engine is None:
+            request = self._request
+            return {
+                "me": seat, "mode": self.setup.mode, "turn": 0, "phase": "pick", "current": None,
+                "seats": [], "deck": 0, "discard": [], "card_packs": [], "environment": [],
+                "request": request.data() if request is not None and request.seat in (None, seat) else None,
+                "result": None,
+                "draft": self._draft.view(),
+                "seq": self._seq,
+            }
         engine = self._engine
         observation = engine.observation_for(seat)
         distances = dict(observation.distances_from_viewer)
@@ -389,7 +451,10 @@ class Table:
             "setup": {"mode": self.setup.mode, "difficulty": self.setup.difficulty,
                       "hero": self.setup.hero, "identity": self.setup.identity,
                       # absent in a record written before there was more than one pool: standard
-                      "pool": self.setup.hero_pool},
+                      "pool": self.setup.hero_pool,
+                      # absent where the heroes were drawn (the games of before the pick): the pick says its
+                      # answer in the steps
+                      **({"pick": True} if self.setup.pick else {})},
             "steps": [{"kind": step["kind"], "answer": dict(step["answer"]), **({"computed": True} if step.get("computed") else {})}
                       for step in self._steps],
             "outcome": self._result.data() if self._result is not None else None,
@@ -411,7 +476,7 @@ class Table:
         setup = record["setup"]
         table = cls(TableSetup(mode=setup["mode"], difficulty=setup["difficulty"], hero=setup["hero"],
                                identity=setup["identity"], seed=record["seed"],
-                               hero_pool=setup.get("pool", "standard")))
+                               hero_pool=setup.get("pool", "standard"), pick=setup.get("pick", False)))
         table.start()
         for number, step in enumerate(record["steps"], start=1):
             request = table._request
@@ -432,11 +497,24 @@ class Table:
     # -- inside ------------------------------------------------------------------------------------------------
 
     def _settle(self) -> Transition:
-        """Take in what the engine told, then name the stop it made."""
+        """Take in what the draft and the engine told, then name the stop it made."""
         engine = self._engine
-        events = self._collect()
+        events = self._take_draft_lines()
+        if engine is not None:
+            events.extend(self._collect())
         self._events.extend(events)
         self._request = self._result = None
+        if engine is None:
+            # the pick of heroes waits: what is asked is the person's hero, one of the candidates still offered
+            draft = self._draft
+            self._ids += 1
+            self._request = Request(
+                self._ids, PICK, HUMAN, prompt="hero_pick", title=draft.title(), message=draft.message(),
+                options=tuple({"id": hero_id, "label": HERO_BY_ID[hero_id].name, "category": "hero"}
+                              for hero_id in draft.offer),
+            )
+            self._asked.append(self._request)
+            return Transition(tuple(event for event in events if not event.get("to")), self._request, None)
         if engine.finished:
             state = engine.state
             self._result = Result(engine.player_outcome or "unfinished", str(state.result),
@@ -486,11 +564,23 @@ class Table:
             context=_plain(dict(pending.context)),
         )
 
+    def _take_draft_lines(self) -> list[dict]:
+        """The lines the pick of heroes said since the last stop (before the game began, there is no engine to
+        collect from): one event a line, as a line of the log."""
+        lines = self._draft.lines if self._draft is not None else self._said_lines
+        events = []
+        for text in lines[self._draft_said:]:
+            self._seq += 1
+            events.append({"seq": self._seq, "kind": "log", "turn": 0, "text": text,
+                           "private": False, "to": (), "cards": ()})
+        self._draft_said = len(lines)
+        return events
+
     def _apply(self, request: Request, answer: Mapping[str, Any], *, by_computer: bool = False) -> None:
         """Hand a checked answer to the engine.  ``by_computer``: the computer made it for the person's seat."""
         engine = self._engine
         kind = answer["type"]
-        mark = (snapshot_game_state(engine.state), len(engine.logs))
+        mark = None if engine is None else (snapshot_game_state(engine.state), len(engine.logs))
         try:
             if kind == "resign":
                 engine.resign()
@@ -516,11 +606,16 @@ class Table:
                 engine.answer_prompt(ids[0] if len(ids) == 1 else tuple(ids))
             elif kind == "leave":
                 engine.exit_unfinished()
+            elif request.kind == PICK:
+                # the person's hero (``engine/draft.py``): the picks after theirs resolve, and the game begins
+                self._draft.pick(answer["hero"])
+                if self._draft.complete:
+                    self._begin_game()
             else:
                 engine.continue_spectator(fast_forward=kind == "skip")
         except ValueError as error:
             # the engine's own check refused too; if it moved anything first, that is a bug and not a refusal
-            if (snapshot_game_state(engine.state), len(engine.logs)) != mark:
+            if engine is not None and (snapshot_game_state(engine.state), len(engine.logs)) != mark:
                 raise
             raise Refused(request.id, "bad_answer", str(error)) from error
 
@@ -639,6 +734,12 @@ def _check(answer: Any, request: Request) -> dict[str, Any]:
             except NotAnAnswer as error:
                 raise Refused(request.id, error.reason, error.detail) from error
         return {"type": kind, "ids": list(ids)}
+    if kind == "pick":
+        # the pick of heroes: one of the candidates the request offers
+        hero = answer.get("hero")
+        if not isinstance(hero, str) or hero not in {option["id"] for option in request.options}:
+            raise Refused(request.id, "not_offered", f"{hero!r} is not offered")
+        return {"type": kind, "hero": hero}
     return {"type": kind}
 
 

@@ -23,7 +23,7 @@ from pokeshark.data import modes as mode_data
 from pokeshark.data import packs as pack_data
 from pokeshark.engine import environment as environment_module
 from pokeshark.engine.state import GamePhase
-from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table
+from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, PICK, Table
 
 THEMES = "pokeshark.themes"
 DEFAULT_THEME = "sanguosha"
@@ -126,7 +126,8 @@ def display_words(theme: "Theme") -> list[str]:
     heroes and the words of the keys.  Such a font has to have their letters (``tools/make_font.py`` makes one that
     does); one it has not is written in the page's own font."""
     return ([card_view(kind.kind_id, theme)["name"] for kind in card_data.CARD_KINDS]
-            + [hero_view(hero.hero_id, theme)["name"] for hero in hero_data.HEROES] + list(KEY_WORDS))
+            + [hero_view(hero.hero_id, theme)["name"] for hero in hero_data.HEROES]
+            + list(KEY_WORDS) + list(DRAFT_WORDS))
 
 
 class Theme:
@@ -684,9 +685,12 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
     ``after`` is the ``seq`` of the model given before: ``log`` and ``sounds`` hold what was told since, and
     ``seq`` is to be given next time.  A page that shows one model alone gives 0 and reads the whole log.
     ``stage`` is the last action that was shown; its ``text`` is a line the rules said at times, and comes as a page
-    writes the suit of a card -- its sign, never its word (``in_signs``).
+    writes the suit of a card -- its sign, never its word (``in_signs``).  While the pick of heroes waits there is
+    no game yet, and the model is a draft's (``draft_model``).
     """
     view = table.view(seat)
+    if view.get("draft") is not None:
+        return draft_model(table, view, theme, seat, after)
     mode = mode_data.MODE_BY_ID[view["mode"]]
     identities = bool(mode.identity_counts)
     # a mode whose identities lie public (斗地主) words them on the plates as the identity games word theirs
@@ -898,6 +902,63 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
         "log": [_log_line(event, theme) for event in told if event["kind"] == "log"],
         "sounds": [event["name"] for event in told if event["kind"] == "sound"],
         "result": result_view(view["result"], theme) if view["result"] is not None else None,
+        "seq": view["seq"],
+    }
+
+
+DRAFT_TITLE = "选择武将"
+"""The title of the request the pick of heroes waits with (``engine/draft.py``), where a table of before that day
+said none."""
+DRAFT_WORDS = ("选择武将", "主公", "队友", "你", "号位", "传说", "已选", "先选", "候选")
+"""The fixed words of the draft's screen (the sentences it shows come from the rules' request); the font of the
+theme has to have their letters (``display_words``)."""
+
+
+def draft_model(table: Table, view: Mapping[str, Any], theme: Theme, seat: str, after: int) -> dict:
+    """The model of a game that is still its pick of heroes (``engine/draft.py``): the candidates of the seat
+    shown as the heroes they are, the picks already made, and the request that waits for the one answer.
+
+    A candidate carries the whole ``hero_view`` -- its portrait and its skills -- for the page to show; the request
+    is the page's way to answer (its ``options`` name the same heroes by id).  ``taken`` is the picks the rules
+    have revealed, each with the seat as a line of the log names it (你, the lord, its place)."""
+    draft = view["draft"]
+    request = view["request"]
+    asked = None
+    if request is not None:
+        asked = {
+            "id": request["id"], "kind": request["kind"], "seat": request["seat"], "prompt": request["prompt"],
+            "title": in_signs(request["title"]), "message": in_signs(request["message"]),
+            "min": request["min"], "max": request["max"], "ms": 0, "context": {},
+            "options": [dict(option, card=None, words=in_signs(option["label"])) for option in request["options"]],
+            "actions": [], "pool": [],
+        }
+    told = table.events(seat, after)
+    return {
+        "view": VIEW_VERSION,
+        "draft": {
+            "title": in_signs((request or {}).get("title") or DRAFT_TITLE),
+            "message": in_signs((request or {}).get("message") or ""),
+            # the heroes the seat shown may still choose one of, and those of its list another seat's pick took
+            "candidates": [hero_view(hero_id, theme) for hero_id in draft["candidates"]],
+            "unavailable": [hero_view(hero_id, theme) for hero_id in draft["unavailable"]],
+            "taken": [{"seat": picked_seat, "word": seat_word, "hero": hero_view(hero_id, theme)}
+                      for picked_seat, hero_id in draft["taken"]
+                      for seat_word in (draft.get("seat_words", {}).get(picked_seat, picked_seat),)],
+            "lord": draft["lord"],
+            "lord_extra": draft["lord_extra"],
+            "teammate": draft["teammate"],
+        },
+        "me": seat,
+        "mode": view["mode"],
+        "mode_name": theme.word("modes", view["mode"], view["mode"]),
+        "difficulty": table.setup.difficulty,
+        "difficulty_name": theme.word("difficulties", table.setup.difficulty, table.setup.difficulty),
+        "seed": table.setup.seed,
+        "art": art_view(theme),
+        "request": asked,
+        "log": [_log_line(event, theme) for event in told if event["kind"] == "log"],
+        "sounds": [event["name"] for event in told if event["kind"] == "sound"],
+        "result": None,
         "seq": view["seq"],
     }
 
@@ -2440,10 +2501,11 @@ def cards_down(model: Mapping[str, Any], choice: Choice) -> list[str]:
 
 
 def waits_for_person(model: Mapping[str, Any]) -> bool:
-    """Whether the model waits for something only the player can click: a play or a prompt of the seat shown.
-    A pause, a spectator's stop, the end of the game or another seat's turn are not."""
+    """Whether the model waits for something only the player can click: a play or a prompt of the seat shown, or
+    the hero of the pick (``engine/draft.py``), which the seat shown answers alone.  A pause, a spectator's stop,
+    the end of the game or another seat's turn are not."""
     request = model.get("request")
-    return request is not None and request["kind"] in (PLAY, PROMPT) and request["seat"] == model["me"]
+    return request is not None and request["kind"] in (PLAY, PROMPT, PICK) and request["seat"] == model["me"]
 
 
 def is_over(model: Mapping[str, Any]) -> bool:

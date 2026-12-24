@@ -19,7 +19,7 @@
     var VERSION = 1;
     var SPEEDS = [1, 2, 4];
     var SPECTATE_MS = 1100, AUTO_MS = 450, ARM_FOR = 3000, NOTE_FOR = 2600, BUBBLE_FOR = 900, KEEP_LOG = 1500;
-    var PLAY = 'play', PROMPT = 'prompt', PRESENT = 'present', SPECTATE = 'spectate';
+    var PLAY = 'play', PROMPT = 'prompt', PRESENT = 'present', SPECTATE = 'spectate', PICK = 'pick';
     var CARD_SIZES = {hand: [104, 146], small: [92, 129], mini: [52, 74], mid: [84, 118], stage: [104, 146], wide: [128, 180]};
     /* a card of the hand is as large as one on the stage (until 2026-12-11 it was 78 x 110: the user's UI review asked for
        larger cards, whole while they fit) */
@@ -39,6 +39,11 @@
     var HINT_OR_SEAT = '，或先点一个角色', HINT_CHANGE_SEAT = '，或换一名角色', HINT_ANOTHER_SEAT = '再点一名角色';
     var HINT_CLICK_SEATS = '点{}', HINT_ONE_MORE_SEAT = '，或再点一名角色', HINT_WAITING = '{}的{}';
     var HINT_CHANGE_CARD = '，或换一张牌', HINT_CHANGE_ITEM = '，或换一项', HINT_ONE_MORE_CARD = '，或再点一张牌';
+    // the pick of heroes (选将, ``engine/draft.py``): the words of its key on the set-up and what it says under the
+    // row of the heroes -- the same sentences the desktop page writes (ui/setup_panel.py)
+    var PICK_TIP = '选将：开局先抽各模式的候选武将，你和电脑各选一名（不勾就按这个列表抽武将）';
+    var PICK_NOTE = '选将开启：开局按模式抽候选武将——斗将和地主5选1、农民3选1；欢乐成双你和队友共用10个；'
+        + '身份局先抽身份再5选1，主公额外抽3个传说宝可梦、先选。';
     // what a place of a 段 says of taking another, or one more, by what it chooses (presenter.CHANGE_OF_SORT / MORE_OF_SORT)
     var CHANGE_OF_SORT = {seats: HINT_CHANGE_SEAT, cards: HINT_CHANGE_CARD, one: HINT_CHANGE_ITEM},
         MORE_OF_SORT = {seats: HINT_ONE_MORE_SEAT, cards: HINT_ONE_MORE_CARD, one: ''};
@@ -68,7 +73,7 @@
         battle: '只列出出牌、伤害、回复、装备和技能',
         everything: '列出规则说的每一句'
     };
-    var SETTINGS = ('mode', 'difficulty', 'hero', 'identity', 'pool', 'speed').split(' ');
+    var SETTINGS = ('mode', 'difficulty', 'hero', 'identity', 'pool', 'pick', 'speed').split(' ');
 
     // -- what the model says ----------------------------------------------------------------------------------------
 
@@ -78,7 +83,9 @@
 
     function waitsForPerson(model) {
         var request = requestOf(model);
-        return !!request && (request.kind === PLAY || request.kind === PROMPT) && request.seat === model.me;
+        // the hero of the pick of heroes (选将, ``engine/draft.py``) is the person's to answer as well
+        return !!request && (request.kind === PLAY || request.kind === PROMPT || request.kind === PICK)
+            && request.seat === model.me;
     }
 
     function isOver(model) {
@@ -1681,6 +1688,7 @@
         if (!form) return null;
         var mode = page.mode(), difficulty = page.difficulty(), pool = page.pool();
         var pools = page.pools(), offered = page.heroes(), packs = page.packs(), packsOn = page.packsOn();
+        var pick = !!page.chosen.pick;
         var heroFound = page.chosen.hero ? offered.findIndex(function (item) { return item.id === page.chosen.hero; }) : -1;
         var roleFound = mode.identities && page.chosen.identity
             ? form.roles.findIndex(function (item) { return item.id === page.chosen.identity; }) : -1;
@@ -1711,11 +1719,14 @@
             hero: heroIndex,
             roles: [['', '随机身份']].concat(form.roles.map(function (item) { return [item.id, item.name]; })),
             role: roleIndex, rolesOn: !!mode.identities,
-            heroNote: hero ? [hero.kingdom_name + (hero.region ? '\u3000' + hero.region : '') + '\u3000' + hero.name + '\u3000'
+            heroNote: pick ? [PICK_NOTE] : (hero ? [hero.kingdom_name + (hero.region ? '\u3000' + hero.region : '') + '\u3000' + hero.name + '\u3000'
                               + hero.hp + ' 点体力' + (hero.half_heart ? ' + ½' : '')].concat(
                 hero.half_heart ? ['半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。'] : []).concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
-                : ['每局从 ' + offered.length + ' 个武将里抽一个。'],
+                : ['每局从 ' + offered.length + ' 个武将里抽一个。']),
+            // the key of the pick of heroes: the heroes are dealt at the table (``engine/draft.py``), off where
+            // nothing was kept (as the desktop's key is, ui/setup_panel.py)
+            pick: pick, pickWord: '选将', pickTip: PICK_TIP,
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,
             // the key that opens the codex says its name (the codex's own, from the model); no key where the page has no codex
             codex: page.codex ? page.codex.title : '',
@@ -1867,6 +1878,10 @@
             var kept = page.read(key, '');
             page.chosen[key] = kept === null || kept === undefined ? '' : String(kept);
         });
+        // the pick of heroes (选将): off where nothing was kept -- a game that does not ask for the pick is laid
+        // out as it always was (the corpus, the records); kept once the key is pressed
+        this.chosen.pick = String(this.read('pick', '0')) === '1';
+        this.pickedHero = null;
         this.packsKept = [];
         /** The packs that were on last while the heroes named after Pokémon were drawn from: what is on again when the
          * player comes back to that pool (the base pack where there were none). */
@@ -2001,6 +2016,24 @@
         }
         this.answered = -1;
         this.model = view;
+        if (view.draft) {
+            // the pick of heroes (选将, ``engine/draft.py``): the game has no table yet, and its screen asks the
+            // one answer (``drawDraft``); the log's lines are the picks said so far
+            this.toScreen('draft');
+            this.pickedHero = null;
+            this.warn = '';
+            this.note = '';
+            this.stop('note');
+            this.bubbles = {};
+            this.stageCards = [];
+            view.log.forEach(function (line) {
+                this.lines.push({turn: line.turn, text: shownLog(line), private: !!line.private, parts: line.parts,
+                                 kind: line.kind || 'other', level: line.level === 0 ? 0 : 1, owner: line.owner || ''});
+            }, this);
+            this.arm();
+            this.touch();
+            return;
+        }
         this.toScreen('game');
         this.warn = '';
         this.choice.sync(view);                  // what was chosen for another request does not stand
@@ -2230,14 +2263,16 @@
         this.model = null;
         var pool = chosen.pool !== undefined ? chosen.pool : (this.pool() ? this.pool().id : '');
         var setup = {mode: chosen.mode, difficulty: chosen.difficulty, hero: chosen.hero || null,
-                     identity: chosen.identity || null, seed: chosen.seed ? chosen.seed : null, pool: pool || null};
+                     identity: chosen.identity || null, seed: chosen.seed ? chosen.seed : null, pool: pool || null,
+                     pick: chosen.pick !== undefined ? !!chosen.pick : !!this.chosen.pick};
         this.warn = '';
         this.status = '';
         this.lastSetup = {mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero, identity: setup.identity,
-                          pool: setup.pool, seed: null};
+                          pool: setup.pool, pick: setup.pick, seed: null};
         var page = this;
         ['mode', 'difficulty', 'hero', 'identity'].forEach(function (key) { page.keep(key, chosen[key] || ''); });
         this.keep('pool', (chosen.pool !== undefined ? chosen.pool : this.chosen.pool) || '');
+        this.keep('pick', setup.pick ? '1' : '0');
         this.choice.reset();
         this.lines = [];
         this.stageCards = [];
@@ -2250,6 +2285,7 @@
         var opened = {v: VERSION, kind: 'open', mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero,
                       identity: setup.identity, seed: setup.seed};
         if (setup.pool) opened.pool = setup.pool;      // which heroes are drawn from: the pool chosen (a form that names none sends no pool)
+        if (setup.pick) opened.pick = true;            // the pick of heroes (选将): the heroes are chosen, not drawn
         this.send(opened);
         this.touch();
     };
@@ -2521,6 +2557,34 @@
      * set-up again. */
     Client.prototype.leaveGame = function () {
         if (!this.gone) this.send({v: VERSION, kind: 'leave'});
+    };
+
+    // the pick of heroes (选将, ``engine/draft.py``): a candidate is clicked (again, and it comes up), and the key
+    // that confirms sends it -- as the desktop's screen answers (``ui/draft.py``)
+
+    /** A candidate of the draft was clicked: it is the one the key that confirms sends.  One another seat's pick
+     * has taken (the lord's, before the others choose) is not clickable. */
+    Client.prototype.clickCandidate = function (heroId) {
+        var model = this.model, request = model && requestOf(model);
+        if (!model || !model.draft || !request || request.id === this.answered) return this.cameTo(null);
+        if (!request.options.some(function (option) { return option.id === heroId; })) return this.cameTo(null);
+        this.pickedHero = this.pickedHero === heroId ? null : heroId;
+        this.touch();
+    };
+
+    /** The key that confirms of the draft: the hero picked goes to the server. */
+    Client.prototype.confirmPick = function () {
+        var model = this.model, hero = this.pickedHero;
+        if (!model || !model.draft || !hero) return;
+        this.pickedHero = null;
+        this.answer({type: 'pick', hero: hero});
+    };
+
+    /** The key 选将 of the set-up: the heroes are chosen at the table (``engine/draft.py``) instead of drawn. */
+    Client.prototype.setPick = function (on) {
+        this.chosen.pick = !!on;
+        this.keep('pick', this.chosen.pick ? '1' : '0');
+        this.touch();
     };
 
     function readResign(page) {
@@ -3493,6 +3557,11 @@
         nodes.codex = el('section', 'sk-codex');
         nodes.codex.hidden = true;
         element.appendChild(nodes.codex);
+        // the screen of the pick of heroes (选将, 2026-12-25, ``ui/draft.py``): what a game of the pick shows
+        // before its table is laid out, drawn into by ``drawDraft``
+        nodes.draft = el('section', 'sk-draft');
+        nodes.draft.hidden = true;
+        element.appendChild(nodes.draft);
         // the table
         nodes.game = el('section', 'sk-game');
         element.appendChild(nodes.game);
@@ -3758,6 +3827,9 @@
         else if (act === 'cycle-speed') client.cycleSpeed();
         else if (act === 'fullscreen') fullscreen.toggle();
         else if (act === 'mode' || act === 'difficulty' || act === 'pool' || act === 'pack') client.choose(act, target.dataset.id);
+        else if (act === 'candidate') client.clickCandidate(target.dataset.id);
+        else if (act === 'confirm-pick') client.confirmPick();
+        else if (act === 'pick-toggle') client.setPick(!client.chosen.pick);
         else if (act === 'start') this.start();
         else if (act === 'lobby') client.toLobby();
         // the codex: its key on the set-up opens it; its own key goes back; a tab, a group of it and an entry of that are
@@ -3922,19 +3994,21 @@
 
     Page.prototype.draw = function () {
         var client = this.client;
-        this.element.classList.toggle('is-playing', client.screen === 'game');
+        this.element.classList.toggle('is-playing', client.screen === 'game' || client.screen === 'draft');
         // back at the set-up, the skills of a seat are not shown any more
         if (client.screen !== 'game' && this.peeked) this.peekShut();
         // the codex stands in place of the set-up (nowhere else: a game begun goes before it)
         if (client.screen !== 'setup' && client.codexOn) client.codexOn = false;
         this.nodes.setup.hidden = client.screen !== 'setup' || client.codexOn;
         this.nodes.codex.hidden = !client.codexOn;
+        this.nodes.draft.hidden = client.screen !== 'draft';
         this.nodes.game.hidden = client.screen !== 'game';
         // the end of a game stands over the table only: back at the set-up (返回开局 after the end) it goes with
         // the table, or it would stay over the set-up and take what is pressed there
         this.nodes.overlay.hidden = client.screen !== 'game';
         if (client.codexOn) this.drawCodex();
         else if (client.screen === 'setup') this.drawSetup();
+        else if (client.screen === 'draft') this.drawDraft();
         else if (client.model) this.drawGame();
     };
 
@@ -3945,7 +4019,7 @@
         if (reading) this.drawArt(reading.art);
         var key = reading ? JSON.stringify([reading.title, reading.subtitle, reading.modes, reading.difficulties, reading.pools,
                                             reading.packsShown, reading.packs.map(function (item) { return item[1]; }),
-                                            reading.heroes, reading.roles, reading.codex]) : '';
+                                            reading.heroes, reading.roles, reading.codex, reading.pick]) : '';
         if (this.drawn.form !== key) {
             this.drawn.form = key;
             nodes.setup.replaceChildren();
@@ -3962,6 +4036,8 @@
         nodes.setupStats.textContent = reading.stats;
         nodes.setupRoles.disabled = !reading.rolesOn;
         nodes.setupHeroes.value = reading.heroes[reading.hero][0];
+        nodes.setupHeroes.disabled = reading.pick;      // the pick of heroes: the list names no hero
+        this.setOn(nodes.setupPick, reading.pick);
         nodes.setupRoles.value = reading.roles[reading.role][0];
         var heroNote = nodes.setupHero;
         heroNote.replaceChildren();
@@ -4045,6 +4121,12 @@
             nodes.setupHeroes.appendChild(option);
         });
         heroes.appendChild(nodes.setupHeroes);
+        // the key of the pick of heroes (选将, 2026-12-25, ``engine/draft.py``), at the right of the list of heroes
+        // as the desktop's key is (ui/setup_panel.py): on, the list names no hero -- the candidates are dealt at the
+        // table and the game asks for the pick
+        nodes.setupPick = button('sk-choice', 'pick-toggle', reading.pickWord);
+        nodes.setupPick.title = reading.pickTip;
+        heroes.appendChild(nodes.setupPick);
         // the packs of the wild kingdom (2026-12-15, the draft's section 6): a row of keys under the row of the heroes,
         // as on the desktop page -- a checkable key for each pack, on where the pack is in the pool.  The row is on the
         // page while it is the pool they belong to that is drawn from (drawSetup).  A form that names no pack has none.
@@ -4246,6 +4328,101 @@
         // another entry: its text starts at its head, not where the one before was scrolled to
         if (this.codexShown !== reading.entry) nodes.codexDetail.scrollTop = 0;
         this.codexShown = reading.entry;
+    };
+
+    // the pick of heroes (选将, ``engine/draft.py``)
+
+    /** The screen of the draft (``ui/draft.py``): what the request says, the picks already made -- each with the
+     * seat as a line of the log names it --, the candidates as the heroes they are, and the keys.  A candidate is
+     * clicked (again, and it comes up); 确定 sends it; 离开 drops the game that has not begun. */
+    Page.prototype.drawDraft = function () {
+        var client = this.client, model = client.model, draft = model && model.draft;
+        if (!draft) return;
+        this.drawArt(model.art);
+        var key = JSON.stringify([draft.title, draft.message, draft.taken,
+                                  draft.candidates.map(function (hero) { return hero.id; }),
+                                  draft.unavailable.map(function (hero) { return hero.id; }),
+                                  client.pickedHero, model.request ? model.request.id : null]);
+        if (this.drawn.draft === key) return;
+        this.drawn.draft = key;
+        var page = this, root = this.nodes.draft;
+        root.replaceChildren();
+        var panel = el('div', 'sk-draft-panel');
+        root.appendChild(panel);
+        var head = el('header', 'sk-draft-head');
+        head.appendChild(el('h2', 'sk-draft-title', draft.title));
+        if (draft.message) head.appendChild(el('p', 'sk-draft-message', draft.message));
+        panel.appendChild(head);
+        if (draft.taken.length) {
+            var taken = el('div', 'sk-draft-taken');
+            draft.taken.forEach(function (entry) {
+                taken.appendChild(el('span', 'sk-draft-chip', entry.word + '\u3000【' + entry.hero.name + '】'));
+            });
+            panel.appendChild(taken);
+        }
+        var grid = el('div', 'sk-draft-cards');
+        draft.candidates.forEach(function (hero) {
+            grid.appendChild(page.candidateNode(hero, false, hero.id === client.pickedHero));
+        });
+        draft.unavailable.forEach(function (hero) {
+            grid.appendChild(page.candidateNode(hero, true, false));
+        });
+        panel.appendChild(grid);
+        var foot = el('div', 'sk-draft-foot');
+        foot.appendChild(button('', 'back', '离开'));
+        foot.appendChild(el('span', 'sk-draft-room', ''));
+        var confirm = button('sk-primary', 'confirm-pick', '确定');
+        confirm.disabled = !client.pickedHero;
+        foot.appendChild(confirm);
+        panel.appendChild(foot);
+    };
+
+    /** One candidate of the draft, drawn as a seat's card is drawn: the portrait of its hero, its kingdom as a
+     * badge over the portrait, its name, its vigour, and the names of its skills (what each does is the tool tip).
+     * A candidate another seat's pick has taken is dim and says so; it is not clickable. */
+    Page.prototype.candidateNode = function (hero, dim, picked) {
+        var base = this.client.art;
+        var node = el('button', 'sk-candidate' + (dim ? ' is-dim' : '') + (picked ? ' is-picked' : ''));
+        node.type = 'button';
+        node.style.setProperty('--kingdom', hero.colour);
+        if (!dim) {
+            node.dataset.act = 'candidate';
+            node.dataset.id = hero.id;
+        } else {
+            node.disabled = true;
+        }
+        var art = hero.art, sprite = art ? null : spriteOf(hero, this.client);
+        var portrait = el('span', 'sk-candidate-portrait' + (art ? ' has-art' : ''));
+        if (art) portrait.style.setProperty('--sk-portrait', cssUrl(base, art));
+        else if (sprite) {
+            var img = document.createElement('img');
+            img.className = 'sk-candidate-sprite';
+            img.alt = '';
+            img.draggable = false;
+            img.src = sprite;
+            img.addEventListener('error', function () { img.remove(); });
+            portrait.appendChild(img);
+        }
+        portrait.appendChild(el('span', 'sk-candidate-badge', hero.kingdom_name));
+        node.appendChild(portrait);
+        node.appendChild(el('span', 'sk-candidate-name', hero.name));
+        node.appendChild(el('span', 'sk-candidate-vigour',
+                           hero.hp + ' 点体力' + (hero.half_heart ? '+½' : '')));
+        var skills = el('span', 'sk-candidate-skills');
+        hero.skills.slice(0, 2).forEach(function (skill) {
+            skills.appendChild(el('span', 'sk-candidate-skill', skill.name));
+        });
+        if (hero.skills.length > 2) {
+            skills.appendChild(el('span', 'sk-candidate-skill is-more', '等' + hero.skills.length + '个技能'));
+        }
+        node.appendChild(skills);
+        node.title = hero.kingdom_name + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力'
+            + (hero.half_heart ? '+½' : '') + '\n'
+            + hero.skills.map(function (skill) {
+                return '【' + skill.name + '】' + (skill.lord ? '（主公技）' : '') + skill.text;
+            }).join('\n');
+        if (dim) node.appendChild(el('span', 'sk-candidate-taken', '已被选'));
+        return node;
     };
 
     // the table
