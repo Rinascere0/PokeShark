@@ -374,7 +374,8 @@ class SetupPanel(QFrame):
         skills = "<br/>".join(
             f"<b>【{skill['name']}】</b>{'主公技，' if skill['lord'] else ''}{skill['text']}" for skill in hero["skills"])
         heart = "+ ½" if hero["half_heart"] else ""
-        said = f"{hero['kingdom_name']}\u3000{hero['name']}\u3000{hero['hp']} 点体力{heart}"
+        region = f"\u3000{hero['region']}" if hero["region"] else ""
+        said = f"{hero['kingdom_name']}{region}\u3000{hero['name']}\u3000{hero['hp']} 点体力{heart}"
         if hero["half_heart"]:
             said += "<br/>半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。"
         self.lbl_hero.setText(f"<div>{said}<br/>{skills}</div>")

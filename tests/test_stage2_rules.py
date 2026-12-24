@@ -297,7 +297,8 @@ class Stage2MatchTests(unittest.TestCase):
                     self.assertTrue(engine.finished)
                     if state.result == "unfinished":
                         # the 军争 deck's longer games: an eight-player deal can run past the limit without
-                        # ending (2026-12-23, seed 91004 with 许褚 on the first seat) -- recorded, not hidden
+                        # ending (2026-12-23, seed 91004 with 许褚 on the first seat; 2026-12-24 eight-player's
+                        # 诸葛亮, seed 91010, the branch of the legends) -- recorded, not hidden
                         print(f"hit the simulation turn limit: {mode_id} {hero_id}")
                     self.assertIn(state.result, {"draw", "player_side_win", "opposing_side_win", "unfinished",
                                                  "ai_side_win", "lord_side_win", "rebel_side_win",

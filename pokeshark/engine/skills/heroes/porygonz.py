@@ -27,7 +27,7 @@ class Xiazai(Skill):
         if not far:
             return
         try:
-            seat, chosen = yield from g.ask_segment(
+            answer = yield from g.ask_segment(
                 self, ev.who,
                 Slot.seats(f"{self.id}:target", self.name,
                            "回合开始阶段，可以指定一名攻击距离以外的角色：其手牌数大于装备区牌数则获得其一张手牌，否则获得其装备区一张牌。",
@@ -41,6 +41,8 @@ class Xiazai(Skill):
             )
         except Declined:
             return                                              # the person's 取消: nothing was taken
+        seat = answer[0]
+        chosen = answer[1] if len(answer) > 1 else ()      # the cards' place is laid only where it offers something
         if not seat:
             return                                              # the computer's way to choose none
         holder = seat[0]
@@ -74,7 +76,7 @@ class Fenxi(Skill):
         if not seats:
             return
         try:
-            card_id, seat = yield from g.ask_segment(
+            answer = yield from g.ask_segment(
                 self, ev.who,
                 Slot.cards(f"{self.id}:card", self.name, "可将一张手牌背面置于一名其他角色处，称为【码】（每人一张，合计两张）。",
                            g.hand(ev.who), category="put", pick="least",
@@ -84,6 +86,8 @@ class Fenxi(Skill):
             )
         except Declined:
             return                                              # the person's 取消: nothing was laid
+        card_id = answer[0]
+        seat = answer[1] if len(answer) > 1 else ()        # the seat's place is laid only where a card was chosen
         if not card_id:
             return                                              # the computer's 不发动: the turn's use is not spent
         g.count_use(ev.who, self.id, "turn")

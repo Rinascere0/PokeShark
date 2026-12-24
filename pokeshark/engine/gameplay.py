@@ -1117,12 +1117,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         yield from self.fire("turn_started", player=player.player_id)
         if self.finished:
             return False
-        yield from self._preparation_skills(player)
-        if self.finished or not player.alive:
-            return False
-        yield from self.fire("preparation", only=player.player_id)
-        yield from self._environment_preparation(player)
-        if self.finished or not player.alive:
+        if (yield from self._run_preparation(player)):
             return False
         if self._turn_ending:
             return self._cut_turn(player)
@@ -1154,16 +1149,103 @@ class GameEngine(EnvironmentRules, SkillRules):
             return False
         return (yield from self._turn_phases(player))
 
+    def _run_preparation(self, player: PlayerState) -> Generator[Any, Any, bool]:
+        """The preparation phase itself: the skills of the preparation, the moment, the environments (True: the
+        game ended or the player died).  时光 runs it a second time where it turns the judgement into it."""
+        yield from self._preparation_skills(player)
+        if self.finished or not player.alive:
+            return True
+        yield from self.fire("preparation", only=player.player_id)
+        yield from self._environment_preparation(player)
+        return bool(self.finished or not player.alive)
+
     def _turn_phases(self, player: PlayerState) -> Generator[Any, Any, bool]:
         """The turn's own phases after its start: judgement, draw, and the handoff to the play phase (True:
-        the turn was cut on the way; False: the play phase is the player's, or was skipped to the discard)."""
-        self.state.phase = GamePhase.JUDGMENT
-        yield from self._resolve_judgment_zone(player)
-        if self.finished or not player.alive:
-            return False
+        the turn was cut on the way; False: the play phase is the player's, or was skipped to the discard).
+        帝牙卢卡's 时光 (the pack L00) may turn the phase that is coming into the one before it, once a round;
+        the tail of the turn (弃牌←出牌) is not among its boundaries (``docs/CHANGELOG.md``)."""
+        replaced_judgment = False
+        if (self._has_skill(player.player_id, "shiguang")
+                and not self.times_used(player.player_id, "shiguang", "round")):
+            answer = yield from self._ask(player.player_id, "shiguang", "时光",
+                                          "可将改为执行其上一个阶段（准备阶段）。",
+                                          (ChoiceOption("yes", "改为执行准备阶段", "yes"),
+                                           ChoiceOption("pass", "不发动", "pass")))
+            if answer == "yes":
+                self.count_use(player.player_id, "shiguang", "round")
+                self._append_log(f"{self._hero_name(player)}发动时光，改为执行准备阶段。")
+                replaced_judgment = True
+                if (yield from self._run_preparation(player)):
+                    return False
+                if self._turn_ending:
+                    return self._cut_turn(player)
+        if not replaced_judgment:
+            self.state.phase = GamePhase.JUDGMENT
+            yield from self._resolve_judgment_zone(player)
+            if self.finished or not player.alive:
+                return False
+            if self._turn_ending:
+                return self._cut_turn(player)
+        self.state.phase = GamePhase.DRAW
+        skip_the_draw = False
+        if (self._has_skill(player.player_id, "shiguang")
+                and not self.times_used(player.player_id, "shiguang", "round")):
+            answer = yield from self._ask(player.player_id, "shiguang", "时光",
+                                          "可将改为执行其上一个阶段（判定阶段）。",
+                                          (ChoiceOption("yes", "改为执行判定阶段", "yes"),
+                                           ChoiceOption("pass", "不发动", "pass")))
+            if answer == "yes":
+                self.count_use(player.player_id, "shiguang", "round")
+                self._append_log(f"{self._hero_name(player)}发动时光，改为执行判定阶段。")
+                self.state.phase = GamePhase.JUDGMENT
+                yield from self._resolve_judgment_zone(player)
+                if self.finished or not player.alive:
+                    return False
+                if self._turn_ending:
+                    return self._cut_turn(player)
+                skip_the_draw = True
+        if not skip_the_draw and self.flag(player.player_id, "huisu_skip_draw"):
+            # 回溯 (帝牙卢卡, the pack L00): the -1 was taken where the damage came; the draw is what is skipped
+            self.set_flag(player.player_id, "huisu_skip_draw", None)
+            self._append_log(f"{self._hero_name(player)}发动回溯，跳过摸牌阶段。")
+            skip_the_draw = True
+        if skip_the_draw:
+            pass                        # the phase was turned (时光) or skipped (回溯): no cards are drawn
+        elif (yield from self._draw_phase_body(player)):
+            return
         if self._turn_ending:
             return self._cut_turn(player)
-        self.state.phase = GamePhase.DRAW
+        turned_to_draw = False
+        if (player.player_id not in self._skip_play
+                and self._has_skill(player.player_id, "shiguang")
+                and not self.times_used(player.player_id, "shiguang", "round")):
+            answer = yield from self._ask(player.player_id, "shiguang", "时光",
+                                          "可将改为执行其上一个阶段（摸牌阶段）。",
+                                          (ChoiceOption("yes", "改为执行摸牌阶段", "yes"),
+                                           ChoiceOption("pass", "不发动", "pass")))
+            if answer == "yes":
+                self.count_use(player.player_id, "shiguang", "round")
+                self._append_log(f"{self._hero_name(player)}发动时光，改为执行摸牌阶段。")
+                if (yield from self._draw_phase_body(player)):
+                    return
+                turned_to_draw = True
+        if player.player_id in self._skip_play:
+            self._skip_play.discard(player.player_id)
+            # the card itself was judged and thrown away before this: the line names the effect, not a card
+            self._append_log(f"{self._hero_name(player)}因【乐不思蜀】跳过出牌阶段。")
+            self.state.phase = GamePhase.DISCARD
+        elif turned_to_draw:
+            self.state.phase = GamePhase.DISCARD
+        else:
+            self.state.phase = GamePhase.PLAY
+            self._play_serial += 1
+            self._phase_serial += 1
+            yield from self.fire("play_started", only=player.player_id)
+        return False
+
+    def _draw_phase_body(self, player: PlayerState) -> Generator[Any, Any, bool]:
+        """The draw phase itself: what the skills make of it (远视, 突袭, 裸衣, 英姿), then the cards.  True where
+        the turn stops here: the game ended or the deck ran out."""
         first_turn_draw = MODE_BY_ID[self.state.mode_id].first_turn_draw_count
         draw_count = (first_turn_draw if first_turn_draw is not None and self.state.turn_number == 1 else 2)
         replaced_draw = False
@@ -1172,10 +1254,10 @@ class GameEngine(EnvironmentRules, SkillRules):
             self._append_log(f"兵粮寸断使{self._hero_name(player)}跳过本回合摸牌阶段。")
             if self._turn_ending:
                 return self._cut_turn(player)
-            self.state.phase = GamePhase.PLAY
-            self._play_serial += 1
-            self._phase_serial += 1
-            yield from self.fire("play_started", only=player.player_id)
+            # the handoff to the play phase is the caller's, as it is after any draw: 时光's question comes first
+            # there and a 乐不思蜀 judged for this same turn is heard.  (On master, from the day the deck 军争 joined
+            # until 2026-12-24, this branch began the play phase itself: a seat whose indulgence was judged for the
+            # same turn played all the same, and skipped its play phase a turn late.)
             return False
         if self.hooked("draw_phase", "skip_draw"):
             # the skills of the player have their say on its draw phase: how many cards, or none (远视)
@@ -1215,7 +1297,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                         self._append_log(f"张辽发动突袭，从{self._hero_name(self._player(target_id))}处随机获得一张手牌。",
                                          private_to=(player.player_id,))
                         if self.finished:
-                            return
+                            return True
                     replaced_draw = True
         if not replaced_draw and self._has_skill(player.player_id, "luoyi"):
             answer = yield from self._ask(player.player_id, "luoyi", "裸衣",
@@ -1238,7 +1320,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         if not replaced_draw:
             drawn = self._draw_cards(draw_count, f"{self._hero_name(player)}摸牌阶段")
             if drawn is None:
-                return
+                return True
             for card_id in drawn:
                 self._move(card_id, player.hand_zone_id, owner_id=player.player_id,
                            controller_id=player.player_id, visibility=Visibility.OWNER_ONLY)
@@ -1249,18 +1331,6 @@ class GameEngine(EnvironmentRules, SkillRules):
                 # so the cue carries none -- the pages fly backs, and my own page reads the faces off my hand.
                 yield from self._present_action("draw", player.player_id, label=f"摸了{draw_count}张牌")
             yield from self.fire("cards_obtained", only=player.player_id, cards=tuple(drawn), how="draw_phase")
-        if self._turn_ending:
-            return self._cut_turn(player)
-        if player.player_id in self._skip_play:
-            self._skip_play.discard(player.player_id)
-            # the card itself was judged and thrown away before this: the line names the effect, not a card
-            self._append_log(f"{self._hero_name(player)}因【乐不思蜀】跳过出牌阶段。")
-            self.state.phase = GamePhase.DISCARD
-        else:
-            self.state.phase = GamePhase.PLAY
-            self._play_serial += 1
-            self._phase_serial += 1
-            yield from self.fire("play_started", only=player.player_id)
         return False
 
     def _cut_turn(self, player: PlayerState) -> bool:
@@ -1537,6 +1607,11 @@ class GameEngine(EnvironmentRules, SkillRules):
         if discarded:
             yield from self._present_action("discard", player.player_id, card_ids=tuple(discarded),
                                             label=f"弃置{len(discarded)}张牌")
+        if discarded and not self.finished:
+            # the news every table hears (no only=): the legendary skills of the pack L00 read the hand another
+            # seat threw away (地控's third choice); the costs a seat paid and the cards others took from it are
+            # not here -- its window is the discard phase alone (``docs/CHANGELOG.md``)
+            yield from self.fire("hand_lost", player=player.player_id, count=len(discarded))
 
     def _end_turn(self, player: PlayerState) -> None:
         if self.finished:
@@ -2094,11 +2169,16 @@ class GameEngine(EnvironmentRules, SkillRules):
         cards = (card_id,) if card_id else ()
         # the skills that act where a 杀 names its target come first: one may lend its user a weapon (欺诈), and a lent
         # 青釭剑 ignores the armour as the sword itself does
-        yield from self.fire("card_targeted", source=source_id, target=actual_target_id, kind="sha", cards=cards, by=by)
+        said = yield from self.fire("card_targeted", source=source_id, target=actual_target_id, kind="sha", cards=cards, by=by)
+        if said.target is not None and said.target != actual_target_id and self._player(said.target).alive:
+            # a skill turned it to another (亚空, the pack L00), as the tricks' fires above read 魔装's
+            actual_target_id = said.target
+            target = self._player(actual_target_id)
         if self.finished or not target.alive:
             return
         ignore_armor = (self._has_equipment(source_id, "qinggang_sword")
-                        or self._lent.get(source_id) == "qinggang_sword")
+                        or self._lent.get(source_id) == "qinggang_sword"
+                        or self.flag(source_id, "shanchong_ignore") == actual_target_id)
         if self._has_equipment(actual_target_id, "renwang_shield") and card_color == "black" and not ignore_armor:
             self._append_log(f"仁王盾使黑色【杀】对{self._hero_name(target)}无效。", cards=(card_id,) if card_id else ())
             return
@@ -2399,7 +2479,12 @@ class GameEngine(EnvironmentRules, SkillRules):
                 choices: list[ChoiceOption] = [ChoiceOption("pass", "放弃响应", "pass")]
                 hand = self._free_hand(target_id)
                 choices.extend(self.response_options(target_id, "shan"))
+                forbidden = tuple(self.flag(target_id, "forbidden_response", ()) or ())
                 for card_id in hand:
+                    if card_id in forbidden:
+                        # 青焰/真理 (the pack L00): the cards they chose are not this 杀's to be answered by,
+                        # a card turned into a 闪 by a skill with them
+                        continue
                     kind_id = self._definition(card_id).kind_id
                     if kind_id == "shan":
                         choices.append(ChoiceOption(f"flash:{card_id}", f"打出【闪】（{self._card_point_label(card_id)}）", "flash", card_id))
@@ -3201,6 +3286,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         absorbed = min(target.armour, amount)      # the armour takes the damage first (the draft's 护甲: even a
         if absorbed:                               # full absorb is still this damage: the lines and the timings run)
             target.armour -= absorbed
+            yield from self.fire("armour_lost", only=target_id, lost=absorbed)
         lost = amount - absorbed
         target.hp -= lost
         if absorbed:
@@ -3231,6 +3317,10 @@ class GameEngine(EnvironmentRules, SkillRules):
                 yield from self._carry_the_chain(source_id, target_id, amount, harm, damage_kind, nature, skill)
             return
         yield from self.fire("damaged", only=target_id, source=source_id, **said)
+        if not self.finished:
+            # the news every table hears (no only=): the legendary skills of the pack L00 read the damage done to
+            # OTHER seats of their region (逆袭), which the per-seat `damaged` (only=) does not carry
+            yield from self.fire("regional_damage", target=target_id, source=source_id, **said)
         if not target.alive or self.finished:
             return
         if self._has_skill(target_id, "jianxiong") and card_id and self._zone("resolving").card_ids.count(card_id):
@@ -3365,6 +3455,10 @@ class GameEngine(EnvironmentRules, SkillRules):
         order = self._clockwise_order(self.state.current_player_id or dying_id)
         yield from self.settle()
         said = yield from self.fire("dying", only=dying_id, doomed=False)
+        if not self.finished:
+            # the news every table hears (no only=): the legendary skills of the pack L00 read another seat's
+            # dying (地控's 桃), which the per-seat `dying` (only=) does not carry
+            yield from self.fire("any_dying", seat=dying_id)
         if self.finished:
             return self._player(dying_id).hp > 0
         if self._player(dying_id).hp > 0:
@@ -4317,10 +4411,17 @@ class GameEngine(EnvironmentRules, SkillRules):
         if area == "equipment":
             return self._free_equipment(player_id)
         if area == "environment":
-            # the environment cards set over the character (万象天境): a hazard, then an aura
+            # the environment cards set over the character (万象天境): a hazard, then an aura.  Where the pack is
+            # off (a virtual weather of the pack L00 stands: its slot was made as it was set) a character's local
+            # slots may never have been made at all
             if not self._environments:
                 return ()
-            return tuple(card_id for subtype in LOCAL for card_id in self.state.zones[f"{player_id}.{subtype}"].card_ids)
+            found: list[str] = []
+            for subtype in LOCAL:
+                zone = self.state.zones.get(f"{player_id}.{subtype}")
+                if zone is not None:
+                    found.extend(zone.card_ids)
+            return tuple(found)
         return tuple(self._zone(self._player(player_id).judgment_zone_id).card_ids)
 
     def _delayed_kind(self, card_id: str) -> str:

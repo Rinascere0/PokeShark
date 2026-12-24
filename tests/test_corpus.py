@@ -6,7 +6,7 @@ ended with.  A change in the rules that is not meant to change a game shows up h
 The suite replays a sample, three seeds per mode and difficulty.  The whole corpus takes half a minute
 and is replayed when ``POKESHARK_CORPUS=all`` is in the environment, or with ``tools/corpus.py``.
 
-``tests/corpus/skills.jsonl`` holds the same for games laid out from all seventy-five heroes (three modes,
+``tests/corpus/skills.jsonl`` holds the same for games laid out from all 110 heroes (three modes,
 three difficulties, ``WildCorpusTests.SEEDS`` seeds each), where the skills of the wild kingdom act: it holds
 each skill's present ruling.  A game of it may change where a skill was meant to change -- that is written
 down first (``docs/CHANGELOG.md``) and the file is recorded again; nothing else may change a game of either.
@@ -117,7 +117,7 @@ class CorpusTests(RecordedCorpus):
 
 
 class WildCorpusTests(RecordedCorpus):
-    """Games laid out from all seventy-five heroes, recorded at the end of stage S (2026-12-11): every seed plays a
+    """Games laid out from all 110 heroes, recorded 2026-12-24 for the pack 七域传说 (L00) after #65: every seed plays a
     hero of the wild kingdom as the person's seat."""
 
     FILE = "skills.jsonl"

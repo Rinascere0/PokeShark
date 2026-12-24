@@ -45,9 +45,9 @@
     var LOG_TITLE = '对战记录', LOG_LEVELS = ['战斗', '全部'];
     /* the two levels of the log (the user's UI review of 2026-12-11): 0 the battle -- cards played, damage, healing,
        equipment, skills --, 1 everything the rules say; the rules have no third, more detailed level */
-    var SPRITE_ALIASES = {porygonz: 'porygon-z', landorus: 'landorus-therian'};
+    var SPRITE_ALIASES = {porygonz: 'porygon-z', landorus: 'landorus-therian', hooh: 'ho-oh'};
     /* the heroes of the wild kingdom whose sprite the host keeps under another name (ui/seat.py): 土地云 here is
-       the therian form -- the assets keep the incarnate form under the bare name */
+       the therian form -- the assets keep the incarnate form under the bare name --; 凤王 is Ho-Oh in the assets */
     var NO_CUE = '对局开始';
     var GAP = '\u3000';             // the full-width space the page writes between two things
     /* between the number of a turn and whose it was, over the lines of a turn in the log: the desktop page writes it into rich
@@ -141,7 +141,8 @@
      * their word (a pile's cards). */
     function tooltipOfSeat(seat) {
         var hero = seat.hero;
-        var lines = [hero.name + '\u3000' + hero.kingdom_name + (seat.role_name ? '\u3000' + seat.role_name : ''),
+        var lines = [hero.name + '\u3000' + hero.kingdom_name + (hero.region ? '\u3000' + hero.region : '')
+                     + (seat.role_name ? '\u3000' + seat.role_name : ''),
                      '体力 ' + seat.hp + '/' + seat.max_hp + (seat.armour ? '\u3000护甲 ' + seat.armour : '') + '\u3000手牌 ' + seat.hand
                      + (!seat.me && seat.distance !== null && seat.distance !== undefined ? '\u3000距离 ' + seat.distance : '')];
         var skills = hero.skills.map(function (skill) {
@@ -1710,7 +1711,8 @@
             hero: heroIndex,
             roles: [['', '随机身份']].concat(form.roles.map(function (item) { return [item.id, item.name]; })),
             role: roleIndex, rolesOn: !!mode.identities,
-            heroNote: hero ? [hero.kingdom_name + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力' + (hero.half_heart ? ' + ½' : '')].concat(
+            heroNote: hero ? [hero.kingdom_name + (hero.region ? '\u3000' + hero.region : '') + '\u3000' + hero.name + '\u3000'
+                              + hero.hp + ' 点体力' + (hero.half_heart ? ' + ½' : '')].concat(
                 hero.half_heart ? ['半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。'] : []).concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
                 : ['每局从 ' + offered.length + ' 个武将里抽一个。'],

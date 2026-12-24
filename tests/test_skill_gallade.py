@@ -59,9 +59,10 @@ class BufquTests(SkillCase):
 
 class ZhengyiTests(SkillCase):
     def test_it_takes_a_duel_s_place_and_answers_its_user(self) -> None:
-        engine = self.scene(TABLE, seed=20261220)
+        engine = self.scene(TABLE, seed=20261102)      # 20261220 until 2026-12-24: the pool grew, the deal moved
         self.clear_hand(engine, "P1")
         self.clear_hand(engine, "AI1")
+        self.clear_hand(engine, "AI2")           # the deal of the deck 军争 gave AI2 a 无懈可击: it answered the duel
         self.give(engine, "AI1", "duel")
         self.top(engine, "shan")                                  # the card 代替 draws: no 杀 to answer the duel with
         self.it_is_the_turn_of(engine, "AI1")

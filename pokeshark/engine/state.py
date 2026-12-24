@@ -121,6 +121,10 @@ class GameState:
     """The packs of cards the game was laid out with (``data/packs.CARD_PACKS``: 万象天境), by id.  Empty where none is:
     the deck is the rules' alone, there is no environment area, and the rules count three kinds of cards (the draft's 1.8: 未开启
     环境模块时仍按原三类计算).  A recorded game names none, so its digest is what it was."""
+    leaders: tuple[str, ...] = field(default=(), metadata={"digest": "default"})
+    """The seats designated their region's leader (the draft's 1.7, 2026-12-23): a legendary of the pack L00 has
+    its legendary skills enabled while it is the lord or stands in this.  Empty in a game nobody designated one
+    in, so the digests of the recorded games say what they said."""
     event_stack: list[EventFrame] = field(default_factory=list)
     result: str | None = None
     end_reason: str | None = None

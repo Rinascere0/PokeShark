@@ -21,14 +21,19 @@ def union(*packs: str) -> set[str]:
 class PackDataTests(unittest.TestCase):
     def test_a_base_pack_of_twenty_seven_and_five_expansions_of_nine_hold_every_hero_once(self) -> None:
         wild = [hero.hero_id for hero in HEROES if hero not in STANDARD_HEROES]
-        # ... and beside them one pack of cards, which holds no hero (万象天境, 2026-12-23: tests/test_environment_data.py)
-        self.assertEqual([pack.pack_id for pack in pack_data.PACKS], ["B00", "E01", "E02", "E03", "E04", "E05", "C01"])
-        self.assertEqual([pack.name for pack in pack_data.PACKS], ["初始伙伴", "探索之旅", "崭露锋芒", "蜕变之路", "玄机百变", "奇想无界", "万象天境"])
-        self.assertEqual([len(pack.heroes) for pack in pack_data.PACKS], [27, 9, 9, 9, 9, 9, 0])
+        # ... and beside them the pack of the thirteen legends (七域传说, 2026-12-23) and one pack of cards, which
+        # holds no hero (万象天境, 2026-12-23: tests/test_environment_data.py)
+        self.assertEqual([pack.pack_id for pack in pack_data.PACKS], ["B00", "E01", "E02", "E03", "E04", "E05", "L00", "C01"])
+        self.assertEqual([pack.name for pack in pack_data.PACKS],
+                         ["初始伙伴", "探索之旅", "崭露锋芒", "蜕变之路", "玄机百变", "奇想无界", "七域传说", "万象天境"])
+        self.assertEqual([len(pack.heroes) for pack in pack_data.PACKS], [27, 9, 9, 9, 9, 9, 13, 0])
         self.assertEqual(pack_data.BASE_PACK, "B00")
         # each hero of the wild kingdom in one pack only, and the heroes the draft names (its tables of section 6)
         seated = [hero_id for pack in pack_data.PACKS for hero_id in pack.heroes]
-        self.assertEqual((len(seated), len(set(seated)), sorted(seated)), (72, 72, sorted(wild)))
+        self.assertEqual((len(seated), len(set(seated)), sorted(seated)), (85, 85, sorted(wild)))
+        self.assertEqual(pack_data.PACKS[6].heroes,
+                         ("mewtwo", "hooh", "lugia", "groudon", "kyogre", "dialga", "palkia",
+                          "reshiram", "zekrom", "xerneas", "yveltal", "solgaleo", "lunala"))
         self.assertEqual(pack_data.PACKS[0].heroes[:5], ("xatu", "hoothoot", "hawlucha", "scizor", "aipom"))
         self.assertEqual(pack_data.PACKS[1].heroes, ("excadrill", "kingdra", "rotom", "chansey", "greninja", "mamoswine", "klinklang", "exeggutor", "landorus"))
         self.assertEqual(pack_data.PACKS[5].heroes, ("porygonz", "beautifly", "bellossom", "bisharp", "aegislash", "zoroark", "ditto", "mew", "shaymin"))
@@ -39,19 +44,20 @@ class PackDataTests(unittest.TestCase):
 
     def test_a_pool_of_packs_is_the_heroes_of_the_packs_that_are_on_in_the_order_of_the_pool(self) -> None:
         wild = heroes_of_pool(WILD_POOL)
-        self.assertEqual(len(wild), 72)
+        self.assertEqual(len(wild), 85)
         self.assertEqual((split_pool("wild+B00+E01"), split_pool("wild"), split_pool("standard")), (("wild", ("B00", "E01")), ("wild", ()), ("standard", ())))
         self.assertEqual((pool_of("wild", ("E01", "B00")), pool_of("wild"), pool_of("standard")), ("wild+B00+E01", "wild", "standard"))
         self.assertEqual(len(heroes_of_pool("wild+B00")), 27)
         self.assertEqual(heroes_of_pool("wild+B00+E01"), tuple(hero_id for hero_id in wild if hero_id in union("B00", "E01")))
         self.assertEqual(heroes_of_pool("wild+E01+B00"), heroes_of_pool("wild+B00+E01"))          # the order the packs are written in is nothing
         self.assertEqual((len(heroes_of_pool("wild+E05")), len(heroes_of_pool("wild+B00+E01+E02+E03+E04+E05"))), (9, 72))
+        self.assertEqual(len(heroes_of_pool("wild+B00+E01+E02+E03+E04+E05+L00")), 85)
         # what is not a pool: an unknown pack, a pack beside another pool, a pack twice, a mark with nothing after it
         for bad in ("wild+B09", "standard+B00", "all+B00", "wild+B00+B00", "wild+", "wild+B00+", "bogus", None, 12):
             with self.subTest(pool=bad), self.assertRaises(ValueError):
                 heroes_of_pool(bad)
         # the three pools of before are what they were
-        self.assertEqual((len(heroes_of_pool(STANDARD_POOL)), len(heroes_of_pool(ALL_POOLS))), (25, 97))
+        self.assertEqual((len(heroes_of_pool(STANDARD_POOL)), len(heroes_of_pool(ALL_POOLS))), (25, 110))
 
 
 class PackGameTests(unittest.TestCase):
@@ -106,7 +112,7 @@ class PackGameTests(unittest.TestCase):
         drawn = Table(TableSetup(mode="duel", seed=20261207, hero_pool="wild+B00"))
         self.assertEqual((drawn.setup.hero, drawn.setup.hero in union("B00")), ("staraptor", True))
         # a set-up that names no pack is the pool as before: every hero of the wild kingdom
-        self.assertEqual(len(heroes_of_pool(Table(TableSetup(mode="duel", hero="mudsdale", hero_pool="wild")).setup.hero_pool)), 72)
+        self.assertEqual(len(heroes_of_pool(Table(TableSetup(mode="duel", hero="mudsdale", hero_pool="wild")).setup.hero_pool)), 85)
 
 
 if __name__ == "__main__":

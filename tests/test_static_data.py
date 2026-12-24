@@ -130,9 +130,9 @@ class HeroCatalogTests(unittest.TestCase):
         """The heroes of the wild kingdom (2026-12-11, stage S): all of one kingdom and of no gender (the 雌雄双股剑 and
         anything that asks of a gender do nothing to them)."""
         wild = [hero for hero in HEROES if hero not in STANDARD_HEROES]
-        self.assertEqual(len(HEROES), 97)
-        self.assertEqual(len(wild), 72)
-        self.assertEqual(len({hero.hero_id for hero in wild}), 72)
+        self.assertEqual(len(HEROES), 110)        # the twenty-five standard heroes and the wild kingdom's eighty-five
+        self.assertEqual(len(wild), 85)           # (the pack L00's thirteen legends joined on 2026-12-23)
+        self.assertEqual(len({hero.hero_id for hero in wild}), 85)
         self.assertEqual({hero.name for hero in wild} & {hero.name for hero in STANDARD_HEROES}, set())
         for hero in wild:
             with self.subTest(hero=hero.hero_id):
@@ -151,8 +151,8 @@ class HeroCatalogTests(unittest.TestCase):
         self.assertEqual({skill.hero_id for skill in granted} - {hero.hero_id for hero in wild}, {"landlord"})
 
     def test_every_skill_of_the_data_is_named_once_and_the_lord_skills_are_three(self) -> None:
-        self.assertEqual(len(SKILLS), 182)           # the 40 of the twenty-five standard heroes, the 140 of the wild
-        # kingdom, and the 2 the modes grant (飞扬 and 跋扈, the 斗地主 landlord's)
+        self.assertEqual(len(SKILLS), 219)           # the 40 of the twenty-five standard heroes, the 177 of the wild
+        # kingdom (the pack L00's 37 among them), and the 2 the modes grant (飞扬 and 跋扈, the 斗地主 landlord's)
         self.assertEqual(len({skill.skill_id for skill in SKILLS}), len(SKILLS))
         self.assertEqual({skill.name for skill in SKILLS if skill.is_lord_skill}, {"护驾", "激将", "救援"})
         self.assertTrue(all(skill.description and skill.text_key for skill in SKILLS))

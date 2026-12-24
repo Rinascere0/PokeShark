@@ -21,10 +21,12 @@ PILES = {
     "doom": "厄",
     "analysis": "析",
     "snow": "雪",
+    "life": "生",
 }
 """The piles, by the id the rules know them by.  ``analysis`` is the card 3D龙Z lays face down over another hero's
 card (分析), which the user's text calls only 武将牌上方的牌.  ``snow`` is the hand 雪妖女 lays over its card as
-the 【雪】 of 雪隐: one card each, spent one at a time."""
+the 【雪】 of 雪隐: one card each, spent one at a time.  ``life`` is the 【生】 of 哲尔尼亚斯 (the pack L00); the
+“梦” of 捷克罗姆's 理想 is a count, not a pile -- the state ``dream`` carries its word for a page."""
 
 
 STATES = {
@@ -44,5 +46,6 @@ STATES = {
     "lin": "鳞",
     "chi": "齿",
     "chained": "连环",
+    "dream": "梦",
 }
 """The states a hero (or, for 切裂, a card) can be shown in: the id, and the word a page writes."""

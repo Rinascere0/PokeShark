@@ -150,10 +150,11 @@ EMPTY_DOT, EMPTY_EDGE = "#162c26", "#74735a"
 """A point of vigour the seat has not: the kit's hollow point (``.sk-dot`` of shark.css)."""
 CHIP_FILL = (8, 26, 22, 150)
 BAND_FILL = (8, 26, 22, 227)
-SPRITE_ALIASES = {"porygonz": "porygon-z", "landorus": "landorus-therian"}
+SPRITE_ALIASES = {"porygonz": "porygon-z", "landorus": "landorus-therian", "hooh": "ho-oh"}
 """The heroes of the wild kingdom whose sprite the assets keep under another name: 3D龙Z is written with its
-hyphen there, and the hero of 土地云 is the therian form (灵兽形态) -- the assets keep the incarnate form under
-the bare name."""
+hyphen there, the hero of 土地云 is the therian form (灵兽形态) -- the assets keep the incarnate form under
+the bare name --, and 凤王 (the pack L00, 2026-12-24) is Ho-Oh there.  ``shark.js`` carries the same table
+(``SPRITE_ALIASES``; ``tests/test_shark_client_js.py`` holds them together)."""
 
 
 def _colour(name: str) -> QColor:
@@ -296,6 +297,7 @@ def tooltip_of(seat: dict) -> str:
     """What the seat says when the mouse rests on it, as rich text."""
     hero = seat["hero"]
     lines = [f"<b>{escape(hero['name'])}</b>　{escape(hero['kingdom_name'])}"
+             + (f"　{escape(hero['region'])}" if hero.get("region") else "")
              + (f"　{escape(seat['role_name'])}" if seat["role_name"] else ""),
              f"体力 {seat['hp']}/{seat['max_hp']}"
              + (f"　护甲 {seat['armour']}" if seat.get("armour") else "")

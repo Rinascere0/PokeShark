@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, drive, give, option
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, drive, give, option, seated
 
 HEROES = ("beautifly", "caocao", "simayi", "guanyu", "lvbu")
 """The table of the scenes: 狩猎凤蝶 with 曹操 next to it (the others ask nothing of their own)."""
@@ -150,6 +150,34 @@ class TuipiTests(SkillCase):
         self.assertEqual(engine.modify("kill_limit", 1, player="P1"), 1)       # the first effect is gone
         self.assertEqual(engine.modify("hand_limit", 4, player="P1"), 5)
         self.told(engine, mark, "发动蜕皮，弃置【贯石斧】", "摸1张牌", "置于武将牌上方，称为【羽】")
+
+
+    def test_after_蝶舞_the_person_s_段_names_whose_card_the_feather_is_laid_over(self) -> None:
+        """After 蝶舞 the person names whose card the 【羽】 is laid over in one 段 (2026-12-22): what it gives back is what its
+        one place chose, and the 【羽】 is laid over that seat's card, the first of the game drawing one more for the hero.
+        (Until 2026-12-24 the place's answer was read as the seat itself: the rules came apart on what was not a seat, and a
+        page was put back at the set-up.  Found on 2026-12-24 beside 花舞's, by the probes of the round's folder;
+        ``tmp/probe_person_fix.py``.)"""
+        engine = seated(self.scene(HEROES))
+        self.clear_hand(engine)
+        crossbow = self.equip(engine, "P1", "crossbow")[0]
+        peach = self.give(engine, "P1", "tao")[0]
+        self.top(engine, "shan", "draw_two")
+        engine.set_flag("P1", "diewu", True)
+        mark = len(self.texts(engine))
+        route = Router({"tuipi:card": lambda request: option(request, value=crossbow), "tuipi:give": "target:AI1"})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual([(request.player_id, request.kind, [option.choice_id for option in request.options]) for request in route.asked],
+                         [("P1", "tuipi:card", ["pass", f"discard:{peach}", f"discard:{crossbow}"]),
+                          ("P1", "tuipi:give", ["pass", "target:P1", "target:AI1", "target:AI2", "target:AI4", "target:AI3"])])
+        self.assertEqual((self.pile(engine, "P1", "feather"), self.pile(engine, "AI1", "feather")),
+                         ((), ("card:hearts_2_standard_1",)))                       # the card drawn, laid over 曹操's card
+        self.assertEqual((self.kinds(engine, "P1"), self.zone(engine, crossbow)), (["tao", "draw_two"], "discard_pile"))
+        self.assertEqual((engine.modify("kill_limit", 1, player="AI1"), engine.modify("kill_limit", 1, player="P1")),
+                         (2, 1))                                                    # whose 【羽】 it is chooses what it does
+        self.assertEqual((engine.times_used("P1", "tuipi", "turn"), engine.flag("P1", "tuipi_first_feather")), (1, True))
+        self.told(engine, mark, "狩猎凤蝶发动蜕皮，弃置【诸葛连弩】。", "狩猎凤蝶摸1张牌。", "本局首次获得【羽】，额外摸一张牌",
+                  "狩猎凤蝶发动蜕皮，将【闪】（hearts:2）置于曹操的武将牌上方，称为【羽】。")
 
 
 class DiewuTests(SkillCase):

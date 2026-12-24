@@ -146,6 +146,15 @@ def scene(heroes: tuple[str, ...], *, mode: str | None = None, seed: int = 20261
     return engine
 
 
+def seated(engine: GameEngine) -> GameEngine:
+    """The scene's other seats are the computer's and P1 is the person's, with 段 asked of it (as a table seats the
+    game): what a skill asks at a timing is then one 段 for the person, answered by the ids of its options."""
+    for player in engine.state.players:
+        player.control = ControlType.HUMAN if player.player_id == "P1" else ControlType.AI
+    engine.segments = True
+    return engine
+
+
 def drive(engine: GameEngine, generator, route: Router | None = None) -> Any:
     """Run one of the engine's generators to its end, answering what it asks by ``route``; what the generator returned
     (None where it did not end: the engine stopped on something that is no prompt)."""

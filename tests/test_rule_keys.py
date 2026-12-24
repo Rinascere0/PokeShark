@@ -87,7 +87,7 @@ class RuleKeysTests(unittest.TestCase):
         self.assertEqual(len(CARD_KINDS), 61)          # the 32 of the rules as taken over, the 军争 deck's 11 (2026-12-23) and
         # the 18 of the pack 万象天境 (16 environments and the two tricks that clear them; tests/test_environment_data.py)
         self.assertEqual(CARD_KIND_BY_ID["sha"].name, "杀")
-        self.assertEqual(len(SKILLS), 182)          # the 40 of the twenty-five standard heroes, the 140 of the wild
+        self.assertEqual(len(SKILLS), 219)          # the 40 of the twenty-five standard heroes, the 177 of the wild
         # kingdom, and the 2 the landlord's mode grants (斗地主's 飞扬 and 跋扈, under the landlord namespace)
 
 

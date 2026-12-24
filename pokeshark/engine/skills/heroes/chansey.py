@@ -25,7 +25,7 @@ class Qiyuan(Skill):
         if not red or not targets:
             return
         try:
-            card, seat = yield from g.ask_segment(
+            answer = yield from g.ask_segment(
                 self, ev.who,
                 Slot.cards(f"{self.id}:cost", self.name,
                            "结束阶段，可以弃置一张红色牌，令一名角色获得【愿】：其下个准备阶段移除之，期间累计减少至少2点体力，则回复1点体力并摸一张牌；否则摸两张牌。",
@@ -36,6 +36,8 @@ class Qiyuan(Skill):
             )
         except Declined:
             return                                              # the person's 取消: the wish was not made
+        card = answer[0]
+        seat = answer[1] if len(answer) > 1 else ()        # the seat's place is laid only where a card was chosen
         if not card:
             return                                              # the computer's 不发动
         if not seat or g.finished:

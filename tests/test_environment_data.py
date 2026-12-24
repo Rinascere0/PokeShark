@@ -119,14 +119,15 @@ class DeckDataTests(unittest.TestCase):
 
 
 class PackDataTests(unittest.TestCase):
-    def test_the_pack_of_cards_stands_after_the_six_of_heroes_and_turns_no_hero_on(self) -> None:
-        self.assertEqual([pack.pack_id for pack in pack_data.PACKS], ["B00", "E01", "E02", "E03", "E04", "E05", "C01"])
-        self.assertEqual([len(pack.heroes) for pack in pack_data.PACKS], [27, 9, 9, 9, 9, 9, 0])
+    def test_the_pack_of_cards_stands_after_the_packs_of_heroes_and_turns_no_hero_on(self) -> None:
+        # (2026-12-23: the pack of the legends, L00, stands after the six and before the pack of cards)
+        self.assertEqual([pack.pack_id for pack in pack_data.PACKS], ["B00", "E01", "E02", "E03", "E04", "E05", "L00", "C01"])
+        self.assertEqual([len(pack.heroes) for pack in pack_data.PACKS], [27, 9, 9, 9, 9, 9, 13, 0])
         self.assertEqual((pack_data.PACK_BY_ID["C01"].name, pack_data.PACK_BY_ID["C01"].note),
                          ("万象天境", "环境牌包，20 张：天气、场地、钉子、光环四类环境牌与两张清场锦囊"))
         self.assertEqual(pack_data.CARD_PACKS, ("C01",))
-        self.assertEqual(pack_data.HERO_PACKS, ("B00", "E01", "E02", "E03", "E04", "E05"))
-        self.assertEqual(len(pack_data.wild_heroes()), 72)
+        self.assertEqual(pack_data.HERO_PACKS, ("B00", "E01", "E02", "E03", "E04", "E05", "L00"))
+        self.assertEqual(len(pack_data.wild_heroes()), 85)
 
     def test_the_pack_is_written_in_the_pool_beside_any_pool_and_is_read_back_from_it(self) -> None:
         self.assertEqual([split_pool(pool) for pool in ("wild+B00+C01", "standard+C01", "all+C01", "wild", "standard", "wild+C01")],
@@ -140,7 +141,7 @@ class PackDataTests(unittest.TestCase):
 
     def test_a_pack_of_cards_changes_no_hero_of_the_pool(self) -> None:
         wild, standard = heroes_of_pool(WILD_POOL), heroes_of_pool(STANDARD_POOL)
-        self.assertEqual((len(wild), len(standard), len(heroes_of_pool(ALL_POOLS))), (72, 25, 97))
+        self.assertEqual((len(wild), len(standard), len(heroes_of_pool(ALL_POOLS))), (85, 25, 110))
         self.assertEqual(heroes_of_pool("standard+C01"), standard)
         self.assertEqual(heroes_of_pool("all+C01"), heroes_of_pool("all"))
         self.assertEqual(heroes_of_pool("wild+B00+C01"), heroes_of_pool("wild+B00"))
@@ -191,7 +192,7 @@ class MatchTests(unittest.TestCase):
         drawn = Table(TableSetup(mode="duel", seed=20261207, hero_pool="wild+C01"), presentation=True, pace=lambda kind: 1)
         drawn.start()
         self.assertEqual((drawn.setup.hero_pool, drawn._engine.state.card_packs, len(heroes_of_pool(drawn.setup.hero_pool))),
-                         ("wild+C01", ("C01",), 72))
+                         ("wild+C01", ("C01",), 85))
         self.assertEqual(len(drawn._engine.state.cards), 180)
         # a game that names no pack of cards: no environment area, the rules' deck alone -- whatever the course of the game
         plain = Table(TableSetup(mode="duel", hero="guanyu", seed=20261207), presentation=True, pace=lambda kind: 1)
@@ -214,7 +215,7 @@ class ThemeTests(unittest.TestCase):
                          {"basic": "基本牌", "trick": "锦囊牌", "equipment": "装备牌", "environment": "环境牌"})
         self.assertEqual(theme.data["packs"]["C01"],
                          {"name": "万象天境", "note": "环境牌包，20 张：天气、场地、钉子、光环四类环境牌与两张清场锦囊"})
-        self.assertEqual(list(theme.data["packs"]), ["B00", "E01", "E02", "E03", "E04", "E05", "C01"])
+        self.assertEqual(list(theme.data["packs"]), ["B00", "E01", "E02", "E03", "E04", "E05", "L00", "C01"])
         words = theme.data["cards"]
         for kind_id, name, subtype in ENVIRONMENT_KINDS:
             with self.subTest(kind=kind_id):
@@ -306,7 +307,7 @@ class PoolOfThePageTests(unittest.TestCase):
     def test_a_kept_pool_turns_the_pack_on_where_it_names_it(self) -> None:
         self.assertEqual([presenter.pool_chosen(kept) for kept in ("", "wild", "standard", "standard+C01", "wild+B00+C01",
                                                                    "wild+C01", "wild+", "bogus+C01", "standard+C09", "all+C01")],
-                         [("wild", ("B00",)), ("wild", ("B00", "E01", "E02", "E03", "E04", "E05")), ("standard", ()),
+                         [("wild", ("B00",)), ("wild", ("B00", "E01", "E02", "E03", "E04", "E05", "L00")), ("standard", ()),
                           ("standard", ("C01",)), ("wild", ("B00", "C01")), ("wild", ("B00", "C01")), ("wild", ("B00",)),
                           ("wild", ("B00", "C01")), ("standard", ()), ("wild", ("B00", "C01"))])
 

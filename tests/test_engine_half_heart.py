@@ -12,8 +12,10 @@ from pokeshark.table import Table, TableSetup
 from tests.scripted_player import ScriptedPlayer
 
 HALF_HEART_SEED = 20261223          # duel: kartana (P1) and kingdra (AI1), only P1 carries the 半心
-PLAIN_SEED = 20261224               # duel: excadrill and meloetta -- the 半心 sits at the AI seat
-NO_HALF_HEART_SEED = 20261223       # duel: excadrill and accelgor, neither carries one
+PLAIN_SEED = 20261268               # duel: excadrill and chandelure -- the 半心 sits at the AI seat (2026-12-24: the
+                                    # pool of the wild kingdom grew by the thirteen legends, and seed 20261224, which
+                                    # dealt 美洛耶塔, deals 轮滑士 now; this one keeps its armour past the first stop)
+NO_HALF_HEART_SEED = 20261222       # duel: excadrill and accelgor, neither carries one (20261223 until 2026-12-24)
 
 ARMOUR = "armor"
 MAX_HP = "max_hp"
@@ -78,7 +80,7 @@ class HalfHeartOpeningTests(unittest.TestCase):
             table.step(request.id, player.decide(request, table.view(request.seat) if request.seat else None))
             break
         ai1 = table._engine._player("AI1")
-        self.assertEqual(ai1.hero_id, "meloetta")
+        self.assertEqual(ai1.hero_id, "chandelure")
         self.assertEqual((ai1.hp, ai1.max_hp, ai1.armour), (3, 3, 1))
         self.assertEqual(ai1.flags.get("half_heart_choice"), ARMOUR)
         self.assertEqual(table._engine._player("P1").flags.get("half_heart_choice"), None)

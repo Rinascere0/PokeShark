@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tests.skill_case import Router, SkillCase
+from tests.skill_case import YES, Router, SkillCase, option
 
 DUEL = ("mew", "caocao")
 
@@ -85,3 +85,29 @@ class DongzhiTests(SkillCase):
             "梦幻发动动指，使用【撒菱】。",
             "亮出牌堆顶1张牌：【桃】（hearts:4）。",
             "梦幻发动动指，动指：桃不可使用。"])
+
+
+class ShizuTests(SkillCase):
+    """始祖 (the pack L00): the second category's resolution shows the top of the pile."""
+
+    def test_the_second_category_shows_and_the_holder_takes_the_shown_card(self) -> None:
+        engine = self.scene(("mewtwo", "mew", "caocao", "caocao", "caocao"))
+        engine.designate_leader("AI1")           # 梦幻 at AI1 holds 始祖
+        self.clear_hand(engine, "P1")
+        self.give(engine, "P1", "dismantle")
+        self.give(engine, "P1", "sha")
+        self.clear_hand(engine, "AI2")
+        self.give(engine, "AI2", "shan")         # what the 过河拆桥 dismantles
+        shown = self.top(engine, "tao")[0]       # 基本牌: the second category, already used
+        mark = len(self.texts(engine))
+        route = Router({
+            "sha_target": lambda r: option(r, value="AI2"),
+            "ask:shizu": YES,
+        })
+        self.assertTrue(self.play(engine, "play:dismantle", route))
+        self.assertTrue(self.play(engine, "play:kill", route))
+        self.assertEqual([line for line in self.lines(engine, mark) if "始祖" in line or "亮出" in line], [
+            "亮出牌堆顶1张牌：【桃】（hearts:4）。",       # the first 桃 of the draw pile: ♥4 since the 军争篇 merged in
+            "梦幻发动始祖，【桃】的类别本阶段已使用，梦幻获得此牌。"])
+        self.assertIn(shown, self.cards(engine, "AI1"))
+        self.assertEqual(engine.times_used("AI1", "shizu", "round"), 1)

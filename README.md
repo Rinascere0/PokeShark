@@ -14,9 +14,10 @@ which is `docs/plans/POKESHARK.md` in Pokemon Battle Env.
 Since 2026-12-11 there is a second kingdom, the wild kingdom, with its skills written on a
 framework of skills (`pokeshark/engine/skills/`, `docs/SKILLS.md`): a skill names the moments it acts at and
 the engine calls every skill that does.  A game is laid out from a pool of heroes: those of the wild kingdom
-(seventy-two since 2026-12-15), named after Pokémon (宝可梦), or the twenty-five of the Three Kingdoms (三国).  The set-up offers the two and
+(seventy-two since 2026-12-15, eighty-five since 2026-12-24 with the pack of the thirteen legendaries, 七域传说), named after Pokémon (宝可梦), or the twenty-five of the Three Kingdoms (三国).  The set-up offers the two and
 chooses 宝可梦 where nothing was kept.  Since 2026-12-15 the heroes of the wild kingdom come in packs
-(`data/packs.py`, the design draft's section 6): the base pack 初始伙伴 of 27 and five expansions of 9.  The set-up
+(`data/packs.py`, the design draft's section 6): the base pack 初始伙伴 of 27, five expansions of 9 and -- since 2026-12-24 -- 七域传说 (L00) of the thirteen
+legendaries, whose 传说技 act for the lord alone until leaders can be designated (`docs/PENDING_ISSUES.md` 124).  The set-up
 has a key for each under the row of 角色, and a game is laid out from the packs that are on -- the base pack alone
 where nothing was kept.
 

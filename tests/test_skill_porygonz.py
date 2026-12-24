@@ -5,7 +5,7 @@ from __future__ import annotations
 from pokeshark.engine.gameplay import GameEngine
 from pokeshark.engine.state import Visibility
 
-from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option
+from tests.skill_case import FIRST, PASS, YES, Router, SkillCase, option, seated
 
 TABLE = ("porygonz", "guanyu", "lvbu", "machao", "zhaoyun")
 """The table of the scenes: 3D龙Z with its neighbours (关羽, 马超) in reach and 吕布, 赵云 across."""
@@ -36,6 +36,19 @@ class XiazaiTests(SkillCase):
         self.assertEqual(self.asked(route), [("P1", "xiazai:target"), ("P1", "xiazai:card"),
                                              ("P1", "fenxi:card")])
         self.told(engine, 0, "3D龙Z发动下载，获得吕布的【八卦阵】（spades:2）。")
+
+    def test_the_person_s_whole_segment_where_no_card_place_is_laid_takes_the_hand(self) -> None:
+        """The person's 段 asked whole (as a table seats the game): where the hero it names holds more hand cards
+        than equipment the cards' place is not laid, and the answer is the seat alone -- read as such (2026-12-24:
+        until then it was unpacked as two places and the answer came apart on the one the 段 did not lay)."""
+        engine = seated(self.scene(TABLE))
+        self.clear_hand(engine)
+        self.give(engine, "AI2", "tao", "duel")
+        route = Router({"xiazai:target": lambda request: option(request, value="AI2")})
+        self.fired(engine, "preparation", "P1", route)
+        self.assertEqual(self.asked(route), [("P1", "xiazai:target"), ("P1", "fenxi:card")])
+        self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI2")), (["tao"], ["duel"]))
+        self.told(engine, 0, "3D龙Z发动下载，获得吕布一张手牌。")
 
     def test_saying_no_takes_nothing_and_nobody_is_named_where_the_others_are_in_reach(self) -> None:
         engine = self.scene(TABLE)

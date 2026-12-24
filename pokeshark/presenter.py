@@ -21,6 +21,7 @@ from pokeshark.data import heroes as hero_data
 from pokeshark.data import marks as mark_data
 from pokeshark.data import modes as mode_data
 from pokeshark.data import packs as pack_data
+from pokeshark.engine import environment as environment_module
 from pokeshark.engine.state import GamePhase
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table
 
@@ -252,7 +253,7 @@ def skill_standing(skill: dict, theme: Theme, gained: bool, used: bool) -> dict:
     spent = used and skill["kind"] in ("limited", "awaken", "mission")
     words = theme.data.get("skill_kinds", {})
     tag = (words.get("locked", "") if skill["locked"] else words.get("spent", "") if spent
-           else words.get(skill["kind"], "") if skill["kind"] in ("limited", "awaken", "mission")
+           else words.get(skill["kind"], "") if skill["kind"] in ("limited", "awaken", "mission", "legendary")
            else words.get("gained", "") if gained else "")
     return dict(skill, gained=gained, spent=spent, tag=tag)
 
@@ -432,6 +433,7 @@ def _codex_hero(hero_id: str, theme: Theme, words: Mapping[str, Any]) -> dict:
               for skill in hero_data.SKILLS if skill.hero_id == hero_id and skill.skill_id not in own]
     return _codex_entry(hero_id, hero["name"], lines,
                         facts=[{"text": hero["kingdom_name"], "colour": hero["colour"]},
+                               *([{"text": hero["region"]}] if hero["region"] else []),
                                {"text": str(words.get("vigour", "")).format(hp=hero["hp"])},
                                *([{"text": "半心 ½"}] if definition.half_heart else [])],
                         art=hero["art"], colour=hero["colour"])
@@ -573,10 +575,13 @@ def environment_view(environment, names: Mapping[str, str], theme: Theme) -> dic
     (None: the whole table), how many normal turns of its anchor are left before it is gone, and ``tip``: the sentence a
     page says of it at length -- what the mouse resting on a chip or a tile of it says."""
     slot, kind_id, card_id, setter_id, target_id, remaining = environment
-    kind = card_data.CARD_KIND_BY_ID[kind_id]
-    word = theme.data["cards"].get(kind_id, {})
-    view = {"id": slot, "slot": kind.subtype, "slot_name": slot_word(kind.subtype, theme), "kind": kind_id,
-            "name": word.get("name") or kind.name, "card": card_view(card_id, theme), "text": word.get("text", ""),
+    if kind_id in environment_module.VIRTUAL_WEATHERS:      # the weathers of the pack L00 (日照/降雨) set by a skill
+        subtype, name, word = "weather", environment_module.VIRTUAL_WEATHERS[kind_id], {}
+    else:
+        kind = card_data.CARD_KIND_BY_ID[kind_id]
+        subtype, name, word = kind.subtype, kind.name, theme.data["cards"].get(kind_id, {})
+    view = {"id": slot, "slot": subtype, "slot_name": slot_word(subtype, theme), "kind": kind_id,
+            "name": word.get("name") or name, "card": card_view(card_id, theme), "text": word.get("text", ""),
             "setter": setter_id, "setter_name": names.get(setter_id) or "", "target": target_id, "turns": remaining}
     view["tip"] = (f"{view['name']}（{view['setter_name']}放置，剩余{remaining}个回合）：{view['text']}" if view["setter_name"]
                    else f"{view['name']}（剩余{remaining}个回合）：{view['text']}")
@@ -885,7 +890,7 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
             # the zone that stands over the whole table (the pack 万象天境): a tile for the weather and one for the
             # terrain, filled or not; said only while a pack of cards is on -- the environment pack --, so the model of
             # every game without it is what it was
-            **({"field": field_view(view, names, theme)} if view.get("card_packs") else {}),
+            **({"field": field_view(view, names, theme)} if view.get("card_packs") or view.get("environment") else {}),
         },
         "stage": stage,
         "request": asked,
