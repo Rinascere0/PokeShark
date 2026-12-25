@@ -2579,19 +2579,20 @@ class GameEngine(EnvironmentRules, SkillRules):
         yield from self._present_action("result", actor.player_id, label="重铸【铁索连环】")
 
     def _resolve_fire_attack(self, source_id: str, target_id: str, card_id: str) -> Generator[Any, Any, None]:
-        """火攻: the target shows one card of its hand; of the same suit, one fire damage (2026-12-23)."""
+        """火攻: the target shows one card of its hand, and the user may throw one hand card of the suit it showed
+        away for one fire damage -- without that, nothing (2026-12-25, the user's word: the flow read the trick's
+        own suit and asked no discard)."""
         target = self._player(target_id)
+        source = self._player(source_id)
         hand = self._free_hand(target_id)
         if not hand:
             self._append_log(f"{self._hero_name(target)}没有手牌，【火攻】没有效果。", cards=(card_id,))
             return
-        suit = self._definition(card_id).suit
-        suit_word = SUIT_SIGNS.get(suit, "")
         options = tuple(ChoiceOption(f"show:{item}", f"展示【{self._definition(item).name}】", "show", item)
                         for item in hand)
         answer = yield from self._ask(target_id, "fire_attack_show", "火攻",
-                                      f"【火攻】的花色是{suit_word}；请展示一张手牌，若花色相同将受到1点火焰伤害。",
-                                      options, context={"source_id": source_id, "suit": suit.value})
+                                      "请展示一张手牌，其后使用【火攻】的角色可弃置同花色手牌对你造成1点火焰伤害。",
+                                      options, context={"source_id": source_id})
         if self.finished or not str(answer or "").startswith("show:"):
             return
         shown = answer.removeprefix("show:")
@@ -2604,13 +2605,31 @@ class GameEngine(EnvironmentRules, SkillRules):
         yield from self._present_action("effect", target_id, card_ids=(shown,),
                                         label=f"{self._hero_name(target)}展示【{shown_name}】")
         self.state.cards[shown].visibility = Visibility.OWNER_ONLY
-        if self._definition(shown).suit is suit:
-            self._append_log(f"展示的牌与【火攻】花色相同，{self._hero_name(target)}受到1点火焰伤害。")
-            # FIRE (the user's word: 火杀和火攻造成火焰伤害): the vine armour takes one more of it, the chain carries it
-            yield from self._damage(source_id, target_id, 1, card_id, damage_kind=DamageKind.FIRE_ATTACK,
-                                    nature="fire")
-        else:
-            self._append_log("展示的牌与【火攻】花色不同，没有伤害。")
+        suit = self._definition(shown).suit
+        suit_word = SUIT_SIGNS.get(suit, "")
+        paying = [item for item in self._free_hand(source_id) if self._definition(item).suit is suit]
+        if not paying:
+            self._append_log(f"{self._hero_name(source)}没有{suit_word}的手牌，【火攻】没有效果。")
+            return
+        pay_options = (ChoiceOption("pass", "不弃置", "pass"),) + tuple(
+            ChoiceOption(f"discard:{item}", f"弃置【{self._definition(item).name}】（{self._card_point_label(item)}）",
+                         "discard", item)
+            for item in paying)
+        answer = yield from self._ask(source_id, "fire_attack_discard", "火攻",
+                                      f"展示的牌是{suit_word}；你可以弃置一张{suit_word}手牌，对{self._hero_name(target)}造成1点火焰伤害。",
+                                      pay_options, context={"target_id": target_id, "suit": suit.value})
+        if self.finished or not str(answer or "").startswith("discard:"):
+            self._append_log(f"{self._hero_name(source)}没有弃置{suit_word}的手牌，【火攻】没有效果。")
+            return
+        paid = answer.removeprefix("discard:")
+        yield from self._discard_with_loss_triggers(paid)
+        self._append_log(f"{self._hero_name(source)}弃置【{self._definition(paid).name}】，{self._hero_name(target)}受到1点火焰伤害。",
+                         cards=(paid,))
+        yield from self._present_action("discard", source_id, card_ids=(paid,),
+                                        label=f"{self._hero_name(source)}弃置【{self._definition(paid).name}】")
+        # FIRE (the user's word: 火杀和火攻造成火焰伤害): the vine armour takes one more of it, the chain carries it
+        yield from self._damage(source_id, target_id, 1, card_id, damage_kind=DamageKind.FIRE_ATTACK,
+                                nature="fire")
 
     def _resolve_hujia(self, lord_id: str) -> Generator[Any, Any, bool]:
         for provider in self._hujia_providers(lord_id):

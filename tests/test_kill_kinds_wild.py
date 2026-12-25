@@ -197,14 +197,16 @@ class TheHooksThatReadAUseTests(SkillCase):
         engine = self.scene(heroes)
         self.clear_hand(engine, "P1")
         attack = self.give(engine, "P1", "fire_attack", suit="hearts")[0]
+        self.give(engine, "P1", "shan", suit="hearts")     # the card of the suit shown that pays for the fire damage
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "shan", suit="hearts")
         mark = len(self.texts(engine))
-        route = Router()
+        route = Router({"fire_attack_discard": lambda request: option(request, category="discard")})
         self.assertTrue(self.play(engine, f"play:fire_attack:{attack}:AI1", route))
-        self.assertEqual(self.asked(route), [("AI1", "fire_attack_show")])
+        self.assertEqual(self.asked(route), [("AI1", "fire_attack_show"), ("P1", "fire_attack_discard")])
         self.assertEqual((self.hp(engine, "AI1"), engine.flag("P1", "wufang_first_id")), (3, attack))
-        self.told(engine, mark, "怪力使用【火攻】。", "关羽展示【闪】。", "关羽受到怪力造成的1点火属性火攻伤害，体力降至3。")
+        self.told(engine, mark, "怪力使用【火攻】。", "关羽展示【闪】。", "怪力弃置【闪】",
+                  "关羽受到怪力造成的1点火属性火攻伤害，体力降至3。")
 
     def test_qizha_gives_the_axe_lent_for_a_fire_kill_back_when_the_kill_is_done(self) -> None:
         engine = self.scene(("umbreon", "caocao", "simayi", "guanyu", "lvbu"))
@@ -224,12 +226,15 @@ class TheHooksThatReadAUseTests(SkillCase):
         self.clear_hand(engine)
         attack, _ = self.give(engine, "P1", "fire_attack", "sha")
         self.give(engine, "P1", "sha", suit="spades")
-        self.give(engine, "AI1", "tao", "shan")
+        self.give(engine, "P1", "shan", suit="hearts")     # pays for the fire damage the shown card costs
+        self.give(engine, "AI1", "tao", "shan", suit="hearts")
         mark = len(self.texts(engine))
-        route = Router({"yingqiu:cost": FIRST, "yingqiu:target": FIRST, "AI1:flash": PASS, "fire_attack_show": FIRST})
+        route = Router({"yingqiu:cost": FIRST, "yingqiu:target": FIRST, "AI1:flash": PASS, "fire_attack_show": FIRST,
+                        "fire_attack_discard": lambda request: option(request, category="discard")})
         self.assertTrue(self.play(engine, f"play:fire_attack:{attack}:AI1", route))
         self.assertEqual(self.asked(route), [
-            ("AI1", "fire_attack_show"), ("AI1", "jianxiong"), ("P1", "yingqiu:cost"), ("P1", "yingqiu:target"), ("AI1", "flash")])
+            ("AI1", "fire_attack_show"), ("P1", "fire_attack_discard"), ("AI1", "jianxiong"),
+            ("P1", "yingqiu:cost"), ("P1", "yingqiu:target"), ("AI1", "flash")])
         self.assertEqual((self.hp(engine, "AI1"), self.kinds(engine, "P1")), (2, ["sha"]))      # the fire, then the 杀 of 影球
         self.assertIn("yingxi", engine.skills_of("P1"))
 
@@ -238,14 +243,16 @@ class TheHooksThatReadAUseTests(SkillCase):
         self.clear_hand(engine)
         attack = self.give(engine, "P1", "fire_attack", suit="hearts")[0]
         self.give(engine, "P1", "sha", "sha")
+        self.give(engine, "P1", "shan", suit="hearts")     # the card of the suit shown that pays for the fire damage
         self.give(engine, "AI1", "shan", suit="hearts")
         self.give(engine, "AI1", "tao", suit="hearts")
         self.play(engine, "play:kill", Router({"flash": lambda request: option(request, words="闪"), "juji": YES}))
         self.assertTrue(engine.in_state("AI1", "juji"))
         mark = len(self.texts(engine))
-        route = Router({"fire_attack_show": FIRST})
+        route = Router({"fire_attack_show": FIRST,
+                        "fire_attack_discard": lambda request: option(request, category="discard")})
         self.assertTrue(self.play(engine, f"play:fire_attack:{attack}:AI1", route))
-        self.assertEqual(self.asked(route), [("AI1", "fire_attack_show")])
+        self.assertEqual(self.asked(route), [("AI1", "fire_attack_show"), ("P1", "fire_attack_discard")])
         self.assertEqual((engine.in_state("AI1", "juji"), engine.flag("P1", "juji_given"), self.hp(engine, "AI1")), (False, None, 3))
         self.told(engine, mark, "刺龙王使用【火攻】。", "刺龙王发动狙击，此牌不可被关羽响应。", "火攻伤害")
 
@@ -413,15 +420,16 @@ class TheTricksAmongTheListsTests(SkillCase):
             "【雷杀】对曹操额外结算一次。", "【杀】已锁定曹操为实际目标。", "曹操受到美洛耶塔造成的1点雷属性杀伤害，体力降至1。"])
         engine = self.scene(("meloetta", "caocao"))
         self.clear_hand(engine, "P1", "AI1")
-        trick, attack = self.give(engine, "P1", "dismantle", "fire_attack", suit="hearts")
+        trick, attack = self.give(engine, "P1", "dismantle", "fire_attack", "shan", "shan", suit="hearts")[:2]
         self.give(engine, "AI1", "tao", "shan", suit="hearts")
         mark = len(self.texts(engine))
-        route = Router({"dismantle_area": "hand", "jiepai:target": FIRST, "fire_attack_show": FIRST})
+        route = Router({"dismantle_area": "hand", "jiepai:target": FIRST, "fire_attack_show": FIRST,
+                        "fire_attack_discard": lambda request: option(request, category="discard")})
         self.assertTrue(self.play(engine, f"play:dismantle:{trick}:AI1", route))
         self.assertTrue(self.play(engine, f"play:fire_attack:{attack}:AI1", route))
         self.assertEqual(self.asked(route), [
-            ("P1", "dismantle_area"), ("AI1", "fire_attack_show"), ("AI1", "jianxiong"), ("P1", "jiepai:target"),
-            ("AI1", "fire_attack_show"), ("AI1", "jianxiong")])
+            ("P1", "dismantle_area"), ("AI1", "fire_attack_show"), ("P1", "fire_attack_discard"), ("AI1", "jianxiong"),
+            ("P1", "jiepai:target"), ("AI1", "fire_attack_show"), ("P1", "fire_attack_discard"), ("AI1", "jianxiong")])
         self.assertEqual((self.hp(engine, "AI1"), engine.times_used("P1", "jiepai:trick", "turn")), (2, 2))
         self.told(engine, mark, "美洛耶塔发动节拍，节拍：对曹操额外结算一次。", "【火攻】对曹操额外结算一次。")
         # 铁索连环 is counted and settled a second time since 2026-12-24 (the user's word: 发动): the extra
@@ -444,19 +452,20 @@ class TheTricksAmongTheListsTests(SkillCase):
     def test_ezuo_may_be_a_fire_attack_and_the_one_it_hurts_uses_a_kill_back(self) -> None:
         engine = self.scene(("sableye", "guanyu"))
         self.clear_hand(engine)
-        self.give(engine, "P1", "tao", "tao")
+        self.give(engine, "P1", "tao", "shan", suit="hearts")
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "sha", "shan", suit="hearts")
         mark = len(self.texts(engine))
         route = Router({"ezuo:card": FIRST, "ezuo:kind": "fire_attack",
-                        "ezuo:target": lambda request: option(request, value="AI1"), "fire_attack_show": FIRST, "ask:ezuo": YES})
+                        "ezuo:target": lambda request: option(request, value="AI1"), "fire_attack_show": FIRST, "ask:ezuo": YES,
+                        "fire_attack_discard": lambda request: option(request, category="discard")})
         self.acted(engine, "skill:ezuo", route)
         self.assertEqual(self.asked(route), [("P1", "ezuo:card"), ("P1", "ezuo:kind"), ("P1", "ezuo:target"),
-                                             ("AI1", "fire_attack_show"), ("AI1", "ask:ezuo")])
-        self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "P1"), self.kinds(engine, "P1")), (3, 2, ["tao"]))
+                                             ("AI1", "fire_attack_show"), ("P1", "fire_attack_discard"), ("AI1", "ask:ezuo")])
+        self.assertEqual((self.hp(engine, "AI1"), self.hp(engine, "P1"), self.kinds(engine, "P1")), (3, 2, []))
         self.assertEqual(self.lines(engine, mark), [
             "勾魂眼发动恶作，使用【火攻】。", "无懈响应链结束，当前目标的锦囊效果生效。", "关羽展示【杀】。",
-            "展示的牌与【火攻】花色相同，关羽受到1点火焰伤害。", "关羽受到勾魂眼造成的1点火属性火攻伤害，体力降至3。",
+            "勾魂眼弃置【闪】，关羽受到1点火焰伤害。", "关羽受到勾魂眼造成的1点火属性火攻伤害，体力降至3。",
             "关羽视为使用【杀】对勾魂眼。", "【杀】已锁定勾魂眼为实际目标。", "勾魂眼受到关羽造成的1点杀伤害，体力降至2。"])
 
     def test_mozhuang_turns_a_supply_cut_and_a_fire_attack(self) -> None:
@@ -479,10 +488,12 @@ class TheTricksAmongTheListsTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.give(engine, "AI1", "shan", suit="hearts")
         mark = len(self.texts(engine))
-        route = Router({"mozhuang:cost": FIRST, "fire_attack_show": FIRST})
+        route = Router({"mozhuang:cost": FIRST, "fire_attack_show": FIRST,
+                        "fire_attack_discard": lambda request: option(request, category="discard")})
         self.assertTrue(self.play(engine, f"play:fire_attack:{attack}:AI1", route))
-        self.assertEqual(self.asked(route), [("AI1", "mozhuang:cost"), ("P1", "fire_attack_show")])
-        self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1"), self.kinds(engine, "P1")), (3, 3, ["tao"]))
+        self.assertEqual(self.asked(route), [("AI1", "mozhuang:cost"), ("P1", "fire_attack_show"),
+                                             ("P1", "fire_attack_discard")])
+        self.assertEqual((self.hp(engine, "P1"), self.hp(engine, "AI1"), self.kinds(engine, "P1")), (3, 3, []))
         self.told(engine, mark, "关羽使用【火攻】。", "勾魂眼发动魔装，将目标转移为关羽。", "关羽受到关羽造成的1点火属性火攻伤害，体力降至3。")
 
     def test_tidai_hears_a_supply_cut_and_a_fire_attack_as_it_hears_the_old_tricks(self) -> None:

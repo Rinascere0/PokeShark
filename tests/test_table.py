@@ -335,8 +335,10 @@ class TableTests(unittest.TestCase):
         corrected, and the pull requests of the evenings after it, and #63 and #64 merged in: the games go another way for those too, the
         counts again what the suite printed; 2026-12-24 the thirteen legends of the pack L00 joined the pool the opponents are drawn
         from, and the counts are what the suite printed once more; the same day the branch took master again (#67, #69 --
-        the tricks and the computer that knows the deck's cards), and 代拉基翁's eight duels put one 段 more)."""
-        for hero, met in (("terrakion", 20), ("blaziken", 33), ("klinklang", 14), ("sableye", 23), ("rotom", 39)):
+        the tricks and the computer that knows the deck's cards), and 代拉基翁's eight duels put one 段 more; 2026-12-25 the
+        fire attack asks its user for a card of the suit the target showed, the script passes where it can, and the games of
+        代拉基翁 and 洛托姆 go another way, the counts again what the suite printed)."""
+        for hero, met in (("terrakion", 21), ("blaziken", 33), ("klinklang", 14), ("sableye", 23), ("rotom", 32)):
 
             seen = 0
             for seed in range(20261300, 20261308):

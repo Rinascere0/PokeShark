@@ -452,17 +452,27 @@ def _zhuque_fan(view: ObservationView, request: DecisionRequest, beliefs) -> tup
 
 
 def _fire_attack_show(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
-    """火攻: the card shown to the one who used it: one of another suit where the hand has one (the suit of the
-    火攻 lies open on the table), else the first card of the hand."""
-    wanted = dict(request.context or {}).get("suit")
+    """火攻: the card shown to the one who used it.  No suit is safe to show -- the hand of the user is not seen,
+    and every suit costs the same where it is matched (2026-12-25, the flow of the discard): the first card of the
+    hand."""
     options = [option for option in request.options if option.category == "show" and isinstance(option.value, str)]
-    if not options:
+    return (options[0].choice_id, "the_first_card_of_the_hand") if options else None
+
+
+def _fire_attack_discard(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
+    """火攻: a hand card of the suit the target showed, thrown away for one fire damage.  Against a seat against
+    the computer, and where the wound is worth more than the cheapest of them is to keep (as the 贯石斧 pays);
+    never at a seat on the computer's side."""
+    own = _own(view)
+    target = _seat(view, dict(request.context or {}).get("target_id"))
+    paying = _by_kept(view, own, (option for option in request.options if option.category == "discard"), beliefs)
+    if target is None or not paying:
         return None
-    for option in options:
-        definition = _visible_definition(option.value)
-        if definition is not None and definition.suit.value != wanted:
-            return option.choice_id, "a_card_of_another_suit"
-    return options[0].choice_id, "the_first_card_of_the_hand"
+    if not _against(view, target, beliefs):
+        return _passing(request, "the_seat_is_on_the_computer_s_side")
+    if _wound_worth(target) - _price_of_wounding(own, target) > _worth_kept(view, own, paying[0], beliefs):
+        return paying[0].choice_id, "the_damage_is_worth_more_than_the_card_kept"
+    return _passing(request, "the_card_kept_is_worth_more_than_the_damage")
 
 
 def _kirin_bow(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
@@ -542,6 +552,7 @@ _RULES = {
     "kirin_bow": _kirin_bow,
     "zhuque_fan": _zhuque_fan,
     "fire_attack_show": _fire_attack_show,
+    "fire_attack_discard": _fire_attack_discard,
     "fankui": _fankui,
     "luoyi": _luoyi,
     "half_heart": _half_heart,

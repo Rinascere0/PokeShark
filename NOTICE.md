@@ -5,9 +5,9 @@
 Everything in this repository is under the MIT licence: the file `LICENSE` at the root carries it, with the
 copyright notice of PokeShark.  What was taken from pixel-sanguosha keeps that project's own notices, which
 follow: its MIT notice for the rules and the tests, its CC-BY-4.0 attribution for the portraits of the theme.  The
-font of the theme is under the SIL Open Font License.  The faces of the cards are a pack given to the project, whose
-licence its README does not name ("The faces of the cards", below), and so are the table and the back of a card, two
-pictures of a UI kit ("The UI kit", below).  Keep these notices when you redistribute.
+font of the theme is under the SIL Open Font License.  The faces of the cards are the two packs given to the project,
+whose licences their READMEs do not name ("The faces of the cards", below), and so are the table and the back of a
+card, two pictures of a UI kit ("The UI kit", below).  Keep these notices when you redistribute.
 
 ## pixel-sanguosha
 
@@ -80,19 +80,21 @@ SOFTWARE.
 
 ## The faces of the cards
 
-The 43 pictures in `pokeshark/themes/sanguosha/art/card/` are the whole front of a card each -- its frame, its
-title and its illustration -- for every kind of card the rules have (32) and for eleven kinds they do not have yet
-(火杀, 雷杀, 酒, 火攻, 铁索连环, 兵粮寸断, 古锭刀, 朱雀羽扇, 白银狮子, 藤甲, 骅骝).  They are a pack that the maintainer of this
-project gave on 2026-12-20 ("PokeShark 复古奇幻卡牌素材包": 504 x 704 pixels a picture, 63:88), as a pack of its own and
-not taken from the pictures of any other project: none of them is one of pixel-sanguosha's, and the fourteen that were
-taken from it until that day are no longer here.  They are here as they were given, byte for byte: `art/faces.json`
-notes the hash of each file, and `tools/make_faces.py --check` compares.  The suit and the
-rank at the top left of a card and the number in the seal at the bottom right of a weapon or a mount are not in the
-pictures: the program draws them.
+The 59 pictures in `pokeshark/themes/sanguosha/art/card/` are the whole front of a card each -- its frame, its
+title and its illustration -- one for every kind of card the rules have: the 32 the standard game came with, the
+eleven of the 军争 deck (火杀, 雷杀, 酒, 火攻, 铁索连环, 兵粮寸断, 古锭刀, 朱雀羽扇, 白银狮子, 藤甲, 骅骝; until 2026-12-22 the rules
+had none of them), and the sixteen of the environment pack 万象天境 (2026-12-25: the four weathers, the four
+terrains, the four hazards and the four auras).  They are two packs the maintainer of this project gave: 43
+pictures on 2026-12-20 ("PokeShark 复古奇幻卡牌素材包") and 16 on 2026-12-25 ("PokeShark_Environment"), 504 x 704
+pixels a picture, 63:88, each as a pack of its own and not taken from the pictures of any other project: none of
+them is one of pixel-sanguosha's, and the fourteen that were taken from it until 2026-12-20 are no longer here.
+They are here as they were given, byte for byte: `art/faces.json` notes the hash of each file, and
+`tools/make_faces.py --check` compares.  The suit and the rank at the top left of a card and the number in the
+seal at the bottom right of a weapon or a mount are not in the pictures: the program draws them.
 
-The pack's README names neither an author nor a licence, so this notice names none for these files.  Which licence
-they are under is for their owner to say; until it is written here, they are not under the MIT licence of the code
-nor under the CC-BY-4.0 of the portraits of the theme.
+The packs' READMEs name neither an author nor a licence, so this notice names none for these files.  Which
+licence they are under is for their owner to say; until it is written here, they are not under the MIT licence
+of the code nor under the CC-BY-4.0 of the portraits of the theme.
 
 ## The UI kit 翡翠秘境
 
