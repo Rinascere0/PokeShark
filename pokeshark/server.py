@@ -15,8 +15,9 @@ and the page is back at the set-up).  The page to the server::
     {"v": 1, "kind": "answer", "request": 12, "answer": {"type": "action", "id": ...}}
     {"v": 1, "kind": "leave"}
 
-An answer is one the table takes -- ``presented``, ``next``, ``skip``, ``action``, ``choice``, ``end`` or
-``resign`` -- or ``{"type": "auto"}``: the computer answers for the player (托管).
+An answer is one the table takes -- ``presented``, ``next``, ``skip``, ``action``, ``choice``, ``end``,
+``pick`` (2026-12-25: the hero of the pick of heroes) or ``resign`` -- or ``{"type": "auto"}``: the computer
+answers for the player (托管).
 
 Nothing the page sends is trusted.  The set-up has to be one of the form's; a request is answered by its own
 number; the table checks every answer before anything moves (``Refused``: the game, its random numbers and its
@@ -33,7 +34,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from pokeshark import pacing, presenter, records
-from pokeshark.table import HUMAN, PLAY, PROMPT, Refused, Table, TableSetup
+from pokeshark.table import HUMAN, PICK, PLAY, PROMPT, Refused, Table, TableSetup
 
 LOG = logging.getLogger("pokeshark.server")
 VERSION = 1
@@ -50,10 +51,11 @@ KEYS = {"open": ("v", "kind", "mode", "difficulty", "hero", "identity", "seed"),
 """The keys of each message of the page, and no others."""
 SETUP_KEYS = ("mode", "difficulty", "hero", "identity", "seed")
 """What a page says of the game it opens."""
-OPTIONAL = {"pool"}
-"""The one key a message may carry beside its own: ``open`` may say ``pool`` (which heroes are drawn from: standard,
+OPTIONAL = {"pool", "pick"}
+"""The keys a message may carry beside its own: ``open`` may say ``pool`` (which heroes are drawn from: standard,
 wild or all; since 2026-12-15 the wild kingdom with the packs it names on, ``wild+B00+E01``; left out or null:
-standard).  A page of before there were more heroes than twenty-five sends none."""
+standard) and ``pick`` (2026-12-25: the pick of heroes, ``engine/draft.py``; left out or null: the heroes are
+drawn, as they always were).  A page of before there were more heroes than twenty-five sends none."""
 WENT_WRONG = "这一局没有走通；请重新开局。"
 ART_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ttf": "font/ttf", ".otf": "font/otf"}
 """The type each file of a theme's art is given in."""
@@ -155,7 +157,8 @@ class SharkLink:
             return
         try:
             table = Table(TableSetup(**{key: message[key] for key in SETUP_KEYS},
-                                     hero_pool=message.get("pool") or "standard"), presentation=True,
+                                     hero_pool=message.get("pool") or "standard",
+                                     pick=bool(message.get("pick"))), presentation=True,
                           pace=pacing.Pacer())
             table.start()
         except ValueError as error:                    # what the table says of a set-up it does not know
@@ -182,6 +185,9 @@ class SharkLink:
             word = message.get(key)
             if word is not None and (not isinstance(word, str) or len(word) > WORD_LIMIT):
                 return f"{key} is a word of the form, or nothing"
+        pick = message.get("pick")
+        if pick is not None and not isinstance(pick, bool):
+            return "pick is true or false, or nothing"
         seed = message["seed"]
         if seed is not None and (type(seed) is not int or not 0 <= seed <= SEED_TOP):
             return f"seed is a whole number from 0 to {SEED_TOP}, or nothing"
@@ -202,8 +208,8 @@ class SharkLink:
             return
         answer = message["answer"]
         if isinstance(answer, Mapping) and answer.get("type") == AUTO:
-            if pending.kind not in (PLAY, PROMPT) or pending.seat != HUMAN:
-                self._refuse(number, "not_allowed", "the computer answers for the player's own play or prompt only")
+            if pending.kind not in (PLAY, PROMPT, PICK) or pending.seat != HUMAN:
+                self._refuse(number, "not_allowed", "the computer answers for the player's own play, prompt or pick only")
                 return
             answer = table.computer_answer()
         try:

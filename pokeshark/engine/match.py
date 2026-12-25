@@ -4,6 +4,7 @@ since 2026-12-23, and the prints of the packs of cards that are on."""
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Mapping
 
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.state import CardInstance, ControlType, GamePhase, GameState, PlayerState, Visibility, ZoneKind, ZoneState
@@ -60,27 +61,54 @@ def random_hero_candidates(random_stream: FixedSeedRandom) -> tuple[str, str, st
 
 
 def resolve_roster(
-    *, mode_id: str, player_hero_id: str, seed: int,
+    *, mode_id: str, player_hero_id: str | None, seed: int,
     player_identity: Identity | None = None,
     difficulty: Difficulty = Difficulty.SIMPLE,
     hero_pool: str = "standard",
+    hero_ids: tuple[str, ...] | None = None,
+    identities: Mapping[str, str] | None = None,
 ) -> MatchRoster:
+    """The roster of a game.  ``hero_ids`` given (the pick of heroes, ``engine/draft.py``): the hero of every seat
+    as the draft chose it -- the person's first, then the computer seats' -- and ``identities`` the draft's; the
+    heroes are then only checked (known, one each, one a seat), never drawn, and a hero of the pool is not asked
+    of them: the lord's legendary draw may name a hero the pool does not hold.  ``player_hero_id`` is the drawn
+    way: the person's own, the rest from the pool."""
     if mode_id not in MODE_BY_ID:
         raise ValueError(f"unknown mode: {mode_id}")
-    if player_hero_id not in HERO_IDS:
-        raise ValueError("unknown hero")
-    # the pool as the set-up wrote it: one of the three, or the wild kingdom with the packs it names on (not kept:
-    # there are many such pools, and each is the heroes of its packs)
-    heroes = POOLS.get(hero_pool) or heroes_of_pool(hero_pool)
-    if player_hero_id not in heroes:
-        raise ValueError("the hero is not in this pool of heroes")
     mode = MODE_BY_ID[mode_id]
     random_stream = FixedSeedRandom(seed)
-    remaining = [hero_id for hero_id in heroes if hero_id != player_hero_id]
-    random_stream.shuffle(remaining)
-    hero_ids = (player_hero_id, *remaining[:mode.ai_count])
+    disguise = None
+    if hero_ids is not None:
+        if len(hero_ids) != mode.player_count or len(set(hero_ids)) != len(hero_ids) \
+                or any(hero_id not in HERO_IDS for hero_id in hero_ids):
+            raise ValueError("the heroes of the pick do not seat this mode")
+        hero_ids = tuple(hero_ids)
+        if "zoroark" in hero_ids:
+            # the pick's way: the disguise is the first hero the pool still holds
+            remaining = [hero_id for hero_id in (POOLS.get(hero_pool) or heroes_of_pool(hero_pool))
+                         if hero_id not in hero_ids]
+            random_stream.shuffle(remaining)
+            disguise = remaining[0] if remaining else None
+    else:
+        if player_hero_id not in HERO_IDS:
+            raise ValueError("unknown hero")
+        # the pool as the set-up wrote it: one of the three, or the wild kingdom with the packs it names on (not kept:
+        # there are many such pools, and each is the heroes of its packs)
+        heroes = POOLS.get(hero_pool) or heroes_of_pool(hero_pool)
+        if player_hero_id not in heroes:
+            raise ValueError("the hero is not in this pool of heroes")
+        remaining = [hero_id for hero_id in heroes if hero_id != player_hero_id]
+        random_stream.shuffle(remaining)
+        hero_ids = (player_hero_id, *remaining[:mode.ai_count])
+        if "zoroark" in hero_ids and len(remaining) > mode.ai_count:
+            disguise = remaining[mode.ai_count]   # the hero after the last one dealt: 索罗亚克's disguise
     player_ids = ("P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1)))
-    if mode.identity_counts:
+    if identities is not None:
+        # the draft's identities, as they were drawn before anyone chose
+        if set(identities) != set(player_ids):
+            raise ValueError("the identities of the pick do not seat this mode")
+        identity_by_player = {player_id: identities[player_id] for player_id in player_ids}
+    elif mode.identity_counts:
         roles = [identity for identity, count in mode.identity_counts for _ in range(count)]
         if player_identity is not None:
             if player_identity not in roles:
@@ -101,12 +129,9 @@ def resolve_roster(
         identity_by_player = dict(zip(player_ids, roles, strict=True))
     else:
         identity_by_player = {player_id: "opposing_side" for player_id in player_ids}
-    identities = tuple((player_id, str(identity.value if isinstance(identity, Identity) else identity))
-                       for player_id, identity in identity_by_player.items())
-    disguise = None
-    if "zoroark" in hero_ids and len(remaining) > mode.ai_count:
-        disguise = remaining[mode.ai_count]        # the hero after the last one dealt: 索罗亚克's disguise
-    return MatchRoster(mode_id, difficulty, player_hero_id, tuple(hero_ids), identities, seed, hero_pool, disguise)
+    identities_out = tuple((player_id, str(identity.value if isinstance(identity, Identity) else identity))
+                           for player_id, identity in identity_by_player.items())
+    return MatchRoster(mode_id, difficulty, hero_ids[0], tuple(hero_ids), identities_out, seed, hero_pool, disguise)
 
 
 def create_match(

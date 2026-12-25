@@ -531,10 +531,13 @@ class SetUpTests(PageCase):
                                    ("蜕变之路", "E03", False), ("玄机百变", "E04", False), ("奇想无界", "E05", False),
                                    ("七域传说", "L00", False),                       # the thirteen legends (2026-12-24)
                                    ("万象天境", "C01", False),                       # the pack of cards, beside any pool
-                                   ("宝可梦", "wild", False), ("三国", "standard", True)])   # which heroes are drawn from: on the row of the heroes; the packs of the Pokémon ones under it
-        self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard"})
+                                   ("宝可梦", "wild", False), ("三国", "standard", True), ("选将", None, False)])
+        # which heroes are drawn from: on the row of the heroes; the packs of the Pokémon ones under it; the pick
+        # of heroes beside the list, off where nothing was kept (2026-12-25)
+        self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard",
+                                          "pick": False})
         self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard",
-                                          "seed": None})
+                                          "seed": None, "pick": False})
         self.assertEqual([(panel.roles.itemText(index), panel.roles.itemData(index)) for index in range(panel.roles.count())],
                          [("随机身份", ""), ("主公", "lord"), ("忠臣", "loyalist"), ("反贼", "rebel"), ("内奸", "turncoat")])
         self.assertEqual(panel.heroes.count(), 26)          # the standard pool (kept by the tests' settings): its 25 and a drawn one
@@ -558,11 +561,11 @@ class SetUpTests(PageCase):
                                        "identity": "lord", "pool": "standard"})
         self.show(page)
         self.assertEqual(page.setup_panel.chosen(), {"mode": "five_player_identity", "difficulty": "hard",
-                                                     "hero": "guanyu", "identity": "lord", "pool": "standard"})
+                                                     "hero": "guanyu", "identity": "lord", "pool": "standard", "pick": False})
         panel = self.page.setup_panel
         panel.select(DUEL)
         self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "medium", "hero": "sunquan", "identity": "",
-                                           "pool": "standard"})
+                                           "pool": "standard", "pick": False})
         panel.seed.setText("20261210")
         self.assertEqual(panel.setup()["seed"], 20261210)
         panel.seed.setText("12x")
@@ -1165,7 +1168,7 @@ class EndTests(PageCase):
         self.assertEqual((page.showing_setup(), page.in_game(), page.overlay.isVisible()), (True, False, False))
         self.assertEqual(page.setup_panel.lbl_stats.text(), "已记录 1 局：胜 0\u3000负 1\u3000平 0\u3000未打完 0")
         self.assertEqual(page.setup_panel.chosen(), {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning",
-                                                     "identity": "rebel", "pool": "standard"})
+                                                     "identity": "rebel", "pool": "standard", "pick": False})
 
     def test_a_whole_game_plays_out_under_托管_with_the_computer_as_the_tree_has_it_now(self):
         """The test above is the game of the computer of the starting point, pinned stop by stop (``tests/frozen_ai.py``).
@@ -1234,7 +1237,8 @@ class EndTests(PageCase):
         self.assertNotEqual(setup.seed, DUEL["seed"])
         self.assertEqual((setup.mode, setup.difficulty, setup.hero, setup.identity), ("duel", "medium", "sunquan", None))
         self.assertEqual((page.overlay.isVisible(), page.model()["result"], page.log.count() > 0), (False, None, True))
-        self.assertEqual(self.settings, {"mode": "duel", "difficulty": "medium", "hero": "sunquan", "pool": "standard"})   # an empty role is not kept
+        self.assertEqual(self.settings, {"mode": "duel", "difficulty": "medium", "hero": "sunquan", "pool": "standard",
+                                         "pick": "0"})   # an empty role is not kept; the pick is kept on or off
 
     def test_leaving_is_asked_for_twice_and_drops_the_game_without_a_record(self):
         page = self.page
@@ -1330,7 +1334,7 @@ class QSettingsTests(unittest.TestCase):
     for the life of the process only, which is its doing and not the page's."""
 
     CHOSEN = {"mode": "five_player_identity", "difficulty": "hard", "hero": "guanyu", "identity": "lord",
-              "pool": "standard"}                      # the pool of heroes is one of the kept choices (2026-12-11)
+              "pool": "standard", "pick": False}       # the pool of heroes is one of the kept choices (2026-12-11)
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="shark_ui_")
@@ -1372,7 +1376,8 @@ class QSettingsTests(unittest.TestCase):
         page = self.new_page()
         self.assertIsInstance(page._settings, QSettings)
         self.assertEqual((page.speed(), page.setup_panel.chosen(), page._settings.allKeys()),
-                         (1, {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "wild+B00"}, []))   # 宝可梦 where nothing is kept: the base pack alone
+                         (1, {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "wild+B00",
+                              "pick": False}, []))   # 宝可梦 where nothing is kept: the base pack alone; the pick is off where nothing was kept
         page.top_bar.btn_speed.click()                          # the one key: 1x goes on to 2x
         self.assertEqual((page.speed(), page.top_bar.speed()), (2, 2))
         panel = page.setup_panel
@@ -1381,10 +1386,11 @@ class QSettingsTests(unittest.TestCase):
         panel.btn_start.click()
         APP.processEvents()
         self.assertTrue(page.in_game())
-        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool"])   # a setting is written when it changes
+        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool", "pick"])   # a setting is written when it changes
         kept = QSettings(self.file, QSettings.IniFormat)             # another reader of the same settings
         self.assertEqual([str(kept.value(key)) for key in kept.allKeys()],
-                         ["hard", "guanyu", "lord", "five_player_identity", "standard", "2"])
+                         ["hard", "guanyu", "lord", "five_player_identity", "0", "standard", "2"])
+        # the seed is not kept: it is of the game; the pick of heroes is kept on or off
         self.close(page)
         again = self.new_page()
         self.addCleanup(self.close, again)
@@ -1393,7 +1399,7 @@ class QSettingsTests(unittest.TestCase):
         again.setup_panel.btn_start.click()                           # the same choices once more: nothing is written again
         APP.processEvents()
         self.assertTrue(again.in_game())
-        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool"])
+        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool", "pick"])
         control = QSettings(os.path.join(self.tmp, "control.ini"), QSettings.IniFormat)
         control.setValue("probe", 1)
         control.sync()
@@ -4227,7 +4233,7 @@ class WildKingdomSetUpTests(PageCase):
                           for button in (self.pool_button("wild"), self.pool_button("standard"))],
                          [("宝可梦", "wild", True, "以宝可梦命名的八十五个武将"), ("三国", "standard", False, "三国杀的二十五个武将")])
         self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "",
-                                         "pool": "wild+B00", "seed": None})
+                                         "pool": "wild+B00", "seed": None, "pick": False})
         self.assertIsNone(self.pool_button("all"))                      # both pools at once is not offered
         # what the old page could keep, both pools at once, is not offered any more: the first pool is chosen, and a hero of
         # the Three Kingdoms kept with it gives way
@@ -4285,7 +4291,7 @@ class WildKingdomSetUpTests(PageCase):
         base = set(presenter.setup_form(presenter.Theme.load())["packs"][0]["heroes"])
         self.assertEqual((setup.mode, setup.hero_pool, setup.hero in base, self.page.setup_panel.pool()), ("duel", "wild+B00", True, "wild"))
         self.assertLessEqual({seat["hero"]["id"] for seat in self.page.model()["seats"]}, base)      # the base pack alone
-        self.assertEqual(kept, {"mode": "duel", "difficulty": "simple", "pool": "wild+B00"})   # kept with the rest; a hero that is drawn is not kept
+        self.assertEqual(kept, {"mode": "duel", "difficulty": "simple", "pool": "wild+B00", "pick": "0"})   # kept with the rest; a hero that is drawn is not kept
 
 
 class PackSetUpTests(PageCase):

@@ -42,6 +42,7 @@ from . import fx
 from . import theme as look
 from .action_bar import ActionBar, AnswerKeys
 from .codex import CodexPage
+from .draft import DraftPanel
 from .hand import WIDE_LEAST as HAND_WIDE_LEAST
 from .hand import HandView
 from .panels import LogPanel, ResultOverlay, TopBar
@@ -68,6 +69,8 @@ since 2026-12-11 -- the line above the table and the console under it are panels
 words of the one and of the line that answers stood on the picture alone)."""
 SPEED, MODE, DIFFICULTY, HERO, IDENTITY = "speed", "mode", "difficulty", "hero", "identity"
 POOL = "pool"
+PICK = "pick"
+"""Whether the pick of heroes (选将, ``engine/draft.py``) is on; on where nothing was kept, as the set-up's key is."""
 LOG_OPEN = "log_open"
 """Whether the player last had the log standing open or shut; nothing kept: it stands open on a page at least
 ``LOG_FROM`` wide and is shut to a strip on a narrower one (the user's UI review of 2026-12-11)."""
@@ -238,6 +241,12 @@ class SharkPage(QWidget):
         # that the set-up stays its first page
         self.codex = CodexPage(presenter.codex_view(self._theme), self)
         self._stack.addWidget(self.codex)
+        # the screen of the pick of heroes (选将, 2026-12-25): what a game of the pick shows before its table is
+        # laid out (``ui/draft.py``)
+        self.draft = DraftPanel(pictures=self.art)
+        self._stack.addWidget(self.draft)
+        self.draft.confirmed.connect(self._pick_confirmed)
+        self.draft.leave_clicked.connect(self._show_setup)
         self.setup_panel.set_codex(self.codex.title())
 
         self.setup_panel.start_clicked.connect(self._start)
@@ -431,7 +440,8 @@ class SharkPage(QWidget):
             setup = TableSetup(mode=str(chosen["mode"]), difficulty=str(chosen["difficulty"]),
                                hero=chosen.get("hero") or None, identity=chosen.get("identity") or None,
                                seed=int(seed) if seed else None,
-                               hero_pool=str(chosen.get("pool") or "standard"))     # which heroes are drawn from
+                               hero_pool=str(chosen.get("pool") or "standard"),     # which heroes are drawn from
+                               pick=bool(chosen.get("pick")))                       # or chosen at the table (选将)
             table = Table(setup, presentation=True, pace=self._pace)
         except ValueError as error:
             self.setup_panel.warn(f"这样开不了一局：{error}")
@@ -440,6 +450,7 @@ class SharkPage(QWidget):
         self._last_setup = dict(chosen, seed=None)     # 再来一局: the same, another game
         for key in (MODE, DIFFICULTY, HERO, IDENTITY, POOL):
             self._write(key, chosen.get(key, ""))
+        self._write(PICK, "1" if chosen.get("pick") else "0")
         self._table = table
         self._after = 0
         self.choice.reset()
@@ -485,6 +496,17 @@ class SharkPage(QWidget):
     def _draw(self, model: dict, again: bool = False) -> None:
         """Put a model on every piece of the page.  ``again``: the model shown is shown once more because what was
         chosen changed -- its lines are in the log already, and what it hit is not shown again."""
+        if model.get("draft") is not None:
+            # the pick of heroes: the game has no table yet (``engine/draft.py``); its screen answers the one
+            # request it waits with
+            self._model = model
+            self.choice.reset()
+            self._queue = []
+            self._stack.setCurrentWidget(self.draft)
+            self.draft.present(model, self.art)
+            return
+        if self._stack.currentWidget() is self.draft:
+            self._stack.setCurrentWidget(self.game)     # the pick was answered: the table comes onto the page
         # first of all, while the model before is still the page's and nothing is drawn again: where the cards that leave
         # the stage stood (``_gone`` reads the model the page showed)
         gone = [] if again else self._gone(model)
@@ -913,6 +935,9 @@ class SharkPage(QWidget):
                 read[key] = str(self._read(key, ""))
             except Exception:                          # noqa: BLE001 - covered by _read, kept for safety
                 read[key] = ""
+        # the pick of heroes: off where nothing was kept, "1" a kept on (a game of the drawn heroes is laid out
+        # as it always was)
+        read[PICK] = str(self._read(PICK, "")) == "1"
         return read
 
     # -- showing a model without a game -----------------------------------------------------------------------
@@ -923,9 +948,20 @@ class SharkPage(QWidget):
         self._timer.stop()
         self.choice.reset()
         self._queue = []
+        if model.get("draft") is not None:
+            self._stack.setCurrentWidget(self.draft)
+            self._say_playing(True)
+            self.draft.present(model, self.art)
+            self._model = model
+            return
         self._stack.setCurrentWidget(self.game)
         self._say_playing(True)
         self._draw(model)
+
+    @guarded
+    def _pick_confirmed(self, hero_id: str) -> None:
+        """The key that confirms on the draft screen (``ui/draft.py``): the hero picked goes to the table."""
+        self._answer({"type": "pick", "hero": str(hero_id)})
 
     # -- the end ----------------------------------------------------------------------------------------------
 
