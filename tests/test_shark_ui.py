@@ -744,8 +744,9 @@ class GameTests(PageCase):
         self.assertFalse(page.showing_setup())
         self.assertEqual(page.table().setup, TableSetup(mode="five_player_identity", difficulty="medium", hero="ganning",
                                                         identity="rebel", seed=BASE_SEED))
+        # the key of the pick of heroes is kept too -- off, as the key was (#72): written "0" as "1" would be
         self.assertEqual(self.settings, {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning",
-                                         "identity": "rebel", "pool": "standard"})
+                                         "identity": "rebel", "pick": "0", "pool": "standard"})
         self.assertEqual((self.kind(), self.request()["id"]), (PRESENT, 1))
         # the first pause of a game is the cue of its first turn's draw phase (2026-12-18)
         self.assertEqual((page.model()["stage"]["kind"], page.model()["stage"]["text"]), ("draw", "摸了2张牌"))

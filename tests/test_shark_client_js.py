@@ -767,6 +767,9 @@ def _form_reading(page):
             "heroes": [[heroes.itemData(index), heroes.itemText(index)] for index in range(heroes.count())], "hero": heroes.currentIndex(),
             "roles": [[roles.itemData(index), roles.itemText(index)] for index in range(roles.count())], "role": roles.currentIndex(),
             "rolesOn": roles.isEnabled(), "heroNote": _plain(panel.lbl_hero.text()), "seedTip": panel.seed.placeholderText(),
+            # the key of the pick of heroes: whether it is on, its word and its note (ui/setup_panel.py; the page's reading has had
+            # them since #72, 2026-12-25, and this one had not until 2026-12-26)
+            "pick": panel.btn_pick.isChecked(), "pickWord": panel.btn_pick.text(), "pickTip": panel.btn_pick.toolTip(),
             "warn": warn, "start": panel.btn_start.text(), "lobby": panel.btn_leave.isVisible(), "stats": panel.lbl_stats.text()}
 
 
