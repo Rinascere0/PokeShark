@@ -536,7 +536,7 @@ class Table:
                     {"id": action.action_id, "label": action.label, "card": action.intent.card_id,
                      "skill": action.intent.skill_id, "targets": list(action.intent.target_ids),
                      "cost": list(action.intent.cost_card_ids), "choice": action.intent.choice,
-                     "most": engine.action_most(seat, action), "whole": engine.action_whole(seat, action)}
+                     "most": engine.action_most(seat, action)}
                     for action in engine.available_actions(seat)))
             if kind != PRESENT:
                 self._asked.append(self._request)

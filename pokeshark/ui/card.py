@@ -35,7 +35,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from PyQt5.QtCore import QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
+from PyQt5.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPolygonF
 from PyQt5.QtWidgets import QApplication, QWidget
 
@@ -75,6 +75,9 @@ CHIP_LEAST = 8.0 / TAG
 """The least unit (a card's height over 110, what everything on a card is scaled by) the word of that chip is drawn at:
 never under 8 px, on a mini card too."""
 DIM = (8, 26, 22, 150)
+DRAGGED_OPACITY = 0.4
+"""How seen the card of the hand is while a copy of it is dragged to where it is used (``CardFace.set_dragging``, 2026-12-25): it
+stands in its place half-seen, as a settlement that is done stands on the stage."""
 """The wash over a card nothing can be done with: the card stays paper, it is only greyed, and its name reads still
 (the review of 2026-12-11 asked that)."""
 HOVER = (255, 255, 255, 34)
@@ -557,9 +560,16 @@ class CardFace(QWidget):
     ``clicked`` carries the id of the card.  A card can be clicked only when ``set_clickable`` says so, and the
     cursor over it says the same.  ``set_state`` dims a card (nothing can be done with it now), marks it as the
     one chosen, or as one of the answers a prompt waits for.
+
+    The mouse (2026-12-25, the user's word: 手牌使用拖动法使用): with the left button down on a card that can be clicked, the mouse going
+    further than a drag begins (``QApplication.startDragDistance``) is told by ``dragged`` with the id of the card and where the mouse
+    is, in the pixels of the screen, and the button coming up by ``dropped``; the page says whether the card is dragged to where it is
+    used (``ui/page.py``, ``SharkPage._card_dragged``).  The button coming up on the card with no drag gone before it is a click.
     """
 
     clicked = pyqtSignal(str)
+    dragged = pyqtSignal(str, QPoint)
+    dropped = pyqtSignal(str, QPoint)
 
     def __init__(self, size: str = "hand", parent=None, strip: bool = False) -> None:
         super().__init__(parent)
@@ -571,7 +581,8 @@ class CardFace(QWidget):
         self._slot = ""                   # the word written in an empty slot
         self._from = ""                     # where a card of mine on loan in the hand lies (``set_from``)
         self._clickable = self._dim = self._chosen = self._offered = False
-        self._under_mouse = self._pressed = False
+        self._under_mouse = self._pressed = self._moved = self._dragging = False
+        self._press_at = QPoint()                 # where the mouse went down, in the pixels of the screen
         width, height = SIZES[size]
         self.setFixedSize(width, height)
 
@@ -626,6 +637,15 @@ class CardFace(QWidget):
         """Whether nothing can be done with the card now (it is greyed)."""
         return self._dim
 
+    def set_dragging(self, dragging: bool) -> None:
+        """A copy of the card is being dragged to where it is used: the card stands in its place half-seen meanwhile."""
+        if bool(dragging) != self._dragging:
+            self._dragging = bool(dragging)
+            self.update()
+
+    def dragging(self) -> bool:
+        return self._dragging
+
     def set_last(self, last: bool) -> None:
         """Say whether the card is the last of the hand: one drawn ``strip`` shows its whole face then."""
         if self._last != bool(last):
@@ -657,6 +677,8 @@ class CardFace(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
         painter.setRenderHint(QPainter.TextAntialiasing, True)
+        if self._dragging:
+            painter.setOpacity(DRAGGED_OPACITY)
         width, height = self.width(), self.height()
         unit = height / 110.0
         face = QRectF(1.2 * unit, 1.2 * unit, width - 2.4 * unit, height - 2.4 * unit)
@@ -811,14 +833,31 @@ class CardFace(QWidget):
 
     def mousePressEvent(self, event) -> None:
         if self._clickable and event.button() == Qt.LeftButton:
-            self._pressed = True
+            self._pressed, self._moved, self._press_at = True, False, event.globalPos()
             event.accept()
+
+    def mouseMoveEvent(self, event) -> None:
+        """With the left button down on the card (Qt keeps the mouse with the widget the press came to): the mouse gone further
+        than a drag begins, where it is told to the page, move after move."""
+        if not self._pressed or self._card is None:
+            return super().mouseMoveEvent(event)
+        if not self._moved and (event.globalPos() - self._press_at).manhattanLength() >= QApplication.startDragDistance():
+            self._moved = True
+        if self._moved:
+            self.dragged.emit(self._card["id"], event.globalPos())
+        event.accept()
 
     def mouseReleaseEvent(self, event) -> None:
         pressed, self._pressed = self._pressed, False
-        if pressed and self._card is not None and self.rect().contains(event.pos()):
+        if not pressed or self._card is None:
+            return
+        moved, self._moved = self._moved, False
+        if moved:
+            self.dragged.emit(self._card["id"], event.globalPos())     # the last place it was seen: the page judges the drop there
+            self.dropped.emit(self._card["id"], event.globalPos())
+        elif self.rect().contains(event.pos()):
             self.clicked.emit(self._card["id"])
-            event.accept()
+        event.accept()
 
     def enterEvent(self, _event) -> None:
         self._under_mouse = True

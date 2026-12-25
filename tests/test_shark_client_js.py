@@ -16,7 +16,9 @@ two are run here in node:
   that holds nothing, the person's own plate among the seats a prompt is answered with, and the host told when a game
   comes onto the page;
 - the page's copy of the rules of a click (``plan``, ``Choice`` and the clicks of ``Client``, which are
-  ``pokeshark/presenter.py``'s) is held to the presenter's on random walks of clicks over the stops of real games;
+  ``pokeshark/presenter.py``'s) is held to the presenter's on random walks of clicks over the stops of real games -- and since
+  2026-12-25 its copy of the rules of a card dragged to where it is used (``Client.dragOf``, ``Client.dropCard``) with them: where a
+  step may drag any card of the hand anywhere; what the pointer's way there looks like on an element is looked at in a browser;
 - what the client answers: a pause is held as long as the model says, the speed and the clock of a test are
   its own, 认输 and 离开 are asked for twice, a refusal is said;
 - the client plays a whole game over a real ``SharkLink``, to the same end as the desktop page does;
@@ -48,7 +50,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pokeshark import pacing, presenter, records                             # noqa: E402
 from pokeshark.engine.skills import SKILLS                                    # noqa: E402
-from tests.test_shark_presenter import SEGMENT_GAMES, with_a_loan             # noqa: E402
+from tests.test_shark_presenter import BASE_SEED as _BASE_SEED, FIVE as _FIVE, SEGMENT_GAMES  # noqa: E402
+from tests.test_shark_presenter import card as _piece, first_stop as _first_stop, with_a_loan      # noqa: E402
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
 from pokeshark.table import PLAY, PROMPT, HUMAN, Refused, Table, TableSetup, fingerprint  # noqa: E402
 from tests import frozen_ai, sample_views                                     # noqa: E402
@@ -56,6 +59,7 @@ from tests.test_contention_cards import chain_models as _chain_models  # noqa: E
 from tests.test_environment_pages import dismantle_model as _env_dismantle, models as _env_models  # noqa: E402
 
 try:
+    from PyQt5.QtCore import QPoint
     from PyQt5.QtGui import QPainter, QPixmap
     from PyQt5.QtWidgets import QApplication, QLabel
 except ImportError:                                       # pragma: no cover
@@ -181,6 +185,9 @@ function run(test) {
     (test.do || []).forEach(function (what) {
         var name = what.split(':')[0], id = what.slice(name.length + 1);
         if (name === 'card') client.clickCard(id);
+        // a card of the hand dragged to where it is used (2026-12-25): drop:<card>@<where> -- the table (``PokeShark.TABLE``), a seat, or
+        // nowhere; what letting it go there comes to is the client's (``Client.dropCard``), the pointer's way there the page's
+        else if (name === 'drop') client.dropCard(id.slice(0, id.indexOf('@')), id.slice(id.indexOf('@') + 1));
         else if (name === 'seat') client.clickSeat(id);
         else if (name === 'skill') client.clickSkill(id);
         else if (name === 'button') client.clickButton(id);
@@ -763,11 +770,24 @@ def _form_reading(page):
             "warn": warn, "start": panel.btn_start.text(), "lobby": panel.btn_leave.isVisible(), "stats": panel.lbl_stats.text()}
 
 
+def _drag(page, card_id, where):
+    """Do on the desktop page what the driver's step ``drop:<card>@<where>`` does on the client: the mouse goes down on the card
+    ``card_id`` of the hand, drags it (``_card_dragged``) and lets it go where the step names (``_card_dropped``; ``table`` is the
+    stage, ``nowhere`` a corner of the page where nothing is) -- the drag of the page itself, without the pointer's way there."""
+    face = page.hand.face(card_id)
+    start = face.mapToGlobal(face.rect().center()) if face is not None else page.mapToGlobal(QPoint(1, 1))
+    page._card_dragged(card_id, start + QPoint(3, 2))
+    page._card_dropped(card_id, page.drag_point(presenter.TABLE if where == "table" else None if where == "nowhere" else where))
+
+
 def _click(page, what):
     """Do on the desktop page what the driver's step ``what`` does on the client."""
     name, _, id_ = what.partition(":")
     if name == "card":
         page._card_clicked(id_)
+    elif name == "drop":
+        card_id, _, where = id_.partition("@")
+        _drag(page, card_id, where)
     elif name == "seat":
         page._seat_clicked(id_)
     elif name == "skill":
@@ -997,6 +1017,10 @@ class ReadingsTests(unittest.TestCase):
         made, live = self.made, self.live
         play = made["play"]
         first = next(card["id"] for card in play["hand"] if card["usable"])
+        # the play sample (甘宁, wounded): 火攻 for 周瑜, the 桃 for the table, 杀 for 张飞, 借刀杀人 for every seat but 大乔's
+        # (tmp/probe_drag_expect_ui.py of the round's folder)
+        attack, peach, kill, borrow = ("card:hearts_2_contention_1", "card:hearts_Q_standard_1", "card:clubs_J_standard_2",
+                                       "card:clubs_Q_standard_1")
         flash = next(card["id"] for card in made["prompt"]["hand"] if card["option"])
         ganning = live["ganning"]
         club = next(card["id"] for card in ganning["hand"] if card["name"] == "兵粮寸断")   # the 军争 deck: qixi takes the black card
@@ -1067,6 +1091,16 @@ class ReadingsTests(unittest.TestCase):
         return [
             ("opening", {"models": [made["opening"]]}),
             ("play", {"models": [play], "do": ["card:" + first, "card:" + first, "cancel"]}),
+            # a card dragged to where it is used (2026-12-25): let go where it is not for, nothing is touched; the 桃 on the table, the 杀
+            # on 张飞's card and the 火攻 on 周瑜's are used at once -- the card down, the line saying so and 使用 on (what the page
+            # answers then is not looked at here: a model shown is not a game); the 借刀杀人 let go on 孙权's card stays for its
+            # second seat, which is clicked, or let go on the person's own card, then chosen on 周瑜's
+            # … a scene to each use: the page answers a request once (``Client.answered``)
+            ("a card dragged to the table", {"models": [play], "do": [f"drop:{peach}@AI1", f"drop:{kill}@table", f"drop:{peach}@table", "cancel"]}),
+            ("a card dragged onto a seat's card", {"models": [play], "do": ["card:" + attack, "cancel", f"drop:{kill}@AI4", "cancel"]}),
+            ("a card dragged onto another seat's card", {"models": [play], "do": [f"drop:{attack}@AI2"]}),
+            ("the 借刀杀人 dragged onto a seat's card, kept for its second", {"models": [play], "do": [f"drop:{borrow}@AI1", "seat:AI4", "use"]}),
+            ("a card dragged onto the person's own seat", {"models": [play], "do": [f"drop:{borrow}@P1", "seat:AI2", "use"]}),
             ("prompt", {"models": [made["prompt"]], "do": ["card:" + flash, "cancel", "cancel"]}),
             ("discard", {"models": [made["discard"]], "do": ["card:" + made["discard"]["hand"][0]["id"]]}),
             ("spectate", {"models": [made["spectate"]]}),
@@ -1327,6 +1361,78 @@ class ReadingsTests(unittest.TestCase):
         model["stage"]["cards"] = copy.deepcopy(model["hand"][:1])
         have = self.page_steps({"models": [model]})[0]["reading"]["stage"]["cards"]
         self.assertEqual([card["id"] for card in have], [card["id"] for card in model["hand"][:1]])
+
+    def test_a_card_dragged_to_where_it_is_used_reads_as_the_click_way_does(self):
+        """A card let go on the table (2026-12-25, the user's word: 拖动到中间牌桌松开即使用): the card is down, the line says so and
+        使用 is on -- and the answer is the one the click on the card and 使用 give, sent as a click's is; let go where the card is
+        not for, nothing is chosen and nothing sent.  On the desktop page it is the page's own drag (``_drag`` of the driver), on the
+        web the client's rules.  The sample is the play one; the values are what ``tmp/probe_js_drag_readings.py`` of the round's
+        folder printed, a scene to each use (the page answers a request once, ``Client.answered``)."""
+        play = self.made["play"]
+        peach, kill, attack, borrow = ("card:hearts_Q_standard_1", "card:clubs_J_standard_2", "card:hearts_2_contention_1",
+                                       "card:clubs_Q_standard_1")
+        action = lambda answer_id: {"type": "action", "id": answer_id}      # noqa: E731
+        idle = ("请选择要使用的手牌或技能", "", False, "")                  # hint, what is under it, whether 使用 is on, its tip
+        asked = ("请选择【火攻】的目标", "点要指定的角色", False, "")        # the click on the 火攻: its seat is wanted
+        # a scene: its steps; the line of the hint over the hand and of the key after each; the cards of the hand down after each; what
+        # was answered at each; and -- where the drop came to something -- the card and the seats chosen then
+        scenes = [
+            ("the 桃 on the table",
+             [f"drop:{kill}@table", f"drop:{peach}@AI1", f"drop:{peach}@table", "cancel"],
+             [idle, idle, ("已选【桃】", "点「使用」", True, "使用【桃】"), idle],
+             [[], [], ["桃"], []],
+             [[], [], [action("play:tao:card:hearts_Q_standard_1")], []],
+             (2, [peach], [])),
+            ("the 杀 on 张飞's card",
+             ["card:" + attack, "cancel", f"drop:{kill}@AI4", "cancel"],
+             [asked, idle, ("已选【杀】→ 张飞", "点「使用」，或换一名角色", True, "使用【杀】　→ 张飞"), idle],
+             [["火攻"], [], ["杀"], []],
+             [[], [], [action("play:kill:card:clubs_J_standard_2:AI4")], []],
+             (2, [kill], ["AI4"])),
+            ("the 火攻 on 周瑜's card",
+             [f"drop:{attack}@AI2"],
+             [("已选【火攻】→ 周瑜", "点「使用」，或换一名角色", True, "使用【火攻】　→ 周瑜")],
+             [["火攻"]],
+             [[action("play:fire_attack:card:hearts_2_contention_1:AI2")]],
+             (0, [attack], ["AI2"])),
+            # the first seat of the 借刀杀人: nothing is answered, the card and the seat stay down and one more is to be clicked
+            ("the 借刀杀人 on 孙权's card, kept for its second seat",
+             [f"drop:{borrow}@AI1"],
+             [("已选【借刀杀人】→ 孙权", "再点一名角色", False, "")],
+             [["借刀杀人"]], [[]],
+             (0, [borrow], ["AI1"])),
+            ("the 借刀杀人 on the person's own card, then 周瑜's, and 使用",
+             [f"drop:{borrow}@P1", "seat:AI2", "use"],
+             [("已选【借刀杀人】→ 甘宁", "再点一名角色", False, ""),
+              ("已选【借刀杀人】→ 甘宁、周瑜", "点「使用」，或换一名角色", True, "使用【借刀杀人】　→ 周瑜、甘宁"),
+              ("已选【借刀杀人】→ 甘宁、周瑜", "点「使用」，或换一名角色", True, "使用【借刀杀人】　→ 周瑜、甘宁")],
+             [["借刀杀人"]] * 3,
+             [[], [], [action("play:borrow_sword:card:clubs_Q_standard_1:AI2:P1")]],
+             (2, [borrow], ["P1", "AI2"])),
+            ("the 借刀杀人 on 孙权's card, then 张飞's, and 使用",
+             [f"drop:{borrow}@AI1", "seat:AI4", "use"],
+             [("已选【借刀杀人】→ 孙权", "再点一名角色", False, ""),
+              ("已选【借刀杀人】→ 孙权、张飞", "点「使用」，或换一名角色", True, "使用【借刀杀人】　→ 孙权、张飞"),
+              ("已选【借刀杀人】→ 孙权、张飞", "点「使用」，或换一名角色", True, "使用【借刀杀人】　→ 孙权、张飞")],
+             [["借刀杀人"]] * 3,
+             [[], [], [action("play:borrow_sword:card:clubs_Q_standard_1:AI1:AI4")]],
+             (2, [borrow], ["AI1", "AI4"])),
+        ]
+        line = lambda step: (step["reading"]["bar"]["hint"], step["reading"]["bar"]["detail"], step["reading"]["bar"]["useOn"],
+                             step["reading"]["bar"]["useTip"])       # noqa: E731
+        chosen = lambda step: [card["name"] for card in step["reading"]["hand"] if card["chosen"]]    # noqa: E731
+        sent = lambda step: [message["answer"] for message in step["sent"] if message["kind"] == "answer"]  # noqa: E731
+        for name, steps, lines, downs, answers, (at, cards, targets) in scenes:
+            # (the first reading of each is the sample before any step: not looked at here)
+            desktop, page = self.desktop_steps({"models": [play], "do": steps})[1:], self.page_steps({"models": [play], "do": steps})[1:]
+            self.assertEqual([line(step) for step in page], lines, name)
+            self.assertEqual([line(step) for step in desktop], lines, name)
+            self.assertEqual([chosen(step) for step in page], downs, name)
+            self.assertEqual([chosen(step) for step in desktop], downs, name)
+            self.assertEqual([sent(step) for step in page], answers, name)
+            self.assertEqual([step["answered"] for step in desktop], answers, name)
+            self.assertEqual(page[at]["state"]["choice"]["cards"], cards, name)
+            self.assertEqual((desktop[at]["choice"]["cards"], desktop[at]["choice"]["targets"]), (cards, targets), name)
 
     def test_what_the_page_reads_is_what_the_desktop_shows(self):
         problems, overlays = [], {}
@@ -2664,6 +2770,9 @@ function work() {
         client.take({v: 1, kind: 'table', view: test.model});
         return test.steps.map(function (what) {
             var name = what.split(':')[0], id = what.slice(name.length + 1), before = sent.length;
+            var dragged = null;
+            // a card of the hand dragged to where it is used (2026-12-25): ask:<card> says where it can be let go (``Client.dragOf``),
+            // drop:<card>@<where> lets it go there -- the table, a seat, or nowhere (``Client.dropCard``)
             if (name === 'card') client.clickCard(id);
             else if (name === 'seat') client.clickSeat(id);
             else if (name === 'skill') client.clickSkill(id);
@@ -2672,10 +2781,12 @@ function work() {
             else if (name === 'tray-row') client.clickTrayRow(id);
             else if (name === 'use') client.use();
             else if (name === 'cancel') client.cancel();
+            else if (name === 'ask') dragged = client.dragOf(id);
+            else if (name === 'drop') client.dropCard(id.slice(0, id.indexOf('@')), id.slice(id.indexOf('@') + 1));
             else throw new Error('no such step: ' + what);
             return {choice: client.choice.data(), plan: PokeShark.plan(client.model, client.choice),
                     kept: {order: client.choice.order, split: client.choice.split, mark: client.choice.mark, note: client.choice.note},
-                    answers: sent.slice(before).map(function (message) { return message.answer; })};
+                    answers: sent.slice(before).map(function (message) { return message.answer; }), dragged: dragged};
         });
     });
 }
@@ -2739,11 +2850,22 @@ def _walk_click(model: dict, choice, what: str):
         return presenter.click_tray(model, choice, zone, int(index))
     if name == "tray-row":
         return presenter.click_tray_row(model, choice, id_)
+    if name == "ask":                                     # what ``drag_of`` says of the card: nothing is done
+        return None
+    if name == "drop":
+        card_id, _, where = id_.partition("@")            # the table, a seat, or nowhere
+        return presenter.drop_card(model, choice, card_id, where)
     return CLICKS[name](model, choice, id_) if name in ("card", "seat", "skill", "button") else CLICKS[name](model, choice)
 
 
+def _drag_of(model: dict, choice, what: str):
+    """What ``presenter.drag_of`` says of the card a step ``ask:<card>`` names (None for any other step, as the walk in node gives it)."""
+    return json.loads(json.dumps(presenter.drag_of(model, choice, what.partition(":")[2]))) if what.startswith("ask:") else None
+
+
 def _make_walk(rng: random.Random, model: dict, length: int = 10) -> list[str]:
-    """Steps of clicks until one of them answers: mostly what can be clicked now, sometimes anything, sometimes a key."""
+    """Steps of clicks until one of them answers: mostly what can be clicked now, sometimes anything, sometimes a key -- and
+    sometimes a card of the hand dragged (2026-12-25): any card, let go anywhere, or asked where it can be let go."""
     choice = presenter.Choice()
     choice.sync(model)
     mine = next(seat for seat in model["seats"] if seat["me"])
@@ -2775,6 +2897,10 @@ def _make_walk(rng: random.Random, model: dict, length: int = 10) -> list[str]:
             step = "use"
         elif roll < 0.18:
             step = "cancel"
+        # a card dragged to where it is used: where it can be it is used, where it cannot nothing happens -- both on both pages
+        elif roll < 0.30 and model["request"]["kind"] == PLAY and model["hand"]:
+            card = rng.choice(model["hand"])
+            step = f"ask:{card['id']}" if roll < 0.24 else f"drop:{card['id']}@{rng.choice(['table', 'nowhere'] + [seat['id'] for seat in model['seats']])}"
         else:
             step = rng.choice(good if good and roll < 0.9 else any_)
         steps.append(step)
@@ -2792,7 +2918,7 @@ def _python_walk(model: dict, steps: list[str]) -> list[dict]:
         answer = _walk_click(model, choice, what)
         out.append({"choice": choice.data(), "plan": json.loads(json.dumps(presenter.plan(model, choice))),
                     "kept": {"order": choice.order, "split": choice.split, "mark": choice.mark, "note": choice.note},
-                    "answers": [answer] if answer is not None else []})
+                    "answers": [answer] if answer is not None else [], "dragged": _drag_of(model, choice, what)})
     return out
 
 
@@ -2800,7 +2926,8 @@ def _python_walk(model: dict, steps: list[str]) -> list[dict]:
 class MirrorTests(unittest.TestCase):
     """The page's copy of the rules of a click is ``pokeshark/presenter.py``'s.  On every stop of the games of
     ``WALK_GAMES`` at which the person has to answer, a random walk of clicks -- a card, a seat, a skill's button, a
-    button of the line, a thing in the tray or the clear part of one of its rows, 使用 or 取消 -- is done on a
+    button of the line, a thing in the tray or the clear part of one of its rows, 使用 or 取消, and since 2026-12-25 a
+    card of the hand dragged anywhere or asked where it can be let go -- is done on a
     ``presenter.Choice`` and on the client in node; after every step the choice (with the arrangement of the tray that
     arranges it keeps), the whole plan and what was answered are the same.  The walks are drawn by ``WALK_SEED``, so
     that the same walks come every time."""
@@ -2918,6 +3045,83 @@ class MirrorTests(unittest.TestCase):
         # the key that confirms is off while nothing is down, on after one seat and after two; its tool tip names who is chosen
         self.assertEqual([step["plan"]["useOn"] for record in want[:2] for step in record], [False, True, True, True, True, True, True])
         self.assertEqual([record[1]["plan"]["useTip"] for record in want[:2]], ["关羽", "关羽；赵云"])
+
+    def test_a_card_dragged_to_where_it_is_used_comes_to_the_same_on_both_pages(self):
+        """A card of the hand dragged to where it is used (2026-12-25, the user's word: 手牌使用拖动法使用).  ``ask:<card>`` is what
+        ``drag_of`` says of it -- where it can be let go and what letting it go there answers --; ``drop:<card>@<where>`` lets it go
+        there, on the page's copy of the rules (``Client.dragOf``, ``Client.dropCard``) and on the presenter's.  The stops are those of
+        ``DragTests`` of ``tests/test_shark_presenter.py`` (the frozen computer) and the answers are what
+        ``tmp/probe_drag_expect_ui.py`` of the round's folder printed.  Asking touches nothing; let go where the card is not for, the
+        choice stands as it was."""
+        def holds(kind):
+            return lambda model: any(piece["kind"] == kind for piece in model["hand"])
+
+        def stop(setup, where=None):
+            return dict(_first_stop(setup, PLAY, where=where), log=[], sounds=[])
+        arrows = stop(dict(_FIVE, seed=20261211), holds("arrows"))           # 刘备: 雷杀, 万箭齐发, 闪, 藤甲; 雷杀 is for AI1 and AI3
+        wounded = stop(dict(_FIVE, seed=_BASE_SEED), holds("draw_two"))      # 甘宁, wounded: 火攻, 桃, 无中生有 ×2, 决斗
+        chain = stop(dict(_FIVE, seed=20261208, hero_pool="all"), holds("iron_chain"))   # 太阳精灵: 借刀杀人, 铁索连环, 火杀
+        prompt = dict(_first_stop(dict(_FIVE, seed=_BASE_SEED), PROMPT, None, lambda model: any(
+            piece.get("option") for piece in model["hand"])), log=[], sounds=[])          # a window of 无懈可击
+        whole, kill, flash = (_piece(arrows, *key)["id"] for key in (("万箭齐发",), ("雷杀",), ("闪",)))
+        tao, duel = _piece(wounded, "桃")["id"], _piece(wounded, "决斗")["id"]
+        iron, borrow = _piece(chain, "铁索连环")["id"], _piece(chain, "借刀杀人")["id"]
+        answering = next(piece["id"] for piece in prompt["hand"] if piece.get("option"))
+        self.assertEqual((whole, kill, flash, tao, duel, iron, borrow, answering), (
+            "card:hearts_A_standard_2", "card:spades_5_contention_1", "card:hearts_2_standard_2", "card:hearts_8_standard_1",
+            "card:clubs_A_standard_2", "card:clubs_K_contention_1", "card:clubs_K_standard_1", "card:clubs_K_standard_2"))
+        action = lambda answer_id: {"type": "action", "id": answer_id}      # noqa: E731
+        # … each walk ends with its answer: the page answers a request once (``Client.answered``)
+        cases = [
+            {"model": arrows, "steps": [f"ask:{whole}", f"ask:{kill}", f"ask:{flash}", f"drop:{flash}@table", f"drop:{whole}@AI2",
+                                         f"drop:{whole}@nowhere", f"drop:{whole}@P1", "cancel", f"drop:{kill}@table", f"drop:{kill}@P1",
+                                         f"drop:{kill}@AI3"]},
+            {"model": arrows, "steps": [f"drop:{whole}@table"]},
+            {"model": wounded, "steps": [f"card:{duel}", "seat:AI4", f"drop:{tao}@AI4", f"drop:{tao}@table"]},
+            {"model": wounded, "steps": [f"card:{duel}", "seat:AI4", f"drop:{duel}@table", f"drop:{duel}@AI3"]},
+            {"model": chain, "steps": [f"ask:{iron}", f"drop:{iron}@table"]},                     # the table: 重铸
+            {"model": chain, "steps": [f"ask:{iron}", f"drop:{iron}@nowhere", f"drop:{iron}@P1"]}, # the person's own seat takes it
+            {"model": chain, "steps": [f"ask:{borrow}", f"drop:{borrow}@AI2", "seat:AI3", "use"]},
+            {"model": prompt, "steps": [f"ask:{answering}", f"drop:{answering}@table", f"drop:{answering}@AI1", f"card:{answering}", "use"]},
+        ]
+        want = [_python_walk(case["model"], case["steps"]) for case in cases]
+        have = _run(cases, WALKS, WALK_RUN)
+        self.assertEqual(differences(want, have, "step"), [])
+        # what was answered on each walk -- the same on both pages
+        answers = lambda records: [[answer for step in record for answer in step["answers"]] for record in records]   # noqa: E731
+        expected = [
+            [action("play:kill:card:spades_5_contention_1:AI3")],
+            [action("play:arrows:card:hearts_A_standard_2")],
+            [action("play:tao:card:hearts_8_standard_1")],
+            [action("play:duel:card:clubs_A_standard_2:AI3")],
+            [action("recast:card:clubs_K_contention_1")],
+            [action("play:iron_chain:card:clubs_K_contention_1:P1")],
+            [action("play:borrow_sword:card:clubs_K_standard_1:AI2:AI3")],
+            [{"type": "choice", "ids": ["negate:" + answering]}],
+        ]
+        self.assertEqual(answers(want), expected)
+        self.assertEqual(answers(have), expected)
+        # where the cards can be let go, and what that comes to: a trick for everybody on the table alone; 雷杀 on two seats; the 闪
+        # nowhere; 铁索连环 on the table (重铸) and on every seat, the person's own among them; 借刀杀人 on seats that keep it for the second
+        asked = lambda records, number: [step["dragged"] for step in records[number]]     # noqa: E731
+        where_iron = {"card": iron, "table": action("recast:card:clubs_K_contention_1"),
+                      "seats": [[seat, action(f"play:iron_chain:card:clubs_K_contention_1:{seat}")] for seat in ("AI3", "AI1", "AI2", "AI4", "P1")]}
+        expected_asked = [
+            [{"card": whole, "table": action("play:arrows:card:hearts_A_standard_2"), "seats": []},
+             {"card": kill, "table": None, "seats": [["AI1", action("play:kill:card:spades_5_contention_1:AI1")],
+                                                     ["AI3", action("play:kill:card:spades_5_contention_1:AI3")]]},
+             None] + [None] * 8,
+            [None],
+            [None] * 4, [None] * 4,
+            [where_iron, None],
+            [where_iron, None, None],
+            [{"card": borrow, "table": None, "seats": [[seat, None] for seat in ("AI2", "AI3", "AI1", "AI4", "P1")]}, None, None, None],
+            # nothing is asked of a card in a prompt, and nothing let go: the click answers it, as before
+            [None] * 5,
+        ]
+        self.assertEqual([asked(want, number) for number in range(len(cases))], expected_asked)
+        self.assertEqual([asked(have, number) for number in range(len(cases))], expected_asked)
+        self.assertEqual(want[7][3]["choice"]["chosen"], ["negate:" + answering])
 
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]

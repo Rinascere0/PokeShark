@@ -2487,31 +2487,39 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(presenter.click_tray(model, choice, pick_zone["id"], pick_zone["items"].index(card_item)),
                          {"type": "choice", "ids": ["equipment", card_item["option"]]})
 
-    def test_a_trick_that_names_everyone_its_for_is_played_the_moment_its_card_is_clicked(self) -> None:
-        """万箭齐发, 南蛮入侵, 桃园结义 and 五谷丰登 name every seat they are for by rule: the card clicked, it is
-        played -- no target is chosen and no 使用 follows (2026-12-22, the user's word: 默认全目标的锦囊不要求选择
-        目标).  The action the engine offers says so (``whole`` on it); a card of another kind keeps the key that
-        confirms, as does the way of a skill chosen by its button."""
+    def test_a_trick_that_names_every_seat_its_for_is_chosen_by_the_click_and_sent_by_使用(self) -> None:
+        """万箭齐发, 南蛮入侵, 桃园结义 and 五谷丰登 name every seat they are for by rule: no target is chosen for them (2026-12-22,
+        the user's word: 默认全目标的锦囊不要求选择目标).  Until 2026-12-25 the click played them at once; the user's word of that
+        day (当前aoe锦囊，点击牌后，直接就使用了，缺少了点确定的流程): the card clicked is down and 「使用」 sends it, as for any other
+        card, and the model no longer says ``whole`` of an action -- one written before that day, which still does, is read the
+        same way."""
         theme = self.theme
         model = copy.deepcopy(self.made["play"])
         card_id = model["hand"][0]["id"]
+        name = model["hand"][0]["name"]
         model["request"] = dict(model["request"], actions=[{
             "id": f"play:arrows:{card_id}", "label": "使用【万箭齐发】", "card": presenter.card_view(card_id, theme),
             "skill": None, "skill_name": None, "skill_text": "", "targets": [], "target_names": [], "cost": [],
-            "choice": None, "most": 1, "whole": True}])
+            "choice": None, "most": 1}])
+        answer = A(f"play:arrows:{card_id}")
         choice = presenter.Choice()
         choice.sync(model)
         self.assertIsNone(presenter.plan(model, choice)["answer"])
-        self.assertEqual(presenter.click_card(model, choice, card_id),
-                         {"type": "action", "id": f"play:arrows:{card_id}"})
-        # the same play without the saying: the key that confirms sends it, as it always did
-        model["request"]["actions"][0]["whole"] = False
+        self.assertIsNone(presenter.click_card(model, choice, card_id))     # nothing is played at the click: the card is down
+        self.assertEqual((choice.cards, choice.targets), ([card_id], []))
+        view = presenter.plan(model, choice)
+        self.assertEqual((view["useOn"], view["use"], view["word"], view["answer"], view["targetable"], view["useTip"]),
+                         (True, True, "使用", answer, [], "使用【万箭齐发】"))
+        self.assertEqual((view["context"], view["hint"], view["detail"]), (f"已选【{name}】：点「使用」", f"已选【{name}】", "点「使用」"))
+        self.assertEqual(presenter.use(model, choice), answer)              # the key that confirms sends it
+        self.assertIsNone(presenter.click_card(model, choice, card_id))     # clicked again before it: it comes up
+        self.assertIsNone(presenter.use(model, choice))
+        # a model written before that day says ``whole`` of the action: nothing is played at the click either
+        model["request"]["actions"][0]["whole"] = True
         choice = presenter.Choice()
         choice.sync(model)
         self.assertIsNone(presenter.click_card(model, choice, card_id))
-        self.assertEqual((choice.cards, presenter.plan(model, choice)["answer"], presenter.use(model, choice)),
-                         ([card_id], {"type": "action", "id": f"play:arrows:{card_id}"},
-                          {"type": "action", "id": f"play:arrows:{card_id}"}))
+        self.assertEqual(presenter.use(model, choice), answer)
 
     def test_in_the_hand_that_answers_a_click_puts_an_answer_down_or_takes_it_up_and_leaves_a_dim_card_alone(self):
         """``click_card`` where a prompt is answered in the hand (2026-12-12, the user's sixth list, item 2): the answer of the
@@ -3846,6 +3854,251 @@ def before_faces(view: dict) -> dict:
     view = {key: value for key, value in view.items() if key != "face"}
     view["art"] = view["art"] if view["kind"] in WINDOWED else None
     return view
+
+
+class DragTests(unittest.TestCase):
+    """A card of the hand dragged to where it is used (2026-12-25, the user's word: 手牌使用拖动法使用): ``presenter.drag_of`` says
+    what letting it go comes to by where, ``presenter.drop_card`` what came of it.  The stops are real ones, played by the frozen
+    computer; the seeds are what ``tmp/probe_drag_seeds.py`` of the round's folder printed and the values what
+    ``tmp/probe_drag_expect.py`` did."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.theme = Theme.load()
+
+        def holds(kind: str):
+            return lambda model: any(piece["kind"] == kind for piece in model["hand"])
+
+        # 刘备: 雷杀, 万箭齐发, 闪, 藤甲
+        cls.arrows = first_stop(dict(FIVE, seed=20261211), PLAY, where=holds("arrows"))
+        # 甘宁, wounded (the 桃 can be used): 火攻, 桃, 无中生有, 无中生有, 决斗
+        cls.wounded = first_stop(dict(FIVE, seed=BASE_SEED), PLAY, where=holds("draw_two"))
+        # 太阳精灵: 借刀杀人, 铁索连环, 火杀 (the pool of all the heroes)
+        cls.chain = first_stop(dict(FIVE, seed=20261208, hero_pool="all"), PLAY, where=holds("iron_chain"))
+        # a window of 无懈可击: a card of the hand answers it
+        cls.prompt = first_stop(dict(FIVE, seed=BASE_SEED), PROMPT, None, lambda model: any(
+            piece.get("option") for piece in model["hand"]))
+
+    @staticmethod
+    def fresh(model: dict) -> presenter.Choice:
+        choice = presenter.Choice()
+        choice.sync(model)
+        return choice
+
+    def test_a_whole_target_trick_clicked_is_down_and_使用_sends_it_in_a_real_game(self) -> None:
+        """The click on 万箭齐发 chooses it and nothing more; the model of the game no longer carries ``whole`` on an action."""
+        model = self.arrows
+        self.assertTrue(all("whole" not in action for action in model["request"]["actions"]))
+        whole = card(model, "万箭齐发")["id"]
+        self.walk(model, [
+            (lambda m, c: None, None,
+             S(presenter.PLAYING, clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"])),
+            (lambda m, c: presenter.click_card(m, c, whole), None,
+             S("已选【万箭齐发】：点「使用」", cards=["万箭齐发♥A"], clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"],
+               answer=A("play:arrows:card:hearts_A_standard_2"))),
+            (lambda m, c: presenter.use(m, c), A("play:arrows:card:hearts_A_standard_2"), SAME),
+            (lambda m, c: presenter.click_card(m, c, whole), None,
+             S(presenter.PLAYING, clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"])),
+        ])
+
+    def walk(self, model: dict, steps) -> presenter.Choice:
+        """Do each step on a choice in step with ``model``, and hold the plan to what the probe said (``ChoiceTests.walk``)."""
+        choice = self.fresh(model)
+        before = None
+        for do, returned, plan in steps:
+            with self.subTest(step=do):
+                self.assertEqual(do(model, choice), returned)
+                if plan is not SAME:
+                    self.assertEqual(said(model, choice), plan)
+                    before = plan
+                else:
+                    self.assertEqual(said(model, choice), before)
+        return choice
+
+    def test_a_card_that_names_no_seat_is_let_go_on_the_table_and_nowhere_else(self) -> None:
+        """万箭齐发, 桃, 无中生有 and a card put on name no seat to choose: the middle of the table takes them, and the answer is
+        what the click on the card and 「使用」 would give; any seat refuses them; let go where it is not wanted nothing is
+        chosen that was not."""
+        labels = {action["id"]: action["label"] for action in self.arrows["request"]["actions"]}
+        whole = card(self.arrows, "万箭齐发")["id"]
+        choice = self.fresh(self.arrows)
+        drag = presenter.drag_of(self.arrows, choice, whole)
+        self.assertEqual(drag, {"card": whole, "table": A("play:arrows:card:hearts_A_standard_2"), "seats": []})
+        self.assertEqual(labels[drag["table"]["id"]], "使用【万箭齐发】")
+        self.assertEqual(choice.data(), self.fresh(self.arrows).data())            # asking does not touch the choice
+        self.assertIsNone(presenter.drop_card(self.arrows, choice, whole, "AI1"))  # a seat: given up
+        self.assertEqual(said(self.arrows, choice), S(presenter.PLAYING, clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"]))
+        self.assertEqual(presenter.drop_card(self.arrows, choice, whole, "P1"), None)   # the person's own seat likewise
+        self.assertEqual(presenter.drop_card(self.arrows, choice, whole, presenter.TABLE), A("play:arrows:card:hearts_A_standard_2"))
+        self.assertEqual(said(self.arrows, choice), S("已选【万箭齐发】：点「使用」", cards=["万箭齐发♥A"],
+                                                      clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"],
+                                                      answer=A("play:arrows:card:hearts_A_standard_2")))
+        # 桃 (used on the person's own seat), 无中生有 and an equipment card of the wounded 甘宁
+        model = self.wounded
+        for name, suit, rank, kind, answer in (("桃", None, None, "tao", "play:tao:card:hearts_8_standard_1"),
+                                               ("无中生有", "hearts", "9", "draw_two", "play:draw_two:card:hearts_9_standard_2"),
+                                               ("无中生有", "hearts", "J", "draw_two", "play:draw_two:card:hearts_J_standard_2")):
+            with self.subTest(card=name):
+                piece = card(model, name, suit, rank)
+                self.assertEqual(presenter.drag_of(model, self.fresh(model), piece["id"]),
+                                 {"card": piece["id"], "table": A(answer), "seats": []})
+                self.assertEqual(presenter.drop_card(model, self.fresh(model), piece["id"], presenter.TABLE), A(answer))
+                self.assertIsNone(presenter.drop_card(model, self.fresh(model), piece["id"], "AI4"))
+        armour = next(piece for piece in self.arrows["hand"] if piece["kind"] == "tengjia")
+        self.assertEqual(presenter.drag_of(self.arrows, self.fresh(self.arrows), armour["id"]),
+                         {"card": armour["id"], "table": A(f"equip:tengjia:{armour['id']}"), "seats": []})
+
+    def test_a_card_that_is_for_a_seat_is_let_go_on_a_legal_seat_and_given_up_elsewhere(self) -> None:
+        """雷杀 names two seats: each takes it and the answer is what the click on the card, the click on the seat and 「使用」
+        give; the table and the person's own seat refuse it; a card that is for every other seat names them in the order the
+        actions do (决斗, 火攻)."""
+        model = self.arrows
+        who = {seat["id"]: seat["hero"]["name"] for seat in model["seats"]}
+        kill = card(model, "雷杀")["id"]
+        choice = self.fresh(model)
+        drag = presenter.drag_of(model, choice, kill)
+        self.assertEqual(drag, {"card": kill, "table": None, "seats": [["AI1", A("play:kill:card:spades_5_contention_1:AI1")],
+                                                                        ["AI3", A("play:kill:card:spades_5_contention_1:AI3")]]})
+        self.assertEqual([who[seat] for seat, _ in drag["seats"]], ["张飞", "曹操"])
+        self.assertEqual(choice.data(), self.fresh(model).data())
+        self.assertIsNone(presenter.drop_card(model, choice, kill, presenter.TABLE))     # the table: given up
+        self.assertIsNone(presenter.drop_card(model, choice, kill, "P1"))                # not a legal seat: given up
+        self.assertIsNone(presenter.drop_card(model, choice, kill, "AI2"))
+        self.assertEqual(said(model, choice), S(presenter.PLAYING, clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"]))
+        self.assertEqual(presenter.drop_card(model, choice, kill, "AI3"), A("play:kill:card:spades_5_contention_1:AI3"))
+        self.assertEqual(said(model, choice), S("已选【雷杀】→ 曹操", cards=["雷杀♠5"], targets=["AI3"],
+                                                clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"],
+                                                targetable=["AI1", "AI3"], targeted=["AI3"],
+                                                answer=A("play:kill:card:spades_5_contention_1:AI3")))
+        clicked = self.fresh(model)                      # the click way comes to the same choice
+        presenter.click_card(model, clicked, kill)
+        presenter.click_seat(model, clicked, "AI3")
+        self.assertEqual((said(model, clicked), presenter.use(model, clicked)),
+                         (said(model, choice), A("play:kill:card:spades_5_contention_1:AI3")))
+        wounded = self.wounded
+        for name in ("决斗", "火攻"):
+            piece = card(wounded, name)
+            self.assertEqual([seat for seat, _ in presenter.drag_of(wounded, self.fresh(wounded), piece["id"])["seats"]],
+                             ["AI4", "AI3", "AI1", "AI2"])
+            self.assertIsNone(presenter.drag_of(wounded, self.fresh(wounded), piece["id"])["table"])
+
+    def test_what_was_chosen_before_stands_through_a_drag_that_is_given_up_and_gives_way_to_one_that_is_not(self) -> None:
+        """决斗 is down with 张飞 chosen; the 桃 dragged and let go on a seat changes nothing; let go on the table it is the 桃 that is
+        down now.  The card that is down, dragged to another legal seat, is for that seat; dragged to the table, where it is not
+        wanted, it stays as it was."""
+        model = self.wounded
+        tao, duel = card(model, "桃")["id"], card(model, "决斗")["id"]
+        choice = self.fresh(model)
+        presenter.click_card(model, choice, duel)
+        presenter.click_seat(model, choice, "AI4")
+        everything = ["火攻♥2", "桃♥8", "无中生有♥9", "无中生有♥J", "决斗♣A"]
+        before = said(model, choice)
+        self.assertEqual(before, S("已选【决斗】→ 张飞", cards=["决斗♣A"], targets=["AI4"], clickable=everything,
+                                   targetable=["AI4", "AI3", "AI1", "AI2"], targeted=["AI4"],
+                                   answer=A("play:duel:card:clubs_A_standard_2:AI4")))
+        self.assertIsNone(presenter.drop_card(model, choice, tao, "AI4"))
+        self.assertEqual(said(model, choice), before)
+        self.assertEqual(presenter.drop_card(model, choice, tao, presenter.TABLE), A("play:tao:card:hearts_8_standard_1"))
+        self.assertEqual(said(model, choice), S("已选【桃】：点「使用」", cards=["桃♥8"], clickable=everything,
+                                                answer=A("play:tao:card:hearts_8_standard_1")))
+        choice = self.fresh(model)
+        presenter.click_card(model, choice, duel)
+        presenter.click_seat(model, choice, "AI4")
+        self.assertIsNone(presenter.drop_card(model, choice, duel, presenter.TABLE))
+        self.assertEqual(said(model, choice), before)
+        self.assertEqual(presenter.drop_card(model, choice, duel, "AI3"), A("play:duel:card:clubs_A_standard_2:AI3"))
+        self.assertEqual(said(model, choice), S("已选【决斗】→ 大乔", cards=["决斗♣A"], targets=["AI3"], clickable=everything,
+                                                targetable=["AI4", "AI3", "AI1", "AI2"], targeted=["AI3"],
+                                                answer=A("play:duel:card:clubs_A_standard_2:AI3")))
+
+    def test_铁索连环_is_recast_on_the_table_and_let_go_on_the_person_s_own_seat_or_another(self) -> None:
+        """铁索连环 is used at a seat -- the person's own among them -- or recast, which names no seat: the middle of the table is the
+        recast (what 「使用」 sends with the card alone, as before); the person's own seat takes it like any other."""
+        model = self.chain
+        who = {seat["id"]: seat["hero"]["name"] for seat in model["seats"]}
+        chain = card(model, "铁索连环")["id"]
+        use = f"play:iron_chain:{chain}"
+        drag = presenter.drag_of(model, self.fresh(model), chain)
+        self.assertEqual(drag, {"card": chain, "table": A(f"recast:{chain}"),
+                                "seats": [[seat, A(f"{use}:{seat}")] for seat in ("AI3", "AI1", "AI2", "AI4", "P1")]})
+        self.assertEqual([who[seat] for seat, _ in drag["seats"]], ["百变怪", "哲尔尼亚斯", "马超", "勾魂眼", "太阳精灵"])
+        choice = self.fresh(model)
+        self.assertEqual(presenter.drop_card(model, choice, chain, presenter.TABLE), A(f"recast:{chain}"))
+        self.assertEqual((said(model, choice), hinted(model, choice)), (
+            S("已选【铁索连环】：点「使用」，或先点一个角色", cards=["铁索连环♣K"],
+              clickable=["借刀杀人♣K", "铁索连环♣K", "火杀♦4"], targetable=["AI3", "AI1", "AI2", "AI4", "P1"],
+              answer=A(f"recast:{chain}")), ("已选【铁索连环】", "点「使用」，或先点一个角色")))
+        choice = self.fresh(model)
+        self.assertEqual(presenter.drop_card(model, choice, chain, "P1"), A(f"{use}:P1"))
+        self.assertEqual(said(model, choice), S("已选【铁索连环】→ 太阳精灵", cards=["铁索连环♣K"], targets=["P1"],
+                                                clickable=["借刀杀人♣K", "铁索连环♣K", "火杀♦4"],
+                                                targetable=["AI3", "AI1", "AI2", "AI4", "P1"], targeted=["P1"], answer=A(f"{use}:P1")))
+        choice = self.fresh(model)
+        self.assertEqual(presenter.drop_card(model, choice, chain, "AI3"), A(f"{use}:AI3"))
+        self.assertEqual(choice.targets, ["AI3"])
+
+    def test_借刀杀人_let_go_on_its_first_seat_stays_chosen_for_the_second(self) -> None:
+        """借刀杀人 names two seats: let go on one it is the first of them -- nothing is answered, the card and the seat stay chosen and
+        the line says one more is to be clicked; that click and 「使用」 finish it as they do after a click."""
+        model = self.chain
+        borrow = card(model, "借刀杀人")["id"]
+        drag = presenter.drag_of(model, self.fresh(model), borrow)
+        self.assertEqual(drag, {"card": borrow, "table": None,
+                                "seats": [[seat, None] for seat in ("AI2", "AI3", "AI1", "AI4", "P1")]})
+        choice = self.fresh(model)
+        self.assertIsNone(presenter.drop_card(model, choice, borrow, "AI2"))
+        self.assertEqual(said(model, choice), S("已选【借刀杀人】→ 马超：再点一名角色", cards=["借刀杀人♣K"], targets=["AI2"],
+                                                clickable=["借刀杀人♣K", "铁索连环♣K", "火杀♦4"],
+                                                targetable=["AI2", "AI3", "AI1", "AI4", "P1"], targeted=["AI2"]))
+        self.assertEqual(hinted(model, choice), ("已选【借刀杀人】→ 马超", "再点一名角色"))
+        self.assertIsNone(presenter.click_seat(model, choice, "AI3"))
+        self.assertEqual(presenter.use(model, choice), A(f"play:borrow_sword:{borrow}:AI2:AI3"))
+
+    def test_nothing_is_dragged_in_a_prompt_under_a_skill_chosen_by_its_button_or_of_a_card_that_cannot_be_clicked(self) -> None:
+        model = self.prompt
+        choice = self.fresh(model)
+        answering = next(piece["id"] for piece in model["hand"] if piece.get("option"))
+        self.assertIsNone(presenter.click_card(model, choice, answering))
+        self.assertEqual(presenter.plan(model, choice)["useOn"], True)            # the click way answers the prompt
+        for piece in model["hand"]:
+            self.assertIsNone(presenter.drag_of(model, choice, piece["id"]))
+            self.assertIsNone(presenter.drop_card(model, choice, piece["id"], presenter.TABLE))
+            self.assertIsNone(presenter.drop_card(model, choice, piece["id"], "AI1"))
+        self.assertEqual(choice.data()["chosen"], ["negate:" + answering])      # and nothing of it was touched
+        # a skill chosen by its button stands: its cards are chosen within it
+        spear = first_stop(dict(DUEL, hero="guanyu", seed=20261211), PLAY, where=lambda model_: any(
+            action["skill"] == "serpent_spear" for action in model_["request"]["actions"]))
+        choice = self.fresh(spear)
+        presenter.click_skill(spear, choice, "serpent_spear")
+        self.assertTrue(choice.by_skill)
+        piece = spear["hand"][0]
+        self.assertIsNone(presenter.drag_of(spear, choice, piece["id"]))
+        self.assertIsNone(presenter.drop_card(spear, choice, piece["id"], presenter.TABLE))
+        self.assertEqual((choice.cards, choice.skill, choice.by_skill), ([], "serpent_spear", True))
+        # a card that cannot be clicked now (the 闪 of 刘备), one not in the hand, and no request waited with
+        idle = self.fresh(self.arrows)
+        for gone in (card(self.arrows, "闪")["id"], "card:nope", presenter.TABLE):
+            self.assertIsNone(presenter.drag_of(self.arrows, idle, gone))
+            self.assertIsNone(presenter.drop_card(self.arrows, idle, gone, presenter.TABLE))
+        self.assertEqual(presenter.drag_of(dict(self.arrows, request=None), self.fresh(dict(self.arrows, request=None)),
+                                           card(self.arrows, "万箭齐发")["id"]), None)
+        # where a card cannot be let go, by what ``drag_of`` says of it, is not a place either
+        kill = card(self.arrows, "雷杀")["id"]
+        self.assertIsNone(presenter.drop_card(self.arrows, self.fresh(self.arrows), kill, "nobody"))
+
+    def test_a_copy_of_a_choice_is_another_choice_with_lists_of_its_own(self) -> None:
+        model = self.wounded
+        choice = self.fresh(model)
+        presenter.click_card(model, choice, card(model, "决斗")["id"])
+        presenter.click_seat(model, choice, "AI4")
+        copy_ = choice.copy()
+        self.assertIsInstance(copy_, presenter.Choice)
+        self.assertEqual(copy_.data(), choice.data())
+        self.assertEqual(copy_.__dict__.keys(), choice.__dict__.keys())
+        copy_.cards.append("card:x")
+        copy_.targets.remove("AI4")
+        self.assertEqual(choice.data(), {"asked": choice.asked, "cards": [card(model, "决斗")["id"]], "skill": None, "by_skill": False,
+                                         "targets": ["AI4"], "chosen": [], "default": None, "as_kind": None})
 
 
 class ArtTests(unittest.TestCase):

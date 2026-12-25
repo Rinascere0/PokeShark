@@ -22,7 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
     from PyQt5.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QUrl
-    from PyQt5.QtGui import QColor, QFont, QFontInfo, QFontMetrics, QImage, QPainter, QPixmap, QRawFont
+    from PyQt5.QtGui import QColor, QFont, QFontInfo, QFontMetrics, QImage, QMouseEvent, QPainter, QPixmap, QRawFont
     from PyQt5.QtTest import QTest
     from PyQt5.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QScrollArea, QWidget
 except ImportError:                                       # pragma: no cover
@@ -1000,6 +1000,232 @@ class PlayTests(PageCase):
                          [("兵粮寸断", True), ("杀", True), ("五谷丰登", True), ("乐不思蜀", True), ("杀", True), ("杀", True)])   # the 军争 deck: two thrown away, two drawn
         self.assertEqual(page.hand.chosen(), [])
 
+# ---- a card of the hand dragged to where it is used ------------------------------------------------------------------
+
+
+class DragTests(PageCase):
+    """A card of the hand dragged to where it is used (2026-12-25, the user's word: 手牌使用拖动法使用): the mouse pressed on a card of
+    the hand, gone on with its button down, let go over the card of a seat or over the stage -- the events ``CardFace`` hears, sent to
+    it as Qt sends them (it keeps the mouse with the widget the press came to).  The game is ``PlayTests``'s and what is held is what
+    ``tmp/probe_desk_drag_expect.py`` of the round's folder printed.  The rules are the presenter's (``DragTests`` of
+    ``tests/test_shark_presenter.py``); what the page adds is where the copy of the card stands -- beside the card of the seat it is
+    over, which is then seen whole --, what the seats and the stage say, and the glide of the copy where the page moves."""
+
+    HARVEST, BINGLIANG, KILL = "card:hearts_4_standard_2", "card:spades_10_contention_1", "card:hearts_J_standard_1"
+    KILL_AT = {"kind": "play", "answer": {"type": "action", "id": "play:kill:card:hearts_J_standard_1:AI1"}}
+    QUIET = (["", ""], ("", ""))            # the two cards of seats and the stage: nothing said of a drag
+
+    def setUp(self):
+        super().setUp()
+        self.start(**DUEL)
+        turn(lambda: presenter.waits_for_person(self.page.model()))
+
+    def mouse(self, kind, face, where, button, buttons):
+        """The mouse does ``kind`` at ``where`` (the pixels of the screen) on the card ``face``, its button and the buttons down as given."""
+        APP.sendEvent(face, QMouseEvent(kind, QPointF(face.mapFromGlobal(where)), QPointF(where.x(), where.y()), button, buttons, Qt.NoModifier))
+        settle()
+
+    def hold(self, card_id):
+        """The mouse goes down on the card ``card_id`` of the hand and goes on two pixels -- under the distance a drag begins at: the
+        card's face and where the mouse went down."""
+        face = self.page.hand.face(card_id)
+        start = face.mapToGlobal(face.rect().center())
+        self.mouse(QEvent.MouseButtonPress, face, start, Qt.LeftButton, Qt.LeftButton)
+        self.mouse(QEvent.MouseMove, face, start + QPoint(2, 1), Qt.NoButton, Qt.LeftButton)
+        return face, start
+
+    def carry(self, face, again, end, most=6):
+        """The mouse, its button down on the card ``face``, goes from ``again`` to ``end`` in ``most`` steps."""
+        for step in range(1, most + 1):
+            self.mouse(QEvent.MouseMove, face, QPoint(again.x() + (end.x() - again.x()) * step // most,
+                                                      again.y() + (end.y() - again.y()) * step // most), Qt.NoButton, Qt.LeftButton)
+
+    def let_go(self, face, where):
+        self.mouse(QEvent.MouseButtonRelease, face, where, Qt.LeftButton, Qt.NoButton)
+
+    def said(self):
+        """What the seats and the stage say of a drag now: 黄盖's card's word and mine, and the stage's with its line."""
+        return ([plate.drop() for plate in (*self.page.table_view.plates(), self.page.my_plate)],
+                (self.page.table_view.stage().drop(), self.page.table_view.stage().words()))
+
+    def over(self, face, again, place):
+        """The card ``face`` is carried from ``again`` to the middle of ``place`` (``SharkPage.drag_point``): where the mouse is now."""
+        point = self.page.drag_point(place)
+        self.carry(face, again, point)
+        return point
+
+    def nowhere(self):
+        """A point of the page where nothing takes a card: the top bar, over the turn."""
+        return self.page.mapToGlobal(QPoint(self.page.width() // 2, 8))
+
+    def stands_beside(self, place, point):
+        """The copy of the dragged card stands beside the card of the seat ``place`` (never over it), inside the page, and nowhere else
+        than where ``copy_at`` says for where the mouse is."""
+        page, drag = self.page, self.page.drag()
+        card = page._plate_of(place)
+        card = QRect(card.mapTo(page, QPoint(0, 0)), card.size())
+        self.assertEqual(drag.ghost.geometry(), QRect(page.copy_at(point, place), drag.ghost.size()))
+        self.assertEqual((drag.ghost.geometry().intersects(card), page.rect().contains(drag.ghost.geometry())), (False, True))
+
+    def test_a_trick_that_is_for_everybody_is_down_at_the_click_and_sent_by_使用(self):
+        """Until 2026-12-25 a trick that named every seat it is for by rule was played the moment its card was clicked: the user asked for
+        the click to choose it and 使用 to send it, as for every other card."""
+        page, bar = self.page, self.page.action_bar
+        page.hand.face(self.HARVEST).clicked.emit(self.HARVEST)
+        settle()
+        self.assertEqual((self.request()["id"], page.choice.data(), bar.context(), bar.hint(), bar.detail(), keys(page),
+                          page.keys.btn_use.toolTip(), page.table().record["steps"]),
+                         (11, dict(nothing_chosen(11), cards=[self.HARVEST]), "已选【五谷丰登】：点「使用」", "已选【五谷丰登】", "点「使用」",
+                          [("结束回合", True), ("取消", True), ("使用", True)], "使用【五谷丰登】", []))    # chosen, not played
+        page.keys.btn_use.click()
+        self.assertEqual(page.table().record["steps"],
+                         [{"kind": "play", "answer": {"type": "action", "id": "play:harvest:card:hearts_4_standard_2"}}])
+        turn(lambda: presenter.waits_for_person(self.page.model()))
+        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False), ("确定", False)]))    # the trick asks whom it is for
+
+    def test_a_card_dropped_on_the_card_of_a_seat_is_used_there_and_the_copy_stands_beside_that_card(self):
+        """杀 is for 黄盖's card.  On the way the seat that takes it is outlined; over that card the card goes half-seen (虚化) and the copy
+        of the 杀 stands beside it, never over it; let go there, it is used at once -- the answer the click on the card, the click on the
+        seat and 使用 would have given.  Over the stage, which takes a 杀 nowhere, nothing is let go and the stage says nothing."""
+        page = self.page
+        face, start = self.hold(self.KILL)
+        self.assertEqual((page.drag(), self.said(), face.dragging()), (None, self.QUIET, False))      # under the distance: no drag
+        middle = self.over(face, start, presenter.TABLE)
+        self.assertEqual((page.drag().card_id, page.drag().over, self.said(), face.dragging()),
+                         (self.KILL, presenter.TABLE, (["can", ""], ("", "")), True))
+        self.assertEqual((page.copy_at(middle, presenter.TABLE), page._drop_words.isVisible()),
+                         (page.mapFromGlobal(middle) - page.drag().hold, False))             # the copy under the mouse; no line yet
+        point = self.over(face, middle, "AI1")
+        self.assertEqual((page.drag().card_id, page.drag().over, self.said()),
+                         (self.KILL, "AI1", (["over", ""], ("", ""))))
+        self.assertEqual((page.choice.data(), page.table().record["steps"]), (nothing_chosen(11), []))     # let go nowhere yet
+        self.stands_beside("AI1", point)
+        self.assertEqual((page._drop_words.isVisible(), page._drop_words.words()), (False, ""))
+        self.let_go(face, point)
+        self.assertEqual((page.drag(), self.said(), face.dragging(), page.table().record["steps"]),
+                         (None, self.QUIET, False, [self.KILL_AT]))
+
+    def test_let_go_where_the_card_is_not_used_nothing_happens_and_what_was_chosen_stands(self):
+        """Over the person's own card -- which does not take a 杀 -- it is washed in light red and wears the sign that says no (``no``), and
+        the copy stands beside it; let go there nothing is answered.  Over the stage, which takes a 杀 nowhere, and over the log likewise:
+        the drag is given up.  A card down by a click before (兵粮寸断) stands through it all."""
+        page = self.page
+        page.hand.face(self.BINGLIANG).clicked.emit(self.BINGLIANG)
+        settle()
+        before = (dict(nothing_chosen(11), cards=[self.BINGLIANG]), "请选择【兵粮寸断】的目标", [], 11)    # choice, hint, steps, request
+        for place, said in (("P1", (["can", "no"], ("", ""))), (presenter.TABLE, (["can", ""], ("", ""))), (None, (["can", ""], ("", "")))):
+            face, start = self.hold(self.KILL)
+            point = self.over(face, start, place) if place is not None else self.nowhere()
+            if place is None:
+                self.carry(face, start, point)
+            self.assertEqual((page.drag().over, self.said()), (place, said), place)
+            if place == "P1":
+                self.stands_beside("P1", point)
+            self.let_go(face, point)
+            self.assertEqual((page.drag(), self.said(), page.choice.data(), page.action_bar.hint(), page.table().record["steps"],
+                              self.request()["id"]), (None, self.QUIET, *before), place)
+
+    def test_a_card_that_names_no_seat_is_used_let_go_on_the_stage(self):
+        """五谷丰登 is for everybody: carried over the stage, the stage is outlined and lit and says 松开 and what letting it go does, in a
+        pill over the top of the outline; let go there it is used."""
+        page, stage = self.page, self.page.table_view.stage()
+        face, start = self.hold(self.HARVEST)
+        point = self.over(face, start, presenter.TABLE)
+        self.assertEqual((page.drag().card_id, page.drag().over, self.said()),
+                         (self.HARVEST, presenter.TABLE, (["", ""], ("over", "松开：使用【五谷丰登】"))))
+        words = page._drop_words
+        zone = QRect(stage.mapTo(page, QPoint(0, 0)), stage.size())            # the stage, in the pixels of the page
+        drop = QRect(stage.mapTo(page, stage.drop_zone().topLeft()), stage.drop_zone().size())   # its outline: clear of the piles
+        self.assertEqual((words.isVisible(), words.words(), zone.contains(words.geometry()), drop.contains(words.geometry())),
+                         (True, "松开：使用【五谷丰登】", True, True))
+        self.assertLessEqual(abs(words.geometry().center().x() - drop.center().x()), 1)      # over the middle of the outline
+        self.assertLess(words.geometry().bottom(), drop.center().y())                       # over the top of it
+        self.assertEqual((page.choice.data(), page.table().record["steps"]), (nothing_chosen(11), []))
+        self.let_go(face, point)
+        self.assertEqual((page.drag(), self.said(), words.isVisible(), page.table().record["steps"]),
+                         (None, self.QUIET, False,
+                          [{"kind": "play", "answer": {"type": "action", "id": "play:harvest:card:hearts_4_standard_2"}}]))
+        turn(lambda: presenter.waits_for_person(self.page.model()))
+        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False), ("确定", False)]))
+
+    def test_a_card_that_is_for_a_seat_is_let_go_on_the_stage_nowhere(self):
+        """兵粮寸断 names a seat: over the stage the seat that takes it is outlined and the stage says nothing; let go there nothing is
+        answered and the card stays in the hand."""
+        page = self.page
+        face, start = self.hold(self.BINGLIANG)
+        point = self.over(face, start, presenter.TABLE)
+        self.assertEqual((page.drag().over, self.said(), page._drop_words.isVisible()), (presenter.TABLE, (["can", ""], ("", "")), False))
+        self.let_go(face, point)
+        self.assertEqual((page.drag(), self.said(), page.table().record["steps"], page.choice.data(),
+                          [card["name"] for card in page.model()["hand"]][:1]),
+                         (None, self.QUIET, [], nothing_chosen(11), ["兵粮寸断"]))
+
+    def test_a_press_and_a_release_without_going_on_is_a_click(self):
+        page = self.page
+        face = page.hand.face(self.KILL)
+        start = face.mapToGlobal(face.rect().center())
+        self.mouse(QEvent.MouseButtonPress, face, start, Qt.LeftButton, Qt.LeftButton)
+        self.let_go(face, start)
+        self.assertEqual((page.drag(), page.choice.data(), page.action_bar.hint(), page.table().record["steps"]),
+                         (None, dict(nothing_chosen(11), cards=[self.KILL]), "请选择【杀】的目标", []))
+
+    def test_nothing_is_dragged_while_a_prompt_is_waited_with(self):
+        """The discard: the cards of the hand answer it by the click; gone on with the button down nothing is dragged, and let go over the
+        other seat's card nothing is chosen."""
+        page = self.page
+        page.keys.btn_end.click()
+        turn(lambda: presenter.waits_for_person(self.page.model()))
+        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False), ("弃置", False)]))
+        ended = [{"kind": "play", "answer": {"type": "end"}}]
+        face, start = self.hold(self.KILL)
+        point = self.over(face, start, "AI1")
+        self.assertEqual((page.drag(), self.said(), page.choice.data(), page.table().record["steps"]),
+                         (None, self.QUIET, nothing_chosen(12), ended))
+        self.let_go(face, point)
+        self.assertEqual((page.drag(), self.said(), page.choice.data(), page.table().record["steps"]),
+                         (None, self.QUIET, nothing_chosen(12), ended))
+
+    def test_where_nothing_moves_the_copy_goes_at_once_and_where_the_page_moves_it_glides(self):
+        """A test's page has no real pauses: nothing moves on it (``fx.on``), no clock is made, and the copy of a dragged card goes at once
+        where the mouse has it.  Where the page moves, a change of the place under the mouse starts a glide of
+        ``page_module.DRAG_GLIDE_MS``: the copy goes from where it is painted to where it stands beside the card of the seat; let go
+        meanwhile, the drop is judged where the mouse is and not where the copy is painted, and the clock stands still with the drag.
+        (``tmp/probe_desk_glide_expect.py`` of the round's folder.)"""
+        page = self.page
+        face, start = self.hold(self.KILL)
+        point = self.over(face, start, "AI1")
+        self.assertEqual((page.fx.on(), page._glide_clock, page.drag().shown, page.drag().ghost.pos()),
+                         (False, None, None, page.copy_at(point, "AI1")))
+        self.let_go(face, point)
+        self.assertEqual(page.table().record["steps"], [self.KILL_AT])
+        turn(lambda: presenter.waits_for_person(page.model()))
+        self.assertEqual((self.kind(), self.request()["id"], [(card["name"], card["usable"]) for card in page.model()["hand"]]),
+                         (PLAY, 15, [("兵粮寸断", True), ("五谷丰登", True), ("火杀", False), ("乐不思蜀", True), ("火攻", True)]))   # a 杀 was used
+        with mock.patch.object(page.fx, "on", return_value=True):
+            face, start = self.hold(self.BINGLIANG)
+            point = self.over(face, start, "AI1")
+            drag = page.drag()
+            self.assertEqual((drag.over, drag.shown is not None, page._glide_clock.isActive(), drag.target),
+                             ("AI1", True, True, page.copy_at(point, "AI1")))
+            self.assertNotEqual(drag.ghost.pos(), drag.target)                # the copy is still on its way
+            self.let_go(face, point)
+            self.assertEqual((page.drag(), self.said(), page._glide_clock.isActive(), page.table().record["steps"]), (
+                None, self.QUIET, False,
+                [self.KILL_AT, {"kind": "play", "answer": {"type": "action", "id": "play:bingliang:card:spades_10_contention_1:AI1"}}]))
+
+    def test_the_glide_of_the_copy_ends_where_it_stands_for_the_mouse(self):
+        page = self.page
+        with mock.patch.object(page.fx, "on", return_value=True):
+            face, start = self.hold(self.KILL)
+            point = self.over(face, start, "AI1")
+            self.assertEqual((page.drag().over, page.drag().shown is not None, page._glide_clock.isActive()), ("AI1", True, True))
+            turn(lambda: page.drag() is not None and page.drag().shown is None, limit=3.0)
+            drag = page.drag()
+            self.assertEqual((drag.over, drag.ghost.pos(), drag.target, page._glide_clock.isActive(), self.said()),
+                             ("AI1", page.copy_at(point, "AI1"), page.copy_at(point, "AI1"), False, (["over", ""], ("", ""))))
+            self.let_go(face, point)
+            self.assertEqual((page.drag(), self.said(), page.table().record["steps"]), (None, self.QUIET, [self.KILL_AT]))
+
 
 # ---- the region of skills ------------------------------------------------------------------------------------------
 
@@ -1973,6 +2199,68 @@ class CardTests(unittest.TestCase):
             APP.processEvents()
             self.assertEqual((painted(face, card_ui), face.placed()["seen"]), (whole, 0.0), card_id)     # its whole face
             face.close()
+    def test_a_card_says_it_is_dragged_past_the_distance_and_then_dropped_never_clicked(self):
+        """A card of the hand that can be clicked, with the left button down on it: gone on under the distance a drag begins at
+        (``QApplication.startDragDistance``, 10 pixels here) nothing is said; from that distance on ``dragged`` is given at every move
+        with where the mouse is in the pixels of the screen, and the release there gives ``dragged`` once more and ``dropped`` -- never
+        ``clicked``, wherever it is let go.  A press and a release without going on is a click; the right button is nothing, and a card
+        that cannot be clicked says nothing of any of it.  (``tmp/probe_desk_card_expect.py`` of the round's folder, 2026-12-26.)"""
+        face = card_ui.CardFace("hand")
+        card_id = "card:hearts_J_standard_1"
+        face.set_card(presenter.card_view(card_id, presenter.Theme.load()))
+        face.set_clickable(True)
+        heard = {"clicked": [], "dragged": [], "dropped": []}
+        face.clicked.connect(heard["clicked"].append)
+        face.dragged.connect(lambda card, where: heard["dragged"].append((card, where.x(), where.y())))
+        face.dropped.connect(lambda card, where: heard["dropped"].append((card, where.x(), where.y())))
+        far = QApplication.startDragDistance()
+        centre = face.rect().center()
+        self.assertEqual((far, centre), (10, QPoint(51, 72)))
+
+        def mouse(kind, to, button, buttons):
+            # as Qt numbers them: where the mouse is on the screen is where it is on the card and 500, 300 more
+            APP.sendEvent(face, QMouseEvent(kind, QPointF(to), QPointF(to.x() + 500, to.y() + 300), button, buttons, Qt.NoModifier))
+
+        def clear():
+            for said in heard.values():
+                said.clear()
+
+        quiet = {"clicked": [], "dragged": [], "dropped": []}
+        mouse(QEvent.MouseButtonPress, centre, Qt.LeftButton, Qt.LeftButton)
+        mouse(QEvent.MouseMove, centre + QPoint(far // 2, 0), Qt.NoButton, Qt.LeftButton)
+        self.assertEqual((heard, face.dragging()), (quiet, False))                           # under the distance
+        mouse(QEvent.MouseMove, centre + QPoint(far, 0), Qt.NoButton, Qt.LeftButton)
+        self.assertEqual(heard, dict(quiet, dragged=[(card_id, 561, 372)]))                  # the distance itself
+        clear()
+        mouse(QEvent.MouseMove, centre + QPoint(far + 1, 3), Qt.NoButton, Qt.LeftButton)
+        self.assertEqual(heard, dict(quiet, dragged=[(card_id, 562, 375)]))
+        face.set_dragging(True)                                # what the page says while the copy is carried
+        self.assertEqual((face.dragging(), card_ui.DRAGGED_OPACITY, painted(face, card_ui)[:2]), (True, 0.4, ["J", "杀"]))
+        clear()
+        mouse(QEvent.MouseButtonRelease, centre + QPoint(far + 1, 3), Qt.LeftButton, Qt.NoButton)
+        self.assertEqual(heard, dict(quiet, dragged=[(card_id, 562, 375)], dropped=[(card_id, 562, 375)]))     # not a click
+        clear()
+        mouse(QEvent.MouseButtonRelease, centre, Qt.LeftButton, Qt.NoButton)                 # no press before it: nothing
+        self.assertEqual(heard, quiet)
+        mouse(QEvent.MouseButtonPress, centre, Qt.LeftButton, Qt.LeftButton)
+        mouse(QEvent.MouseButtonRelease, centre, Qt.LeftButton, Qt.NoButton)
+        self.assertEqual(heard, dict(quiet, clicked=[card_id]))                              # a click
+        clear()
+        mouse(QEvent.MouseButtonPress, centre, Qt.RightButton, Qt.RightButton)
+        mouse(QEvent.MouseMove, centre + QPoint(far + 20, 0), Qt.NoButton, Qt.RightButton)
+        mouse(QEvent.MouseButtonRelease, centre + QPoint(far + 20, 0), Qt.RightButton, Qt.NoButton)
+        self.assertEqual(heard, quiet)                                                       # the right button
+        mouse(QEvent.MouseButtonPress, centre, Qt.LeftButton, Qt.LeftButton)
+        mouse(QEvent.MouseMove, centre + QPoint(far + 1, 0), Qt.NoButton, Qt.LeftButton)
+        clear()
+        mouse(QEvent.MouseButtonRelease, centre + QPoint(-50, -50), Qt.LeftButton, Qt.NoButton)   # let go off the card after a drag
+        self.assertEqual(heard, dict(quiet, dragged=[(card_id, 501, 322)], dropped=[(card_id, 501, 322)]))      # the release's own place
+        clear()
+        face.set_clickable(False)
+        mouse(QEvent.MouseButtonPress, centre, Qt.LeftButton, Qt.LeftButton)
+        mouse(QEvent.MouseMove, centre + QPoint(far + 1, 0), Qt.NoButton, Qt.LeftButton)
+        mouse(QEvent.MouseButtonRelease, centre + QPoint(far + 1, 0), Qt.LeftButton, Qt.NoButton)
+        self.assertEqual(heard, quiet)                                                       # a card that cannot be clicked
 
 # ---- the face of a card: its rank in black, nothing over its border ------------------------------------------------
 

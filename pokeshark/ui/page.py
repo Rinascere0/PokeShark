@@ -14,6 +14,15 @@ page puts the choice right, shows the plan on the hand (the cards that are down,
 seats (those that can be chosen), in the region of my skills, on the hint over the hand and on the keys beside it
 (the console under the table), and gives the table the answer the key that was clicked came to.
 
+A card of the hand can also be dragged to where it is used (2026-12-25, the user's word: 手牌使用拖动法使用; ``_card_dragged``): with the
+left button down on a card that can be clicked, the mouse going further than a drag begins makes a copy of the card follow it.  A card
+whose use names no seat to choose -- a trick that is for everybody, a card used on the person's own seat -- is let go on the middle of
+the table, which is outlined meanwhile and says what letting it go does; a card that is for a seat chosen is let go on that seat's card,
+which is outlined where the card can be let go and goes half-seen while the card is over it; a seat the card is over and cannot be let go
+on is washed in light red and wears the sign that says no.  Let go anywhere else, the drag is given up.  Over the card of a seat the copy
+stands beside that card, which is then seen whole (``copy_at``), gliding there.  What the rules of a drag are is the presenter's
+(``presenter.drag_of``, ``presenter.drop_card``), the same on the web page.
+
 What the page looks like since the user's UI review of 2026-12-11: a top bar with the game's name, the turn, the
 phases of the turn as chips and the keys of the page (the log, 托管, the speed, 认输, 离开); under it, on the left, the
 open table (``ui/table_view.py``: the other seats and the stage) over the console -- one bar with my card, the
@@ -26,13 +35,15 @@ from __future__ import annotations
 
 import functools
 import logging
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, QSizeF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QLinearGradient, QPainter
-from PyQt5.QtWidgets import QFrame, QHBoxLayout, QStackedLayout, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import (QApplication, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QStackedLayout, QVBoxLayout,
+                             QWidget)
 
 from pokeshark import pacing, presenter, records
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Refused, Table, TableSetup
@@ -46,10 +57,10 @@ from .draft import DraftPanel
 from .hand import WIDE_LEAST as HAND_WIDE_LEAST
 from .hand import HandView
 from .panels import LogPanel, ResultOverlay, TopBar
-from .seat import SeatPlate
+from .seat import DROP_CAN, DROP_NO, DROP_OVER, SeatPlate
 from .setup_panel import SetupPanel
 from .skills import SkillsPanel
-from .table_view import TableView, hit_words
+from .table_view import DropWords, TableView, drop_pill, hit_words
 from .tray import Tray
 
 LOG = logging.getLogger("pokeshark.ui")
@@ -78,6 +89,20 @@ LOG_FROM = 1100
 LOG_WIDE = 1240          # from this width the log is the wider one (``panels.LogPanel.WIDE``)
 TRAY_LEAST = QSize(310, 120)
 """How much of a stage the tray needs to stand in it (``_place_tray``); a smaller one gives way to the whole table."""
+DRAG_OPACITY = 0.92
+"""How seen the copy of a card is that follows the mouse while the card is dragged to where it is used."""
+DRAG_GLIDE_MS = 120
+"""How long the copy of a dragged card takes to go from where it stood to where it stands after the mouse came over another place
+(``_glide``): under the mouse, or beside the card of the seat it is over.  Nothing of it where nothing moves on the page."""
+DRAG_GLIDE_TICK = 16
+"""How often the clock of a glide goes round, in milliseconds."""
+DRAG_GAP = 8
+"""The air between the card of a seat and the copy of the dragged card that stands beside it (``docked``), in pixels."""
+DRAG_EDGE = 4
+"""The air the copy of a dragged card keeps to the sides of the page, in pixels."""
+DRAG_HIDDEN = 0.35
+"""Of the smaller of the copy of a dragged card and the card of another seat, over how much of it the two must cover for a place of the
+copy to hide that seat's card (``docked``)."""
 
 
 def guarded(method: Callable) -> Callable:
@@ -123,6 +148,25 @@ def _ask_again_in(layout) -> None:
         _ask_again_in(item.layout())
 
 
+class Drag:
+    """A card of the hand dragged to where it is used (the module says): the card; the request it is dragged for; what letting it go
+    comes to by where (``presenter.drag_of``); the copy of the card that follows the mouse, and where in that copy the mouse holds it;
+    and where the mouse is over now -- ``presenter.TABLE``, the id of a seat, or None.  ``SharkPage.drag`` gives it to a test."""
+
+    __slots__ = ("card_id", "asked", "answer", "ghost", "hold", "over", "cursor", "target", "shown")
+
+    def __init__(self, card_id: str, asked: int, answer: dict) -> None:
+        self.card_id = card_id
+        self.asked = asked                     # the request the drag began for: one come since makes it nothing
+        self.answer = answer                   # what ``presenter.drag_of`` said of the card when the drag began
+        self.ghost: QLabel | None = None       # the copy of the card that follows the mouse
+        self.hold = QPoint()                   # where in the copy the mouse holds it
+        self.over: str | None = None           # where the mouse is over now
+        self.cursor = False                    # whether the page set the cursor of a hand that drags
+        self.target = QPoint()                 # where the copy stands for the mouse as it is now (``SharkPage.copy_at``)
+        self.shown: QPointF | None = None      # where the copy is painted while it glides there; None: it stands at its place
+
+
 class SharkPage(QWidget):
     """The game as one control.
 
@@ -166,6 +210,10 @@ class SharkPage(QWidget):
         self._stage_cards: list[str] = []          # the cards the stage showed
         self.art = art.Art(self._theme, sprites)
         """The pictures and the font of the theme; every piece of the page asks it (``ui/art.py``)."""
+        self._drag: Drag | None = None        # the card of the hand dragged to where it is used (``_card_dragged``)
+        self._drop_words: DropWords | None = None     # the words over the stage's outline while a dragged card is let go on the table
+        self._glide_clock: QTimer | None = None       # the clock of a glide of the copy of the dragged card (``_glide``)
+        self._glide_until = 0.0                       # until when (``time.monotonic``) it goes round
         self.fx = fx.Fx(self, live=lambda: isinstance(self._pace, pacing.Pacer))
         """The motion of the page (``ui/fx.py``): nothing moves where the pauses are not real."""
         self._build()
@@ -261,6 +309,8 @@ class SharkPage(QWidget):
         self.top_bar.resign_clicked.connect(self._resign_clicked)
         self.top_bar.leave_clicked.connect(self._show_setup)
         self.hand.clicked.connect(self._card_clicked)
+        self.hand.dragged.connect(self._card_dragged)
+        self.hand.dropped.connect(self._card_dropped)
         self.table_view.clicked.connect(self._seat_clicked)
         self.my_plate.clicked.connect(self._seat_clicked)     # my own plate is a seat's too, where what is chosen can be for it
         self.action_bar.button_clicked.connect(self._button_clicked)
@@ -413,6 +463,7 @@ class SharkPage(QWidget):
         self.choice.reset()
         self.overlay.hide()
         self.fx.stop()
+        self._drag_stop()
         self._vigour, self._stage_cards = {}, []
         self.setup_panel.set_stats(self._stats())
         self._stack.setCurrentWidget(self.setup_panel)
@@ -455,6 +506,7 @@ class SharkPage(QWidget):
         self._after = 0
         self.choice.reset()
         self.fx.stop()
+        self._drag_stop()
         self._vigour, self._stage_cards = {}, []
         self.log.clear()
         self.overlay.hide()
@@ -479,6 +531,7 @@ class SharkPage(QWidget):
     @guarded
     def _take(self, transition) -> None:
         """Show where the game stopped and arm what answers it by itself."""
+        self._drag_stop()                      # a drag is for the request the page showed: one come since ends it
         model = presenter.game_view(self._table, self._theme, after=self._after)
         self._after = model["seq"]
         self._model = model
@@ -797,6 +850,290 @@ class SharkPage(QWidget):
     def _card_clicked(self, card_id: str) -> None:
         self._came_to(presenter.click_card(self._model, self.choice, card_id) if self._model is not None else None)
 
+    # -- a card dragged -------------------------------------------------------------------------------------------------
+
+    def drag(self) -> Drag | None:
+        """The card of the hand being dragged to where it is used now, with what it is over; None while none is."""
+        return self._drag
+
+    @guarded
+    def _card_dragged(self, card_id: str, where: QPoint) -> None:
+        """The mouse went on with the left button down on the card ``card_id`` of the hand, further than a drag begins
+        (``CardFace.dragged``; ``where`` in the pixels of the screen): where the card can be dragged (``presenter.drag_of``) the drag
+        begins and the copy of the card follows the mouse; where it cannot, the mouse going on is nothing."""
+        if self._drag is not None and self._drag.card_id != card_id:
+            self._drag_stop()
+        if self._drag is None:
+            self._drag_start(card_id, where)
+        if self._drag is not None:
+            self._drag_move(where)
+
+    def _drag_start(self, card_id: str, where: QPoint) -> None:
+        """The drag of the card ``card_id`` begins where the card can be dragged: what letting it go comes to is asked of the presenter,
+        a copy of the card stands under the mouse, and the seats and the stage say where it can be let go."""
+        model = self._model
+        if model is None or model.get("request") is None or not presenter.waits_for_person(model):
+            return
+        answer = presenter.drag_of(model, self.choice, card_id)
+        face = self.hand.face(card_id)
+        if answer is None or face is None or face.card() is None:
+            return
+        picture = self.fx.face_of(face.card(), face.size(), bare=True)   # the face as the hand draws it, a copy to follow the mouse
+        # (``bare``: nothing behind its rounded corners, which showed light over the table until 2026-12-26)
+        self._drag = Drag(card_id, model["request"]["id"], answer)
+        ghost = self._drag.ghost = QLabel(self)
+        ghost.setPixmap(picture)
+        ghost.resize(picture.size())
+        ghost.setAttribute(Qt.WA_TransparentForMouseEvents, True)      # nothing of it takes what is under the mouse
+        ghost.setGraphicsEffect(QGraphicsOpacityEffect(ghost))
+        ghost.graphicsEffect().setOpacity(DRAG_OPACITY)
+        ghost.show()
+        ghost.raise_()
+        self._drag.hold = face.mapFromGlobal(where)                     # where in the card the mouse holds it
+        if self._drop_words is None:
+            self._drop_words = DropWords(self)
+        if QApplication.overrideCursor() is None:
+            QApplication.setOverrideCursor(Qt.ClosedHandCursor)
+            self._drag.cursor = True
+        self.hand.set_dragging(card_id)
+        self._say_drag()
+
+    def _drag_move(self, where: QPoint) -> None:
+        """The mouse dragging the card is at ``where`` (the pixels of the screen): the copy follows -- under the mouse, or beside the card
+        of the seat it is over (``copy_at``) --, gliding to where it stands when the place under the mouse changes, and where it is over
+        is said to the seats and the stage."""
+        drag = self._drag
+        if drag is None or drag.ghost is None:
+            return
+        place = self.drag_place(where)
+        at = self.copy_at(where, place)
+        if place != drag.over:
+            drag.over = place
+            self._glide()
+            self._say_drag()
+        drag.target = at
+        if drag.shown is None:                     # it stands where the mouse is: no glide goes
+            drag.ghost.move(at)
+
+    def copy_at(self, where: QPoint, place: str | None) -> QPoint:
+        """Where the copy of the dragged card has its corner at the top left, in the pixels of the page, while the mouse is at ``where``
+        (the pixels of the screen) over ``place`` (``drag_place``): under the mouse, where the mouse holds it; over the card of a seat,
+        BESIDE that card, on the side of it that looks to the middle of the table (``docked``): the seat that goes half-seen, or that is
+        washed in light red and wears the sign that says no, is seen whole.  (Until 2026-12-26 the copy lay over it.)  The web page has
+        the same rule (``Page.copyAt`` of shark.js), for a finger too."""
+        drag = self._drag
+        at = self.mapFromGlobal(where) - drag.hold if drag is not None else QPoint()
+        if drag is None or place is None or place == presenter.TABLE:
+            return at
+        plate = self._plate_of(place)
+        if plate is None:
+            return at
+        return self.docked(plate, at, drag.ghost.size() if drag.ghost is not None else QSize())
+
+    def docked(self, plate: SeatPlate, at: QPoint, size: QSize) -> QPoint:
+        """The corner at the top left of the copy (``size``) of the dragged card put nowhere over the card of the seat ``plate`` (in the
+        pixels of the page; ``at``: where the copy would stand under the mouse): beyond one of the four sides of the card -- under it,
+        over it, at its right, at its left --, the one that stands inside the page, that hides the card of no other seat (``DRAG_HIDDEN``)
+        and that is nearest to the middle of the stage, in that order; a side that stands out of the page is the last taken, and then
+        the one that stands least out of it.  Along the side the copy follows where the mouse is, kept ``DRAG_EDGE`` inside the page."""
+        stage = self.table_view.stage()
+        middle = QPointF(stage.mapTo(self, QPoint(0, 0))) + QPointF(stage.width() / 2, stage.height() / 2)
+        card = QRectF(QPointF(plate.mapTo(self, QPoint(0, 0))), QSizeF(plate.size()))
+        others = []
+        for other in (*self.table_view.plates(), self.my_plate):
+            if other is not plate and other.seat() is not None:
+                others.append(QRectF(QPointF(other.mapTo(self, QPoint(0, 0))), QSizeF(other.size())))
+        width, height, w, h = self.width(), self.height(), size.width(), size.height()
+
+        def inside(value: float, most: float) -> float:
+            return max(DRAG_EDGE, min(most - DRAG_EDGE, value))
+
+        def hidden(x: float, y: float, box: QRectF) -> float:
+            """How much of the smaller of the copy (at (``x``, ``y``)) and the card ``box`` the two cover."""
+            across, down = min(x + w, box.right()) - max(x, box.left()), min(y + h, box.bottom()) - max(y, box.top())
+            if across <= 0 or down <= 0:
+                return 0.0
+            return across * down / min(w * h, box.width() * box.height())
+
+        corners = [
+            QPointF(inside(at.x(), width - w), card.bottom() + DRAG_GAP),        # under the card
+            QPointF(inside(at.x(), width - w), card.top() - DRAG_GAP - h),       # over the card
+            QPointF(card.right() + DRAG_GAP, inside(at.y(), height - h)),        # at its right
+            QPointF(card.left() - DRAG_GAP - w, inside(at.y(), height - h)),     # at its left
+        ]
+        best, best_key = corners[0], None
+        for corner in corners:
+            out = max(DRAG_EDGE - corner.x(), corner.x() - (width - w - DRAG_EDGE), DRAG_EDGE - corner.y(), corner.y() - (height - h - DRAG_EDGE))
+            covered = 0
+            if out <= 0:
+                covered = sum(1 for box in others if hidden(corner.x(), corner.y(), box) > DRAG_HIDDEN)
+            key = (1 if out > 0 else 0, covered, round((corner.x() + w / 2 - middle.x()) ** 2 + (corner.y() + h / 2 - middle.y()) ** 2), out)
+            less = best_key is None or key[:2] < best_key[:2] or (key[:2] == best_key[:2] and key[2:] < best_key[2:])
+            if less:
+                best, best_key = corner, key
+        return best.toPoint()
+
+    def _glide(self) -> None:
+        """The place under the mouse changed while a card is dragged: the copy of it goes from where it is painted to where it stands for
+        the mouse as it goes on (``_glide_tick``), for ``DRAG_GLIDE_MS`` -- where nothing moves on the page it goes there at once."""
+        drag = self._drag
+        if drag is None or drag.ghost is None or not self.fx.on():
+            return
+        drag.shown = QPointF(drag.ghost.pos())
+        if self._glide_clock is None:
+            self._glide_clock = QTimer(self)
+            self._glide_clock.setInterval(DRAG_GLIDE_TICK)
+            self._glide_clock.timeout.connect(self._glide_tick)
+        self._glide_until = time.monotonic() + DRAG_GLIDE_MS / 1000
+        if not self._glide_clock.isActive():
+            self._glide_clock.start()
+
+    def _glide_tick(self) -> None:
+        """The clock of a glide goes round: the copy of the dragged card goes a good part of the way to where it stands for the mouse,
+        and stands there when the glide is over (or within a pixel of it)."""
+        drag = self._drag
+        if drag is None or drag.ghost is None or drag.shown is None:
+            self._glide_stop()
+            return
+        gap = QPointF(drag.target) - drag.shown
+        if time.monotonic() >= self._glide_until or abs(gap.x()) < 1.0 and abs(gap.y()) < 1.0:
+            self._glide_stop()
+            return
+        drag.shown = drag.shown + gap * 0.34
+        drag.ghost.move(drag.shown.toPoint())
+
+    def _glide_stop(self) -> None:
+        """The glide is over (or there is no drag to glide): the copy stands where the mouse has it, and the clock stands still."""
+        if self._glide_clock is not None:
+            self._glide_clock.stop()
+        if self._drag is not None:
+            self._drag.shown = None
+            if self._drag.ghost is not None:
+                self._drag.ghost.move(self._drag.target)
+
+    @guarded
+    def _card_dropped(self, card_id: str, where: QPoint) -> None:
+        """The left button came up after the card ``card_id`` was dragged (``CardFace.dropped``; ``where`` in the pixels of the screen):
+        let go where the card can be used, what is chosen becomes what a click on the card and a click there would have made and the
+        answer is given as a click's is (``presenter.drop_card``); anywhere else the drag is given up and nothing that was chosen
+        before is touched."""
+        if self._drag is None or self._drag.card_id != card_id:
+            return
+        self._drag_move(where)
+        drag, self._drag = self._drag, None
+        place, asked = drag.over, drag.asked
+        self._drag_end(drag)
+        answer = None
+        if place is not None and self._model is not None and (self._model.get("request") or {"id": None})["id"] == asked:
+            answer = presenter.drop_card(self._model, self.choice, card_id, place)
+        self._clicked(answer)
+
+    def _drag_stop(self) -> None:
+        """End the drag that goes now, if one goes: the card is let go nowhere, and nothing is answered."""
+        if self._drag is not None:
+            drag, self._drag = self._drag, None
+            self._drag_end(drag)
+
+    def _drag_end(self, drag: Drag) -> None:
+        """The drag ``drag`` is over: its copy of the card goes now, the card stands whole again, the seats and the stage say nothing of
+        a drag, and the cursor is the window's again."""
+        drag.over = None
+        self._drag = None                                  # while it is ended no glide goes (``_glide_tick``)
+        if self._glide_clock is not None:
+            self._glide_clock.stop()
+        drag.shown = None
+        self.hand.set_dragging(None)
+        self._say_drag()
+        if self._drop_words is not None:
+            self._drop_words.hide()
+        if drag.ghost is not None:
+            ghost = drag.ghost                   # gone now, not when the event loop comes: hidden and taken from the page first
+            ghost.hide()
+            ghost.setParent(None)
+            ghost.deleteLater()
+            drag.ghost = None
+        if drag.cursor:
+            QApplication.restoreOverrideCursor()
+            drag.cursor = False
+
+    def drag_place(self, where: QPoint) -> str | None:
+        """What the mouse at ``where`` (the pixels of the screen) is over of the places a dragged card can be let go on: the id of the
+        seat whose card is there, ``presenter.TABLE`` for the stage -- and the piles where they stand in it, the middle of the table --,
+        else None."""
+        for plate in (*self.table_view.plates(), self.my_plate):
+            seat = plate.seat()
+            if seat is not None and not plate.isHidden() and QRect(plate.mapToGlobal(QPoint(0, 0)), plate.size()).contains(where):
+                return seat["id"]
+        middle = [self.table_view.stage()]
+        if self.table_view.stage().piles_inside():
+            middle.append(self.table_view.piles())    # the piles stand in the stage: they are the middle of the table too
+        for node in middle:
+            if not node.isHidden() and QRect(node.mapToGlobal(QPoint(0, 0)), node.size()).contains(where):
+                return presenter.TABLE
+        return None
+
+    def drag_point(self, place: str | None) -> QPoint:
+        """Where the mouse is let go to leave a dragged card at ``place`` -- what ``drag_place`` gives --, in the pixels of the screen:
+        the middle of a seat's card, or of the stage; with None, a point of the page where nothing is."""
+        if place == presenter.TABLE:
+            stage = self.table_view.stage()
+            return stage.mapToGlobal(stage.drop_zone().center())
+        if place is not None:
+            plate = self._plate_of(place)
+            if plate is not None:
+                return plate.mapToGlobal(plate.rect().center())
+        return self.mapToGlobal(QPoint(1, 1))
+
+    def _plate_of(self, place: str) -> SeatPlate | None:
+        """The card of the seat ``place`` on the page: one of the table, or my own (None where there is none)."""
+        plate = self.table_view.plate(place)
+        if plate is None and self.my_plate.seat() is not None and self.my_plate.seat()["id"] == place:
+            plate = self.my_plate
+        return plate
+
+    def _say_drag(self) -> None:
+        """Show on the seats and on the stage what the card being dragged can be let go on and where it is over now (``Drag.over``): a
+        seat that takes it outlined, half-seen and lit while it is over that; a seat it is over and that does not take it washed in light
+        red with the sign that says no; the stage outlined where the card can be let go on the table -- with what that does written over
+        the outline, and 松开 while it is over it.  With no drag going nothing of it is shown."""
+        drag = self._drag
+        answer = drag.answer if drag is not None else None
+        takes = {seat for seat, _ in answer["seats"]} if answer is not None else set()
+        state, words = "", ""
+        if answer is not None and answer["table"] is not None:
+            label = next((action["label"] for action in self._model["request"]["actions"]
+                           if action["id"] == answer["table"]["id"]), "")
+            over = drag.over == presenter.TABLE
+            state = DROP_OVER if over else DROP_CAN
+            words = ("松开：" if over else "") + label
+        self.table_view.stage().set_drop(state, words)
+        self._say_drop_words(words, state == DROP_OVER)
+        for plate in (*self.table_view.plates(), self.my_plate):
+            seat_id = plate.seat()["id"] if plate.seat() is not None else None
+            state = ""
+            if answer is not None and seat_id is not None:
+                if seat_id in takes:
+                    state = DROP_OVER if drag.over == seat_id else DROP_CAN
+                elif drag.over == seat_id:
+                    state = DROP_NO
+            plate.set_drop(state)
+
+    def _say_drop_words(self, words: str, lit: bool) -> None:
+        """What letting the dragged card go on the table does is written in a pill over the top of the stage's outline -- by a widget
+        above the copy of the card (``DropWords``); with no words nothing stands there."""
+        if self._drop_words is None:
+            return
+        stage = self.table_view.stage()
+        pill, shown, font = drop_pill(QRectF(stage.drop_zone()), words, stage.font()) if words else (QRectF(), "", stage.font())
+        if pill.isEmpty():
+            self._drop_words.hide()
+            return
+        corner = stage.mapTo(self, QPoint(0, 0)) + pill.topLeft().toPoint()
+        self._drop_words.setGeometry(QRect(corner, pill.size().toSize()))
+        self._drop_words.set_words(shown, font, lit, pill.topLeft() - QPointF(pill.topLeft().toPoint()))
+        self._drop_words.show()
+        self._drop_words.raise_()                         # above the copy of the card (raised with it in ``_drag_start``)
+
     @guarded
     def _seat_clicked(self, seat_id: str) -> None:
         # in a prompt that takes one answer a seat, a button on the line and a skill's own button answer as they are
@@ -948,6 +1285,7 @@ class SharkPage(QWidget):
         self._timer.stop()
         self.choice.reset()
         self._queue = []
+        self._drag_stop()
         if model.get("draft") is not None:
             self._stack.setCurrentWidget(self.draft)
             self._say_playing(True)
@@ -969,6 +1307,7 @@ class SharkPage(QWidget):
         """The host is closing: stop what would answer by itself.  A game in progress is not kept."""
         self._timer.stop()
         self.fx.stop()
+        self._drag_stop()
         self.top_bar.disarm()
 
     def closeEvent(self, event) -> None:
