@@ -19,7 +19,14 @@ class ZhenzhiTests(SkillCase):
         self.clear_hand(engine, "AI1")
         self.give(engine, "P1", "tao", "shan")
         mark = len(self.texts(engine))
-        self.acted(engine, "skill:zhenzhi", Router({"ask:zhenzhi:answer": "show"}))
+        labels = []
+
+        def answer(request) -> str:
+            labels.extend(item.label for item in request.options)
+            return "show"
+
+        self.acted(engine, "skill:zhenzhi", Router({"ask:zhenzhi:answer": answer}))
+        self.assertEqual(labels, ["展示所有手牌", "令莱希拉姆摸两张牌"])   # never the draft's ① and ② (2026-12-20)
         self.assertEqual([line for line in self.lines(engine, mark) if "展示所有手牌" in line][:2], [
             "莱希拉姆展示所有手牌：【桃】（hearts:4）、【闪】（hearts:2）。",
             "曹操展示所有手牌：。"])

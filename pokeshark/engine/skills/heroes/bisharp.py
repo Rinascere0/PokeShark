@@ -63,7 +63,7 @@ class Tuxi(Skill):
                 yield from g.obtain(ev.who, won, self.name)
         else:
             taken = yield from g.ask_one(ev.who, f"{self.id}:free", self.name,
-                                         "双方没有共同选择的牌：可令此杀伤害+1，或不可被响应。", (
+                                         "双方没有共同选择的牌。", (
                                              ("raise", "此杀伤害+1", "raise"), ("free", "此杀不可被响应", "free"),
                                              ("pass", "不用", "pass")), pick="most")
             if taken == "raise":

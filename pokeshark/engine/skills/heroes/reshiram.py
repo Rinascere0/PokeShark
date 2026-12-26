@@ -46,8 +46,8 @@ class Zhenzhi(Skill):
         yield from g.show_hand(player_id)
         answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="answer"), self.name,
                                       "选择其一。",
-                                      (("show", "①展示所有手牌", "show"),
-                                       ("give", f"②令{g.name(player_id)}摸两张牌", "give")))
+                                      (("show", "展示所有手牌", "show"),
+                                       ("give", f"令{g.name(player_id)}摸两张牌", "give")))
         if answer == "show":
             yield from g.show_hand(seat)
         elif answer == "give":

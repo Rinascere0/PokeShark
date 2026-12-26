@@ -54,11 +54,18 @@ class ShilvTests(SkillCase):
         mine = self.hand_count(engine, "P1")
         theirs = self.hand_count(engine, "AI1")
         mark = len(self.texts(engine))
+        labels = []
+
+        def choose(request) -> str:
+            labels.extend(item.label for item in request.options)
+            return "draw"
+
         self.fired(engine, "turn_ended", "AI1", Router({
             "ask:shilv:pay": "first",
-            "shilv:choose": "draw",
+            "shilv:choose": choose,
         }))
         self.told(engine, mark, "发动时律")
+        self.assertEqual(labels, ["帕路奇亚执行一个额外出牌阶段", "你与其各摸一张牌"])   # never the draft's ① and ②
         self.assertNotIn(paid, self.cards(engine, "AI1"))
         self.assertEqual(self.hand_count(engine, "P1"), mine + 1)
         self.assertEqual(self.hand_count(engine, "AI1"), theirs)   # paid one, drew one

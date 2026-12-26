@@ -134,9 +134,9 @@ class Yaojing(Skill):
         yield from g.discard(life)
         wounded = tuple(s for s in g.seats()
                         if g.alive(s) and g._player(s).hp < g._player(s).max_hp)
-        options = (("draw", f"①摸{count}张牌", "draw"),)
+        options = (("draw", f"摸{count}张牌", "draw"),)
         if wounded:
-            options += (("heal", "②令已受伤角色各回复1点体力", "heal"),)
+            options += (("heal", "令已受伤角色各回复1点体力", "heal"),)
         answer = yield from g.ask_one(seat, g.prompt_of(self, seat, step="choose"), self.name,
                                       "选择一项。", options)
         if answer != "heal" or not wounded:
