@@ -20,6 +20,12 @@
     var SPEEDS = [1, 2, 4];
     var SPECTATE_MS = 1100, AUTO_MS = 450, ARM_FOR = 3000, NOTE_FOR = 2600, BUBBLE_FOR = 900, KEEP_LOG = 1500;
     var PLAY = 'play', PROMPT = 'prompt', PRESENT = 'present', SPECTATE = 'spectate', PICK = 'pick';
+    var TABLE = 'table';               // where a dragged card of the hand is let go on the middle of the table (presenter.TABLE)
+    var RESPONSES = ['flash', 'kill', 'negate', 'peach'];
+    /* the categories of the options that answer by playing a card -- a 闪 for a 杀, a 杀 for a 决斗, a 无懈可击, a 桃 (what
+       RESPONSES of engine/skills/rules.py names; presenter.RESPONSES) --: what a drag of the hand answers in a prompt of these
+       (2026-12-26, the user's word: 响应出牌（如响应杀出闪，响应决斗出杀），也加上拖动功能。拖到牌桌松开即为打出).  A prompt of
+       cost -- 弃置, give, show -- is answered in the hand by the click and the key that confirms, as it was */
     var CARD_SIZES = {hand: [104, 146], small: [92, 129], mini: [52, 74], mid: [84, 118], stage: [104, 146], wide: [128, 180]};
     /* a card of the hand is as large as one on the stage (until 2026-12-11 it was 78 x 110: the user's UI review asked for
        larger cards, whole while they fit) */
@@ -449,6 +455,26 @@
         return {asked: this.asked, cards: this.cards.slice(), skill: this.skill, by_skill: this.by_skill,
                 targets: this.targets.slice(), chosen: this.chosen.slice(), default: this.default,
                 as_kind: this.asKind};
+    };
+
+    /** Another choice with the same fields, its lists of its own: what a dragged card would come to is tried on one
+     *  (``dragOf``), and the choice itself is touched only where the card is let go somewhere it can be used
+     *  (``Client.prototype.dropCard``). */
+    Choice.prototype.copy = function () {
+        var made = new Choice();
+        made.asked = this.asked;
+        made.cards = this.cards.slice();
+        made.skill = this.skill;
+        made.by_skill = this.by_skill;
+        made.targets = this.targets.slice();
+        made.chosen = this.chosen.slice();
+        made.default = this.default;
+        made.order = this.order === null ? null : this.order.slice();
+        made.split = this.split;
+        made.mark = this.mark;
+        made.note = this.note;
+        made.asKind = this.asKind;
+        return made;
     };
 
     /** Drop what was chosen for another request, or for a time the page answers by itself. */
@@ -2313,9 +2339,121 @@
     // what is clicked on the table: what it comes to is presenter.py's rule (plan() and its kind); an answer is
     // given to the server, a choice that changed is shown
 
+    /** The play phase: the card ``cardId`` of the hand is put down as the one chosen -- what a click on a card that is not
+     *  down does (``Client.clickCard``), and what a drag of one begins with (``dragOf``, ``Client.dropCard``).  It is what it is:
+     *  what can be done with it without a skill, or, when only one skill can use it, that skill with it -- a card two of them
+     *  are used as one is not put down alone (``clickCard`` looks that first).  What was down before gives way, the seats chosen
+     *  with it included.  ``cardId`` is one of the cards that can be clicked now (``plan``'s ``clickable``). */
+    function cardDown(model, choice, cardId) {
+        var request = model.request;
+        var view = plan(model, choice);                       // puts the choice right, and says in what order the skills stand
+        var own = request.actions.filter(function (action) {           // a card two of them are used as one comes by its button
+            return cardsOf(action).indexOf(cardId) >= 0 && ofTheHand(model, action) && cardsOf(action).length === 1;
+        });
+        var ids = view.skills.map(function (entry) { return entry.id; });
+        choice.skill = own.some(function (action) { return !action.skill; }) ? null
+            : own.map(function (action) { return action.skill; })       // the first in the region, were there several
+                .reduce(function (first, skillId) { return ids.indexOf(skillId) < ids.indexOf(first) ? skillId : first; });
+        choice.cards = [cardId];
+        choice.targets = [];
+    }
+
+    /** The card ``cardId`` of the hand is dragged: what letting it go comes to, by where (``presenter.drag_of``).
+     *  ``table`` is the answer it comes to on the middle of the table -- a use that names no seat to choose, or the person's own
+     *  seat alone --, and null where a seat is to be chosen.  ``seats`` are the seats it can be let go on, each with what that
+     *  comes to: the answer, or null where the seat is the first of two an action names (借刀杀人), which then stays chosen for the
+     *  second to be clicked.  ``choice`` is not touched.  Null where the card cannot be dragged now. */
+    function dragOf(model, choice, cardId) {
+        var request = model.request;
+        if (!request || !waitsForPerson(model) || choice.by_skill) return null;
+        if (plan(model, choice).clickable.indexOf(cardId) < 0) return null;
+        if (request.kind === PROMPT) return dragOfPrompt(model, choice, cardId);   // a response: 打出 on the table
+        var trial = choice.copy();
+        trial.asKind = null;                                  // the drag is a way of its own: the menu of kinds is not behind it
+        cardDown(model, trial, cardId);
+        var view = plan(model, trial);
+        if (!sameList(trial.cards, [cardId]) || view.buttons.length) return null;
+        var seats = view.targetable.map(function (seatId) {
+            var other = trial.copy();
+            clickSeatRules(model, other, seatId);
+            return [seatId, plan(model, other).answer];
+        });
+        return {card: cardId, table: tableAnswer(model, trial), seats: seats};
+    }
+
+    /** A prompt waits with (``dragOf``, ``presenter._drag_of_prompt``): what letting the card ``cardId`` of the hand come to --
+     *  null where this prompt is not one a drag answers.  A drag answers what the card's click answers (``clickCard`` puts the
+     *  card's option down, the key that confirms sends it): it is offered where that option plays the card in answer
+     *  (``RESPONSES``), where the card alone is a whole answer to the prompt (a prompt that takes more than the one card, a 段's
+     *  places asked in their order, an arrangement of the tray that is several answers, are answered as they always were, by the
+     *  click and the key that confirms), and where the card is one of the hand's -- a card of mine on loan in the row of the hand
+     *  is answered by its click, as it was.  There are no seats: the middle of the table is the one place. */
+    function dragOfPrompt(model, choice, cardId) {
+        var request = model.request;
+        if (segmentOf(request) !== null) return null;
+        var piece = model.hand.find(function (item) { return item.id === cardId; });
+        if (!piece || !piece.option) return null;
+        var option = request.options.find(function (item) { return item.id === piece.option; });
+        if (!option || RESPONSES.indexOf(option.category) < 0) return null;
+        var trial = choice.copy();
+        pick(request, trial, piece.option);
+        var view = plan(model, trial);
+        if (view.answer === null || view.queue.length) return null;
+        return {card: cardId, table: view.answer, seats: []};
+    }
+
+    /** The play phase, ``trial`` a choice with a card of the hand down: what letting it go on the middle of the table comes to
+     *  (``presenter._table_answer``) -- the card alone where its use names no seat, and with the person's own seat where it names
+     *  that one --, and null where a seat other than the person's is to be chosen. */
+    function tableAnswer(model, trial) {
+        trial.targets = [];
+        var view = plan(model, trial);
+        if (view.answer === null && view.targetable.indexOf(model.me) >= 0) {
+            trial.targets = [model.me];
+            view = plan(model, trial);
+        }
+        return view.answer;
+    }
+
+    /** The card ``cardId`` of the hand, dragged, was let go at ``where`` -- ``TABLE``, the middle of the table, or the id of a
+     *  seat: what that comes to (``presenter.drop_card``).  Where the card can be used, what is chosen becomes what a click on
+     *  the card and a click on that seat would have made, and the answer is given where the choice is whole; anywhere else
+     *  nothing is answered and nothing that was chosen before is touched. */
+    function dropCard(model, choice, cardId, where) {
+        var drag = dragOf(model, choice, cardId);
+        if (drag === null) return null;
+        var trial = choice.copy();
+        if (model.request.kind === PROMPT) {
+            // a response: the middle of the table is the one place; the card's option goes down, as a click's would
+            if (where !== TABLE) return null;
+            pick(model.request, trial, model.hand.find(function (item) { return item.id === cardId; }).option);
+        } else {
+            trial.asKind = null;
+            cardDown(model, trial, cardId);
+            if (where === TABLE) {
+                if (drag.table === null) return null;
+                tableAnswer(model, trial);                    // puts the person's own seat down where the use is for it
+            } else {
+                if (!drag.seats.some(function (seat) { return seat[0] === where; })) return null;
+                clickSeatRules(model, trial, where);
+            }
+        }
+        choice.asked = trial.asked;
+        choice.cards = trial.cards;
+        choice.skill = trial.skill;
+        choice.by_skill = trial.by_skill;
+        choice.targets = trial.targets;
+        choice.chosen = trial.chosen;
+        choice.default = trial.default;
+        choice.asKind = trial.asKind;
+        return plan(model, choice).answer;
+    }
+
     /** A card of the hand was clicked.  In a prompt its answer goes down or comes up.  In the play phase a card is
      * what it is: what can be done with it without a skill is chosen, or, when only one skill can use it, that skill
-     * with it.  While a skill chosen by its button stands, the card is chosen within it.  Nothing is answered at once. */
+     * with it.  While a skill chosen by its button stands, the card is chosen within it.  Nothing is answered at once:
+     * the key that confirms sends what is whole (until 2026-12-25 a trick that named every seat it is for by rule was
+     * played the moment its card was clicked: the user's word of that day was that the click chose it and 使用 sent it). */
     Client.prototype.clickCard = function (cardId) {
         var model = this.model;
         if (!model || !waitsForPerson(model)) return this.cameTo(null);
@@ -2330,31 +2468,39 @@
         if (view.clickable.indexOf(cardId) < 0) return this.cameTo(null);
         if (choice.by_skill) {
             choice.cards = cardsAfter(Object.assign({}, request, {actions: scopeOf(request, choice)}), choice.cards, cardId);
+            choice.targets = [];
+        } else if (choice.cards.indexOf(cardId) >= 0) {       // clicked again: it comes up, and leaves the skill it led into
+            choice.skill = null;
+            choice.cards = [];
+            choice.targets = [];
         } else {
-            var ids = view.skills.map(function (entry) { return entry.id; });
-            var own = request.actions.filter(function (action) {           // a card two of them are used as one comes by its button
-                return cardsOf(action).indexOf(cardId) >= 0 && ofTheHand(model, action) && cardsOf(action).length === 1;
-            });
-            if (choice.cards.indexOf(cardId) >= 0) {          // clicked again: it comes up, and leaves the skill it led into
-                choice.skill = null;
-                choice.cards = [];
-            } else {
-                var skills = own.filter(function (action) { return action.skill; }).map(function (action) { return action.skill; });
-                choice.skill = own.some(function (action) { return !action.skill; }) ? null
-                    : skills.reduce(function (first, skillId) {            // the first in the region, were there several
-                        return ids.indexOf(skillId) < ids.indexOf(first) ? skillId : first;
-                    });
-                choice.cards = [cardId];
-                // a trick that names everyone it is for by rule is played the moment its card is clicked -- nothing is
-                // chosen after it (2026-12-22, the user's word: 默认全目标的锦囊不要求选择目标); a skill chosen by its
-                // button keeps its own way -- presenter.click_card
-                var whole = choice.by_skill ? null : own.find(function (action) { return action.whole; }) || null;
-                if (whole !== null) return this.cameTo({type: 'action', id: whole.id});
-            }
+            cardDown(model, choice, cardId);
         }
-        choice.targets = [];
         return this.cameTo(null);
     };
+
+    /** A seat's plate was clicked: in the play phase the seat is chosen for what is down, or let go; in a prompt the
+     * option that names the seat goes down or comes up -- and where the prompt takes one answer, the click is the
+     * answer (``answeredNow``). */
+    /** The play phase: the seat ``seatId`` is clicked for what is down -- chosen, or let go where it was chosen
+     *  (``presenter.click_seat``, after its checks: the seat is one that can be clicked now). */
+    function clickSeatRules(model, choice, seatId) {
+        var request = model.request;
+        var offering = scopeOf(request, choice).filter(function (action) { return sameSet(cardsOf(action), choice.cards); });
+        var multi = Math.max.apply(null, offering.map(function (action) { return action.most || 1; }).concat([1]));
+        if (choice.targets.indexOf(seatId) >= 0) {
+            choice.targets = choice.targets.filter(function (other) { return other !== seatId; });
+        } else {
+            var more = choice.targets.concat([seatId]);
+            var building = offering.some(function (action) {
+                return action.targets.length > choice.targets.length && action.targets.every(function (seat) { return more.indexOf(seat) >= 0; });
+            });
+            // a use that names several seats takes them from the first click (2026-12-17, the user's word)
+            if (!choice.targets.length || aimedAt(offering, more).length || building
+                || (multi > 1 && choice.targets.length < multi)) choice.targets = more;
+            else choice.targets = [seatId];
+        }
+    }
 
     /** A seat's plate was clicked: in the play phase the seat is chosen for what is down, or let go; in a prompt the
      * option that names the seat goes down or comes up -- and where the prompt takes one answer, the click is the
@@ -2373,20 +2519,7 @@
         }
         var view = plan(model, choice);                       // puts the choice right, and says which seats can be clicked
         if (view.targetable.indexOf(seatId) < 0) return this.cameTo(null);
-        var offering = scopeOf(request, choice).filter(function (action) { return sameSet(cardsOf(action), choice.cards); });
-        var multi = Math.max.apply(null, offering.map(function (action) { return action.most || 1; }).concat([1]));
-        if (choice.targets.indexOf(seatId) >= 0) {
-            choice.targets = choice.targets.filter(function (other) { return other !== seatId; });
-        } else {
-            var more = choice.targets.concat([seatId]);
-            var building = offering.some(function (action) {
-                return action.targets.length > choice.targets.length && action.targets.every(function (seat) { return more.indexOf(seat) >= 0; });
-            });
-            // a use that names several seats takes them from the first click (2026-12-17, the user's word)
-            if (!choice.targets.length || aimedAt(offering, more).length || building
-                || (multi > 1 && choice.targets.length < multi)) choice.targets = more;
-            else choice.targets = [seatId];
-        }
+        clickSeatRules(model, choice, seatId);
         return this.cameTo(null);
     };
 
@@ -2516,6 +2649,20 @@
         return this.cameTo(null);
     };
 
+    /** Whether the card ``cardId`` of the hand can be dragged now, and what letting it go comes to by where
+     *  (``presenter.drag_of``): null where it cannot. */
+    Client.prototype.dragOf = function (cardId) {
+        if (!this.model) return null;
+        return dragOf(this.model, this.choice, cardId);
+    };
+
+    /** The card ``cardId`` of the hand, dragged, was let go at ``where`` (``TABLE`` or the id of a seat): what that comes to is
+     *  given to the server as a click's answer is (``presenter.drop_card``). */
+    Client.prototype.dropCard = function (cardId, where) {
+        if (!this.model) return this.cameTo(null);
+        return this.cameTo(dropCard(this.model, this.choice, cardId, where));
+    };
+
     /** Go on with what a click came to: an answer is given to the server; a choice that changed is shown (and what was
      * said of a refusal goes with the line that is drawn again, as on the desktop page). */
     Client.prototype.cameTo = function (answer, queued) {
@@ -2614,6 +2761,7 @@
     root.PokeShark = {
         version: VERSION, read: read, readForm: readForm, readCodex: readCodex, Client: Client,
         plan: plan, Choice: Choice, cardsDown: cardsDown,          // the page's copy of the presenter's rules
+        dragOf: dragOf, dropCard: dropCard, TABLE: TABLE,          // ... of a card dragged to where it is used
         trayOf: trayOf, clickTray: clickTray, clickTrayRow: clickTrayRow, followed: followed,
         waitsForPerson: waitsForPerson, tooltipOfCard: tooltipOfCard, cardWords: cardWords
     };
@@ -2629,6 +2777,20 @@
      * the cards need no air between them): they stand one against the next, and overlap only once the row is too long */
     var PHONE_HAND_HEIGHT = 104, PHONE_HAND_RAISED = 10, PHONE_HAND_BOTTOM = 4, PHONE_HAND_SIDE = 4, PHONE_HAND_GAP = 0,
         PHONE_LOAN_GAP = 10, PHONE_HAND_LEAST = 40;
+    /* a card of the hand dragged to where it is used (2026-12-25, the user's word: 手牌使用拖动法使用; ``Page.dragStart``) */
+    var DRAG_SLOP = 8, DRAG_TOUCH_SLOP = 12;
+    /* how far the pointer goes, its button or finger down on a card of the hand, before the card is dragged (px): a finger is less exact
+       than a mouse */
+    var DRAG_LIFT = 0.75;
+    /* a finger: the copy of the card stands this share of its height above it, that the seat under the finger is seen */
+    var DRAG_BACK_MS = 160;
+    /* let go where it is not used: the copy glides back into the hand in this time */
+    var DRAG_GLIDE_MS = 120, DRAG_GAP = 8, DRAG_EDGE = 4, DRAG_HIDDEN = 0.35, DRAG_CLICK_MS = 60;
+    /* the copy changes where it stands to the pointer -- under it, or beside the card of a seat it is over (``Page.copyAt``) --: it
+       glides there in this time (``Page.glide``); ``DRAG_GAP`` is the air between that card and the copy beside it, ``DRAG_EDGE`` the
+       air the copy keeps to the sides of the window, ``DRAG_HIDDEN`` over how much of the smaller of the copy and the card of another
+       seat the two must cover for that side to hide that card (``Page.docked``), ``DRAG_CLICK_MS`` how long after a drag the click the
+       browser may send for its release is kept from being a click on the card (``Page.keepClick``) */
     var SEAT_PAD = 3;
     /* the card of a seat with the room round it (ui/seat.py, ``SPECS`` and ``PAD``): the whole one and the compact one */
     var SEAT = {standard: [140 + 2 * SEAT_PAD, 176 + 2 * SEAT_PAD], compact: [108 + 2 * SEAT_PAD, 108 + 2 * SEAT_PAD]};
@@ -3432,6 +3594,10 @@
         this.codexView = null;                 // the tab, the group and the entry of the codex shown (``Page.codexGo``)
         this.atEntry = false;                  // on a phone: the entry is shown in place of the list of the group
         this.codexShown = null;                // the entry whose head and lines were put on the page last
+        this.press = null;                     // the pointer down on a card of the hand that can be clicked, and where it went down
+        this.hearing = null;                   // what hears it going on and coming up meanwhile (``Page.prototype.pointered``, bound)
+        this.drag = null;                      // the card being dragged to where it is used (``Page.dragStart``)
+        this.swallow = null;                   // what keeps the click the browser sends after a drag from being one
         this.build();
         if (root.ResizeObserver) {
             var page = this;
@@ -3643,6 +3809,9 @@
         nodes.stage.appendChild(nodes.stageCards);
         nodes.stageTargets = el('p', 'sk-stage-targets');
         nodes.stage.appendChild(nodes.stageTargets);
+        // what letting a dragged card go on the table does, written over the stage's outline meanwhile (``Page.sayDrag``)
+        nodes.dropWords = el('span', 'sk-stage-drop-word', '');
+        nodes.stage.appendChild(nodes.dropWords);
         nodes.table.appendChild(nodes.stage);
         nodes.piles = el('div', 'sk-piles');
         nodes.table.appendChild(nodes.piles);
@@ -3772,6 +3941,9 @@
             var field = event.target.dataset.field;
             if (field === 'hero' || field === 'identity') page.client.choose(field, event.target.value);
         });
+        // the mouse, or a finger, goes down on a card of the hand: where it goes on and comes up is heard until then, and a card is
+        // dragged to where it is used from there (``Page.pressed``, 2026-12-25)
+        element.addEventListener('pointerdown', function (event) { page.pressed(event); });
         // the mouse comes onto a card of the hand or leaves it: the card shows its whole face meanwhile (``Page.handOver``)
         [['mouseover', true], ['mouseout', false]].forEach(function (watched) {
             element.addEventListener(watched[0], function (event) {
@@ -3789,6 +3961,7 @@
     Page.prototype.handOver = function (node, over) {
         if (!node.skCard) return;
         if (over && root.matchMedia && !root.matchMedia('(hover: hover)').matches) return;
+        if (over && this.drag) return;                   // the card being dragged is not lifted over its neighbours (``dragStart``)
         var may = node.classList.contains('is-clickable') && !node.classList.contains('is-dim');
         if (over && may) {
             node.classList.add('is-hovered');
@@ -3798,6 +3971,292 @@
             var reveal = parseFloat(node.dataset.reveal) || 0;
             if (node.skReveal !== reveal) placeFace(node, node.skCard, node.skSize, reveal, this.client.art);
         }
+    };
+
+    /** The pointer went down on a card of the hand that can be clicked -- the left button of a mouse, or a finger: where it goes on and
+     *  where it comes up are heard until it comes up, on the document (it leaves the card at once).  A card is dragged to where it is
+     *  used from there (2026-12-25, the user's word: 手牌使用拖动法使用; ``Page.pointered``). */
+    Page.prototype.pressed = function (event) {
+        var card = event.target.closest ? event.target.closest('.sk-hand .sk-card') : null;
+        if (event.button !== 0 || !card || !card.skCard || !this.element.contains(card)) return;
+        if (!card.classList.contains('is-clickable') || card.classList.contains('is-dim')) return;
+        this.pressEnd();
+        var touch = event.pointerType !== 'mouse';
+        this.press = {id: event.pointerId, card: card, x: event.clientX, y: event.clientY, touch: touch,
+                      slop: touch ? DRAG_TOUCH_SLOP : DRAG_SLOP};
+        // the method of the page, bound to it: under its own name (``hearing``) -- the listener is not stored on the method's own
+        // name, or the first move would call the listener from the listener for ever (seen in a browser on 2026-12-26: no drag began)
+        this.hearing = this.pointered.bind(this);
+        document.addEventListener('pointermove', this.hearing);
+        document.addEventListener('pointerup', this.hearing);
+        document.addEventListener('pointercancel', this.hearing);
+    };
+
+    /** Nothing is heard of the pointer that went down on a card of the hand any more (it came up, or the browser took it). */
+    Page.prototype.pressEnd = function () {
+        if (this.hearing) {
+            document.removeEventListener('pointermove', this.hearing);
+            document.removeEventListener('pointerup', this.hearing);
+            document.removeEventListener('pointercancel', this.hearing);
+            this.hearing = null;
+        }
+        this.press = null;
+    };
+
+    /** The pointer that went down on a card of the hand went on, or came up, or was taken by the browser (a scroll it began itself).
+     *  Gone further than a drag begins, the card is dragged where it can be (``dragStart``); while it is, where the pointer is says what
+     *  the seats and the stage show; come up, it is let go where it is (``dropAt``).  Come up with no drag gone before, it is a click,
+     *  the browser's to send. */
+    Page.prototype.pointered = function (event) {
+        var press = this.press;
+        if (!press || event.pointerId !== press.id) return;
+        if (event.type === 'pointercancel') {
+            this.pressEnd();
+            if (this.drag) this.dragEnd(false);          // the browser took the pointer: the drag is given up
+            return;
+        }
+        if (event.type === 'pointerup') {
+            this.pressEnd();
+            if (this.drag) this.dropAt(event.clientX, event.clientY);
+            return;
+        }
+        if (!this.drag) {
+            if (Math.max(Math.abs(event.clientX - press.x), Math.abs(event.clientY - press.y)) < press.slop) return;
+            this.dragStart(event.clientX, event.clientY);
+            if (!this.drag) return;                      // the card cannot be dragged: what comes of the pointer is a click, or nothing
+        }
+        this.dragOver(event.clientX, event.clientY);
+    };
+
+    /** The drag of the card that the pointer went down on begins (``presenter.drag_of``): a copy of the card stands under the pointer --
+     *  under a finger, a little above it -- and the seats and the stage say where it can be let go.  Where the card cannot be dragged
+     *  nothing happens. */
+    Page.prototype.dragStart = function (x, y) {
+        var client = this.client, press = this.press, node = press.card, card = node.skCard;
+        var answer = client.model && client.model.request ? dragOf(client.model, client.choice, card.id) : null;
+        if (answer === null) return;
+        this.peekShut();                                 // the box of a seat's skills (a phone) would stand in the way of the table
+        var box = node.getBoundingClientRect(), ghost = document.createElement('div');
+        ghost.className = 'sk-drag';
+        ghost.style.width = box.width + 'px';
+        ghost.style.height = box.height + 'px';
+        ghost.appendChild(cardNode(card, node.skSize, null, client.art));
+        this.element.appendChild(ghost);
+        this.drag = {card: card.id, node: node, ghost: ghost, answer: answer, asked: client.model.request.id, over: undefined,
+                     dx: x - box.left, dy: y - box.top, w: box.width, h: box.height, lift: press.touch ? box.height * DRAG_LIFT : 0};
+        node.classList.remove('is-hovered');             // the card of the hand stays where it lay: half-seen, under the copy
+        node.classList.add('is-dragging');
+        this.element.classList.add('is-dragging');
+        try { node.setPointerCapture(press.id); } catch (error) { /* a pointer that is gone already: the document hears it anyway */ }
+        this.sayDrag();
+    };
+
+    /** The pointer dragging the card is at the viewport's (``x``, ``y``): the copy follows it, and where it is over is said to the seats
+     *  and to the stage (``sayDrag``). */
+    Page.prototype.dragOver = function (x, y) {
+        var drag = this.drag;
+        if (!drag) return;
+        var place = this.dragPlace(x, y);
+        if (place !== drag.over) {                  // another place under the pointer: the copy glides to where it stands there
+            drag.over = place;
+            this.glide();
+            this.sayDrag();
+        }
+        var at = this.copyAt(x, y, place);
+        drag.ghost.style.transform = 'translate(' + at[0].toFixed(1) + 'px, ' + at[1].toFixed(1) + 'px)';
+    };
+
+    /** Where the copy of the dragged card has its corner at the top left while the pointer is at the viewport's (``x``, ``y``) over
+     *  ``place`` (``dragPlace``): under the pointer -- above a finger, by ``DRAG_LIFT`` of the card, and never off the top of the window --;
+     *  over the card of a seat, BESIDE that card, on the side of it that looks to the middle of the table (``docked``): the seat that
+     *  goes half-seen, or that is washed in light red and wears the sign that says no, is seen whole.  (Until 2026-12-26 the copy lay
+     *  over it: in the pictures of a desk and of a phone the copy hid the portrait with the sign, and on a phone, lifted above the
+     *  finger, it stood off the top of the window over the seats of the top row.) */
+    Page.prototype.copyAt = function (x, y, place) {
+        var drag = this.drag, left = x - drag.dx, top = y - drag.dy - drag.lift;
+        if (place !== null && place !== TABLE) {
+            var plate = this.element.querySelector('.sk-plate[data-id="' + place + '"]');   // the person's own card wears the id too
+            if (plate) return this.docked(plate.getBoundingClientRect(), left, top, drag.w, drag.h);
+        }
+        return [left, Math.max(DRAG_EDGE, top)];
+    };
+
+    /** The corner at the top left of the copy (``w`` × ``h``) of the dragged card put nowhere over the card of a seat (``card``: its
+     *  rectangle in the viewport): beyond one of its four sides -- under it, over it, at its right, at its left --, the one that stands
+     *  inside the window, that hides the card of no other seat (``DRAG_HIDDEN``: the copy lies over more of a card, or a card lies over
+     *  more of the copy, than that share of the smaller), and that is nearest to the middle of the stage, in that order (a side that
+     *  stands out of the window is the last taken, and then the one that stands least out of it).  Along the side the copy
+     *  follows where the pointer is (``left`` and ``top``: where it would stand under the pointer), kept ``DRAG_EDGE`` inside the
+     *  window. */
+    Page.prototype.docked = function (card, left, top, w, h) {
+        var stage = this.nodes.stage.getBoundingClientRect(), others = [];
+        var cx = stage.left + stage.width / 2, cy = stage.top + stage.height / 2, width = root.innerWidth, height = root.innerHeight;
+        var inside = function (value, most) { return Math.max(DRAG_EDGE, Math.min(most - DRAG_EDGE, value)); };
+        // how much of the smaller of the copy and the card of another seat the two cover, where the copy is at (``x``, ``y``)
+        var hidden = function (x, y, box) {
+            var across = Math.min(x + w, box.right) - Math.max(x, box.left), down = Math.min(y + h, box.bottom) - Math.max(y, box.top);
+            if (across <= 0 || down <= 0) return 0;
+            return across * down / Math.min(w * h, box.width * box.height);
+        };
+        Array.prototype.forEach.call(this.element.querySelectorAll('.sk-plate'), function (plate) {
+            var box = plate.getBoundingClientRect();
+            if (box.left !== card.left || box.top !== card.top || box.width !== card.width || box.height !== card.height) others.push(box);
+        });
+        var corners = [
+            [inside(left, width - w), card.bottom + DRAG_GAP],           // under the card
+            [inside(left, width - w), card.top - DRAG_GAP - h],          // over the card
+            [card.right + DRAG_GAP, inside(top, height - h)],            // at its right
+            [card.left - DRAG_GAP - w, inside(top, height - h)]          // at its left
+        ];
+        var best = corners[0], bestKey = null;
+        corners.forEach(function (corner) {
+            var out = Math.max(DRAG_EDGE - corner[0], corner[0] - (width - w - DRAG_EDGE), DRAG_EDGE - corner[1], corner[1] - (height - h - DRAG_EDGE));
+            var covered = 0;
+            if (out <= 0) others.forEach(function (box) { if (hidden(corner[0], corner[1], box) > DRAG_HIDDEN) covered++; });
+            var key = [out > 0 ? 1 : 0, covered, Math.round(Math.pow(corner[0] + w / 2 - cx, 2) + Math.pow(corner[1] + h / 2 - cy, 2)), out];
+            if (bestKey === null || key[0] < bestKey[0] || (key[0] === bestKey[0] && (key[1] < bestKey[1] || (key[1] === bestKey[1] && (
+                    key[2] < bestKey[2] || (key[2] === bestKey[2] && key[3] < bestKey[3])))))) {
+                bestKey = key;
+                best = corner;
+            }
+        });
+        return best;
+    };
+
+    /** The place under the pointer changed: the copy of the dragged card glides from where it stood to where it stands now -- for a
+     *  moment the style sheet lets its place change smoothly (``is-gliding``); then it follows the pointer at once again.  Nothing of it
+     *  where nothing moves on the page. */
+    Page.prototype.glide = function () {
+        var ghost = this.drag ? this.drag.ghost : null, page = this;
+        if (!ghost || !this.moves()) return;
+        ghost.classList.add('is-gliding');
+        root.clearTimeout(this.gliding);
+        this.gliding = root.setTimeout(function () { ghost.classList.remove('is-gliding'); }, DRAG_GLIDE_MS + 40);
+    };
+
+    /** What the viewport's (``x``, ``y``) is over of the places a dragged card can be let go on: the id of the seat whose card is there,
+     *  ``TABLE`` for the stage -- and for the piles where they stand in it, the middle of the table --, else null.  What follows the
+     *  pointer takes nothing (``pointer-events``), so it is not in the way. */
+    Page.prototype.dragPlace = function (x, y) {
+        var node = document.elementFromPoint(x, y);
+        while (node && node !== document.documentElement) {
+            if (node === this.nodes.stage || (node === this.nodes.piles && this.pilesInside())) return TABLE;
+            if (node.classList.contains('sk-plate')) return node.dataset.id || null;
+            node = node.parentElement;
+        }
+        return null;
+    };
+
+    /** Show what the card being dragged can be let go on, and where it is over now (``Page.drag.over``; ``ui/page.py``, ``_say_drag``): a
+     *  seat that takes it outlined, half-seen and lit while it is over that (虚化); a seat it is over and that does not take it washed in
+     *  light red, with the sign that says no; the stage outlined where the card can be let go on the table, with what that does written over
+     *  the outline and lit while it is over it.  With no drag going nothing of it is shown. */
+    Page.prototype.sayDrag = function () {
+        var drag = this.drag, answer = drag ? drag.answer : null, over = drag ? drag.over : undefined;
+        var takes = {}, state = '', words = '', page = this;
+        if (answer) answer.seats.forEach(function (seat) { takes[seat[0]] = true; });
+        if (answer && answer.table !== null) {
+            var label = '', request = this.client.model.request;
+            if (answer.table.type === 'choice') {           // a response prompt: the option the card answers by (打出【闪】♥J…)
+                var option = request.options.filter(function (one) { return answer.table.ids.indexOf(one.id) >= 0; })[0];
+                label = option ? option.words : '';
+            } else {
+                var action = request.actions.filter(function (one) { return one.id === answer.table.id; })[0];
+                label = action ? action.label : '';
+            }
+            state = over === TABLE ? 'is-over' : 'is-drop';
+            words = (over === TABLE ? '松开：' : '') + label;
+        }
+        this.nodes.stage.classList.toggle('is-drop', state === 'is-drop');
+        this.nodes.stage.classList.toggle('is-over', state === 'is-over');
+        this.nodes.piles.classList.toggle('is-drop', state === 'is-drop' && this.pilesInside());
+        this.nodes.piles.classList.toggle('is-over', state === 'is-over' && this.pilesInside());
+        this.nodes.dropWords.textContent = words;
+        Array.prototype.forEach.call(this.element.querySelectorAll('.sk-plate'), function (plate) {
+            var id = plate.dataset.id, shown = '';
+            if (answer && id) {
+                if (takes[id]) shown = over === id ? 'is-over' : 'is-drop';
+                else if (over === id) shown = 'is-no-drop';
+            }
+            plate.classList.toggle('is-drop', shown === 'is-drop');
+            plate.classList.toggle('is-over', shown === 'is-over');
+            plate.classList.toggle('is-no-drop', shown === 'is-no-drop');
+        });
+    };
+
+    /** The pointer dragging the card came up at the viewport's (``x``, ``y``): let go where the card can be used, what is chosen becomes what
+     *  a click on the card and a click there would have made and the answer is given (``Client.dropCard``); anywhere else the drag is
+     *  given up and nothing that was chosen before is touched. */
+    Page.prototype.dropAt = function (x, y) {
+        var drag = this.drag;
+        if (!drag) return;
+        this.dragOver(x, y);
+        var card = drag.card, place = drag.over;
+        this.dragEnd(true);
+        this.client.dropCard(card, place);
+    };
+
+    /** The drag is over: the copy of the card goes -- at once where the card was let go somewhere, gliding back into the hand where it was
+     *  given up --, the card stands whole again, the seats and the stage say nothing of a drag, and the click the browser sends after the
+     *  pointer that dragged is kept from being a click on the card. */
+    Page.prototype.dragEnd = function (taken) {
+        var drag = this.drag, page = this;
+        if (!drag) return;
+        this.drag = null;
+        var ghost = drag.ghost;
+        root.clearTimeout(this.gliding);
+        ghost.classList.remove('is-gliding');
+        this.sayDrag();
+        drag.node.classList.remove('is-dragging');
+        this.element.classList.remove('is-dragging');
+        var home = drag.node.isConnected ? drag.node.getBoundingClientRect() : null;
+        if (taken || !home || !this.moves() || !root.Element || !Element.prototype.animate) {
+            ghost.remove();
+        } else {
+            var back = ghost.animate([
+                {transform: ghost.style.transform, opacity: 0.92},
+                {transform: 'translate(' + home.left.toFixed(1) + 'px, ' + home.top.toFixed(1) + 'px)', opacity: 0.5}],
+                {duration: this.ms(DRAG_BACK_MS), easing: 'ease-out'});
+            back.onfinish = function () { ghost.remove(); };
+        }
+        this.keepClick();
+    };
+
+    /** The pointer that dragged a card came up: the browser may send a click after it -- with the pointer held by the card, to the card
+     *  itself --, and that is not a click on the card.  The first click on the page in the moment after is kept from it, and the listener
+     *  goes by itself after ``DRAG_CLICK_MS``: the click of the mouse comes at once after its release (heard within 6 ms of it, in headless
+     *  Chromium; ``tmp/probe_web_click_after_drag.py`` of the round's folder), a finger that dragged sends none -- and a tap the player
+     *  gives next is theirs, for its click comes at the end of its own touch.  Until 2026-12-26 it stood 400 ms: on a phone a tap on a
+     *  card or a key right after a drag was let go was lost. */
+    Page.prototype.keepClick = function () {
+        var page = this;
+        if (this.swallow) return;
+        var gone = function () {
+            document.removeEventListener('click', swallow, true);
+            if (page.swallow === swallow) page.swallow = null;
+        };
+        var swallow = function (event) {
+            if (!page.element.contains(event.target)) return;
+            event.stopPropagation();                    // the element hears no click of it (``Page.clicked``)
+            gone();                                     // one click: the one the browser sent for the pointer that dragged
+        };
+        this.swallow = swallow;
+        document.addEventListener('click', swallow, true);
+        root.setTimeout(gone, DRAG_CLICK_MS);           // ... or none comes
+    };
+
+    /** Which cards of the hand can be dragged to where it is used now (``Client.dragOf``): said by a class of theirs, that the style
+     *  sheet keeps the browser from taking a touch on them its own way -- and says of the hand whether it scrolls, where a finger may
+     *  still scroll it sideways. */
+    Page.prototype.sayDraggable = function () {
+        var client = this.client, holder = this.nodes.hand;
+        holder.classList.toggle('is-scrollable', holder.scrollWidth > holder.clientWidth + 1);
+        // a play phase, or a prompt that asks for a card to be played in answer (``dragOfPrompt`` says which)
+        var asked = client.screen === 'game' && client.model && client.model.request
+            && (client.model.request.kind === PLAY || client.model.request.kind === PROMPT);
+        Array.prototype.forEach.call(holder.children, function (node) {
+            if (node.skCard) node.classList.toggle('is-draggable', !!asked && client.dragOf(node.skCard.id) !== null);
+        });
     };
 
     Page.prototype.clicked = function (act, target) {
@@ -3995,6 +4454,7 @@
     Page.prototype.draw = function () {
         var client = this.client;
         this.element.classList.toggle('is-playing', client.screen === 'game' || client.screen === 'draft');
+        if (client.screen !== 'game' && this.drag) this.dragEnd(true);      // no table: the card dragged to it is let go nowhere
         // back at the set-up, the skills of a seat are not shown any more
         if (client.screen !== 'game' && this.peeked) this.peekShut();
         // the codex stands in place of the set-up (nowhere else: a game begun goes before it)
@@ -4651,6 +5111,10 @@
         // last: the line of the hint and the box of a seat's skills, where everything stands now that it has its size
         this.placeHint();
         this.showPeek();
+        // a card dragged: one come since the drag began ends it; the plates may have been made again meanwhile (the reading changed)
+        if (this.drag && (!client.model.request || client.model.request.id !== this.drag.asked)) this.dragEnd(true);
+        if (this.drag) this.sayDrag();
+        this.sayDraggable();
         this.drawnSize = this.layoutKey();
         this.inDraw = false;
     };
@@ -5834,6 +6298,9 @@
         if (this.watching) this.watching.disconnect();
         fullscreen.forget(this.element);
         if (this.listening) document.removeEventListener('click', this.listening, true);
+        this.pressEnd();
+        if (this.drag) this.dragEnd(true);
+        if (this.swallow) document.removeEventListener('click', this.swallow, true);
         this.element.replaceChildren();
         this.element.classList.remove('sk', 'is-playing', 'has-table', 'has-frames', 'has-font');
         this.element.style.removeProperty('--sk-table-picture');

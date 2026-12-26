@@ -10,6 +10,7 @@ speak: the lines of the log, the title and the message of a request, the labels 
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from importlib import resources
@@ -864,7 +865,6 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0) 
                 "cost": [card for card_id in action["cost"] if (card := card_view(card_id, theme)) is not None],
                 "choice": action["choice"],
                 "most": action.get("most", 1),
-                "whole": action.get("whole", False),
             } for action in request["actions"]],
         }
 
@@ -1470,6 +1470,14 @@ class Choice:
         return {"asked": self.asked, "cards": list(self.cards), "skill": self.skill, "by_skill": self.by_skill,
                 "targets": list(self.targets), "chosen": list(self.chosen), "default": self.default,
                 "as_kind": self.as_kind}
+
+    def copy(self) -> "Choice":
+        """Another choice with the same fields, its lists of its own: what a dragged card would come to is tried on one
+        (``drag_of``), and the choice itself is touched only where the card is let go somewhere it can be used
+        (``drop_card``)."""
+        made = Choice()
+        made.__dict__ = {key: list(value) if isinstance(value, list) else value for key, value in self.__dict__.items()}
+        return made
 
     def sync(self, model: Mapping[str, Any]) -> None:
         """Drop what was chosen for another request, or for a time the page answers by itself.  What was chosen for
@@ -2288,7 +2296,10 @@ def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict |
     """A card of the hand was clicked -- or one of mine on loan in its row (``loans_of``).  In a prompt its answer goes
     down or comes up.  In the play phase a card is what it is: what can be done with it without a skill is chosen, or,
     when only one skill can use it, that skill with it (several leave the choice to the buttons on the line).  While a
-    skill chosen by its button stands, the card is chosen within it.  Nothing is answered at once."""
+    skill chosen by its button stands, the card is chosen within it.  Nothing is answered at once: the key that confirms
+    sends what is whole (``use``).  Until 2026-12-25 a trick that named every seat it is for by rule -- 万箭齐发, 南蛮入侵,
+    桃园结义, 五谷丰登 -- was played the moment its card was clicked; the user's word of that day was that the click chose
+    it and 「使用」 sent it, as for any other card, and the engine no longer says ``whole`` of an action."""
     request = model.get("request")
     if request is None or not waits_for_person(model):
         return None
@@ -2302,24 +2313,28 @@ def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict |
         return None
     if choice.by_skill:
         choice.cards = cards_after(dict(request, actions=scope_of(request, choice)), choice.cards, card_id)
+        choice.targets = []
+    elif card_id in choice.cards:                       # clicked again: it comes up, and leaves the skill it led into
+        choice.skill, choice.cards, choice.targets = None, [], []
     else:
-        own = [action for action in request["actions"] if card_id in cards_of(action) and of_the_hand(model, action)
-               and len(cards_of(action)) == 1]           # a card two of them are used as one comes by its skill's button
-        if card_id in choice.cards:                       # clicked again: it comes up, and leaves the skill it led into
-            choice.skill, choice.cards = None, []
-        else:
-            skills = [entry["id"] for entry in view["skills"]]
-            choice.skill = None if any(not action["skill"] for action in own) else min(
-                {action["skill"] for action in own}, key=skills.index)   # the first in the region, were there several
-            choice.cards = [card_id]
-        # a trick that names everyone it is for by rule is played the moment its card is clicked -- nothing is
-        # chosen after it (2026-12-22, the user's word: 默认全目标的锦囊不要求选择目标); a skill chosen by its
-        # button keeps its own way
-        whole = None if choice.by_skill else next((action for action in own if action.get("whole")), None)
-        if whole is not None:
-            return {"type": "action", "id": whole["id"]}
-    choice.targets = []
+        _card_down(model, choice, card_id)
     return None
+
+
+def _card_down(model: Mapping[str, Any], choice: Choice, card_id: str) -> None:
+    """The play phase: the card ``card_id`` of the hand is put down as the one chosen -- what a click on a card that is
+    not down does (``click_card``), and what a drag of one begins with (``drag_of``, ``drop_card``).  It is what it is:
+    what can be done with it without a skill, or, when only one skill can use it, that skill with it -- a card two of
+    them are used as one is not put down alone (``click_card`` looks that first).  What was down before gives way, the
+    seats chosen with it included.  ``card_id`` is one of the cards that can be clicked now (``plan``'s ``clickable``)."""
+    request = model["request"]
+    view = plan(model, choice)                         # puts the choice right, and says in what order the skills stand
+    own = [action for action in request["actions"] if card_id in cards_of(action) and of_the_hand(model, action)
+           and len(cards_of(action)) == 1]           # a card two of them are used as one comes by its skill's button
+    skills = [entry["id"] for entry in view["skills"]]
+    choice.skill = None if any(not action["skill"] for action in own) else min(
+        {action["skill"] for action in own}, key=skills.index)   # the first in the region, were there several
+    choice.cards, choice.targets = [card_id], []
 
 
 def click_seat(model: Mapping[str, Any], choice: Choice, seat_id: str) -> dict | None:
@@ -2477,6 +2492,136 @@ def cancel(model: Mapping[str, Any], choice: Choice) -> dict | None:
     choice.as_kind = None
     choice.order, choice.mark, choice.note = None, None, None      # the arrangement of a tray starts over
     return None
+
+
+# -- a card dragged -------------------------------------------------------------------------------------------------
+#
+# A card of the hand can be dragged to where it is used (2026-12-25, the user's word: 手牌使用拖动法使用).  A card whose use
+# names no seat to choose -- a trick that is for everybody by rule, a card used on the person's own seat -- is let go on
+# the middle of the table; a card that is for a seat chosen is let go on that seat's card.  Let go anywhere else, the
+# drag is given up.  What a drag comes to is the choice a click would have made (``_card_down``, ``click_seat``), so the
+# pages send what the key that confirms would; ``shark.js`` carries a copy of it.
+
+
+TABLE = "table"
+"""Where a dragged card of the hand is let go on the middle of the table (``drop_card``), where a seat is named by its id."""
+
+RESPONSES = {"flash", "kill", "negate", "peach"}
+"""The categories of the options that answer by playing a card -- a 闪 for a 杀, a 杀 for a 决斗, a 无懈可击, a 桃 (what
+``RESPONSES`` of ``engine/skills/rules.py`` names; the engine asks for 打出 with these).  What a drag of the hand answers in a
+prompt of these (2026-12-26, the user's word: 响应出牌（如响应杀出闪，响应决斗出杀），也加上拖动功能。拖到牌桌松开即为打出).
+A prompt of cost -- 弃置, 给, show -- is answered in the hand by the click and the key that confirms, as it was."""
+
+
+def drag_of(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | None:
+    """The card ``card_id`` of the hand is dragged: what letting it go comes to, by where.
+
+    ``table`` is the answer it comes to on the middle of the table -- a use that names no seat to choose, or the person's
+    own seat alone --, and None where a seat is to be chosen.  ``seats`` are the seats it can be let go on, each with
+    what that comes to: the answer, or None where the seat is the first of two an action names (借刀杀人: who holds the
+    weapon, then whom its 杀 is aimed at), which then stays chosen for the second to be clicked.
+
+    In a prompt that asks for a card to be PLAYED in answer -- 响应杀出闪, 响应决斗出杀, the window of 无懈可击, a 桃
+    for a dying seat (``RESPONSES``) -- the middle of the table is where the card is 打出: the answer is what the card's
+    click answers, and there are no seats (2026-12-26, the user's word).  A prompt of cost is not one of these: it is
+    answered in the hand by the click and the key that confirms, as it was.
+
+    ``choice`` is not touched: what a drop comes to is tried on a copy of it.  None where the card cannot be dragged
+    now: the request is not waited with for the person, the card is not one of the hand's that can be clicked, a skill
+    chosen by its button stands (its cards are chosen within it and the key that confirms sends them), or the card's
+    click offers the menu of kinds (王牌: nothing is answered while it stands)."""
+    request = model.get("request")
+    if request is None or not waits_for_person(model) or choice.by_skill:
+        return None
+    if card_id not in plan(model, choice)["clickable"]:
+        return None
+    if request["kind"] == PROMPT:
+        return _drag_of_prompt(model, choice, card_id)
+    trial = choice.copy()
+    trial.as_kind = None                               # the drag is a way of its own: the menu of kinds is not behind it
+    _card_down(model, trial, card_id)
+    view = plan(model, trial)
+    if trial.cards != [card_id] or view["buttons"]:
+        return None
+    seats = []
+    for seat_id in view["targetable"]:
+        other = trial.copy()
+        click_seat(model, other, seat_id)
+        seats.append([seat_id, plan(model, other)["answer"]])
+    return {"card": card_id, "table": _table_answer(model, trial), "seats": seats}
+
+
+def _drag_of_prompt(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | None:
+    """A prompt waits with (``drag_of``): what letting the card ``card_id`` of the hand come to -- None where this prompt is
+    not one a drag answers.
+
+    A drag answers what the card's click answers (``click_card`` puts the card's option down, the key that confirms sends it):
+    it is offered where that option plays the card in answer (``RESPONSES``), where the card alone is a whole answer to the
+    prompt (a prompt that takes more than the one card, a 段's places asked in their order, an arrangement of the tray that is
+    several answers, are answered as they always were, by the click and the key that confirms), and where the card is one of
+    the hand's -- a card of mine on loan in the row of the hand is answered by its click, as it was."""
+    request = model["request"]
+    if segment_of(request) is not None:
+        return None
+    piece = next((item for item in model["hand"] if item["id"] == card_id), None)
+    if piece is None or not piece.get("option"):
+        return None
+    option = next((one for one in request["options"] if one["id"] == piece["option"]), None)
+    if option is None or option["category"] not in RESPONSES:
+        return None
+    trial = choice.copy()
+    _pick(request, trial, piece["option"])
+    view = plan(model, trial)
+    if view["answer"] is None or view["queue"]:
+        return None
+    return {"card": card_id, "table": view["answer"], "seats": []}
+
+
+def _table_answer(model: Mapping[str, Any], trial: Choice) -> dict | None:
+    """The play phase, ``trial`` a choice with a card of the hand down: what letting it go on the middle of the table
+    comes to -- the card alone where its use names no seat, and with the person's own seat where it names that one
+    (which is put down on ``trial``) --, and None where a seat other than the person's is to be chosen."""
+    trial.targets = []
+    view = plan(model, trial)
+    if view["answer"] is None and model["me"] in view["targetable"]:
+        trial.targets = [model["me"]]
+        view = plan(model, trial)
+    return view["answer"]
+
+
+def drop_card(model: Mapping[str, Any], choice: Choice, card_id: str, where: str) -> dict | None:
+    """The card ``card_id`` of the hand, dragged, was let go at ``where`` -- ``TABLE``, the middle of the table, or the
+    id of a seat: what that comes to (2026-12-25, the user's words: 拖动到中间牌桌松开即使用 … 在合法目标上虚化时松开即为使用，
+    其他位置松开视为放弃; 2026-12-26: 响应出牌也拖，拖到牌桌松开即为打出).
+
+    Where the card can be used (``drag_of``), what is chosen becomes what a click on the card and a click on that seat
+    would have made, and the answer is given where the choice is whole -- None where one seat more is to be clicked,
+    which stays chosen with the card.  In a response prompt the middle of the table is the one place: the card's option
+    goes down and the answer is given, as a click on the card and the key that confirms would have.  Anywhere else, and
+    where the card cannot be dragged now, nothing is answered and nothing that was chosen before is touched."""
+    drag = drag_of(model, choice, card_id)
+    if drag is None:
+        return None
+    trial = choice.copy()
+    if model["request"]["kind"] == PROMPT:
+        if where != TABLE:
+            return None
+        piece = next(item for item in model["hand"] if item["id"] == card_id)
+        _pick(model["request"], trial, piece["option"])
+        choice.__dict__.update(trial.__dict__)
+        return plan(model, choice)["answer"]
+    trial.as_kind = None
+    _card_down(model, trial, card_id)
+    if where == TABLE:
+        if drag["table"] is None:
+            return None
+        _table_answer(model, trial)                    # puts the person's own seat down where the use is for it
+    else:
+        if where not in {seat_id for seat_id, _ in drag["seats"]}:
+            return None
+        click_seat(model, trial, where)
+    choice.__dict__.update(trial.__dict__)
+    return plan(model, choice)["answer"]
 
 
 def followed(model: Mapping[str, Any], queue: list) -> dict | None:
