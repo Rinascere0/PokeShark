@@ -3878,6 +3878,17 @@ class DragTests(unittest.TestCase):
         # a window of 无懈可击: a card of the hand answers it
         cls.prompt = first_stop(dict(FIVE, seed=BASE_SEED), PROMPT, None, lambda model: any(
             piece.get("option") for piece in model["hand"]))
+        # a 杀 answered by a 闪 of the hand (刘备 is asked), and a 决斗 answered by 武圣 (关羽 is asked):
+        # response prompts, 2026-12-26, are where a drag of the hand answers too
+        cls.flash_ask = first_stop(dict(FIVE, seed=20261211, identity="loyalist"), PROMPT, None, lambda model: any(
+            (piece.get("option") or "").startswith("flash:") for piece in model["hand"]))
+        cls.kill_ask = first_stop(dict(mode="duel", difficulty="medium", seed=20261212), PROMPT, None, lambda model: any(
+            (piece.get("option") or "").startswith("kill:") for piece in model["hand"]))
+        cls.peach_ask = first_stop(dict(FIVE, seed=20261208, identity="rebel"), PROMPT, None, lambda model: any(
+            (piece.get("option") or "").startswith("peach:") for piece in model["hand"]))
+        # the discard (a prompt of cost): answered by the click, never by a drag
+        cls.discard = first_stop(dict(mode="duel", difficulty="medium", seed=20261211), PROMPT, None, lambda model: any(
+            (piece.get("option") or "").startswith("discard:") for piece in model["hand"]))
 
     @staticmethod
     def fresh(model: dict) -> presenter.Choice:
@@ -4054,17 +4065,72 @@ class DragTests(unittest.TestCase):
         self.assertIsNone(presenter.click_seat(model, choice, "AI3"))
         self.assertEqual(presenter.use(model, choice), A(f"play:borrow_sword:{borrow}:AI2:AI3"))
 
-    def test_nothing_is_dragged_in_a_prompt_under_a_skill_chosen_by_its_button_or_of_a_card_that_cannot_be_clicked(self) -> None:
-        model = self.prompt
+    def test_a_response_is_played_by_a_drag_to_the_table_and_nothing_else(self) -> None:
+        """2026-12-26, the user's word: 响应出牌（如响应杀出闪，响应决斗出杀），也加上拖动功能。拖到牌桌松开即为打出.
+        The stop is 刘备 asked for a 闪 (a window of kind ``flash``): the drag of the 闪 answers on the middle of the table
+        what the click way answers, and there are no seats; a card of the hand that does not answer is not dragged.  A 决斗
+        answered by 武圣: the card's way is the skill's (what its click answers), and the drag answers that one."""
+        model, flash = self.flash_ask, card(self.flash_ask, "闪", rank="J")
+        self.assertEqual(flash["option"], "flash:" + flash["id"])
         choice = self.fresh(model)
+        self.assertEqual(presenter.drag_of(model, choice, flash["id"]),
+                         {"card": flash["id"], "table": {"type": "choice", "ids": ["flash:" + flash["id"]]}, "seats": []})
+        for other in (card(model, "火杀"), card(model, "藤甲")):
+            self.assertIsNone(presenter.drag_of(model, choice, other["id"]))
+        self.assertEqual(presenter.drop_card(model, choice, flash["id"], presenter.TABLE),
+                         {"type": "choice", "ids": ["flash:" + flash["id"]]})
+        self.assertEqual(choice.data()["chosen"], ["flash:" + flash["id"]])
+        # the click way answers the same, and the key that confirms would send it
+        clicked = self.fresh(model)
+        presenter.click_card(model, clicked, flash["id"])
+        view = presenter.plan(model, clicked)
+        self.assertEqual((view["useOn"], view["answer"]), (True, {"type": "choice", "ids": ["flash:" + flash["id"]]}))
+        # at a seat, nowhere: given up, nothing chosen
+        for place in ("AI1", "nowhere"):
+            given = self.fresh(model)
+            self.assertIsNone(presenter.drop_card(model, given, flash["id"], place))
+            self.assertEqual(given.data()["chosen"], [])
+        # a 决斗 answered by a 杀 of the hand: the card's way is what its click answers, and the drag answers that one
+        duel, kill_card = self.kill_ask, card(self.kill_ask, "杀", rank="J")
+        self.assertEqual(kill_card["option"], "kill:" + kill_card["id"])
+        choice = self.fresh(duel)
+        self.assertEqual(presenter.drag_of(duel, choice, kill_card["id"]),
+                         {"card": kill_card["id"], "table": {"type": "choice", "ids": ["kill:" + kill_card["id"]]}, "seats": []})
+        self.assertIsNone(presenter.drag_of(duel, choice, card(duel, "闪电")["id"]))
+        self.assertIsNone(presenter.drop_card(duel, choice, kill_card["id"], "AI1"))
+        self.assertEqual(choice.data()["chosen"], [])
+        self.assertEqual(presenter.drop_card(duel, choice, kill_card["id"], presenter.TABLE),
+                         {"type": "choice", "ids": ["kill:" + kill_card["id"]]})
+        # a 濒死救援 answered by a 桃 of the hand
+        rescue, tao = self.peach_ask, card(self.peach_ask, "桃")
+        self.assertEqual(tao["option"], "peach:" + tao["id"])
+        self.assertEqual(presenter.drag_of(rescue, self.fresh(rescue), tao["id"]),
+                         {"card": tao["id"], "table": {"type": "choice", "ids": ["peach:" + tao["id"]]}, "seats": []})
+
+    def test_a_prompt_of_cost_is_answered_by_the_click_and_never_by_a_drag(self) -> None:
+        """The discard (a prompt of cost), 仁德's give, the window of 无懈可击 under a skill chosen by its button: the hand answers
+        by the click and the key that confirms, as it did before the drags (2026-12-25)."""
+        for model in (self.discard,):
+            choice = self.fresh(model)
+            answering = [piece for piece in model["hand"] if piece.get("option")]
+            self.assertTrue(answering)
+            for piece in model["hand"]:
+                self.assertIsNone(presenter.drag_of(model, choice, piece["id"]))
+                self.assertIsNone(presenter.drop_card(model, choice, piece["id"], presenter.TABLE))
+                self.assertIsNone(presenter.drop_card(model, choice, piece["id"], "AI1"))
+            self.assertEqual(choice.data()["chosen"], [])          # and nothing of it was touched
+            presenter.click_card(model, choice, answering[0]["id"])
+            self.assertEqual(presenter.plan(model, choice)["useOn"], True)     # the click way answers the prompt
+        # a window of 无懈可击: the card of the hand that answers IS dragged now (a response, above); what is not is a card
+        # that cannot be clicked now, one not in the hand, and no request waited with
+        model = self.prompt
         answering = next(piece["id"] for piece in model["hand"] if piece.get("option"))
-        self.assertIsNone(presenter.click_card(model, choice, answering))
-        self.assertEqual(presenter.plan(model, choice)["useOn"], True)            # the click way answers the prompt
-        for piece in model["hand"]:
-            self.assertIsNone(presenter.drag_of(model, choice, piece["id"]))
-            self.assertIsNone(presenter.drop_card(model, choice, piece["id"], presenter.TABLE))
-            self.assertIsNone(presenter.drop_card(model, choice, piece["id"], "AI1"))
-        self.assertEqual(choice.data()["chosen"], ["negate:" + answering])      # and nothing of it was touched
+        idle = self.fresh(model)
+        for gone in ("card:nope", presenter.TABLE):
+            self.assertIsNone(presenter.drag_of(model, idle, gone))
+            self.assertIsNone(presenter.drop_card(model, idle, gone, presenter.TABLE))
+        self.assertEqual(presenter.drag_of(dict(model, request=None), self.fresh(dict(model, request=None)),
+                                           answering), None)
         # a skill chosen by its button stands: its cards are chosen within it
         spear = first_stop(dict(DUEL, hero="guanyu", seed=20261211), PLAY, where=lambda model_: any(
             action["skill"] == "serpent_spear" for action in model_["request"]["actions"]))
@@ -4075,16 +4141,6 @@ class DragTests(unittest.TestCase):
         self.assertIsNone(presenter.drag_of(spear, choice, piece["id"]))
         self.assertIsNone(presenter.drop_card(spear, choice, piece["id"], presenter.TABLE))
         self.assertEqual((choice.cards, choice.skill, choice.by_skill), ([], "serpent_spear", True))
-        # a card that cannot be clicked now (the 闪 of 刘备), one not in the hand, and no request waited with
-        idle = self.fresh(self.arrows)
-        for gone in (card(self.arrows, "闪")["id"], "card:nope", presenter.TABLE):
-            self.assertIsNone(presenter.drag_of(self.arrows, idle, gone))
-            self.assertIsNone(presenter.drop_card(self.arrows, idle, gone, presenter.TABLE))
-        self.assertEqual(presenter.drag_of(dict(self.arrows, request=None), self.fresh(dict(self.arrows, request=None)),
-                                           card(self.arrows, "万箭齐发")["id"]), None)
-        # where a card cannot be let go, by what ``drag_of`` says of it, is not a place either
-        kill = card(self.arrows, "雷杀")["id"]
-        self.assertIsNone(presenter.drop_card(self.arrows, self.fresh(self.arrows), kill, "nobody"))
 
     def test_a_copy_of_a_choice_is_another_choice_with_lists_of_its_own(self) -> None:
         model = self.wounded

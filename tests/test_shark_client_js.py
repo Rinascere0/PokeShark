@@ -979,6 +979,12 @@ class ReadingsTests(unittest.TestCase):
                               and not next(seat for seat in model["seats"] if seat["me"])["judge"])
         found["off"] = _stop(dict(five, hero="caocao", identity="lord"), PROMPT, "flash",
                              where=lambda model: any(option["id"] == "hujia" for option in model["request"]["options"]))
+        # a window of 闪响应 with a card of the hand that answers it (2026-12-26, the user's word: 响应出牌也拖): the drag
+        # of the 闪 to the middle of the table answers what the click way answers
+        found["answer"] = _stop(dict(mode="five_player_identity", difficulty="medium", seed=20261211, identity="loyalist"),
+                                 PROMPT, "flash",
+                                 where=lambda model: any((piece.get("option") or "").startswith("flash:")
+                                                         for piece in model["hand"]))
         # 祈愿 is one 段 since 2026-12-22: the cost, then whom -- the person's own among the seats of a duel
         found["wish"] = _stop(dict(duel, hero="chansey", seed=20261201, hero_pool="all"), PROMPT, "qiyuan:cost",   # the pool of 110 (2026-12-24)
                       where=lambda model: len([o for o in model["request"]["options"] if o.get("seat")]) >= 2
@@ -1436,6 +1442,30 @@ class ReadingsTests(unittest.TestCase):
             self.assertEqual([step["answered"] for step in desktop], answers, name)
             self.assertEqual(page[at]["state"]["choice"]["cards"], cards, name)
             self.assertEqual((desktop[at]["choice"]["cards"], desktop[at]["choice"]["targets"]), (cards, targets), name)
+
+    def test_a_response_dragged_to_the_table_reads_and_answers_as_the_click_way_does(self):
+        """2026-12-26, the user's word: 响应出牌（如响应杀出闪，响应决斗出杀），也加上拖动功能。拖到牌桌松开即为打出.
+        The model is a window of 闪响应 with a 闪 of the hand that answers it (``self.live["answer"]``): let go on the
+        middle of the table, the page answers what the desktop page's click way answers, and both read alike -- the hint
+        and what is under it, the key that confirms lit with what it says (the option's words: 打出【闪】), the card down."""
+        model = self.live["answer"]
+        flash = next(piece["id"] for piece in model["hand"] if (piece.get("option") or "").startswith("flash:"))
+        steps = [f"drop:{flash}@table"]
+        desktop, page = self.desktop_steps({"models": [model], "do": steps})[1:], self.page_steps({"models": [model], "do": steps})[1:]
+        line = lambda step: (step["reading"]["bar"]["hint"], step["reading"]["bar"]["detail"], step["reading"]["bar"]["useOn"],
+                             step["reading"]["bar"]["useTip"])       # noqa: E731
+        sent = lambda step: [message["answer"] for message in step["sent"] if message["kind"] == "answer"]  # noqa: E731
+        chosen = lambda step: [card["name"] for card in step["reading"]["hand"] if card["chosen"]]   # noqa: E731
+        answer = {"type": "choice", "ids": ["flash:" + flash]}
+        # the readings of the one step (the first of each is the model as it was given: not looked at)
+        self.assertEqual([line(step) for step in page], [line(step) for step in desktop])
+        self.assertEqual([sent(step) for step in page], [step["answered"] for step in desktop])
+        self.assertEqual([sent(step) for step in page], [[answer]])
+        # what the pages read after the drop, the card down, the key lit with what it says: what the probe printed
+        self.assertEqual([line(step) for step in page],
+                         [("闪响应", "刘备需要为【杀】打出第1张【闪】。", True, "打出【闪】（♥J）")])
+        self.assertEqual([chosen(step) for step in page], [["闪"]])
+        self.assertEqual([chosen(step) for step in desktop], [["闪"]])
 
     def test_what_the_page_reads_is_what_the_desktop_shows(self):
         problems, overlays = [], {}
@@ -3066,13 +3096,17 @@ class MirrorTests(unittest.TestCase):
         chain = stop(dict(_FIVE, seed=20261208, hero_pool="all"), holds("iron_chain"))   # 太阳精灵: 借刀杀人, 铁索连环, 火杀
         prompt = dict(_first_stop(dict(_FIVE, seed=_BASE_SEED), PROMPT, None, lambda model: any(
             piece.get("option") for piece in model["hand"])), log=[], sounds=[])          # a window of 无懈可击
+        asked_flash = dict(_first_stop(dict(_FIVE, seed=20261211, identity="loyalist"), PROMPT, None, lambda model: any(
+            (piece.get("option") or "").startswith("flash:") for piece in model["hand"])), log=[], sounds=[])   # a 杀 is answered by a 闪
         whole, kill, flash = (_piece(arrows, *key)["id"] for key in (("万箭齐发",), ("雷杀",), ("闪",)))
         tao, duel = _piece(wounded, "桃")["id"], _piece(wounded, "决斗")["id"]
         iron, borrow = _piece(chain, "铁索连环")["id"], _piece(chain, "借刀杀人")["id"]
         answering = next(piece["id"] for piece in prompt["hand"] if piece.get("option"))
-        self.assertEqual((whole, kill, flash, tao, duel, iron, borrow, answering), (
+        other_card, flash_card = _piece(asked_flash, "火杀")["id"], _piece(asked_flash, "闪")["id"]
+        self.assertEqual((whole, kill, flash, tao, duel, iron, borrow, answering, other_card, flash_card), (
             "card:hearts_A_standard_2", "card:spades_5_contention_1", "card:hearts_2_standard_2", "card:hearts_8_standard_1",
-            "card:clubs_A_standard_2", "card:clubs_K_contention_1", "card:clubs_K_standard_1", "card:clubs_K_standard_2"))
+            "card:clubs_A_standard_2", "card:clubs_K_contention_1", "card:clubs_K_standard_1", "card:clubs_K_standard_2",
+            "card:hearts_10_contention_1", "card:hearts_J_contention_1"))
         action = lambda answer_id: {"type": "action", "id": answer_id}      # noqa: E731
         # … each walk ends with its answer: the page answers a request once (``Client.answered``)
         cases = [
@@ -3086,6 +3120,8 @@ class MirrorTests(unittest.TestCase):
             {"model": chain, "steps": [f"ask:{iron}", f"drop:{iron}@nowhere", f"drop:{iron}@P1"]}, # the person's own seat takes it
             {"model": chain, "steps": [f"ask:{borrow}", f"drop:{borrow}@AI2", "seat:AI3", "use"]},
             {"model": prompt, "steps": [f"ask:{answering}", f"drop:{answering}@table", f"drop:{answering}@AI1", f"card:{answering}", "use"]},
+            # a 杀 answered by the 闪 of the hand: asked, let go on the table (it answers), at a seat (given up)
+            {"model": asked_flash, "steps": [f"ask:{other_card}", f"ask:{flash_card}", f"drop:{flash_card}@table", f"drop:{flash_card}@AI1"]},
         ]
         want = [_python_walk(case["model"], case["steps"]) for case in cases]
         have = _run(cases, WALKS, WALK_RUN)
@@ -3101,6 +3137,7 @@ class MirrorTests(unittest.TestCase):
             [action("play:iron_chain:card:clubs_K_contention_1:P1")],
             [action("play:borrow_sword:card:clubs_K_standard_1:AI2:AI3")],
             [{"type": "choice", "ids": ["negate:" + answering]}],
+            [{"type": "choice", "ids": ["flash:" + flash_card]}],
         ]
         self.assertEqual(answers(want), expected)
         self.assertEqual(answers(have), expected)
@@ -3119,12 +3156,14 @@ class MirrorTests(unittest.TestCase):
             [where_iron, None],
             [where_iron, None, None],
             [{"card": borrow, "table": None, "seats": [[seat, None] for seat in ("AI2", "AI3", "AI1", "AI4", "P1")]}, None, None, None],
-            # nothing is asked of a card in a prompt, and nothing let go: the click answers it, as before
-            [None] * 5,
+            # a response: asked of the card that answers, let go on the table (it answers), at a seat (given up)
+            [{"card": answering, "table": {"type": "choice", "ids": ["negate:" + answering]}, "seats": []}, None, None, None, None],
+            [None, {"card": flash_card, "table": {"type": "choice", "ids": ["flash:" + flash_card]}, "seats": []}, None, None],
         ]
         self.assertEqual([asked(want, number) for number in range(len(cases))], expected_asked)
         self.assertEqual([asked(have, number) for number in range(len(cases))], expected_asked)
-        self.assertEqual(want[7][3]["choice"]["chosen"], ["negate:" + answering])
+        self.assertEqual(want[7][3]["choice"]["chosen"], [])          # the drop answered; the click then put the card up again
+        self.assertEqual(want[8][2]["choice"]["chosen"], ["flash:" + flash_card])
 
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]

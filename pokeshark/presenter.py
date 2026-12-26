@@ -2506,6 +2506,12 @@ def cancel(model: Mapping[str, Any], choice: Choice) -> dict | None:
 TABLE = "table"
 """Where a dragged card of the hand is let go on the middle of the table (``drop_card``), where a seat is named by its id."""
 
+RESPONSES = {"flash", "kill", "negate", "peach"}
+"""The categories of the options that answer by playing a card -- a 闪 for a 杀, a 杀 for a 决斗, a 无懈可击, a 桃 (what
+``RESPONSES`` of ``engine/skills/rules.py`` names; the engine asks for 打出 with these).  What a drag of the hand answers in a
+prompt of these (2026-12-26, the user's word: 响应出牌（如响应杀出闪，响应决斗出杀），也加上拖动功能。拖到牌桌松开即为打出).
+A prompt of cost -- 弃置, 给, show -- is answered in the hand by the click and the key that confirms, as it was."""
+
 
 def drag_of(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | None:
     """The card ``card_id`` of the hand is dragged: what letting it go comes to, by where.
@@ -2515,15 +2521,22 @@ def drag_of(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | No
     what that comes to: the answer, or None where the seat is the first of two an action names (借刀杀人: who holds the
     weapon, then whom its 杀 is aimed at), which then stays chosen for the second to be clicked.
 
+    In a prompt that asks for a card to be PLAYED in answer -- 响应杀出闪, 响应决斗出杀, the window of 无懈可击, a 桃
+    for a dying seat (``RESPONSES``) -- the middle of the table is where the card is 打出: the answer is what the card's
+    click answers, and there are no seats (2026-12-26, the user's word).  A prompt of cost is not one of these: it is
+    answered in the hand by the click and the key that confirms, as it was.
+
     ``choice`` is not touched: what a drop comes to is tried on a copy of it.  None where the card cannot be dragged
-    now: the request is not the person's play phase, the card is not one of the hand's that can be clicked, a skill
+    now: the request is not waited with for the person, the card is not one of the hand's that can be clicked, a skill
     chosen by its button stands (its cards are chosen within it and the key that confirms sends them), or the card's
     click offers the menu of kinds (王牌: nothing is answered while it stands)."""
     request = model.get("request")
-    if request is None or not waits_for_person(model) or request["kind"] != PLAY or choice.by_skill:
+    if request is None or not waits_for_person(model) or choice.by_skill:
         return None
     if card_id not in plan(model, choice)["clickable"]:
         return None
+    if request["kind"] == PROMPT:
+        return _drag_of_prompt(model, choice, card_id)
     trial = choice.copy()
     trial.as_kind = None                               # the drag is a way of its own: the menu of kinds is not behind it
     _card_down(model, trial, card_id)
@@ -2536,6 +2549,32 @@ def drag_of(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | No
         click_seat(model, other, seat_id)
         seats.append([seat_id, plan(model, other)["answer"]])
     return {"card": card_id, "table": _table_answer(model, trial), "seats": seats}
+
+
+def _drag_of_prompt(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | None:
+    """A prompt waits with (``drag_of``): what letting the card ``card_id`` of the hand come to -- None where this prompt is
+    not one a drag answers.
+
+    A drag answers what the card's click answers (``click_card`` puts the card's option down, the key that confirms sends it):
+    it is offered where that option plays the card in answer (``RESPONSES``), where the card alone is a whole answer to the
+    prompt (a prompt that takes more than the one card, a 段's places asked in their order, an arrangement of the tray that is
+    several answers, are answered as they always were, by the click and the key that confirms), and where the card is one of
+    the hand's -- a card of mine on loan in the row of the hand is answered by its click, as it was."""
+    request = model["request"]
+    if segment_of(request) is not None:
+        return None
+    piece = next((item for item in model["hand"] if item["id"] == card_id), None)
+    if piece is None or not piece.get("option"):
+        return None
+    option = next((one for one in request["options"] if one["id"] == piece["option"]), None)
+    if option is None or option["category"] not in RESPONSES:
+        return None
+    trial = choice.copy()
+    _pick(request, trial, piece["option"])
+    view = plan(model, trial)
+    if view["answer"] is None or view["queue"]:
+        return None
+    return {"card": card_id, "table": view["answer"], "seats": []}
 
 
 def _table_answer(model: Mapping[str, Any], trial: Choice) -> dict | None:
@@ -2553,16 +2592,24 @@ def _table_answer(model: Mapping[str, Any], trial: Choice) -> dict | None:
 def drop_card(model: Mapping[str, Any], choice: Choice, card_id: str, where: str) -> dict | None:
     """The card ``card_id`` of the hand, dragged, was let go at ``where`` -- ``TABLE``, the middle of the table, or the
     id of a seat: what that comes to (2026-12-25, the user's words: 拖动到中间牌桌松开即使用 … 在合法目标上虚化时松开即为使用，
-    其他位置松开视为放弃).
+    其他位置松开视为放弃; 2026-12-26: 响应出牌也拖，拖到牌桌松开即为打出).
 
     Where the card can be used (``drag_of``), what is chosen becomes what a click on the card and a click on that seat
     would have made, and the answer is given where the choice is whole -- None where one seat more is to be clicked,
-    which stays chosen with the card.  Anywhere else, and where the card cannot be dragged now, nothing is answered and
-    nothing that was chosen before is touched."""
+    which stays chosen with the card.  In a response prompt the middle of the table is the one place: the card's option
+    goes down and the answer is given, as a click on the card and the key that confirms would have.  Anywhere else, and
+    where the card cannot be dragged now, nothing is answered and nothing that was chosen before is touched."""
     drag = drag_of(model, choice, card_id)
     if drag is None:
         return None
     trial = choice.copy()
+    if model["request"]["kind"] == PROMPT:
+        if where != TABLE:
+            return None
+        piece = next(item for item in model["hand"] if item["id"] == card_id)
+        _pick(model["request"], trial, piece["option"])
+        choice.__dict__.update(trial.__dict__)
+        return plan(model, choice)["answer"]
     trial.as_kind = None
     _card_down(model, trial, card_id)
     if where == TABLE:

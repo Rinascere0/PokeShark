@@ -48,7 +48,7 @@ from pokeshark.ui.page import MARGIN, MINIMUM_SIZE, SharkPage
 
 from tests import frozen_ai, sample_views
 from tests.test_contention_cards import chain_models
-from tests.test_shark_presenter import before_faces
+from tests.test_shark_presenter import first_stop, before_faces
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE_SEED = 20261207
@@ -1185,6 +1185,47 @@ class DragTests(PageCase):
         self.let_go(face, point)
         self.assertEqual((page.drag(), self.said(), page.choice.data(), page.table().record["steps"]),
                          (None, self.QUIET, nothing_chosen(12), ended))
+
+    def test_a_response_is_played_by_a_drag_to_the_stage_and_a_cost_is_not_dragged(self):
+        """2026-12-26, the user's word: 响应出牌（如响应杀出闪，响应决斗出杀），也加上拖动功能。拖到牌桌松开即为打出.
+        The page is shown a real stop (the frozen computer): a window of 闪响应 with a 闪 of the hand that answers it, no
+        game behind it -- the answer the page gives is taken by a stand-in (``_answer``, as the readings' tests take theirs).
+        The 闪 carried to the middle of the stage says over the stage what letting it go does, and let go there it is
+        打出: the answer is what the click way answers.  The 火杀 of the same hand does not answer: pressed and carried, no
+        drag begins.  Let go nowhere after, the drag is given up and nothing more is answered."""
+        setup = dict(mode="five_player_identity", difficulty="medium", seed=20261211, identity="loyalist")
+        model = first_stop(setup, PROMPT, None, lambda m: any(
+            (p.get("option") or "").startswith("flash:") for p in m["hand"]))
+        flash = next(piece["id"] for piece in model["hand"] if (piece.get("option") or "").startswith("flash:"))
+        other = next(piece["id"] for piece in model["hand"] if piece["id"] != flash)
+        page = self.page
+        seen = []
+        with mock.patch.object(page, "_answer", side_effect=lambda answer, **flags: seen.append(dict(answer)) or True):
+            page.present(model)
+            settle()
+            self.assertEqual(page.choice.data()["asked"], model["request"]["id"])
+            # the 火杀: it does not answer the window -- pressed and carried to the stage, no drag begins
+            face, start = self.hold(other)
+            point = self.over(face, start, presenter.TABLE)
+            self.assertEqual((page.drag(), self.said()), (None, ([""] * len(model["seats"]), ("", ""))))
+            self.let_go(face, point)
+            self.assertEqual((page.drag(), seen), (None, []))
+            # the 闪 over the stage: the stage says what letting it go does, the words over the copy the same
+            face, start = self.hold(flash)
+            point = self.over(face, start, presenter.TABLE)
+            self.assertEqual((page.drag().card_id, page.drag().over), (flash, presenter.TABLE))
+            self.assertEqual(self.said()[1], ("over", "松开：打出【闪】（♥J）"))
+            words = page._drop_words
+            self.assertEqual((words.isVisible(), words.words()), (True, "松开：打出【闪】（♥J）"))
+            self.assertTrue(page.rect().contains(page.drag().ghost.geometry()))
+            self.let_go(face, point)
+            answer = {"type": "choice", "ids": ["flash:" + flash]}
+            self.assertEqual((page.drag(), seen, page.choice.data()["chosen"]), (None, [answer], ["flash:" + flash]))
+            # once more, nowhere: the drag is given up, nothing more is answered, what was chosen stands
+            face, start = self.hold(flash)
+            point = self.over(face, start, presenter.TABLE)
+            self.let_go(face, self.nowhere())
+            self.assertEqual((page.drag(), seen, page.choice.data()["chosen"]), (None, [answer], ["flash:" + flash]))
 
     def test_where_nothing_moves_the_copy_goes_at_once_and_where_the_page_moves_it_glides(self):
         """A test's page has no real pauses: nothing moves on it (``fx.on``), no clock is made, and the copy of a dragged card goes at once

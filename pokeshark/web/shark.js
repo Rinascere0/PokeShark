@@ -21,6 +21,11 @@
     var SPECTATE_MS = 1100, AUTO_MS = 450, ARM_FOR = 3000, NOTE_FOR = 2600, BUBBLE_FOR = 900, KEEP_LOG = 1500;
     var PLAY = 'play', PROMPT = 'prompt', PRESENT = 'present', SPECTATE = 'spectate', PICK = 'pick';
     var TABLE = 'table';               // where a dragged card of the hand is let go on the middle of the table (presenter.TABLE)
+    var RESPONSES = ['flash', 'kill', 'negate', 'peach'];
+    /* the categories of the options that answer by playing a card -- a 闪 for a 杀, a 杀 for a 决斗, a 无懈可击, a 桃 (what
+       RESPONSES of engine/skills/rules.py names; presenter.RESPONSES) --: what a drag of the hand answers in a prompt of these
+       (2026-12-26, the user's word: 响应出牌（如响应杀出闪，响应决斗出杀），也加上拖动功能。拖到牌桌松开即为打出).  A prompt of
+       cost -- 弃置, give, show -- is answered in the hand by the click and the key that confirms, as it was */
     var CARD_SIZES = {hand: [104, 146], small: [92, 129], mini: [52, 74], mid: [84, 118], stage: [104, 146], wide: [128, 180]};
     /* a card of the hand is as large as one on the stage (until 2026-12-11 it was 78 x 110: the user's UI review asked for
        larger cards, whole while they fit) */
@@ -2360,8 +2365,9 @@
      *  second to be clicked.  ``choice`` is not touched.  Null where the card cannot be dragged now. */
     function dragOf(model, choice, cardId) {
         var request = model.request;
-        if (!request || !waitsForPerson(model) || request.kind !== PLAY || choice.by_skill) return null;
+        if (!request || !waitsForPerson(model) || choice.by_skill) return null;
         if (plan(model, choice).clickable.indexOf(cardId) < 0) return null;
+        if (request.kind === PROMPT) return dragOfPrompt(model, choice, cardId);   // a response: 打出 on the table
         var trial = choice.copy();
         trial.asKind = null;                                  // the drag is a way of its own: the menu of kinds is not behind it
         cardDown(model, trial, cardId);
@@ -2373,6 +2379,27 @@
             return [seatId, plan(model, other).answer];
         });
         return {card: cardId, table: tableAnswer(model, trial), seats: seats};
+    }
+
+    /** A prompt waits with (``dragOf``, ``presenter._drag_of_prompt``): what letting the card ``cardId`` of the hand come to --
+     *  null where this prompt is not one a drag answers.  A drag answers what the card's click answers (``clickCard`` puts the
+     *  card's option down, the key that confirms sends it): it is offered where that option plays the card in answer
+     *  (``RESPONSES``), where the card alone is a whole answer to the prompt (a prompt that takes more than the one card, a 段's
+     *  places asked in their order, an arrangement of the tray that is several answers, are answered as they always were, by the
+     *  click and the key that confirms), and where the card is one of the hand's -- a card of mine on loan in the row of the hand
+     *  is answered by its click, as it was.  There are no seats: the middle of the table is the one place. */
+    function dragOfPrompt(model, choice, cardId) {
+        var request = model.request;
+        if (segmentOf(request) !== null) return null;
+        var piece = model.hand.find(function (item) { return item.id === cardId; });
+        if (!piece || !piece.option) return null;
+        var option = request.options.find(function (item) { return item.id === piece.option; });
+        if (!option || RESPONSES.indexOf(option.category) < 0) return null;
+        var trial = choice.copy();
+        pick(request, trial, piece.option);
+        var view = plan(model, trial);
+        if (view.answer === null || view.queue.length) return null;
+        return {card: cardId, table: view.answer, seats: []};
     }
 
     /** The play phase, ``trial`` a choice with a card of the hand down: what letting it go on the middle of the table comes to
@@ -2396,14 +2423,20 @@
         var drag = dragOf(model, choice, cardId);
         if (drag === null) return null;
         var trial = choice.copy();
-        trial.asKind = null;
-        cardDown(model, trial, cardId);
-        if (where === TABLE) {
-            if (drag.table === null) return null;
-            tableAnswer(model, trial);                        // puts the person's own seat down where the use is for it
+        if (model.request.kind === PROMPT) {
+            // a response: the middle of the table is the one place; the card's option goes down, as a click's would
+            if (where !== TABLE) return null;
+            pick(model.request, trial, model.hand.find(function (item) { return item.id === cardId; }).option);
         } else {
-            if (!drag.seats.some(function (seat) { return seat[0] === where; })) return null;
-            clickSeatRules(model, trial, where);
+            trial.asKind = null;
+            cardDown(model, trial, cardId);
+            if (where === TABLE) {
+                if (drag.table === null) return null;
+                tableAnswer(model, trial);                    // puts the person's own seat down where the use is for it
+            } else {
+                if (!drag.seats.some(function (seat) { return seat[0] === where; })) return null;
+                clickSeatRules(model, trial, where);
+            }
         }
         choice.asked = trial.asked;
         choice.cards = trial.cards;
@@ -4123,9 +4156,16 @@
         var takes = {}, state = '', words = '', page = this;
         if (answer) answer.seats.forEach(function (seat) { takes[seat[0]] = true; });
         if (answer && answer.table !== null) {
-            var action = this.client.model.request.actions.filter(function (one) { return one.id === answer.table.id; })[0];
+            var label = '', request = this.client.model.request;
+            if (answer.table.type === 'choice') {           // a response prompt: the option the card answers by (打出【闪】♥J…)
+                var option = request.options.filter(function (one) { return answer.table.ids.indexOf(one.id) >= 0; })[0];
+                label = option ? option.words : '';
+            } else {
+                var action = request.actions.filter(function (one) { return one.id === answer.table.id; })[0];
+                label = action ? action.label : '';
+            }
             state = over === TABLE ? 'is-over' : 'is-drop';
-            words = (over === TABLE ? '松开：' : '') + (action ? action.label : '');
+            words = (over === TABLE ? '松开：' : '') + label;
         }
         this.nodes.stage.classList.toggle('is-drop', state === 'is-drop');
         this.nodes.stage.classList.toggle('is-over', state === 'is-over');
@@ -4211,7 +4251,9 @@
     Page.prototype.sayDraggable = function () {
         var client = this.client, holder = this.nodes.hand;
         holder.classList.toggle('is-scrollable', holder.scrollWidth > holder.clientWidth + 1);
-        var asked = client.screen === 'game' && client.model && client.model.request && client.model.request.kind === PLAY;
+        // a play phase, or a prompt that asks for a card to be played in answer (``dragOfPrompt`` says which)
+        var asked = client.screen === 'game' && client.model && client.model.request
+            && (client.model.request.kind === PLAY || client.model.request.kind === PROMPT);
         Array.prototype.forEach.call(holder.children, function (node) {
             if (node.skCard) node.classList.toggle('is-draggable', !!asked && client.dragOf(node.skCard.id) !== null);
         });

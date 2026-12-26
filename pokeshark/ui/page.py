@@ -1101,8 +1101,13 @@ class SharkPage(QWidget):
         takes = {seat for seat, _ in answer["seats"]} if answer is not None else set()
         state, words = "", ""
         if answer is not None and answer["table"] is not None:
-            label = next((action["label"] for action in self._model["request"]["actions"]
-                           if action["id"] == answer["table"]["id"]), "")
+            table = answer["table"]
+            if table["type"] == "choice":                  # a response prompt: the option the card answers by (打出【闪】♥J…)
+                label = next((option["words"] for option in self._model["request"]["options"]
+                              if option["id"] in table["ids"]), "")
+            else:
+                label = next((action["label"] for action in self._model["request"]["actions"]
+                               if action["id"] == table["id"]), "")
             over = drag.over == presenter.TABLE
             state = DROP_OVER if over else DROP_CAN
             words = ("松开：" if over else "") + label
