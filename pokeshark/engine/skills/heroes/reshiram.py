@@ -27,9 +27,9 @@ class Zhenzhi(Skill):
 
     id = "zhenzhi"
     opens = True
-
-    def ready(self, g, player_id: str) -> bool:
-        return not g.times_used(player_id, self.id, "turn")
+    limit = "play"
+    """Where a use counts (``run_skill`` counts it there): the draft's 出牌阶段限一次 -- nothing counted it
+    before (2026-12-26, the user's word: the skill went round any number of times), for the skill said no scope."""
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
         return g.seats(others_of=player_id)
@@ -85,9 +85,12 @@ class Qingyan(Skill):
         if not shown or not rest:
             group = shown or rest           # one of the two is empty: the other is the whole of it
         else:
+            # the two are the answers of one question (2026-12-26, the user's word: 选择一项--展示或未展示): the
+            # 未展示 had the category ``pass``, which a page has as its 取消 -- the choice stood in the way out's
+            # place and the button row showed the 展示 alone
             answer = yield from g.ask_one(ev.who, g.prompt_of(self, ev.who, step="pick"), self.name,
                                           "选择其展示或未展示的全部手牌。",
-                                          (("shown", "其展示的手牌", "show"), ("hidden", "其未展示的手牌", "pass")))
+                                          (("shown", "其展示的手牌", "show"), ("hidden", "其未展示的手牌", "hidden")))
             group = shown if answer == "shown" else rest
         reds = sum(1 for item in group if g.color(item) == "red")
         blacks = len(group) - reds

@@ -94,7 +94,7 @@ class Jiepai(Skill):
             return
         if ev.kind == "tao":
             # the 桃's target is its user (the extra settlement heals again): nothing is left to choose -- yes or no
-            if not (yield from g.ask_yes(self, ev.who, "第二次使用这一类别的牌；可令此桃对目标额外结算一次。")):
+            if not (yield from g.ask_yes(self, ev.who, "是否发动【节拍】：第二次使用这一类别的牌；可令此桃对目标额外结算一次。")):
                 return
             seat = (ev.who,)
         else:
@@ -115,7 +115,7 @@ class Jiepai(Skill):
             (seat,) = yield from g.ask_segment(
                 self, ev.who,
                 Slot.seats(g.prompt_of(self, ev.who, step="target"), self.name,
-                           "第二次使用这一类别的牌；可令此牌对其中一名目标额外结算一次。", ev.targets, least=1,
+                           "是否发动【节拍】：第二次使用这一类别的牌；可令此牌对其中一名目标额外结算一次。", ev.targets, least=1,
                            most=1, pick="enemy", asked={"optional": True, "want": True}),
             )
         except Declined:

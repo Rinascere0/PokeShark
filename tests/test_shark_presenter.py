@@ -2317,6 +2317,48 @@ class ChoiceTests(unittest.TestCase):
              ("已选【桃】【杀】→ 张飞", "点「使用」，或换一名角色")),
         ], as_said=hinted)   # the 军争 deck: probed again (2026-12-23)
 
+    def test_the_menu_of_kinds_stands_only_where_the_skill_itself_offers_several(self):
+        """The menu of kinds (王牌, 2026-12-23) is the skill's question: where the skill turns the cards chosen into
+        several kinds it stands, the card's own use among them; where the skill has the one conversion only, none
+        stands -- the card is chosen for the conversion and the seats answer (2026-12-26, the user's word: 舞步选酒
+        不问当作哪种牌；牌自身的用法不作选项，不用技能点它就是普通用法).  The models are a real stop of a game of
+        美洛耶塔, its hand and its actions made to have the shapes."""
+        model = first_stop(dict(DUEL, hero="meloetta", hero_pool="all"), PLAY)
+        foes = [seat["id"] for seat in model["seats"] if not seat["me"] and seat["alive"]]
+        jiu = dict(model["hand"][0], id="card:probe_jiu", kind="jiu", name="酒", category="basic",
+                   suit="spades", rank="3", red=False)
+
+        def an_action(id_, label, skill, choice, targets):
+            return {"id": id_, "label": label, "card": dict(jiu), "skill": skill,
+                    "skill_name": "舞步" if skill else None, "skill_text": "",
+                    "targets": targets, "target_names": [], "cost": [], "choice": choice, "most": 1, "whole": False}
+
+        def shaped(actions):
+            return dict(model, hand=[jiu], request=dict(model["request"], actions=actions))
+
+        duel = shaped([an_action("play:jiu:card:probe_jiu", "使用【酒】", None, None, []),
+                       an_action("skill:wubu:duel:card:probe_jiu", "使用【决斗】", "wubu", "duel", foes)])
+        choice = presenter.Choice()
+        choice.sync(duel)
+        presenter.click_skill(duel, choice, "wubu")
+        self.assertIsNone(presenter.click_card(duel, choice, "card:probe_jiu"))
+        view = presenter.plan(duel, choice)
+        self.assertEqual([entry["id"] for entry in view["buttons"] if entry["id"].startswith("as_kind:")], [])
+        self.assertEqual(view["targetable"], foes)
+        presenter.click_seat(duel, choice, foes[0])
+        self.assertEqual(presenter.use(duel, choice), {"type": "action", "id": "skill:wubu:duel:card:probe_jiu"})
+        two = shaped([an_action("play:jiu:card:probe_jiu", "使用【酒】", None, None, []),
+                      an_action("skill:wubu:duel:card:probe_jiu", "使用【决斗】", "wubu", "duel", foes),
+                      an_action("skill:wubu:sha:card:probe_jiu", "使用【杀】", "wubu", "sha", foes)])
+        choice = presenter.Choice()
+        choice.sync(two)
+        presenter.click_skill(two, choice, "wubu")
+        self.assertIsNone(presenter.click_card(two, choice, "card:probe_jiu"))
+        view = presenter.plan(two, choice)
+        self.assertEqual([entry["id"] for entry in view["buttons"]],
+                         ["as_kind:sha", "as_kind:jiu", "as_kind:duel"])   # the card's own use among them
+        self.assertEqual((view["useOn"], view["targetable"], view["answer"]), (False, [], None))
+
     def test_the_hint_of_a_prompt_is_what_it_asks_and_under_it_what_it_says_of_it(self):
         """A prompt: the hint is its title and under it its message -- the rules' own words --, with how many answers it
         takes where it takes several; the whole sentence is the two of them.  Where nothing is asked of the player: whose
