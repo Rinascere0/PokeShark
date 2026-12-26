@@ -36,6 +36,9 @@ class Qixuan(Skill):
     【杀】。若本轮已发动【深鳞】，此杀结算后你摸一张牌。"""
 
     id = "qixuan"
+    limit = "play"
+    """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-26, the user's
+    report of a game where it fired twice in one turn)."""
     opens = True
     offensive = True
     ai_feature = "kill"

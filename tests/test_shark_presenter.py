@@ -1067,9 +1067,10 @@ class SampleTests(unittest.TestCase):
                          [("opening", "摸了3张牌", "周瑜发动英姿。"), ("prompt", "周瑜使用【杀】", "周瑜使用【杀】。"),
                           ("discard", "吕布装备【诸葛连弩】。", "吕布装备【诸葛连弩】。"),
                           # the 军争 deck, the two pull requests merged after it and the pool of 110 moved the wild
-                          # kingdom's game: the first stop of the sample's kind is where 凯鲁迪欧 answers the 万箭齐发
-                          # with a 闪 (it was 齿轮怪 equipping a horse there, then 刺龙王's 杀 at me)
-                          ("wild", "凯鲁迪欧打出【闪】", "凯鲁迪欧打出或视为打出【闪】。")])   # the pool of 110 (2026-12-24)
+                          # kingdom's game; the round anchored at the game's opening turn (2026-12-26) moved it again,
+                          # and the sample's seed with it: the first stop of the sample's kind is now where 重泥挽马
+                          # answers 伊裴尔塔尔's 杀 for the duel (it was 凯鲁迪欧's 闪 at the 万箭齐发)
+                          ("wild", "伊裴尔塔尔打出【杀】", "重泥挽马为决斗打出第1张【杀】。")])   # the pool of 110 (2026-12-24)
 
         # every sample of a game carries the phases of a turn, the same list (the set-up is a form and has none)
         phases = [("preparation", "准备阶段"), ("judgment", "判定阶段"), ("draw", "摸牌阶段"), ("play", "出牌阶段"),
@@ -2466,8 +2467,9 @@ class ChoiceTests(unittest.TestCase):
         """The settlement of a 过河拆桥 (or a 顺手牵羊) is one 段 whose every place is the trick's own pick, and what
         its last pick completes is sent at once (2026-12-22, the user's word: 在选择目标的牌后不需要点确定，直接生效;
         取消 would mean nothing, the trick being already on the table).  A hidden hand is drawn by lot where the area
-        is picked: the area alone is the whole asking.  The cards of an area of several go to the pick that follows,
-        and what it answers is both places' picks together."""
+        is picked: the area alone is the whole asking.  The card clicked in an area of several goes down in the card
+        place with the area (2026-12-26, the user's word: 选择拆对方装备卡时直接拆掉，不弹第二个窗再选一次同一张牌):
+        one click is the whole settlement."""
         model, choice = self.area_hand, presenter.Choice()
         choice.sync(model)
         self.assertEqual((model["request"]["min"], model["request"]["max"]), (1, 1))
@@ -2478,14 +2480,11 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual((model["request"]["min"], model["request"]["max"]), (1, 2))
         tray = presenter.tray_of(model, choice)
         zone = tray["zones"][0]
-        weapon = next(item for item in zone["items"] if item.get("option") == "equipment")
-        self.assertIsNone(presenter.click_tray(model, choice, zone["id"], zone["items"].index(weapon)))   # the card place follows
-        tray = presenter.tray_of(model, choice)
-        self.assertEqual(tray["layout"], "pick")
-        pick_zone = tray["zones"][0]
-        card_item = next(item for item in pick_zone["items"] if item.get("option") and not item.get("off"))
-        self.assertEqual(presenter.click_tray(model, choice, pick_zone["id"], pick_zone["items"].index(card_item)),
-                         {"type": "choice", "ids": ["equipment", card_item["option"]]})
+        weapon = next(item for item in zone["items"]
+                      if (item.get("card") or {}).get("id") == "card:spades_6_standard_2")
+        self.assertEqual(presenter.click_tray(model, choice, zone["id"], zone["items"].index(weapon)),
+                         {"type": "choice", "ids": ["equipment", "card:card:spades_6_standard_2"]})
+        self.assertEqual(presenter.plan(model, choice)["queue"], [])      # no follow step: the card went down with the area
 
     def test_a_trick_that_names_everyone_its_for_is_played_the_moment_its_card_is_clicked(self) -> None:
         """万箭齐发, 南蛮入侵, 桃园结义 and 五谷丰登 name every seat they are for by rule: the card clicked, it is
@@ -3185,9 +3184,8 @@ class ChoiceTests(unittest.TestCase):
         """过河拆桥: the six slots of the seat -- 手牌 as the back of the cards with how many there are, 武器, 防具,
         +1 马, −1 马 and 判定区 with the card each holds, or its name where it holds nothing.  A slot that holds
         nothing is dimmed and not to be chosen, though other slots of its area have cards.  In the 段 the settlement is
-        (2026-12-22): a click chooses the area, and where that area has several cards the card place opens in the pick
-        and the card clicked there is the one taken -- 确定 sends the two; a click on another card of the area takes it
-        in the first's place."""
+        (2026-12-22) and the card clicked goes down in the card place with the area (2026-12-26): one click on a card
+        of an area is the whole settlement, whatever cards the area holds."""
         model, choice = copy.deepcopy(self.area_full), presenter.Choice()
         choice.sync(model)
         target = next(seat for seat in model["seats"] if seat["id"] == "AI2")
@@ -3196,25 +3194,16 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([entry[2] for entry in said_tray(presenter.plan(model, choice)["tray"])[5][0][2]], ["", "", "f", "", "f", "f"])
         presenter.click_tray(model, choice, "areas", 4)                             # −1 马 holds nothing: not to be chosen
         self.assertEqual((choice.chosen, choice.note), ([], None))
-        presenter.click_tray(model, choice, "areas", 1)                             # the weapon: the equipment is the area chosen
-        self.assertEqual((choice.chosen, choice.note), (["equipment"], weapon))
-        plan = presenter.plan(model, choice)
-        self.assertEqual((plan["tray"]["layout"], plan["answer"], plan["queue"], plan["useOn"]), ("pick", None, [], False))
-        self.assertEqual([(zone["id"], [item["option"] for item in zone["items"]]) for zone in plan["tray"]["zones"]],
-                         [("shown", [f"card:{weapon}", f"card:{horse}"])])          # the card place: the two of the equipment
-        presenter.click_tray(model, choice, "shown", 0)                             # the weapon is the one to take
+        presenter.click_tray(model, choice, "areas", 1)                             # the weapon clicked: the whole settlement
         self.assertEqual((choice.chosen, choice.note), (["equipment", f"card:{weapon}"], weapon))
         plan = presenter.plan(model, choice)
-        self.assertEqual((plan["useOn"], plan["answer"], plan["queue"]),
-                         (True, K(["equipment", f"card:{weapon}"]), []))
-        presenter.click_tray(model, choice, "shown", 1)                             # the other card of that area is the one to take
-        self.assertEqual((choice.chosen, presenter.use(model, choice)), (["equipment", f"card:{horse}"], K(["equipment", f"card:{horse}"])))
-        own = presenter.Choice()                                                    # the areas are chosen in their order:
-        own.sync(model)                                                             # with the equipment down, the rest is closed
-        presenter.click_tray(model, own, "areas", 3)                                # the horse: the same area
-        presenter.click_tray(model, own, "shown", 0)
+        self.assertEqual((plan["answer"], plan["queue"], plan["tray"]["layout"]),
+                         (K(["equipment", f"card:{weapon}"]), [], "pick"))   # the pick holds what went down: both places
+        own = presenter.Choice()                                                    # the horse's card: the same in one click
+        own.sync(model)
+        presenter.click_tray(model, own, "areas", 3)
         self.assertEqual((own.chosen, presenter.plan(model, own)["useOn"], presenter.plan(model, own)["targetable"]),
-                         (["equipment", f"card:{weapon}"], True, []))
+                         (["equipment", f"card:{horse}"], True, []))
         # a target with a hand and nothing else: only the hand may be chosen
         choice.sync(self.area_hand)
         self.assertEqual([presenter.click_tray(self.area_hand, choice, "areas", index) for index in (1, 5)], [None, None])
@@ -3242,18 +3231,17 @@ class ChoiceTests(unittest.TestCase):
             table.step(table.pending.id, {"type": "presented"} if table.pending.kind == PRESENT else table.computer_answer(table.pending))
         drawn = list(table._engine._zone(mine).card_ids)[held:]
         self.assertEqual((drawn[:1], list(table._engine._zone("draw_pile").card_ids)[-1:]), ([kill], [flash]))
-        # 过河拆桥's settlement is one 段 (2026-12-22): the area, then the card in the pick, and 确定 sends the two in
-        # one answer -- the card leaves the seat for the discard pile
+        # 过河拆桥's settlement is one 段 (2026-12-22) and the card clicked goes down with the area (2026-12-26): one
+        # answer sends the two, and the card leaves the seat for the discard pile
         table, model = stopped(dict(FIVE, seed=20261208, hero="sunquan"), PROMPT, "dismantle_area")
         choice.sync(model)
         target = model["request"]["context"]["target_id"]
         weapon = next(seat for seat in model["seats"] if seat["id"] == target)["slots"][0]["card"]["id"]
-        presenter.click_tray(model, choice, "areas", 1)                             # the weapon: the equipment is chosen
         plan = presenter.plan(model, choice)
         taken = next(i for zone in plan["tray"]["zones"] for i, item in enumerate(zone["items"]) if item["card"] and item["card"]["id"] == weapon)
-        presenter.click_tray(model, choice, "shown", taken)                         # the card place: the weapon is taken
+        presenter.click_tray(model, choice, "areas", taken)                         # the weapon clicked: the whole settlement
         plan = presenter.plan(model, choice)
-        self.assertEqual((plan["answer"], plan["queue"]), (K(["equipment", f"card:{weapon}"]), []))
+        self.assertEqual(plan["answer"], K(["equipment", f"card:{weapon}"]))
         table.step(table.pending.id, plan["answer"])
         while table.pending is not None and table.pending.kind == PRESENT:                          # past the pause that shows it
             table.step(table.pending.id, {"type": "presented"})
@@ -4143,7 +4131,11 @@ class WildKingdomTests(unittest.TestCase):
         # a seat that gained and lost nothing has its hero's own, as the set-up says of that hero
         for seat in self.wild["seats"]:
             if not any(skill["gained"] for skill in seat["hero"]["skills"]):
-                self.assertEqual([skill["id"] for skill in seat["hero"]["skills"]], [skill["id"] for skill in hero_view(seat["hero"]["id"], self.theme)["skills"]])
+                # the game may take a skill off a seat: this sample's 天蝎王 has transferred its 中毒 to 伊裴尔塔尔
+                # (the skill moves, skills/heroes/gliscor.py), so its own list is the hero's without it
+                dropped = {"zhongdu"} if seat["hero"]["id"] == "gliscor" else set()
+                self.assertEqual([skill["id"] for skill in seat["hero"]["skills"]],
+                                 [skill["id"] for skill in hero_view(seat["hero"]["id"], self.theme)["skills"] if skill["id"] not in dropped])
                 # a limited or awaken skill the game has used is marked spent (沙狱 here); the rest spent nothing
                 self.assertTrue(all(not skill["spent"] or skill["kind"] in ("limited", "awaken") for skill in seat["hero"]["skills"]))
                 self.assertEqual([skill["tag"] for skill in seat["hero"]["skills"]],
@@ -4154,13 +4146,13 @@ class WildKingdomTests(unittest.TestCase):
 
     def test_the_seats_say_what_the_skills_left_on_them(self):
         mine = me(self.wild)
-        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:diamonds_2_standard_1", self.theme)], "hidden": 0}])   # the pool of 110: the pile holds a 闪 (2026-12-24)
-        self.assertEqual(mine["chips"], [{"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【闪】（♦2）"}])
+        self.assertEqual(mine["piles"], [{"id": "mud", "name": "泥", "cards": [card_view("card:clubs_8_standard_2", self.theme)], "hidden": 0}])   # the sample's game (2026-12-26): the pile holds a 杀
+        self.assertEqual(mine["chips"], [{"id": "pile:mud", "kind": "pile", "name": "泥", "tip": "【杀】（♣8）"}])
         self.assertEqual((mine["states"], mine["turned"], mine["cut"], mine["marks"]), ([], False, None, []))
-        hidden = next(seat for seat in self.wild["seats"] if seat["hero"]["name"] == "迅捷虫")   # the pool of 110: it wears the 狙 (2026-12-24)
-        self.assertEqual(hidden["states"], [{"id": "fanatic", "name": "专爱"}])
-        self.assertEqual(hidden["chips"], [{"id": "state:fanatic", "kind": "state", "name": "专爱", "tip": "专爱"}])
-        self.assertEqual(sum(bool(seat["chips"]) for seat in self.wild["seats"]), 2)   # my 泥 and the 迅捷虫's 专爱 (the pool of 110)
+        marked = next(seat for seat in self.wild["seats"] if seat["hero"]["name"] == "伊裴尔塔尔")   # the sample's game (2026-12-26): it holds the transferred 中毒 and wears its 毒
+        self.assertEqual(marked["states"], [{"id": "du", "name": "毒"}])
+        self.assertEqual(marked["chips"], [{"id": "state:du", "kind": "state", "name": "毒", "tip": "毒"}])
+        self.assertEqual(sum(bool(seat["chips"]) for seat in self.wild["seats"]), 2)   # my 泥 and the 伊裴尔塔尔's 毒
 
         # of every seat: what it says of what was left on it is a chip for the turn-over, the cut card, each state and each pile
         for seat in self.wild["seats"]:
@@ -4341,11 +4333,11 @@ class WildKingdomTests(unittest.TestCase):
         and the skill that went with it (until 2026-12-24, the pack L00, the sample held a line of damage by 飞盘 and the
         stage an equipment)."""
         self.assertEqual([(line["kind"], line["level"], line["owner"], line["text"]) for line in self.wild["log"]],
-                         [("response", 0, None, "凯鲁迪欧为万箭齐发打出【闪】。"),
-                          ("chain", 1, None, "无懈响应链结束，当前目标的锦囊效果生效。")])   # the pool of 110 (2026-12-24)
+                         [("response", 0, None, "伊裴尔塔尔为决斗打出第1张【杀】。"),
+                          ("damage", 0, None, "重泥挽马未能打出【杀】，受到伊裴尔塔尔造成的1点伤害。")])   # the sample's game (2026-12-26: the round anchored at the opening turn moved the fixed games, --write rebuilt it)
         self.assertEqual([(phase["id"], phase["name"]) for phase in self.wild["phases"]][:2], [("preparation", "准备阶段"), ("judgment", "判定阶段")])
         self.assertEqual((self.wild["stage"]["kind"], self.wild["stage"]["text"], self.wild["stage"]["line"]),
-                         ("response", "凯鲁迪欧打出【闪】", "凯鲁迪欧打出或视为打出【闪】。"))   # the pool of 110 (2026-12-24)
+                         ("response", "伊裴尔塔尔打出【杀】", "重泥挽马为决斗打出第1张【杀】。"))   # the sample's game (2026-12-26)
 
 
 
