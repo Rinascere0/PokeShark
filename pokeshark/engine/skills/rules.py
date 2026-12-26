@@ -128,6 +128,9 @@ class SkillRules(SkillKit):
         self._phase_serial = 0
         self._next_turn_extra = False
         """Whether the turn about to start is an extra one (忍气, 猛火): it does not advance the round."""
+        self._round_anchor: int | None = None
+        """The seat index the game's first normal turn began at: the seat the cycle of a round comes back to
+        (``gameplay``, where the round advances).  None until the game's first turn begins."""
         self._last_end_serial = -1
         """The phase serial the last end phase closed at: what a skill saw "自上个结束阶段结束以来" is what it
         stamped after this (marks from before the game's first end phase count -- the first window runs from the

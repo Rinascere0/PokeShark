@@ -2186,7 +2186,10 @@ def tray_steps(model: Mapping[str, Any], choice: Choice, tray: Mapping[str, Any]
     request = model["request"]
     if tray["layout"] != "order":
         steps = [{"prompt": request["prompt"], "answer": {"type": "choice", "ids": list(choice.chosen)}}]
-        if choice.chosen and choice.chosen[0] in ("equipment", "judgment", "environment"):
+        if choice.chosen and choice.chosen[0] in ("equipment", "judgment", "environment") \
+                and not [option_id for option_id in choice.chosen if option_id.startswith("card:")]:
+            # the card the player clicked goes down with the area in the settlement itself (2026-12-26): the follow
+            # step is only where the card place still waits for its answer
             cards = [item["card"]["id"] for item in tray["zones"][0]["items"]
                      if item["option"] == choice.chosen[0] and item["card"]]
             if len(cards) > 1 and choice.note in cards:
@@ -2239,6 +2242,7 @@ def click_tray(model: Mapping[str, Any], choice: Choice, zone_id: str, index: in
         return None
     if item["off"]:
         return None
+    note = None
     if tray["layout"] == "areas":
         note = item["card"]["id"] if item["card"] else None
         if item["option"] in choice.chosen and choice.note != note:
@@ -2246,6 +2250,13 @@ def click_tray(model: Mapping[str, Any], choice: Choice, zone_id: str, index: in
             return None
         choice.note = note
     _pick(request, choice, item["option"])
+    # the settlement of a 过河拆桥 or a 顺手牵羊: the card clicked is the one to take, so where the area holds
+    # several it goes down in the card place too, and one click is the whole settlement (2026-12-26, the user's
+    # word: 选择拆对方装备卡时直接拆掉，不弹第二个窗再选一次同一张牌)
+    if note is not None and settling_segment(request):
+        where = segment_where(request, choice.chosen)
+        if where["at"] is not None and f"card:{note}" in where["open"]:
+            segment_pick(request, choice, f"card:{note}")
     # what the arrangement is besides the first answer is left for the pages to send as the requests come
     # (``tray_steps``: 观星, an area whose cards are several); a 段 is sent whole by 确定 -- but the settlement of
     # 过河拆桥 and 顺手牵羊 is one whose every place is the trick's own pick, and what its last pick completes is
