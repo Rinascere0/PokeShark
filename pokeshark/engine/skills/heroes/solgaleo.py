@@ -48,8 +48,10 @@ class Shanchong(Skill):
         answer = yield from g.ask_one(
             ev.who, g.prompt_of(self, ev.who, step="pierce"), self.name,
             f"可令此【杀】无视{g.name(ev.target)}的防具，并选择其一。",
-            (("pierce_hit", "①无视防具，造成伤害后弃置其一张牌", "hit"),
-             *((( "pierce_bonus", "②消耗1点护甲，无视防具且伤害+1", "bonus"),)
+            # the ignore is the question's premise, said in the message alone (2026-12-26, the user's word: the
+            # options said 无视防具 again); a button never carries the draft's ① and ② (2026-12-20)
+            (("pierce_hit", "造成伤害后，弃置其一张牌", "hit"),
+             *((( "pierce_bonus", "消耗1点护甲，伤害+1", "bonus"),)
                if g.armour_points(ev.who) else ())),
             pick="first", optional=True, word="不发动", want=True)
         if not answer:

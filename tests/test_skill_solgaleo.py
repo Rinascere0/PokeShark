@@ -100,6 +100,30 @@ class ShanchongTests(SkillCase):
         self.assertTrue(play(engine, "play:kill", Router({"shanchong:pierce": choose})))
         self.assertEqual(seen, [("pierce_hit", "pass")])
 
+    def test_the_buttons_say_the_choice_alone(self) -> None:
+        # 2026-12-26, the user's word: the message says the 杀 ignores the armour -- the buttons said it again;
+        # a button never carries the draft's ① and ② either (2026-12-20)
+        seen = []
+        for armour in (1, 0):
+            engine = self.scene(ALOLA)
+            self.clear_hand(engine, "AI1")
+            self.give(engine, "P1", "sha")
+            if armour:
+                engine.gain_armour("P1", 1)
+
+            def choose(request) -> str:
+                seen.append([(item.label, item.category == "pass") for item in request.options])
+                return "pass"
+
+            self.assertTrue(play(engine, "play:kill", Router({"shanchong:pierce": choose})))
+        for buttons in seen:
+            for label, way_out in buttons:
+                self.assertNotRegex(label, "[①②③④]")
+                self.assertNotIn("无视防具", label)
+        self.assertEqual([label for label, _ in seen[0]],
+                         ["造成伤害后，弃置其一张牌", "消耗1点护甲，伤害+1", "不发动"])
+        self.assertEqual([label for label, _ in seen[1]], ["造成伤害后，弃置其一张牌", "不发动"])
+
     def test_once_a_turn(self) -> None:
         engine = self.scene(ALOLA)
         self.equip(engine, "P1", "crossbow")          # as many 杀 as the hand holds

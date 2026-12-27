@@ -110,8 +110,15 @@ class YaojingTests(SkillCase):
         self.set_life(engine, life_card)
         before = self.hand_count(engine, "P1")
         mark = len(self.texts(engine))
-        self.fired(engine, "preparation", "P1", Router({"yaojing:choose": "draw"}))
+        labels = []
+
+        def choose(request) -> str:
+            labels.extend(item.label for item in request.options)
+            return "draw"
+
+        self.fired(engine, "preparation", "P1", Router({"yaojing:choose": choose}))
         self.told(engine, mark, "发动妖精，弃置所有【生】（1张）", "哲尔尼亚斯摸1张牌")
+        self.assertEqual(labels, ["摸1张牌"])                       # never the draft's ① and ② (2026-12-20)
         self.assertEqual((self.hand_count(engine, "P1"), self.pile(engine, "P1", LIFE)), (before + 1, ()))
 
     def test_the_wounded_are_healed_instead(self) -> None:
