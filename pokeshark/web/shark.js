@@ -694,13 +694,17 @@
         return (request.context || {}).segment || null;
     }
 
-    /** Whether the 段 of ``request`` is the settlement of a 过河拆桥 or a 顺手牵羊: every place of it is a pick of
-     * the trick's own (presenter.settling_segment). */
+    /** The places of the 段 that settles a 过河拆桥, a 顺手牵羊, or one discard of the 寒冰剑
+     * (presenter.SETTLEMENT_PROMPTS). */
+    var SETTLEMENT_PROMPTS = ["dismantle_area", "steal_area", "dismantle_visible_card", "steal_visible_card",
+                              "card_choice_area", "card_choice_visible_card"];
+
+    /** Whether the 段 of ``request`` is a settlement -- a 过河拆桥, a 顺手牵羊, or one discard of the 寒冰剑:
+     * every place of it is a pick of the thing acting (presenter.settling_segment). */
     function settlingSegment(request) {
         var told = segmentOf(request);
         if (!told || !told.length) return false;
-        var kinds = {dismantle_area: true, steal_area: true, dismantle_visible_card: true, steal_visible_card: true};
-        return told.every(function (place) { return kinds[place.kind] === true; });
+        return told.every(function (place) { return SETTLEMENT_PROMPTS.indexOf(place.kind) >= 0; });
     }
 
     /** The way the places before one were filled, as its ``after`` names it. */
@@ -1224,7 +1228,10 @@
         var request = model.request, steps = [], remaining = {}, placed, order, onTop, onBottom;
         if (tray.layout !== 'order') {
             steps.push({prompt: request.prompt, answer: {type: 'choice', ids: choice.chosen.slice()}});
-            if (choice.chosen.length && (choice.chosen[0] === 'equipment' || choice.chosen[0] === 'judgment' || choice.chosen[0] === 'environment')) {
+            // the card the player clicked goes down with the area in the settlement itself (2026-12-26): the follow
+            // step is only where the card place still waits for its answer -- presenter.tray_steps
+            if (choice.chosen.length && (choice.chosen[0] === 'equipment' || choice.chosen[0] === 'judgment' || choice.chosen[0] === 'environment')
+                && !choice.chosen.some(function (optionId) { return optionId.indexOf('card:') === 0; })) {
                 var cards = tray.zones[0].items.filter(function (item) { return item.option === choice.chosen[0] && item.card; })
                     .map(function (item) { return item.card.id; });
                 if (cards.length > 1 && cards.indexOf(choice.note) >= 0) {
@@ -1279,6 +1286,14 @@
             choice.note = note;
         }
         pick(request, choice, item.option);
+        // the settlement of a 过河拆桥 or a 顺手牵羊: the card clicked is the one to take, so where the area holds
+        // several it goes down in the card place too, and one click is the whole settlement (2026-12-26, the user's
+        // word: 选择拆对方装备卡时直接拆掉，不弹第二个窗再选一次同一张牌) -- presenter.click_tray
+        if (note != null && settlingSegment(request)) {
+            var spot = segmentWhere(request, choice.chosen);
+            if (spot.at !== null && spot.open['card:' + note] !== undefined)
+                pick(request, choice, 'card:' + note);
+        }
         // a pick that is a whole answer is answered at once (2026-12-13, the user's seventh list): where one card is
         // all the rules ask for, the click is the confirm -- a tray that takes several, or one that arranges, keeps
         // its key, for what one click means is then the player's to say.  What the arrangement is besides the first

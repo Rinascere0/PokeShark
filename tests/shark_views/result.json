@@ -510,7 +510,7 @@
      "suit_name": "黑桃",
      "colour": "#4f6fae",
      "tag": "武器",
-     "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
+     "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标两张手牌或装备（不足则弃光）。",
      "art": "art/card/frost_sword.png",
      "face": {
       "corner": [
@@ -608,7 +608,7 @@
       "suit_name": "黑桃",
       "colour": "#4f6fae",
       "tag": "武器",
-      "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标手牌或装备。",
+      "text": "范围2；杀将造成伤害时，可防止伤害，改为弃置目标两张手牌或装备（不足则弃光）。",
       "art": "art/card/frost_sword.png",
       "face": {
        "corner": [

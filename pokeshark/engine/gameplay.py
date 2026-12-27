@@ -1078,11 +1078,20 @@ class GameEngine(EnvironmentRules, SkillRules):
         self.state.current_player_id = player.player_id
         self.state.turn_number += 1
         # the round (the draft's 1.1: one cycle of the fixed seating; an extra turn does not advance it): it
-        # advances where a normal turn begins for the seat nearest the head of the row among the living -- the
-        # place the cycle comes back to however many seats have died
+        # advances where a normal turn begins for the seat the cycle has come back to among the living, however
+        # many seats have died.  The cycle's seat is the one the game's first normal turn began at -- the rules
+        # read the head of the row, which is the opening seat's only where the game opens with it; a game whose
+        # first turn is another seat's (斗地主's landlord, 欢乐成双's first of the pair, an identity lord seated
+        # elsewhere) counted its opening in a round before the first (2026-12-26, the user's report: 深鳞 fired
+        # in the landlord's opening turn and 气旋 of the next turn did not see it, the first round having begun
+        # between them)
         if not self._next_turn_extra:
-            head = min(living := self.live_players(), key=lambda item: item.seat_index, default=player)
-            if player is head:
+            if self._round_anchor is None:
+                self._round_anchor = player.seat_index
+            boundary = min((item for item in self.live_players()),
+                           key=lambda item: (item.seat_index - self._round_anchor) % len(self.state.players),
+                           default=player)
+            if player is boundary:
                 self.state.round_number += 1
                 yield from self.fire("round_started")          # 神速: the round opens before its first turn does
         self._environment_turn_begins()             # what each character may do once a turn (万象天境)
@@ -2205,18 +2214,20 @@ class GameEngine(EnvironmentRules, SkillRules):
                 options = (ChoiceOption("yes", "发动寒冰剑，防止伤害并弃牌", "yes"),
                            ChoiceOption("pass", "不发动寒冰剑", "pass"))
                 answer = yield from self._ask(source_id, "frost_sword", "寒冰剑",
-                                              "杀即将造成伤害；可防止伤害并弃置目标至多两张手牌或装备。",
+                                              "杀即将造成伤害；可防止伤害，改为弃置目标两张手牌或装备；不足两张则弃至无牌。",
                                               options)
                 if answer == "yes":
+                    # 两张独立依次弃置，必须两张，弃光为止（2026-12-27，用户的话：第一张、第二张各自点击即弃置）
                     count = 0
                     thrown = []
                     while count < 2:
                         candidates = (*self._pickable(actual_target_id, "hand"), *self._pickable(actual_target_id, "equipment"))
                         if not candidates:
                             break
+                        title = f"寒冰剑（{'第一' if count == 0 else '第二'}张）"
                         selected, _area = yield from self._choose_target_card(source_id, actual_target_id,
                                                                              "hand" if not self._pickable(actual_target_id, "equipment") else None,
-                                                                             "card_choice", "寒冰剑")
+                                                                             "card_choice", title)
                         if not selected:
                             break
                         thrown.append(selected)

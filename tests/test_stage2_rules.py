@@ -1439,6 +1439,69 @@ class Stage2CardTests(unittest.TestCase):
         self.assertEqual(engine._player("AI1").hp, before)
         self.assertTrue(all(engine.state.cards[item].zone_id == "discard_pile" for item in target_cards))
 
+    def test_frost_sword_asks_two_whole_段s_one_per_discard_when_the_hand_is_hidden(self) -> None:
+        # 2026-12-27, the user's word: 第一张、第二张各自点击即弃置，必须两张，弃光为止 -- with 段 on (the
+        # person's page) each discard is one whole 段 of its own, named 第一张, then 第二张
+        engine = make_engine()
+        engine.segments = True
+        put_equipment(engine, "P1", "frost_sword")
+        for card_id in tuple(engine._zone("AI1.hand").card_ids):
+            engine._discard_card(card_id)
+        first_card = put_hand(engine, "AI1", "sha")
+        second_card = put_hand(engine, "AI1", "shan")
+        armour = put_equipment(engine, "AI1", "bagua_formation")
+        slash = put_hand(engine, "P1", "sha")
+        before = engine._player("AI1").hp
+
+        asked = []
+
+        def route(request):
+            asked.append((request.kind, request.title))
+            if request.kind == "frost_sword":
+                return "yes"
+            if dict(request.context).get("segment"):
+                return ("hand",)                        # the hidden hand is drawn by lot, one card a 段
+            return "pass"
+
+        submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=slash), route)
+        self.assertEqual([item[0] for item in asked], ["frost_sword", "card_choice_area", "card_choice_area"])
+        self.assertEqual([item[1] for item in asked[1:]], ["寒冰剑（第一张）", "寒冰剑（第二张）"])
+        self.assertEqual(engine._player("AI1").hp, before)
+        self.assertEqual({engine.state.cards[first_card].zone_id, engine.state.cards[second_card].zone_id},
+                         {"discard_pile"})
+        self.assertEqual(engine.state.cards[armour].zone_id, "AI1.equipment")
+
+    def test_frost_sword_takes_two_visible_cards_one_段_each(self) -> None:
+        engine = make_engine()
+        engine.segments = True
+        put_equipment(engine, "P1", "frost_sword")
+        for zone_id in ("AI1.hand", "AI1.equipment"):
+            for card_id in tuple(engine._zone(zone_id).card_ids):
+                engine._discard_card(card_id)
+        blade = put_equipment(engine, "AI1", "crossbow")
+        armour = put_equipment(engine, "AI1", "bagua_formation")
+        slash = put_hand(engine, "P1", "sha")
+        before = engine._player("AI1").hp
+        offered: list[int] = []
+
+        def route(request):
+            if request.kind == "frost_sword":
+                return "yes"
+            if dict(request.context).get("segment"):
+                cards = [option.choice_id for option in request.options if option.category == "card"]
+                offered.append(len(cards))
+                if cards:
+                    return ("equipment", cards[0])
+                return ("equipment",)               # the last card of the area is taken with the area, unasked
+            return "pass"
+
+        submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=slash), route)
+        self.assertEqual(engine._player("AI1").hp, before)
+        self.assertEqual({engine.state.cards[blade].zone_id, engine.state.cards[armour].zone_id},
+                         {"discard_pile"})
+        # the first 段 names both cards; the second asks the area alone, its one card going with it
+        self.assertEqual(offered, [2, 0])
+
     def test_ai_can_pay_both_cards_for_serpent_spear_response(self) -> None:
         engine = make_engine()
         for card_id in tuple(engine._zone("AI1.hand").card_ids):

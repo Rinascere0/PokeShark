@@ -472,6 +472,7 @@ KEPT = {
     "BROAD_LEAST": "BROAD_LEAST", "BROAD_MOST": "BROAD_MOST", "BROAD_STEP": "BROAD_STEP", "PILL": "PILL", "STAGE_SIDE": "STAGE_SIDE",
     "UP_SIDE": "UP_SIDE", "aroundSplit": "aroundSplit", "stageLeast": "stageLeast", "STAGE_ROOM": "STAGE_ROOM",
     "STAGE_WIDE": "STAGE_WIDE", "STAGE_HAND": "STAGE_HAND", "SPRITE_ALIASES": "SPRITE_ALIASES",
+    "SETTLEMENT_PROMPTS": "SETTLEMENT_PROMPTS",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -1903,9 +1904,8 @@ class ClientTests(unittest.TestCase):
         played, cancelled, followed = self.play(models=[order], do=arrange + ["use", "cancel"] + takes[:1])[5:]
         self.assertEqual((played["sent"], cancelled["sent"], followed["sent"]),
                          (self.answer_to(order["request"]["id"], plan["answer"]), [], self.answer_to(follow[0]["request"]["id"], rest[0]["answer"])))
-        # 过河拆桥: the settlement is one 段 (2026-12-22) -- the weapon clicked opens the card place in the pick, and
-        # the card clicked there is the one taken and sends the two in one answer at once (2026-12-23, the user's word:
-        # 在选择目标的牌后不需要点确定，直接生效)
+        # 过河拆桥: the settlement is one 段 (2026-12-22) -- the weapon clicked is taken with the area, and the two
+        # go in one answer at once (2026-12-26, the user's word: 选择拆对方装备卡时直接拆掉，不弹第二个窗再选一次)
         table, area = stopped(dict(mode="five_player_identity", difficulty="medium", hero="sunquan", seed=20261604), "dismantle_area")   # the 军争 deck
         target = next(seat for seat in area["seats"] if seat["id"] == area["request"]["context"]["target_id"])
         weapon = target["slots"][0]["card"]["id"]
@@ -1913,20 +1913,11 @@ class ClientTests(unittest.TestCase):
         choice.sync(area)
         presenter.click_tray(area, choice, "areas", 1)
         plan = presenter.plan(area, choice)
-        self.assertEqual((plan["tray"]["layout"], plan["answer"], plan["queue"]), ("pick", None, []))
-        taken = next(i for zone in plan["tray"]["zones"] for i, item in enumerate(zone["items"])
-                     if item["card"] and item["card"]["id"] == weapon)
-        presenter.click_tray(area, choice, "shown", taken)
-        plan = presenter.plan(area, choice)
         self.assertEqual(plan["answer"], {"type": "choice", "ids": ["equipment", "card:" + weapon]})
-        steps = self.play(models=[area], do=["tray:areas:1", "tray:shown:" + str(taken)])
-        clicked, card = steps[1:]
-        self.assertEqual((clicked["reading"]["tray"]["layout"], [item["chosen"] for item in clicked["reading"]["tray"]["zones"][0]["items"]]),
-                         ("pick", [False, False, False, False]))   # the 军争 deck: four cards in the pick
-        self.assertEqual((card["reading"]["tray"]["layout"], [item["chosen"] for item in card["reading"]["tray"]["zones"][0]["items"]]),
-                         ("pick", [False, False, True, False]))   # the weapon is the third
-        self.assertEqual((card["sent"], card["state"]["queue"]),
-                         (self.answer_to(area["request"]["id"], plan["answer"]), []))
+        self.assertEqual(plan["queue"], [])                      # no follow step: the card went down with the area
+        steps = self.play(models=[area], do=["tray:areas:1"])
+        clicked = steps[1]
+        self.assertEqual(clicked["sent"], self.answer_to(area["request"]["id"], plan["answer"]))
 
     # what the server says
 
@@ -2728,10 +2719,10 @@ class ClientTests(unittest.TestCase):
         def first_seat(model):
             return self.play(models=[model], sprites="/assets/pkm/")[0]["reading"]["seats"][0]
 
-        self.assertEqual(plates(self.play(models=[wild], sprites="/assets/pkm/")[0]["reading"]), [   # the pool of 110 (2026-12-24; probed again)
-            ("火焰鸡", None, "/assets/pkm/blaziken.gif"), ("帝牙卢卡", None, "/assets/pkm/dialga.gif"),
-            ("迅捷虫", None, "/assets/pkm/accelgor.gif"), ("凯鲁迪欧", None, "/assets/pkm/keldeo.gif"),
-            ("重泥挽马", None, "/assets/pkm/mudsdale.gif")])   # the pool of 110 (2026-12-24)
+        self.assertEqual(plates(self.play(models=[wild], sprites="/assets/pkm/")[0]["reading"]), [   # the sample's game (2026-12-26; probed)
+            ("伊裴尔塔尔", None, "/assets/pkm/yveltal.gif"), ("君主蛇", None, "/assets/pkm/serperior.gif"),
+            ("巨钳螳螂", None, "/assets/pkm/scizor.gif"), ("天蝎王", None, "/assets/pkm/gliscor.gif"),
+            ("重泥挽马", None, "/assets/pkm/mudsdale.gif")])   # the sample's game (2026-12-26)
 
         self.assertEqual([sprite for _, _, sprite in plates(self.play(models=[wild])[0]["reading"])], [None] * 5)
         with_sprites = self.play(models=[opening], sprites="/assets/pkm/")[0]["reading"]
@@ -2758,7 +2749,7 @@ class ClientTests(unittest.TestCase):
         self.assertEqual([item[2] for item in named(_hero_of(aliased, unnamed), "3D龙Z")], [None])
         # the host's address is used as the lobby gives it (a slash at its end) and as it comes without one
         again = self.play(models=[wild], sprites="/assets/pkm")[0]["reading"]
-        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/blaziken.gif", "/assets/pkm/mudsdale.gif"))   # the pool of 110 (2026-12-24)
+        self.assertEqual((again["seats"][0]["sprite"], again["me"]["sprite"]), ("/assets/pkm/yveltal.gif", "/assets/pkm/mudsdale.gif"))   # the sample's game (2026-12-26)
 
 
     def test_the_hint_over_the_hand_says_what_to_do_next_and_under_it_what_is_chosen(self):
@@ -3368,6 +3359,14 @@ class LayoutTests(unittest.TestCase):
         script = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("SETTLED.indexOf(stage.kind) >= 0 || playing", script)
         self.assertIn("(this.moves() ? this.ms(450) : 0) + 'ms'", script)
+
+    def test_the_settlement_prompts_of_the_two_pages_are_the_same_list(self):
+        """过河拆桥、顺手牵羊、寒冰剑的弃置段一击化 (2026-12-22, 2026-12-27): the list of the places that settle at the
+        last pick is one list on both pages -- presenter.SETTLEMENT_PROMPTS and the script's own."""
+        kept = _inside(["SETTLEMENT_PROMPTS"])["kept"]["SETTLEMENT_PROMPTS"]
+        self.assertEqual(kept, list(presenter.SETTLEMENT_PROMPTS))
+        self.assertIn("card_choice_area", kept)
+        self.assertIn("card_choice_visible_card", kept)
 
     def test_the_seats_stand_round_the_stage_the_same_way_on_both_pages(self):
         """Where the seats stand on a table that has the room for broad cards (2026-12-20, the user's UI kit: 角色区域使用横向信息卡片):

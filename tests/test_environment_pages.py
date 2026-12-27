@@ -227,19 +227,10 @@ class DismantleTests(T.unittest.TestCase):
     def test_the_two_places_are_one_question_and_its_last_pick_answers_it_whole(self) -> None:
         choice = presenter.Choice()
         choice.sync(self.model)
-        self.assertIsNone(presenter.click_tray(self.model, choice, "areas", 6))     # the area of the 钉子: down
-        self.assertEqual(choice.chosen, ["environment"])
-        view = presenter.plan(self.model, choice)
-        self.assertEqual((view["hint"], view["detail"]), ("已选移除一项局部环境", "选择一张明置牌。"))
-        self.assertIsNone(view["answer"])
-        # the second place: the tray shows the cards of the seat now, under the word of what is shown
-        tray = presenter.tray_of(self.model, choice)
-        self.assertEqual([(zone["id"], zone["label"]) for zone in tray["zones"]], [("shown", "展示牌")])
-        self.assertEqual([(item["option"], item["card"]["kind"]) for item in tray["zones"][0]["items"]],
-                         [("card:" + item["card"]["id"], kind) for kind, item in
-                          zip(("spikes", "haze"), tray["zones"][0]["items"])])
-        answer = presenter.click_tray(self.model, choice, "shown", 0)               # the 撒菱: the whole at once
-        self.assertEqual(answer, {"type": "choice", "ids": ["environment", "card:" + tray["zones"][0]["items"][0]["card"]["id"]]})
+        # the card clicked goes down in the card place with the area (2026-12-26): one click the whole settlement
+        answer = presenter.click_tray(self.model, choice, "areas", 6)               # the 钉子's card: the area and the card
+        self.assertEqual(answer, {"type": "choice", "ids": ["environment", "card:card:spades_6_C01_1"]})
+        self.assertEqual(choice.chosen, ["environment", "card:card:spades_6_C01_1"])
         view = presenter.plan(self.model, choice)
         self.assertEqual((view["hint"], view["useTip"], view["useOn"]),
                          ("已选移除一项局部环境→ 【撒菱】", "移除一项局部环境；撒菱 ♠6", True))
@@ -330,16 +321,12 @@ class PageTests(T.PageCase):
         choice.sync(model)
         view = presenter.plan(model, choice)
         self.assertIsNotNone(view["tray"])
-        index = next(i for i, item in enumerate(view["tray"]["zones"][0]["items"]) if item["option"] == "environment")
+        index = next(i for i, item in enumerate(view["tray"]["zones"][0]["items"])
+                     if item["option"] == "environment" and item["card"])
         page._tray_clicked("areas", index)
         T.settle()
-        self.assertEqual(choice.chosen, ["environment"])
-        zones = [zone["id"] for zone in presenter.tray_of(model, choice)["zones"]]
-        self.assertEqual(zones, ["shown"])
-        page._tray_clicked("shown", 0)
-        T.settle()
-        items = presenter.tray_of(model, choice)["zones"][0]["items"]
-        self.assertEqual(choice.data()["chosen"], ["environment", "card:" + items[0]["card"]["id"]])
+        # the card clicked goes down in the card place with the area (2026-12-26): one click the whole settlement
+        self.assertEqual(choice.data()["chosen"], ["environment", "card:card:spades_6_C01_1"])
 
 
 if __name__ == "__main__":
