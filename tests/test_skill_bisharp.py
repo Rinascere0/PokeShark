@@ -18,13 +18,20 @@ class TuxiTests(SkillCase):
         theirs = self.give(engine, "AI1", "sha", "tao")
         engine._player("AI1").hp = 4
         mark = len(self.texts(engine))
+        words = []
+
+        def raised(request) -> str:
+            words.append(request.message)
+            return "raise"
+
         route = Router({"mixuan:cards": LEAST, "mixuan:theirs": lambda request: option(request, value=theirs[1]),
-                        "mixuan:free": "raise"})
+                        "mixuan:free": raised})
         self.acted(engine, "play:kill", route)
         self.assertEqual(self.hp(engine, "AI1"), 2)                  # the 杀 was not answered and came in raised
         self.assertEqual([(r.player_id, r.kind) for r in route.asked], [    # the two cards are the question: no 是否发动 before it
             ("P1", "mixuan:cards"), ("P1", "mixuan:mine"),
             ("AI1", "mixuan:theirs"), ("P1", "mixuan:free"), ("AI1", "jianxiong")])
+        self.assertEqual(words, ["双方没有共同选择的牌。"])           # the buttons say the two: the message said them again
         self.assertEqual(self.hand_count(engine, "AI1"), 1)          # the target discarded the card it picked
         self.told(engine, mark, "劈斩司令发动突袭，与曹操各秘密选择了牌。", "劈斩司令发动突袭，此杀伤害+1。")
 

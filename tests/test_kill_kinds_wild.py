@@ -256,19 +256,26 @@ class TheHooksThatReadAUseTests(SkillCase):
         self.assertEqual((engine.in_state("AI1", "juji"), engine.flag("P1", "juji_given"), self.hp(engine, "AI1")), (False, None, 3))
         self.told(engine, mark, "刺龙王使用【火攻】。", "刺龙王发动狙击，此牌不可被关羽响应。", "火攻伤害")
 
-    def test_the_psychic_terrain_keeps_a_fire_kill_and_a_fire_attack_from_being_used_out_of_the_turn(self) -> None:
+    def test_the_psychic_terrain_prevents_what_a_fire_kill_a_fire_attack_and_a_kill_deal_out_of_the_turn(self) -> None:
+        # 2026-12-26, the user's word: 当一名角色于其回合外造成伤害时，防止之 -- the ban on the use gave way to
+        # this: the card is used and settles, and what it deals is prevented at the damage
         engine = self.scene(("lucario", "caocao"), environments=True)
         self.play(engine, f"play:psychic_terrain:{self.give(engine, 'P1', 'psychic_terrain')[0]}")
+        self.clear_hand(engine, "AI1")
+        self.give(engine, "AI1", "tao", suit="hearts")            # the fire attack has a card to bring out
         fire, attack, plain = self.give(engine, "P1", "sha_fire", "fire_attack", "sha")
+        self.give(engine, "P1", "shan", suit="hearts")            # the shown 桃 is red: this pays, and the blow comes
         engine.state.current_player_id = "AI1"
-        for card, name in ((fire, "火杀"), (attack, "火攻"), (plain, "杀")):
+        for card, name in ((fire, "火杀"), (plain, "杀"), (attack, "火攻")):
             with self.subTest(card=name):
-                route = Router()
+                route = Router({"fire_attack_show": FIRST,
+                                "fire_attack_discard": lambda request: option(request, category="discard")})
                 mark = len(self.texts(engine))
                 self.drive(engine, engine.use_card("P1", card, ("AI1",)), route)
-                self.assertEqual((self.asked(route), self.zone(engine, card), self.hp(engine, "AI1")), ([], "discard_pile", 4))
-                self.assertEqual(self.lines(engine, mark), [
-                    f"路卡利欧使用【{name}】。", f"精神场地：路卡利欧不能于自己的回合外主动使用【{name}】，此牌失效。"])
+                self.assertEqual((self.zone(engine, card), self.hp(engine, "AI1")), ("discard_pile", 4))
+                self.assertIn(f"路卡利欧使用【{name}】。", self.lines(engine, mark))
+                self.assertIn("精神场地：路卡利欧于自己的回合外造成的伤害被防止。", self.lines(engine, mark))
+                self.assertNotIn("受到路卡利欧造成的", "；".join(self.lines(engine, mark)))
 
 
 class TheHandChecksTests(SkillCase):

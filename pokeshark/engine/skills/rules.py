@@ -573,6 +573,8 @@ class SkillRules(SkillKit):
         # ``start``: how much the damage was before any skill had a say (what 净体's may not be lowered below)
         said = dict(source=source_id, target=target_id, amount=amount, start=amount, cards=cards,
                     kind=CARD_OF_DAMAGE.get(damage_kind), damage_kind=damage_kind, by=skill_id)
+        if self.environment_prevents(source_id, target_id):
+            return None                                 # 精神场地: nothing is modified, asked or heard of it further
         nature = self.modify("damage_nature", nature, **said)
         said["nature"] = nature
         amount = max(0, int(self.modify("damage_amount", amount, **said)))
@@ -616,6 +618,11 @@ class SkillRules(SkillKit):
         """``amount`` as the environments would have it where damage is dealt: the rules alone have no environments, and
         it is what came."""
         return amount
+
+    def environment_prevents(self, source_id: str | None, target_id: str) -> bool:
+        """Whether the environments prevent this damage outright, asked before anything else has a say: the rules
+        alone never do."""
+        return False
 
     def environment_cut_told(self, target_id: str, before: int, after_cut: int, after_floor: int) -> None:
         """The line of what ``environment_cuts`` took off: the rules alone have nothing to say."""

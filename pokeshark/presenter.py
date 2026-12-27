@@ -1591,17 +1591,27 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     view["targetable"], view["targeted"] = targetable, list(choice.targets)
 
     # a skill and the cards chosen that several kinds answer offer the menu of them (王牌, 2026-12-23, the
-    # user's word: 点哪个变哪个 -- nothing is answered while it stands): the card's own use among them
+    # user's word: 点哪个变哪个 -- nothing is answered while it stands): the card's own use among them.  The
+    # menu is the skill's question: it stands only where the skill itself turns the cards into several kinds
+    # (2026-12-26, the user's word: 舞步's one conversion asks no 当作哪种牌 -- its card goes to the seats as
+    # the conversion; the card's own use is had without the skill)
     menu: list[dict] = []
     if choice.skill is not None and choice.as_kind is None and not choice.targets and choice.cards:
         wanted = set(choice.cards)
         kinds: dict[str, str] = {}
-        for action in (*scope, *(action for action in every if not action.get("skill"))):
+        for action in scope:
             if set(cards_of(action)) != wanted:
                 continue
             kind_id = action.get("choice") or PLAIN_KIND_OF.get(action["id"].split(":")[1])
             if kind_id and kind_id not in kinds:
                 kinds[kind_id] = action["label"].replace("使用", "", 1)
+        if len(kinds) >= 2:                     # the skill turns the cards into several: which of them it is
+            for action in (action for action in every if not action.get("skill")):
+                if set(cards_of(action)) != wanted:
+                    continue
+                kind_id = action.get("choice") or PLAIN_KIND_OF.get(action["id"].split(":")[1])
+                if kind_id and kind_id not in kinds:
+                    kinds[kind_id] = action["label"].replace("使用", "", 1)
         if len(kinds) >= 2:
             menu = [{"id": f"as_kind:{kind_id}", "text": kinds[kind_id], "card": None, "look": "",
                      "checked": False, "tip": ""}

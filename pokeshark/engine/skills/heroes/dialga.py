@@ -79,8 +79,8 @@ class Shilv(Skill):
         yield from g.discard((paid[0],))
         choice = yield from g.ask_one(holder, g.prompt_of(self, holder, step="choose"), self.name,
                                       "选择其一。",
-                                      (("extra", f"①{g.name(seat)}执行一个额外出牌阶段", "first"),
-                                       ("draw", "②你与其各摸一张牌", "first")))
+                                      (("extra", f"{g.name(seat)}执行一个额外出牌阶段", "first"),
+                                       ("draw", "你与其各摸一张牌", "first")))
         if choice == "extra":
             g.say(self, holder, f"{g.name(seat)}将于下个回合开始时执行一个额外出牌阶段")
             g.extra_play_phase(seat)

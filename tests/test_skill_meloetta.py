@@ -47,6 +47,8 @@ class JiepaiTests(SkillCase):
         self.assertEqual(self.asked(route), [("AI1", "flash"), ("AI1", "jianxiong"), ("AI1", "flash"),
                                              ("AI1", "jianxiong"), ("P1", "jiepai:target"),
                                              ("AI1", "flash"), ("AI1", "jianxiong")])
+        ask = next(request for request in route.asked if request.kind == "jiepai:target")
+        self.assertTrue(ask.message.startswith("是否发动【节拍】"))   # 2026-12-26, the user's word: the ask names the skill
         self.assertEqual(self.hp(engine, "AI1"), 1)
         self.assertEqual(self.lines(engine, mark)[-4:], [
             "美洛耶塔发动节拍，节拍：对曹操额外结算一次。",
@@ -131,6 +133,8 @@ class JiepaiTests(SkillCase):
         route = Router({"jiepai": FIRST})                                # the 桃's own yes: it settles on its user
         self.drive(engine, engine.use_card("P1", card_id), route)
         self.assertEqual(self.asked(route), [("P1", "jiepai")])
+        ask = next(request for request in route.asked if request.kind == "jiepai")
+        self.assertTrue(ask.message.startswith("是否发动【节拍】"))
         self.assertEqual(self.hp(engine, "P1"), 3)
         self.told(engine, mark, "美洛耶塔使用【桃】。", "美洛耶塔回复1点体力，当前2/3。",
                   "美洛耶塔发动节拍，节拍：对美洛耶塔额外结算一次。", "【桃】对美洛耶塔额外结算一次。",

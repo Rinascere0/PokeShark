@@ -1891,23 +1891,9 @@ class GameEngine(EnvironmentRules, SkillRules):
                             display_kind: str, by: str | None = None, card_color_override: str | None = None,
                             virtual_card: bool = False, area_choice: str | None = None,
                             nature: str | None = None, counted: bool = True) -> Generator[Any, Any, None]:
-        """What a card does once it has been used, as the environments of 万象天境 have their say about it: 精神场地
-        keeps a character from using a card that deals damage outside its own turn (``_environment_blocks_use``: the
-        card is spent for nothing, and no skill hears of it), and 电气场地 draws for the third card used in a play
-        phase once it is settled (``_environment_card_resolved``).  Where the pack is off it is the settling alone."""
-        if not self.environment_on():
-            yield from self._settle_resolving_card(actor, card_id, material_ids, targets, display_kind=display_kind,
-                                                   by=by, card_color_override=card_color_override,
-                                                   virtual_card=virtual_card, area_choice=area_choice,
-                                                   nature=nature, counted=counted)
-            return
-        if self._environment_blocks_use(actor.player_id, display_kind):
-            self._append_log(f"精神场地：{self._hero_name(actor)}不能于自己的回合外主动使用【{CARD_KIND_BY_ID[display_kind].name}】，"
-                             f"此牌失效。")
-            for material_id in material_ids:
-                if self._zone("resolving").card_ids.count(material_id):
-                    self._discard_card(material_id)
-            return
+        """What a card does once it has been used.  电气场地 draws for the third card used in a play phase once it is
+        settled (``_environment_card_resolved``); 精神场地 has its say where the damage is dealt
+        (``environment_prevents``), not where the card is used.  Where the pack is off it is the settling alone."""
         yield from self._settle_resolving_card(actor, card_id, material_ids, targets, display_kind=display_kind,
                                                by=by, card_color_override=card_color_override,
                                                virtual_card=virtual_card, area_choice=area_choice,

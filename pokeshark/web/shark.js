@@ -617,15 +617,25 @@
             view.detail = HINT_CLICK_SEATS.replace('{}', seatWords(seatsNeeded(offering)));
         }
         // a skill and the cards chosen that several kinds answer offer the menu of them (王牌, 2026-12-23,
-        // the user's word: 点哪个变哪个 -- nothing is answered while it stands): the card's own use among them
+        // the user's word: 点哪个变哪个 -- nothing is answered while it stands): the card's own use among
+        // them.  The menu is the skill's question: it stands only where the skill itself turns the cards into
+        // several kinds (2026-12-26, the user's word: 舞步's one conversion asks no 当作哪种牌 -- its card
+        // goes to the seats as the conversion; the card's own use is had without the skill)
         var menu = [];
         if (choice.skill !== null && choice.asKind === null && !choice.targets.length && choice.cards.length) {
             var kinds = {};
-            every.concat(scope).forEach(function (action) {
+            scope.forEach(function (action) {
                 if (!sameSet(cardsOf(action), choice.cards)) return;
                 var kindId = action.choice || PLAIN_KIND_OF[action.id.split(':')[1]];
                 if (kindId && kinds[kindId] === undefined) kinds[kindId] = action.label.replace('使用', '');
             });
+            if (Object.keys(kinds).length >= 2) {          // the skill turns the cards into several: which of them
+                every.forEach(function (action) {
+                    if (action.skill || !sameSet(cardsOf(action), choice.cards)) return;
+                    var kindId = action.choice || PLAIN_KIND_OF[action.id.split(':')[1]];
+                    if (kindId && kinds[kindId] === undefined) kinds[kindId] = action.label.replace('使用', '');
+                });
+            }
             var names = Object.keys(kinds);
             if (names.length >= 2) {
                 names.sort(function (one, two) {
