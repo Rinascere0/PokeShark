@@ -13,15 +13,15 @@
 - **测试**（期望值是 `tools/make_faces.py` 打印的格）：三处纸牌读法照实改——`test_shark_presenter` 的 ArtTests（`PAPER_OF_THE_PACK` 清空、计数 (18,0,61,61,61)、主题地址 87 → 89、「纸牌等到有脸」一测改为「包的十八种照常有脸」）、`test_shark_serve` 的 /art/（59 → 61，`CARD_KINDS` 全有）、`test_environment_data` 的 ThemeTests（高速旋转的脸钉住，计数 59 → 61，测试名随读法改）。
 - **看过**：网页真浏览器、桌面离屏，牌堆与手牌里两张新脸的图在本轮目录（`~/workspace/pbe_shark_faces2/look/`）。
 
-## 未发布
-
-
 ### 万象天境的两张清场锦囊各两张（2026-12-27）
 
 用户的话：「清除浓雾和高速旋转改成两张。使得依然红黑平衡。」包 C01 从 20 张到 **22 张**：高速旋转加 ♣J、清除浓雾加 ♥J——两张锦囊各两张，红黑各 11（原各 10），点数仍铺在 6 到 Q。包的说明（`data/packs.py` 的 note，两页的开局设置与图鉴都写它）、`docs/RULES_CORE.md` 第 9 行与第 15 条随改；主题随数据重建，setup 样本随说明重写（1 行）。
 
 - **哪几局可能不同（录之前写下）**：只有**开了 C01 的局**（牌堆 180 → 182，洗牌次序变，发到手里的牌跟着变）；两份语料都不开包，**一字节不变**。开包的对局测试里只有 `tests/test_skill_mew.py` 的动指一测钉了牌堆顶的撒菱是哪一张（♥6 → ♠6，`top()` 取牌堆里第一张该类牌），照实改钉；`tests/test_environment*.py` 的场景 facts 重印（发牌移位 6 条，其余逐条比对未变）。
 - **测试**：`tests/test_environment_data.py` 按新表重钉（22 张、红黑 11/11、两张锦囊各 2、牌堆 182/174、C01 计数 22）；`tests/test_environment.py`、`tests/test_environment_ai.py`、`tests/test_environment_pages.py` 与六个人物测试模块跑过全绿。
+
+## 未发布
+
 
 ### 锦囊点一下是选、点「使用」才出；手牌拖到牌桌上用（2026-12-25～26）
 
