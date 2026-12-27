@@ -80,7 +80,7 @@ class DongzhiTests(SkillCase):
                          [("AI1.hazard", "spikes", spikes, "P1", "AI1")])
         self.assertEqual(self.zone(engine, tao), "P1.hand")           # the 桃 of a full hand is not usable: it was given
         self.assertEqual([line for line in self.lines(engine, mark) if "动指" in line or "亮出" in line], [
-            "亮出牌堆顶1张牌：【撒菱】（hearts:6）。",       # the first 撒菱 of the draw pile: ♥6 on the deck of 180 (the 军争篇 merged in)
+            "亮出牌堆顶1张牌：【撒菱】（spades:6）。",       # the first 撒菱 of the draw pile: ♠6 on the deck of 182 (the pack's two tricks two each, 2026-12-27)
             "梦幻发动动指，动指：记录撒菱的类别并使用之。",
             "梦幻发动动指，使用【撒菱】。",
             "亮出牌堆顶1张牌：【桃】（hearts:4）。",

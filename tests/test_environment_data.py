@@ -1,12 +1,13 @@
-"""The data of the pack 万象天境 (C01, the draft's sections 1.8 and 7; 2026-12-23): its twenty cards and their kinds, the
-pack beside any pool of heroes, the deck of a game laid out with it, the words the theme has for it, and what the codex
-says of it.  How the cards play is ``tests/test_environment.py``; what a page shows of them is
+"""The data of the pack 万象天境 (C01, the draft's sections 1.8 and 7; 2026-12-23): its twenty-two cards and their
+kinds, the pack beside any pool of heroes, the deck of a game laid out with it, the words the theme has for it, and
+what the codex says of it.  How the cards play is ``tests/test_environment.py``; what a page shows of them is
 ``tests/test_environment_pages.py``.
 
 The numbers here are what the tree printed the same evening, after the 军争篇 was merged in: the deck of the rules is
-the 160 of ``docs/RULES_CORE.md`` (section 5, item 16), a game with the pack is dealt from 180, and the three older
-kinds of card count 45 kinds where they counted 32.  The pack's own twenty cards, its kinds and its words are as they
-were."""
+the 160 of ``docs/RULES_CORE.md`` (section 5, item 16), a game with the pack is dealt from 182, and the three older
+kinds of card count 45 kinds where they counted 32.  The pack's own cards, its kinds and its words are as the data
+gives them; since 2026-12-27 the two tricks that clear environments are two each (the user's word, red and black
+still balanced)."""
 
 from __future__ import annotations
 
@@ -27,10 +28,11 @@ PRINTS = (
     ("spades", "6", "spikes"), ("hearts", "6", "spikes"), ("diamonds", "8", "stealth_rock"), ("clubs", "9", "stealth_rock"),
     ("spades", "8", "toxic_spikes"), ("spades", "9", "sticky_web"),
     ("spades", "J", "haze"), ("hearts", "Q", "mist"), ("diamonds", "J", "safeguard"), ("hearts", "9", "heal_bell"),
-    ("diamonds", "7", "rapid_spin"), ("clubs", "Q", "defog"),
+    ("diamonds", "7", "rapid_spin"), ("clubs", "J", "rapid_spin"), ("clubs", "Q", "defog"), ("hearts", "J", "defog"),
 )
-"""The twenty prints by their suit, their rank and their kind, in the order the data lists them (the draft's 7.7: the
-weather, the terrain, the hazards, the auras, then the two tricks that clear environments)."""
+"""The twenty-two prints by their suit, their rank and their kind, in the order the data lists them (the draft's 7.7: the
+weather, the terrain, the hazards, the auras, then the two tricks that clear environments -- two each since 2026-12-27,
+the user's word)."""
 
 ENVIRONMENT_KINDS = (
     ("sunny_day", "大晴天", "weather"), ("rain_dance", "求雨", "weather"), ("sandstorm", "沙暴", "weather"),
@@ -51,28 +53,31 @@ def environment_kinds() -> list[card_data.CardKindDefinition]:
 
 
 class CardDataTests(unittest.TestCase):
-    def test_the_pack_holds_twenty_prints_each_of_its_own_kind_in_the_order_of_its_table(self) -> None:
+    def test_the_pack_holds_twenty_two_prints_each_of_its_own_kind_in_the_order_of_its_table(self) -> None:
         cards = card_data.C01_DEFINITIONS
         self.assertEqual([(card.suit.value, card.rank, card.kind_id) for card in cards], list(PRINTS))
         self.assertEqual([card.name for card in cards], [card_data.CARD_KIND_BY_ID[kind].name for _, _, kind in PRINTS])
         self.assertEqual([card.definition_id for card in cards], [f"{suit}_{rank}_C01_1" for suit, rank, _ in PRINTS])
-        self.assertEqual([(card.edition, card.copy_number) for card in cards], [(card_data.Edition.C01, 1)] * 20)
+        self.assertEqual([(card.edition, card.copy_number) for card in cards], [(card_data.Edition.C01, 1)] * 22)
         self.assertEqual([card.point for card in cards], [card_data.RANK_POINTS[card.rank] for card in cards])
         self.assertEqual([card_data.CARD_BY_ID[card.definition_id] for card in cards], list(cards))
 
-    def test_the_suits_are_ten_red_and_ten_black_over_the_ranks_six_to_the_queen(self) -> None:
-        """The draft leaves the suits and the ranks to the project (7.7): ten red and ten black, over the ranks from 6 to Q."""
+    def test_the_suits_are_eleven_red_and_eleven_black_over_the_ranks_six_to_the_queen(self) -> None:
+        """The draft leaves the suits and the ranks to the project (7.7): eleven red and eleven black over the ranks from 6
+        to Q (ten and ten of twenty until 2026-12-27: the user's word made the two tricks two each)."""
         cards = card_data.C01_DEFINITIONS
         red = [card for card in cards if card.suit in (card_data.Suit.HEARTS, card_data.Suit.DIAMONDS)]
-        self.assertEqual((len(red), len(cards) - len(red)), (10, 10))
+        self.assertEqual((len(red), len(cards) - len(red)), (11, 11))
         self.assertEqual(sorted({card.rank for card in cards}), sorted({"6", "7", "8", "9", "10", "J", "Q"}))
         # no two prints alike in suit and rank
-        self.assertEqual(len({(card.suit, card.rank) for card in cards}), 20)
-        # the counts the draft names: the weather, the terrain, 黑雾, 白雾, 神秘守护 and 治愈铃声 one each, 撒菱 and 隐形岩 two
+        self.assertEqual(len({(card.suit, card.rank) for card in cards}), 22)
+        # the counts: the draft's -- the weather, the terrain, 黑雾, 白雾, 神秘守护 and 治愈铃声 one each, 撒菱 and
+        # 隐形岩 two -- and, since 2026-12-27 (the user's word), the two tricks two each
         counts: dict[str, int] = {}
         for card in cards:
             counts[card.kind_id] = counts.get(card.kind_id, 0) + 1
-        self.assertEqual(counts, {kind: (2 if kind in ("spikes", "stealth_rock") else 1) for _, _, kind in PRINTS})
+        self.assertEqual(counts, {kind: (2 if kind in ("spikes", "stealth_rock", "rapid_spin", "defog") else 1)
+                                  for _, _, kind in PRINTS})
 
     def test_sixteen_kinds_in_four_subtypes_and_two_tricks_are_the_fourth_kind_of_card(self) -> None:
         kinds = environment_kinds()
@@ -111,11 +116,11 @@ class CardDataTests(unittest.TestCase):
 class DeckDataTests(unittest.TestCase):
     def test_the_rules_deck_is_whole_and_the_pack_comes_after_it(self) -> None:
         self.assertEqual(len(card_data.CARD_DEFINITIONS), 160)          # the 108 as they were taken over and the 军争 52
-        self.assertEqual(len(card_data.ALL_CARD_DEFINITIONS), 180)
-        self.assertEqual((len(card_data.CARD_BY_ID), card_data.CARD_BY_ID["hearts_7_C01_1"].name), (180, "大晴天"))
+        self.assertEqual(len(card_data.ALL_CARD_DEFINITIONS), 182)
+        self.assertEqual((len(card_data.CARD_BY_ID), card_data.CARD_BY_ID["hearts_7_C01_1"].name), (182, "大晴天"))
         self.assertIs(deck_definitions(), card_data.CARD_DEFINITIONS)
         self.assertEqual(deck_definitions(("C01",)), card_data.CARD_DEFINITIONS + card_data.C01_DEFINITIONS)
-        self.assertEqual([card.edition.value for card in deck_definitions(("C01",))].count("C01"), 20)
+        self.assertEqual([card.edition.value for card in deck_definitions(("C01",))].count("C01"), 22)
 
 
 class PackDataTests(unittest.TestCase):
@@ -124,7 +129,7 @@ class PackDataTests(unittest.TestCase):
         self.assertEqual([pack.pack_id for pack in pack_data.PACKS], ["B00", "E01", "E02", "E03", "E04", "E05", "L00", "C01"])
         self.assertEqual([len(pack.heroes) for pack in pack_data.PACKS], [27, 9, 9, 9, 9, 9, 13, 0])
         self.assertEqual((pack_data.PACK_BY_ID["C01"].name, pack_data.PACK_BY_ID["C01"].note),
-                         ("万象天境", "环境牌包，20 张：天气、场地、钉子、光环四类环境牌与两张清场锦囊"))
+                         ("万象天境", "环境牌包，22 张：天气、场地、钉子、光环四类环境牌与清场的两张锦囊各两张"))
         self.assertEqual(pack_data.CARD_PACKS, ("C01",))
         self.assertEqual(pack_data.HERO_PACKS, ("B00", "E01", "E02", "E03", "E04", "E05", "L00"))
         self.assertEqual(len(pack_data.wild_heroes()), 85)
@@ -158,19 +163,19 @@ class PackDataTests(unittest.TestCase):
 
 
 class MatchTests(unittest.TestCase):
-    """A game laid out with the pack: its deck is the 180 (the rules' 160 and the pack's 20), its state names the pack,
+    """A game laid out with the pack: its deck is the 182 (the rules' 160 and the pack's 22), its state names the pack,
     and a game without it is the rules' deck alone."""
 
-    def test_a_game_with_the_pack_is_dealt_from_the_180_and_names_the_pack(self) -> None:
+    def test_a_game_with_the_pack_is_dealt_from_the_182_and_names_the_pack(self) -> None:
         roster = resolve_roster(mode_id="duel", player_hero_id="guanyu", seed=20261207, hero_pool="standard+C01")
         state = create_match(roster, human_player_ids=frozenset({HUMAN}))
-        self.assertEqual((roster.hero_pool, state.card_packs, len(state.cards)), ("standard+C01", ("C01",), 180))
+        self.assertEqual((roster.hero_pool, state.card_packs, len(state.cards)), ("standard+C01", ("C01",), 182))
         editions = [card_data.CARD_BY_ID[card.definition_id].edition.value for card in state.cards.values()]
         self.assertEqual((editions.count("standard"), editions.count("EX"), editions.count("contention"), editions.count("C01")),
-                         (104, 4, 52, 20))
+                         (104, 4, 52, 22))
         deck = state.zones["draw_pile"].card_ids
-        self.assertEqual(len(deck), 172)             # the 180 less the eight dealt (four each)
-        self.assertEqual(sum(1 for card_id in deck if card_data.CARD_BY_ID[card_id[5:]].edition is card_data.Edition.C01), 19)
+        self.assertEqual(len(deck), 174)             # the 182 less the eight dealt (four each)
+        self.assertEqual(sum(1 for card_id in deck if card_data.CARD_BY_ID[card_id[5:]].edition is card_data.Edition.C01), 22)
 
     def test_a_game_without_the_pack_is_the_rules_deck_and_none_of_the_pack(self) -> None:
         state = create_match(resolve_roster(mode_id="duel", player_hero_id="guanyu", seed=20261207, hero_pool="standard"),
@@ -193,7 +198,7 @@ class MatchTests(unittest.TestCase):
         drawn.start()
         self.assertEqual((drawn.setup.hero_pool, drawn._engine.state.card_packs, len(heroes_of_pool(drawn.setup.hero_pool))),
                          ("wild+C01", ("C01",), 85))
-        self.assertEqual(len(drawn._engine.state.cards), 180)
+        self.assertEqual(len(drawn._engine.state.cards), 182)
         # a game that names no pack of cards: no environment area, the rules' deck alone -- whatever the course of the game
         plain = Table(TableSetup(mode="duel", hero="guanyu", seed=20261207), presentation=True, pace=lambda kind: 1)
         plain.start()
@@ -214,7 +219,7 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(theme.data["card_categories"],
                          {"basic": "基本牌", "trick": "锦囊牌", "equipment": "装备牌", "environment": "环境牌"})
         self.assertEqual(theme.data["packs"]["C01"],
-                         {"name": "万象天境", "note": "环境牌包，20 张：天气、场地、钉子、光环四类环境牌与两张清场锦囊"})
+                         {"name": "万象天境", "note": "环境牌包，22 张：天气、场地、钉子、光环四类环境牌与清场的两张锦囊各两张"})
         self.assertEqual(list(theme.data["packs"]), ["B00", "E01", "E02", "E03", "E04", "E05", "L00", "C01"])
         words = theme.data["cards"]
         for kind_id, name, subtype in ENVIRONMENT_KINDS:
