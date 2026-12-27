@@ -374,14 +374,14 @@ class EnvironmentRules:
             self._append_log(f"撒菱：{name}的装备区没有牌，失去1点体力。")
             yield from self.lose_hp(player_id, 1)
         elif hazard.kind_id == "stealth_rock":
-            if len(self._zone(player.equipment_zone_id).card_ids) < 2:
+            if not self._zone(player.equipment_zone_id).card_ids:
                 return
             worn = self._free_equipment(player_id)
             answer = "lose"
             if worn:
                 answer = yield from self._ask(
                     player_id, "environment_stealth_rock", "隐形岩",
-                    "你的装备区至少有两张牌：须弃置一张装备牌，否则失去1点体力。",
+                    "你的装备区有牌：须弃置一张装备牌，否则失去1点体力。",
                     (ChoiceOption("lose", "失去1点体力", "pass"),
                      *(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id) for card_id in worn)),
                 )

@@ -28,8 +28,8 @@ from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.skills.base import AnyGenerator, Skill
 from pokeshark.table import Table, TableSetup
 
-from tests.skill_case import (PASS, Router, SkillCase, clear_hand, drive, finish_turn, give, hand_count, harm, hp, kinds, play,
-                              texts, zone)
+from tests.skill_case import (PASS, Router, SkillCase, clear_hand, drive, equip, finish_turn, give, hand_count, harm, hp, kinds,
+                              option, play, texts, zone)
 
 FIVE = ("xatu", "caocao", "liubei", "guanyu", "zhangfei")
 """P1 is 预言鸟 and four standard heroes: no skill of these seats comes between a test and the environments."""
@@ -510,6 +510,40 @@ class EnvironmentRuleTests(unittest.TestCase):
 
     def test_an_extra_turn_does_not_count_and_a_skipped_turn_does(self) -> None:
         self.read("what_turns_count")
+
+    def test_the_stealth_rock_asks_where_the_equipment_area_has_a_card(self) -> None:
+        # 2026-12-27, the user's word: the condition is that the area HAS a card -- it took two before
+        engine = scene()
+        (rock,) = give(engine, "P1", "stealth_rock")
+        play(engine, f"play:stealth_rock:{rock}:AI1")
+        (shield,) = equip(engine, "AI1", "renwang_shield")
+        mark = len(texts(engine))
+        finish_turn(engine, Router({"environment_stealth_rock": lambda request: option(request, category="discard")}))
+        self.assertIn("隐形岩：曹操弃置装备区的【仁王盾】。", texts(engine)[mark:])
+        self.assertNotIn("隐形岩：曹操失去1点体力。", texts(engine)[mark:])
+
+    def test_the_stealth_rock_does_nothing_where_the_area_is_empty(self) -> None:
+        engine = scene()
+        (rock,) = give(engine, "P1", "stealth_rock")
+        play(engine, f"play:stealth_rock:{rock}:AI1")
+        mark = len(texts(engine))
+        finish_turn(engine)
+        self.assertEqual([line for line in texts(engine)[mark:] if "隐形岩" in line], [])
+
+    def test_an_environment_card_recasts_for_a_fresh_card(self) -> None:
+        # 2026-12-27, the user's word: 所有环境牌均可重铸 -- the 铁索连环's way, under the card's own name
+        engine = scene()
+        (terrain,) = give(engine, "P1", "psychic_terrain")
+        (rock,) = give(engine, "P1", "stealth_rock")
+        self.assertEqual(sorted(a.action_id.split(":")[0] for a in engine.available_actions("P1")
+                                if terrain in a.action_id or rock in a.action_id),
+                         ["play", "play", "play", "recast", "recast"])   # the use and the recast, each; the rock
+                                                                         # names anyone, itself included
+        before = hand_count(engine, "P1")
+        mark = len(texts(engine))
+        self.assertTrue(play(engine, f"recast:{terrain}"))
+        self.assertEqual((zone(engine, terrain), hand_count(engine, "P1")), ("discard_pile", before))  # one for one
+        self.assertIn("预言鸟重铸【精神场地】，摸一张牌。", texts(engine)[mark:])
 
     def test_the_weather_goes_with_its_setter_and_a_local_one_with_its_target(self) -> None:
         self.read("the_setter_dies")

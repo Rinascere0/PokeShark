@@ -636,6 +636,11 @@ class GameEngine(EnvironmentRules, SkillRules):
                 found.append(self._action(f"play:{kind_id}:{card_id}:{target_id}", f"使用【{name}】", intent((target_id,))))
             if seats == ():
                 found.append(self._action(f"play:{kind_id}:{card_id}", f"使用【{name}】", intent()))
+            if by is None:
+                # 重铸 (2026-12-27, the user's word: 所有环境牌均可重铸): the card goes for a fresh one, as the
+                # 铁索连环's does -- not using the card, and never where a skill has it used at once
+                found.append(self._action(f"recast:{card_id}", f"重铸【{name}】",
+                                          ActionIntent(actor_id, card_id, choice="recast")))
         elif by is None and kind_id == "rapid_spin" and self.environment_cleared_by_spin(actor_id):
             found.append(self._action(f"play:rapid_spin:{card_id}", f"使用【{name}】", intent()))
         elif by is None and kind_id == "defog":
@@ -1813,7 +1818,8 @@ class GameEngine(EnvironmentRules, SkillRules):
         is_guose = skill == "guose"
         card_id = intent.cost_card_ids[0] if (is_wusheng or is_longdan or is_spear or is_qixi or is_guose) else intent.card_id
         if (skill is None and intent.choice == "recast"
-                and self._definition(card_id).kind_id == "iron_chain"):
+                and (self._definition(card_id).kind_id == "iron_chain"
+                     or self._definition(card_id).category is CardCategory.ENVIRONMENT)):
             yield from self._resolve_recast(actor, card_id)
             return
         material_ids = intent.cost_card_ids if is_spear else (card_id,)
@@ -2550,19 +2556,21 @@ class GameEngine(EnvironmentRules, SkillRules):
         return False
 
     def _resolve_recast(self, actor: PlayerState, card_id: str) -> Generator[Any, Any, None]:
-        """铁索连环 recast: the card is thrown away and one card is drawn (the 军争 rules, 2026-12-23)."""
-        self._append_log(f"{self._hero_name(actor)}重铸【铁索连环】，摸一张牌。", cards=(card_id,))
+        """Recast (重铸): the card is thrown away and one card is drawn (the 军争 rules, 2026-12-23; the environment
+        cards of 万象天境 recast too, 2026-12-27, the user's word)."""
+        name = self._definition(card_id).name
+        self._append_log(f"{self._hero_name(actor)}重铸【{name}】，摸一张牌。", cards=(card_id,))
         yield from self._discard_with_loss_triggers(card_id)
         # the card thrown away stands on the stage as a discard's does: a result with no cards of its own keeps
         # what stood before it, and that was the action before
-        yield from self._present_action("discard", actor.player_id, card_ids=(card_id,), label="重铸【铁索连环】")
+        yield from self._present_action("discard", actor.player_id, card_ids=(card_id,), label=f"重铸【{name}】")
         drawn = self._draw_cards(1, "重铸")
         if drawn is not None:
             for item in drawn:
                 self._move(item, actor.hand_zone_id, owner_id=actor.player_id,
                            controller_id=actor.player_id, visibility=Visibility.OWNER_ONLY)
             yield from self.fire("cards_obtained", only=actor.player_id, cards=tuple(drawn), how="skill")
-        yield from self._present_action("result", actor.player_id, label="重铸【铁索连环】")
+        yield from self._present_action("result", actor.player_id, label=f"重铸【{name}】")
 
     def _resolve_fire_attack(self, source_id: str, target_id: str, card_id: str) -> Generator[Any, Any, None]:
         """火攻: the target shows one card of its hand, and the user may throw one hand card of the suit it showed

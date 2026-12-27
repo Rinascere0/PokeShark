@@ -2359,6 +2359,46 @@ class ChoiceTests(unittest.TestCase):
                          ["as_kind:sha", "as_kind:jiu", "as_kind:duel"])   # the card's own use among them
         self.assertEqual((view["useOn"], view["targetable"], view["answer"]), (False, [], None))
 
+    def test_the_ways_no_seat_tells_apart_have_their_menu(self):
+        """A weather's or a terrain's use and its 重铸 (2026-12-27, the user's word: 所有环境牌均可重铸) are two plain
+        actions and neither names a seat: the menu of them stands, 点哪个算哪个, and the click that picks a whole one
+        sends it (the 桃 and the 酒 of the as_kind branch).  Where a seat tells the ways apart -- a hazard's or an
+        aura's recast, the 铁索连环's -- no menu stands: 使用 with nothing chosen is the recast."""
+        model = first_stop(dict(DUEL, hero="meloetta", hero_pool="all"), PLAY)
+        card = dict(model["hand"][0], id="card:probe_terrain", kind="psychic_terrain", name="精神场地",
+                    category="environment", suit="hearts", rank="8", red=True)
+
+        def an_action(id_, label, choice, targets=()):
+            return {"id": id_, "label": label, "card": dict(card), "skill": None, "skill_name": None,
+                    "skill_text": "", "targets": list(targets), "target_names": [], "cost": [], "choice": choice,
+                    "most": 1, "whole": False}
+
+        terrain = dict(model, hand=[card], request=dict(model["request"], actions=[
+            an_action("play:psychic_terrain:card:probe_terrain", "使用【精神场地】", None),
+            an_action("recast:card:probe_terrain", "重铸【精神场地】", "recast")]))
+        choice = presenter.Choice()
+        choice.sync(terrain)
+        self.assertIsNone(presenter.click_card(terrain, choice, "card:probe_terrain"))
+        view = presenter.plan(terrain, choice)
+        self.assertEqual([entry["id"] for entry in view["buttons"]], ["as_kind:psychic_terrain", "as_kind:recast"])
+        self.assertEqual((view["useOn"], view["answer"], view["targetable"]), (False, None, []))
+        self.assertEqual(presenter.click_button(terrain, choice, "as_kind:recast"),
+                         {"type": "action", "id": "recast:card:probe_terrain"})          # the recast is whole: the click sends it
+        choice = presenter.Choice()
+        choice.sync(terrain)
+        presenter.click_card(terrain, choice, "card:probe_terrain")
+        self.assertEqual(presenter.click_button(terrain, choice, "as_kind:psychic_terrain"),
+                         {"type": "action", "id": "play:psychic_terrain:card:probe_terrain"})
+        rock = dict(model, hand=[card], request=dict(model["request"], actions=[
+            an_action("play:stealth_rock:card:probe_terrain:P2", "使用【隐形岩】", None, targets=["P2"]),
+            an_action("recast:card:probe_terrain", "重铸【隐形岩】", "recast")]))
+        choice = presenter.Choice()
+        choice.sync(rock)
+        presenter.click_card(rock, choice, "card:probe_terrain")
+        view = presenter.plan(rock, choice)
+        self.assertEqual([entry["id"] for entry in view["buttons"] if entry["id"].startswith("as_kind:")], [])
+        self.assertEqual(presenter.use(rock, choice), {"type": "action", "id": "recast:card:probe_terrain"})
+
     def test_the_hint_of_a_prompt_is_what_it_asks_and_under_it_what_it_says_of_it(self):
         """A prompt: the hint is its title and under it its message -- the rules' own words --, with how many answers it
         takes where it takes several; the whole sentence is the two of them.  Where nothing is asked of the player: whose
