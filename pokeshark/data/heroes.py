@@ -305,7 +305,7 @@ _hero("conkeldurr", "修缮老头", Faction.WILD, Gender.NONE, 4, (
     ("quanli", "全力", "锁定技，手牌中的非延时伤害锦囊均视为普通【杀】。黑色【杀】无距离限制，每回合首张红色【杀】伤害+1。出牌阶段可额外使用一张【杀】。", False, "locked"),
 ), region=Region.UNOVA)
 _hero("porygonz", "3D龙Z", Faction.WILD, Gender.NONE, 3, (
-    ("xiazai", "下载", "准备阶段，你可选择一名攻击范围外的其他角色。若其手牌数大于装备数，获得其一张手牌；否则获得其一张装备牌。", False),
+    ("xiazai", "下载", "准备阶段，你可选择一名其他角色。若其手牌数大于装备数，获得其一张手牌；否则获得其一张装备牌。", False),
     ("fenxi", "分析", "每回合限一次，摸牌阶段外获得牌后，你可将一张手牌背面置于其他角色处，称为【码】（每人一张，合计两张）。其使用或打出同花色牌时，你可弃置【码】令此牌无效。其结束回合时弃置其【码】。", False),
 ), region=Region.SINNOH)
 _hero("espeon", "太阳精灵", Faction.WILD, Gender.NONE, 3, (

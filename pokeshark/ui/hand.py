@@ -12,6 +12,10 @@ than the room there is.
 A card that is chosen stands raised out of the row, where it is; a card the mouse rests on, and that can be clicked,
 stands a little out of it and over the cards beside it, and shows its whole face while the mouse is on it.
 
+With the left button down on a card that can be clicked, where the mouse goes and where it comes up are told on
+(2026-12-25, the user's word: 手牌使用拖动法使用): the page drags the card to where it is used (``ui/page.py``,
+``SharkPage._card_dragged``), and while it is dragged the card stands half-seen in its place (``set_dragging``).
+
 While a prompt is answered in the hand whose answers are the person's own cards and some of them are not in the hand
 (``presenter.loans_of``: a card the seat has equipped, one lying in its judgement area, one of its piles), those stand
 in the row too, on loan: after the cards of the hand, a wider gap before them and a whole card apart, each whole and
@@ -94,6 +98,10 @@ class HandView(QWidget):
     are dim."""
 
     clicked = pyqtSignal(str)
+    dragged = pyqtSignal(str, QPoint)
+    dropped = pyqtSignal(str, QPoint)
+    """The mouse went on with the left button down on a card of the hand that can be clicked, further than a drag begins, and where it
+    came up (``CardFace``): the card, and where the mouse is, in the pixels of the screen."""
     row_changed = pyqtSignal()
     """Said when the hand was made another height for the size its cards are drawn at (``_say_row``): the page it is on
     says its least size again (``SharkPage._keep_least``)."""
@@ -113,6 +121,12 @@ class HandView(QWidget):
 
     def face(self, card_id: str) -> CardFace | None:
         return self._faces.get(card_id)
+
+    def set_dragging(self, card_id: str | None) -> None:
+        """The card ``card_id`` of the hand is dragged to where it is used (None: none is): it stands half-seen in its place meanwhile
+        (``CardFace.set_dragging``)."""
+        for other, face in self._faces.items():
+            face.set_dragging(other == card_id)
 
     def chosen(self) -> list[str]:
         """The ids of the cards that are down."""
@@ -149,6 +163,8 @@ class HandView(QWidget):
             if face is None:
                 face = CardFace("hand", self, strip=True)
                 face.clicked.connect(self.clicked)
+                face.dragged.connect(self.dragged)
+                face.dropped.connect(self.dropped)
                 face.installEventFilter(self)            # the mouse coming onto a card and leaving it
                 self._faces[card["id"]] = face
             offered = bool(card.get("option"))

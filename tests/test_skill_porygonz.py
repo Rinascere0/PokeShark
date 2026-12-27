@@ -50,7 +50,7 @@ class XiazaiTests(SkillCase):
         self.assertEqual((self.kinds(engine, "P1"), self.kinds(engine, "AI2")), (["tao"], ["duel"]))
         self.told(engine, 0, "3D龙Z发动下载，获得吕布一张手牌。")
 
-    def test_saying_no_takes_nothing_and_nobody_is_named_where_the_others_are_in_reach(self) -> None:
+    def test_saying_no_takes_nothing(self) -> None:
         engine = self.scene(TABLE)
         self.clear_hand(engine)
         self.give(engine, "AI2", "tao", "duel")
@@ -59,13 +59,20 @@ class XiazaiTests(SkillCase):
         self.assertEqual(self.asked(route), [("P1", "xiazai:target")])
         self.assertEqual(self.hand_count(engine, "P1"), 0)
         self.assertEqual(self.kinds(engine, "AI2"), ["tao", "duel"])
-        engine = self.scene(("porygonz", "guanyu"))                         # a duel: the other is a neighbour
+
+    def test_a_neighbour_is_a_target_too_the_range_condition_is_gone(self) -> None:
+        """2026-12-27, the user's word (去掉范围条件): the skill named a seat outside the attack range alone, and in
+        a three-seat game both other seats stand a distance 1 away and inside the bare range -- the ask almost never
+        came (docs/PENDING_ISSUES.md 135).  Now any other seat that holds a card may be named: in a duel the
+        neighbour is asked for and loses a hand card."""
+        engine = self.scene(("porygonz", "guanyu"))
         self.clear_hand(engine)
         self.give(engine, "AI1", "tao", "duel")
-        route = Router({"xiazai:target": FIRST})
+        route = Router({"xiazai:target": FIRST, "fenxi:card": PASS})
         self.fired(engine, "preparation", "P1", route)
-        self.assertEqual(self.asked(route), [])
-        self.assertEqual(self.hand_count(engine, "P1"), 0)
+        self.assertEqual(self.asked(route), [("P1", "xiazai:target"), ("P1", "fenxi:card")])
+        self.assertEqual(self.kinds(engine, "AI1"), ["tao"])                 # one of the two, at random
+        self.told(engine, 0, "3D龙Z发动下载，获得关羽一张手牌。")
 
 
 def pin_top(engine, *kinds: str) -> list[str]:
@@ -144,10 +151,11 @@ class FenxiTests(SkillCase):
         self.clear_hand(engine)
         self.give(engine, "P1", "tao")
         pin_top(engine, "shan", "shan", "sha", "sha")             # the pair the draw phase takes; the pair before feeds the other turn
-        route = Router()
+        route = Router({"xiazai:target": PASS})
         mark = len(self.texts(engine))
         self.finish_turn(engine, route)                                    # its next turn, the draw phase included
-        self.assertEqual(self.asked(route), [])
+        # 下载 asks at the preparation now the range condition is gone (2026-12-27); declined here, it takes nothing
+        self.assertEqual(self.asked(route), [("P1", "xiazai:target")])
         self.assertEqual(self.kinds(engine, "P1"), ["tao", "sha", "sha"])  # two drawn there, none laid
         self.told(engine, mark, "3D龙Z的回合结束。", "3D龙Z的回合开始。", "3D龙Z摸了2张牌。")
 

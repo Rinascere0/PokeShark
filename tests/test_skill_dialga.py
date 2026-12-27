@@ -39,6 +39,7 @@ class HuisuTests(SkillCase):
         vig = self.hp(engine, "P1")
         self.harm(engine, "AI1", "P1", 2, Router({"huisu": "yes"}), kind=DamageKind.SKILL)
         self.assertEqual(self.hp(engine, "P1"), vig - 1)
+        self.told(engine, 0, "帝牙卢卡发动回溯，令此伤害-1，下个摸牌阶段跳过")   # the effect says the skill's name (2026-12-27)
         mark = len(self.texts(engine))
         drive(engine, engine._turn_phases(engine._player("P1")), Router({"shiguang": "pass"}))
         self.told(engine, mark, "发动回溯，跳过摸牌阶段")

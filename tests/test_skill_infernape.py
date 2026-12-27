@@ -135,6 +135,7 @@ class ZhuoyanTests(SkillCase):
         self.assertEqual(self.asked(route), [("P1", "zhuoyan")])
         self.assertEqual(self.hp(engine, "AI1"), 2)
         self.assertEqual(self.lines(engine, mark), ["烈焰猴使用【杀】。", "【杀】已锁定关羽为实际目标。",
+                                                    "烈焰猴发动灼炎，令该伤害+1。",   # the effect says the skill's name (2026-12-27)
                                                     "关羽受到烈焰猴造成的2点火属性杀伤害，体力降至2。"])
 
     def test_it_is_asked_of_fire_damage_only_and_only_where_the_target_has_more_vigour(self) -> None:
@@ -152,7 +153,8 @@ class ZhuoyanTests(SkillCase):
         mark = len(self.texts(engine))
         self.harm(engine, "P1", "AI1", 1, route, nature="fire")                      # 关羽 has 3, the hero 2
         self.assertEqual(self.asked(route), [("P1", "zhuoyan")])
-        self.assertEqual(self.lines(engine, mark), ["关羽受到烈焰猴造成的2点火属性技能伤害，体力降至1。"])
+        self.assertEqual(self.lines(engine, mark), ["烈焰猴发动灼炎，令该伤害+1。",
+                                                    "关羽受到烈焰猴造成的2点火属性技能伤害，体力降至1。"])
         engine._player("AI1").hp = 2                                                 # as much as the hero: not more
         mark = len(self.texts(engine))
         self.harm(engine, "P1", "AI1", 1, route, nature="fire")

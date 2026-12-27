@@ -35,8 +35,8 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
-from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QVariantAnimation, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QPainter, QPen
+from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSize, QSizeF, Qt, QVariantAnimation, pyqtSignal
+from PyQt5.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PyQt5.QtWidgets import QGraphicsOpacityEffect, QWidget
 
 from . import art, theme
@@ -171,6 +171,14 @@ def _colour(name: str) -> QColor:
     return QColor(theme.TOKENS[name])
 
 
+DROP_CAN, DROP_OVER = "can", "over"
+"""What the stage says of the card of the hand being dragged (``Stage.set_drop``, 2026-12-25): ``""`` nothing -- the card names a seat
+to choose, and the table takes it nowhere --; ``can`` the card can be let go on the table (the stage outlined, what it does written over
+the outline); ``over`` the card is over the stage now (the outline lit, and the words say 松开)."""
+DROP_INSET = 4
+"""How far inside the stage its outline of a place to let a card go stands."""
+
+
 def hit_words(model: dict, seat_id: str) -> str:
     """What is written for a moment on the card of the seat ``seat_id`` that lost vigour: what the rules said of it,
     without its own name -- the card is its own (``stage["lines"]``, 2026-12-13) --, or the word of the action where
@@ -198,6 +206,7 @@ class Stage(QWidget):
         self._live, self._ms = None, None   # whether anything moves on the page, and how long a motion lasts (``set_live``)
         self._inside = False                 # whether the piles stand in the stage (``set_piles_inside``)
         self._wide = False                   # whether the page is tall enough for the wide card (``set_wide``)
+        self._drop, self._drop_words = "", ""    # what the dragged card says of the stage, and what letting it go there does (``set_drop``)
         self._faces = [CardFace("stage", self) for _ in range(3)]
         for face in self._faces:
             face.hide()
@@ -267,6 +276,23 @@ class Stage(QWidget):
                 face.setGraphicsEffect(effect)
             effect.setOpacity(self._opacity)
 
+    def set_drop(self, state: str, words: str = "") -> None:
+        """What the card of the hand being dragged says of the stage (the module says): ``""``, ``DROP_CAN`` or ``DROP_OVER``; ``words``
+        is what letting it go on the table does (the words of its action), written over the outline."""
+        if state not in ("", DROP_CAN, DROP_OVER):
+            raise ValueError(f"no such state of the stage under a dragged card: {state!r}")
+        if (state, words) != (self._drop, self._drop_words):
+            self._drop, self._drop_words = state, words
+            self.update()
+
+    def drop(self) -> str:
+        """What the card of the hand being dragged says of the stage now (``set_drop``)."""
+        return self._drop
+
+    def drop_zone(self) -> QRect:
+        """Where the stage is outlined while a card can be let go on the table."""
+        return self.content().adjusted(DROP_INSET, DROP_INSET, -DROP_INSET, -DROP_INSET)
+
     def cards(self) -> list[dict]:
         """The cards the stage shows now."""
         return list(self._cards)
@@ -281,6 +307,11 @@ class Stage(QWidget):
             self._inside = inside
             self._place()
             self.update()
+
+    def piles_inside(self) -> bool:
+        """Whether the piles stand in the stage -- in the middle of the table, where a card dragged to where it is used can be let go
+        (``SharkPage.drag_place``)."""
+        return self._inside
 
     def short(self) -> bool:
         """Whether the stage is too short to have the sentence over its cards and the targets under them: the sentence
@@ -391,6 +422,82 @@ class Stage(QWidget):
             painter.drawText(targets.translated(0, 1), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self._targets)
             painter.setPen(_colour("danger") if self._damage else _colour("muted"))
             painter.drawText(targets, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self._targets)
+        self._paint_drop(painter)
+
+    def _paint_drop(self, painter: QPainter) -> None:
+        """A card of the hand is dragged that the table takes (``set_drop``): the stage outlined, dashed in the colour of what can be
+        chosen; lit, in the colour of action, while the card is over it.  What letting it go there does is written over the middle of the
+        outline's top by ``DropWords``, a widget of the page (since 2026-12-26: painted here it stood under the copy of the card that
+        follows the mouse, which covered it)."""
+        if not self._drop:
+            return
+        zone, lit = QRectF(self.drop_zone()), self._drop == DROP_OVER
+        colour = _colour("accent" if lit else "target")
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setBrush(QColor(colour.red(), colour.green(), colour.blue(), 30 if lit else 12))
+        pen = QPen(colour, 2.2 if lit else 1.4)
+        if not lit:
+            pen.setStyle(Qt.DashLine)
+            pen.setDashPattern([3, 2])
+        painter.setPen(pen)
+        painter.drawRoundedRect(zone, 10, 10)
+
+    def words(self) -> str:
+        """What letting the dragged card go on the table does, as ``set_drop`` was given it (``DropWords`` of the page writes it)."""
+        return self._drop_words
+
+
+def drop_pill(zone: QRectF, words: str, font: QFont) -> tuple[QRectF, str, QFont]:
+    """What letting a dragged card go on the table does (``words``: ``Stage.words``), written in a pill over the middle of the top of the
+    stage's outline ``zone`` (the stage's own pixels): where the pill stands, the words as they fit in it and the letter they are written
+    in.  An empty pill where there are no words or the stage is too short for them."""
+    if not words or zone.height() < 40:
+        return QRectF(), "", font
+    font = QFont(font)
+    font.setPixelSize(13)
+    font.setBold(True)
+    metrics = QFontMetrics(font)
+    shown = metrics.elidedText(words, Qt.ElideRight, max(0, int(zone.width()) - 44))
+    pill = QRectF(metrics.boundingRect(shown)).adjusted(-12.0, -5.0, 12.0, 5.0)
+    pill.moveCenter(QPointF(zone.center().x(), zone.top() + 3.0 + pill.height() / 2))
+    return pill, shown, font
+
+
+def paint_drop_pill(painter: QPainter, pill: QRectF, words: str, font: QFont, lit: bool) -> None:
+    """The pill of ``drop_pill``: the table's own dark, the words in it -- in the colour of the words of the page while the dragged card is
+    over the stage (``lit``), else in the muted one."""
+    painter.setRenderHint(QPainter.Antialiasing, True)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor(8, 26, 22, 225 if lit else 185))
+    painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2)
+    painter.setFont(font)
+    painter.setPen(_colour("text") if lit else _colour("muted"))
+    painter.drawText(pill, Qt.AlignCenter, words)
+
+
+class DropWords(QWidget):
+    """The pill of ``drop_pill`` as a widget of its own (``SharkPage._say_drag``): over the top of the stage's outline while a card of the
+    hand is dragged that the table takes, and ABOVE the copy of the card that follows the mouse -- the stage painted it below that copy,
+    which covered it where the mouse held the copy under it (2026-12-26).  It takes nothing of the mouse."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WA_NoSystemBackground, True)        # it paints the pill and nothing else
+        self._words, self._font, self._lit, self._shift = "", QFont(), False, QPointF()
+
+    def set_words(self, words: str, font: QFont, lit: bool, shift: QPointF = QPointF()) -> None:
+        """The words (as ``drop_pill`` cut them to fit), their letter, whether the dragged card is over the stage, and by how much the
+        pill's place in the widget is off its corner at the top left (``SharkPage._say_drag``)."""
+        self._words, self._font, self._lit, self._shift = words, QFont(font), lit, QPointF(shift)
+        self.update()
+
+    def words(self) -> str:
+        return self._words
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        paint_drop_pill(painter, QRectF(self._shift, QSizeF(self.width(), self.height())), self._words, self._font, self._lit)
 
 
 class Piles(QWidget):
@@ -484,6 +591,10 @@ class TableView(QWidget):
     def discard_rect(self, host: QWidget) -> QRect:
         """Where the top of the discard pile stands, in the pixels of ``host``: what a discarded card flies to."""
         return self._piles.discard_rect(host)
+
+    def piles(self) -> QWidget:
+        """The piles on the table: the deck and the discard pile, part of the middle of the table where a dragged card is let go."""
+        return self._piles
 
     def layout_name(self) -> str:
         """How the seats stand: ``AROUND``, ``ROW``, ``COLUMNS``, ``SIDES``, ``BESIDE`` or ``TOP``."""

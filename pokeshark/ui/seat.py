@@ -19,6 +19,11 @@ while a card or a skill is chosen that can be for a seat, the seats it can be fo
 card -- nothing in it moves -- and may be clicked (``set_choosing``, ``clicked``); those chosen have a blue edge and a
 mark over the portrait.
 
+While a card of the hand is dragged to where it is used (2026-12-25, the user's word: 手牌使用拖动法使用; ``set_drop``): a seat the
+card can be let go on is outlined as one that can be clicked; the seat the card is over and can be let go on goes half-seen, lit round
+its card in the colour of what can be chosen (拖动到合法目标上时，会虚化该角色牌); a seat the card is over and cannot be let go on is
+washed in light red and wears the sign that says no over its portrait (非法目标则加一个小标识（如禁止符号）或将角色牌浅红色虚化).
+
 Two sizes, one drawing (``SPECS``): the standard card, and the compact one for a table that has not the room.
 
 A third shape, since 2026-12-20 (the user's UI kit, whose own cards are laid this way: 角色区域使用横向信息卡片): the broad
@@ -131,6 +136,17 @@ MARK_FONT = 9            # the pixel size of a chip's word
 MARK_GAP = 3             # between two chips of a mark
 MARK_PAD = 6             # what a chip adds to the width of its word
 MARK_COLOURS = {"turned": "danger", "cut": "danger", "pile": "accent", "state": "muted", "environment": "environment"}
+DROP_CAN, DROP_OVER, DROP_NO = "can", "over", "no"
+"""What a seat's card says of the card of the hand being dragged (``SeatPlate.set_drop``): ``""`` nothing; ``can`` the card can be let
+go on it; ``over`` the card is over it now and can be let go; ``no`` the card is over it now and cannot."""
+DROP_OPACITY = 0.45
+"""How seen the card of a seat is while the dragged card is over it and can be let go on it: as a settlement that is done stands on the
+stage (``fx.SETTLED_OPACITY``)."""
+DROP_WASH = (207, 118, 101, 96)
+"""The light red a seat's card is washed in while the dragged card is over it and cannot be let go on it: the colour of danger, a third
+seen."""
+DROP_SIGN = 0.62
+"""The side of the sign that says no, as a share of the lesser side of the portrait (its ground is a little larger)."""
 HAND_FONT = 12           # the pixel size of how many cards the seat holds
 HAND_ICON = (10, 11)     # the room the shape before that number takes -- two cards, one behind the other -- and how tall they are
 HAND_GAP = 3             # between the shape and the number
@@ -335,6 +351,7 @@ class SeatPlate(QWidget):
         self._identities = True
         self._targetable = self._targeted = False
         self._under_mouse = self._pressed = False
+        self._drop = ""                       # what the card being dragged says of this seat (``set_drop``)
         self._bubble = ""
         self._bubble_timer = QTimer(self)
         self._bubble_timer.setSingleShot(True)
@@ -383,6 +400,19 @@ class SeatPlate(QWidget):
             self.setCursor(Qt.PointingHandCursor if targetable else Qt.ArrowCursor)
             self.update()
 
+    def set_drop(self, state: str) -> None:
+        """What the card of the hand being dragged says of this seat (the module says): ``""``, ``DROP_CAN``, ``DROP_OVER`` or
+        ``DROP_NO``."""
+        if state not in ("", DROP_CAN, DROP_OVER, DROP_NO):
+            raise ValueError(f"no such state of a seat under a dragged card: {state!r}")
+        if state != self._drop:
+            self._drop = state
+            self.update()
+
+    def drop(self) -> str:
+        """What the card of the hand being dragged says of this seat now (``set_drop``)."""
+        return self._drop
+
     def targetable(self) -> bool:
         """Whether a click on the plate is told (``clicked``) now."""
         return self._targetable
@@ -426,6 +456,9 @@ class SeatPlate(QWidget):
         radius = spec.radius
         if not seat["alive"]:
             painter.setOpacity(0.55)
+        if self._drop == DROP_OVER:
+            # the dragged card is over this seat and can be let go on it: half-seen, as a settlement that is done stands on the stage
+            painter.setOpacity(DROP_OPACITY)
 
         # the card
         painter.setPen(Qt.NoPen)
@@ -494,7 +527,7 @@ class SeatPlate(QWidget):
         painter.setPen(QPen(_colour("target") if self._targeted else _colour("accent" if seat["current"] else "border"), edge))
         painter.setBrush(Qt.NoBrush)
         painter.drawRoundedRect(card.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius)
-        if self._targetable and not self._targeted:
+        if (self._targetable and not self._targeted) or self._drop == DROP_CAN:
             pen = QPen(_colour("target"), 1.4)
             pen.setStyle(Qt.DashLine)
             pen.setDashPattern([3, 2])
@@ -727,6 +760,35 @@ class SeatPlate(QWidget):
             painter.setPen(_colour("danger"))
             painter.drawText(band.adjusted(6, 0, -6, 0), Qt.AlignCenter,
                              metrics.elidedText(self._bubble, Qt.ElideRight, max(0, int(band.width()) - 12)))
+        self._paint_drop(painter, card, window, radius)
+
+    def _paint_drop(self, painter: QPainter, card: QRectF, window: QRectF, radius: float) -> None:
+        """The card of the hand is dragged (``set_drop``): the seat it is over and can be let go on is lit round its card, in the colour of
+        what can be chosen and with a fainter light round that; the seat it is over and cannot be let go on is washed in light red and
+        wears the sign that says no -- a ring with a bar from its top left to its bottom right -- over the middle of its portrait."""
+        if self._drop not in (DROP_OVER, DROP_NO):
+            return
+        painter.setOpacity(1.0)
+        lit = card.adjusted(-1.5, -1.5, 1.5, 1.5)
+        if self._drop == DROP_OVER:
+            light = _colour("target")
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QPen(QColor(light.red(), light.green(), light.blue(), 70), 7.0))
+            painter.drawRoundedRect(lit, radius + 1, radius + 1)
+            painter.setPen(QPen(light, 2.6))
+            painter.drawRoundedRect(lit, radius + 1, radius + 1)
+            return
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(*DROP_WASH))
+        painter.drawRoundedRect(card, radius, radius)
+        centre, side = window.center(), min(window.width(), window.height()) * DROP_SIGN / 2
+        painter.setBrush(QColor(8, 26, 22, 205))
+        painter.drawEllipse(centre, side + 3, side + 3)            # the ground of the sign, that the ring reads over any portrait
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(_colour("danger"), max(2.0, side * 0.17)))
+        painter.drawEllipse(centre, side, side)
+        reach = side * 0.72
+        painter.drawLine(QPointF(centre.x() - reach, centre.y() - reach), QPointF(centre.x() + reach, centre.y() + reach))
 
     @staticmethod
     def _font(base: QFont, pictures: "art.Art | None", pixels: int, bold: bool = False) -> QFont:

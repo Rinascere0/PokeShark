@@ -97,4 +97,5 @@ class Zhuoyan(Skill):
         if ev.source != ev.who or ev.nature != "fire" or g.hp_of(ev.target) <= g.hp_of(ev.who):
             return
         if (yield from g.ask_yes(self, ev.who, f"将对{g.name(ev.target)}造成火焰伤害；其体力比你多，可以令该伤害+1。")):
+            g.say(self, ev.who, "令该伤害+1")                 # the effect is the skill's: the report of 2026-12-27
             ev.amount = int(ev.amount) + 1
