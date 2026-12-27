@@ -4317,8 +4317,8 @@ class WildKingdomTests(unittest.TestCase):
                     first.setdefault("line", (cue["label"], model["stage"]["line"]))
             for words in (model["stage"]["text"], model["stage"]["line"], model["request"]["message"] if model["request"] else ""):
                 self.assertIsNone(presenter.NOTED.search(words), words)
-        self.assertEqual(noted, {"message": 42, "cue": 19})        # what a probe printed for this game (11 and 5 on master the
-        # same day: the 军争 deck -- the game is another one)
+        self.assertEqual(noted, {"message": 8, "cue": 4})          # what a probe printed for this game (42 and 19 before:
+        # the round anchored at the opening turn moved this game's course, 2026-12-26)
         self.assertEqual(first["message"], ("获得了【闪】（diamonds:2）；可以立即使用之。", "获得了【闪】（♦2）；可以立即使用之。"))   # the pool of 110 (2026-12-24)
         self.assertEqual(first["cue"], ("预言鸟发动预知，将【兵粮寸断】（clubs:4）置于牌堆顶。",
                                         "预言鸟发动预知，将【兵粮寸断】（♣4）置于牌堆顶。"))   # the pool of 110 (2026-12-24)

@@ -44,6 +44,7 @@ class Huisu(Skill):
             return
         g.count_use(ev.who, self.id, "round")
         ev.amount = int(ev.amount) - 1
+        g.say(self, ev.who, "令此伤害-1，下个摸牌阶段跳过")   # the effect is the skill's: the report of 2026-12-27
         g.set_flag(ev.who, "huisu_skip_draw", True)
 
 

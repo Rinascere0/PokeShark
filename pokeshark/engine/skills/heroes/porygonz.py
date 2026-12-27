@@ -21,16 +21,18 @@ class Xiazai(Skill):
         的顺序逻辑): for the person both in one 段 -- the seat, their card in the tray where its equipment is what
         the skill takes, 确定 -- and 取消 before that and nothing was taken.  Where the hand is what is taken (the
         hand's cards outnumber the equipment's) the card is drawn at random and there is no place for it.  A
-        computer seat is asked whom (its way to choose none) and then the card, as it always was."""
-        far = tuple(seat for seat in g.seats(others_of=ev.who) if not g.in_attack_range(ev.who, seat)
-                    and (g.hand(seat) or g.equipment(seat)))
+        computer seat is asked whom (its way to choose none) and then the card, as it always was.  **2026-12-27,
+        the user's word (去掉范围条件)**: the range condition is gone -- in a three-seat game both other seats stand
+        a distance 1 away and inside the bare attack range, so the skill as written almost never had a target; now
+        any other seat that holds a card may be named."""
+        far = tuple(seat for seat in g.seats(others_of=ev.who) if g.hand(seat) or g.equipment(seat))
         if not far:
             return
         try:
             answer = yield from g.ask_segment(
                 self, ev.who,
                 Slot.seats(f"{self.id}:target", self.name,
-                           "回合开始阶段，可以指定一名攻击距离以外的角色：其手牌数大于装备区牌数则获得其一张手牌，否则获得其装备区一张牌。",
+                           "回合开始阶段，可以指定一名其他角色：其手牌数大于装备区牌数则获得其一张手牌，否则获得其装备区一张牌。",
                            far, pick="enemy", asked={"optional": True, "want": True}),
                 Slot.cards(f"{self.id}:card", self.name,
                            lambda before, named: f"获得{g.name(before[0][0])}装备区的一张牌。" if before and before[0] else "",
