@@ -32,7 +32,7 @@ from PyQt5.QtCore import (QEasingCurve, QObject, QPoint, QPauseAnimation, QParal
                            QPropertyAnimation, QVariantAnimation,
                           QRect, QRectF, QSequentialAnimationGroup, QSize, Qt, QVariantAnimation)
 from PyQt5 import sip
-from PyQt5.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen, QPixmap
+from PyQt5.QtGui import QBrush, QColor, QLinearGradient, QPainter, QPen, QPixmap, QRegion
 from PyQt5.QtWidgets import QGraphicsOpacityEffect, QLabel, QWidget
 
 from . import art, theme
@@ -563,14 +563,24 @@ class Fx(QObject):
         opening.finished.connect(upright)
         self._run(opening, card, upright)
 
-    def face_of(self, card: dict, size: QSize):
-        """The face of ``card`` at the size of a card on the stage, as a picture to fly (``card.card_pixmap``'s way)."""
+    def face_of(self, card: dict, size: QSize, bare: bool = False):
+        """The face of ``card`` at the size of a card on the stage, as a picture to fly (``card.card_pixmap``'s way).
+        ``bare``: nothing stands behind the face's rounded corners -- the picture is transparent there --, as the copy of a card dragged
+        on the page has to be (``SharkPage._drag_start``): a grab of the face stands on the window's own ground, and the copy showed four
+        light corners over the table (2026-12-26)."""
         face = CardFace("hand")
         face.art = art.of(self._page)
         face.setFont(self._page.font())            # laid out as the card it is a copy of: a card off the page would have the application's font
         face.setFixedSize(size)
         face.set_card(card)
-        picture = face.grab()
+        if not bare:
+            picture = face.grab()
+        else:
+            ratio = self._page.devicePixelRatioF()
+            picture = QPixmap(round(size.width() * ratio), round(size.height() * ratio))
+            picture.setDevicePixelRatio(ratio)
+            picture.fill(Qt.transparent)
+            face.render(picture, QPoint(), QRegion(), QWidget.DrawChildren)      # the face alone: no window background under it
         face.hide()
         face.setParent(None)
         face.deleteLater()

@@ -507,20 +507,6 @@ class GameEngine(EnvironmentRules, SkillRules):
         actions.extend(self.skill_actions(actor_id, person=self._opens_for(actor_id) if person is None else person))
         return tuple(actions)
 
-    TARGETS_ALL = frozenset({"arrows", "barbarians", "peach_garden", "harvest"})
-    """The tricks that name every seat they are for by rule: a card used as one asks nobody whom (2026-12-22, the
-    user's word: 默认全目标的锦囊不要求选择目标)."""
-
-    def action_whole(self, actor_id: str, action: GameAction) -> bool:
-        """Whether ``action``, its card clicked, is ready to go with nothing more chosen: it names no seat and takes
-        no more cards, what it is used as being one that names everyone it is for by rule."""
-        intent = action.intent
-        if intent.skill_id is not None or intent.choice is not None or intent.target_ids or intent.cost_card_ids:
-            return False
-        if intent.card_id is None:
-            return False
-        return self._definition(intent.card_id).kind_id in self.TARGETS_ALL
-
     def action_most(self, actor_id: str, action: GameAction) -> int:
         """How many seats the answer to ``action`` may name in all, its own included (1 where the seat named is
         all there is).  The user's word of 2026-12-17: every multi-target scene names its seats from the first
