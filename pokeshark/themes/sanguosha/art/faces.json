@@ -149,6 +149,17 @@
     42.0
    ]
   },
+  "defog": {
+   "file": "card/defog.png",
+   "sha256": "c95499a5f644b77cac42fc24f6ce3daa01d31f446ae4124b13964e09d4545b60",
+   "corner": [
+    25,
+    27,
+    212,
+    90
+   ],
+   "seal": null
+  },
   "dilu": {
    "file": "card/dilu.png",
    "sha256": "2095a83c13aa16a9caae5c605ca044f0622b9bb6ba6c2820f9f66a4ee842cb69",
@@ -513,6 +524,17 @@
     26,
     187,
     87
+   ],
+   "seal": null
+  },
+  "rapid_spin": {
+   "file": "card/rapid_spin.png",
+   "sha256": "94e2880f76924491470601ddd8fc407d1935a141f6163608b9d6888708eaa537",
+   "corner": [
+    26,
+    26,
+    211,
+    88
    ],
    "seal": null
   },

@@ -7,7 +7,7 @@ The set-up page offers the packs as keys beside the choice of the pool (宝可�
 the packs that are on (``data/modes.py``: a pool of heroes is written ``wild+B00+E01``).  The skills and the common rules
 are registered whatever packs are on -- 袋龙 grants 轻身, 雪米 is given 天恩, though 摔角鹰人 and 波克基斯 are not at the table.
 
-One pack is of cards and not of heroes (2026-12-23, the draft's section 7): 万象天境 (C01), the twenty cards of the
+One pack is of cards and not of heroes (2026-12-23, the draft's section 7): 万象天境 (C01), the twenty-two cards of the (twenty until 2026-12-27: the user's word made the two tricks two each)
 fourth kind -- the environments -- and the two tricks that clear them.  It stands in the pool as the others do
 (``wild+B00+C01``, and beside the standard heroes too, ``standard+C01``: cards are every pool's), turns no hero on, and
 a game laid out without it has the deck of the rules alone (``CARD_PACKS``; the deck is ``engine/match.py``'s).
@@ -54,7 +54,7 @@ PACKS = (
     PackDefinition("L00", "七域传说", "传说包，13 名：七地区各两位代表（关都为超梦与梦幻），传说技随领袖启用",
                    ("mewtwo", "hooh", "lugia", "groudon", "kyogre", "dialga", "palkia", "reshiram", "zekrom",
                     "xerneas", "yveltal", "solgaleo", "lunala")),
-    PackDefinition("C01", "万象天境", "环境牌包，20 张：天气、场地、钉子、光环四类环境牌与两张清场锦囊", ()),
+    PackDefinition("C01", "万象天境", "环境牌包，22 张：天气、场地、钉子、光环四类环境牌与清场的两张锦囊各两张", ()),
 )
 """The packs, in the order the draft lists them: the base pack, then the expansions.  A hero is in one of them only,
 and a hero published in a pack stays there (a new pack of nine does not move it)."""

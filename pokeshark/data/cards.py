@@ -330,11 +330,13 @@ def _build_card_definitions() -> tuple[CardDefinition, ...]:
     return tuple(definitions)
 
 
-# The prints of the pack 万象天境 (C01): twenty beside the cards of the rules, each by its suit, its rank and its kind's id.
-# The draft (7.7) gives the names and the counts -- the weather, the terrain, 黑雾, 白雾, 神秘守护 and 治愈铃声 one
-# each, 撒菱 and 隐形岩 two, 毒菱 and 黏黏网 one, and the two tricks that clear environments -- and says the suits are
-# the project's to choose: ten red and ten black, spread over the ranks from 6 to the Queen.  They are in the deck only
-# where the pack is on (``engine/match.py``), so a game laid out without it has the deck of the rules alone.
+# The prints of the pack 万象天境 (C01): twenty-two beside the cards of the rules, each by its suit, its rank and its
+# kind's id.  The draft (7.7) gives the names and the counts -- the weather, the terrain, 黑雾, 白雾, 神秘守护 and
+# 治愈铃声 one each, 撒菱 and 隐形岩 two, 毒菱 and 黏黏网 one, and the two tricks that clear environments -- and says
+# the suits are the project's to choose.  Ten red and ten black over twenty cards (2026-12-23); since 2026-12-27 the
+# user's word (清除浓雾和高速旋转改成两张。使得依然红黑平衡) makes it twenty-two, eleven red and eleven black, a
+# second 清除浓雾 ♥J and a second 高速旋转 ♣J.  They are in the deck only where the pack is on (``engine/match.py``),
+# so a game laid out without it has the deck of the rules alone.
 C01_CARD_TABLE: tuple[tuple[Suit, str, str], ...] = (
     (Suit.HEARTS, "7", "sunny_day"), (Suit.CLUBS, "8", "rain_dance"),
     (Suit.DIAMONDS, "9", "sandstorm"), (Suit.SPADES, "10", "snowscape"),
@@ -345,7 +347,8 @@ C01_CARD_TABLE: tuple[tuple[Suit, str, str], ...] = (
     (Suit.SPADES, "8", "toxic_spikes"), (Suit.SPADES, "9", "sticky_web"),
     (Suit.SPADES, "J", "haze"), (Suit.HEARTS, "Q", "mist"),
     (Suit.DIAMONDS, "J", "safeguard"), (Suit.HEARTS, "9", "heal_bell"),
-    (Suit.DIAMONDS, "7", "rapid_spin"), (Suit.CLUBS, "Q", "defog"),
+    (Suit.DIAMONDS, "7", "rapid_spin"), (Suit.CLUBS, "J", "rapid_spin"),
+    (Suit.CLUBS, "Q", "defog"), (Suit.HEARTS, "J", "defog"),
 )
 
 

@@ -190,7 +190,7 @@
 
 ## 万象天境（C01，2026-12-23）
 
-122. **万象天境的 20 张牌没有牌面图**（请用户给图；不挡）。牌面图库是用户 2026-12-20 给的那一份，早于这个包：18 个环境牌类型与【高速旋转】【清除浓雾】都不在 `art/card/` 里，`tools/make_faces.py` 也没有它们的格。如今这些牌按**纸牌**画（翡翠秘境的框、花色点数、名字与说明都在，`tests/test_shark_presenter.py` 的 `ArtTests.test_a_card_of_the_pack_is_a_paper_card_until_a_face_is_given_for_it` 钉着这一读法）。等图给了：`python tools/make_faces.py --from <图目录>` 重量格，43→61 的计数改动按第 147 条的样子改测试。
+122. **万象天境的牌面图已给全**（2026-12-27 了结）。16 张环境牌的图 2026-12-25 进了库（#73）；最后的【清除浓雾】【高速旋转】用户 2026-12-27 给了两张散图（`~/poke/defog.png`、`rapid_spin.png`），`tools/make_faces.py` 量格入库，61 种牌一张脸不缺；三处「纸牌」读法的测试照实改写（`test_shark_presenter` 的 ArtTests、`test_shark_serve` 的 /art/、`test_environment_data` 的 ThemeTests）。牌面图到今天是用户给的三批：2026-12-20 的 43 张、2026-12-25 的环境 16 张、2026-12-27 的两张。
 123. **网页上悬停高亮时按键的字色不可读**（#63 之前就有；只是记录，未改）。`.sk-btn:hover:not(:disabled)`（0,3,0）压过 `.sk-btn.is-on`（0,2,0）：开着的键（「万象天境」与每个开着的包键、开局的「初始伙伴」）被鼠标停上去时深底深字。桌面不受影响（`QPushButton:checked` 在 `:hover` 之后）。已在 2026-12-23 的开局页探针里确认；要修是一行样式表的事，等用户的线一并走。
 
 ## 七域传说（L00，2026-12-24）
