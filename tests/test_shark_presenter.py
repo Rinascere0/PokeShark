@@ -3248,6 +3248,17 @@ class ChoiceTests(unittest.TestCase):
         after = game_view(table, self.theme, after=0)
         self.assertEqual(next(seat for seat in after["seats"] if seat["id"] == target)["slots"][0]["card"], None)
 
+    def test_the_寒冰剑_s_discard_段s_settle_at_one_click_beside_the_tricks(self):
+        # 2026-12-27, the user's word: 第一张、第二张各自点击即弃置 -- the sword's card_choice places join the
+        # settlement prompts (the tray sends the whole 段 at the last pick, as the two tricks' do)
+        def segment(*kinds):
+            return {"kind": PROMPT, "context": {"segment": [{"kind": kind} for kind in kinds]}}
+        self.assertTrue(presenter.settling_segment(segment("card_choice_area")))
+        self.assertTrue(presenter.settling_segment(segment("card_choice_visible_card")))
+        self.assertTrue(presenter.settling_segment(segment("card_choice_area", "card_choice_visible_card")))
+        self.assertFalse(presenter.settling_segment(segment("yingyong:card", "yingyong:seat")))    # a skill's 段 keeps its 确定
+        self.assertFalse(presenter.settling_segment(segment("card_choice_area", "yingyong:seat"))) # one foreign place spoils it
+
     # -- a 段 (2026-12-21) ------------------------------------------------------------------------------------------
     #
     # The user's rule of the 分水岭: what a person chooses between two effects of a skill is ONE question -- the choices in

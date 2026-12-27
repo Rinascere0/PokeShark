@@ -1949,15 +1949,17 @@ ORDER_PROMPTS = ("guanxing_order", "guanxing_bottom_order")
 AREA_PROMPTS = ("dismantle_area", "steal_area", "card_choice_area")
 """The prompts that ask for an area of a seat: 过河拆桥, 顺手牵羊 and 寒冰剑 (which asks by the name of its own,
 ``card_choice``)."""
-SETTLEMENT_PROMPTS = ("dismantle_area", "steal_area", "dismantle_visible_card", "steal_visible_card")
-"""The places of the 段 that settles a 过河拆桥 or a 顺手牵羊: which area of the seat, then which of its visible
-cards.  What the last pick of that 段 completes is sent at once (2026-12-22, the user's word: 在选择目标的牌后不
-需要点确定，直接生效) -- 取消 would mean nothing, the trick being already on the table."""
+SETTLEMENT_PROMPTS = ("dismantle_area", "steal_area", "dismantle_visible_card", "steal_visible_card",
+                      "card_choice_area", "card_choice_visible_card")
+"""The places of the 段 that settles a 过河拆桥, a 顺手牵羊, or one discard of the 寒冰剑: which area of the seat,
+then which of its visible cards.  What the last pick of that 段 completes is sent at once (2026-12-22, the user's
+word: 在选择目标的牌后不需要点确定，直接生效; 2026-12-27, the 寒冰剑's two discards join: 第一张、第二张各自
+点击即弃置) -- 取消 would mean nothing, the card being already set to go."""
 
 
 def settling_segment(request: Mapping[str, Any] | None) -> bool:
-    """Whether the 段 of ``request`` is the settlement of a 过河拆桥 or a 顺手牵羊: every place of it is a pick of
-    the trick's own."""
+    """Whether the 段 of ``request`` is one of those settlements: every place of it is a pick of the thing acting
+    (the trick's own, or the sword's own discard)."""
     told = segment_of(request)
     return told is not None and bool(told) and all(place["kind"] in SETTLEMENT_PROMPTS for place in told)
 TRAY_LABELS = {"hand": "手牌", "equip": "装备", "shown": "展示牌", "top": "牌堆顶", "bottom": "牌堆底", "judge": "判定区"}

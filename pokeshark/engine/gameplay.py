@@ -2242,18 +2242,20 @@ class GameEngine(EnvironmentRules, SkillRules):
                 options = (ChoiceOption("yes", "发动寒冰剑，防止伤害并弃牌", "yes"),
                            ChoiceOption("pass", "不发动寒冰剑", "pass"))
                 answer = yield from self._ask(source_id, "frost_sword", "寒冰剑",
-                                              "杀即将造成伤害；可防止伤害并弃置目标至多两张手牌或装备。",
+                                              "杀即将造成伤害；可防止伤害，改为弃置目标两张手牌或装备；不足两张则弃至无牌。",
                                               options)
                 if answer == "yes":
+                    # 两张独立依次弃置，必须两张，弃光为止（2026-12-27，用户的话：第一张、第二张各自点击即弃置）
                     count = 0
                     thrown = []
                     while count < 2:
                         candidates = (*self._pickable(actual_target_id, "hand"), *self._pickable(actual_target_id, "equipment"))
                         if not candidates:
                             break
+                        title = f"寒冰剑（{'第一' if count == 0 else '第二'}张）"
                         selected, _area = yield from self._choose_target_card(source_id, actual_target_id,
                                                                              "hand" if not self._pickable(actual_target_id, "equipment") else None,
-                                                                             "card_choice", "寒冰剑")
+                                                                             "card_choice", title)
                         if not selected:
                             break
                         thrown.append(selected)

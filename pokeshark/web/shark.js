@@ -658,13 +658,17 @@
         return (request.context || {}).segment || null;
     }
 
-    /** Whether the 段 of ``request`` is the settlement of a 过河拆桥 or a 顺手牵羊: every place of it is a pick of
-     * the trick's own (presenter.settling_segment). */
+    /** The places of the 段 that settles a 过河拆桥, a 顺手牵羊, or one discard of the 寒冰剑
+     * (presenter.SETTLEMENT_PROMPTS). */
+    var SETTLEMENT_PROMPTS = ["dismantle_area", "steal_area", "dismantle_visible_card", "steal_visible_card",
+                              "card_choice_area", "card_choice_visible_card"];
+
+    /** Whether the 段 of ``request`` is a settlement -- a 过河拆桥, a 顺手牵羊, or one discard of the 寒冰剑:
+     * every place of it is a pick of the thing acting (presenter.settling_segment). */
     function settlingSegment(request) {
         var told = segmentOf(request);
         if (!told || !told.length) return false;
-        var kinds = {dismantle_area: true, steal_area: true, dismantle_visible_card: true, steal_visible_card: true};
-        return told.every(function (place) { return kinds[place.kind] === true; });
+        return told.every(function (place) { return SETTLEMENT_PROMPTS.indexOf(place.kind) >= 0; });
     }
 
     /** The way the places before one were filled, as its ``after`` names it. */

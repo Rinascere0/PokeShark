@@ -465,6 +465,7 @@ KEPT = {
     "BROAD_LEAST": "BROAD_LEAST", "BROAD_MOST": "BROAD_MOST", "BROAD_STEP": "BROAD_STEP", "PILL": "PILL", "STAGE_SIDE": "STAGE_SIDE",
     "UP_SIDE": "UP_SIDE", "aroundSplit": "aroundSplit", "stageLeast": "stageLeast", "STAGE_ROOM": "STAGE_ROOM",
     "STAGE_WIDE": "STAGE_WIDE", "STAGE_HAND": "STAGE_HAND", "SPRITE_ALIASES": "SPRITE_ALIASES",
+    "SETTLEMENT_PROMPTS": "SETTLEMENT_PROMPTS",
 }
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
@@ -3112,6 +3113,14 @@ class LayoutTests(unittest.TestCase):
         script = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("SETTLED.indexOf(stage.kind) >= 0 || playing", script)
         self.assertIn("(this.moves() ? this.ms(450) : 0) + 'ms'", script)
+
+    def test_the_settlement_prompts_of_the_two_pages_are_the_same_list(self):
+        """过河拆桥、顺手牵羊、寒冰剑的弃置段一击化 (2026-12-22, 2026-12-27): the list of the places that settle at the
+        last pick is one list on both pages -- presenter.SETTLEMENT_PROMPTS and the script's own."""
+        kept = _inside(["SETTLEMENT_PROMPTS"])["kept"]["SETTLEMENT_PROMPTS"]
+        self.assertEqual(kept, list(presenter.SETTLEMENT_PROMPTS))
+        self.assertIn("card_choice_area", kept)
+        self.assertIn("card_choice_visible_card", kept)
 
     def test_the_seats_stand_round_the_stage_the_same_way_on_both_pages(self):
         """Where the seats stand on a table that has the room for broad cards (2026-12-20, the user's UI kit: 角色区域使用横向信息卡片):
