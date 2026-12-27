@@ -1550,11 +1550,13 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     every = [action for action in request["actions"] if of_the_hand(model, action)]
     scope = [action for action in scope_of(request, choice) if of_the_hand(model, action)]
     if choice.as_kind is not None:
-        # the menu picked a kind: only the actions of that kind are chosen among now (王牌, 2026-12-23)
+        # the menu picked a kind: only the actions of that kind are chosen among now (王牌, 2026-12-23; the 重铸
+        # beside a weather's or a terrain's own use, 2026-12-27 -- the kind of a plain action is what its id says
+        # where no map has it)
         scope = [action for action in scope
                  if action.get("choice") == choice.as_kind
                  or (not action.get("skill") and not action.get("choice")
-                     and PLAIN_KIND_OF.get(action["id"].split(":")[1]) == choice.as_kind)]
+                     and choice.as_kind in (PLAIN_KIND_OF.get(action["id"].split(":")[1]), action["id"].split(":")[1]))]
     kept = [card_id for card_id in choice.cards
             if any(card_id in cards_of(action) for action in scope)]
     if kept != choice.cards:
@@ -1624,6 +1626,25 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
             menu = [{"id": f"as_kind:{kind_id}", "text": kinds[kind_id], "card": None, "look": "",
                      "checked": False, "tip": ""}
                     for kind_id in sorted(kinds, key=lambda item: KIND_ORDER.index(item) if item in KIND_ORDER else 99)]
+            view["buttons"] = menu
+            view["answer"], view["useOn"], view["targetable"], view["targeted"] = None, False, [], []
+    elif choice.skill is None and choice.as_kind is None and not choice.targets and choice.cards:
+        # the card's own two ways that no seat tells apart -- the use of a weather or a terrain beside its 重铸
+        # (2026-12-27, the user's word: 所有环境牌均可重铸): the menu of them stands, 点哪个算哪个.  Where a seat
+        # tells them apart -- the 铁索连环's recast, a hazard's or an aura's -- no menu stands: 使用 with nothing
+        # chosen is the recast, as it always was
+        wanted = set(choice.cards)
+        plain = [action for action in scope if not action.get("skill") and not action["targets"]
+                 and set(cards_of(action)) == wanted]
+        if len(plain) >= 2:
+            kinds = {}
+            for action in plain:
+                head = action["id"].split(":")[1]
+                kind_id = action.get("choice") or PLAIN_KIND_OF.get(head, head)
+                kinds.setdefault(kind_id, action["label"].replace("使用", "", 1))
+            menu = [{"id": f"as_kind:{kind_id}", "text": kinds[kind_id], "card": None, "look": "",
+                     "checked": False, "tip": ""}
+                    for kind_id in kinds]
             view["buttons"] = menu
             view["answer"], view["useOn"], view["targetable"], view["targeted"] = None, False, [], []
 

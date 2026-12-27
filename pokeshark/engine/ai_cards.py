@@ -82,7 +82,10 @@ def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
     if intent.skill_id or not intent.card_id or not action.action_id.startswith(("play:", "equip:", "recast:")):
         return None
     if action.action_id.startswith("recast:"):
-        return 30                    # 铁索连环 recast: the card goes for a fresh one: hand-neutral, one drawn
+        if _visible_definition(intent.card_id).kind_id == "iron_chain":
+            return 30                # 铁索连环 recast: the card goes for a fresh one: hand-neutral, one drawn
+        return 2                     # an environment card recast (2026-12-27, the user's word: 所有环境牌均可重铸):
+                                     # under any use of its own, so the computer lays what it can and recasts what it cannot
     head, kind_id = action.action_id.split(":", 2)[:2]
     own = _own(view)
     simple = beliefs is None

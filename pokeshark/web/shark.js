@@ -538,10 +538,14 @@
         var every = request.actions.filter(function (action) { return ofTheHand(model, action); });
         var scope = scopeOf(request, choice).filter(function (action) { return ofTheHand(model, action); });
         if (choice.asKind !== null) {
-            // the menu picked a kind: only the actions of that kind are chosen among now (王牌, 2026-12-23)
+            // the menu picked a kind: only the actions of that kind are chosen among now (王牌, 2026-12-23; the
+            // 重铸 beside a weather's or a terrain's own use, 2026-12-27 -- the kind of a plain action is what its
+            // id says where no map has it)
             scope = scope.filter(function (action) {
                 return action.choice === choice.asKind
-                    || (!action.skill && !action.choice && PLAIN_KIND_OF[action.id.split(':')[1]] === choice.asKind);
+                    || (!action.skill && !action.choice
+                        && (PLAIN_KIND_OF[action.id.split(':')[1]] === choice.asKind
+                            || action.id.split(':')[1] === choice.asKind));
             });
         }
         var kept = choice.cards.filter(function (cardId) {
@@ -670,6 +674,28 @@
                 });
                 menu = names.map(function (kindId) {
                     return {id: 'as_kind:' + kindId, text: kinds[kindId], card: null, look: '', checked: false, tip: ''};
+                });
+                view.buttons = menu;
+                view.answer = null; view.useOn = false; view.targetable = []; view.targeted = [];
+                view.hint = '选择当作哪种牌';
+                view.detail = menu.map(function (item) { return item.text; }).join('、');
+            }
+        } else if (choice.skill === null && choice.asKind === null && !choice.targets.length && choice.cards.length) {
+            // the card's own two ways that no seat tells apart -- the use of a weather or a terrain beside its
+            // 重铸 (2026-12-27, the user's word: 所有环境牌均可重铸): the menu of them stands, 点哪个算哪个.  Where
+            // a seat tells them apart -- the 铁索连环's recast, a hazard's or an aura's -- no menu stands: 使用
+            // with nothing chosen is the recast, as it always was (presenter._plan_play)
+            var plainKinds = {};
+            scope.forEach(function (action) {
+                if (action.skill || action.targets.length || !sameSet(cardsOf(action), choice.cards)) return;
+                var head = action.id.split(':')[1];
+                var kindId = action.choice || PLAIN_KIND_OF[head] || head;
+                if (plainKinds[kindId] === undefined) plainKinds[kindId] = action.label.replace('使用', '');
+            });
+            var plainNames = Object.keys(plainKinds);
+            if (plainNames.length >= 2) {
+                menu = plainNames.map(function (kindId) {
+                    return {id: 'as_kind:' + kindId, text: plainKinds[kindId], card: null, look: '', checked: false, tip: ''};
                 });
                 view.buttons = menu;
                 view.answer = null; view.useOn = false; view.targetable = []; view.targeted = [];
