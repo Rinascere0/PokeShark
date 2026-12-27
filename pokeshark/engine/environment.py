@@ -17,8 +17,9 @@ What there is:
 - the weather, the terrain, a hazard and an aura act in the preparation of a character or at the end of its turn
   (``_environment_preparation``, ``_environment_end``): each of them settles for a character once under one placement
   (``Environment.settled``), and a condition that is not met spends nothing;
-- what the table is like is asked of the engine where it matters: 黏黏网 widens the distance, 精神场地 keeps a
-  character from using a damage card outside its own turn, 薄雾场地 takes one off the first blow of more than one
+- what the table is like is asked of the engine where it matters: 黏黏网 widens the distance, 精神场地 prevents what a
+  character deals outside its own turn (``environment_prevents``, asked at the door of ``damage_gate``), 薄雾场地 takes
+  one off the first blow of more than one
   each turn (``environment_cuts``), 黑雾 keeps a character's own skills from raising what it deals or lowering what it
   takes (``environment_keeps``), 白雾 lets a character call off a move another's skill makes its cards leave
   (``_environment_mist_keeps``), and 神秘守护 keeps the hazards of others off it and may throw a delayed trick out
@@ -37,7 +38,7 @@ from collections.abc import Generator
 from dataclasses import dataclass, field
 from typing import Any
 
-from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory, is_kill_kind
+from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory
 from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.state import GamePhase, PlayerState, Visibility, ZoneKind, ZoneState
@@ -68,10 +69,6 @@ def environment_name(kind_id: str) -> str:
 """How many normal turns of its anchor an environment lasts: the next one after it was set, or the second (a hazard)."""
 SLOT_WORDS = {"weather": "天气", "terrain": "场地", "hazard": "钉子", "aura": "光环"}
 """What the slots are called in what the rules say."""
-DAMAGE_CARDS = frozenset({"sha", "duel", "barbarians", "arrows", "fire_attack"})
-"""The cards that deal damage by being used -- the skills' own ``DAMAGE_CARDS`` (``skills/rules.py``), said here too
-that this module stands on the data and the state alone: 精神场地 keeps a character from using one of them outside its
-own turn."""
 ENVIRONMENT_KINDS = frozenset(kind.kind_id for kind in CARD_KIND_BY_ID.values()
                               if kind.category is CardCategory.ENVIRONMENT)
 LOCAL_KINDS = frozenset(kind.kind_id for kind in CARD_KIND_BY_ID.values() if kind.subtype in LOCAL)
@@ -569,14 +566,21 @@ class EnvironmentRules:
             yield from self._environment_draw(self._player(player_id), 1, terrain.name,
                                               f"电气场地：{self._hero_name(self._player(player_id))}使用第三张牌，摸一张牌。")
 
-    def _environment_blocks_use(self, player_id: str, display_kind: str) -> bool:
-        """精神场地: the character may not use a card that deals damage outside its own turn.  What answers another
-        card -- the 杀 of a 决斗, of a 南蛮入侵, of a 借刀杀人, a rescue -- is played by the rules and never comes
-        here; a card a skill has its owner use does (the draft: 限制回合外进攻和反击)."""
+    def environment_prevents(self, source_id: str | None, target_id: str) -> bool:
+        """精神场地: what a character deals outside its own turn is prevented outright (2026-12-26, the user's word:
+        当一名角色于其回合外造成伤害时，防止之 -- the ban on using a damage card out of the turn gives way to this).
+        Asked at the door of ``damage_gate``, before any skill has a say.  What no seat dealt -- the 闪电's judgement --
+        is nobody's to prevent; what the turn's own seat deals stands.  What another's turn brings out of a seat -- the
+        杀 a 决斗 is answered with, the one 借刀杀人 forces out -- is dealt out of that seat's turn, and is prevented."""
+        if not self._environments or source_id is None:
+            return False
         terrain = self._environments.get("terrain")
-        return (terrain is not None and terrain.kind_id == "psychic_terrain"
-                and (is_kill_kind(display_kind) or display_kind in DAMAGE_CARDS)
-                and player_id != self.state.current_player_id)
+        if terrain is None or terrain.kind_id != "psychic_terrain":
+            return False
+        if source_id == self.state.current_player_id:
+            return False
+        self._append_log(f"精神场地：{self._hero_name(self._player(source_id))}于自己的回合外造成的伤害被防止。")
+        return True
 
     # -- what is asked of the table -------------------------------------------------------------------------------
 

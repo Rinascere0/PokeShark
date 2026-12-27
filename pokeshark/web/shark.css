@@ -836,6 +836,51 @@
    that lost shakes, and a card that leaves the hand for the stage flies there.  Nothing of it for who asked that nothing
    animate.  The script says how long each takes at the speed chosen */
 .sk-hand .sk-card { transition: top 0.12s ease-out; }
+
+/* a card of the hand dragged to where it is used (shark.js ``Page.dragStart``; ui/page.py ``_card_dragged``; 2026-12-25, the user's word:
+   手牌使用拖动法使用).  The card itself stands half-seen in its place meanwhile (``is-dragging``) and a copy of it (``.sk-drag``) follows
+   the pointer -- under a finger a little above it; over the card of a seat it stands beside that card, which is then seen whole
+   (``Page.docked``), gliding there (``is-gliding``).  Nothing on a card of the hand is selected or called for by a finger held on it, and
+   on a card that can be dragged (``is-draggable``, said by the script) the browser takes no touch its own way: where the hand is too long
+   and scrolls (``is-scrollable``), a finger may still scroll it sideways -- never up, towards the table, where the card is dragged to.
+     The table takes the card where its use names no seat to choose: the stage is outlined (``is-drop``) and lit while the card is over it
+   (``is-over``), with what letting it go does written over the outline -- over the copy too, where the pointer holds the copy
+   under it (``z-index`` above ``.sk-drag``); the piles too, where they stand in the stage.
+     A seat that takes the card is outlined (``is-drop``); while the card is over it the seat goes half-seen, lit round its card
+   (``is-over``: 拖动到合法目标上时，会虚化该角色牌).  A seat the card is over and that does not take it is washed in light red and wears
+   the sign that says no over its portrait -- a ring with a bar from its top left to its bottom right, drawn here (``is-no-drop``:
+   非法目标则加一个小标识（如禁止符号）或将角色牌浅红色虚化 -- both). */
+.sk.is-dragging, .sk.is-dragging .sk-card, .sk.is-dragging .sk-plate, .sk.is-dragging .sk-btn { cursor: grabbing; }
+.sk-hand .sk-card { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sk-hand .sk-card.is-draggable { touch-action: none; }
+.sk-hand.is-scrollable .sk-card.is-draggable { touch-action: pan-x; }
+.sk-hand .sk-card.is-dragging { opacity: 0.4; transition: none; }
+.sk-drag { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; opacity: 0.92; will-change: transform; filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.5)); }
+/* the copy changes where it stands to the pointer -- under it, or beside the card of a seat it is over (``Page.copyAt``) --: it glides
+   there for this long (``Page.glide``), then follows the pointer at once again */
+.sk-drag.is-gliding { transition: transform 0.12s ease-out; }
+.sk-stage.is-drop::after, .sk-stage.is-over::after { content: ""; position: absolute; inset: 3px; border-radius: 10px; pointer-events: none; }
+.sk-stage.is-drop::after { border: 1.4px dashed var(--sk-target); background: rgba(var(--sk-target-rgb), 0.07); }
+.sk-stage.is-over::after { border: 2.2px solid var(--sk-accent); background: rgba(190, 153, 81, 0.1); }
+.sk-stage-drop-word {
+    display: none; position: absolute; z-index: 10; left: 50%; top: 6px; transform: translateX(-50%);
+    max-width: calc(100% - 14px); padding: 3px 12px; border-radius: 15px;
+    font-size: 13px; font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+}
+.sk-stage.is-drop .sk-stage-drop-word { display: block; color: var(--sk-muted); background: rgba(8, 26, 22, 0.8); }
+.sk-stage.is-over .sk-stage-drop-word { display: block; color: var(--sk-text); background: rgba(8, 26, 22, 0.92); }
+.sk-piles.is-drop { outline: 1.4px dashed var(--sk-target); outline-offset: 2px; border-radius: 8px; }
+.sk-piles.is-over { outline: 2.2px solid var(--sk-accent); outline-offset: 2px; border-radius: 8px; }
+.sk-plate.is-drop .sk-seat { outline: 1.4px dashed var(--sk-target); outline-offset: 1px; }
+.sk-plate.is-over { opacity: 0.45; }
+.sk-plate.is-over .sk-seat { outline: 2.2px solid var(--sk-target); outline-offset: 1px; box-shadow: 0 0 0 5px rgba(var(--sk-target-rgb), 0.26), 0 0 18px rgba(var(--sk-target-rgb), 0.5); }
+.sk-plate.is-no-drop .sk-seat::after { content: ""; position: absolute; inset: 0; border-radius: 7px; background: rgba(207, 118, 101, 0.38); pointer-events: none; }
+.sk-plate.is-no-drop .sk-portrait::before {
+    content: ""; position: absolute; z-index: 3; left: 50%; top: 50%; height: min(62%, 64px); aspect-ratio: 1; transform: translate(-50%, -50%);
+    border: 3px solid var(--sk-danger); border-radius: 50%;
+    background: linear-gradient(45deg, transparent 44%, var(--sk-danger) 44%, var(--sk-danger) 56%, transparent 56%), rgba(8, 26, 22, 0.86);
+    pointer-events: none;
+}
 .sk-flight { position: fixed; left: 0; top: 0; z-index: 8; pointer-events: none; transform-origin: 0 0; }
 /* the back a drawn card flies under (shark.js, ``drawGhosts``): the theme's picture of one, a plain one without it */
 .sk-ghost-back { width: 100%; height: 100%; border-radius: 7.54% / 5.4%; background-color: var(--sk-card);
@@ -1522,6 +1567,11 @@
     .sk-table.is-tight.is-flank .sk-pile { width: 40px; height: 64px; }
     .sk-table.is-tight.is-flank .sk-pile > .sk-card,
     .sk-table.is-tight.is-flank .sk-pile > .sk-deck { transform: scale(0.69); }
+    /* a card dragged on a phone (the rules of the desk above): the word over the stage's outline in the phone's letters, a thinner ring
+       on a portrait 40 px tall, the copy's shadow lower */
+    .sk-stage-drop-word { top: 3px; padding: 2px 9px; border-radius: 12px; font-size: 11px; }
+    .sk-plate.is-no-drop .sk-portrait::before { border-width: 2px; }
+    .sk-drag { filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.5)); }
 }
 
 /* ============================================================================================

@@ -507,20 +507,6 @@ class GameEngine(EnvironmentRules, SkillRules):
         actions.extend(self.skill_actions(actor_id, person=self._opens_for(actor_id) if person is None else person))
         return tuple(actions)
 
-    TARGETS_ALL = frozenset({"arrows", "barbarians", "peach_garden", "harvest"})
-    """The tricks that name every seat they are for by rule: a card used as one asks nobody whom (2026-12-22, the
-    user's word: 默认全目标的锦囊不要求选择目标)."""
-
-    def action_whole(self, actor_id: str, action: GameAction) -> bool:
-        """Whether ``action``, its card clicked, is ready to go with nothing more chosen: it names no seat and takes
-        no more cards, what it is used as being one that names everyone it is for by rule."""
-        intent = action.intent
-        if intent.skill_id is not None or intent.choice is not None or intent.target_ids or intent.cost_card_ids:
-            return False
-        if intent.card_id is None:
-            return False
-        return self._definition(intent.card_id).kind_id in self.TARGETS_ALL
-
     def action_most(self, actor_id: str, action: GameAction) -> int:
         """How many seats the answer to ``action`` may name in all, its own included (1 where the seat named is
         all there is).  The user's word of 2026-12-17: every multi-target scene names its seats from the first
@@ -1900,23 +1886,9 @@ class GameEngine(EnvironmentRules, SkillRules):
                             display_kind: str, by: str | None = None, card_color_override: str | None = None,
                             virtual_card: bool = False, area_choice: str | None = None,
                             nature: str | None = None, counted: bool = True) -> Generator[Any, Any, None]:
-        """What a card does once it has been used, as the environments of 万象天境 have their say about it: 精神场地
-        keeps a character from using a card that deals damage outside its own turn (``_environment_blocks_use``: the
-        card is spent for nothing, and no skill hears of it), and 电气场地 draws for the third card used in a play
-        phase once it is settled (``_environment_card_resolved``).  Where the pack is off it is the settling alone."""
-        if not self.environment_on():
-            yield from self._settle_resolving_card(actor, card_id, material_ids, targets, display_kind=display_kind,
-                                                   by=by, card_color_override=card_color_override,
-                                                   virtual_card=virtual_card, area_choice=area_choice,
-                                                   nature=nature, counted=counted)
-            return
-        if self._environment_blocks_use(actor.player_id, display_kind):
-            self._append_log(f"精神场地：{self._hero_name(actor)}不能于自己的回合外主动使用【{CARD_KIND_BY_ID[display_kind].name}】，"
-                             f"此牌失效。")
-            for material_id in material_ids:
-                if self._zone("resolving").card_ids.count(material_id):
-                    self._discard_card(material_id)
-            return
+        """What a card does once it has been used.  电气场地 draws for the third card used in a play phase once it is
+        settled (``_environment_card_resolved``); 精神场地 has its say where the damage is dealt
+        (``environment_prevents``), not where the card is used.  Where the pack is off it is the settling alone."""
         yield from self._settle_resolving_card(actor, card_id, material_ids, targets, display_kind=display_kind,
                                                by=by, card_color_override=card_color_override,
                                                virtual_card=virtual_card, area_choice=area_choice,
