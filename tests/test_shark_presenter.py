@@ -3881,10 +3881,11 @@ OF_THE_PACK = tuple(sorted({card.kind_id for card in card_data.C01_DEFINITIONS})
 """The eighteen kinds of the pack 万象天境 (2026-12-23)."""
 FACED_OF_THE_PACK = ("sunny_day", "rain_dance", "sandstorm", "snowscape", "electric_terrain", "grassy_terrain",
                      "psychic_terrain", "misty_terrain", "spikes", "stealth_rock", "toxic_spikes", "sticky_web",
-                     "haze", "mist", "safeguard", "heal_bell")
-"""The sixteen environment kinds of the pack the user's faces name (2026-12-25)."""
+                     "haze", "mist", "safeguard", "heal_bell", "defog", "rapid_spin")
+"""The eighteen kinds of the pack the user's faces name (2026-12-25: the sixteen environments; 2026-12-27: 清除浓雾
+and 高速旋转)."""
 PAPER_OF_THE_PACK = tuple(sorted(kind for kind in OF_THE_PACK if kind not in FACED_OF_THE_PACK))
-"""The two kinds of the pack still without a face -- 清除浓雾 and 高速旋转 wait for theirs (docs/PENDING_ISSUES.md)."""
+"""Empty since 2026-12-27: the user's faces name every kind of the pack."""
 SEALED = {"crossbow": 1, "double_swords": 2, "qinggang_sword": 2, "frost_sword": 2, "qinglong_blade": 3, "serpent_spear": 3,
           "axe": 3, "halberd": 4, "kirin_bow": 5, "guzhu_dao": 2, "zhuque_fan": 4}
 """What the seal of a weapon's face says: how far it reaches."""
@@ -4231,19 +4232,16 @@ class ArtTests(unittest.TestCase):
         page's own card, and 杀 and the equipment had none: NOTICE.md).  ``card_view`` says of each where the picture leaves room
         for the page (``face``: the pill of the index, the seal, the corner of the card, in parts of the picture) and what the seal
         is to say (``seal``: how far a weapon reaches, a mount's +1 or -1; nothing for any other card).  The eleven faces of cards
-        the rules do not have yet are the theme's too, and no model carries them.  The two kinds of the pack 万象天境 that still
-        wait for a face (2026-12-25: the sixteen environments have theirs) are not here: the test after this one says what a
-        card of them is."""
+        the rules do not have yet are the theme's too, and no model carries them.  Every kind of the pack 万象天境 has its
+        face since 2026-12-27 (the sixteen environments since 2026-12-25); no kind waits any more."""
         faces = self.theme.art["faces"]
         kinds = [kind.kind_id for kind in card_data.CARD_KINDS]
         self.assertEqual((len(OF_THE_PACK), len(PAPER_OF_THE_PACK), len(kinds), len(faces), len(self.theme.art["card"])),
-                         (18, 2, 61, 59, 59))
+                         (18, 0, 61, 61, 61))
         self.assertEqual(sorted(set(faces) - set(kinds)), [])
         self.assertEqual(sorted(set(kinds) - set(faces)), list(PAPER_OF_THE_PACK))
         self.assertEqual(sorted(set(self.theme.art["card"]) - set(faces)), [])
         for kind in card_data.CARD_KINDS:
-            if kind.kind_id in PAPER_OF_THE_PACK:
-                continue                      # the two tricks of the pack are paper until faces are given for them
             with self.subTest(card=kind.kind_id):
                 card = self.card_of(kind)
                 self.assertEqual(card["art"], f"art/card/{kind.kind_id}.png")
@@ -4331,7 +4329,7 @@ class ArtTests(unittest.TestCase):
                          [f"art/hero/{seat['hero']['id']}.png" for seat in model["seats"]])
 
     def test_an_address_names_a_picture_the_theme_has_and_no_other_file(self):
-        self.assertEqual(len(self.theme.addresses()), 87)      # the 25 heroes that have a portrait, 59 faces, 2 pictures, the font
+        self.assertEqual(len(self.theme.addresses()), 89)      # the 25 heroes that have a portrait, 61 faces, 2 pictures, the font
         for address in self.theme.addresses():
             with self.subTest(address=address):
                 self.assertEqual(self.theme.art_path(address), self.theme.directory / address)
@@ -4370,23 +4368,11 @@ class ArtTests(unittest.TestCase):
                 view = card_view(next(card_id for card_id, definition in card_data.CARD_BY_ID.items() if definition.kind_id == kind.kind_id), windowed)
                 self.assertEqual((view["art"], view["face"] is not None), (f"art/card/{kind.kind_id}.png", kind.kind_id in ("sha", "tao")))
 
-    def test_a_card_of_the_pack_is_a_paper_card_until_a_face_is_given_for_it(self):
-        """The sixteen environment kinds of the pack 万象天境 have their faces since 2026-12-25 (the user's pack of faces names
-        them); the two tricks of the pack wait (docs/PENDING_ISSUES.md): the model gives a card of them no picture and no face,
-        and a page draws it as every theme without faces draws a card (``FaceTests`` of ``tests/test_shark_ui.py``)."""
-        self.assertEqual(len(OF_THE_PACK), 18)
-        self.assertEqual(len(PAPER_OF_THE_PACK), 2)
-        for kind in card_data.CARD_KINDS:
-            if kind.kind_id not in PAPER_OF_THE_PACK:
-                continue
-            with self.subTest(card=kind.kind_id):
-                card = self.card_of(kind)
-                self.assertEqual((card["art"], card["face"], card["seal"]), (None, None, ""))
-                self.assertEqual(card["id"], next(item.definition_id for item in card_data.C01_DEFINITIONS if item.kind_id == kind.kind_id))
-                self.assertNotIn(kind.kind_id, self.theme.art["faces"])
-                self.assertNotIn(kind.kind_id, self.theme.art["card"])
-                self.assertEqual(self.theme.data["cards"][kind.kind_id].get("seal", ""), card["seal"])
-        # the sixteen environments are faced as every other kind is (2026-12-25): the file named as the kind, its pill measured
+    def test_the_kinds_of_the_pack_are_faced_as_every_other_kind_is(self):
+        """Every kind of the pack 万象天境 has its face since 2026-12-27 -- the user's pack of faces names them all (the sixteen
+        environments of 2026-12-25, and 清除浓雾 and 高速旋转 since then): the file named as the kind, its pill measured."""
+        self.assertEqual((len(OF_THE_PACK), len(PAPER_OF_THE_PACK)), (18, 0))
+        # the eighteen kinds are faced as every other kind is: the file named as the kind, its pill measured
         for kind in card_data.CARD_KINDS:
             if kind.kind_id not in FACED_OF_THE_PACK:
                 continue

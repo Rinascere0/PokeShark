@@ -141,15 +141,15 @@ class ServeTests(unittest.TestCase):
         """``/art/``: the pictures of the theme, by the addresses the model gives them in and in their types -- and
         nothing else: not a picture the theme does not have, not a way out of its directory, not another sort of file."""
         theme = presenter.Theme.load()
-        self.assertEqual(len(theme.art["card"]), 59)          # a face for every card of the rules: the 军争 eleven (2026-12-23)
-                                                              # and the sixteen environments (2026-12-25) included
+        self.assertEqual(len(theme.art["card"]), 61)          # a face for every card of the rules: the 军争 eleven (2026-12-23),
+                                                              # the sixteen environments (2026-12-25) and the two tricks of
+                                                              # the pack (2026-12-27) included
         self.assertEqual(sorted(theme.art["card"])[:4], ["arrows", "axe", "bagua_formation", "baiyin_lion"])
-        # ... but for the two tricks of the pack 万象天境 the user's pack of faces names none (清除浓雾, 高速旋转): they are
-        # drawn as paper cards yet (docs/PENDING_ISSUES.md)
+        self.assertEqual(sorted(set(theme.art["card"]) & {"defog", "rapid_spin"}), ["defog", "rapid_spin"])
         pack = {card.kind_id for card in card_data.C01_DEFINITIONS}
         self.assertEqual((len(pack), sorted(pack)[:3]), (18, ["defog", "electric_terrain", "grassy_terrain"]))
         self.assertEqual(sorted(kind.kind_id for kind in card_data.CARD_KINDS if kind.kind_id in theme.art["card"]),
-                         sorted(kind.kind_id for kind in card_data.CARD_KINDS if kind.kind_id not in ("defog", "rapid_spin")))
+                         sorted(kind.kind_id for kind in card_data.CARD_KINDS))
         self.assertEqual(len(theme.art["hero"]), len(hero_data.STANDARD_HEROES))     # the wild kingdom has no portraits yet
         # the table is the UI kit's picture since 2026-12-20 (``art/table.png``), and the frames of the keys are gone with the kit
         for address in ("art/table.png", "art/card/tao.png", "art/hero/guanyu.png", "art/card_back.png", "art/display.ttf"):
