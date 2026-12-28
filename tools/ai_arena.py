@@ -25,6 +25,12 @@ and the time its decisions took.
 
 A game that takes longer than ``LIMIT`` seconds is cut off and said to be ``stuck``: the rules and the computer's
 answers bring about the same moment for ever.  There should be none; where there is one, the league says how many.
+
+A game the ENGINE comes apart on -- an exception raised while the game was played, where none should be --
+is said to be ``crashed``:
+it is worth a drawn game to the first seat, the league and the report say how many there were and where each happened
+(the seed of the game, the turn, the file and the line), and the run goes on.  (Until 2026-12-29 one such game ended
+the whole run.)
 """
 
 from __future__ import annotations
@@ -42,6 +48,7 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
 from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
@@ -57,8 +64,9 @@ LIMIT = 30.0
 round -- the rules and the computer's answers bring about the same moment for ever) and is said to be ``stuck``."""
 DEFAULT_SEED = 20261216
 """The base seed of the arena's games: the corpora are recorded from 20261207, and a game of theirs is never played here."""
-POINTS = {'win': 1.0, 'loss': 0.0, 'draw': 0.5, 'unfinished': 0.5, 'stuck': 0.5}
-"""What the outcome of the first seat is worth to it."""
+POINTS = {'win': 1.0, 'loss': 0.0, 'draw': 0.5, 'unfinished': 0.5, 'stuck': 0.5, 'crashed': 0.5}
+"""What the outcome of the first seat is worth to it.  A game that did not end, one that was cut off and one the engine
+came apart on are each worth a drawn game: neither won nor lost."""
 IDENTITIES = (None, 'lord', 'loyalist', 'rebel', 'turncoat')
 SIDES = ('drawn', 'lord', 'loyalist', 'rebel', 'turncoat')
 """The side the first seat is on in five players: its identity is drawn, or it is this one."""
@@ -149,7 +157,8 @@ class Tree:
     def play(self, scenario: dict, seats: tuple[str, str], watch: bool = False, other=None, swapped: bool = False) -> dict:
         """One game every seat of which the computer plays: ``seats`` is the difficulty of the first seat and that of
         the others.  What the game came to and how long it was -- and, where ``watch`` is so, what the policies were
-        offered, took and asked.  A game that is not over ``LIMIT`` seconds after it began is ``stuck``.  Where
+        offered, took and asked.  A game that is not over ``LIMIT`` seconds after it began is ``stuck``; one the engine
+        comes apart on is ``crashed`` and says where (its seed, its turn, the error).  Where
         ``other`` is given (the play of another tree, ``load_other``), the first seat plays by this tree at the first
         difficulty and every other seat by that tree at the second -- the other way round where ``swapped`` is so (the
         second game of a pair against another tree)."""
@@ -179,6 +188,10 @@ class Tree:
             return {'outcome': 'stuck', 'turns': state.turn_number, 'end_reason': 'cut off',
                     'issues': len(engine.ai_issues), 'identity': scenario.get('identity'),
                     'asked': sum(notebook.count for notebook in notebooks)}
+        except Exception as error:                 # the engine's own: this game is written down, and the run goes on
+            return {'outcome': 'crashed', 'turns': state.turn_number, 'end_reason': _where_raised(error, self.where),
+                    'issues': len(engine.ai_issues), 'identity': scenario.get('identity'), 'seed': scenario['seed'],
+                    'asked': sum(notebook.count for notebook in notebooks)}
         game = {'outcome': engine.player_outcome or 'unfinished', 'turns': state.turn_number, 'end_reason': state.end_reason,
                 'issues': len(engine.ai_issues), 'identity': scenario.get('identity')}
         if watch:
@@ -188,6 +201,26 @@ class Tree:
 
 class Stuck(Exception):
     """A game that did not end in the time a game takes: it was cut off."""
+
+
+def _where_raised(error: BaseException, root: str) -> str:
+    """What an exception out of the engine was and where it was raised: its kind, the file and the line of its last
+    frame (the path from ``root`` where it is under it) and its message on one line -- 200 characters at the most."""
+    frames = traceback.extract_tb(error.__traceback__)
+    place = ''
+    if frames:
+        last = Path(frames[-1].filename)
+        try:
+            last = last.resolve().relative_to(Path(root).resolve())
+        except ValueError:
+            pass
+        place = f' at {last}:{frames[-1].lineno}'
+    return f'{type(error).__name__}{place}: {" ".join(str(error).split())}'[-200:]
+
+
+def _crashed(games: list[dict]) -> list[list]:
+    """The games the engine came apart on: the seed, the turn and the error of each."""
+    return [[game['seed'], game['turns'], game['end_reason']] for game in games if game['outcome'] == 'crashed']
 
 
 @contextlib.contextmanager
@@ -330,11 +363,12 @@ def _revision(tree: str) -> str:
 
 
 def _summarise(games: list[dict]) -> dict:
-    """The notebooks of games where every seat is of one difficulty, as one record.  A game that was stuck has no
-    notebook: it is counted among the outcomes and nowhere else."""
-    played = [game for game in games if game['outcome'] != 'stuck']
+    """The notebooks of games where every seat is of one difficulty, as one record.  A game that was stuck or crashed
+    has no notebook: it is counted among the outcomes and nowhere else (where each crashed is kept, to find it again)."""
+    played = [game for game in games if 'notebook' in game]
     record = {'games': len(games), 'outcomes': dict(Counter(game['outcome'] for game in games)),
               'turns': sum(game['turns'] for game in played), 'issues': sum(game['issues'] for game in games),
+              'crashed': _crashed(games),
               'ended': sum(game['notebook']['ended'] for game in played),
               'nothing': sum(game['notebook']['nothing'] for game in played)}
     record['mean_turns'] = round(record['turns'] / len(played), 1) if played else 0
@@ -376,7 +410,7 @@ def cmd_league(args) -> int:
         scenarios = [tree.scenario(mode, index, args.seed, args.pool) for index in range(args.games)]
         print(f'\n{mode}')
         print('   ' + f'{"first seat":8} {"the others":11} {"share":>6} {"±95%":>6}   {"won":>5} {"lost":>5} {"drawn":>5} {"cut off":>7} {"stuck":>5} '
-              f'{"turns":>6}   by the side of the first seat: share (scenarios)')
+              f'{"crashed":>7} {"turns":>6}   by the side of the first seat: share (scenarios)')
         result['modes'][mode] = {}
         for first, second in _pairs(args):
             games = _run(tree, other, _paired(scenarios, first, second, other is not None), args.jobs)
@@ -387,17 +421,22 @@ def cmd_league(args) -> int:
             lost = sum(game['outcome'] == 'loss' for game in mine) + sum(game['outcome'] == 'win' for game in theirs)
             cut = sum(game['outcome'] == 'unfinished' for game in games)
             stuck = sum(game['outcome'] == 'stuck' for game in games)
+            crashed = _crashed(games)
             by_side = {}
             for index, side in enumerate(SIDES):
                 picked = [score for score, game in zip(scores, mine) if game['identity'] == IDENTITIES[index]]
                 if picked:
                     by_side[side] = [_mean(picked)[0], len(picked)]
-            print(f'   {first:8} {second:11} {mean:6.3f} {wide:6.3f}   {won:5} {lost:5} {2 * args.games - won - lost - cut - stuck:5} {cut:7} {stuck:5} '
+            print(f'   {first:8} {second:11} {mean:6.3f} {wide:6.3f}   {won:5} {lost:5} '
+                  f'{2 * args.games - won - lost - cut - stuck - len(crashed):5} {cut:7} {stuck:5} {len(crashed):7} '
                   f'{sum(game["turns"] for game in games) / len(games):6.1f}   '
                   + '  '.join(f'{side} {value[0]:.3f} ({value[1]})' for side, value in by_side.items()))
+            for seed, turn, error in crashed[:12]:
+                print(f'{"":11}the engine came apart on the game of seed {seed} at turn {turn}: {error}')
             result['modes'][mode][f'{first}/{second}'] = {
                 'share': round(mean, 4), 'interval': round(wide, 4), 'won': won, 'lost': lost,
-                'drawn': 2 * args.games - won - lost - cut - stuck, 'cut_off': cut, 'stuck': stuck,
+                'drawn': 2 * args.games - won - lost - cut - stuck - len(crashed), 'cut_off': cut, 'stuck': stuck,
+                'crashed': len(crashed), 'crashed_games': crashed,
                 'mean_turns': round(sum(game['turns'] for game in games) / len(games), 1),
                 'by_side': {side: [round(value[0], 4), value[1]] for side, value in by_side.items()}}
     if args.json:
@@ -430,9 +469,13 @@ def cmd_report(args) -> int:
 def _print_report(mode: str, difficulty: str, record: dict) -> None:
     turns = record['turns'] or 1
     stuck = record['outcomes'].get('stuck', 0)
+    crashed = len(record['crashed'])
     print(f'\n{mode}, every seat {difficulty}: {record["games"]} games, {record["mean_turns"]} turns a game; outcomes '
           f'{record["outcomes"]}; the engine refused what the computer chose {record["issues"]} times'
-          + f'; {stuck} of them went on for ever and were cut off' * bool(stuck))
+          + f'; {stuck} of them went on for ever and were cut off' * bool(stuck)
+          + f'; {crashed} of them the engine came apart on' * bool(crashed))
+    for seed, turn, error in record['crashed'][:12]:
+        print(f'   the engine came apart on the game of seed {seed} at turn {turn}: {error}')
     print(f'   in its play phases: {_said(record["action_ms"])}; {record["ended"]} ended with nothing taken, '
           f'{record["nothing"]} with nothing to take')
     print(f'   answering prompts:  {_said(record["option_ms"])}')

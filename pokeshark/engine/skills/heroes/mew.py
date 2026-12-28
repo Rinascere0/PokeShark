@@ -168,7 +168,11 @@ class Shizu(Skill):
             answer = yield from g.ask_seats(seat, g.prompt_of(self, seat, step="target"), self.name,
                                             "此【杀】的目标。", seats, least=1, most=1, pick="enemy")
             return answer or None
-        if kind_id in ("duel", "dismantle", "steal", "indulgence", "borrow_sword") or kind_id in LOCAL_KINDS:
+        if kind_id in AIMED_TRICKS or kind_id == "borrow_sword" or kind_id in LOCAL_KINDS:
+            # as 动指 asks: every trick that names a seat, a hazard or an aura of 万象天境 too.  The 军争篇's three (兵粮寸断,
+            # 火攻, 铁索连环) are among them since the pack of 2026-12-23 -- until 2026-12-29 this place named the five
+            # older ones alone and gave the engine no target for the rest, and it came apart on the first of them
+            # (PENDING 143: the seat said 立即使用 to a revealed 火攻 and the settlement read ``targets[0]`` of nothing)
             answer = yield from g.ask_card_targets(seat, g.prompt_of(self, seat, step="target"), self.name,
                                                    "此牌的目标。", card_id)
             return answer or None
