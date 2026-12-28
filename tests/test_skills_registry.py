@@ -9,6 +9,7 @@ declares and asks every query but the two it has not wired yet, and each hero's 
 from __future__ import annotations
 
 import ast
+import re
 import unittest
 from pathlib import Path
 
@@ -35,6 +36,56 @@ PILING = {"to_pile", "pile", "with_pile", "put", "pile_zone"}
 NOT_WIRED = frozenset({"response_count"})
 """Queries the framework declares and no rule asks yet (``docs/PENDING_ISSUES.md``): can_use_card
 is asked where the actions of a hand card are listed (掌声 answers it), since 皮可西's rewrite."""
+
+# -- the ledger of the text's limits (2026-12-28) ----------------------------------------------------------------
+#
+# Where a skill's text says 限一次/限两次 and its class neither declares ``limit`` nor calls ``count_use``, the limit is kept
+# somewhere a reading of the class does not reach.  Each entry says where.  A skill enters only after its code was read and
+# the limit was found working; the test below fails on an entry the class has outgrown, so the table cannot grow stale.
+
+A_LIMIT = re.compile(r"限(一次|两次)")
+"""The words of a count in a skill's text -- and all this gate reads.  Every one of the eight skills that lost their limit
+(#75, #76, #80) had it in these words.
+
+What it does NOT read, on purpose: 首次 (降雨's first trick of a rainy turn, 影盾's first blow of a round -- eight skills
+promise a first event of a scope, and whether a first is kept is a question of each skill's flag, not of a count);
+每名角色限一张 (撕裂's one marked card a seat, a cap and not a use); 只可同时存在一次 (颊囊).  A wider pattern was
+tried and named skills whose code was right (牵绊's 首次杀死 is its awakening), so the gate is kept to the words the
+losses came in and says here where it stops: a skill that promises a limit in other words is not held by it."""
+
+LIMIT_KEPT_ELSEWHERE = {
+    "gupi": "serperior.py: `_under_cap` / `_count` of the module keep a flag a turn for each of the two effects (各效果每回合限两次)",
+    "tieci": "ferrothorn.py: its own flag `tieji_seen` names the sources that were answered this turn (每回合每名来源限一次)",
+    "qianban": "greninja.py: the limit is the sub-skill it grants -- once 牵绊's awakening takes its first item "
+               "(the flag `qianban_two`), 变幻 asks `times_used(..., f\"bianhuan:{category}\", \"turn\")` in its ``ready`` "
+               "and counts that key where it fires",
+}
+
+
+def constant_of(node: ast.ClassDef, name: str) -> str | None:
+    """The string a class assigns to ``name`` at its top level."""
+    for item in node.body:
+        if isinstance(item, ast.Assign) and any(isinstance(target, ast.Name) and target.id == name for target in item.targets) \
+                and isinstance(item.value, ast.Constant) and isinstance(item.value.value, str):
+            return item.value.value
+    return None
+
+
+def calls(node: ast.AST, name: str) -> bool:
+    """Whether anything under ``node`` calls ``.name`` (``g.count_use(...)``: the engine's bookkeeping)."""
+    return any(isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute) and item.func.attr == name
+               for item in ast.walk(node))
+
+
+def asks_own_count(node: ast.AST) -> bool:
+    """Whether anything under ``node`` asks ``times_used(..., self.id, ...)`` -- the count of the skill it is written in."""
+    for item in ast.walk(node):
+        if isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute) and item.func.attr == "times_used":
+            for argument in item.args:
+                if isinstance(argument, ast.Attribute) and isinstance(argument.value, ast.Name) \
+                        and argument.value.id == "self" and argument.attr == "id":
+                    return True
+    return False
 
 
 def module_text(path: Path) -> str:
@@ -204,6 +255,64 @@ class RegistryTests(unittest.TestCase):
     def test_every_hero_has_the_tests_of_its_skills(self) -> None:
         written = {path.stem.removeprefix("test_skill_") for path in TESTS.glob("test_skill_*.py")}
         self.assertEqual(written, frozenset(hero.hero_id for hero in WILD_HEROES))
+
+    # -- the ledger of the text's limits (2026-12-28) ----------------------------------------------------------
+    #
+    # The user played a game where 盖欧卡's 根源 fired any number of times in one turn (#80): its text said 出牌阶段限一次, the
+    # skill declared no ``limit`` and counted nothing, and nothing was red -- the word of the text had evaporated in the
+    # writing.  Eight skills had gone that way in three rounds, each found by a player.  A limit is the one thing the text
+    # promises that the engine cannot see is missing, so the ledger below holds every skill to its own text: where the text
+    # says 限一次/限两次, the code keeps it -- and how the code keeps it is named, never guessed.
+
+    def skill_classes(self) -> dict[str, tuple[str, ast.ClassDef]]:
+        """Every skill class of the wild kingdom by its id, with the file it is written in."""
+        found: dict[str, tuple[str, ast.ClassDef]] = {}
+        for path in sorted(HEROES_DIR.glob("*.py")):
+            for node in ast.walk(ast.parse(module_text(path))):
+                if isinstance(node, ast.ClassDef):
+                    skill_id = constant_of(node, "id")
+                    if skill_id in WILD_SKILL_IDS:
+                        found[skill_id] = (path.name, node)
+        return found
+
+    def test_where_the_text_says_a_limit_the_code_keeps_one(self) -> None:
+        """78 skills say 限一次/限两次 in their text.  Each leaves one of three traces in its code -- it declares ``limit``
+        (the engine counts it in ``run_skill`` and keeps the button off in ``may_use``), or its class calls ``count_use``
+        (the pairs of the timing skills: ``count_use`` where it fires, ``times_used`` where it is asked), or it is an awaken
+        skill (the framework's ``awaken`` counts once a game and ``spent`` asks).  Three keep it in a way a reading of the
+        class cannot see; each is entered in ``LIMIT_KEPT_ELSEWHERE`` with where it is kept, and the test fails on a name
+        that no longer needs the entry.  The eight of #80, #75 and #76 left none of the three."""
+        classes = self.skill_classes()
+        self.assertEqual(frozenset(classes), WILD_SKILL_IDS, "every skill of the wild kingdom is a class of a hero module")
+        missing, stale = [], []
+        for skill_id, skill in SKILLS.items():
+            if skill_id not in WILD_SKILL_IDS or not A_LIMIT.search(skill.text):
+                continue
+            _, node = classes[skill_id]
+            kept = (bool(skill.limit) or calls(node, "count_use") or skill.kind == "awaken"
+                    or skill_id in LIMIT_KEPT_ELSEWHERE)
+            if not kept:
+                missing.append(skill_id)
+            elif skill_id in LIMIT_KEPT_ELSEWHERE and (bool(skill.limit) or calls(node, "count_use")):
+                stale.append(skill_id)
+        self.assertEqual(missing, [], "the text says a limit and the code keeps none: declare `limit`, or count it "
+                                      "(`count_use` where it fires, `times_used` where it is asked)")
+        self.assertEqual(stale, [], "kept in the class now: take the entry out of LIMIT_KEPT_ELSEWHERE")
+
+    def test_ready_asks_no_count_of_its_own_that_nobody_keeps(self) -> None:
+        """``ready`` is asked what is on the table (a card to pay, a seat to choose) and never how often the skill was used:
+        that is the engine's (``may_use``), read where ``limit`` says.  Until #80 four button skills asked
+        ``times_used(self.id, "turn")`` of a count nothing wrote -- a check of a number that was always zero, so the button
+        stood for ever.  A class that declares ``limit`` may ask it (the engine keeps that count); one that counts under a
+        key of its own is asked by that key.  The eight of #80: four had this check, four had nothing at all."""
+        for skill_id, (name, node) in self.skill_classes().items():
+            ready = next((item for item in node.body if isinstance(item, ast.FunctionDef) and item.name == "ready"), None)
+            if ready is None or not asks_own_count(ready):        # a timing skill has no button and no ``ready``
+                continue
+            with self.subTest(skill=f"{name}:{skill_id}"):
+                self.assertTrue(bool(SKILLS[skill_id].limit),
+                                f"ready asks times_used of {skill_id} and the class declares no limit: nothing keeps "
+                                "that count.  Declare `limit = ...` and drop the check, or count it yourself under a key")
 
 
 if __name__ == "__main__":
