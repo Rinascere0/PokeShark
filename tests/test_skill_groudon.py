@@ -53,6 +53,16 @@ class DuanyaTests(SkillCase):
         self.told(engine, mark, "造成1点伤害")
         self.assertEqual(self.hp(engine, "AI1"), 3)
 
+    def test_once_a_play_phase_it_is_not_offered_again(self) -> None:
+        """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the
+        user's report of 盖欧卡's 根源 of the same shape)."""
+        engine = self.scene(HOENN)
+        red = self.give(engine, "P1", "tao")[0]
+        self.acted(engine, "skill:duanya", Router({
+            "duanya:card": lambda r: option(r, value=red),
+        }))
+        self.assertFalse([item for item in self.action_ids(engine) if item.startswith("skill:duanya")])
+
     def test_sunny_the_hit_seat_discards_one(self) -> None:
         engine = self.scene(HOENN)
         engine.set_environment("sunny", "P1")

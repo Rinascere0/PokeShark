@@ -65,6 +65,15 @@ class YingguangTests(SkillCase):
         self.told(engine, mark, "发动影光", "发动影光，已受伤，回复1点体力")
         self.assertEqual(self.hp(engine, "P1"), 3)
 
+    def test_once_a_play_phase_it_is_not_offered_again(self) -> None:
+        """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the
+        user's report of 盖欧卡's 根源 of the same shape)."""
+        engine = self.scene(ALOLA)
+        self.clear_hand(engine, "AI1")
+        black = self.give(engine, "P1", "sha", suit="spades")[0]
+        self.acted(engine, "skill:yingguang", Router({"yingguang:card": lambda r: option(r, value=black)}))
+        self.assertFalse([item for item in self.action_ids(engine) if item.startswith("skill:yingguang")])
+
 
 class YuelunTests(SkillCase):
     def test_a_black_card_out_of_the_turn_draws_and_pays(self) -> None:

@@ -60,6 +60,16 @@ class GenyuanTests(SkillCase):
         self.assertEqual(self.hand_count(engine, "P1"), mine + 1)   # the black card spent; the rain and the handover drew
         self.assertEqual(self.hand_count(engine, "AI1"), theirs - 2)  # the 杀 spent, one handed over
 
+    def test_once_a_play_phase_it_is_not_offered_again(self) -> None:
+        """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the
+        user's report of a game where it fired any number of times in one turn)."""
+        engine = self.scene(HOENN)
+        black = self.give(engine, "P1", "sha", suit="spades")[0]
+        self.acted(engine, "skill:genyuan", Router({
+            "genyuan:card": lambda r: option(r, value=black),
+        }))
+        self.assertFalse([item for item in self.action_ids(engine) if item.startswith("skill:genyuan")])
+
 
 class WangyangTests(SkillCase):
     def test_the_rainy_min_hand_draws_an_extra_and_pays_one(self) -> None:

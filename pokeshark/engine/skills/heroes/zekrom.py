@@ -93,13 +93,16 @@ class Leiji(Skill):
     """雷击: 出牌阶段限一次，你可将一张黑色牌当雷【杀】使用。若本回合已发动【理想】，此杀不计入使用次数。"""
 
     id = "leiji"
+    limit = "play"
+    """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the user's
+    report of 盖欧卡's 根源 of the same shape)."""
     opens = True
     offensive = True
     ai_feature = "kill"
 
     def ready(self, g, player_id: str) -> bool:
-        return bool([item for item in g.hand(player_id) if g.color(item) == "black"]) \
-            and not g.times_used(player_id, self.id, "turn")
+        # how often it was used is the engine's bookkeeping (``may_use``), not this answer's
+        return bool([item for item in g.hand(player_id) if g.color(item) == "black"])
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
         return g.seats(others_of=player_id)

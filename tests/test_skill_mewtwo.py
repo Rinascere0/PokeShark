@@ -38,6 +38,18 @@ class JipoTests(SkillCase):
         self.told(engine, mark, "受到超梦造成的1点技能伤害")
         self.assertEqual(self.hp(engine, "AI1"), 3)
 
+    def test_once_a_play_phase_it_is_not_offered_again(self) -> None:
+        """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the
+        user's report of 盖欧卡's 根源 of the same shape)."""
+        engine = self.scene(DUEL)
+        self.clear_hand(engine, "AI1")
+        tao = self.give(engine, "P1", "tao")[0]
+        self.acted(engine, "skill:jipo", Router({
+            "jipo:card": lambda r: option(r, value=tao),
+            "jipo:seat": lambda r: option(r, value="AI1"),
+        }))
+        self.assertFalse([item for item in self.action_ids(engine) if item.startswith("skill:jipo")])
+
 
 class WeiyaTests(SkillCase):
     def test_the_window_of_a_dodged_sha_asks_once_a_turn(self) -> None:

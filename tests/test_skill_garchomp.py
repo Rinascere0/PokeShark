@@ -88,6 +88,18 @@ class NilinTests(SkillCase):
         self.assertEqual(self.zone(engine, crossbow), "discard_pile")
         self.assertTrue(engine.is_turned_over("P1"))
 
+    def test_once_a_play_phase_it_is_not_offered_again(self) -> None:
+        """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the
+        user's report of 盖欧卡's 根源 of the same shape).  Another holder still holds scales: the offer
+        would stand but for the limit."""
+        engine = self.scene(THREE)
+        scales_on(engine, "AI1", 1)
+        scales_on(engine, "AI2", 1)
+        self.clear_hand(engine, "AI1")
+        route = Router({"nilin:what": "hurt"})
+        self.play(engine, "skill:nilin:AI1", route)
+        self.assertFalse([item for item in self.action_ids(engine) if item.startswith("skill:nilin")])
+
     def test_the_more_option_strips_two_more_holders_and_neither_hurts_nor_turns(self) -> None:
         engine = self.scene(THREE)
         scales_on(engine, "AI1", 2)

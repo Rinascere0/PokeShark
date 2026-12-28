@@ -41,6 +41,9 @@ class Yingguang(Skill):
     """影光: 出牌阶段限一次，你可将一张黑色牌当【决斗】使用。此牌结算后，若你已受伤，你回复1点体力。"""
 
     id = "yingguang"
+    limit = "play"
+    """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the user's
+    report of 盖欧卡's 根源 of the same shape)."""
     opens = True
     offensive = True
     ai_feature = "duel"
