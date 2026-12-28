@@ -68,6 +68,15 @@ class LeijiTests(SkillCase):
         self.told(engine, mark, "发动雷击", "1点雷属性杀伤害")
         self.assertEqual(kill_of(engine, plain), [])         # the one 杀 of the phase is spent
 
+    def test_once_a_play_phase_it_is_not_offered_again(self) -> None:
+        """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the
+        user's report of 盖欧卡's 根源 of the same shape)."""
+        engine = self.scene(UNOVA)
+        self.clear_hand(engine, "AI1")
+        black = self.give(engine, "P1", "sha", suit="spades")[0]
+        self.acted(engine, "skill:leiji", Router({"leiji:card": lambda r: option(r, value=black)}))
+        self.assertFalse([item for item in self.action_ids(engine) if item.startswith("skill:leiji")])
+
     def test_activated_the_kill_does_not_count(self) -> None:
         engine = self.scene(UNOVA)
         self.clear_hand(engine, "AI1")

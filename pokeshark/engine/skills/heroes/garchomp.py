@@ -65,6 +65,9 @@ class Nilin(Skill):
     then run one after the other)."""
 
     id = "nilin"
+    limit = "play"
+    """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the user's
+    report of 盖欧卡's 根源 of the same shape)."""
     offensive = True
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:

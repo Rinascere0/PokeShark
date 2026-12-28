@@ -3361,7 +3361,8 @@ class ChoiceTests(unittest.TestCase):
         """英勇 (将一张【杀】当【决斗】使用): the button is the skill alone -- no seat is named with it in the play phase -- and
         its click opens the 段: the 杀 is chosen, then the seat; 使用 sends both in one answer and the skill does what it does."""
         # the 军争 deck: seed 20261211; since 2026-12-24 a 火杀 and a 雷杀 are 【杀】 to 英勇, and the game's first stop where its
-        # button is on is the one where the hand holds those two and no plain 杀 (what tmp/probe_page_yingyong.py printed)
+        # button is on is the one where the hand holds those two and the plain 杀 (what tmp/probe_page_yingyong.py printed;
+        # 2026-12-28 the frozen 捷克罗姆 no longer plays 雷击 twice in its first turn, so the plain 杀 is here to stay)
         table, play, model = opened(SEGMENT_GAMES["yingyong"], "yingyong")
         self.assertEqual([action["id"] for action in play["request"]["actions"] if action["id"].startswith("skill:yingyong")],
                          ["skill:yingyong"])
@@ -3377,7 +3378,11 @@ class ChoiceTests(unittest.TestCase):
                          [("yingyong:card", 1, 1), ("yingyong:seat", 1, 1)])
         self.assertEqual([(option["id"], option.get("slot")) for option in request["options"]],
                          [("pass", None), (kill, 0), ("use:card:spades_6_contention_1", 0),
-                          ("target:AI1", 1), ("target:AI2", 1), ("target:AI4", 1), ("target:AI3", 1)])   # the pool of 110 (2026-12-24)
+                          ("use:card:clubs_5_standard_2", 0),
+                          ("target:AI1", 1), ("target:AI2", 1), ("target:AI4", 1), ("target:AI3", 1)])
+        # 2026-12-28: the game holds one card more -- the frozen 捷克罗姆 no longer plays 雷击 twice in its first
+        # turn (the text says 出牌阶段限一次 and the engine now keeps it), so the hand at this stop holds the
+        # plain 杀 too; the 段's shape is what it was
 
         # the two keys stand on the page at every step of a 段 (2026-12-21: the pictures of the first draft showed none --
         # the branch of the 段 came back before the line that puts them there, and no reading was compared with a page)
@@ -3393,27 +3398,28 @@ class ChoiceTests(unittest.TestCase):
                 self.assertEqual((plan["use"], plan["word"], plan["cancel"]), (True, "使用", True))
         self.walk(model, [
             (lambda m, c: None, None,
-             S("英勇　将一张【杀】当【决斗】使用。", "yingyong", clickable=["火杀♥10", "雷杀♠6"], dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"])),
+             S("英勇　将一张【杀】当【决斗】使用。", "yingyong", clickable=["火杀♥10", "雷杀♠6", "杀♣5"],
+               dim=["万箭齐发♥A", "藤甲♣2", "无懈可击♣K"])),
             (lambda m, c: presenter.click_seat(m, c, "AI2"), None, SAME),                    # a seat first: its place is not open yet
-            (lambda m, c: presenter.click_card(m, c, card(m, "火攻")["id"]), None, SAME),    # a card the place does not take (the pool of 110)
+            (lambda m, c: presenter.click_card(m, c, card(m, "藤甲")["id"]), None, SAME),    # a card the place does not take
             (lambda m, c: presenter.click_card(m, c, card(m, "火杀")["id"]), None,
              S("【英勇】已选【火杀】：选择此【决斗】的目标。", "yingyong", options=["use:card:hearts_10_contention_1"],
-             clickable=["火杀♥10", "雷杀♠6"], dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"],
+             clickable=["火杀♥10", "雷杀♠6", "杀♣5"], dim=["万箭齐发♥A", "藤甲♣2", "无懈可击♣K"],
              targetable=["AI1", "AI2", "AI4", "AI3"])),
             (lambda m, c: presenter.use(m, c), None, SAME),                                # 使用 before the seat: nothing is sent
             (lambda m, c: presenter.click_seat(m, c, "AI2"), None,
              S("【英勇】已选【火杀】→ 捷克罗姆", "yingyong", options=["use:card:hearts_10_contention_1", "target:AI2"],
-             clickable=["火杀♥10", "雷杀♠6"], dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"],
+             clickable=["火杀♥10", "雷杀♠6", "杀♣5"], dim=["万箭齐发♥A", "藤甲♣2", "无懈可击♣K"],
              targetable=["AI1", "AI2", "AI4", "AI3"], targeted=["AI2"],
              answer=K(["use:card:hearts_10_contention_1", "target:AI2"]))),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None, S("【英勇】已选【火杀】→ 月精灵", "yingyong",
-              options=["use:card:hearts_10_contention_1", "target:AI3"], clickable=["火杀♥10", "雷杀♠6"],
-              dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"], targetable=["AI1", "AI2", "AI4", "AI3"], targeted=["AI3"],
+              options=["use:card:hearts_10_contention_1", "target:AI3"], clickable=["火杀♥10", "雷杀♠6", "杀♣5"],
+              dim=["万箭齐发♥A", "藤甲♣2", "无懈可击♣K"], targetable=["AI1", "AI2", "AI4", "AI3"], targeted=["AI3"],
               answer=K(["use:card:hearts_10_contention_1", "target:AI3"]))),
             (lambda m, c: presenter.click_seat(m, c, "AI3"), None, S("【英勇】已选【火杀】：选择此【决斗】的目标。", "yingyong",
-              options=["use:card:hearts_10_contention_1"], clickable=["火杀♥10", "雷杀♠6"],
-              dim=["万箭齐发♥A", "火攻♥2", "藤甲♣2", "决斗♦A"], targetable=["AI1", "AI2", "AI4", "AI3"])),
-        ])   # the 军争 deck: the walk re-pinned (2026-12-23)
+              options=["use:card:hearts_10_contention_1"], clickable=["火杀♥10", "雷杀♠6", "杀♣5"],
+              dim=["万箭齐发♥A", "藤甲♣2", "无懈可击♣K"], targetable=["AI1", "AI2", "AI4", "AI3"])),
+        ])   # the 军争 deck: the walk re-pinned (2026-12-23; again 2026-12-28 -- 雷击's limit moved the frozen game)
 
         choice = presenter.Choice()
         choice.sync(model)

@@ -61,12 +61,15 @@ class Duanya(Skill):
     伤害结算后其须弃置一张牌。"""
 
     id = "duanya"
+    limit = "play"
+    """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the user's
+    report of 盖欧卡's 根源 of the same shape)."""
     opens = True
     offensive = True
 
     def ready(self, g, player_id: str) -> bool:
-        return bool([item for item in g.hand(player_id) if g.color(item) == "red"]) \
-            and not g.times_used(player_id, self.id, "turn")
+        # how often it was used is the engine's bookkeeping (``may_use``), not this answer's
+        return bool([item for item in g.hand(player_id) if g.color(item) == "red"])
 
     def targets(self, g, player_id: str) -> tuple[str, ...]:
         return tuple(seat for seat in g.seats(others_of=player_id)

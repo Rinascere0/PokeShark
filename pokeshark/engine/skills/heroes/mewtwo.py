@@ -38,11 +38,15 @@ class Jipo(Skill):
     受到你造成的1点伤害。"""
 
     id = "jipo"
+    limit = "play"
+    """The text says 出牌阶段限一次: the engine offered it as often as its owner liked (2026-12-28, the user's
+    report of 盖欧卡's 根源 of the same shape)."""
     opens = True
     offensive = True
 
     def ready(self, g, player_id: str) -> bool:
-        return bool(g.hand(player_id)) and not g.times_used(player_id, self.id, "turn")
+        # how often it was used is the engine's bookkeeping (``may_use``), not this answer's
+        return bool(g.hand(player_id))
 
     def use(self, g, player_id: str, target_id: str | None = None) -> AnyGenerator:
         card, seats = yield from g.ask_segment(
