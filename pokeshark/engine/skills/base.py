@@ -91,8 +91,10 @@ class Skill:
     id: str = ""
     kind: str = "common"
     limit: str = ""
-    """What scope a use of the skill counts in (``phase``, ``stage``, ``turn``, ``round``: nothing for as often
-    as its owner likes; a limited skill once in a game)."""
+    """What scope a use of the skill counts in (``play`` -- one play phase, the draft's 出牌阶段限一次 --,
+    ``phase``/``stage``, ``turn``, ``round``: nothing for as often as its owner likes; a limited skill once in a game).
+    Declared, the engine counts the use in ``run_skill`` and keeps the button off in ``may_use``: ``ready`` is not
+    where it is asked (``docs/SKILLS.md`` section 9 keeps the text's words against this)."""
     limit_times: int = 1
     """How often the skill may be used in its scope (the draft's 每轮限两次 is ``limit="round"``,
     ``limit_times=2``)."""
