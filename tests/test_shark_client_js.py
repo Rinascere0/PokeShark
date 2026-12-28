@@ -3,7 +3,8 @@ takes, and with a game of its own.
 
 ``shark.js`` is three parts.  ``PokeShark.read`` and ``PokeShark.readForm`` say what the page shows; ``Client``
 decides what a click or the clock answers; the rest draws into an element and connects the WebSocket.  The first
-two are run here in node:
+two are run here in node (the battle's show, ``Show``, is the third part's fourth piece: ``tests/test_shark_show.py``
+runs it):
 
 - what the page reads is what the desktop page shows for the same models -- the eight samples of
   ``tests/shark_views/`` and models of real stops made as ``tests/test_shark_ui.py`` makes them -- after the same
@@ -26,8 +27,8 @@ two are run here in node:
   is the desktop page's (``LayoutTests``): what the script keeps to itself is read from a copy of it (``_inside``).
 
 What the third part does with the elements is looked at in a headless browser by hand; no test of this repository
-drives it.  node has to be on the PATH, and PyQt5 for the cases that compare with the desktop; what is missing is
-skipped.
+drives it (what the show asks the elements for is read off the show itself, in ``tests/test_shark_show.py``).  node has
+to be on the PATH, and PyQt5 for the cases that compare with the desktop; what is missing is skipped.
 """
 from __future__ import annotations
 

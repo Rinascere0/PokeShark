@@ -932,7 +932,7 @@
 .sk-trail.is-danger .sk-trail-mote { background: var(--sk-danger); box-shadow: 0 0 5px var(--sk-danger); }
 /* the card of the seat a way has been run to is lit for a moment (shark.js, ``runTrail`` and ``strike``): a ring of light
    swells out of its edge and goes; red where the way deals a blow.  It is drawn by a layer of the plate's own, over its
-   neighbours for that moment, so it neither takes the place of the plate's shake (``is-hit``) nor of the shadow that says a
+   neighbours for that moment, so it neither takes the place of the plate's recoil (``is-recoiling``) nor of the shadow that says a
    seat is current, chosen or chooseable.  ``--sk-struck-from`` is where the lighting stands when the plate is built anew
    while it lasts (a delay, negative once it has begun) */
 .sk-plate.is-struck { z-index: 3; }
@@ -948,25 +948,6 @@
     100% { box-shadow: 0 0 0 3px rgba(207, 118, 101, 0), 0 0 0 7px rgba(207, 118, 101, 0); }
 }
 @media (prefers-reduced-motion: no-preference) {
-    .sk-number {
-        position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 0 8px; border-radius: 8px;
-        background: rgba(8, 26, 22, 0.75); font-size: 20px; font-weight: 700; line-height: 26px; pointer-events: none;
-        animation: sk-rise 0.65s ease-out forwards;
-    }
-    .sk-number.is-lost { color: var(--sk-danger); }
-    .sk-number.is-gained { color: var(--sk-success); }
-    @keyframes sk-rise {
-        from { opacity: 1; transform: translate(-50%, -50%); }
-        to { opacity: 0; transform: translate(-50%, calc(-50% - 34px)); }
-    }
-    .sk-plate.is-hit { animation: sk-shake 0.26s ease-out; }
-    @keyframes sk-shake {
-        0%, 100% { translate: 0 0; }
-        20% { translate: 3px 0; }
-        40% { translate: -3px 0; }
-        60% { translate: 2px 0; }
-        80% { translate: -1px 0; }
-    }
     /* a card that was turned over on the stage -- a judgement -- turns into place: edge-on, it comes face up (the script
        says how long at the speed chosen) */
     .sk-stage-cards .sk-card.is-turned { animation: sk-turn 0.3s ease-out; transform-origin: 50% 50%; }
@@ -1787,4 +1768,149 @@
     .sk-mine .sk-plate { width: 112px; }
     .sk-keys { width: 78px; }
     .sk-panel .sk-btn.sk-choice { padding: 2px 7px; font-size: 11px; }
+}
+
+/* the battle's show (2026-12-29, the user's kit PokeShark_BattleFX; shark.js ``Show``, ``BattleFx`` and ``FieldFx``; the design's
+   layers: the field's pattern, the weather and the terrain BEHIND the seats' cards, the cards themselves, the effects and the
+   numbers OVER the table and my own card, the banner of a skill, and the keys and panels above all).  Two canvases: one the
+   first child of the table, under every card; one over the table and my own card, under the tray and the box of a seat's skills
+   (they take no click and hide nothing a finger needs: the script draws in the table and as wide as my card under it alone).
+   The class has-fx stands on the page while the theme has the kit and anything may move: without it -- no kit, 极速, or a page
+   asked that nothing animate -- every rule of the cards' motion below is off and the game looks as it did before that day. */
+.sk-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sk-fx-back { z-index: 0; }
+.sk-fx-front { z-index: 5; }
+
+/* what a seat's card does (the design's 4): the sprite breathes at its own pace while the seat waits; the card goes
+   towards its target and comes back (an attack), gives back a few pixels away from a blow and its portrait lights up (受伤),
+   steps aside of a way half-seen (闪避), grows a little (恢复), turns over (翻面) and goes dark when the seat is down.
+   Only the card's own box moves -- never the page --, by ``--sk-motion-x`` and ``-y``; ``--sk-motion-from`` is where a motion
+   stands when the card is made again while it lasts (a negative delay, as the lighting of a way: ``.sk-plate.is-struck``).
+   Nothing of it where the page asked that nothing animate (the script puts no class on then). */
+.sk.has-fx .sk-plate .sk-sprite { animation: sk-breathe var(--sk-breathe-ms, 3000ms) var(--sk-breathe-from, 0s) ease-in-out infinite; }
+@keyframes sk-breathe {
+    0%, 100% { transform: translate(-50%, -50%) scale(1); }
+    50% { transform: translate(-50%, calc(-50% - 2px)) scale(1.02); }
+}
+.sk.has-fx .sk-plate.is-dead .sk-sprite,
+.sk.has-fx .sk-plate.is-lunging .sk-sprite, .sk.has-fx .sk-plate.is-recoiling .sk-sprite, .sk.has-fx .sk-plate.is-dodging .sk-sprite { animation: none; }
+/* the seat whose turn it is: its edge breathes, low and slow (until it can be chosen: that outline is the game's) */
+.sk.has-fx .sk-plate.is-current:not(.is-targeted):not(.is-targetable) .sk-seat { animation: sk-current 2600ms ease-in-out infinite; }
+@keyframes sk-current {
+    0%, 100% { box-shadow: 0 0 0 1.5px var(--sk-highlight), 0 0 0 3.5px rgba(177, 139, 67, 0.14), 0 6px 18px rgba(0, 0, 0, 0.27); }
+    50% { box-shadow: 0 0 0 1.5px var(--sk-highlight), 0 0 0 6.5px rgba(237, 193, 107, 0.3), 0 6px 18px rgba(0, 0, 0, 0.27); }
+}
+/* the pile of the deck keeps a sheen of gold (牌堆金泽) */
+.sk.has-fx .sk-deck { animation: sk-sheen 3600ms ease-in-out infinite; }
+@keyframes sk-sheen { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.14); } }
+.sk-plate.is-lunging .sk-seat { animation: sk-lunge var(--sk-motion-ms, 240ms) var(--sk-motion-from, 0s) cubic-bezier(0.3, 0.1, 0.4, 1) both; }
+@keyframes sk-lunge { 0% { translate: 0 0; } 45% { translate: var(--sk-motion-x, 0px) var(--sk-motion-y, 0px); } 100% { translate: 0 0; } }
+.sk-plate.is-recoiling .sk-seat { animation: sk-recoil var(--sk-motion-ms, 220ms) var(--sk-motion-from, 0s) ease-out both; }
+@keyframes sk-recoil { 0% { translate: 0 0; } 30% { translate: var(--sk-motion-x, 0px) var(--sk-motion-y, 0px); } 100% { translate: 0 0; } }
+.sk-plate.is-recoiling .sk-portrait, .sk-plate.is-stung .sk-portrait { animation: sk-light-up var(--sk-motion-ms, 220ms) var(--sk-motion-from, 0s) ease-out both; }
+@keyframes sk-light-up { 0%, 100% { filter: brightness(1); } 30% { filter: brightness(1.45); } }
+.sk-plate.is-dodging .sk-seat { animation: sk-dodge var(--sk-motion-ms, 300ms) var(--sk-motion-from, 0s) ease-out both; }
+@keyframes sk-dodge {
+    0% { translate: 0 0; opacity: 1; }
+    45% { translate: var(--sk-motion-x, 0px) var(--sk-motion-y, 0px); opacity: 0.25; }
+    100% { translate: 0 0; opacity: 1; }
+}
+.sk-plate.is-recovering .sk-portrait { animation: sk-recover var(--sk-motion-ms, 450ms) var(--sk-motion-from, 0s) ease-in-out; transform-origin: 50% 60%; }
+@keyframes sk-recover { 0%, 100% { scale: 1; } 50% { scale: 1.08; } }
+/* a seat goes down: its CARD sinks a few pixels and goes to the look of a seat that is out (the style sheet's own
+   ``.is-dead``: 0.55) over the fall -- so that nothing snaps when the motion is over and its class goes */
+.sk-plate.is-falling { animation: sk-fall var(--sk-motion-ms, 650ms) var(--sk-motion-from, 0s) ease-out; }
+@keyframes sk-fall { 0% { opacity: 1; translate: 0 0; filter: saturate(1); } 30% { translate: 0 5px; } 100% { opacity: 0.55; translate: 0 0; filter: saturate(0.8); } }
+.sk-plate.is-flipping .sk-seat { animation: sk-flip var(--sk-motion-ms, 300ms) var(--sk-motion-from, 0s) ease-in-out; }
+@keyframes sk-flip { 0% { transform: perspective(500px) rotateY(0deg); } 50% { transform: perspective(500px) rotateY(90deg); } 100% { transform: perspective(500px) rotateY(0deg); } }
+/* what a card wears while a state of its seat stands: a seat near its end pulses dark red, slow (濒死 -- never a flicker);
+   one that is chained has the link at the right of its name (横置: never over its vigour); one in armour a steel edge round
+   its portrait, beside the pips; one under a hazard the marks of a trap in the corners of its card (钉子); one under an aura a
+   low light round its card (光环); one with a 闪电 over it the tile of its judgement area lit; one warm with a 酒 a faint glow */
+.sk.has-fx .sk-plate.is-dying .sk-seat { animation: sk-dying 1400ms ease-in-out infinite; }
+@keyframes sk-dying {
+    0%, 100% { box-shadow: inset 0 0 0 0 rgba(190, 50, 50, 0), inset 0 0 0 0 rgba(190, 50, 50, 0); }
+    50% { box-shadow: inset 0 0 0 2.5px rgba(190, 50, 50, 0.6), inset 0 0 16px rgba(190, 50, 50, 0.4); }
+}
+.sk-plate.is-chained .sk-plate-name::after { content: "\26D3"; float: right; margin: 0 2px 0 4px; font-size: 10px; line-height: inherit; color: #d6b879; }
+.sk-plate.has-armour .sk-portrait { box-shadow: inset 0 0 0 1.5px rgba(132, 201, 255, 0.6); }
+.sk-plate.has-hazard:not(.is-no-drop) .sk-seat::after {
+    content: ""; position: absolute; inset: 0; border-radius: 7px; pointer-events: none;
+    background:
+        linear-gradient(135deg, rgba(184, 134, 43, 0.85) 0 6px, rgba(184, 134, 43, 0) 6px) left top / 14px 14px no-repeat,
+        linear-gradient(225deg, rgba(184, 134, 43, 0.85) 0 6px, rgba(184, 134, 43, 0) 6px) right top / 14px 14px no-repeat,
+        linear-gradient(45deg, rgba(184, 134, 43, 0.85) 0 6px, rgba(184, 134, 43, 0) 6px) left bottom / 14px 14px no-repeat,
+        linear-gradient(315deg, rgba(184, 134, 43, 0.85) 0 6px, rgba(184, 134, 43, 0) 6px) right bottom / 14px 14px no-repeat;
+}
+.sk-plate.has-aura::after { content: ""; position: absolute; inset: 1px; border-radius: 12px; pointer-events: none; box-shadow: 0 0 12px 2px rgba(184, 134, 43, 0.42); }
+.sk-plate.has-storm .sk-judge { border-color: #8d9cff; box-shadow: 0 0 6px rgba(141, 156, 255, 0.8); }
+.sk-plate.is-tipsy .sk-portrait { outline: 1.5px solid rgba(255, 139, 78, 0.55); }
+/* a chip of equipment as its card comes into a slot, the key of a skill as it is set off: a shine of metal for a moment */
+.sk.is-fresh { animation: sk-fresh 200ms ease-out; }
+@keyframes sk-fresh { 0% { filter: brightness(1.9); } 100% { filter: brightness(1); } }
+
+/* the banner of a skill (the design's 5): over the middle of the table, never over a card of the top row nor over the tray;
+   a dark band with gold words, wide as what it says and no wider than 440.  By a seat's card for a skill that is chosen
+   (小字); over the middle for one that happens once in a game; larger, with the hero's name under it, for one that wakes,
+   settles a mission or ends the game.  A touch on it ends it.  None of it in 极速 (the script draws none). */
+.sk-banner {
+    position: absolute; z-index: 5; display: none; max-width: min(440px, 70%); padding: 12px 42px; border-radius: 6px;
+    transform: translate(-50%, 0); flex-direction: column; align-items: center; gap: 2px; text-align: center; white-space: nowrap;
+    background: linear-gradient(90deg, rgba(47, 36, 73, 0), rgba(47, 36, 73, 0.91) 16%, rgba(47, 36, 73, 0.91) 84%, rgba(47, 36, 73, 0));
+    color: #fff0ca; font-size: 24px; font-weight: 700; line-height: 1.3; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+    cursor: pointer; user-select: none; -webkit-user-select: none;
+    animation: sk-banner-in 180ms ease-out;
+}
+@keyframes sk-banner-in { from { opacity: 0; margin-top: -8px; } to { opacity: 1; margin-top: 0; } }
+.sk-banner.is-on { display: flex; }
+.sk-banner.is-local { padding: 5px 18px; border-radius: 14px; font-size: 15px; transform: translate(-50%, -100%); }
+.sk-banner.is-grand { padding: 14px 48px; font-size: 30px; }
+.sk-banner-name { font-size: 13px; font-weight: 400; color: var(--sk-muted); text-shadow: none; }
+.sk.has-font .sk-banner-title { font-family: var(--sk-display); }
+
+/* the settings of the show (the design's 10), behind the one key of the speed: said by a long press or the right button.
+   A panel under the line above the table: the level (标准 / 沉浸 / 极速), the speed, and three switches -- 动态环境, 受击震动
+   and 静音.  The key itself says the speed as it always did, and on a desk the level beside it */
+.sk-speed-times + .sk-speed-mode { margin-left: 5px; font-size: 11px; font-weight: 400; color: var(--sk-muted); }
+.sk-btn.sk-speed { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+@container sk (max-width: 1039px) { .sk-speed-mode { display: none; } }
+.sk-show {
+    position: absolute; z-index: 8; top: 54px; right: 14px; width: min(330px, calc(100% - 16px)); padding: 12px 14px 10px;
+    border: 1px solid var(--sk-border); border-radius: 10px; background: var(--sk-deep); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+}
+.sk-show[hidden] { display: none; }
+.sk-show-title { margin-bottom: 2px; color: var(--sk-accent); font-size: 14px; font-weight: 700; }
+.sk-show-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sk-show-label { flex: none; width: 30px; color: var(--sk-muted); font-size: 12px; }
+.sk-btn.sk-choice.sk-show-key { min-height: 28px; padding: 3px 10px; font-size: 12px; line-height: 1.2; }
+.sk-btn.sk-choice.sk-show-key.is-on { color: var(--sk-on-primary); background: var(--sk-primary-picture); border-color: transparent; }
+.sk-btn.sk-choice.sk-show-key:hover:not(:disabled) { border-color: var(--sk-highlight); }
+.sk-btn.sk-choice.sk-show-key.is-on:hover:not(:disabled) { background: var(--sk-primary-picture); }
+.sk-show-note { margin-top: 10px; color: var(--sk-muted); font-size: 11px; line-height: 1.5; }
+/* the word of where the settings are, once, on the first game a page shows: over the table, where the script finds it
+   covers least (``Page.placeShowTip``: a corner of the table or the middle of its foot) -- its place is set by the script */
+.sk-show-first {
+    position: absolute; z-index: 6; left: 0; top: 0; max-width: min(440px, calc(100% - 16px)); padding: 6px 12px; border-radius: 8px;
+    background: var(--sk-tooltip); color: var(--sk-text); font-size: 12px; line-height: 1.5; pointer-events: none;
+    animation: sk-banner-in 180ms ease-out;
+}
+/* the figures of the game at its end (the design's 8), under the facts of the end */
+.sk-overlay-figures { white-space: normal; }
+@media (max-width: 959px), (max-height: 559px) {
+    .sk-speed-mode { display: none; }
+    .sk-show { top: auto; bottom: 10px; right: 50%; transform: translateX(50%); width: min(360px, calc(100% - 16px)); padding: 12px 14px 12px; }
+    /* a finger: no key of the settings under 40 high */
+    .sk-btn.sk-choice.sk-show-key { min-height: 40px; min-width: 44px; padding: 8px 12px; font-size: 13px; }
+    .sk-show-row { gap: 8px; margin-top: 10px; }
+    /* the first game's word is narrower on a phone, that it stand beside the piles and under no card */
+    .sk-show-first { max-width: min(200px, 56%); font-size: 11px; }
+    .sk-banner.is-on { font-size: 18px; padding: 8px 26px; max-width: 86%; }
+    .sk-banner.is-grand { font-size: 22px; padding: 10px 30px; }
+    .sk-banner.is-local { font-size: 13px; padding: 4px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .sk.has-fx .sk-plate .sk-sprite, .sk.has-fx .sk-plate.is-current:not(.is-targeted):not(.is-targetable) .sk-seat,
+    .sk.has-fx .sk-deck, .sk.has-fx .sk-plate.is-dying .sk-seat, .sk.is-fresh, .sk-banner, .sk-show-first { animation: none; }
+    .sk-plate.is-lunging .sk-seat, .sk-plate.is-recoiling .sk-seat, .sk-plate.is-recoiling .sk-portrait, .sk-plate.is-stung .sk-portrait,
+    .sk-plate.is-dodging .sk-seat, .sk-plate.is-recovering .sk-portrait, .sk-plate.is-falling, .sk-plate.is-flipping .sk-seat { animation: none; }
 }

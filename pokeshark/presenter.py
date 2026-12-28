@@ -57,6 +57,47 @@ not describe is the picture in the middle of a card, in a window of the page's o
 2026-12-20."""
 FACE_PARTS = 10000
 """To how many parts of the picture the places in a face are brought, for the model to carry."""
+FX = "fx"
+"""The directory of a theme's ``art`` where the kit of the battle's show stands (2026-12-29, the user's kit
+PokeShark_BattleFX; ``docs/PRESENTER.md``, the battle's show): ``manifest.json`` says of each effect where its atlas
+is and how it is played -- 12 frames of 256 x 256 in a picture of 4 columns and 3 rows, how long it lasts, where it is
+anchored and how it is blended --; ``atlases/<id>.png`` are the atlases, ``textures/<name>.png`` eight transparent
+pictures of the weathers and the terrains, ``sfx/<name>.wav`` twelve short sounds.  A theme that has none of it is
+missing nothing it needs: the page shows the game without the show, as it did before that day."""
+FX_MANIFEST = "manifest.json"
+"""The file of ``art/fx/`` that says what the kit has (read into the form a page is given: ``fx_view`` -- never a file a
+page asks for itself, as ``faces.json`` is not)."""
+FX_SOUND_TYPES = {".wav": "audio/wav"}
+"""What a sound of the kit is given in by both servers (a picture is given in by ``ART_TYPES`` of ``pokeshark.server``)."""
+
+
+def find_fx(directory: Path | None) -> dict | None:
+    """What a theme has of the battle's show (the kit of ``art/fx/``, 2026-12-29), or None where it has none: its
+    ``manifest`` -- every effect whose atlas stands there, by id, as the kit's file says of it with the address of the atlas
+    in the place of its file (``art/fx/atlases/slash.png``: what a page asks the theme for) --, its ``textures`` by name and
+    its ``sfx`` by name, each the address of a file that stands there.  An effect, a texture or a sound whose file is not
+    there is not had: a page draws without what is not there."""
+    root = directory / ART / FX if directory is not None else None
+    if root is None or not (root / FX_MANIFEST).is_file():
+        return None
+    try:
+        manifest = json.loads((root / FX_MANIFEST).read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    kit: dict = {"manifest": {}, "textures": {}, "sfx": {}}
+    for effect_id, entry in manifest.items():
+        if not isinstance(entry, Mapping) or not isinstance(entry.get("file"), str):
+            continue
+        file = root / entry["file"]
+        if file.is_file() and file.resolve().is_relative_to(root.resolve()):
+            kit["manifest"][effect_id] = {**entry, "file": f"{ART}/{FX}/{entry['file']}"}
+    for group, suffixes in (("textures", PICTURES), ("sfx", tuple(FX_SOUND_TYPES))):
+        folder = root / group
+        if folder.is_dir():
+            for file in sorted(folder.iterdir()):
+                if file.is_file() and file.suffix.lower() in suffixes:
+                    kit[group][file.stem] = f"{ART}/{FX}/{group}/{file.name}"
+    return kit if kit["manifest"] else None
 
 
 def find_art(directory: Path | None) -> dict:
@@ -66,10 +107,11 @@ def find_art(directory: Path | None) -> dict:
     a card, ``key`` and ``key_gold`` the frames of the keys, ``display.ttf`` a font for names.  An address is the
     file's name under the theme's directory (``art/card/tao.png``); a page asks the theme for the file it names
     (``Theme.art_path``).  ``faces.json`` says of the pictures in ``card/`` that are the whole front of a card where
-    their blanks are (``faces``, by kind: ``_faces``).  A theme without such a directory, and a theme without this or
-    that picture, is missing nothing it needs: ``hero``, ``card`` and ``faces`` say which ones there are, the rest is
-    None, and a page draws without what is not there."""
-    art: dict = {"hero": {}, "card": {}, "faces": {}, "font": None, **{kind: None for kind in ART_KINDS}}
+    their blanks are (``faces``, by kind: ``_faces``).  ``fx`` is the kit of the battle's show, where the theme has one
+    (``find_fx``).  A theme without such a directory, and a theme without this or that picture, is missing nothing it
+    needs: ``hero``, ``card`` and ``faces`` say which ones there are, the rest is None, and a page draws without what
+    is not there."""
+    art: dict = {"hero": {}, "card": {}, "faces": {}, "font": None, FX: None, **{kind: None for kind in ART_KINDS}}
     root = directory / ART if directory is not None else None
     if root is None or not root.is_dir():
         return art
@@ -94,6 +136,7 @@ def find_art(directory: Path | None) -> dict:
     faces = root / FACES
     if faces.is_file():
         art["faces"] = _faces(json.loads(faces.read_text(encoding="utf-8")))
+    art[FX] = find_fx(directory)
     return art
 
 
@@ -118,6 +161,13 @@ def art_view(theme: "Theme") -> dict:
     """The art of the theme that is not one card's or one hero's, as the model carries it: what lies under the page,
     the back of a card, the frames of the keys and the font of names -- each an address, or None without one."""
     return {kind: theme.art[kind] for kind in (*ART_KINDS, "font")}
+
+
+def fx_view(theme: "Theme") -> dict | None:
+    """The kit of the battle's show as a page is given it -- once, with the set-up's form, and not with every model as
+    the pictures of the page itself are (it is seven kilobytes as JSON): ``find_fx`` of the theme, or None where the theme has
+    none."""
+    return copy.deepcopy(theme.art[FX])
 
 
 KEY_WORDS = ("结束回合", "取消", "直接看结局", "使用", "弃置", "确定")
@@ -168,6 +218,10 @@ class Theme:
         found = {address for address in (self.art[kind] for kind in (*ART_KINDS, "font")) if address}
         for group in ("hero", "card"):
             found.update(self.art[group].values())
+        if self.art[FX] is not None:
+            found.update(entry["file"] for entry in self.art[FX]["manifest"].values())
+            found.update(self.art[FX]["textures"].values())
+            found.update(self.art[FX]["sfx"].values())
         return found
 
     def check(self) -> None:
@@ -285,10 +339,12 @@ def hero_view(hero_id: str, theme: Theme) -> dict:
 
 def setup_form(theme: Theme) -> dict:
     """What the set-up panel offers: the modes, the difficulties, the heroes, the roles one may choose; and the
-    art of the theme that is not one card's or one hero's (``art``: the page draws with it before a game)."""
+    art of the theme that is not one card's or one hero's (``art``: the page draws with it before a game; ``fx``: the
+    kit of the battle's show, 2026-12-29 -- None where the theme has none)."""
     return {
         "view": VIEW_VERSION,
         "art": art_view(theme),
+        "fx": fx_view(theme),                  # the kit of the battle's show (2026-12-29): None where the theme has none
         "modes": [{
             "id": mode.mode_id,
             "name": theme.word("modes", mode.mode_id, mode.name),

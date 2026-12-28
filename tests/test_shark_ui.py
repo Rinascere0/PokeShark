@@ -4777,7 +4777,8 @@ class ArtTests(PageCase):
         # still has them painted (``test_a_theme_that_has_frames_for_its_keys_has_them_painted``)
         self.assertEqual((theme.art["key"], theme.art["key_gold"]), (None, None))
         for address in theme.addresses():
-            if address != theme.art["font"]:
+            # the sounds of the kit of the battle's show (2026-12-29) are addresses too, and no picture
+            if address != theme.art["font"] and not address.endswith(".wav"):
                 self.assertFalse(page.art.picture(address).isNull(), address)
         self.assertEqual(page.art.family(), "PokeShark Display")
         # the table lies under everything: the margin at the left of the page is no longer the flat colour of the page

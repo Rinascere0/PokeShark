@@ -72,8 +72,10 @@ standard), ``pick`` (2026-12-25: the pick of heroes, ``engine/draft.py``; left o
 as they always were) and ``marks`` (2026-12-29: how the page marks the identities it cannot see, ``auto`` or
 ``manual``; left out or null: ``auto``).  A page of before there were more heroes than twenty-five sends none."""
 WENT_WRONG = "这一局没有走通；请重新开局。"
-ART_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ttf": "font/ttf", ".otf": "font/otf"}
-"""The type each file of a theme's art is given in."""
+ART_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ttf": "font/ttf", ".otf": "font/otf",
+             ".wav": "audio/wav"}
+"""The type each file of a theme's art is given in -- a sound of the kit of the battle's show included (``.wav``, since
+2026-12-29: the lobby of Pokemon Battle Env asks this table through ``art_file`` too)."""
 
 
 def art_file(address: Any, theme: presenter.Theme | None = None) -> tuple[Path, str] | None:
