@@ -20,7 +20,7 @@
 - **哪几局可能不同（录之前写下）**：只有**开了 C01 的局**（牌堆 180 → 182，洗牌次序变，发到手里的牌跟着变）；两份语料都不开包，**一字节不变**。开包的对局测试里只有 `tests/test_skill_mew.py` 的动指一测钉了牌堆顶的撒菱是哪一张（♥6 → ♠6，`top()` 取牌堆里第一张该类牌），照实改钉；`tests/test_environment*.py` 的场景 facts 重印（发牌移位 6 条，其余逐条比对未变）。
 - **测试**：`tests/test_environment_data.py` 按新表重钉（22 张、红黑 11/11、两张锦囊各 2、牌堆 182/174、C01 计数 22）；`tests/test_environment.py`、`tests/test_environment_ai.py`、`tests/test_environment_pages.py` 与六个人物测试模块跑过全绿。
 
-## 未发布
+## #80
 
 
 ### 六个「出牌阶段限一次」真的限住了（2026-12-28）
