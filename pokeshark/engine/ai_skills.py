@@ -296,8 +296,12 @@ def _duel_value(view, own, first: ObservedPlayer, second: ObservedPlayer, belief
 def _lijian(view, own, action, targets, beliefs, actions) -> int:
     """离间: a card of the hand or of the equipment to make two other male seats duel.  Worth the damage expected where
     it lands, with the seat that is the more likely to win set against the other one, less the card: nothing where
-    both are on the computer's side."""
+    either seat is not against the computer.  Both take their chance of the wound, so one of them is never a seat on
+    the computer's side, nor the lord to a loyalist or a turncoat (until 2026-12-29 only two friends made the skill
+    DECLINED, and a loyalist set the lord on a rebel five times in four hundred games)."""
     first, second = targets
+    if any(not is_against(view, own, seat, beliefs) for seat in targets):
+        return DECLINED
     value = max(_duel_value(view, own, one, other, beliefs) for one, other in ((first, second), (second, first)))
     return _less_kept(round(value), kept_here(view, own, _spent(action)[0], beliefs))
 
@@ -452,7 +456,7 @@ def skill_option(view: ObservationView, request: DecisionRequest,
         distances = dict(view.distances_from_viewer)
         weapon = next((kind_id for kind_id in _kinds(own.equipment_card_ids)
                        if CARD_KIND_BY_ID[kind_id].subtype == "weapon"), None)
-        reach = 1 + _WEAPON_RANGE[weapon] if weapon else 1
+        reach = _WEAPON_RANGE[weapon] if weapon else 1     # what the engine's attack range is: the weapon's own reach
         spared = {own.player_id, context.get("source_id")}
         enemies = [player for player in view.players
                    if player.alive and player.player_id not in spared and distances.get(player.player_id, reach + 1) <= reach
@@ -464,10 +468,20 @@ def skill_option(view: ObservationView, request: DecisionRequest,
             return cards[0].choice_id, "the_kill_goes_on_to_a_seat_against_the_computer"
         return _passing(request, "no_seat_against_the_computer_is_in_reach")
     if kind == "liuli_target":
+        # of the seats the computer may hurt (``is_against``) the one that is the easier to hurt; where the engine
+        # offers none (what is legal is decided by the card thrown away, which the view does not retrace), the one
+        # least on the computer's side, the lord last of all -- until 2026-12-29 a seat believed a little on its side
+        # came after him in that order, and a loyalist sent the 杀 on to his own lord
         seats = {option.value: option for option in request.options if option.category == "target"}
         players = {player.player_id: player for player in view.players}
-        order = sorted(seats, key=lambda seat: (not is_against(view, own, players[seat], beliefs), -_seat_value(players[seat]), seat))
-        return seats[order[0]].choice_id, "the_seat_against_the_computer_that_is_easiest_to_hurt"
+
+        def order_of(seat: str):
+            player = players[seat]
+            if is_against(view, own, player, beliefs):
+                return 0, -_seat_value(player), 0.0, seat
+            return 1, 0, _side(view, own, player, beliefs), seat
+
+        return seats[min(seats, key=order_of)].choice_id, "the_seat_against_the_computer_that_is_easiest_to_hurt"
     if kind == "lijian_initiator":
         seats = {option.value: option for option in request.options if option.category == "target"}
         players = {player.player_id: player for player in view.players}

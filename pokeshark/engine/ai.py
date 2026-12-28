@@ -15,7 +15,13 @@ from pokeshark.engine.observation import ObservationView
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.skills import SKILLS
 from pokeshark.engine.ai_answers import answer
-from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, simple_beliefs
+from pokeshark.engine.ai_beliefs import (
+    _team_probability,
+    infer_public_identities,
+    is_against,
+    may_help,
+    simple_beliefs,
+)
 from pokeshark.engine.ai_cards import _DODGE_IN_HAND, area_worth_most, card_score, worth_taking
 from pokeshark.engine.ai_skills import kept_here, lent_answer, skill_option, skill_score
 from pokeshark.engine.ai_wild import answer as _wild_answer, score as _wild_score
@@ -39,11 +45,16 @@ from pokeshark.data.ai_personalities import (
 from pokeshark.data.modes import Difficulty
 
 
-def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tuple[str, ...] | None:
+def _by_hint(view: ObservationView, request: DecisionRequest, hint, beliefs: dict[str, dict[str, float]] | None = None
+            ) -> str | tuple[str, ...] | None:
     """What the computer chooses in a prompt of a skill of the wild kingdom, by what the skill said the choice is
     for (``ai`` in the context of the request): whether it wants what is asked (``want``), and by what it goes among
     the cards or the seats offered (``pick``: the cards of the least or the most worth; an enemy, an ally, itself).
     None where the hint says nothing it can go by: the rules of the other prompts apply then.
+
+    ``beliefs`` is what the computer holds of the seats it cannot see (what ``_simple_option`` was given: the simple
+    computer's by the roles left and who struck the lord, the others' by everything that was done); where none is
+    given it is read off the view by everything that was done.
 
     ``want`` alone is a question (yes or pass).  A prompt that is a skill's whole question -- its cost, its seats,
     one of several things (2026-12-20, the user's word: no 是否发动 before it) -- carries ``use`` with its ``pick``
@@ -78,28 +89,55 @@ def _by_hint(view: ObservationView, request: DecisionRequest, hint) -> str | tup
         count = max(count, request.min_choices)
         taken = tuple(option.choice_id for option in ranked[:min(count, len(ranked))])
         return taken[0] if len(taken) == 1 and request.max_choices == 1 else taken
-    if pick in ("enemy", "ally", "self"):
-        own = next(player for player in view.players if player.player_id == view.viewer_id)
-        beliefs = infer_public_identities(view)
-        by_seat = {player.player_id: player for player in view.players}
+    own = next(player for player in view.players if player.player_id == view.viewer_id)
+    by_seat = {player.player_id: player for player in view.players}
+    # ``duel`` is the word of a SEAT a 决斗 is for (the places that name whom a 决斗 goes at: a card stood for one,
+    # 恶作's); on 恶作's place of the trick itself (``pick="duel"`` over the tricks, a word that ranks nothing there)
+    # it is not a seat's word: that place falls through as it always did, to the first trick offered
+    if pick in ("enemy", "ally", "self") or pick == "duel" and any(option.value in by_seat for option in pool):
+        # a seat the computer may hurt, or one it may help, as its own identity and what it believes of the seats
+        # decide (``ai_beliefs.is_against``, ``may_help``): until 2026-12-29 an enemy was the seat least on the
+        # computer's side, and where every seat offered was -- 杂耍 asking for two more seats with one rebel left,
+        # a prompt whose only seats were friends -- friends were named (the lord set his 杀 on his own loyalist); a
+        # 决斗's target (``pick="duel"``) was the first seat offered, a friend as readily
+
+        def named(option) -> bool:
+            """Whether the computer may name the seat: an enemy is one it may hurt, an ally one more on its side than
+            not, itself always; a card (no seat) never."""
+            target = by_seat.get(option.value)
+            if target is None:
+                return False
+            if pick == "ally":
+                return may_help(view, own, target, beliefs)
+            return is_against(view, own, target, beliefs)
 
         def rank(option) -> tuple:
             target = by_seat.get(option.value)
             if target is None:
-                return (2, option.choice_id)
+                return (True, 0.0, 0, 0, option.choice_id)
             with_me = _team_probability(view, own, target, beliefs)
             if pick == "ally":
-                return (-with_me, target.hp, option.choice_id)      # an ally that is wounded, most on its side
-            # an enemy low in vigour and with few cards to answer with
-            return (with_me, target.hp, target.hand_count, option.choice_id)
+                # an ally that is wounded, most on its side
+                return (not named(option), -with_me, target.hp, target.hand_count, option.choice_id)
+            # an enemy low in vigour and with few cards to answer with; a seat it may not hurt last, the least on its side first
+            return (not named(option), with_me, target.hp, target.hand_count, option.choice_id)
 
+        beliefs = infer_public_identities(view) if beliefs is None else beliefs
         ranked = sorted(pool, key=rank)
         if pick == "self":
             ranked.sort(key=lambda option: option.value != own.player_id)
         count = request.min_choices if not hint.get("optional") else int(hint.get("count", 1))
         count = max(count, request.min_choices)
-        taken = tuple(option.choice_id for option in ranked[:min(count, len(ranked))])
-        return taken[0] if len(taken) == 1 and request.max_choices == 1 else taken
+        taken = [option for option in ranked if named(option)]
+        if not taken and (hint.get("optional") or request.min_choices == 0):
+            passed = next((option.choice_id for option in options if option.category == "pass"), None)
+            if passed is not None:
+                return passed                      # nothing it may name, and a way out: it passes
+        taken = (taken or ranked)[:min(count, len(ranked))]
+        if len(taken) < request.min_choices:        # it has to name so many: the rest are the least on its own side
+            taken += [option for option in ranked if option not in taken][:request.min_choices - len(taken)]
+        ids = tuple(option.choice_id for option in taken)
+        return ids[0] if len(ids) == 1 and request.max_choices == 1 else ids
     # the merged question of a skill (``use``) that names its answer by a word of its own (战姿's dunzi, 加速's max,
     # 悲雷's cancel): using it is the first of the things offered -- what the first_legal_option of the choice prompt
     # took while the yes stood before it (2026-12-20, the third batch)
@@ -338,15 +376,18 @@ def _simple_option(
         beliefs = simple_beliefs(view)
     context = dict(request.context)
     pass_id = next((option.choice_id for option in request.options if option.category == "pass"), None)
-    if isinstance(context.get("ai"), dict):
-        by_hint = _by_hint(view, request, context["ai"])
-        if by_hint is not None:
-            return by_hint, "skill_hint"
-    # a question of the wild kingdom whose hint picks wrongly or falls through is answered by what it is worth
-    # (``ai_wild``, since #33); where no rule here covers the kind, the hint above stands
+    # a question of the wild kingdom that has a rule of its own in ``ai_wild`` (since #33) is answered by that rule,
+    # and only where none covers the kind does the hint the skill gave stand (``_by_hint``).  Until 2026-12-29 the
+    # hint was asked first, and it took every kind whose pick it knew -- 升拳's card by the most kept, 杂耍's extra
+    # seats, 恶作's target -- so the rules written for them in #33 were never reached in a game (the tests of
+    # ``ai_wild`` ask its ``answer`` directly, and said nothing of it)
     wild = _wild_answer(view, request, beliefs)
     if wild is not None:
         return wild
+    if isinstance(context.get("ai"), dict):
+        by_hint = _by_hint(view, request, context["ai"], beliefs)
+        if by_hint is not None:
+            return by_hint, "skill_hint"
     by_skill = skill_option(view, request, beliefs)
     if by_skill is not None:
         return by_skill

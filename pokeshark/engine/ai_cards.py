@@ -14,7 +14,15 @@ from math import comb
 from pokeshark.data.cards import (ALL_CARD_DEFINITIONS, CARD_DEFINITIONS, CARD_KIND_BY_ID, CardCategory,
                              is_kill_kind, KILL_NATURE)
 from pokeshark.engine.actions import GameAction
-from pokeshark.engine.ai_beliefs import _team_probability, is_against, simple_beliefs
+from pokeshark.engine.ai_beliefs import (
+    HALF,
+    _a_rebel_lives,
+    _team_probability,
+    is_against,
+    side_strength,
+    simple_beliefs,
+    turncoat_hunts,
+)
 from pokeshark.engine.ai_view import _known_allies, _public_equipment, _visible_definition, judgment_kinds
 from pokeshark.engine.observation import ObservedPlayer, ObservationView
 
@@ -27,8 +35,9 @@ DECLINED = -10
 _ARMOURS = frozenset({"bagua_formation", "renwang_shield", "baiyin_lion", "tengjia"})
 _HORSES_PLUS = frozenset({"jueying", "dilu", "zhuahuangfeidian"})
 _HORSES_MINUS = frozenset({"chitu", "dayuan", "zixing"})
-_DELAYED_HARMFUL = frozenset({"indulgence", "lightning"})
-"""The delayed tricks that hurt, as they lie in a judgement area."""
+_DELAYED_HARMFUL = frozenset({"indulgence", "lightning", "bingliang"})
+"""The delayed tricks that hurt, as they lie in a judgement area (兵粮寸断 since it is a card of the rules,
+2026-12-23: until 2026-12-29 it was not among them, and a friend was not freed of it)."""
 _KILL_IN_HAND = 44 / 160
 """How much of the deck is a 杀; of a hand of ``n`` cards, the share with no 杀 in it is the rest to the ``n``th."""
 _DODGE_IN_HAND = 24 / 160
@@ -105,23 +114,25 @@ def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
         # strengthens and goes with the turn where none follows: a card thrown away
         return 40 if _strengthens_a_kill(view, own, beliefs, actions) else DECLINED
     if kind_id == "iron_chain":
-        return 6                     # the chain itself is worth little to the computer: the recast is the better hand
+        # the chain itself is worth little to the computer (the recast is the better hand), and it is laid on a seat
+        # the computer may hurt: until 2026-12-29 it was laid on whoever was named first, the computer's own lord among
+        return 6 if is_against(view, own, targets[0], beliefs) else DECLINED
     if kind_id == "bingliang":
         harm = _harm_score(view, own, targets[0], beliefs, 48, extra=_danger(targets[0]))
         return DECLINED if harm is None else harm
     if kind_id == "fire_attack":
-        # the target shows its own card and escapes where it can: at most the odd one is caught
-        return 14
+        return _fire_attack_score(view, own, targets[0], beliefs, intent.card_id, simple)
     if kind_id == "lightning":
-        # it is judged on the computer's own turn first: three vigour gone where the card is a spade from 2 to 9,
-        # then it goes round.  Only where there is vigour to lose, and a table to pass it on to.
-        return 24 if view.mode_id == "five_player_identity" and own.hp >= 4 else DECLINED
+        return _lightning_score(view, own, beliefs, simple)
     if kind_id == "harvest":
         # every seat draws a card and the computer chooses first: worth it where its side draws more of them than not
         return _or_declined(26 - round(14 * _table_units(view, own, beliefs, lambda player: 1.0, harm=True)))
     if kind_id == "barbarians" or kind_id == "arrows":
-        units = _table_units(view, own, beliefs, lambda player: (_no_kill(player) if kind_id == "barbarians" else _no_dodge(player))
-                            * (1 + 0.06 * _seat_value(player)), harm=True)
+        answers = _no_kill if kind_id == "barbarians" else _no_dodge
+        if _sweep_kills_a_friend(view, own, beliefs, answers):
+            return DECLINED                     # 南蛮入侵 and 万箭齐发: no sweep where a seat on the computer's side would take it
+        units = _table_units(view, own, beliefs, lambda player: answers(player) * (1 + 0.06 * _seat_value(player)),
+                             harm=True, wound=answers)
         return min(90, round(26 * units)) if units > 0 else DECLINED
     if kind_id == "peach_garden":
         return _or_declined(20 * _missing(own) + round(16 * _table_units(
@@ -233,6 +244,44 @@ def _danger(target: ObservedPlayer) -> int:
     return len(target.skills) + (2 if target.hand_count >= 4 else 0) + 3 * len(target.equipment_card_ids)
 
 
+HEAL_OF_ONE = 26
+"""What one vigour is worth (``ai_skills.HEAL`` says the same; that module is loaded after this one)."""
+
+FIRE_ATTACK_WOUND = 30
+"""What the wound of a 火攻 is worth where the computer holds a card of every suit -- less the card it throws away for
+it -- by the chance it holds one of the suit the seat shows: the suits its other cards are of, a fourth each.  The
+simple computer, that does not count the suits of its hand, is given half of it."""
+
+FIRE_ATTACK_SURE = 0.5
+"""The chance the simple computer gives itself of matching the suit shown."""
+
+FRIEND_MAY_DIE = 0.5
+"""How likely the wound of a sweep has to be, for the sweep not to be played at all where it would fall on a seat on
+the computer's side (南蛮入侵, 万箭齐发): no card to answer with more often than not."""
+
+FRIEND_AT_RISK = 2
+"""The vigour such a seat may have at the most: at two or less the wound leaves it one 杀 from its end, and the lord's
+end is the game -- the sweep is kept until the seat can answer (until 2026-12-29 it was held back only where the seat
+was at its LAST vigour, and a loyalist's 南蛮入侵 landed on a lord of two vigour with an empty hand as readily as on
+the rebels)."""
+
+
+def _fire_attack_score(view, own, target, beliefs, card_id, simple: bool) -> int:
+    """火攻: the seat shows a card of its hand and the computer throws a card of that suit away for one wound of fire.
+    The wound is worth what a blow at the seat is (``_harm_score``: DECLINED where the seat may not be hurt), by the
+    chance the computer holds a card of the suit shown.  Until 2026-12-29 the card was worth 14 at whoever was named,
+    and the computer's own side was fire-attacked as readily: its loyalist laid it on the lord (twice in five games),
+    who read that as a rebel's doing and went for him from then on."""
+    if not target.hand_count:
+        return DECLINED                          # nothing to show: the card would be thrown away
+    suits = {definition.suit.value for other in own.own_hand_card_ids or ()
+             if other != card_id and (definition := _visible_definition(other))}
+    chance = FIRE_ATTACK_SURE if simple else len(suits) / 4
+    score = _harm_score(view, own, target, beliefs, round(FIRE_ATTACK_WOUND * chance), extra=_danger(target),
+                        damage=True, lethal=target.hp <= 1)
+    return DECLINED if score is None else score
+
+
 def _no_kill(player: ObservedPlayer) -> float:
     return (1 - _KILL_IN_HAND) ** player.hand_count
 
@@ -266,16 +315,46 @@ def _harm_score(view, own, target, beliefs, base: int, *, extra: int = 0, lord: 
 
 def _goes_first(view, own, target, beliefs, lord: int) -> int:
     """What the computer's own identity adds to the worth of hurting the seat: a rebel's card is worth more at the
-    lord (the rebels win when he falls, by ``lord``); the lord's side goes for the rebels first (``THE_REBELS_FIRST``,
-    by how surely the seat is one); a turncoat goes for the rebels before the lord's side (``_balance``)."""
+    lord where the rebels rush him (``rushes_the_lord``, by ``lord``), and at the loyalist where they take him out
+    first (``THE_LOYALIST_FIRST``); the lord's side goes for the rebels first (``THE_REBELS_FIRST``, by how surely the
+    seat is one); a turncoat goes for the side that has the more strength (``_balance``)."""
     believed = beliefs.get(target.player_id, {})
     if own.identity == "rebel":
-        return lord if target.identity == "lord" else 0
+        if rushes_the_lord(view, own, beliefs):
+            return lord if target.identity == "lord" else 0
+        return 0 if target.identity == "lord" else round(THE_LOYALIST_FIRST * believed.get("loyalist", 0.0))
     if own.identity in {"lord", "loyalist"}:
         return round(THE_REBELS_FIRST * believed.get("rebel", 0.0))
     if own.identity == "turncoat":
         return _balance(view, own, target, beliefs)
     return 0
+
+
+RUSH_AT = 2
+"""The rebels rush the lord where he is this low in vigour, whatever else the table says."""
+
+THE_LOYALIST_KNOWN = 0.6
+"""How surely a hidden seat has to be believed the loyalist for the rebels to take him out before the lord."""
+
+THE_LOYALIST_FIRST = 12
+"""How much the more the loyalist is worth hurting to the rebels where they go for him first."""
+
+
+def rushes_the_lord(view, own, beliefs) -> bool:
+    """Whether the rebels' blows go for the lord himself (the user's rule of 2026-12-29: 反贼根据场况优先攻击主公或忠臣；身份推断
+    不明确时无脑先攻击主公).  They do where no seat is made out for the loyalist, where the lord is near his end
+    (``RUSH_AT``), or where the rebels have no less strength on the table than the lord's side (``ai_beliefs.
+    side_strength``): they can finish him.  Where the loyalist is made out and the lord's side is the stronger, the
+    loyalist goes first -- the rebels cannot out-fight the two of them while both stand, and his death brings three
+    cards.  A seat that is more likely another rebel is no loyalist: the share is read off every hidden seat."""
+    lord = next((player for player in view.players if player.identity == "lord"), None)
+    if lord is None or lord.hp <= RUSH_AT:
+        return True
+    loyalist = max((beliefs.get(player.player_id, {}).get("loyalist", 0.0) for player in view.players
+                    if player.alive and player.identity is None), default=0.0)
+    if loyalist < THE_LOYALIST_KNOWN:
+        return True
+    return side_strength(view, beliefs, "rebel") >= side_strength(view, beliefs, "lord side")
 
 
 THE_REBELS_FIRST = 12
@@ -294,10 +373,14 @@ REBEL_BOUNTY = 18
 THE_GAME = 50
 """What a blow is worth over its damage where it wins the game then and there: a rebel's at the lord's last vigour."""
 
-A_REBEL_FIRST = 12
-"""内奸: how much the more a rebel is worth hurting to the turncoat than a seat of the lord's side, while any rebel is
-left to hurt: three cards come for a rebel's death, and the lord's loyalist has to outlive the rebels or the lord is
-lost.  The lord comes last, and ``ai_beliefs._team_probability`` keeps the turncoat off him until then."""
+A_TURNCOAT_FIRST = 12
+"""内奸: how much the more a seat of the side the turncoat goes for now is worth hurting to it (``ai_beliefs.
+turncoat_hunts``): a rebel's death brings three cards, and the lord's loyalist has to fall before the lord or the
+turncoat faces the two of them.  The lord comes last, and ``ai_beliefs._team_probability`` keeps the turncoat off him
+until then."""
+
+A_REBEL_FIRST = A_TURNCOAT_FIRST
+"""The name ``_balance``'s worth was read by until 2026-12-29 (the tests import it): the same number."""
 
 
 def _kill_prize(view: ObservationView, own: ObservedPlayer, target: ObservedPlayer, beliefs, with_me: float) -> int:
@@ -322,14 +405,18 @@ def _kill_prize(view: ObservationView, own: ObservedPlayer, target: ObservedPlay
 
 
 def _balance(view: ObservationView, own: ObservedPlayer, target: ObservedPlayer, beliefs) -> int:
-    """内奸: what the seat's side adds to the worth of hurting it.  Nothing is believed of any seat's being the
-    turncoat's own, so the seat is taken for the side it is the more surely of: a rebel (or one as likely a rebel as a
-    loyalist) is worth hurting the more, a seat of the lord's the less.  A first draft made the worth rise and fall
-    with how much one side led the other in vigour: no difference to what the turncoat won could be measured, and it
-    was left out."""
+    """内奸: what the seat's side adds to the worth of hurting it, by which side has the more strength on the table
+    (the user's rule of 2026-12-29: 主+忠 >= 反，先攻击忠，否则攻击反; ``ai_beliefs.turncoat_hunts``).  The seat is worth
+    the more where it is of the side the turncoat goes for now, at least ``HALF`` surely (``is_against`` lets no other
+    be hurt); the lord is worth the more once they are alone and no sooner.  Until 2026-12-29 the worth rose with how
+    surely the seat was a rebel, whatever the table's strength, and the turncoat struck at rebels and the lord's side
+    alike from its first turn."""
+    if target.identity == "lord":
+        alone = not any(player.alive and player.player_id not in {own.player_id, target.player_id} for player in view.players)
+        return A_TURNCOAT_FIRST if alone else -A_TURNCOAT_FIRST
     believed = beliefs.get(target.player_id, {})
-    with_lord = believed.get("lord", 0.0) + believed.get("loyalist", 0.0)
-    return A_REBEL_FIRST if believed.get("rebel", 0.0) >= with_lord else -A_REBEL_FIRST
+    hunted = sum(believed.get(role, 0.0) for role in turncoat_hunts(view, beliefs))
+    return A_TURNCOAT_FIRST if hunted >= HALF else -A_TURNCOAT_FIRST
 
 
 _WOUNDING = {"ganglie": 12, "yiji": 6, "jianxiong": 3}
@@ -438,7 +525,9 @@ def _kills_left(own: ObservedPlayer, card_id: str) -> int:
 
 def _spoil_score(view, own, target, beliefs, base: int, action: GameAction, actions=()) -> int:
     """过河拆桥 and 顺手牵羊: what there is to break or to take.  A seat on the computer's side is helped only out
-    of a 乐不思蜀 or of a 闪电."""
+    of a 乐不思蜀, a 闪电 or a 兵粮寸断.  A seat against the computer that holds nothing else is left alone: the
+    only thing to break there is the trick that hurts it (until 2026-12-29 the card was played and the area prompt
+    then named the judgement area -- a rebel's 乐不思蜀 was taken off it 160 times in four hundred games)."""
     with_me = _side(view, own, target, beliefs)
     judgement = judgment_kinds(target)
     if with_me > 0.5:
@@ -446,12 +535,14 @@ def _spoil_score(view, own, target, beliefs, base: int, action: GameAction, acti
     if not is_against(view, own, target, beliefs):
         return DECLINED
     worn = _kinds(target.equipment_card_ids)
+    if not worn and not target.hand_count and judgement and judgement <= _DELAYED_HARMFUL:
+        return DECLINED
     spoil = 8 * len(worn & _ARMOURS) + 4 * len(worn - _ARMOURS) + 6 * len(judgement - _DELAYED_HARMFUL)
     if worn & _ARMOURS and any(_is_an_attack_at(other, target.player_id) for other in actions if other is not action):
         spoil += 12                                   # the armour goes first: it would judge the 杀 away
     score = round((base + _seat_value(target) * 0.6 + spoil + min(6, 2 * target.hand_count)) * (1 - with_me))
-    if own.identity == "rebel" and target.identity == "lord":
-        score += 12
+    if own.identity == "rebel":                     # the lord where the rebels rush him, else the loyalist made out
+        score += _goes_first(view, own, target, beliefs, 12)
     return score
 
 
@@ -482,19 +573,93 @@ def _borrow_score(view, own, wielder: ObservedPlayer, victim: ObservedPlayer, be
     return 40 + _WEAPON_WORTH.get(weapon, 4) // 2 + (8 if _known_allies(wielder.identity, victim.identity) else 0)
 
 
-def _table_units(view, own, beliefs, weight, *, harm: bool = False, counts=lambda player: True) -> float:
+def _table_units(view, own, beliefs, weight, *, harm: bool = False, counts=lambda player: True, wound=None) -> float:
     """How much the rest of the table, the computer excepted, is worth to the computer in seats, for a card that
     takes every seat the same way: what it does to a seat on the computer's side counts for it, to one against it
     against (by what is believed), each weighed by how much the card does there (``weight``).  ``harm`` for a card
     that hurts (南蛮入侵: a seat against the computer counts for it) -- else the card helps.  Only seats ``counts``
-    says are taken."""
+    says are taken.  ``wound`` says how likely the card wounds each seat (``_no_kill``, ``_no_dodge``): what it
+    takes off a seat on the computer's side that can hardly answer is counted half as much again -- the lord's side
+    does not sweep the table to wound two rebels and its own lord.  The lord is on the turncoat's side here, while
+    a rebel lives: his fall is its loss as much (the turncoat's side is 0.5, which weighs nothing: a turncoat swept
+    the lord with its 南蛮入侵 five times in eight games)."""
     units = 0.0
     for player in view.players:
         if player.player_id == own.player_id or not player.alive or not counts(player):
             continue
-        with_me = _side(view, own, player, beliefs)
-        units += (2 * with_me - 1) * weight(player) * (-1 if harm else 1)     # a seat half on each side weighs nothing
+        with_me = _sweep_side(view, own, player, beliefs)
+        sore = 1.5 if harm and with_me > 0.5 and wound is not None and wound(player) >= 0.5 else 1.0
+        units += (2 * with_me - 1) * weight(player) * (-1 if harm else 1) * sore     # a seat half on each side weighs nothing
     return units
+
+
+LIGHTNING_HITS = 25 / 160
+"""The share of the deck whose card ends a 闪电 on the seat that judges it: a spade from 2 to 9 (25 of the 160 cards
+since the 军争 deck joined; a pack on lays 4 more in -- 29 of 180, this prior is half a point shy there)."""
+
+DEATH_BY_IT = 36
+"""What a seat's death by the 闪电 is worth over the three vigour, where it has three or less: its last vigour is
+worth more than the rest (``ai_answers.LIFE``), and a game is lost by a side and not by a seat (``A_SEAT`` is 30:
+this is a little under the two, the seat may yet be brought back)."""
+
+
+def _lightning_shares(count: int) -> tuple[float, ...]:
+    """How the 闪电 ends on each seat, the one that laid it first and the turns' order after: the card is judged on
+    each in turn and goes on where the judgement is no spade from 2 to 9."""
+    weights = [(1 - LIGHTNING_HITS) ** step for step in range(count)]
+    total = sum(weights)
+    return tuple(weight / total for weight in weights)
+
+
+def _lightning_score(view, own, beliefs, simple: bool) -> int:
+    """闪电: three vigour off the seat whose judgement ends it -- the computer's own first, then going round with the
+    turns.  Worth what those three are to the computer on each seat, each by the share ``_lightning_shares`` gives it
+    (the user's rule of 2026-12-29: a card's effect is good or bad by whom it lands on): what it takes off a seat on
+    the computer's side counts against, off one against it for it, by how surely the seat is believed of either; a
+    turncoat counts the lord as its own, the side it goes for now as against it and the others as nothing.  A seat
+    at three vigour or less may die of it (``DEATH_BY_IT``; the lord's death the game, ``THE_GAME``).  Until
+    2026-12-29 the card was worth 24 to whoever had four vigour in a five-player game, whoever else it might fall
+    on."""
+    from pokeshark.engine.ai_answers import LIFE          # here lazily, as this module is: ai_answers is loaded first
+
+    if view.mode_id != "five_player_identity" and view.mode_id != "eight_player_identity":
+        return DECLINED
+    living = sorted((player for player in view.players if player.alive),
+                    key=lambda player: (player.seat_index - own.seat_index) % len(view.players))
+    hunted = turncoat_hunts(view, beliefs)
+    total = 0.0
+    for player, share in zip(living, _lightning_shares(len(living))):
+        if player.player_id == own.player_id:
+            with_me = 1.0
+        elif own.identity == "turncoat":
+            believed = beliefs.get(player.player_id, {})
+            if player.identity == "lord":
+                with_me = 1.0 if _a_rebel_lives(view) else 0.0        # his fall is the turncoat's loss while a rebel lives
+            else:
+                with_me = 0.0 if sum(believed.get(role, 0.0) for role in hunted) >= HALF else 0.5
+        else:
+            with_me = _sweep_side(view, own, player, beliefs)
+        worth = 3 * HEAL_OF_ONE + (DEATH_BY_IT if player.hp <= 3 else 0)
+        if player.hp <= 3 and player.identity == "lord" and own.identity != "turncoat":
+            worth += THE_GAME
+        total += share * worth * (1 - 2 * with_me)
+    return round(total) if total > 0 else DECLINED
+
+
+def _sweep_side(view, own, player, beliefs) -> float:
+    """How likely a seat is on the computer's side to a card that takes the whole table: as ``_side``, but the lord is
+    the turncoat's own while a rebel lives (his fall is its loss as much)."""
+    if own.identity == "turncoat" and player.identity == "lord" and _a_rebel_lives(view):
+        return 1.0
+    return _side(view, own, player, beliefs)
+
+
+def _sweep_kills_a_friend(view, own, beliefs, wound) -> bool:
+    """Whether a sweep that wounds every other seat would fall on a seat on the computer's side that can hardly answer
+    and is near its end: one believed on it more than not, at ``FRIEND_AT_RISK`` vigour or less, with no answer more
+    likely than ``FRIEND_MAY_DIE``.  The lord is such a seat to the turncoat too while a rebel lives (``_sweep_side``)."""
+    return any(player.alive and player.player_id != own.player_id and _sweep_side(view, own, player, beliefs) > 0.5
+               and player.hp <= FRIEND_AT_RISK and wound(player) >= FRIEND_MAY_DIE for player in view.players)
 
 
 def _slot(kind_id: str) -> str:

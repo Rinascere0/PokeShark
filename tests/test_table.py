@@ -337,8 +337,12 @@ class TableTests(unittest.TestCase):
         from, and the counts are what the suite printed once more; the same day the branch took master again (#67, #69 --
         the tricks and the computer that knows the deck's cards), and 代拉基翁's eight duels put one 段 more; 2026-12-25 the
         fire attack asks its user for a card of the suit the target showed, the script passes where it can, and the games of
-        代拉基翁 and 洛托姆 go another way, the counts again what the suite printed)."""
-        for hero, met in (("terrakion", 21), ("blaziken", 33), ("klinklang", 14), ("sableye", 23), ("rotom", 32)):
+        代拉基翁 and 洛托姆 go another way, the counts again what the suite printed; 2026-12-29 the computer plays by the
+        camps (#82: in a duel -- 火攻 weighed by whom it lands on and by the suits in hand, the windows of 无懈可击 over
+        兵粮寸断 and 火攻, the wild skills' rules asked before their hints), and of 洛托姆's eight duels the one from the
+        seed 20261300 is lost by the script in 23 turns where it took 53 -- 18 段 put to it, 10 now --; the count is what
+        the suite printed)."""
+        for hero, met in (("terrakion", 21), ("blaziken", 33), ("klinklang", 14), ("sableye", 23), ("rotom", 24)):
 
             seen = 0
             for seed in range(20261300, 20261308):

@@ -128,6 +128,28 @@ def _threat_value(player: ObservedPlayer) -> int:
                + min(4, _equipment_pressure(player)))
 
 
+STRENGTH_VIGOUR = 1.0
+STRENGTH_CARD = 0.4
+STRENGTH_WORN = 0.4
+STRENGTH_HAND_MOST = 8
+"""How a seat's strength (场况) is weighed: a point of vigour (its armour with it), 0.4 a card of the hand to eight,
+0.4 a piece of its equipment.  Fitted on 29,440 turns of 1,200 all-computer games of the master of 2026-12-28 (the
+round's ``tmp/fit_strength.py``): the difference between the two sides' strength says which side wins best at these
+weights -- a loss of 0.457 against 0.484 for vigour alone and 0.669 for knowing nothing -- and the best is a flat
+country from 0.3 to 0.5 for each, early in a game and late alike.  A card and a piece of equipment are worth two fifths
+of a vigour; nothing else of a seat (its hero, its skills) is counted."""
+
+
+def seat_strength(player: ObservedPlayer) -> float:
+    """How much a seat has left to fight with (场况): its vigour, its hand and what it wears, by the weights above.
+    A seat that fell has none."""
+    if not player.alive:
+        return 0.0
+    return (STRENGTH_VIGOUR * (max(0, player.hp) + player.armour)
+            + STRENGTH_CARD * min(player.hand_count, STRENGTH_HAND_MOST)
+            + STRENGTH_WORN * len(player.equipment_card_ids))
+
+
 def judgment_kinds(player: ObservedPlayer) -> set[str]:
     """The kinds the cards of a seat's judgement area are there as: what a skill lent a card (``judgment_used_as``),
     else its own face -- what they are judged as and what 无懈可击 answers (since 2026-12-16, PENDING 91's half of the

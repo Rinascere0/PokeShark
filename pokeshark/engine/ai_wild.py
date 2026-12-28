@@ -18,7 +18,7 @@ from pokeshark.data.cards import CARD_BY_ID, SHA_KINDS
 from pokeshark.engine.actions import DecisionRequest, GameAction, ActionIntent
 from pokeshark.engine.observation import ObservationView, ObservedPlayer
 from pokeshark.engine.skills import SKILLS
-from pokeshark.engine.ai_beliefs import _team_probability, infer_public_identities, is_against, simple_beliefs
+from pokeshark.engine.ai_beliefs import HALF, _team_probability, is_against, may_help, simple_beliefs
 from pokeshark.engine.ai_cards import DECLINED, _WEAPON_RANGE, card_score, kill_value
 from pokeshark.engine.ai_skills import kept_here
 from pokeshark.engine.ai_view import _distance_to, _visible_definition
@@ -75,6 +75,12 @@ def _in_reach(view: ObservationView, own: ObservedPlayer, player: ObservedPlayer
 def _foes(view: ObservationView, own: ObservedPlayer, beliefs) -> list[ObservedPlayer]:
     return [player for player in view.players if player.alive and player.player_id != own.player_id
             and is_against(view, own, player, beliefs)]
+
+
+def _friends(view: ObservationView, own: ObservedPlayer, beliefs) -> list[ObservedPlayer]:
+    """The other living seats the computer may do good to (``ai_beliefs.may_help``)."""
+    return [player for player in view.players if player.alive and player.player_id != own.player_id
+            and may_help(view, own, player, beliefs)]
 
 
 # -- what a button is worth -------------------------------------------------------------------------------------------
@@ -188,18 +194,25 @@ def _zhuanshi(view, own, action, beliefs, actions) -> int:
 
 
 def _yueguang(view, own, action, beliefs, actions) -> int:
-    """月光 pays a card for a judgement that heals and feeds on red and hands the card on black: worth more where
-    a friend of the computer's has vigour to regain."""
-    wounded = any(player.hp < player.max_hp for player in view.players
-                  if player.alive and (player.player_id == own.player_id
-                                       or not is_against(view, own, player, beliefs)))
-    return 9 if wounded else 4
+    """月光 pays a card for a judgement that heals and feeds on red and hands the card on black: whichever way the
+    judgement goes, the seat it names is done good -- so it is laid only where there is a seat the computer may do
+    good to (``_friends``), and is worth more where one of them has vigour to regain.  Until 2026-12-29 it was
+    started wherever a seat was wounded, and the seat it then had to name was the first offered: the lord's side
+    healed a rebel five times in four hundred games."""
+    friends = _friends(view, own, beliefs)
+    if not friends:
+        return DECLINED
+    return 9 if any(player.hp < player.max_hp for player in friends) else 4
 
 
 def _huiguang(view, own, action, beliefs, actions) -> int:
-    """辉光 costs nothing and judges for a draw to feed, or a deemed blow on black: it is laid whenever it is
-    there."""
-    return 11
+    """辉光 costs nothing and judges for a draw to feed (滋养) or a deemed blow on black (绽放): it is laid where the
+    computer has a seat it may feed (``_friends``) or one it may strike (``_foes``), and the branch it takes says
+    which (``_huiguang_what``).  Until 2026-12-29 it was laid wherever it was, the branch was always 滋养, and a
+    rebel with no friend made the lord draw."""
+    if _friends(view, own, beliefs):
+        return 11
+    return 6 if _foes(view, own, beliefs) else DECLINED
 
 
 def _shengxing(view, own, action, beliefs, actions) -> int:
@@ -398,8 +411,116 @@ def _faguang_choose(view, own, request, beliefs):
     return None
 
 
+def _huiguang_what(view, own, request, beliefs):
+    """辉光 asks which branch before it judges: 滋养 feeds a seat (a card, the judgement card too on red), 绽放
+    strikes one with a deemed 杀 on black.  There is a seat to feed, the first; only seats to strike, the second."""
+    offered = {option.choice_id for option in request.options}
+    taken = "ziyang" if _friends(view, own, beliefs) else "zhankai"
+    if taken in offered:
+        return taken, ("feeds_a_seat_on_its_side" if taken == "ziyang" else "strikes_a_seat_against_it")
+    return None
+
+
+def _may_offer_yaowen(view, own, request, beliefs):
+    """妖吻 after a blow: the seat that took it chooses between handing the computer a card and letting the computer
+    heal one wounded seat of its choosing.  Offered where a card may be had -- where the computer could heal itself or
+    a friend, a seat against it hands the card over rather than see it; where every wounded seat is against it, that
+    seat makes the computer heal one of its own: nothing is offered then (until 2026-12-29 the skill was offered
+    wherever any seat was wounded, and the computer was made to heal a rebel)."""
+    yes = next((option.choice_id for option in request.options if option.category in {"yes", "trigger"}), None)
+    if yes is None:
+        return None
+    wounded = [player for player in view.players if player.alive and player.hp < player.max_hp]
+    if any(may_help(view, own, player, beliefs) for player in wounded):
+        return yes, "a_wounded_seat_on_its_side_or_a_card_from_the_seat_it_struck"
+    passed = next((option.choice_id for option in request.options if option.category == "pass"), None)
+    return (passed, "every_wounded_seat_is_against_it") if passed is not None else None
+
+
+def _yaowen_cost(view, own, request, beliefs):
+    """妖吻 at the end of a turn without a blow: a red card for one vigour of another wounded seat -- paid only for a
+    friend (``may_help``)."""
+    wounded = [player for player in view.players if player.alive and player.player_id != own.player_id
+               and player.hp < player.max_hp and may_help(view, own, player, beliefs)]
+    if not wounded:
+        passed = next((option.choice_id for option in request.options if option.category == "pass"), None)
+        return (passed, "no_wounded_seat_on_its_side") if passed is not None else None
+    return None                                      # the card: the least kept, as the hint says
+
+
+def _yaowen_choose(view, own, request, beliefs):
+    """妖吻's other way round: the computer took the blow and chooses -- hand a card over, or let the hero heal a
+    wounded seat of its choosing.  A seat on the computer's side heals its own; one against it is handed the card
+    (the cheapest), which costs less than a vigour of its side."""
+    heal = next((option.choice_id for option in request.options if option.choice_id == "heal"), None)
+    give = next((option.choice_id for option in request.options if option.choice_id == "give"), None)
+    hero = _seat(view, view.current_player_id)          # the one whose skill it is: the seat whose turn it is
+    if heal is None or give is None:
+        return None
+    if hero is not None and may_help(view, own, hero, beliefs):
+        return heal, "lets_a_seat_on_its_side_bring_back_a_vigour"
+    return give, "a_card_costs_less_than_a_vigour_of_a_seat_against_it"
+
+
+def _yakong_welcome(view, own, seat, beliefs, aimed_at_lord: bool) -> bool:
+    """Whether 亚空 may turn the card on to the seat: one the computer may hurt (``is_against``) -- or, where the card
+    was aimed at the lord and the computer is of his side, the turncoat (at least half believed): the lord's side
+    goes for the rebels first, but a 杀 taken off him is worth laying on the turncoat."""
+    if is_against(view, own, seat, beliefs):
+        return True
+    return aimed_at_lord and beliefs.get(seat.player_id, {}).get("turncoat", 0.0) >= HALF
+
+
+def _yakong_card(view, own, request, beliefs):
+    """亚空: a card to turn a 杀 or a 决斗 aimed at a neighbour on to another neighbour.  Paid only where the card is
+    aimed at a seat the computer may do good to (``may_help``) and a third neighbour within its reach is one the card
+    may be turned on to (``_yakong_welcome``): the seat is asked after the card is thrown away and has no way out,
+    so the card is the place to decide.  The skill's place for the card says at whom the card is aimed and by whom
+    (its ``context``): the two are never the seat the card may be turned on to.  Until 2026-12-29 the card was paid
+    wherever any neighbour was against the computer, and with the aim of the card unknown: a loyalist that played a
+    杀 at the turncoat beside it and had the lord for its only other neighbour was asked for a seat, and named him
+    (38 times in 1,200 games)."""
+    passed = next((option.choice_id for option in request.options if option.category == "pass"), None)
+    way_out = (passed, "no_seat_against_the_computer_to_turn_the_card_on_to") if passed is not None else None
+    context = dict(request.context)
+    aimed, source = context.get("target_id"), context.get("source_id")
+    target = next((player for player in view.players if player.player_id == aimed), None)
+    if target is None or not may_help(view, own, target, beliefs):
+        return way_out                                   # unknown, or a seat the computer is glad to see struck
+    aimed_at_lord = target.identity == "lord" and own.identity in {"lord", "loyalist"}
+    near = [player for player in view.players
+            if player.alive and player.player_id not in (own.player_id, aimed, source)
+            and _distance_to(view, player.player_id) == 1]
+    if not any(_yakong_welcome(view, own, player, beliefs, aimed_at_lord) for player in near):
+        return way_out
+    return None                                          # the card: the least kept, as the hint says
+
+
+def _yakong_seat(view, own, request, beliefs):
+    """亚空's seat: of the seats offered (the card's place has seen that there is one to turn the card on to,
+    ``_yakong_card``) the one the computer may hurt, the easiest to hurt first; where none is, the turncoat; the
+    lord last of all."""
+    seats = {option.value: option for option in request.options if option.category == "target"}
+
+    def order_of(player_id: str):
+        player = _seat(view, player_id)
+        believed = beliefs.get(player_id, {})
+        return (not is_against(view, own, player, beliefs), -believed.get("turncoat", 0.0),
+                _team_probability(view, own, player, beliefs), player.hp, player_id)
+
+    if not seats:
+        return None
+    return seats[min(seats, key=order_of)].choice_id, "the_card_goes_on_to_the_seat_against_the_computer"
+
+
 _ANSWERS: dict[str, object] = {
     "ask:faguang:choose": _faguang_choose,
+    "huiguang:what": _huiguang_what,
+    "yaowen": _may_offer_yaowen,
+    "yaowen:cost": _yaowen_cost,
+    "ask:yaowen:choose": _yaowen_choose,
+    "yakong:card": _yakong_card,
+    "yakong:seat": _yakong_seat,
     "shengquan:card": _shengquan_card,
     "zashua:extra": _zashua_extra,
     "ezuo:target": _ezuo_target,

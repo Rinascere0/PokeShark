@@ -22,6 +22,8 @@ from tests.test_ai_skills import answer, asked, hero, option, policies, seated, 
 from tests.test_stage2_rules import make_engine, put_equipment, put_hand, set_hero, submit
 
 PASS = "what_the_trick_does_there_is_not_worth_a_negate"
+NOT_MINE = "the_seat_the_card_would_do_good_to_is_not_on_the_computer_s_side"
+NOT_TO_BE_HURT = "the_seat_the_card_would_hurt_may_not_be_hurt"
 NEGATES = "negates_what_is_worth_more_than_the_card_kept"
 RESTORES = "restores_what_is_worth_more_than_the_card_kept"
 
@@ -142,9 +144,11 @@ class NullificationTests(unittest.TestCase):
         # answered already: the card brings back what is worth more than it on the computer's side, and does not bring
         # back what hurts it
         self.assertEqual(answer(self.view, window(me, "draw_two", card, cancelled=True)), (f"negate:{card}", RESTORES))
+        # (since 2026-12-29 the gate comes first: no 无懈可击 does good to a seat not on the computer's side, and
+        # none hurts a seat the computer may not hurt -- ``ai_beliefs.may_help`` and ``is_against``)
         self.assertEqual(answer(self.view, window(me, "steal", card, cancelled=True)), ("pass", PASS))
         self.assertEqual(answer(self.view, window("AI1", "steal", card, cancelled=True)), (f"negate:{card}", RESTORES))
-        self.assertEqual(answer(self.view, window("AI1", "draw_two", card, cancelled=True)), ("pass", PASS))
+        self.assertEqual(answer(self.view, window("AI1", "draw_two", card, cancelled=True)), ("pass", NOT_MINE))
 
     def test_every_difficulty_answers_by_the_one_rule_and_a_seat_half_on_each_side_is_worth_no_card(self):
         engine = five("sunquan", ("lord", "loyalist", "rebel", "rebel", "turncoat"), public=False)
@@ -154,9 +158,9 @@ class NullificationTests(unittest.TestCase):
         for name, policy in policies("sunquan").items():
             with self.subTest(difficulty=name):
                 self.assertEqual(answer(view, window("AI1", "steal", card), policy), (f"negate:{card}", NEGATES))     # the loyalist, whose identity is shown
-                self.assertEqual(answer(view, window("AI2", "steal", card), policy), ("pass", PASS))
+                self.assertEqual(answer(view, window("AI2", "steal", card), policy), ("pass", NOT_MINE))          # a rebel
         hidden = seat(engine.observation_for("P1"), AI3={"hand_count": 2})
-        self.assertEqual(answer(hidden, window("AI3", "steal", card)), ("pass", PASS))                        # the simple computer: one seat in three...
+        self.assertEqual(answer(hidden, window("AI3", "steal", card)), ("pass", NOT_MINE))                     # one seat in three on its side
         self.assertIsNone(by_rule(view, asked("nullification", option("pass", "pass"), target_id="AI1", trick_kind_id="steal")))
 
 
@@ -413,16 +417,18 @@ class EquipmentTests(unittest.TestCase):
         request = asked("halberd_targets", option("target:AI3", "target", "AI3"), option("target:AI1", "target", "AI1"),
                         option("target:AI2", "target", "AI2"), option("target:AI4", "target", "AI4"), most=2)
         added = "the_seats_against_the_computer_that_are_easiest_to_hurt"
-        self.assertEqual(answer(view, request), (("target:AI2", "target:AI3"), added))            # the loyalist is left out; two of the three others
+        # the loyalist is left out, and so is the turncoat while a rebel lives (since 2026-12-29 the lord's side goes
+        # for the rebels first): the two rebels, the easier to hurt first
+        self.assertEqual(answer(view, request), (("target:AI2", "target:AI3"), added))
         self.assertEqual(answer(set_players(view, AI2={"hand_count": 0}, AI3={"hand_count": 4}, AI4={"hand_count": 2}), request),
-                         (("target:AI2", "target:AI4"), added))                                   # by the chance that the seat holds no 闪
+                         (("target:AI2", "target:AI3"), added))                                   # by the chance that the seat holds no 闪
         ganglie = set_players(hero(view, "AI2", "xiahoudun"), AI2={"hand_count": 0}, AI3={"hand_count": 2}, AI4={"hand_count": 9})
         self.assertEqual(answer(ganglie, request), (("target:AI3", "target:AI2"), added))         # 刚烈 takes 12 off it: 14 against 19
         dying = set_players(hero(view, "AI3", "sunquan"), AI2={"hand_count": 0}, AI3={"hp": 1, "hand_count": 3}, AI4={"hand_count": 9})
         self.assertEqual(answer(dying, request), (("target:AI3", "target:AI2"), added))           # its last vigour: 36 by 0.64 against 26
         shield = card_of("renwang_shield")
         self.assertEqual(answer(set_players(view, AI2={"hand_count": 4, "equipment_card_ids": (shield,)}, AI3={"hand_count": 4}), request),
-                         (("target:AI3", "target:AI4"), added))                                   # behind a 仁王盾 a black 杀 does not pass, and the colour is not told
+                         ("target:AI3", added))                                                   # behind a 仁王盾 a black 杀 does not pass, and the colour is not told
         put_equipment(engine, "P1", "qinggang_sword")
         piercing = set_players(engine.observation_for("P1"), AI2={"hand_count": 4, "equipment_card_ids": (shield,)}, AI3={"hand_count": 4})
         self.assertEqual(answer(piercing, request), (("target:AI2", "target:AI3"), added))        # the 青釭剑 passes any armour: worth the same, the first by its id
