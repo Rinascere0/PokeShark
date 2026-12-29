@@ -111,3 +111,56 @@ class ShizuTests(SkillCase):
             "梦幻发动始祖，【桃】的类别本阶段已使用，梦幻获得此牌。"])
         self.assertIn(shown, self.cards(engine, "AI1"))
         self.assertEqual(engine.times_used("AI1", "shizu", "round"), 1)
+
+    def test_a_revealed_trick_that_names_a_seat_is_asked_whom_and_used_there(self) -> None:
+        """The tricks of the 军争篇 that name a seat (兵粮寸断, 火攻, 铁索连环) may be shown since 2026-12-23; the seat that
+        uses one at once is asked whom it goes at, the way 动指 asks (PENDING 143, fixed 2026-12-29).  Until then this place
+        knew the five older tricks alone: a revealed 火攻 or 兵粮寸断 gave the engine no target and the settlement came
+        apart on ``targets[0]`` of nothing, and a revealed 铁索连环 was used at nobody.  The values are what
+        ``tmp/probe/shizu_expect5.py`` of the round's folder printed."""
+        scene = ("mewtwo", "mew", "caocao", "caocao", "caocao")
+        for kind, target, asked, offered, lines, lies in (
+            ("fire_attack", "AI2",
+             [("P1", "ask:shizu"), ("P1", "ask:shizu"), ("P1", "ask:shizu:target"), ("AI2", "fire_attack_show"),
+              ("P1", "fire_attack_discard"), ("AI2", "jianxiong")],
+             ["AI1", "AI2", "AI4", "AI3"],
+             ["亮出牌堆顶1张牌：【火攻】（hearts:2）。", "超梦发动始祖，立即使用【火攻】。", "超梦发动始祖，使用【火攻】。",
+              "超梦弃置【桃】，曹操受到1点火焰伤害。", "曹操受到超梦造成的1点火属性火攻伤害，体力降至3。"],
+             "discard_pile"),
+            ("bingliang", "AI3",                                 # the delayed trick reaches a distance of one: AI1 and AI3 are offered
+             [("P1", "ask:shizu"), ("P1", "ask:shizu"), ("P1", "ask:shizu:target")],
+             ["AI1", "AI3"],
+             ["亮出牌堆顶1张牌：【兵粮寸断】（spades:10）。", "超梦发动始祖，立即使用【兵粮寸断】。", "超梦发动始祖，使用【兵粮寸断】。"],
+             "AI3.judgment"),
+            ("iron_chain", "AI2",                                # the chain names any seat, the user's own among them
+             [("P1", "ask:shizu"), ("P1", "ask:shizu"), ("P1", "ask:shizu:target")],
+             ["P1", "AI1", "AI2", "AI4", "AI3"],
+             ["亮出牌堆顶1张牌：【铁索连环】（spades:J）。", "超梦发动始祖，立即使用【铁索连环】。", "超梦发动始祖，使用【铁索连环】。"],
+             "discard_pile"),
+        ):
+            with self.subTest(kind=kind):
+                engine = self.scene(scene)
+                engine.designate_leader("AI1")           # 梦幻 at AI1 holds 始祖
+                self.clear_hand(engine, "P1")
+                self.give(engine, "P1", "qinggang_sword", "sha")
+                heart = self.give(engine, "P1", "tao", suit="hearts")[0]      # what the 火攻 is fed with
+                shown = self.top(engine, kind)[0]       # a category the phase has not used: used at once
+                self.clear_hand(engine, "AI2")
+                self.give(engine, "AI2", "shan")        # a heart: what the 火攻 shows
+                mark = len(self.texts(engine))
+                route = Router({
+                    "ask:shizu": YES,
+                    "ask:shizu:target": lambda r: option(r, value=target),
+                    "fire_attack_discard": lambda r: option(r, value=heart),
+                })
+                self.assertTrue(self.play(engine, "equip:qinggang_sword", route))      # 装备牌: the first category
+                self.assertTrue(self.play(engine, "play:kill", route))                 # 基本牌: the second -- 始祖 is asked
+                self.assertEqual(self.asked(route), asked)
+                self.assertEqual([option.value for request in route.asked if request.kind == "ask:shizu:target"
+                                  for option in request.options], offered)
+                self.assertEqual([line for line in self.lines(engine, mark) if "始祖" in line or "亮出" in line
+                                  or f"【{kind}】" in line or "火攻" in line or "火焰伤害" in line], lines)
+                self.assertEqual(self.zone(engine, shown), lies)
+                self.assertEqual((self.hp(engine, "AI2"), engine.in_state("AI2", "chained")),
+                                 (3, False) if kind == "fire_attack" else (4, kind == "iron_chain"))
+                self.assertEqual(engine.times_used("AI1", "shizu", "round"), 1)

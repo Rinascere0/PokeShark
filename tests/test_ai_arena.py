@@ -11,6 +11,9 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
+import sys
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -18,6 +21,9 @@ from pathlib import Path
 from pokeshark.engine.actions import ActionIntent, GameAction
 
 ROOT = Path(__file__).resolve().parents[1]
+WHERE = r"IndexError at tests/test_ai_arena\.py:\d+: tuple index out of range"
+"""What a game the engine came apart on says of where: the kind, the file from the tree's root and the line of the
+raise (the engine of these tests is written in this module, so its line moves with an edit above), and the message."""
 
 
 def arena():
@@ -42,6 +48,7 @@ class PairedGamesTests(unittest.TestCase):
             ("win", "win", 0.5), ("loss", "loss", 0.5), ("draw", "draw", 0.5),
             ("win", "draw", 0.75), ("draw", "loss", 0.75),
             ("loss", "draw", 0.25), ("win", "unfinished", 0.75), ("unfinished", "win", 0.25),
+            ("crashed", "win", 0.25), ("win", "crashed", 0.75), ("crashed", "loss", 0.75), ("crashed", "crashed", 0.5),
         ):
             with self.subTest(first=first, other=other):
                 self.assertEqual(arena().share(first, other), share)
@@ -139,6 +146,36 @@ class GameTests(unittest.TestCase):
         self.assertEqual(game["end_reason"], "cut off")
         self.assertEqual(game["asked"], 0)
         self.assertEqual(self.tool.share("stuck", "win"), 0.25)
+
+    def test_a_game_the_engine_comes_apart_on_is_said_to_be_crashed(self):
+        """An exception out of the ENGINE (a crash of the rules, not of the computer) ends that game alone: it is
+        ``crashed``, worth a drawn game to the first seat, and says where it was raised.  Until 2026-12-29 it ended the
+        whole run (PENDING 143).  The values are what ``tmp/probe/arena_crash_expect.py`` of the round's folder printed."""
+        made = []
+
+        class ComesApart:
+            """An engine whose game comes apart as soon as it starts."""
+
+            ai_issues = ()
+
+            def __init__(self, state, **flags):
+                self.state = state
+                made.append(self)
+
+            def start(self):
+                self.state.turn_number = 23
+                self.line = sys._getframe().f_lineno
+                raise IndexError("tuple index out of range")
+
+        self.tree.GameEngine = ComesApart
+        try:
+            game = self.tree.play(self.tree.scenario("duel", 0, 1, "standard"), ("hard", "hard"))
+        finally:
+            del self.tree.GameEngine
+        self.assertEqual(game, {
+            "outcome": "crashed", "turns": 23, "issues": 0, "identity": None, "seed": 1, "asked": 0,
+            "end_reason": f"IndexError at tests/test_ai_arena.py:{made[0].line + 1}: tuple index out of range"})
+        self.assertRegex(game["end_reason"], WHERE)
 
     def test_the_notebook_counts_what_was_offered_taken_and_asked(self):
         notebook = self.watched["notebook"]
@@ -261,6 +298,68 @@ class AnotherTreeTests(unittest.TestCase):
         self.assertEqual(rows[0][:7], ["hard", "hard", "1.000", "0.000", "6", "0", "0"])
 
 
+    def test_the_league_goes_on_where_the_engine_comes_apart_on_a_game(self):
+        """A game the ENGINE comes apart on is one crashed game of its row -- worth a drawn game, written down with its
+        seed, its turn and where it was raised -- and the other games of the row and the rows after it are played.
+        (Until 2026-12-29 one such game ended the whole league: PENDING 143.)  The engine here is a scripted one, so
+        that nothing depends on how the computer plays: a game ends at once, the first seat winning where its policy is
+        the hard one -- save in the game of the second scenario, where the engine comes apart at its 23rd turn.  The
+        values are what ``tmp/probe/arena_crash_expect.py`` of the round's folder printed."""
+        hero = self.tool.Tree(str(ROOT), "pokeshark.engine", "pokeshark.data").scenario("duel", 1, 500, "all")["hero"]
+        gameplay = importlib.import_module("pokeshark.engine.gameplay")
+        real = gameplay.GameEngine
+        lines = []
+
+        class Scripted:
+            ai_issues = ()
+
+            def __init__(self, state, ai_by_player, **flags):
+                self.state = state
+                self.first_is_hard = str(ai_by_player["P1"].inner.difficulty) == "hard"
+
+            def start(self):
+                if self.state.players[0].hero_id == hero:
+                    self.state.turn_number = 23
+                    lines.append(sys._getframe().f_lineno + 1)          # the line of the raise below
+                    raise IndexError("tuple index out of range")
+                self.finished, self.spectator_waiting = True, False
+                self.player_outcome = "win" if self.first_is_hard else "loss"
+
+        gameplay.GameEngine = Scripted
+        with tempfile.TemporaryDirectory() as folder:
+            written = str(Path(folder) / "league.json")
+            out = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(out):
+                    code = self.tool.main(["league", "--tree", str(ROOT), "--mode", "duel", "--seed", "500", "--games", "3",
+                                           "--jobs", "1", "--json", written])
+            finally:
+                gameplay.GameEngine = real
+            found = json.loads(Path(written).read_text(encoding="utf-8"))
+        self.assertEqual((code, hero, sorted(set(lines)), len(lines)), (0, "liubei", [lines[0]], 6))
+        said = f"IndexError at tests/test_ai_arena.py:{lines[0]}: tuple index out of range"
+        self.assertRegex(said, WHERE)
+        self.assertEqual(found["modes"]["duel"], {
+            "simple/medium": {"share": 0.5, "interval": 0.0, "won": 2, "lost": 2, "drawn": 0, "cut_off": 0, "stuck": 0,
+                              "crashed": 2, "crashed_games": [[501, 23, said], [501, 23, said]], "mean_turns": 7.7,
+                              "by_side": {"drawn": [0.5, 3]}},
+            "simple/hard": {"share": 0.1667, "interval": 0.3267, "won": 0, "lost": 4, "drawn": 0, "cut_off": 0, "stuck": 0,
+                            "crashed": 2, "crashed_games": [[501, 23, said], [501, 23, said]], "mean_turns": 7.7,
+                            "by_side": {"drawn": [0.1667, 3]}},
+            "medium/hard": {"share": 0.1667, "interval": 0.3267, "won": 0, "lost": 4, "drawn": 0, "cut_off": 0, "stuck": 0,
+                            "crashed": 2, "crashed_games": [[501, 23, said], [501, 23, said]], "mean_turns": 7.7,
+                            "by_side": {"drawn": [0.1667, 3]}},
+        })
+        printed = out.getvalue().splitlines()
+        rows = [line for line in printed if line.split()[:1] and line.split()[0] in ("simple", "medium", "hard")]
+        self.assertEqual([[line.split()[index] for index in (0, 1, 2, 4, 5, 6, 7, 8, 9)] for line in rows], [
+            ["simple", "medium", "0.500", "2", "2", "0", "0", "0", "2"],
+            ["simple", "hard", "0.167", "0", "4", "0", "0", "0", "2"],
+            ["medium", "hard", "0.167", "0", "4", "0", "0", "0", "2"]])
+        where = [line for line in printed if "came apart on the game of seed" in line]
+        self.assertEqual(where, [f'{"":11}the engine came apart on the game of seed 501 at turn 23: {said}'] * 6)
+
+
 class KindTests(unittest.TestCase):
     """How the arena names the kinds of actions it counts."""
 
@@ -310,6 +409,31 @@ class CommandTests(unittest.TestCase):
         self.assertIn("; 1 of them went on for ever and were cut off", out.getvalue())
         self.assertIn("2 games, 0 turns a game; outcomes {'stuck': 2}", out.getvalue())
         self.assertIn("; 2 of them went on for ever and were cut off", out.getvalue())
+
+    def test_a_report_of_games_the_engine_came_apart_on_is_written(self):
+        """A crashed game is counted among the outcomes and nowhere else, and the report says where each one came
+        apart.  The values are what ``tmp/probe/arena_crash_expect.py`` of the round's folder printed."""
+        tool = arena()
+        stuck = {"outcome": "stuck", "turns": 16, "end_reason": "cut off", "issues": 0, "identity": None, "asked": 20887}
+        crashed = {"outcome": "crashed", "turns": 23, "issues": 0, "identity": None, "asked": 61, "seed": 20271434,
+                   "end_reason": "IndexError at pokeshark/engine/gameplay.py:4321: tuple index out of range"}
+        played = {"outcome": "loss", "turns": 20, "end_reason": "normal", "issues": 0, "identity": None, "notebook": {
+            "offered": {"kill": 5}, "taken": {"kill": 2}, "asked": {"flash": 3}, "answered": {"flash:prefer_flash": 3},
+            "why": {"baseline": 2, "no_positive_policy_score": 1}, "ended": 1, "nothing": 2, "action_ms": [0.001], "option_ms": [0.002]}}
+        record = tool._summarise([stuck, crashed, played])
+        self.assertEqual((record['games'], record['outcomes'], record['turns'], record['mean_turns'], record['issues']), (
+            3, {'stuck': 1, 'crashed': 1, 'loss': 1}, 20, 20.0, 0))
+        self.assertEqual(record['crashed'], [[20271434, 23, "IndexError at pokeshark/engine/gameplay.py:4321: tuple index out of range"]])
+        self.assertEqual((record['offered'], record['taken'], record['ended'], record['nothing']), ({'kill': 5}, {'kill': 2}, 1, 2))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            tool._print_report('duel', 'hard', record)
+        self.assertEqual(out.getvalue().splitlines()[1:3], [
+            "duel, every seat hard: 3 games, 20.0 turns a game; outcomes {'stuck': 1, 'crashed': 1, 'loss': 1}; "
+            "the engine refused what the computer chose 0 times; 1 of them went on for ever and were cut off; "
+            "1 of them the engine came apart on",
+            "   the engine came apart on the game of seed 20271434 at turn 23: "
+            "IndexError at pokeshark/engine/gameplay.py:4321: tuple index out of range"])
 
     def test_the_report_and_the_bench_run(self):
         out = io.StringIO()
