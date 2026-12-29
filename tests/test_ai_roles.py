@@ -29,6 +29,7 @@ from pokeshark.engine.ai_beliefs import (
     QUIET,
     _roles_left,
     is_against,
+    shown_identities,
     may_help,
     role_priors,
     side_strength,
@@ -169,6 +170,40 @@ class QuietTests(unittest.TestCase):
         self.assertEqual(believes(public)["AI1"], {"loyalist": 1.0})
         fallen = set_players(third, AI1={"identity": "loyalist", "alive": False})
         self.assertEqual((believes(fallen)["AI1"], rounded(believes(fallen)["AI2"])), ({"loyalist": 1.0}, {"rebel": 0.667, "turncoat": 0.333}))
+
+    def test_what_a_page_marks_a_seat_by_reads_the_quietness_whatever_the_player_is(self):
+        """The marks of identity a page sets by the automatic way (``shown_identities``, 2026-12-29) are the computer's inference with
+        the one reading put back that the rebel computer leaves out: a rebel AT THE TABLE is shown that a seat let its turn pass -- to
+        the lord, a loyalist or the turncoat who plays, the page's beliefs and the computer's are one.  A mark is a reading for the eye:
+        nothing is played by it, so the computer's own beliefs are as they were (``believes``).  The values are what
+        ``probe_shown_rebel.py`` and ``probe_shown_rebel2.py`` of the round's folder printed."""
+        alike = {"loyalist": 0.333, "rebel": 0.333, "turncoat": 0.333}
+        """What a rebel believes of each of the three seats hidden to him before anything is read: a loyalist, a rebel and a turncoat."""
+        quiet = {"loyalist": 0.08, "rebel": 0.223, "turncoat": 0.696}
+        """The same seat after it let one turn of its own pass: each share weighed by ``QUIET``."""
+        hidden = lambda view, viewer: {name: rounded(held) for name, held in view.items() if name != "P1" and name != viewer}
+        # the third turn: AI1 has had its turn and did nothing
+        for viewer in ("AI2", "AI3"):                   # the rebels
+            view = at(self.engine.observation_for(viewer), 3, "AI2")
+            self.assertEqual(hidden(shown_identities(view), viewer), {"AI1": quiet, **{name: alike for name in ("AI2", "AI3", "AI4") if name != viewer}})
+            self.assertEqual(hidden(believes(view), viewer), {name: alike for name in ("AI1", "AI2", "AI3", "AI4") if name != viewer})
+            self.assertEqual(hidden(simple_beliefs(view), viewer), {name: alike for name in ("AI1", "AI2", "AI3", "AI4") if name != viewer})
+        for viewer, held in (("P1", {"AI1": QUIET_SEAT[1], "AI2": PRIOR, "AI3": PRIOR, "AI4": PRIOR}),
+                             ("AI1", {"AI2": {"rebel": 0.667, "turncoat": 0.333}, "AI3": {"rebel": 0.667, "turncoat": 0.333}, "AI4": {"rebel": 0.667, "turncoat": 0.333}}),
+                             ("AI4", {"AI1": {"loyalist": 0.153, "rebel": 0.847}, "AI2": {"loyalist": 0.333, "rebel": 0.667}, "AI3": {"loyalist": 0.333, "rebel": 0.667}})):
+            view = at(self.engine.observation_for(viewer), 3, "AI2")
+            self.assertEqual((shown_identities(view) == believes(view), hidden(shown_identities(view), viewer)), (True, held), viewer)
+        # the eighth turn: every seat has had one and AI1, AI3 and AI4 let it pass -- read of each by the rebels' page
+        for viewer in ("AI2", "AI3"):
+            view = at(self.engine.observation_for(viewer), 8, "AI2")
+            self.assertEqual(hidden(shown_identities(view), viewer), {name: quiet for name in ("AI1", "AI2", "AI3", "AI4") if name != viewer})
+            self.assertEqual(hidden(believes(view), viewer), {name: alike for name in ("AI1", "AI2", "AI3", "AI4") if name != viewer})
+        loyalist = at(self.engine.observation_for("AI1"), 8, "AI2")   # the loyalist's: the computer's own, which reads it too
+        self.assertEqual((shown_identities(loyalist) == believes(loyalist), hidden(shown_identities(loyalist), "AI1")),
+                         (True, {"AI2": {"rebel": 0.391, "turncoat": 0.609}, "AI3": {"rebel": 0.391, "turncoat": 0.609}, "AI4": {"rebel": 0.391, "turncoat": 0.609}}))
+        # a seat whose identity is public, and the simple computer, say nothing this way
+        public = at(five(public=True).observation_for("P1"), 3, "AI2")
+        self.assertEqual(shown_identities(public), believes(public))
 
     def test_the_lord_leaves_such_a_seat_alone_and_the_loyalist_may_strike_it(self):
         eighth = at(self.lord, 8, "AI2")                  # AI1 has let two turns pass, AI3 and AI4 one

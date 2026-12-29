@@ -29,6 +29,14 @@ open table (``ui/table_view.py``: the other seats and the stage) over the consol
 region of my skills, the hint over my hand and the keys that answer --; on the right the log, which stands open on a
 page at least ``LOG_FROM`` wide and is shut to a strip on a narrower one (the choice is kept, ``LOG_OPEN``), and is
 wider from ``LOG_WIDE``.  A page that is only ``MINIMUM_SIZE`` has the log shut and the seats compact.
+
+The marks of identity (2026-12-29, the user's word: 标记身份，可选自动 或 手动): in a game of identities the page has the hidden
+seats' labels of role marked -- by the automatic way, with what is inferred of each seat from what was done in public
+(the model's ``marks`` and each seat's ``mark``, ``presenter.RoleMarks``: made again at every model, so the marks follow what
+the seats do), or by the player's own hand.  The way is chosen on the set-up and kept (``MARKS``); it is the page's and not the
+game's.  By hand the label of a seat that can be marked is a list to choose from (``ui/seat.py``: ``role_clicked``): the page opens
+its menu (``mark_menu``), and the role chosen there is set (``set_mark``) -- the model is made again with the marks and shown; nothing
+moves in the game, the table does not hold the marks, and a record does not carry them.
 """
 
 from __future__ import annotations
@@ -41,9 +49,9 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, QSettings, QSize, QSizeF, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QBrush, QColor, QLinearGradient, QPainter
-from PyQt5.QtWidgets import (QApplication, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QStackedLayout, QVBoxLayout,
-                             QWidget)
+from PyQt5.QtGui import QBrush, QColor, QCursor, QIcon, QLinearGradient, QPainter, QPen, QPixmap
+from PyQt5.QtWidgets import (QApplication, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QMenu, QStackedLayout,
+                             QVBoxLayout, QWidget)
 
 from pokeshark import pacing, presenter, records
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Refused, Table, TableSetup
@@ -82,6 +90,15 @@ SPEED, MODE, DIFFICULTY, HERO, IDENTITY = "speed", "mode", "difficulty", "hero",
 POOL = "pool"
 PICK = "pick"
 """Whether the pick of heroes (选将, ``engine/draft.py``) is on; on where nothing was kept, as the set-up's key is."""
+MARKS = "marks"
+"""How the page marks the identities it cannot see in a game of identities (2026-12-29): ``presenter.MANUAL`` where the player
+kept it, ``presenter.AUTO`` where nothing was kept.  The page's own, as the speed is -- not a part of the set-up a game is laid
+out from."""
+MARK_MENU = "标记身份"
+MARK_CLEAR = "清除标记"
+"""The words of the list a label of role opens (``mark_menu``): its head, and the way to clear a mark set by hand."""
+MARK_SWATCH = 12
+"""The side of the square of the role's colour that stands before the name of a role in the list."""
 LOG_OPEN = "log_open"
 """Whether the player last had the log standing open or shut; nothing kept: it stands open on a page at least
 ``LOG_FROM`` wide and is shut to a strip on a narrower one (the user's UI review of 2026-12-11)."""
@@ -200,6 +217,9 @@ class SharkPage(QWidget):
         self._data_dir = Path(data_dir) if data_dir is not None else Path(__file__).resolve().parents[2] / "saves"
         self._table: Table | None = None
         self._model: dict | None = None
+        self._marks = presenter.RoleMarks()
+        """How the page marks the hidden identities and the marks the player set by hand in the game on the page (``marks``);
+        none of the marks at the opening of a game."""
         self._after = 0                      # the seq of the last model read: what comes after is new
         self.choice = presenter.Choice()     # what the player clicked for the request waited with now
         self._queue: list = []               # answers still to send of one arrangement of the tray (ui/tray.py)
@@ -235,6 +255,7 @@ class SharkPage(QWidget):
         # before a game: the set-up
         self.setup_panel = SetupPanel(presenter.setup_form(self._theme), title=self._theme.name,
                                       embedded=self._embedded, chosen=self._read_setup())
+        self.setup_panel.set_marks(self._read_marks())      # how the identities were marked in the game before
         self._stack.addWidget(self.setup_panel)
         # during it and after it: the table
         self.game = QWidget(self)
@@ -312,6 +333,8 @@ class SharkPage(QWidget):
         self.hand.dragged.connect(self._card_dragged)
         self.hand.dropped.connect(self._card_dropped)
         self.table_view.clicked.connect(self._seat_clicked)
+        self.table_view.role_clicked.connect(self._role_clicked)
+        self.setup_panel.marks_changed.connect(self._marks_chosen)
         self.my_plate.clicked.connect(self._seat_clicked)     # my own plate is a seat's too, where what is chosen can be for it
         self.action_bar.button_clicked.connect(self._button_clicked)
         self.skills.skill_clicked.connect(self._skill_clicked)
@@ -502,6 +525,7 @@ class SharkPage(QWidget):
         for key in (MODE, DIFFICULTY, HERO, IDENTITY, POOL):
             self._write(key, chosen.get(key, ""))
         self._write(PICK, "1" if chosen.get("pick") else "0")
+        self._marks = presenter.RoleMarks(self.setup_panel.marks(), {})     # the marks of identity are the game's: none at its opening
         self._table = table
         self._after = 0
         self.choice.reset()
@@ -532,7 +556,7 @@ class SharkPage(QWidget):
     def _take(self, transition) -> None:
         """Show where the game stopped and arm what answers it by itself."""
         self._drag_stop()                      # a drag is for the request the page showed: one come since ends it
-        model = presenter.game_view(self._table, self._theme, after=self._after)
+        model = presenter.game_view(self._table, self._theme, after=self._after, marks=self._marks)
         self._after = model["seq"]
         self._model = model
         self._draw(model)
@@ -608,7 +632,7 @@ class SharkPage(QWidget):
             if model["stage"]["kind"] == "draw" and previous is not None:
                 self._draw_phase_motion(model, previous)
             mine = next(seat for seat in model["seats"] if seat["me"])
-            self.my_plate.set_seat(mine, model["identities"])
+            self.my_plate.set_seat(mine, model["identities"], model.get("marks"))
             if model["stage"]["damage"] and mine["id"] in model["stage"]["targets"]:
                 self.my_plate.hit(hit_words(model, mine["id"]))
             self.log.add_lines(model["log"])
@@ -1139,6 +1163,107 @@ class SharkPage(QWidget):
         self._drop_words.show()
         self._drop_words.raise_()                         # above the copy of the card (raised with it in ``_drag_start``)
 
+    # -- the marks of identity ---------------------------------------------------------------------------------
+
+    def marks(self) -> presenter.RoleMarks:
+        """How the page marks the hidden identities of the game on it, and the marks the player set by hand."""
+        return self._marks
+
+    @guarded
+    def _marks_chosen(self, way: str) -> None:
+        """A key of the marks of identity was pressed on the set-up: the way is kept for the games to come.  A game on the page
+        goes on marking its own way -- the keys are on the set-up alone."""
+        self._write(MARKS, way)
+
+    @guarded
+    def _role_clicked(self, seat_id: str) -> None:
+        """The label of role of the seat ``seat_id`` -- a list to choose from -- was clicked: the list opens under the mouse, and
+        the role chosen there is set on the seat (``set_mark``); nothing where the list is shut with nothing chosen."""
+        menu = self.mark_menu(seat_id)
+        if menu is None:
+            return
+        chosen = menu.exec_(QCursor.pos())
+        if chosen is not None:
+            self.set_mark(seat_id, chosen.data())
+
+    def mark_choices(self, seat_id: str) -> list[tuple[str | None, str, str, bool]] | None:
+        """What the list of the seat ``seat_id`` offers, in its order: the role (None for the way to clear the mark), its word,
+        the colour of its role (``""`` for the way to clear) and whether it is the one the seat is marked with now.  None where
+        no list opens: no game is on, the page does not mark by hand, or the seat cannot be marked."""
+        model = self._model
+        seat = next((item for item in model["seats"] if item["id"] == seat_id), None) if model is not None else None
+        marks = model.get("marks") if model is not None else None
+        if seat is None or not marks or marks["mode"] != presenter.MANUAL or not seat.get("markable"):
+            return None
+        current = seat["mark"]["role"] if seat.get("mark") and seat["mark"]["how"] == presenter.MANUAL else None
+        choices = [(role["role"], role["name"], role.get("colour", ""), role["role"] == current) for role in marks["roles"]]
+        if current is not None:
+            choices.append((None, MARK_CLEAR, "", False))
+        return choices
+
+    def mark_menu(self, seat_id: str) -> QMenu | None:
+        """The list the label of the seat ``seat_id`` opens (``mark_choices``): its head, then a line a role -- a square of the
+        role's colour before its name, the square of the one the seat is marked with now rimmed with light --, then the way to
+        clear the mark where there is one.  Each line carries the role (None for the way to clear) as its data.  None where no
+        list opens."""
+        choices = self.mark_choices(seat_id)
+        if choices is None:
+            return None
+        tokens = look.TOKENS
+        menu = QMenu(self)
+        menu.setObjectName("MarkMenu")
+        menu.setStyleSheet(
+            f"QMenu {{ background: {tokens['deep']}; color: {tokens['text']}; border: 1px solid {tokens['border']};"
+            f" border-radius: 8px; padding: 6px; }}"
+            f"QMenu::item {{ padding: 6px 16px 6px 10px; border-radius: 4px; }}"
+            f"QMenu::item:selected {{ background: {tokens['hover']}; }}"
+            f"QMenu::section {{ color: {tokens['muted']}; padding: 4px 6px 2px 6px; }}"
+            f"QMenu::separator {{ height: 1px; background: {tokens['border']}; margin: 5px 4px; }}")
+        menu.addSection(MARK_MENU)
+        for role_id, name, colour, on in choices:
+            if role_id is None:
+                menu.addSeparator()
+            menu.addAction(self._swatch(colour, on), name).setData(role_id)
+        return menu
+
+    @staticmethod
+    def _swatch(colour: str, on: bool) -> QIcon:
+        """The square before the name of a role in the list of the marks: filled with the colour of the role, with a rim of light
+        where it is the one the seat is marked with now; empty where there is no colour (the way to clear the mark)."""
+        side, room = MARK_SWATCH, 2
+        picture = QPixmap((side + 2 * room) * 2, (side + 2 * room) * 2)
+        picture.setDevicePixelRatio(2.0)
+        picture.fill(Qt.transparent)
+        painter = QPainter(picture)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(Qt.NoPen)
+        if colour:
+            painter.setBrush(QColor(colour))
+            painter.drawRoundedRect(QRectF(room, room, side, side), 3, 3)
+            if on:
+                painter.setBrush(Qt.NoBrush)
+                painter.setPen(QPen(QColor(255, 255, 255, 230), 1.4))
+                painter.drawRoundedRect(QRectF(room - 1.2, room - 1.2, side + 2.4, side + 2.4), 4, 4)
+        painter.end()
+        return QIcon(picture)
+
+    def set_mark(self, seat_id: str, role_id: str | None) -> None:
+        """Mark the seat ``seat_id`` by hand with the role ``role_id`` -- or clear its mark where ``role_id`` is None -- and show it:
+        the model is made again with the marks (``presenter.RoleMarks``) and put on the page again.  Nothing moves in the game, and
+        what the page answered stays answered.  A seat that cannot be marked takes no mark: the presenter shows none there."""
+        if self._table is None or self._model is None or self._marks.mode != presenter.MANUAL:
+            return
+        roles = dict(self._marks.roles)
+        if role_id is None:
+            roles.pop(seat_id, None)
+        else:
+            roles[seat_id] = role_id
+        self._marks = presenter.RoleMarks(self._marks.mode, roles)
+        model = presenter.game_view(self._table, self._theme, after=self._after, marks=self._marks)
+        self._after = model["seq"]
+        self.table_view.set_seats(model)
+        self._draw(model, again=True)
+
     @guarded
     def _seat_clicked(self, seat_id: str) -> None:
         # in a prompt that takes one answer a seat, a button on the line and a skill's own button answer as they are
@@ -1281,6 +1406,10 @@ class SharkPage(QWidget):
         # as it always was)
         read[PICK] = str(self._read(PICK, "")) == "1"
         return read
+
+    def _read_marks(self) -> str:
+        """How the identities were marked in the game before: ``presenter.MANUAL`` where that was kept, else ``presenter.AUTO``."""
+        return presenter.MANUAL if str(self._read(MARKS, "")) == presenter.MANUAL else presenter.AUTO
 
     # -- showing a model without a game -----------------------------------------------------------------------
 

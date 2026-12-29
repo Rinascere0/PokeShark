@@ -173,7 +173,17 @@ def infer_public_identities(view: ObservationView) -> dict[str, dict[str, float]
     return _by_evidence(view, every_kind=True)
 
 
-def _by_evidence(view: ObservationView, *, every_kind: bool) -> dict[str, dict[str, float]]:
+def shown_identities(view: ObservationView) -> dict[str, dict[str, float]]:
+    """What a page marks the hidden seats by (the marks of identity, 2026-12-29, the user's word: 标记身份，可选自动或手动
+    -- 自动: 按照默认的身份判别方式来自动标记): the beliefs of ``infer_public_identities``, and what was NOT done read
+    whoever looks at the table.  The rebel computer alone leaves the quietness out (``_by_evidence``: it goes for the
+    lord whatever a seat that sat still may be); a person is shown every seat as the rules of the camps read it, a
+    rebel too -- a mark is a reading for the eye, and nothing is played by it.  The computer asks
+    ``infer_public_identities``; this one changes no game (both corpora stay as they are)."""
+    return _by_evidence(view, every_kind=True, whoever_views=True)
+
+
+def _by_evidence(view: ObservationView, *, every_kind: bool, whoever_views: bool = False) -> dict[str, dict[str, float]]:
     beliefs = role_priors(view)
     if not _identity_game(view):
         return beliefs
@@ -211,7 +221,7 @@ def _by_evidence(view: ObservationView, *, every_kind: bool) -> dict[str, dict[s
                 weight *= 1.0 - actor.get("loyalist", 0.0)    # his loyalist's card freed him: ``_MAY_FREE_THE_LORD``
             _learn(actor, target, odds, weight * _settled(target))
     viewer = next((player for player in view.players if player.player_id == view.viewer_id), None)
-    if every_kind and (viewer is None or viewer.identity != "rebel"):
+    if every_kind and (whoever_views or viewer is None or viewer.identity != "rebel"):
         _by_quiet(view, beliefs, struck)
     return beliefs
 

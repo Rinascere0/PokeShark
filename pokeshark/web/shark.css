@@ -191,6 +191,9 @@
 .sk-select:disabled, .sk-input:disabled { color: var(--sk-disabled); }
 .sk-select:focus-visible, .sk-input:focus-visible { border-color: var(--sk-accent); outline: none; }
 .sk-setup-hero { min-height: 58px; padding-left: 52px; }
+/* the word before the keys of the marks of identity on the row of the role (2026-12-29, shark.js ``buildSetup``): muted while the mode has no hidden identities */
+.sk-mark-word { flex: none; color: var(--sk-muted); font-size: 12px; white-space: nowrap; }
+.sk-mark-word.is-off { color: var(--sk-disabled); }
 /* the packs of the wild kingdom (2026-12-15): a row of keys under the row of the heroes, two pixels closer to it than the
    rows stand to each other (on the desktop the line is six pixels under the row, ``ui/setup_panel.py``) */
 .sk-row--packs { margin-top: -2px; }
@@ -584,6 +587,25 @@
 .sk-badge.sk-kingdom { left: 2px; }
 .sk-badge.sk-role { right: 2px; background: var(--role, var(--sk-muted)); opacity: 0.9; }
 .sk-badge.sk-role.is-unknown { padding: 0 4px; color: var(--sk-muted); background: none; border: 1px solid var(--sk-muted); opacity: 1; }
+/* the marks of identity (2026-12-29, the user's word: 标记身份，可选自动 或 手动; shark.js ``plateNode`` and ``Page.showRoleMenu``;
+   ui/seat.py draws the same).  The label of a role that is known is solid.  A mark by the automatic way (``is-auto``) is the colour
+   of its role seen through a little, inside a dashed rim of light, its question mark part of its word: a guess.  One set by hand (``is-manual``) is written in the
+   colour of its role on the dark of the card, inside a dashed rim of that colour, with a caret -- and where the player marks by
+   hand and a seat can be marked though nothing marks it yet, its question mark has the dashed rim and the caret too (``is-mark``):
+   the label is a list to choose from, and a click on it opens the marks.  The box a pointer finds is larger than the label and is
+   the seat's own, over the corner of the portrait (``.sk-role-hit``: the portrait clips what stands outside it; on a phone the box
+   is a finger's: the block of the phone) */
+.sk-badge.sk-role.is-auto { opacity: 0.74; border: 1px dashed rgba(255, 255, 255, 0.85); }
+.sk-badge.sk-role.is-manual, .sk-badge.sk-role.is-mark { padding-right: 13px; cursor: pointer; border-style: dashed; }
+.sk-badge.sk-role.is-manual { color: var(--role, var(--sk-muted)); background: rgba(10, 30, 26, 0.8); border: 1px dashed var(--role, var(--sk-muted)); opacity: 1; }
+.sk-badge.sk-role.is-manual::after, .sk-badge.sk-role.is-mark::after {
+    content: "▾"; position: absolute; right: 4px; top: 50%; transform: translateY(-58%); font-size: 8px; line-height: 1;
+}
+.sk-badge.sk-role.is-mark:focus-visible { outline: 2px solid var(--sk-highlight); outline-offset: 1px; }
+/* the box itself: the top right corner of the seat, round the label -- which stands 2 px in from the portrait's corner, and the
+   portrait 6 px in from the seat's (3 on a phone; on a broad card at the left of the seat, ``--broad`` wide) */
+.sk-role-hit { position: absolute; z-index: 2; top: 0; right: 0; width: 50px; height: 32px; }
+.sk-plate.is-broad .sk-role-hit { right: auto; left: calc(var(--broad) - 49px); width: 60px; height: 36px; }
 /* the mark of a seat that is chosen: a ring over the middle of its portrait */
 .sk-target-mark { position: absolute; z-index: 1; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 2.4px solid var(--sk-target); border-radius: 50%; background: rgba(var(--sk-target-rgb), 0.16); pointer-events: none; }
 .sk-target-mark::after { content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: var(--sk-target); }
@@ -1068,6 +1090,35 @@
    of the environment cards, and the line of one set over a seat -- what its chip's tool tip says -- with an edge of that colour */
 .sk-peek-name.is-environment { color: var(--sk-environment); }
 .sk-peek-skill.is-environment { padding-left: 7px; border-left: 2px solid var(--sk-environment); }
+/* a mark of identity in that box (2026-12-29): the guess of the automatic way keeps the colour of its role but is a guess (a dashed
+   underline); what that way believes of the seat is a line under the head */
+.sk-peek-role.is-auto, .sk-peek-role.is-manual { text-decoration: underline dashed; text-underline-offset: 2px; }
+.sk-peek-skill.is-beliefs { color: var(--sk-muted); }
+
+/* the list of the marks of identity (2026-12-29, the user's word: 身份标签变为可点击下拉框; shark.js ``Page.showRoleMenu``): under the
+   plate of a seat whose label of role was clicked, where the box of a seat's skills stands.  Its head says what it is; then a key a
+   role -- in the colour of its role at its left --, the one the seat is marked with now lit; then the way to clear the mark.  On a
+   phone every key is as tall as a finger (the block of the phone) */
+.sk-role-menu {
+    position: absolute; z-index: 5; min-width: 116px; padding: 6px;
+    border: 1px solid var(--sk-border); border-radius: 10px; background: var(--sk-deep);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6); color: var(--sk-text);
+}
+.sk-role-menu[hidden] { display: none; }
+.sk-role-menu-head { padding: 0 6px 5px; color: var(--sk-muted); font-size: 11px; }
+.sk-role-list { display: flex; flex-direction: column; gap: 3px; }
+.sk-btn.sk-role-option {
+    display: flex; justify-content: flex-start; min-height: 30px; padding: 3px 12px 3px 9px; text-align: left;
+    color: var(--sk-text); background: transparent; border: 1px solid transparent; border-left: 3px solid var(--role, #9a9a9a);
+    border-radius: 4px; font-size: 13px;
+}
+.sk-btn.sk-role-option:hover:not(:disabled) { background: var(--sk-hover); border-color: var(--sk-border); border-left-color: var(--role, #9a9a9a); }
+.sk-btn.sk-role-option.is-on { background: var(--sk-card); border-color: var(--sk-accent); border-left-color: var(--role, #9a9a9a); color: var(--sk-highlight); }
+.sk-btn.sk-role-clear {
+    display: block; width: 100%; min-height: 26px; margin-top: 5px; padding: 2px 6px;
+    color: var(--sk-muted); background: transparent; border-color: transparent; font-size: 12px;
+}
+.sk-btn.sk-role-clear:hover:not(:disabled) { color: var(--sk-text); background: transparent; border-color: var(--sk-border); }
 
 /* ============================================================================================
    Phone layout (2026-12-13): under 960 x 560 the game is a single non-scrolling full-viewport
@@ -1171,6 +1222,17 @@
        two columns wide has the room; the strip is what it is on the 123 px plates of the flanked table, in landscape, and
        least in a side column */
     .sk-table .sk-plate .sk-sprite { left: calc(50% - 4.5px); max-width: calc(100% - 47px); height: 100%; object-fit: contain; }
+    /* the marks of identity on a phone (2026-12-29): the label that is a list (手动) is 13 px tall -- a finger finds the corner of the
+       seat instead (48 x 40: ``.sk-role-hit``), and the sprite beside the label keeps clear of its caret or its sign (``has-mark``) */
+    .sk-table .sk-plate .sk-badge.sk-role.is-manual, .sk-table .sk-plate .sk-badge.sk-role.is-mark { padding-right: 11px; }
+    .sk-role-hit { width: 48px; height: 40px; }
+    .sk-table .sk-plate.has-mark .sk-sprite { max-width: calc(100% - 55px); }
+    /* the set-up's row of the role on a phone: the list of the roles, the word and the two keys of the marks of identity (2026-12-29) share
+       the line -- the list gives way --, for the page is one column here and a row two lines taller pushed 开始对局 under the foot of it */
+    .sk-panel .sk-row--identity .sk-row-body { flex-wrap: nowrap; gap: 4px; }
+    .sk-panel .sk-row--identity .sk-select { flex: 1 1 60px; }
+    .sk-btn.sk-role-option { min-height: 40px; padding: 6px 12px 6px 9px; font-size: 14px; }
+    .sk-btn.sk-role-clear { min-height: 40px; font-size: 13px; }
     /* ... and on a phone as tall as its portrait, as it always was: the sprite of a desk's plate stands at its own size */
     .sk-table .sk-plate .sk-plate-foot { left: 2px; right: 2px; bottom: 1px; height: 11px; gap: 2px; }
     .sk-table .sk-plate .sk-judge { width: 11px; height: 11px; font-size: 9px; }

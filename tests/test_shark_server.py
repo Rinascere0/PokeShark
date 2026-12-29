@@ -53,6 +53,12 @@ def played(setup: TableSetup) -> Table:
     return table
 
 
+def marks_in(view: dict) -> dict:
+    """Of a model the link sent with marks of identity: the seats that can be marked, each with ``(the id of the role of its mark,
+    by which way)`` or None."""
+    return {seat["id"]: (seat["mark"]["role"], seat["mark"]["how"]) if seat["mark"] else None for seat in view["seats"] if seat["markable"]}
+
+
 def setup_of(message: dict) -> TableSetup:
     return TableSetup(**{key: message[key] for key in ("mode", "difficulty", "hero", "identity", "seed")})
 
@@ -255,6 +261,105 @@ class LinkTests(LinkCase):
         # each model carries what is new since the one before
         for before, after in zip(self.sent, messages):
             self.assertTrue(all(line["seq"] > before["view"]["seq"] for line in after["view"]["log"]))
+
+    def test_the_page_says_how_it_marks_the_identities_and_the_model_says_them(self):
+        """The marks of identity (2026-12-29, the user's word: 标记身份，可选自动 或 手动): ``open`` says the way -- nothing said is
+        the automatic one --, and the model sent says ``marks`` and of every seat ``markable``, ``mark`` and -- by the automatic way
+        alone -- ``beliefs``.  A way that is not one of the two is a set-up refused: nothing is opened and the game that was on stays."""
+        first = self.open()
+        view = first["view"]
+        self.assertEqual((sorted(first), self.link.marks), (["kind", "v", "view"], presenter.RoleMarks()))
+        self.assertEqual((view["marks"]["mode"], [role["name"] for role in view["marks"]["roles"]]), ("auto", ["忠臣", "反贼", "内奸"]))
+        alike = [("忠臣", 0.333), ("反贼", 0.333), ("内奸", 0.333)]
+        self.assertEqual({seat["id"]: (seat["markable"], seat["mark"], [(held["name"], held["sure"]) for held in seat["beliefs"]]) for seat in view["seats"]},
+                         {"P1": (False, None, []), "AI4": (True, None, alike), "AI3": (True, None, alike), "AI1": (False, None, []), "AI2": (True, None, alike)})
+        self.link.handle(dict(OPEN, marks="manual"))
+        view = self.sent[-1]["view"]
+        self.assertEqual((self.sent[-1]["kind"], view["marks"]["mode"], self.link.marks), ("table", "manual", presenter.RoleMarks("manual")))
+        self.assertEqual((marks_in(view), {key for seat in view["seats"] for key in seat} - {"markable", "mark", "beliefs"}),
+                         ({"AI4": None, "AI3": None, "AI2": None}, {key for seat in first["view"]["seats"] for key in seat} - {"markable", "mark", "beliefs"}))
+        neither = "marks is auto or manual (how the page marks the identities), or nothing"
+        word = "marks is a word of the form (how the page marks the identities), or nothing"
+        for bad, detail in (("bogus", neither), ("", neither), ("x" * 65, word), (7, word), (True, word), ([], word)):
+            with self.subTest(marks=bad):
+                self.link.handle(dict(OPEN, marks=bad))
+                self.assertEqual((self.sent[-1]["kind"], self.sent[-1]["reason"], self.sent[-1]["detail"]), ("refused", "setup", detail))
+        self.assertEqual((self.link.marks, view["request"]["id"], self.link.table.pending.id), (presenter.RoleMarks("manual"), 1, 1))
+        self.link.handle(dict(OPEN, marks=None))
+        self.assertEqual((self.sent[-1]["kind"], self.link.marks, self.sent[-1]["view"]["marks"]["mode"]), ("table", presenter.RoleMarks(), "auto"))
+        # a game with no hidden identity says nothing of the marks, the way kept
+        self.link.handle(dict(OPEN, marks="manual", mode="duel", identity=None, seed=7))
+        self.assertEqual(("marks" in self.sent[-1]["view"], self.link.marks), (False, presenter.RoleMarks("manual")))
+
+    def test_the_marks_the_page_sets_by_hand_are_kept_and_the_model_comes_again(self):
+        """A ``marks`` message moves nothing in the game: the model of the same moment is sent once more with ``again`` true -- the
+        request waited for is the same and the log of it is empty --, the game goes on from where it was and is the game the table
+        plays, and the record that is kept carries none of the marks."""
+        self.open()
+        self.link.handle({"v": 1, "kind": "answer", "request": self.sent[-1]["view"]["request"]["id"], "answer": {"type": "presented"}})
+        kept, before = self.sent[-1], fingerprint(self.link.table)
+        self.link.handle({"v": 1, "kind": "marks", "mode": "manual", "roles": {"AI2": "rebel", "AI3": None}})
+        again = self.sent[-1]
+        self.assertEqual((len(self.sent), sorted(again), again["again"]), (3, ["again", "kind", "v", "view"], True))
+        self.assertEqual((again["view"]["request"], again["view"]["seq"], again["view"]["log"]), (kept["view"]["request"], kept["view"]["seq"], []))
+        self.assertEqual((again["view"]["marks"]["mode"], marks_in(again["view"]), self.link.marks),
+                         ("manual", {"AI4": None, "AI3": None, "AI2": ("rebel", "manual")}, presenter.RoleMarks("manual", {"AI2": "rebel"})))
+        self.assertEqual({key for seat in again["view"]["seats"] for key in seat} - {"markable", "mark", "beliefs"},
+                         {key for seat in kept["view"]["seats"] for key in seat} - {"markable", "mark", "beliefs"})
+        # by the automatic way again: what is believed is said once more and the marks are nobody's
+        self.link.handle({"v": 1, "kind": "marks", "mode": "auto", "roles": {"AI2": "rebel"}})
+        self.assertEqual((self.sent[-1].get("again"), marks_in(self.sent[-1]["view"]), self.link.marks),
+                         (True, {"AI4": None, "AI3": None, "AI2": None}, presenter.RoleMarks()))
+        self.assertEqual(next(seat for seat in self.sent[-1]["view"]["seats"] if seat["id"] == "AI2")["beliefs"][0]["name"], "忠臣")
+        # a mark on a seat that cannot be marked -- the lord's, the player's own, one that is not at the table -- is kept and shown nowhere
+        unseen = {"AI2": "rebel", "AI9": "rebel", "AI1": "lord", "P1": "turncoat"}
+        self.link.handle({"v": 1, "kind": "marks", "mode": "manual", "roles": unseen})
+        self.assertEqual((marks_in(self.sent[-1]["view"]), dict(self.link.marks.roles)), ({"AI4": None, "AI3": None, "AI2": ("rebel", "manual")}, unseen))
+        self.assertEqual(fingerprint(self.link.table), before)
+        self.assertEqual((self.refused(), self.link.table.pending.id), ([], kept["view"]["request"]["id"]))
+        self.play_out()
+        self.assertEqual((len(self.sent), Counter(message["kind"] for message in self.sent), Counter(message.get("again") for message in self.sent)),
+                         (215, {"table": 215}, {None: 212, True: 3}))
+        self.assertEqual(fingerprint(self.link.table), fingerprint(played(setup_of(OPEN))))
+        self.assertEqual(len(records.read(self.data)), 1)
+        self.assertNotIn("marks", records.read(self.data)[0]["setup"])
+        # at the end of the game too: the end comes once more with the marks, and is kept once
+        self.link.handle({"v": 1, "kind": "marks", "mode": "manual", "roles": {"AI2": "loyalist"}})
+        self.assertEqual((self.sent[-1]["kind"], self.sent[-1]["again"], marks_in(self.sent[-1]["view"]), self.sent[-1]["view"]["result"]["title"], len(records.read(self.data))),
+                         ("table", True, {"AI2": ("loyalist", "manual")}, "你输了", 1))
+
+    def test_a_marks_message_that_is_not_one_is_refused_and_nothing_moves(self):
+        self.open()
+        before, count = fingerprint(self.link.table), len(self.sent)
+        keys_word = "a message of kind marks has the keys v, kind, mode, roles"
+        way_word = "identities are marked by auto or by manual"
+        roles_word = "roles is an object of at most 16 seats, each by the role it is marked with"
+        seat_word, role_word = "a mark names a seat by its id", "a mark names a role by its id, or nothing"
+        not_taken = [
+            ({"roles": {}}, keys_word), ({"mode": "manual"}, keys_word), ({"mode": "manual", "roles": {}, "extra": 1}, keys_word),
+            ({"mode": "bogus", "roles": {}}, way_word), ({"mode": None, "roles": {}}, way_word), ({"mode": "x" * 65, "roles": {}}, way_word),
+            ({"mode": "manual", "roles": []}, roles_word), ({"mode": "manual", "roles": "AI2"}, roles_word),
+            ({"mode": "manual", "roles": {f"AI{index}": "rebel" for index in range(17)}}, roles_word),
+            ({"mode": "manual", "roles": {"": "rebel"}}, seat_word), ({"mode": "manual", "roles": {7: "rebel"}}, seat_word),
+            ({"mode": "manual", "roles": {"AI" * 33: "rebel"}}, seat_word),
+            ({"mode": "manual", "roles": {"AI2": 7}}, role_word), ({"mode": "manual", "roles": {"AI2": "r" * 65}}, role_word),
+        ]
+        for message, detail in not_taken:
+            with self.subTest(message=message):
+                self.link.handle({"v": 1, "kind": "marks", **message})
+                self.assertEqual(self.refused()[-1], (None, "message", detail))
+        self.assertEqual((len(self.sent), fingerprint(self.link.table), self.link.marks), (count + len(not_taken), before, presenter.RoleMarks()))
+        # sixteen seats are the most a message names: no game of the rules has more
+        self.link.handle({"v": 1, "kind": "marks", "mode": "manual", "roles": {f"AI{index}": "rebel" for index in range(16)}})
+        self.assertEqual((self.sent[-1]["kind"], self.sent[-1].get("again"), len(self.link.marks.roles), marks_in(self.sent[-1]["view"])),
+                         ("table", True, 16, {"AI4": ("rebel", "manual"), "AI3": ("rebel", "manual"), "AI2": ("rebel", "manual")}))
+
+    def test_marks_sent_with_no_game_on_are_kept_and_say_nothing_and_the_next_game_says_its_own_way(self):
+        self.link.handle({"v": 1, "kind": "marks", "mode": "manual", "roles": {"AI2": "rebel"}})
+        self.assertEqual((self.sent, self.link.marks), ([], presenter.RoleMarks("manual", {"AI2": "rebel"})))
+        first = self.open()
+        self.assertEqual((self.link.marks, first["view"]["marks"]["mode"], marks_in(first["view"])), (presenter.RoleMarks(), "auto", {"AI4": None, "AI3": None, "AI2": None}))
+        self.assertEqual((self.sent[-1]["kind"], first["view"]["request"]["id"]), ("table", 1))
 
     def test_the_record_of_a_game_that_ended_is_kept_and_counted(self):
         self.open()

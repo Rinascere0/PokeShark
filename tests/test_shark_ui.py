@@ -531,7 +531,9 @@ class SetUpTests(PageCase):
                                    ("蜕变之路", "E03", False), ("玄机百变", "E04", False), ("奇想无界", "E05", False),
                                    ("七域传说", "L00", False),                       # the thirteen legends (2026-12-24)
                                    ("万象天境", "C01", False),                       # the pack of cards, beside any pool
-                                   ("宝可梦", "wild", False), ("三国", "standard", True), ("选将", None, False)])
+                                   ("宝可梦", "wild", False), ("三国", "standard", True), ("选将", None, False),
+                                   # the marks of identity (2026-12-29): on the row of the role, 自动 where nothing was kept
+                                   ("自动", "auto", True), ("手动", "manual", False)])
         # which heroes are drawn from: on the row of the heroes; the packs of the Pokémon ones under it; the pick
         # of heroes beside the list, off where nothing was kept (2026-12-25)
         self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard",
@@ -868,6 +870,146 @@ class GameTests(PageCase):
         page._theme = theme
         self.assertEqual((page.action_bar.lbl_note.text(), page.action_bar.lbl_note.isVisible(), self.request()["id"]),
                          ("这一步没有走通；详情在日志里。", True, 1))
+
+
+class MarkTests(PageCase):
+    """The marks of identity on the desktop page (2026-12-29, the user's word: 新增机制：标记身份（可选自动 或 手动）。如果选自动，那么就
+    按照默认的身份判别方式，来自动标记（会随着行为刷新）；如果选手动，则身份标签变为可点击下拉框，玩家可以对任意非明置身份的角色，
+    选择一种身份来标记): the two keys of the set-up and the way kept; the labels of the hidden seats by the automatic way and by hand; the
+    list a label opens, and a mark set by it and cleared with nothing of the game moving.  What the two pages read of them is
+    compared by tests/test_shark_client_js.py; the drawing itself was looked at in pictures (``tmp/probe_desk_marks.py`` of the round's
+    folder).  The values are what ``tmp/probe_desk_expect.py`` of that folder printed, in the game of ``FIVE`` -- P1 甘宁, a rebel;
+    AI1 孙权 the lord, AI2 周瑜 his loyalist, AI3 大乔 a rebel and AI4 张飞 the turncoat -- at the person's play phase of its
+    eighth turn (his turns are the third, the eighth, ...)."""
+
+    TURN = 8
+
+    def anew(self, kept: dict) -> None:
+        """The page gives way to one made with ``kept`` as what it kept."""
+        self.page.shutdown()
+        self.page.close()
+        self.page.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        self.page = self.new_page(settings=kept)
+        self.show(self.page)
+
+    def keys(self) -> list[tuple]:
+        """The keys of the marks on the set-up: the id, the word, whether on and whether enabled, of each."""
+        return [(button.property("id"), button.text(), button.isChecked(), button.isEnabled()) for button in self.page.setup_panel.mark_buttons()]
+
+    def reach(self, turn_number: int) -> None:
+        """Play on -- the person's own stops answered by the computer, as 托管 would -- until the person's play phase of the turn
+        ``turn_number`` or a later one."""
+        page, start = self.page, time.monotonic()
+        while not (self.kind() == PLAY and page.model()["turn"] >= turn_number):
+            if presenter.waits_for_person(page.model()):
+                page._answer(page.table().computer_answer())
+            APP.processEvents()
+            if time.monotonic() - start > 60:
+                raise AssertionError("the page did not get to the person's play phase")
+        APP.processEvents()
+
+    def plates(self) -> dict:
+        return {plate.seat()["id"]: plate for plate in self.page.table_view.plates() + [self.page.my_plate]}
+
+    def labels(self) -> dict:
+        """Of each plate: the look of its label of role, whether the seat can be marked, and the word painted there."""
+        return {name: (plate.role_look(), plate.markable(), painted(plate, seat_ui)[1]) for name, plate in self.plates().items()}
+
+    def first_lines(self) -> dict:
+        """Of each plate: the first line of its tool tip (its hero, its kingdom and its role or its mark)."""
+        return {name: plate.toolTip().split("<br/><br/>")[0] for name, plate in self.plates().items()}
+
+    def test_the_set_up_has_two_keys_for_the_marks_and_keeps_the_way_chosen(self):
+        panel, notes = self.page.setup_panel, presenter.Theme.load().data["role_marks"]
+        self.assertEqual((panel.lbl_marks.text(), panel.marks(), self.keys()),
+                         ("标记", "auto", [("auto", "自动", True, False), ("manual", "手动", False, False)]))    # no identity game chosen: off
+        panel.select({"mode": "five_player_identity"})
+        settle()
+        self.assertEqual((self.keys(), [button.toolTip() for button in panel.mark_buttons()]),
+                         ([("auto", "自动", True, True), ("manual", "手动", False, True)], [notes["auto"]["note"], notes["manual"]["note"]]))
+        self.assertEqual((notes["auto"]["name"], notes["manual"]["name"]), ("自动", "手动"))
+        # the way is not the game's set-up: a record does not carry it
+        self.assertNotIn("marks", panel.chosen())
+        self.assertNotIn("marks", panel.setup())
+        panel.mark_buttons()[1].click()
+        self.assertEqual((panel.marks(), self.settings), ("manual", {"pool": "standard", "marks": "manual"}))
+        panel.mark_buttons()[0].click()
+        self.assertEqual((panel.marks(), self.settings["marks"]), ("auto", "auto"))
+        self.anew({"pool": "standard", "marks": "manual"})
+        self.assertEqual((self.page.setup_panel.marks(), [key[2] for key in self.keys()]), ("manual", [False, True]))
+        self.anew({"pool": "standard", "marks": "neither"})          # a word that is neither way is the automatic one
+        self.assertEqual(self.page.setup_panel.marks(), "auto")
+        # the game is opened as it always was, and marks its way
+        self.anew({"pool": "standard", "marks": "manual"})
+        self.start()
+        self.assertEqual((self.page.marks(), self.page.model()["marks"]["mode"]), (presenter.RoleMarks("manual"), "manual"))
+        self.assertEqual(self.page.table().record["setup"], {key: FIVE[key] for key in ("mode", "difficulty", "hero", "identity", "pool")})
+
+    def test_by_the_automatic_way_the_labels_mark_the_hidden_seats_with_what_is_believed_and_how_sure(self):
+        self.start()
+        self.reach(self.TURN)
+        page = self.page
+        self.assertEqual((self.kind(), page.model()["turn"], page.marks()), (PLAY, self.TURN, presenter.RoleMarks()))
+        self.assertEqual(self.labels(), {"AI4": ("auto", True, "忠臣?"), "AI3": ("auto", True, "反贼?"), "AI1": ("named", False, "主公"),
+                                         "AI2": ("auto", True, "忠臣?"), "P1": ("named", False, "反贼")})
+        self.assertEqual(self.first_lines(), {"AI4": "<b>张飞</b>　蜀　推测：忠臣 89%", "AI3": "<b>大乔</b>　吴　推测：反贼 84%",
+                                              "AI1": "<b>孙权</b>　吴　主公", "AI2": "<b>周瑜</b>　吴　推测：忠臣 55%", "P1": "<b>甘宁</b>　吴　反贼"})
+        plates = self.plates()
+        self.assertEqual([plates[name].toolTip().split("<br/><br/>")[-1] for name in ("AI4", "AI3", "AI2")],
+                         ["电脑的判断：忠臣 89%　内奸 11%　反贼 0%", "电脑的判断：反贼 84%　内奸 15%　忠臣 1%", "电脑的判断：忠臣 55%　内奸 42%　反贼 3%"])
+        self.assertEqual(["电脑的判断" in plates[name].toolTip() for name in ("AI1", "P1")], [False, False])
+        # no label is a list here, and a click on one is nothing
+        self.assertEqual([page.mark_choices(name) for name in ("AI4", "AI3", "AI2", "AI1", "P1", "AI9")], [None] * 6)
+        self.assertIsNone(page.mark_menu("AI2"))
+        got = []
+        page.table_view.role_clicked.connect(got.append)
+        QTest.mouseClick(plates["AI2"], Qt.LeftButton, pos=plates["AI2"].role_rect().center())
+        self.assertEqual(got, [])
+
+    def test_by_hand_the_label_of_a_hidden_seat_is_a_list_and_the_role_chosen_marks_the_seat(self):
+        self.page.setup_panel.set_marks("manual")
+        self.start()
+        self.reach(self.TURN)
+        page = self.page
+        hidden = {"AI4": ("unknown", True, "？"), "AI3": ("unknown", True, "？"), "AI1": ("named", False, "主公"),
+                  "AI2": ("unknown", True, "？"), "P1": ("named", False, "反贼")}
+        self.assertEqual((page.marks(), self.labels(), self.first_lines()["AI2"]), (presenter.RoleMarks("manual"), hidden, "<b>周瑜</b>　吴"))
+        roles = [("loyalist", "忠臣", "#5b9bd8", False), ("rebel", "反贼", "#dd6b66", False), ("turncoat", "内奸", "#ad91e9", False)]
+        self.assertEqual([page.mark_choices(name) for name in ("AI4", "AI3", "AI2")], [roles] * 3)
+        self.assertEqual([page.mark_choices(name) for name in ("AI1", "P1", "AI9")], [None] * 3)     # 任意非明置身份的角色: the rest are not
+        self.assertIsNone(page.mark_menu("AI1"))
+        menu = page.mark_menu("AI2")
+        self.assertEqual([(action.data(), action.text(), action.isSeparator(), not action.icon().isNull()) for action in menu.actions() if action.text()],
+                         [(None, "标记身份", True, False), ("loyalist", "忠臣", False, True), ("rebel", "反贼", False, True), ("turncoat", "内奸", False, True)])
+        # a click on the label is the list -- the page asks for it --, and is not the click of the game
+        plates, got, opened, clicked = self.plates(), [], [], []
+        page.table_view.role_clicked.connect(got.append)
+        page.mark_menu = lambda seat_id: opened.append(seat_id)      # the list itself is a modal loop: not opened here
+        plates["AI2"].clicked.connect(clicked.append)
+        before = (page._after, len(page.table().record["steps"]), len(page.model()["log"]), page.table().pending.id)
+        QTest.mouseClick(plates["AI2"], Qt.LeftButton, pos=plates["AI2"].role_rect().center())
+        self.assertEqual((got, opened, clicked, self.kind(), page._after), (["AI2"], ["AI2"], [], PLAY, before[0]))
+        # the role chosen in the list (what its line does): the seat wears the mark, and nothing of the game moved
+        page.set_mark("AI2", "rebel")
+        plate = self.plates()["AI2"]
+        self.assertEqual((plate.role_look(), painted(plate, seat_ui)[:3], self.first_lines()["AI2"]),
+                         ("manual", ["吴", "反贼", "周瑜"], "<b>周瑜</b>　吴　标记：反贼"))
+        self.assertEqual((page._after, len(page.table().record["steps"]), len(page.model()["log"]), page.table().pending.id, self.kind()), (*before, PLAY))
+        self.assertEqual(page.marks(), presenter.RoleMarks("manual", {"AI2": "rebel"}))
+        self.assertEqual(page.mark_choices("AI2"), roles[:1] + [("rebel", "反贼", "#dd6b66", True)] + roles[2:] + [(None, "清除标记", "", False)])
+        self.assertEqual([page.mark_choices(name) for name in ("AI4", "AI3")], [roles] * 2)
+        # with its mark on the label is the list still
+        QTest.mouseClick(plate, Qt.LeftButton, pos=plate.role_rect().center())
+        self.assertEqual((got, opened, clicked), (["AI2", "AI2"], ["AI2", "AI2"], []))
+        # cleared: the question mark and the list of the three roles again
+        page.set_mark("AI2", None)
+        self.assertEqual((self.labels()["AI2"], page.marks(), page.mark_choices("AI2")), (("unknown", True, "？"), presenter.RoleMarks("manual"), roles))
+        # a mark on a seat that cannot be marked, or with a word that is no role, is shown nowhere
+        page.set_mark("AI1", "rebel")
+        page.set_mark("AI4", "bogus")
+        self.assertEqual(self.labels(), hidden)
+        self.assertEqual([page.mark_choices(name) for name in ("AI4", "AI3", "AI2")], [roles] * 3)
 
 
 class PlayTests(PageCase):
