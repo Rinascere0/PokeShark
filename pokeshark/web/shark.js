@@ -5573,6 +5573,18 @@
         return this.element.querySelector('.sk-plate[data-id="' + id + '"]');
     };
 
+    /** Where a card lies on the window -- ``{left, top, width, height}`` --, for a copy that flies to it: its box now, save for a card of the
+     * stage turned over (``is-turned``: a judgement; ui/fx.py, ``turn``), which stands edge-on at the first frame of its turn and narrow
+     * while it turns.  Measured then, it is a line: until 2026-12-29 the copy of every card a judgement turned glided to the corner of the
+     * PAGE, not on to the stage, and faded there -- a share by the width of a line is nothing, so the transform of the copy's last frame
+     * was not one and the browser kept its first (seen in a headless browser at every judgement; no test drives an element).  Such a card is
+     * measured as it will lie: its place in the nearest box that is placed. */
+    function boxOf(node) {
+        if (!node.classList.contains('is-turned') || !node.offsetParent) return node.getBoundingClientRect();
+        var room = node.offsetParent.getBoundingClientRect();
+        return {left: room.left + node.offsetLeft, top: room.top + node.offsetTop, width: node.offsetWidth, height: node.offsetHeight};
+    }
+
     /** A copy of each card of ``flights`` glides from where it stood -- the hand, or the card of the seat that played it -- to the card of
      * the stage that shows it, and fades on the way. */
     Page.prototype.flyCards = function (flights) {
@@ -5590,7 +5602,7 @@
             var target = stageNode;
             if (pileCard && pileCard.offsetWidth) target = pileCard;    // the discarded card flies to the pile
             if (!target || !target.offsetWidth) return;
-            var to = target.getBoundingClientRect(), from = flight.from;
+            var to = boxOf(target), from = flight.from;
             if (!from || !from.width) {                  // played by another seat: from the middle of its card
                 if (!flight.seat) return;
                 from = {left: flight.seat[0] - to.width / 2, top: flight.seat[1] - to.height / 2, width: to.width, height: to.height};
