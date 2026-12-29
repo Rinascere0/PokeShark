@@ -136,6 +136,15 @@ class Picker(QWidget):
         """Whether the square goes LEFT from the label (its first box the top right one)."""
         return self._mirrored
 
+    def paintEvent(self, _event) -> None:
+        """The panel the four boxes sit on: the deep of the theme with a hair of its border round it, as the box of the settings of the
+        game is painted (the web page's ``.sk-role-menu`` has the same)."""
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(QPen(_colour("border"), 1))
+        painter.setBrush(_colour("deep"))
+        painter.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 10, 10)
+
     def open_by(self, seat_id: str, plate: SeatPlate, options: list[tuple[object, str, str, bool]], edge: QRect,
                 under: Callable[[QPoint], QWidget | None] = QApplication.widgetAt) -> None:
         """Open the picker with its first box over the label of the role of the plate ``plate`` (the seat ``seat_id``).

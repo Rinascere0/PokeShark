@@ -1101,7 +1101,9 @@
    seat's plate.  A cell (``.sk-role-cell``) is the air a pointer finds, the four tiling the square; what is seen is the box
    (``.sk-role-box``): the word in the colour of its role on the dark of the card, inside a rim dashed like a mark set by hand; the one the
    seat is marked with now is FILLED with the colour of its role and rimmed with light */
-.sk-role-menu { position: absolute; z-index: 5; display: grid; grid-template-columns: repeat(2, auto); direction: ltr; }
+.sk-role-menu { position: absolute; z-index: 5; display: grid; grid-template-columns: repeat(2, auto); direction: ltr;
+    padding: 4px; background: var(--sk-deep); border: 1px solid var(--sk-border); border-radius: 10px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6); }
 .sk-role-menu[hidden] { display: none; }
 .sk-role-menu.is-left { direction: rtl; }
 .sk-btn.sk-role-cell {
