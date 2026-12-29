@@ -15,7 +15,8 @@ card's name is the title of the picture; where the next card of the hand covers 
 the pill, as it is on a card without a face.  What is written over a picture takes a rim (``FACE_RIM``): the fill of
 a pill is any of the colours of the pack, and a stroke of ink alone would be lost on some.  A picture that is not a
 face (a theme that has not said where its blanks are) is the picture in the middle of a card, in a window of the
-page's own card, as every picture was until that day.
+page's own card, as every picture was until that day.  The key 简易 of the page draws every card as if the theme had
+no picture at all: words alone, the card of this file's first page (``Art.simple``, ui/art.py, 2026-12-29).
 
 On paper nothing is written nearer to the edge of a card than ``SAFE`` (``place`` says where everything goes, and a
 test holds it to that): the name is made smaller to fit, and where it would be too small to read it goes on two lines.
@@ -305,6 +306,8 @@ def place(card: dict, size: str, reveal: float = 0.0, pictures: "art.Art | None"
     strip, up to the card that lies over it -- whatever the font (the words are made smaller, or left out where they
     would be too small to read):  ``tests/test_shark_ui.py`` holds this for every card in every size.  Needs a
     ``QGuiApplication`` (it measures words)."""
+    if pictures is not None and pictures.simple:
+        pictures = None                      # 简易: every card is paper, whatever the theme has (``Art.simple``)
     width, height = at if at is not None else SIZES[size]
     if reveal >= width:                      # as much of the card is seen as there is: a whole face
         reveal = 0.0
@@ -778,9 +781,12 @@ class CardFace(QWidget):
             painter.drawRoundedRect(QRectF(pen / 2, pen / 2, whole.width() - pen, whole.height() - pen), inner, inner)
 
     def has_face(self) -> bool:
-        """Whether the card shown is drawn with the picture that is the whole front of it (``presenter.FACES``)."""
+        """Whether the card shown is drawn with the picture that is the whole front of it (``presenter.FACES``).
+        Not while the page draws it 简易 (``Art.simple``): the card is paper, and the chip that says where a card on
+        loan lies stands at the top right, as on any paper card."""
         pictures = art.of(self)
-        return bool(self._card and self._card.get("face") and pictures is not None and pictures.has(self._card.get("art")))
+        return bool(self._card and self._card.get("face") and pictures is not None and not pictures.simple
+                    and pictures.has(self._card.get("art")))
 
     def from_box(self) -> QRectF | None:
         """The chip over the top right corner of the card that says where it lies on loan, in the card's own pixels; None

@@ -3724,6 +3724,96 @@ class FacePictureTests(PageCase):
                           card_ui.place(horse, "hand", 0.0, self.page.art, page_font)["seal"].px), (11, 13))   # the rebuilt font (2026-12-23 gate)
 
 
+class SimpleTests(PageCase):
+    """简易版 (2026-12-29, the user's word: 牌面不显示绘画，只有牌名的字): the key of the same name on the line above
+    the table, kept between games.  On, every card of the page is drawn as the paper card of words -- the suit and
+    the rank on the first line, the name under them, nothing of the theme's pictures on the card, whatever the theme
+    has (``ui.card.place`` is told a ``pictures`` whose ``simple`` is set and reads none of them; ``Art.simple``).
+    The portraits of the heroes, the table and the back of a card are not cards' faces and keep theirs."""
+
+    def setUp(self):
+        super().setUp()
+        self.theme = presenter.Theme.load()
+        self.cards = [view for view in (presenter.card_view(card_id, self.theme)
+                                        for card_id in sorted(card.definition_id for card in card_data.CARD_DEFINITIONS))
+                      if view is not None]
+
+    def card_of(self, name: str, suit: str) -> dict:
+        return next(view for view in self.cards if view["name"] == name and view["suit"] == suit)
+
+    def test_a_card_is_drawn_as_the_paper_of_words_where_the_mode_is_on(self):
+        """``place`` with a ``pictures`` whose ``simple`` is set is ``place`` without pictures: the face and the
+        window of a card whose picture is the whole front of it are none, and what is written goes where it goes on
+        a card the theme has no picture of."""
+        view = self.card_of("桃", "hearts")
+        self.assertTrue(view.get("face"))
+        art = self.page.art
+        self.assertFalse(art.simple)
+        with_face = card_ui.place(dict(view), "hand", 0.0, art, self.page.font())
+        self.assertIsNotNone(with_face["face"])
+        art.simple = True
+        try:
+            simple = card_ui.place(dict(view), "hand", 0.0, art, self.page.font())
+            without = card_ui.place(dict(view), "hand", 0.0, None, self.page.font())
+            self.assertIsNone(simple["face"])
+            self.assertIsNone(simple["window"])
+            self.assertEqual([(words.words, words.px, words.centre) for words in simple["name"]],
+                             [(words.words, words.px, words.centre) for words in without["name"]])
+            self.assertEqual((simple["glyph"], simple["rank"]), (without["glyph"], without["rank"]))
+            self.assertTrue(simple["glyph"] is not None and simple["rank"] is not None)   # the index is written still
+            face = card_ui.CardFace("hand", self.page)
+            face.set_card(dict(view))
+            self.assertFalse(face.has_face())
+            art.simple = False
+            self.assertTrue(face.has_face())
+        finally:
+            art.simple = False
+
+    def test_the_key_turns_the_page_and_is_kept(self):
+        """The key of the line above the table: a click on it draws the game again -- every card of the hand, of the
+        stage and of the piles as paper while it is on -- and what it says is kept for the games to come."""
+        page = self.new_page(settings=dict(self.settings, simple="1"))
+        self.show(page)
+        self.assertTrue((page.art.simple, page.top_bar.simple()), (True, True))
+        page.present(json.loads(json.dumps(sample_views.stored()["play"])))
+        settle()
+        hand = [page.hand.face(card["id"]) for card in page.hand.cards()]
+        self.assertTrue(hand)
+        self.assertFalse(any(face.has_face() for face in hand))
+        self.assertTrue(page.top_bar.btn_simple.isChecked())
+        stage = [face for face in page.table_view.stage()._faces if not face.isHidden()]
+        self.assertTrue(stage)
+        self.assertFalse(any(face.has_face() for face in stage))
+        page.top_bar.btn_simple.setChecked(False)          # as a click of the player does
+        settle()
+        self.assertFalse(page.art.simple)
+        self.assertTrue(any(face.has_face() for face in hand))
+        self.assertEqual(page._read(page_module.SIMPLE, ""), "0")
+        page.shutdown()
+        page.close()
+        page.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        APP.processEvents()
+
+    def test_the_key_says_what_it_does_and_the_page_hears_it_once(self):
+        """``set_simple`` marks the key without telling anyone; a click of the player is heard by the page
+        (``simple_toggled``)."""
+        page = self.new_page()
+        self.show(page)
+        heard = []
+        page.top_bar.simple_toggled.connect(heard.append)
+        page.top_bar.set_simple(True)
+        self.assertEqual((heard, page.top_bar.simple()), ([], True))
+        page.top_bar.btn_simple.setChecked(False)
+        self.assertEqual(heard, [False])
+        self.assertEqual(page.top_bar.btn_simple.toolTip(), panels_ui.SIMPLE_TIP)
+        page.shutdown()
+        page.close()
+        page.deleteLater()
+        QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        APP.processEvents()
+
+
 # ---- the window --------------------------------------------------------------------------------------------------
 
 

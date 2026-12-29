@@ -18,6 +18,9 @@ RESIGN = "认输"
 LEAVE = "离开"
 SETTINGS = "设置"
 SETTINGS_TIP = "这一局的设置"
+SIMPLE_TIP = "简易版：牌面不画图，只写字；点一下换回来"
+"""What the key 简易 says when the mouse rests on it.  The web page's key says the same (``TIPS.simple`` of shark.js,
+and the tests of the two pages hold them together)."""
 TOP = 44                 # the height of the line above the table
 WIDE_BAR = 1080
 """A line above the table at least this wide shows the six phases of a turn as chips; a narrower one names the phase
@@ -112,6 +115,7 @@ class TopBar(QFrame):
     auto_toggled = pyqtSignal(bool)
     speed_chosen = pyqtSignal(int)
     settings_clicked = pyqtSignal()
+    simple_toggled = pyqtSignal(bool)
     resign_clicked = pyqtSignal()
     leave_clicked = pyqtSignal()
     """``settings_clicked``: the key of the settings of the game was pressed; the page opens its menu by the key (``SharkPage._settings_clicked``)."""
@@ -180,6 +184,14 @@ class TopBar(QFrame):
         self.btn_settings.setToolTip(SETTINGS_TIP)
         self.btn_settings.setHidden(True)
         row.addWidget(self.btn_settings)
+        # 简易版 (2026-12-29, the user's word: 牌面不显示绘画，只有牌名的字): one key that holds for the whole game, as
+        # the speed's is.  On, every card of the page is drawn as paper -- the words on it, no picture of the theme
+        # (``Art.simple``, ui/art.py) --; the portraits of the heroes, the table and the back of a card stay as they are
+        self.btn_simple = QPushButton("简易")
+        self.btn_simple.setCheckable(True)
+        self.btn_simple.setToolTip(SIMPLE_TIP)
+        self.btn_simple.toggled.connect(self._simple_key)
+        row.addWidget(self.btn_simple)
         self.btn_resign = QPushButton(RESIGN)
         self.btn_resign.setObjectName("Danger")
         self.btn_resign.setToolTip("认输：这一局按你输了记")
@@ -220,6 +232,20 @@ class TopBar(QFrame):
         self._setting = True
         self.btn_log.setChecked(bool(open_))
         self._setting = False
+
+    def simple(self) -> bool:
+        """Whether the page draws every card 简易 (the key says so)."""
+        return self.btn_simple.isChecked()
+
+    def set_simple(self, on: bool) -> None:
+        """Mark the key 简易 by whether the page draws every card as paper, without telling anyone."""
+        self._setting = True
+        self.btn_simple.setChecked(bool(on))
+        self._setting = False
+
+    def _simple_key(self, on: bool) -> None:
+        if not self._setting:
+            self.simple_toggled.emit(bool(on))
 
     def _log_key(self, on: bool) -> None:
         if not self._setting:

@@ -1179,7 +1179,8 @@
     .sk-field { order: 1; gap: 3px; }
     .sk-field-tile { height: 20px; padding: 0 6px; border-radius: 10px; font-size: 10px; }
     .sk-field-unit { display: none; }
-    /* the one row of keys: in the order they stand in the bar (战报, 托管, the speed, 全屏, 离开, 认输) */
+    /* the one row of keys: in the order they stand in the bar (战报, 托管, the speed, 简易, 全屏, 离开, 认输),
+       and the settings among them -- seven as it stands, eight while an identity game is on (#85) */
     .sk-top .sk-btn {
         order: 3; flex: 1 1 0; min-width: 40px; min-height: 40px;
         padding: 0 2px; font-size: 12px; line-height: 1; text-align: center;

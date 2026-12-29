@@ -48,6 +48,12 @@ class Art:
     def __init__(self, theme: presenter.Theme, sprites=None) -> None:
         self._theme = theme
         self._sprites = Path(sprites) if sprites else None     # where the host keeps the sprites, when it said so
+        self.simple = False
+        """简易版 (the key of the same name on the line above the table, 2026-12-29): the page draws every card as
+        paper -- the words on it alone, no picture of the theme anywhere on it -- while this is set.  The pieces ask
+        it the way they ask for the pictures themselves (``art.of``), so a card drawn on the page follows the key
+        wherever it stands (``ui.card.place``, ``CardFace.has_face``); the portraits of the heroes, the table and the
+        back of a card are not cards' faces and keep their pictures."""
         self._pictures: dict[str | None, QPixmap | None] = {}
         self._scaled: dict[tuple, QPixmap | None] = {}
         self._fitted: dict[tuple, QPixmap | None] = {}
