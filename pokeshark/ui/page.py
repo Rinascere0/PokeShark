@@ -101,6 +101,9 @@ set-up a game is laid out from."""
 LOG_OPEN = "log_open"
 """Whether the player last had the log standing open or shut; nothing kept: it stands open on a page at least
 ``LOG_FROM`` wide and is shut to a strip on a narrower one (the user's UI review of 2026-12-11)."""
+SIMPLE = "simple"
+"""简易版: whether the page draws every card as paper -- the words on it, no picture of the theme (``Art.simple``,
+ui/art.py).  Off where nothing was kept, as the key of the same name on the line above the table starts off."""
 LOG_FROM = 1100
 LOG_WIDE = 1240          # from this width the log is the wider one (``panels.LogPanel.WIDE``)
 TRAY_LEAST = QSize(310, 120)
@@ -242,6 +245,7 @@ class SharkPage(QWidget):
         self._timer.timeout.connect(self._time_is_up)
         self._use_speed(self._read_speed())
         self.top_bar.set_speed(self.speed())
+        self._use_simple(self._read_simple())
         self._show_setup()
 
     def _build(self) -> None:
@@ -325,6 +329,7 @@ class SharkPage(QWidget):
         self.log.btn_shut.clicked.connect(lambda: self._log_toggled(False))     # the log does not keep the choice itself
         self.top_bar.speed_chosen.connect(self._speed_chosen)
         self.top_bar.auto_toggled.connect(self._auto_toggled)
+        self.top_bar.simple_toggled.connect(self._simple_toggled)
         self.top_bar.resign_clicked.connect(self._resign_clicked)
         self.top_bar.leave_clicked.connect(self._show_setup)
         self.hand.clicked.connect(self._card_clicked)
@@ -1397,6 +1402,25 @@ class SharkPage(QWidget):
         speed = speed if speed in pacing.SPEEDS else 1
         if isinstance(self._pace, pacing.Pacer):
             self._pace.speed = speed
+
+    @guarded
+    def _simple_toggled(self, on: bool) -> None:
+        """The key 简易: from now on every card of the page is drawn as paper, the words on it alone.  What is on the
+        page is drawn again -- the cards through ``_draw``, the option keys' pictures with them --, and the choice is
+        kept for the games to come."""
+        self._use_simple(on)
+        self._write(SIMPLE, "1" if on else "0")
+        if self._model is not None:
+            self._draw(self._model, again=True)
+            for widget in self.game.findChildren(QWidget):
+                widget.update()               # the cards of the stage, of the piles and of the plates draw as paper too
+
+    def _use_simple(self, on: bool) -> None:
+        self.art.simple = bool(on)
+        self.top_bar.set_simple(bool(on))
+
+    def _read_simple(self) -> bool:
+        return str(self._read(SIMPLE, "")) == "1"
 
     # -- what is kept between games ---------------------------------------------------------------------------
 

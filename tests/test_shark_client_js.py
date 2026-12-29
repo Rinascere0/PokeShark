@@ -205,6 +205,8 @@ function run(test) {
         else if (name === 'speed') { var order = [1, 2, 4], presses = 0;
             while (client.speed !== Number(id) && presses < 3) { client.cycleSpeed(); presses += 1; } }
         else if (name === 'auto') client.setAuto(!client.auto);
+        // the key 简易 (2026-12-29): simple:on, simple:off -- every card of the page drawn as paper while it is on
+        else if (name === 'simple') client.setSimple(id === 'on');
         // the keys of the log (Page.clicked of shark.js): the one on the line above the table turns the log over from the state
         // shown (Client.toggleLog; ``wide`` of the case says whether the page is wide enough for the log), the strip's « opens
         // and its » shuts; the two levels say which is shown
@@ -720,7 +722,8 @@ def _reading(page, sprites=SPRITES):
                 "field": top.field_tiles(),
                 "auto": top.btn_auto.isEnabled(), "autoOn": top.btn_auto.isChecked(), "resign": top.btn_resign.isEnabled(),
                 "armed": top.armed(), "resignText": top.btn_resign.text(), "leaveText": top.btn_leave.text(), "speed": top.speed(),
-                "tips": dict(tips, speed=top.btn_speed.toolTip(), settings=top.btn_settings.toolTip())},
+                "simple": top.simple(),
+                "tips": dict(tips, speed=top.btn_speed.toolTip(), simple=top.btn_simple.toolTip(), settings=top.btn_settings.toolTip())},
         "art": page.model().get("art"),               # the table, the card back, the frames of the keys, the font
         # the marks of identity: the way the page marks by, the roles a player may mark a seat with and -- since the settings of the
         # game -- what the setting is called and its two ways (None in a model without them)
@@ -863,6 +866,9 @@ def _click(page, what):
             page.top_bar.btn_speed.click()
     elif name == "auto":
         page.top_bar.btn_auto.click()
+    elif name == "simple":
+        # the key 简易 (2026-12-29): pressed as the step says -- simple:on, simple:off
+        page.top_bar.btn_simple.setChecked(id_ == "on")
     elif name == "log":
         page.top_bar.btn_log.click()
     elif name in ("open", "shut"):
@@ -1399,6 +1405,27 @@ class ReadingsTests(unittest.TestCase):
         if "settings" in test:
             test["store"] = {"pokeshark.settings." + key: value for key, value in test.pop("settings").items()}
         return _run([dict(test, name="case", sprites=SPRITES)])["case"]     # the host keeps its sprites where the desktop's were put
+
+    def test_the_key_of_simple_mode_is_read_as_the_desktop_shows_it(self):
+        """简易版 (2026-12-29, the user's word: 牌面不显示绘画，只有牌名的字): the key on the line above the table
+        says whether every card of the page is drawn as paper -- the words on it, no picture of the theme.  Nothing
+        kept: off.  Kept: as it was kept, on both pages, and the tool tips of the two keys are the same words.
+        Pressed: on, on both pages, and kept for the games to come."""
+        model = self.made["env"]["duel"]
+        self.assertEqual(self.page_steps({"models": [model]})[0]["reading"]["top"]["simple"], False)
+        self.assertEqual(self.desktop_steps({"models": [model]})[0]["reading"]["top"]["simple"], False)
+        for steps in ({"settings": {"simple": "1"}, "models": [model]},
+                      {"models": [model], "do": ["simple:on"]}):
+            last = -1 if "do" in steps else 0          # after a step of the case, its reading is the last one
+            reading = self.page_steps(steps)[last]["reading"]
+            other = self.desktop_steps(steps)[last]["reading"]
+            self.assertEqual((reading["top"]["simple"], other["top"]["simple"]), (True, True))
+            self.assertEqual(reading["top"]["tips"]["simple"], other["top"]["tips"]["simple"])
+        reading = self.page_steps({"settings": {"simple": "1"}, "models": [model],
+                                   "do": ["simple:off"]})[-1]["reading"]
+        other = self.desktop_steps({"settings": {"simple": "1"}, "models": [model],
+                                    "do": ["simple:off"]})[-1]["reading"]
+        self.assertEqual((reading["top"]["simple"], other["top"]["simple"]), (False, False))
 
     def test_the_web_reads_the_zone_over_the_whole_table_as_the_desktop_shows_it(self):
         """``fieldOf`` of shark.js: a tile for each slot of the zone (the weather, the terrain), what stands in it

@@ -68,6 +68,7 @@
     var OTHER_VERSION = '页面和服务器不是同一个版本；请刷新页面。';
     var TIPS = {
         auto: '让电脑替你出牌，直到你再点一次',
+        simple: '简易版：牌面不画图，只写字；点一下换回来',
         resign: '认输：这一局按你输了记',
         leave: '离开这一局；没有打完的一局不记录',
         again: '同样的设置，另起一局',
@@ -1652,7 +1653,9 @@
                 resignText: page.armed === 'resign' ? '确认认输' : '认输',
                 leaveText: page.armed === 'leave' ? '确认离开' : '离开',
                 speed: page.speed,
-                tips: {auto: TIPS.auto, speed: speedTip(page.speed), resign: TIPS.resign, leave: TIPS.leave, settings: TIPS.settings}
+                simple: !!page.simple,
+                tips: {auto: TIPS.auto, speed: speedTip(page.speed), simple: TIPS.simple, resign: TIPS.resign, leave: TIPS.leave,
+                       settings: TIPS.settings}
             },
             seats: model.seats.filter(function (seat) { return !seat.me; }).sort(function (a, b) { return a.order - b.order; })
                 .map(function (seat) { return readPlate(seat, model, page, view); }),
@@ -2001,6 +2004,9 @@
         var page = this;
         this.speed = this.read('speed', 1);
         this.speed = SPEEDS.indexOf(Number(this.speed)) >= 0 ? Number(this.speed) : 1;
+        // 简易版 (2026-12-29, the user's word: 牌面不显示绘画，只有牌名的字): on, every card of the page is drawn as
+        // paper -- the words on it, no picture of the theme (``placeFace``; ui/art.py, ``Art.simple``, on the desktop)
+        this.simple = String(this.read('simple', '0')) === '1';
         this.chosen = {};
         ['mode', 'difficulty', 'hero', 'identity', 'pool'].forEach(function (key) {
             var kept = page.read(key, '');
@@ -2898,6 +2904,21 @@
         this.touch();
     };
 
+    /** The key 简易: every card of the page is drawn as paper from now on, or as the theme has it again.  What is on
+     *  the page is drawn again whole -- the cards keep their nodes only while what they show is what it was (the stage
+     *  keeps them by the id and the size; ``Page.drawGame`` empties what it kept where the mode turned), so a card is
+     *  never left drawn as it was. */
+    Client.prototype.setSimple = function (on) {
+        on = !!on;
+        this.simple = on;
+        this.keep('simple', on ? '1' : '0');
+        this.touch();
+    };
+
+    Client.prototype.toggleSimple = function () {
+        this.setSimple(!this.simple);
+    };
+
     Client.prototype.setAuto = function (on) {
         this.auto = !!on;
         if (this.model) this.arm();
@@ -3358,7 +3379,7 @@
         var right = reveal ? reveal - 2.5 * unit : width - CARD_SAFE * unit;
         node.classList.remove('has-art');
         node.classList.add('has-face');
-        node.style.setProperty('--sk-face-picture', cssUrl(base, card.art));
+        node.style.setProperty('--sk-face-picture', cssUrl(base.art, card.art));
         node.style.setProperty('--sk-face-round', (blank.round * width).toFixed(2) + 'px');
         ['sk-card-art', 'sk-card-corner', 'sk-card-name', 'sk-card-tag', 'sk-card-seal'].forEach(function (kind) {
             var old = node.querySelector('.' + kind);
@@ -3465,16 +3486,17 @@
      * least -- its face is as a whole one's, its name at the left of what is seen and the picture of the theme under it (the next
      * card covers the rest); where little shows it is a strip: paper with words only, its name two letters on a line, whatever
      * picture the theme has (ui/card.py, ``place``; until 2026-12-11 the hand was always strips: the user's UI review asked for
-     * whole cards while they fit). */
+     * whole cards while they fit).  ``base`` is the client: ``base.art`` is where the pictures of the theme come from, and on
+     * ``base.simple`` every card is drawn as paper -- the words on it, no picture anywhere on it (ui/art.py, ``Art.simple``). */
     function placeFace(node, card, size, reveal, base) {
-        if (card.face && card.art) return placeInFace(node, card, size, reveal, base);
+        if (!base.simple && card.face && card.art) return placeInFace(node, card, size, reveal, base);
         var side = cardSide(size);
         var width = side[0], height = side[1], unit = height / 110, name = card.name || '';
         if (reveal >= width) reveal = 0;                 // as much of the card is seen as there is: a whole face
         var box = writtenBox(width, reveal, unit), room = box[1] - box[0];
         var one = name ? Math.max(6, Math.min(Math.round(CARD_NAME * unit), Math.floor(room / name.length))) : 0;
         var strip = !!reveal && one < Math.round(CARD_WHOLE_NAME * unit);
-        var picture = !strip && card.art ? card.art : null;
+        var picture = !strip && card.art && !base.simple ? card.art : null;
         node.classList.toggle('is-strip', strip);
         node.classList.toggle('has-art', !!picture);
         ['sk-card-art', 'sk-card-corner', 'sk-card-name', 'sk-card-tag'].forEach(function (kind) {
@@ -3487,7 +3509,7 @@
             art.className = 'sk-card-art';
             art.alt = '';
             art.draggable = false;
-            art.src = artUrl(base, picture);
+            art.src = artUrl(base.art, picture);
             art.style.left = (5 * unit) + 'px';
             art.style.top = (CARD_TOP * unit) + 'px';
             art.style.width = (width - 10 * unit) + 'px';
@@ -3513,7 +3535,8 @@
      * desktop page (ui/card.py, ``place``; ``placeFace`` here): the sign of the suit and the rank, in black, on the first line;
      * the name under it; nothing nearer to an edge of the card than ``CARD_SAFE``.  ``state.strip`` with ``state.reveal``: a card
      * of the hand that the next one lies over, and how much of it that leaves seen (0 where it is not laid out yet: a whole
-     * face until ``Page.layoutHand`` says).  ``base``: where the pictures of the theme come from. */
+     * face until ``Page.layoutHand`` says).  ``base`` is the client: ``base.art`` is where the pictures of the theme come
+     * from, and on ``base.simple`` every card is drawn as paper (``placeFace``; ui/art.py, ``Art.simple``). */
     function cardNode(card, size, state, base) {
         state = state || {};
         var side = cardSide(size);
@@ -3539,6 +3562,7 @@
         node.title = tooltipOfCard(card);
         node.skCard = card;
         node.skSize = size;
+        node.skSimple = !!base.simple;                   // the stage keeps a card's node while these are what they were
         // what a reader that does not see is told: the suit by its word, which it says better than a sign
         node.setAttribute('aria-label', card.name + (card.suit_name && rankOf(card) ? ' ' + card.suit_name + ' ' + rankOf(card) : ''));
         var frame = el('div', 'sk-card-frame');          // the frame inside the face, in the colour of the card
@@ -3790,7 +3814,7 @@
      * (2026-12-12, the user's sixth list).  A click on an item is ``tray`` with its zone and its place there; on the
      * clear part of a row of the tray that arranges, ``tray-row`` with the row. */
     function drawTray(holder, tray, client, size) {
-        var base = client.art, hasBack = !!(client.model.art && client.model.art.card_back), slots = tray.layout === 'areas';
+        var hasBack = !!(client.model.art && client.model.art.card_back), slots = tray.layout === 'areas';
         size = size || 'hand';                           // the size of its cards: whole, or mini where the table is too short
         holder.replaceChildren();
         holder.className = 'sk-tray is-on sk-tray--' + tray.layout + (size === 'mini' ? ' sk-tray--mini' : '');
@@ -3806,7 +3830,7 @@
                 var node;
                 if (item.card || !item.count) {
                     node = el('div', 'sk-tray-item', '');
-                    node.appendChild(cardNode(item.card, size, {slot: !item.card && !slots ? item.label : undefined}, base));
+                    node.appendChild(cardNode(item.card, size, {slot: !item.card && !slots ? item.label : undefined}, client));
                 } else {
                     // a hand seen from outside: the back of the theme's cards and how many there are
                     node = el('div', 'sk-tray-item sk-tray-hidden' + (hasBack ? ' has-back' : ''));
@@ -3945,6 +3969,11 @@
         nodes.speed.title = speedTip(1);
         nodes.speeds = [nodes.speed];
         nodes.top.appendChild(nodes.speed);
+        // 简易版, beside the speed (ui/panels.py, ``btn_simple``): a key that holds for the whole game
+        nodes.simple = button('sk-toggle', 'simple', '简易');
+        nodes.simple.title = TIPS.simple;
+        nodes.simple.setAttribute('aria-pressed', 'false');
+        nodes.top.appendChild(nodes.simple);
         // the browser's fullscreen (shark.js ``fullscreen``, like web/pbe.js of the host): an icon-only key between
         // the speeds and the danger keys.  Born hidden -- it shows only where the browser has the fullscreen at all
         // (an iPhone's Safari takes none) --, its figure is painted by the one painter for every button with data-fs
@@ -3959,7 +3988,8 @@
             fullscreen.watch(this.element);
         }
         // the settings of the game (2026-12-29, the user's word: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换，而不是在主界面切换): one key
-        // among those that hold for the whole game -- on the tall phone in the one row of them, the seventh --, shown where the game has
+        // among those that hold for the whole game -- on the tall phone in the one row of them, the eighth where
+        // 简易 stands too --, shown where the game has
         // something to set (an identity game: the marks of identity) and opening a box under itself (``Page.showSettings``).  Born hidden
         nodes.settings = button('', 'settings', SETTINGS_WORD);
         nodes.settings.title = TIPS.settings;
@@ -4168,11 +4198,11 @@
         var may = node.classList.contains('is-clickable') && !node.classList.contains('is-dim');
         if (over && may) {
             node.classList.add('is-hovered');
-            if (node.skReveal !== 0) placeFace(node, node.skCard, node.skSize, 0, this.client.art);
+            if (node.skReveal !== 0) placeFace(node, node.skCard, node.skSize, 0, this.client);
         } else {
             node.classList.remove('is-hovered');
             var reveal = parseFloat(node.dataset.reveal) || 0;
-            if (node.skReveal !== reveal) placeFace(node, node.skCard, node.skSize, reveal, this.client.art);
+            if (node.skReveal !== reveal) placeFace(node, node.skCard, node.skSize, reveal, this.client);
         }
     };
 
@@ -4243,7 +4273,7 @@
         ghost.className = 'sk-drag';
         ghost.style.width = box.width + 'px';
         ghost.style.height = box.height + 'px';
-        ghost.appendChild(cardNode(card, node.skSize, null, client.art));
+        ghost.appendChild(cardNode(card, node.skSize, null, client));
         this.element.appendChild(ghost);
         this.drag = {card: card.id, node: node, ghost: ghost, answer: answer, asked: client.model.request.id, over: undefined,
                      dx: x - box.left, dy: y - box.top, w: box.width, h: box.height, lift: press.touch ? box.height * DRAG_LIFT : 0};
@@ -4487,6 +4517,7 @@
         else if (act === 'level') client.setLogLevel(Number(target.dataset.id));
         else if (act === 'speed') client.setSpeed(Number(target.dataset.id));
         else if (act === 'cycle-speed') client.cycleSpeed();
+        else if (act === 'simple') client.toggleSimple();
         else if (act === 'fullscreen') fullscreen.toggle();
         else if (act === 'mode' || act === 'difficulty' || act === 'pool' || act === 'pack') client.choose(act, target.dataset.id);
         else if (act === 'candidate') client.clickCandidate(target.dataset.id);
@@ -5159,7 +5190,7 @@
                 }
                 holder.appendChild(portrait);
             } else if (value[0] === 'card' && value[6]) {
-                holder.appendChild(cardNode(value[6], 'hand', {}, client.art));
+                holder.appendChild(cardNode(value[6], 'hand', {}, client));
             }
             var words = el('div', 'sk-codex-words');
             words.appendChild(el('div', 'sk-codex-name', value[1]));
@@ -5282,6 +5313,13 @@
 
     Page.prototype.drawGame = function () {
         var reading = read(this.client), nodes = this.nodes, client = this.client;
+        if (this.drawnSimple !== client.simple) {
+            // 简易 turned or off: what the page holds is drawn again whole, for every card of it shows other things
+            // now (``region`` keeps what it drew while the reading is the same -- and it is: the mode is not of the
+            // model but of the page).  The cards of the stage keep their nodes by their own rule (``skSimple`` below)
+            this.drawnSimple = client.simple;
+            this.drawn = {};
+        }
         this.drawArt(reading.art);
         this.inDraw = true;
         var handsBefore = this.rememberHands(reading);     // what the page showed last (``drawGhosts``, the draw phase)
@@ -5329,6 +5367,9 @@
         nodes.auto.setAttribute('aria-pressed', reading.top.autoOn ? 'true' : 'false');
         nodes.speed.textContent = reading.top.speed + '×';
         nodes.speed.title = reading.top.tips.speed;
+        nodes.simple.classList.toggle('is-on', reading.top.simple);
+        nodes.simple.setAttribute('aria-pressed', reading.top.simple ? 'true' : 'false');
+        nodes.simple.title = reading.top.tips.simple;
         nodes.resign.disabled = !reading.top.resign;
         nodes.resign.textContent = reading.top.resignText;
         nodes.resign.classList.toggle('is-armed', client.armed === 'resign');
@@ -5370,10 +5411,11 @@
                 var card = findCard(client, item.id);
                 if (!card) return;
                 var node = kept.filter(function (old) {
-                    return used.indexOf(old) < 0 && old.skCard && old.skCard.id === item.id && old.skSize === stageSize;
+                    return used.indexOf(old) < 0 && old.skCard && old.skCard.id === item.id && old.skSize === stageSize
+                        && old.skSimple === !!client.simple;      // not where 简易 turned: the card shows other things now
                 })[0];
                 if (!node) {
-                    node = cardNode(card, stageSize, null, client.art);
+                    node = cardNode(card, stageSize, null, client);
                     // a card that was turned over (a judgement) and came just now turns into place (ui/fx.py, ``turn``)
                     if (TURNED.indexOf(stage.kind) >= 0 && flights.some(function (flight) { return flight.id === item.id; })) {
                         node.classList.add('is-turned');
@@ -5404,7 +5446,7 @@
             holder.appendChild(deck);
             var discard = el('div', 'sk-pile');
             var card = client.model.table.discard_top;
-            discard.appendChild(card ? cardNode(card, 'mini', null, client.art) : cardNode(null, 'mini'));
+            discard.appendChild(card ? cardNode(card, 'mini', null, client) : cardNode(null, 'mini'));
             discard.appendChild(el('span', 'sk-pile-count', piles.words[1]));
             holder.appendChild(discard);
         });
@@ -5413,7 +5455,7 @@
         this.region('hand', reading.hand, nodes.hand, function (holder, hand) {
             hand.forEach(function (shown, index) {
                 var card = row.find(function (item) { return item.id === shown.id; });
-                if (card) holder.appendChild(cardNode(card, 'hand', Object.assign({}, shown, {strip: index < last && !card.from}), client.art));
+                if (card) holder.appendChild(cardNode(card, 'hand', Object.assign({}, shown, {strip: index < last && !card.from}), client));
             });
             holder.dataset.count = hand.length;
             holder.dataset.kept = hand.filter(function (shown) { return shown.from; }).length;    // those that stand whole at the right end
@@ -5457,7 +5499,7 @@
                 node.title = option.tip;
                 if (option.card) {
                     var found = client.model.request.options.find(function (item) { return item.id === option.id; });
-                    if (found) node.appendChild(cardNode(found.card, 'icon', null, client.art));
+                    if (found) node.appendChild(cardNode(found.card, 'icon', null, client));
                 }
                 node.appendChild(el('span', 'sk-option-text', option.text));
                 node.classList.toggle('is-checked', option.checked);
@@ -5613,7 +5655,7 @@
             copy.style.height = from.height + 'px';
             copy.appendChild(cardNode(flight.card || (stageNode && stageNode.skCard),
                                       flight.from ? (flight.size || 'hand') : (stageNode ? stageNode.skSize : 'mini'), null,
-                                      page.client.art));
+                                      page.client));
             page.element.appendChild(copy);
             var glide = copy.animate([
                 {transform: 'translate(' + from.left + 'px, ' + from.top + 'px)', opacity: 1},
@@ -5633,7 +5675,7 @@
             copy.className = 'sk-flight';
             copy.style.width = left.from.width + 'px';
             copy.style.height = left.from.height + 'px';
-            copy.appendChild(cardNode(left.card, left.size, null, page.client.art));
+            copy.appendChild(cardNode(left.card, left.size, null, page.client));
             page.element.appendChild(copy);
             var glide = copy.animate([
                 {transform: 'translate(' + left.from.left + 'px, ' + left.from.top + 'px)', opacity: 1},
@@ -5676,7 +5718,7 @@
             if (hand) {
                 fresh.slice(0, 3).forEach(function (id, i) {
                     var card = page.client.model.hand.filter(function (one) { return one.id === id; })[0];
-                    if (card) page.flyGhost(from, hand, ms, wait + i * gap, cardNode(card, 'mini', null, page.client.art));
+                    if (card) page.flyGhost(from, hand, ms, wait + i * gap, cardNode(card, 'mini', null, page.client));
                 });
                 return;
             }
@@ -6505,7 +6547,7 @@
                 var showReveal = pReveal && !pNode.classList.contains('is-hovered') ? pReveal : 0;
                 if (pNode.skCard && (pNode.skReveal !== showReveal || pNode.skSize !== 'phone')) {
                     if (pNode.skSize !== 'phone') sizeCard(pNode, 'phone');
-                    placeFace(pNode, pNode.skCard, 'phone', showReveal, this.client.art);
+                    placeFace(pNode, pNode.skCard, 'phone', showReveal, this.client);
                 }
             }
             this.fitWords(holder);
@@ -6548,7 +6590,7 @@
             // (one the mouse rests on shows its whole face meanwhile); one made another size is drawn anew
             if (cards[index].skCard && (cards[index].skReveal !== reveal || cards[index].skSize !== size)) {
                 if (cards[index].skSize !== size) sizeCard(cards[index], size);
-                placeFace(cards[index], cards[index].skCard, size, reveal, this.client.art);
+                placeFace(cards[index], cards[index].skCard, size, reveal, this.client);
             }
         }
         var end = plain ? parseFloat(cards[plain - 1].style.left) + cardWidth + LOAN_GAP : Math.round((width - (side - LOAN_GAP)) / 2);
@@ -6565,7 +6607,7 @@
             node.dataset.reveal = laidOver ? String(Math.round(loanStep)) : '';
             if (node.skCard && (node.skReveal !== loanReveal || node.skSize !== size)) {
                 if (node.skSize !== size) sizeCard(node, size);
-                placeFace(node, node.skCard, size, loanReveal, this.client.art);
+                placeFace(node, node.skCard, size, loanReveal, this.client);
             }
         }
         this.fitWords(holder);
