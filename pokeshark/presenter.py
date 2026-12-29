@@ -979,6 +979,10 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0,
                        for state_id in player.get("states", ())],
             "turned": bool(player.get("turned")),
             "cut": card_view(player["cut"], theme) if player.get("cut") else None,
+            # the arena (擂台): the heroes that wait to mount MY seat, in the order they mount -- the model of my
+            # seat alone carries it (``Table.view`` says the viewer's bench, and no other seat's ever)
+            **({"bench": [hero_view(hero_id, theme) for hero_id in view["bench"]]}
+               if player["id"] == seat and view.get("bench") else {}),
             **({"environment": local} if local else {}),
         })
         seats[-1]["chips"] = seat_marks(seats[-1], theme)
@@ -1139,8 +1143,9 @@ said none."""
 DRAFT_WORDS = ("选择武将", "主公", "队友", "你", "号位", "传说", "已选", "先选", "候选")
 """The fixed words of the draft's screen (the sentences it shows come from the rules' request); the font of the
 theme has to have their letters (``display_words``)."""
-ARENA_WORDS = ("擂台选将", "暗牌", "明牌", "内奸", "对方", "安排上阵", "顺序", "上场", "被击败", "替其上场",
-               "取走了一张", "选了", "拿到了", "请双方各自定下上擂台的顺序", "请从", "张", "名")
+ARENA_WORDS = ("擂台选将", "暗牌", "明牌", "内奸", "对方", "你", "安排上阵", "顺序", "上场", "替补",
+               "被击败", "替其上场", "取走了一张", "选了", "拿到了", "请双方各自定下上擂台的顺序",
+               "请从", "张", "名", "已被选")
 """The fixed words of the arena's draft screen and of the lines it and the battle say; the font of the theme has
 to have their letters (``display_words``)."""
 
@@ -1165,9 +1170,27 @@ def arena_draft_model(table: Table, view: Mapping[str, Any], draft: Mapping[str,
     have run out, the order its heroes mount in."""
     told = table.events(seat, after)
     my_cards = set(draft["my_cards"])
-    cards = [dict(card, hero=hero_view(card["hero"], theme) if card["hero"] else None,
-                  mine=card["hero"] in my_cards and card["hero"] is not None)
-             for card in draft["cards"]]
+    words = {seat_id: ("你" if seat_id == seat else "对方") for seat_id in (draft["first"], draft["lord"])}
+    # what answering with takes each card: its hero where it lies face up, the place it holds among the dark
+    # ones still there (hidden:0 the first of them) where it lies dark and no one has taken it
+    dark_left = [index for index, card in enumerate(draft["cards"])
+                 if not card["faceup"] and card["taken_by"] is None]
+    dark_place = {index: f"hidden:{place}" for place, index in enumerate(dark_left)}
+    cards = []
+    chips = []
+    for index, card in enumerate(draft["cards"]):
+        hero_id = card["hero"]
+        taken = card["taken_by"] is not None
+        entry = dict(card,
+                     hero=hero_view(hero_id, theme) if hero_id else None,
+                     mine=hero_id in my_cards,
+                     taken_word=words.get(card["taken_by"]) if taken else None,
+                     pick_id=(card["hero"] if card["faceup"] and not taken else dark_place.get(index)))
+        cards.append(entry)
+        if taken:
+            chips.append({"word": words[card["taken_by"]],
+                          "dark": not card["faceup"],
+                          "hero": hero_view(hero_id, theme) if card["faceup"] and hero_id else None})
     model = {
         "view": VIEW_VERSION,
         "draft": {
@@ -1177,10 +1200,14 @@ def arena_draft_model(table: Table, view: Mapping[str, Any], draft: Mapping[str,
             "phase": draft["phase"],
             "first": draft["first"],
             "lord": draft["lord"],
+            "role_word": "内奸" if draft["first"] == seat else "主公",
             "cards": cards,
+            "taken_chips": chips,
             "my_cards": [hero_view(hero_id, theme) for hero_id in draft["my_cards"]],
             "turn": draft["turn"],
-            "order": draft.get("order"),
+            "turn_word": words.get(draft["turn"]) if draft.get("turn") else None,
+            "order": ({key: [hero_view(hero_id, theme) for hero_id in ids]
+                       for key, ids in draft["order"].items()} if draft.get("order") else None),
         },
         "me": seat,
         "mode": view["mode"],

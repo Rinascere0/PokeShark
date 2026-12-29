@@ -121,6 +121,72 @@ class CandidateCard(QWidget):
             painter.drawText(card, Qt.AlignCenter, "已被选")
 
 
+class DarkCard(QWidget):
+    """A dark card of the arena's draft (擂台，2026-12-30): the back of a card and the word 暗牌; clicked, it is
+    the place ``pick_id`` (hidden:N) the key that confirms sends.  A card another side's pick has taken is dim and
+    says who took it; never clickable.  ``back`` is the address of the card back the model's art carries."""
+
+    clicked = pyqtSignal(str)
+
+    def __init__(self, pick_id: str | None, taken_word: str | None, back: str | None,
+                 pictures: Art | None, parent=None) -> None:
+        super().__init__(parent)
+        self._pick_id = pick_id
+        self._taken_word = taken_word
+        self._pictures = pictures
+        self._picked = False
+        self._dim = taken_word is not None
+        self._back = art_module.scaled(pictures, back, QSize(PORTRAIT - 2, PORTRAIT - 2))
+        self.setFixedSize(QSize(CARD_W, CARD_H))
+
+    def set_picked(self, picked: bool) -> None:
+        if picked != self._picked:
+            self._picked = picked
+            self.update()
+
+    def mousePressEvent(self, event) -> None:
+        if self._pick_id is not None:
+            self.clicked.emit(self._pick_id)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        tokens = theme_module.TOKENS
+        width, height = self.width(), self.height()
+        card = QRectF(0.5, 0.5, width - 1, height - 1)
+        painter.setPen(QPen(QColor(tokens["border"]), 1))
+        painter.setBrush(QColor(tokens["card"]))
+        painter.drawRoundedRect(card, 8, 8)
+        edge = QColor(tokens["highlight"] if self._picked else tokens["edge_dim"])
+        painter.setPen(QPen(edge, 2 if self._picked else 1))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawRoundedRect(card.adjusted(1, 1, -1, -1), 8, 8)
+        window = QRectF((width - PORTRAIT) / 2, 10, PORTRAIT, PORTRAIT)
+        painter.setPen(QPen(QColor(tokens["edge_dim"]), 1))
+        painter.setBrush(QColor(tokens["surface"]))
+        painter.drawRoundedRect(window, 6, 6)
+        if self._back is not None:
+            painter.drawPixmap(window.toRect().adjusted(1, 1, -1, -1), self._back)
+        painter.setPen(QColor(tokens["text"]))
+        painter.setFont(art_module.font(self._pictures, self.font(), 15, bold=True))
+        painter.drawText(QRectF(0, window.bottom() + 3, width, 20), Qt.AlignCenter, "暗牌")
+        painter.setPen(QColor(tokens["muted"]))
+        painter.setFont(art_module.font(self._pictures, self.font(), 11))
+        painter.drawText(QRectF(0, window.bottom() + 24, width, 15), Qt.AlignCenter, "背面朝上的角色卡")
+        if self._taken_word is not None:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(13, 37, 31, 190))
+            painter.drawRoundedRect(card, 8, 8)
+            painter.setPen(QColor(tokens["muted"]))
+            painter.setFont(art_module.font(self._pictures, self.font(), 13, bold=True))
+            painter.drawText(card, Qt.AlignCenter, f"{self._taken_word}已取")
+
+
+def model_art_back(art: dict | None) -> str | None:
+    """The address of the card back the model's art carries (the arena's dark cards draw it), None where none."""
+    return (art or {}).get("card_back")
+
+
 class DraftPanel(QFrame):
     """The whole screen: a panel as the set-up's is, what the request says at its head, the picks already made, the
     candidates, and the keys -- 离开 at the left, 确定 at the right."""
@@ -134,6 +200,7 @@ class DraftPanel(QFrame):
         super().__init__(parent)
         self.setObjectName("DraftScreen")
         self._pictures = pictures
+        self._model_art: dict | None = None
         self._picked: str | None = None
         self._cards: dict[str, CandidateCard] = {}
         outer = QVBoxLayout(self)
@@ -158,6 +225,24 @@ class DraftPanel(QFrame):
         self.taken_layout.setContentsMargins(0, 0, 0, 0)
         self.taken_layout.setSpacing(8)
         column.addWidget(self.taken_row)
+        # the arena's own rows (擂台，2026-12-30): the word of the roles, the cards the player holds, and the three
+        # slots of the mounting order -- hidden in every other draft
+        self.lbl_role = QLabel()
+        self.lbl_role.setObjectName("Detail")
+        self.lbl_role.setVisible(False)
+        column.addWidget(self.lbl_role)
+        self.mine_row = QWidget()
+        self.mine_layout = QHBoxLayout(self.mine_row)
+        self.mine_layout.setContentsMargins(0, 0, 0, 0)
+        self.mine_layout.setSpacing(6)
+        self.mine_row.setVisible(False)
+        column.addWidget(self.mine_row)
+        self.order_row = QWidget()
+        self.order_layout = QHBoxLayout(self.order_row)
+        self.order_layout.setContentsMargins(0, 0, 0, 0)
+        self.order_layout.setSpacing(10)
+        self.order_row.setVisible(False)
+        column.addWidget(self.order_row)
         self._scroll = QScrollArea()
         self._scroll.setObjectName("DraftScroll")
         self._scroll.setWidgetResizable(True)
@@ -196,8 +281,11 @@ class DraftPanel(QFrame):
         if draft is None:
             return
         self._pictures = pictures if pictures is not None else self._pictures
+        self._model_art = model.get("art")
         self.lbl_title.setText(draft["title"])
         self.lbl_message.setText(draft["message"])
+        if draft.get("kind") == "arena":
+            return self._present_arena(draft)
         for seat in range(self.taken_layout.count() - 1, -1, -1):
             item = self.taken_layout.takeAt(seat)
             if item.widget() is not None:
@@ -239,6 +327,87 @@ class DraftPanel(QFrame):
     def picked(self) -> str | None:
         """The hero the person clicked, and the key that confirms would send; None where none is."""
         return self._picked
+
+    # -- the arena's draft -------------------------------------------------------------------------------------
+
+    def _clear_row(self, layout: QHBoxLayout) -> None:
+        for at in range(layout.count() - 1, -1, -1):
+            item = layout.takeAt(at)
+            if item.widget() is not None:
+                item.widget().hide()
+                item.widget().deleteLater()
+
+    def _present_arena(self, draft: dict) -> None:
+        """The ten cards five face up and five dark (擂台，2026-12-30): the word of the roles, the chips of what
+        has been taken, the cards the player holds, and -- once the cards have run out -- the three slots of the
+        mounting order above the cards left to place.  What answering with takes each card is its ``pick_id``."""
+        back = (model_art_back(self._model_art) if self._model_art else None)
+        self.lbl_role.setText(f"你是{draft['role_word']}" + (f"　轮到{draft['turn_word']}选牌" if draft.get("turn_word") else ""))
+        self.lbl_role.setVisible(True)
+        self._clear_row(self.taken_layout)
+        for chip in draft["taken_chips"]:
+            word = (f"{chip['word']}\u3000暗牌" if chip["dark"]
+                    else f"{chip['word']}\u3000【{chip['hero']['name']}】")
+            label = QLabel(word)
+            label.setObjectName("Detail")
+            self.taken_layout.addWidget(label)
+        self.taken_layout.addStretch(1)
+        self.taken_row.setVisible(bool(draft["taken_chips"]))
+        self._clear_row(self.mine_layout)
+        for hero in draft["my_cards"]:
+            chip = QLabel(hero["name"])
+            chip.setObjectName("Detail")
+            chip.setStyleSheet(f"#Detail {{ border-left: 4px solid {hero['colour']}; padding-left: 6px; }}")
+            chip.setToolTip(hero["kingdom_name"] + "\u3000" + hero["name"] + "\u3000" + str(hero["hp"]) + " 点体力")
+            self.mine_layout.addWidget(chip)
+        self.mine_layout.addStretch(1)
+        self.mine_row.setVisible(bool(draft["my_cards"]))
+        self._clear_row(self.order_layout)
+        order = draft.get("order") or {}
+        for at in range(3):
+            placed = order.get("mine", [])[at] if at < len(order.get("mine", [])) else None
+            slot = QLabel(f"{at + 1}. {placed['name'] if placed else '（空）'}")
+            slot.setObjectName("Detail")
+            slot.setMinimumWidth(120)
+            self.order_layout.addWidget(slot)
+        self.order_row.setVisible(draft["phase"] == "order")
+        self._picked = None
+        for card in self._cards.values():
+            card.hide()
+            card.deleteLater()
+        self._cards = {}
+        while self.grid.count() > 0:
+            item = self.grid.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        if draft["phase"] == "order":
+            for hero in order.get("left", []):
+                card = CandidateCard(hero, self._pictures)
+                card.clicked.connect(self._pick)
+                self.grid.addWidget(card)
+                self._cards[hero["id"]] = card
+        else:
+            for card_dict in draft["cards"]:
+                if card_dict["pick_id"] is not None and not str(card_dict["pick_id"]).startswith("hidden:"):
+                    card = CandidateCard(card_dict["hero"], self._pictures)
+                    if card_dict["taken_word"]:
+                        card.set_dim(True)
+                    card.clicked.connect(self._pick)
+                elif card_dict["pick_id"] is not None:
+                    card = DarkCard(card_dict["pick_id"], None, back, self._pictures)
+                    card.clicked.connect(self._pick)
+                elif card_dict["hero"] is not None:
+                    # the player's own dark pick, drawn as the hero it is (the model says it to them alone)
+                    card = CandidateCard(card_dict["hero"], self._pictures)
+                    card.clicked.connect(self._pick)
+                else:
+                    card = DarkCard(None, card_dict["taken_word"], back, self._pictures)
+                self.grid.addWidget(card)
+                self._cards[card_dict["pick_id"] or card_dict["taken_word"] or id(card_dict)] = card
+        self.grid.addStretch(1)
+        count = len(self._cards)
+        self._scroll.setMinimumWidth(min(956, count * CARD_W + (count - 1) * 10 + 12))
+        self.btn_confirm.setEnabled(False)
 
     # -- inside ------------------------------------------------------------------------------------------------
 

@@ -1,0 +1,388 @@
+{
+ "view": 1,
+ "draft": {
+  "kind": "arena",
+  "title": "擂台选将",
+  "message": "你是主公，请从场上选1张角色卡。你这一轮共选2张。",
+  "phase": "pick",
+  "first": "AI1",
+  "lord": "P1",
+  "role_word": "主公",
+  "cards": [
+   {
+    "hero": {
+     "id": "mightyena",
+     "name": "大狼犬",
+     "kingdom": "wild",
+     "kingdom_name": "野",
+     "colour": "#b07fd6",
+     "hp": 3,
+     "gender": "none",
+     "region": "丰缘",
+     "half_heart": false,
+     "skills": [
+      {
+       "id": "zhanhou",
+       "name": "战吼",
+       "text": "出牌阶段开始时，你可弃置一张牌，令本阶段下一次造成的伤害+1。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      },
+      {
+       "id": "tanlan",
+       "name": "贪婪",
+       "text": "对其他角色造成伤害后，你摸等同于伤害值的牌（每回合至多两张）。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      }
+     ],
+     "art": null
+    },
+    "faceup": true,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "mightyena"
+   },
+   {
+    "hero": null,
+    "faceup": false,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "hidden:0"
+   },
+   {
+    "hero": {
+     "id": "conkeldurr",
+     "name": "修缮老头",
+     "kingdom": "wild",
+     "kingdom_name": "野",
+     "colour": "#b07fd6",
+     "hp": 4,
+     "gender": "none",
+     "region": "合众",
+     "half_heart": false,
+     "skills": [
+      {
+       "id": "quanli",
+       "name": "全力",
+       "text": "锁定技，手牌中的非延时伤害锦囊均视为普通【杀】。黑色【杀】无距离限制，每回合首张红色【杀】伤害+1。出牌阶段可额外使用一张【杀】。",
+       "lord": false,
+       "locked": true,
+       "kind": "locked"
+      }
+     ],
+     "art": null
+    },
+    "faceup": true,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "conkeldurr"
+   },
+   {
+    "hero": null,
+    "faceup": false,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "hidden:1"
+   },
+   {
+    "hero": null,
+    "faceup": false,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "hidden:2"
+   },
+   {
+    "hero": null,
+    "faceup": false,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "hidden:3"
+   },
+   {
+    "hero": {
+     "id": "alakazam",
+     "name": "胡地",
+     "kingdom": "wild",
+     "kingdom_name": "野",
+     "colour": "#b07fd6",
+     "hp": 3,
+     "gender": "none",
+     "region": "关都",
+     "half_heart": false,
+     "skills": [
+      {
+       "id": "moshou",
+       "name": "魔守",
+       "text": "锁定技，你只能受到【杀】或【决斗】造成的伤害。",
+       "lord": false,
+       "locked": true,
+       "kind": "locked"
+      },
+      {
+       "id": "qiangnian",
+       "name": "强念",
+       "text": "每回合限一次，当你使用【杀】指定一名目标时，你可各展示你与其一张手牌。若颜色相同，弃置这两张牌且此杀对其伤害+1；否则，你获得其展示的牌。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      }
+     ],
+     "art": null
+    },
+    "faceup": true,
+    "taken_by": "AI1",
+    "mine": false,
+    "taken_word": "对方",
+    "pick_id": null
+   },
+   {
+    "hero": null,
+    "faceup": false,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "hidden:4"
+   },
+   {
+    "hero": {
+     "id": "delphox",
+     "name": "妖火红狐",
+     "kingdom": "wild",
+     "kingdom_name": "野",
+     "colour": "#b07fd6",
+     "hp": 4,
+     "gender": "none",
+     "region": "卡洛斯",
+     "half_heart": false,
+     "skills": [
+      {
+       "id": "moshu",
+       "name": "魔术",
+       "text": "当你造成伤害时，你可以获得目标装备区一张牌。若其装备区没有牌，改为弃置其一张手牌。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      }
+     ],
+     "art": null
+    },
+    "faceup": true,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "delphox"
+   },
+   {
+    "hero": {
+     "id": "comfey",
+     "name": "花疗环环",
+     "kingdom": "wild",
+     "kingdom_name": "野",
+     "colour": "#b07fd6",
+     "hp": 4,
+     "gender": "none",
+     "region": "阿罗拉",
+     "half_heart": false,
+     "skills": [
+      {
+       "id": "yaowen",
+       "name": "妖吻",
+       "text": "对其他角色造成伤害后，你可令其选择：交给你一张牌，或令你指定的一名已受伤角色回复1点体力。结束阶段，若本回合未造成伤害，你可弃置一张红色牌，令一名其他角色回复1点体力。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      }
+     ],
+     "art": null
+    },
+    "faceup": true,
+    "taken_by": null,
+    "mine": false,
+    "taken_word": null,
+    "pick_id": "comfey"
+   }
+  ],
+  "taken_chips": [
+   {
+    "word": "对方",
+    "dark": false,
+    "hero": {
+     "id": "alakazam",
+     "name": "胡地",
+     "kingdom": "wild",
+     "kingdom_name": "野",
+     "colour": "#b07fd6",
+     "hp": 3,
+     "gender": "none",
+     "region": "关都",
+     "half_heart": false,
+     "skills": [
+      {
+       "id": "moshou",
+       "name": "魔守",
+       "text": "锁定技，你只能受到【杀】或【决斗】造成的伤害。",
+       "lord": false,
+       "locked": true,
+       "kind": "locked"
+      },
+      {
+       "id": "qiangnian",
+       "name": "强念",
+       "text": "每回合限一次，当你使用【杀】指定一名目标时，你可各展示你与其一张手牌。若颜色相同，弃置这两张牌且此杀对其伤害+1；否则，你获得其展示的牌。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      }
+     ],
+     "art": null
+    }
+   }
+  ],
+  "my_cards": [],
+  "turn": "P1",
+  "turn_word": "你",
+  "order": null
+ },
+ "me": "P1",
+ "mode": "arena",
+ "mode_name": "擂台：1v1",
+ "difficulty": "medium",
+ "difficulty_name": "中等",
+ "seed": 20261207,
+ "art": {
+  "table": "art/table.png",
+  "card_back": "art/card_back.png",
+  "key": null,
+  "key_gold": null,
+  "font": "art/display.ttf"
+ },
+ "request": {
+  "id": 1,
+  "kind": "pick",
+  "seat": "P1",
+  "prompt": "hero_pick",
+  "title": "擂台选将",
+  "message": "你是主公，请从场上选1张角色卡。你这一轮共选2张。",
+  "min": 1,
+  "max": 1,
+  "ms": 0,
+  "context": {},
+  "options": [
+   {
+    "id": "mightyena",
+    "label": "大狼犬",
+    "category": "hero",
+    "card": null,
+    "words": "大狼犬"
+   },
+   {
+    "id": "conkeldurr",
+    "label": "修缮老头",
+    "category": "hero",
+    "card": null,
+    "words": "修缮老头"
+   },
+   {
+    "id": "delphox",
+    "label": "妖火红狐",
+    "category": "hero",
+    "card": null,
+    "words": "妖火红狐"
+   },
+   {
+    "id": "comfey",
+    "label": "花疗环环",
+    "category": "hero",
+    "card": null,
+    "words": "花疗环环"
+   },
+   {
+    "id": "hidden:0",
+    "label": "暗牌",
+    "category": "hero",
+    "card": null,
+    "words": "暗牌"
+   },
+   {
+    "id": "hidden:1",
+    "label": "暗牌",
+    "category": "hero",
+    "card": null,
+    "words": "暗牌"
+   },
+   {
+    "id": "hidden:2",
+    "label": "暗牌",
+    "category": "hero",
+    "card": null,
+    "words": "暗牌"
+   },
+   {
+    "id": "hidden:3",
+    "label": "暗牌",
+    "category": "hero",
+    "card": null,
+    "words": "暗牌"
+   },
+   {
+    "id": "hidden:4",
+    "label": "暗牌",
+    "category": "hero",
+    "card": null,
+    "words": "暗牌"
+   }
+  ],
+  "actions": [],
+  "pool": []
+ },
+ "log": [
+  {
+   "seq": 1,
+   "turn": 0,
+   "text": "擂台选将：明牌5张、暗牌5张。",
+   "private": false,
+   "parts": [
+    "擂台选将：明牌5张、暗牌5张。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 2,
+   "turn": 0,
+   "text": "内奸是对方，先选1张；主公是你，之后轮流各选2张，剩下的最后一张归内奸。",
+   "private": false,
+   "parts": [
+    "内奸是对方，先选1张；主公是你，之后轮流各选2张，剩下的最后一张归内奸。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 3,
+   "turn": 0,
+   "text": "对方选了明牌【胡地】。",
+   "private": false,
+   "parts": [
+    "对方选了明牌【胡地】。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  }
+ ],
+ "sounds": [],
+ "result": null,
+ "seq": 3
+}

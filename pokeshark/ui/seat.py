@@ -49,7 +49,7 @@ from typing import NamedTuple
 
 from PyQt5.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
-from PyQt5.QtWidgets import QToolTip, QWidget
+from PyQt5.QtWidgets import QHBoxLayout, QLabel, QToolTip, QVBoxLayout, QWidget
 
 from pokeshark import presenter
 
@@ -386,6 +386,57 @@ def tooltip_of(seat: dict) -> str:
     if believed:
         lines.append(escape(believed))
     return "<br/><br/>".join(lines)
+
+
+class BenchStrip(QWidget):
+    """The bench of the arena (擂台, 2026-12-30): the word 替补 and the heroes that wait to mount MY seat, one
+    chip a hero -- the picture the theme has of it beside its name, in the colour of its kingdom --, under my own
+    card in the console.  Hidden where the game is not the arena's or the bench has run out; ``set_bench`` takes
+    the ``bench`` of my seat's dictionary of the model (``presenter.game_view``)."""
+
+    def __init__(self, pictures: art.Art | None = None, parent=None) -> None:
+        super().__init__(parent)
+        self._pictures = pictures
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 2, 0, 0)
+        row.setSpacing(4)
+        word = QLabel("替补")
+        word.setObjectName("Detail")
+        row.addWidget(word)
+        self._chips: list[QLabel] = []
+        self._bench: list = []
+        for _ in range(2):
+            chip = QLabel()
+            chip.setObjectName("BenchChip")
+            row.addWidget(chip)
+            self._chips.append(chip)
+        row.addStretch(1)
+        self.setVisible(False)
+
+    def set_bench(self, bench: list | None, pictures: art.Art | None = None) -> None:
+        """The heroes that wait (``hero_view`` dictionaries, mine alone), or None or empty to hide."""
+        if pictures is not None:
+            self._pictures = pictures
+        bench = bench or []
+        self._bench = list(bench)
+        self.setVisible(bool(bench))
+        for at, chip in enumerate(self._chips):
+            if at >= len(bench):
+                chip.setVisible(False)
+                continue
+            hero = bench[at]
+            name = hero["name"]
+            chip.setText(name)
+            chip.setStyleSheet(f"#BenchChip {{ border-left: 4px solid {hero['colour']}; }}")
+            tip = hero["kingdom_name"] + "\u3000" + name + "\u3000" + str(hero["hp"]) + " 点体力"
+            if hero.get("half_heart"):
+                tip += "+½\n" + "\n".join("【" + skill["name"] + "】" + skill["text"] for skill in hero["skills"])
+            chip.setToolTip(tip)
+            chip.setVisible(True)
+
+    def heroes(self) -> list:
+        """The heroes the strip was last given, as the model said them (what a reading of the page reads)."""
+        return self._bench
 
 
 class SeatPlate(QWidget):

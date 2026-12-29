@@ -1525,7 +1525,7 @@
         if (roleKind === 'unknown') role = '？';
         if (!role && mark) role = mark.name + (mark.how === AUTO ? '?' : '');   // a guess carries its sign
         var art = artOf(seat.hero);
-        return {
+        var plate = {
             id: seat.id, order: seat.order, dead: !seat.alive, current: !!seat.current, bubble: bubble,
             name: seat.hero.name, kingdom: seat.hero.kingdom_name, colour: seat.hero.colour, you: !!seat.me,
             art: art,                                           // the portrait the theme has of the hero, if it has one
@@ -1574,6 +1574,15 @@
             targetable: view.targetable.indexOf(seat.id) >= 0, targeted: view.targeted.indexOf(seat.id) >= 0,
             tip: tooltipOfSeat(seat).split('\n')
         };
+        // the arena (擂台): the heroes that wait to mount my seat, in the order they mount -- my seat alone has
+        // any, and the key is there where some do (an empty one would be a reading of nothing)
+        if (seat.bench && seat.bench.length) {
+            plate.bench = seat.bench.map(function (hero) {
+                return {name: hero.name, kingdom: hero.kingdom_name, colour: hero.colour, art: artOf(hero),
+                        hp: hero.hp, half_heart: !!hero.half_heart};
+            });
+        }
+        return plate;
     }
 
     /** The phases of a turn as the top of the page shows them (ui/panels.py, ``TopBar``), in their order: the one the game
@@ -1870,6 +1879,8 @@
                 hero.half_heart ? ['半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。'] : []).concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
                 : [DRAWN_NOTE],               // 随机武将: the drawn hero asks the pick of heroes (2026-12-29; the key 选将 was its own)
+            // the arena (擂台): its draft is the game's own -- the row of the heroes leaves the page (``drawSetup``)
+            pickForced: mode.id === 'arena',
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,
             // the key that opens the codex says its name (the codex's own, from the model); no key where the page has no codex
             codex: page.codex ? page.codex.title : '',
@@ -2416,9 +2427,12 @@
         var pool = chosen.pool !== undefined ? chosen.pool : (this.pool() ? this.pool().id : '');
         // the pick of heroes (选将) rides on 随机武将 since 2026-12-29: a game whose hero is drawn asks the
         // candidates at the table (``engine/draft.py``), a named hero does not
-        var setup = {mode: chosen.mode, difficulty: chosen.difficulty, hero: chosen.hero || null,
+        // the arena (擂台) names no hero: its own draft deals them (``engine/draft.py`` ``ArenaDraft``), whatever hero
+        // the set-up kept for the other modes -- as the desktop's ``SetupPanel.setup()`` says it
+        var arena = chosen.mode === 'arena';
+        var setup = {mode: chosen.mode, difficulty: chosen.difficulty, hero: !arena && chosen.hero ? chosen.hero : null,
                      identity: chosen.identity || null, seed: chosen.seed ? chosen.seed : null, pool: pool || null,
-                     pick: !chosen.hero};
+                     pick: arena || !chosen.hero};
         this.warn = '';
         this.status = '';
         this.lastSetup = {mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero, identity: setup.identity,
@@ -8807,6 +8821,26 @@
      * on a table that has the room since 2026-12-20, the broad one (ui/seat.py, ``broad``: the portrait square at the left and the rows
      * beside it, in one grid; ``--broad`` on the plate is the portrait's side and the plate's own size is the script's) -- is said by
      * the layout, by the classes ``is-compact`` and ``is-broad`` (``Page.layoutTable``). */
+    /** The bench of the arena (擂台): the word 替补 and the heroes that wait to mount my seat, each a chip in
+       its kingdom's colour; the tool tip says the vigour.  The model of my seat alone carries them. */
+    function benchNode(bench, base) {
+        var node = el('div', 'sk-bench');
+        node.appendChild(el('span', 'sk-bench-word', '替补'));
+        bench.forEach(function (hero) {
+            var chip = el('span', 'sk-bench-chip');
+            chip.style.setProperty('--kingdom', hero.colour);
+            if (hero.art) {
+                chip.classList.add('has-art');
+                chip.style.setProperty('--sk-portrait', cssUrl(base, hero.art));
+            }
+            chip.appendChild(el('span', 'sk-bench-name', hero.name));
+            chip.title = hero.kingdom + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力'
+                + (hero.half_heart ? '+½' : '');
+            node.appendChild(chip);
+        });
+        return node;
+    }
+
     function plateNode(plate, base) {
         var node = document.createElement(plate.targetable ? 'button' : 'div');
         node.className = 'sk-plate' + (plate.dead ? ' is-dead' : '') + (plate.current ? ' is-current' : '')
@@ -10310,6 +10344,7 @@
         nodes.setupStats.textContent = reading.stats;
         nodes.setupRoles.disabled = !reading.rolesOn;
         nodes.setupHeroes.value = reading.heroes[reading.hero][0];
+        nodes.setupHeroesRow.hidden = reading.pickForced;   // the arena (擂台): no hero of one's own to name
         nodes.setupRoles.value = reading.roles[reading.role][0];
         var heroNote = nodes.setupHero;
         heroNote.replaceChildren();
@@ -10389,6 +10424,7 @@
         // until then three keys stood on the row of the difficulties after the word 武将池, where they were not seen).
         // A form that names none has no keys, and offers every hero
         var heroes = row('角色', 'hero');
+        nodes.setupHeroesRow = heroes.parentElement;
         nodes.setupPools = [];
         if (reading.pools.length) choices(heroes, reading.pools, 'pool', nodes.setupPools);
         nodes.setupHeroes = el('select', 'sk-select');
@@ -10614,6 +10650,7 @@
     Page.prototype.drawDraft = function () {
         var client = this.client, model = client.model, draft = model && model.draft;
         if (!draft) return;
+        if (draft.kind === 'arena') return this.drawArenaDraft(draft);
         this.drawArt(model.art);
         var key = JSON.stringify([draft.title, draft.message, draft.taken,
                                   draft.candidates.map(function (hero) { return hero.id; }),
@@ -10651,6 +10688,121 @@
         confirm.disabled = !client.pickedHero;
         foot.appendChild(confirm);
         panel.appendChild(foot);
+    };
+
+    /** The arena's draft screen (擂台，2026-12-30): the ten cards -- a dark one by its back and the word 暗牌,
+       the hero it is where the player holds it --, the chips of what has been taken, the player's own cards,
+       and, once the cards have run out, the order the heroes mount in.  What answering with takes each card is
+       the model's `pick_id` (a hero id, or the place hidden:N of a dark one); the click way is the old draft's. */
+    Page.prototype.drawArenaDraft = function (draft) {
+        var client = this.client, model = client.model, page = this;
+        this.drawArt(model.art);
+        var key = JSON.stringify(['arena', draft.phase, draft.message, draft.role_word, draft.turn_word,
+                                  draft.taken_chips,
+                                  draft.cards.map(function (card) {
+                                      return [card.faceup, card.hero ? card.hero.id : null,
+                                              card.mine, card.taken_word, card.pick_id];
+                                  }),
+                                  draft.my_cards.map(function (hero) { return hero.id; }),
+                                  draft.order ? {
+                                      mine: draft.order.mine.map(function (hero) { return hero.id; }),
+                                      left: draft.order.left.map(function (hero) { return hero.id; })
+                                  } : null,
+                                  client.pickedHero, model.request ? model.request.id : null]);
+        if (this.drawn.draft === key) return;
+        this.drawn.draft = key;
+        var root = this.nodes.draft;
+        root.replaceChildren();
+        var panel = el('div', 'sk-draft-panel');
+        root.appendChild(panel);
+        var head = el('header', 'sk-draft-head');
+        head.appendChild(el('h2', 'sk-draft-title', draft.title));
+        if (draft.message) head.appendChild(el('p', 'sk-draft-message', draft.message));
+        panel.appendChild(head);
+        var note = el('div', 'sk-draft-note');
+        note.appendChild(el('span', 'sk-draft-role', '你是' + draft.role_word));
+        if (draft.turn_word) note.appendChild(el('span', 'sk-draft-turn', '轮到' + draft.turn_word + '选牌'));
+        panel.appendChild(note);
+        var chips = el('div', 'sk-draft-taken');
+        draft.taken_chips.forEach(function (chip) {
+            var word = chip.dark ? chip.word + '\u3000暗牌' : chip.word + '\u3000【' + chip.hero.name + '】';
+            chips.appendChild(el('span', 'sk-draft-chip', word));
+        });
+        panel.appendChild(chips);
+        if (draft.phase === 'order') {
+            // the three slots of the mounting order, then the cards left to place under them
+            var strip = el('div', 'sk-arena-order');
+            for (var at = 0; at < 3; at++) {
+                var hero = draft.order.mine[at] || null;
+                var slot = el('span', 'sk-arena-slot' + (hero ? ' is-filled' : ''));
+                slot.appendChild(el('span', 'sk-arena-slot-no', String(at + 1)));
+                if (hero) {
+                    slot.appendChild(el('span', 'sk-arena-slot-portrait has-art'));
+                    if (hero.art) slot.firstChild.style.setProperty('--sk-portrait', cssUrl(client.art, hero.art));
+                    slot.appendChild(el('span', 'sk-arena-slot-name', hero.name));
+                }
+                strip.appendChild(slot);
+            }
+            panel.appendChild(strip);
+        }
+        var mine = el('div', 'sk-arena-mine');
+        mine.appendChild(el('span', 'sk-arena-mine-word', '你的角色'));
+        draft.my_cards.forEach(function (hero) {
+            var chip = el('span', 'sk-arena-mine-chip', hero.name);
+            chip.style.setProperty('--kingdom', hero.colour);
+            chip.title = hero.kingdom_name + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力';
+            if (draft.phase === 'order' && draft.order.mine.some(function (placed) { return placed.id === hero.id; })) {
+                chip.classList.add('is-placed');
+            }
+            mine.appendChild(chip);
+        });
+        panel.appendChild(mine);
+        var grid = el('div', 'sk-draft-cards');
+        if (draft.phase === 'order') {
+            draft.order.left.forEach(function (hero) {
+                grid.appendChild(page.candidateNode(hero, false, hero.id === client.pickedHero));
+            });
+        } else {
+            draft.cards.forEach(function (card) {
+                if (card.pick_id && card.pick_id.indexOf('hidden:') !== 0) {
+                    grid.appendChild(page.candidateNode(card.hero, !!card.taken_word,
+                                                        card.hero.id === client.pickedHero));
+                } else {
+                    grid.appendChild(page.darkCandidateNode(card));
+                }
+            });
+        }
+        panel.appendChild(grid);
+        var foot = el('div', 'sk-draft-foot');
+        foot.appendChild(button('', 'back', '离开'));
+        foot.appendChild(el('span', 'sk-draft-room', ''));
+        var confirm = button('sk-primary', 'confirm-pick', '确定');
+        confirm.disabled = !client.pickedHero;
+        foot.appendChild(confirm);
+        panel.appendChild(foot);
+    };
+
+    /** A dark card of the arena's draft: the back of a card and the word 暗牌, dimmed with who took it once it
+       is gone; a dark card the player holds is drawn as the hero it is (the model says it to them alone), marked
+       暗.  What the click answers is the card's `pick_id` (hidden:N), the same id the request offers. */
+    Page.prototype.darkCandidateNode = function (card) {
+        var client = this.client;
+        if (card.hero) {
+            var held = this.candidateNode(card.hero, !!card.taken_word, card.hero.id === client.pickedHero);
+            held.appendChild(el('span', 'sk-candidate-darkmark', '暗'));
+            return held;
+        }
+        var node = el('button', 'sk-candidate sk-candidate-dark' + (card.taken_word ? ' is-dim' : ''));
+        node.type = 'button';
+        if (card.pick_id) {
+            node.dataset.act = 'candidate';
+            node.dataset.id = card.pick_id;
+        } else {
+            node.disabled = true;
+            node.appendChild(el('span', 'sk-candidate-taken', (card.taken_word || '') + '已取'));
+        }
+        node.appendChild(el('span', 'sk-candidate-darkface', '暗牌'));
+        return node;
     };
 
     /** One candidate of the draft, drawn as a seat's card is drawn: the portrait of its hero, its kingdom as a
@@ -10772,7 +10924,10 @@
             var base = client.art;
             seats.forEach(function (seat) { holder.appendChild(plateNode(seat, base)); });
         });
-        drawn = this.region('mine', reading.me, nodes.mine, function (holder, me) { holder.appendChild(plateNode(me, client.art)); }) || drawn;
+        drawn = this.region('mine', reading.me, nodes.mine, function (holder, me) {
+            holder.appendChild(plateNode(me, client.art));
+            if (me.bench && me.bench.length) holder.appendChild(benchNode(me.bench, client.art));
+        }) || drawn;
         this.layoutTable();
         if (drawn && this.lit.length) relight(this);     // what a way has lit goes on lit on the plates built anew (``strike``)
         if (drawn) {
