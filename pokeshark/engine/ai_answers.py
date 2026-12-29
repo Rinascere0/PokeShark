@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory, is_kill_kind
 from pokeshark.engine.actions import DecisionRequest
-from pokeshark.engine.ai_beliefs import is_against, simple_beliefs
+from pokeshark.engine.ai_beliefs import is_against, may_help, simple_beliefs
 from pokeshark.engine.ai_cards import (
     _HORSES_MINUS,
     _HORSES_PLUS,
@@ -40,8 +40,10 @@ TURN = 24
 _ARMOUR_WORTH = {"bagua_formation": 30, "renwang_shield": 26}
 """What an armour does for the one wearing it (``ai_cards._equipment_worth`` says the same)."""
 
-_HURTS = {"duel", "dismantle", "steal", "indulgence", "barbarians", "arrows", "lightning", "borrow_sword"}
-"""The tricks that hurt the seat they are aimed at."""
+_HURTS = {"duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack", "barbarians", "arrows", "lightning",
+          "borrow_sword"}
+"""The tricks that hurt the seat they are aimed at.  兵粮寸断 and 火攻 are among them since 2026-12-29: until then a
+window of 无懈可击 over either was worth nothing to the computer, and the lord's side let both through to the lord."""
 
 _HELPS = {"draw_two", "peach_garden"}
 """The tricks that do the seat good.  A 五谷丰登 is not among them: one card of choice is worth about what the
@@ -196,6 +198,10 @@ def _hurt(view: ObservationView, target: ObservedPlayer, kind: str) -> float:
         return max(worn, FRESH if target.hand_count else 0) + (4 if kind == "steal" else 0)
     if kind == "indulgence":
         return TURN + 2 * len(target.skills) + (4 if target.hand_count >= 4 else 0)
+    if kind == "bingliang":
+        return 2 * FRESH                               # the two cards of the draw phase the seat does not draw
+    if kind == "fire_attack":
+        return _wound_worth(target) / 2                # the wound, where the user holds a card of the suit shown: one in two
     if kind == "barbarians":
         return _wound_worth(target) * _no_kill(target)
     if kind == "arrows":
@@ -218,13 +224,24 @@ def _helped(target: ObservedPlayer, kind: str) -> float:
 def _nullification(view: ObservationView, request: DecisionRequest, beliefs) -> tuple[str, str] | None:
     """A window of 无懈可击: the card is spent where what it prevents -- or, where the trick was answered already,
     what it brings back -- on that seat is worth more to the computer's side than the card kept.  A seat that is as
-    likely on the computer's side as against it is worth nothing either way: the card is kept."""
+    likely on the computer's side as against it is worth nothing either way: the card is kept.  And the card is not
+    played at all where what it would do the seat is not the computer's to do (2026-12-29): it is not spent to do a
+    seat good that is not on its side (``ai_beliefs.may_help``), nor to hurt one it may not hurt (``is_against`` --
+    the lord, until then, 无懈可击'd the 无中生有 of a seat he took for the turncoat, that was his loyalist keeping
+    quiet at one vigour)."""
     context = dict(request.context)
     target = _seat(view, context.get("target_id"))
     negate = _by_kept(view, _own(view), (option for option in request.options if option.category == "negate"), beliefs)
     if target is None or not negate:
         return None
     kind = str(context.get("trick_kind_id") or "")
+    helps_target = (kind in _HURTS) is not bool(context.get("cancelled"))   # whether the card played now would do the seat good
+    own = _own(view)
+    if target.player_id != own.player_id:                   # on itself the worth alone decides
+        if helps_target and not may_help(view, own, target, beliefs):
+            return _passing(request, "the_seat_the_card_would_do_good_to_is_not_on_the_computer_s_side")
+        if not helps_target and not is_against(view, own, target, beliefs):
+            return _passing(request, "the_seat_the_card_would_hurt_may_not_be_hurt")
     what_it_does = _hurt(view, target, kind) if kind in _HURTS else -_helped(target, kind) if kind in _HELPS else 0.0
     on_the_computer_s_side = _side(view, _own(view), target, beliefs)
     effect = what_it_does * (1 - 2 * on_the_computer_s_side)    # what the trick taking effect is worth to the computer

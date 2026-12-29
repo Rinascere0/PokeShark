@@ -84,6 +84,15 @@ def five(hero: str = "caocao", roles: tuple[str, ...] = ("lord", "loyalist", "re
     return engine
 
 
+def opened(game):
+    """The game at the turn that opens it: no hidden seat has had a turn of its own yet, so none has let one pass
+    (``ai_beliefs._by_quiet`` reads that, and a scene built at the third turn with no public record says two seats
+    were quiet; ``tests/test_ai_roles.py`` has the scenes where seats have had their turns).  Takes what ``five``
+    gives, or what ``seated`` does (the engine and the ids of its cards)."""
+    (game[0] if isinstance(game, tuple) else game).state.turn_number = 1
+    return game
+
+
 def set_players(view, **by_id):
     """The view with some of its seats changed: ``set_players(view, AI1={"hp": 2})``."""
     return replace(view, players=tuple(replace(player, **by_id[player.player_id]) if player.player_id in by_id
@@ -120,9 +129,9 @@ class CardsCase(unittest.TestCase):
         cls.duel_view = cls.duel.observation_for("P1")
         cls.two = scene("two_heroes")
         cls.two_view = cls.two.observation_for("P1")
-        cls.table = five()
+        cls.table = opened(five())                 # the turn that opens the game: no hidden seat has had a turn yet
         cls.table_view = cls.table.observation_for("P1")
-        cls.open = five(public=True)
+        cls.open = opened(five(public=True))
         cls.open_view = cls.open.observation_for("P1")
 
 
@@ -376,12 +385,13 @@ class BeliefTests(CardsCase):
         for name, policy in all_policies().items():
             with self.subTest(policy=name):
                 self.assertIsNone(chosen(policy, fought, (red("AI1", "AI2"),))[0])
-        # the boundary, by a belief made by hand: a seat believed on the computer's side more than ``SURELY_AGAINST`` is
-        # not hurt, let it be the more surely against the computer (until #31 the side was weighed into the worth)
-        edge = set_players(self.duel_view, P1={"identity": "lord"}, AI1={"identity": None, "hp": 1, "max_hp": 4, "hand_count": 0})
+        # the boundary, by a belief made by hand: the lord (since 2026-12-29) hurts a seat believed a rebel
+        # ``REBEL_SUSPECT`` surely and no other (until #31 a seat believed on his side more than ``SURELY_AGAINST`` was
+        # not hurt, let it be the more surely against him; until 2026-12-29 seven in ten a rebel was left alone too)
+        edge = set_players(self.table_view, AI1={"hp": 1, "hand_count": 0})
         at_edge = play("sha", card_of("sha", "hearts"), "AI1")
-        self.assertEqual([card_score(edge, at_edge, {"AI1": {"loyalist": loyal, "rebel": 1 - loyal}}) for loyal in (0.5, 0.15, 0.14, 0.0)],
-                         [DECLINED, DECLINED, 113, 137])
+        self.assertEqual([card_score(edge, at_edge, {"AI1": {"loyalist": loyal, "rebel": 1 - loyal, "turncoat": 0.0}}) for loyal in (0.5, 0.26, 0.25, 0.0)],
+                         [DECLINED, DECLINED, 95, 137])          # three quarters a rebel: 69, for the quarter of a loyalist
 
     def test_the_others_read_also_what_a_seat_did_to_one_that_struck_the_lord(self):
         lord = set_players(self.table_view, **{name: {"hp": 4, "max_hp": 4, "hand_count": 2} for name in ("AI1", "AI2", "AI3", "AI4")})
@@ -450,11 +460,13 @@ class TableTests(CardsCase):
         view = set_players(self.open_view, **two_cards)
         arrows = lambda by="P1": card_score(set_players(self.open.observation_for(by), **two_cards),
                                            play("arrows", by=by), believes(view))
-        # the lord: the loyalist taken against two rebels and a turncoat; the rebel: the turncoat and the lord's side
-        # against one rebel; the turncoat: everybody but the lord, who is half on its side while anybody else lives
-        # (since #31: 90 until then, the lord taken against it)
-        self.assertEqual((arrows(), arrows("AI2"), arrows("AI4")), (49, 74, 73))      # the 闪 are 24 of 160 (above)
-        self.assertEqual(card_score(view, play("barbarians"), believes(view)), 36)
+        # the lord: the loyalist taken against two rebels and a turncoat, the loyalist's wound counted half as much
+        # again where he can hardly answer (since 2026-12-29: 49 until then); the rebel: the turncoat and the lord's
+        # side against one rebel, the fellow rebel's wound counted half as much again (74 until 2026-12-29); the
+        # turncoat: the lord is its own while a rebel lives (his fall is its loss), and with every seat as able to
+        # answer as the lord there is nothing in it for the turncoat (73 until 2026-12-29)
+        self.assertEqual((arrows(), arrows("AI2"), arrows("AI4")), (37, 62, DECLINED))      # the 闪 are 24 of 160 (above)
+        self.assertEqual(card_score(view, play("barbarians"), believes(view)), 27)
         self.assertEqual(card_score(view, play("harvest"), believes(view)), DECLINED)         # as many enemies draw as allies
         self.assertEqual(card_score(set_players(self.open.observation_for("AI2"), **two_cards),
                                     GameAction(play("harvest").action_id, "harvest", ActionIntent("AI2", card_id=card_of("harvest"))),
@@ -466,7 +478,7 @@ class TableTests(CardsCase):
         self.assertEqual(card_score(set_players(hidden, P1={"hand_count": 0}), play("arrows", by="AI2")), 74)
         # a seat that has fallen is not taken
         fallen = set_players(view, AI3={"alive": False})
-        self.assertEqual(card_score(fallen, play("arrows"), believes(view)), 24)             # as above: 24 闪 of 160
+        self.assertEqual(card_score(fallen, play("arrows"), believes(view)), 12)             # as above: 24 闪 of 160
 
 
 class BorrowSwordTests(CardsCase):
@@ -479,8 +491,10 @@ class BorrowSwordTests(CardsCase):
         at = lambda wielder, victim: card_score(view, play("borrow_sword", None, wielder, victim), believes(view))
         self.assertEqual([at("AI2", "AI3"), at("AI3", "AI2"), at("AI1", "AI2"), at("AI2", "AI1"), at("AI1", "AI3")],
                          [56, 50, DECLINED, DECLINED, DECLINED])
-        # one rebel is made to hit another, known to be on its side: the better for it by 8
-        self.assertEqual((at("AI3", "AI2"), at("AI3", "AI4")), (50, 42))
+        # one rebel is made to hit another, known to be on its side: the better for it by 8 (56 against 50, the
+        # wielder's weapon aside); the turncoat is no victim while a rebel lives (since 2026-12-29 the lord's side
+        # goes for the rebels first: 42 until that day)
+        self.assertEqual((at("AI2", "AI3"), at("AI3", "AI2"), at("AI3", "AI4")), (56, 50, DECLINED))
         # hidden identities: a seat that has shown nothing against the lord is neither made to strike nor struck, by
         # the roles left alone or by everything that was done (until #31 it was believed a rebel by one in two, and the
         # value was 42); where both struck the lord, the one is made to hit the other as surely as where both are known
@@ -501,14 +515,23 @@ class BorrowSwordTests(CardsCase):
         self.assertEqual([gamble(cards) for cards in (1, 2, 3, 5)], [16, 5, DECLINED, DECLINED])
         self.assertEqual([gamble(cards, 1) for cards in (1, 2, 3, 5)], [41, 30, 21, 10])
 
-    def test_lightning_is_played_only_in_five_players_and_with_vigour_to_lose(self):
+    def test_lightning_is_played_only_in_five_players_and_by_what_it_does_to_each_seat(self):
+        """闪电 (since 2026-12-29, the user's rule: a card's effect is good or bad by whom it lands on): worth what three
+        vigour are to the computer on each living seat, each by the share ``_lightning_shares`` gives it -- for the
+        computer's own side against, for a seat against it for it -- and where a seat of three vigour or less may die
+        of it, the more (``DEATH_BY_IT``).  Until that day the card was worth 24 to whoever had four vigour or more in
+        a five-player game, whoever else it might fall on.  Here the rebel AI3 and the turncoat AI4 have three."""
         self.assertEqual(card_score(self.two_view, play("lightning")), DECLINED)
-        self.assertEqual(card_score(self.open_view, play("lightning")), 24)                        # the lord, five vigour
-        self.assertEqual(card_score(set_players(self.open_view, P1={"hp": 4}), play("lightning")), 24)
+        self.assertEqual(card_score(self.open_view, play("lightning")), 10)                        # the lord, five vigour
+        self.assertEqual(card_score(set_players(self.open_view, P1={"hp": 4}), play("lightning")), 10)
         loyalist = self.open.observation_for("AI1")
         lightning = GameAction(play("lightning").action_id, "lightning", ActionIntent("AI1", card_id=card_of("lightning")))
-        self.assertEqual(card_score(loyalist, lightning), 24)
-        self.assertEqual(card_score(set_players(loyalist, AI1={"hp": 3}), lightning), DECLINED)
+        self.assertEqual(card_score(loyalist, lightning), 27)
+        # the loyalist at three vigour runs the 闪电's risk itself (114 of its worth against it): hardly worth it
+        # where no enemy may die of it (4), the more where one may
+        whole_enemies = {"AI3": {"hp": 4, "max_hp": 4}, "AI4": {"hp": 4, "max_hp": 4}}
+        self.assertEqual(card_score(set_players(loyalist, AI1={"hp": 3}, **whole_enemies), lightning), 4)
+        self.assertEqual(card_score(set_players(loyalist, AI1={"hp": 3}, AI3={"hp": 4, "max_hp": 4}), lightning), 10)
 
 
 class EquipmentTests(CardsCase):

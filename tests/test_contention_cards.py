@@ -828,6 +828,12 @@ class TheAceOfTheDeemedKillsTests(unittest.TestCase):
 
 
 OPEN = ("lord", "loyalist", "rebel", "rebel", "turncoat")
+"""The public table of these scenes: the person the lord, AI1 his loyalist, AI2 and AI3 rebels, AI4 the turncoat -- the
+seat beside the lord (AI2 and AI3 are two seats away)."""
+NEAR_REBEL = ("lord", "loyalist", "rebel", "turncoat", "rebel")
+"""The same table with the turncoat two seats away and a rebel beside the lord.  Since #82 (2026-12-29) the lord's side
+strikes rebels alone while a rebel lives and leaves the turncoat be: on ``OPEN`` the lord has nobody beside him he may
+strike, so the scenes that need a 杀 worth playing stand on this table and one stands on ``OPEN`` for the rule."""
 
 
 def seat_of(view, player_id: str):
@@ -858,10 +864,11 @@ class TheComputerTests(unittest.TestCase):
         self.assertEqual({nature: kill_value(low, own, seat_of(low, "AI2"), simple_beliefs(low), "red", nature)
                           for nature in ("fire", "thunder")}, {"fire": 142, "thunder": 122})
 
-    def held(self, *hand: str, armour_at=(), public: bool = True):
+    def held(self, *hand: str, armour_at=(), public: bool = True, roles: tuple[str, ...] = NEAR_REBEL):
         """``(the cards dealt into the hand, what each action is worth, what each computer takes, what the drink is
-        worth where the seat's actions are not given)``: the person is the lord and holds ``hand``."""
-        engine = five("sunquan", OPEN, public=public)
+        worth where the seat's actions are not given)``: the person is the lord and holds ``hand``, on the table
+        ``roles`` (a rebel beside him unless the scene says ``OPEN``)."""
+        engine = five("sunquan", roles, public=public)
         for seat in armour_at:
             put_equipment(engine, seat, "tengjia")
         cards = [put_hand(engine, "P1", kind) for kind in hand]
@@ -885,23 +892,31 @@ class TheComputerTests(unittest.TestCase):
     def test_the_drink_is_taken_only_where_a_kill_of_the_hand_would_be_played(self) -> None:
         nobody = {"baseline": None, "simple": None, "medium": None, "hard": None}
         fire_first = {"baseline": "sha_fire@AI4", "simple": "sha_fire@AI4", "medium": "sha_fire@AI4", "hard": "sha_fire@AI4"}
-        for hand, armour_at, public, worth_wanted, taken_wanted in (
+        for hand, armour_at, public, worth_wanted, taken_wanted, roles in (
             # a drink with no 杀 behind it, one whose 杀 no seat is worth (their identities hidden, or every reachable
             # seat in a 藤甲 that voids a plain 杀): worth nothing, and no computer takes it
-            (("jiu",), (), True, {"jiu": DECLINED}, nobody),
-            (("jiu", "sha"), (), False, {"jiu": DECLINED, "sha@AI1": DECLINED, "sha@AI4": DECLINED}, nobody),
-            (("jiu", "sha"), ("AI1", "AI4"), True, {"jiu": DECLINED, "sha@AI1": NEVER, "sha@AI4": NEVER}, nobody),
-            (("jiu", "sha_fire"), ("AI4",), False, {"jiu": DECLINED, "sha_fire@AI1": DECLINED, "sha_fire@AI4": DECLINED}, nobody),
-            # where a 杀 of the hand is worth playing, the drink is worth 40; the fire one is what is played at a 藤甲
-            (("jiu", "sha"), (), True, {"jiu": 40, "sha@AI1": DECLINED, "sha@AI4": 60},
-             {"baseline": "sha@AI4", "simple": "sha@AI4", "medium": "jiu", "hard": "jiu"}),
-            (("jiu", "sha_fire"), ("AI4",), True, {"jiu": 40, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 80}, fire_first),
-            (("jiu", "sha_fire"), ("AI1", "AI4"), True, {"jiu": 40, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 80}, fire_first),
+            (("jiu",), (), True, {"jiu": DECLINED}, nobody, NEAR_REBEL),
+            (("jiu", "sha"), (), False, {"jiu": DECLINED, "sha@AI1": DECLINED, "sha@AI4": DECLINED}, nobody, NEAR_REBEL),
+            (("jiu", "sha"), ("AI1", "AI4"), True, {"jiu": DECLINED, "sha@AI1": NEVER, "sha@AI4": NEVER}, nobody, NEAR_REBEL),
+            (("jiu", "sha_fire"), ("AI4",), False, {"jiu": DECLINED, "sha_fire@AI1": DECLINED, "sha_fire@AI4": DECLINED}, nobody,
+             NEAR_REBEL),
+            # on OPEN the turncoat is the seat beside the lord and both rebels out of reach: the lord's side leaves him be
+            # while a rebel lives (#82), so the 杀 at him is worth nothing and neither is the drink -- until 2026-12-29 the
+            # lord drank and struck the turncoat (60, the fire one at a 藤甲 80)
+            (("jiu", "sha"), (), True, {"jiu": DECLINED, "sha@AI1": DECLINED, "sha@AI4": DECLINED}, nobody, OPEN),
             (("sha", "sha_fire"), ("AI4",), True,
-             {"sha@AI1": DECLINED, "sha@AI4": NEVER, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 80}, fire_first),
+             {"sha@AI1": DECLINED, "sha@AI4": NEVER, "sha_fire@AI1": DECLINED, "sha_fire@AI4": DECLINED}, nobody, OPEN),
+            # where a 杀 of the hand is worth playing, the drink is worth 40; the fire one is what is played at a 藤甲
+            (("jiu", "sha"), (), True, {"jiu": 40, "sha@AI1": DECLINED, "sha@AI4": 72},
+             {"baseline": "sha@AI4", "simple": "sha@AI4", "medium": "jiu", "hard": "jiu"}, NEAR_REBEL),
+            (("jiu", "sha_fire"), ("AI4",), True, {"jiu": 40, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 92}, fire_first, NEAR_REBEL),
+            (("jiu", "sha_fire"), ("AI1", "AI4"), True, {"jiu": 40, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 92}, fire_first,
+             NEAR_REBEL),
+            (("sha", "sha_fire"), ("AI4",), True,
+             {"sha@AI1": DECLINED, "sha@AI4": NEVER, "sha_fire@AI1": DECLINED, "sha_fire@AI4": 92}, fire_first, NEAR_REBEL),
         ):
-            with self.subTest(hand=hand, armour=armour_at, public=public):
-                cards, worth, taken, bare = self.held(*hand, armour_at=armour_at, public=public)
+            with self.subTest(hand=hand, armour=armour_at, public=public, roles=roles):
+                cards, worth, taken, bare = self.held(*hand, armour_at=armour_at, public=public, roles=roles)
                 self.assertEqual({self.named(a, cards, hand): value for a, value in worth.items()}, worth_wanted)
                 self.assertEqual({who: self.named(a, cards, hand) if a else None for who, a in taken.items()}, taken_wanted)
                 # where the seat's actions are not given, any 杀 of the hand does (a caller that has only the view)

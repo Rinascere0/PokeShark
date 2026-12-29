@@ -25,7 +25,10 @@ from pokeshark.engine.ai_cards import (
 )
 from pokeshark.engine.ai_answers import answer as by_rule
 from pokeshark.engine.ai_beliefs import (
+    LOYALIST_BAR,
+    REBEL_SUSPECT,
     SURELY_AGAINST,
+    TURNCOAT_SUSPECT,
     _team_probability,
     infer_public_identities,
     is_against,
@@ -36,12 +39,13 @@ from pokeshark.engine.ai_skills import HEAL, _heal_worth, skill_option, skill_sc
 from pokeshark.engine.ai_view import judgment_kinds
 from pokeshark.engine.observation import PublicActionRecord
 from tests.test_ai_answers import FIVE, forced
-from tests.test_ai_cards import all_policies, card_of, chosen, five, play, scene, set_players, skill
+from tests.test_ai_cards import all_policies, card_of, chosen, five, opened, play, scene, set_players, skill
 from tests.test_ai_skills import answer, asked, lent, option, policies, seat, seated
 from tests.test_stage2_rules import put_equipment, put_hand
 
 PRIOR = {"loyalist": 0.25, "rebel": 0.5, "turncoat": 0.25}
 """What a hidden seat is before anything was done: one loyalist, two rebels and a turncoat among four."""
+
 
 
 def seen(view, actor: str, kind: str, *targets: str):
@@ -68,7 +72,7 @@ class EvidenceTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.lord = five().observation_for("P1")
+        cls.lord = opened(five()).observation_for("P1")
 
     def test_a_blow_at_the_lord_is_no_loyalist_s_doing_and_a_rebel_s_nine_times_in_ten(self):
         struck = seen(self.lord, "AI3", "sha", "P1")
@@ -145,10 +149,16 @@ class EvidenceTests(unittest.TestCase):
 
     def test_whatever_hurt_the_lord_is_read_the_same_a_card_or_a_skill_and_a_skill_of_the_wild_kingdom_too(self):
         at_the_lord = {"loyalist": 0.003, "rebel": 0.915, "turncoat": 0.082}
-        for kind in ("sha", "duel", "dismantle", "steal", "indulgence", "wusheng", "longdan", "serpent_spear", "fanjian",
+        for kind in ("sha", "duel", "indulgence", "wusheng", "longdan", "serpent_spear", "fanjian",
                      "qixi", "guose", "menggong", "yingxi"):          # the last two harm: skills of the wild kingdom
             with self.subTest(kind=kind):
                 self.assertEqual(rounded(infer_public_identities(seen(self.lord, "AI3", kind, "P1"))["AI3"]), at_the_lord)
+        # a 过河拆桥 or a 顺手牵羊 on the lord may be his loyalist's doing -- a 乐不思蜀 taken off him -- so it says
+        # less of the seat that did it (``_MAY_FREE_THE_LORD``; ``tests/test_ai_roles.py`` has the rule whole)
+        for kind in ("dismantle", "steal"):
+            with self.subTest(kind=kind):
+                self.assertEqual(rounded(infer_public_identities(seen(self.lord, "AI3", kind, "P1"))["AI3"]),
+                                 {"loyalist": 0.011, "rebel": 0.87, "turncoat": 0.119})
         # the two that name two seats: the lord as the victim of a borrowed sword, and as either seat of 离间
         for kind, targets in (("borrow_sword", ("AI2", "P1")), ("lijian", ("AI2", "P1")), ("lijian", ("P1", "AI2"))):
             with self.subTest(kind=kind, targets=targets):
@@ -168,7 +178,7 @@ class EvidenceTests(unittest.TestCase):
                 self.assertEqual(infer_public_identities(seen(self.lord, "AI1", kind, "P1"))["AI1"], PRIOR)
 
     def test_nothing_a_seat_whose_identity_is_public_does_changes_what_it_is_and_a_seat_that_fell_shows_what_it_was(self):
-        open = five(public=True).observation_for("P1")
+        open = opened(five(public=True)).observation_for("P1")
         self.assertEqual(infer_public_identities(seen(seen(open, "AI4", "sha", "P1"), "AI4", "sha", "AI1")), role_priors(open))
         fallen = set_players(self.lord, AI3={"identity": "rebel", "alive": False})
         after = infer_public_identities(seen(fallen, "AI4", "sha", "P1"))
@@ -186,7 +196,7 @@ class WhoMayBeHurtTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.engine = five()
+        cls.engine = opened(five())
         cls.lord = seat(cls.engine.observation_for("P1"))
         cls.loyalist = seat(cls.engine.observation_for("AI1"))
         cls.rebel = seat(cls.engine.observation_for("AI2"))
@@ -212,27 +222,42 @@ class WhoMayBeHurtTests(unittest.TestCase):
     def test_the_loyalist_has_no_friend_among_the_hidden_seats_and_hurts_them_all_but_never_the_lord(self):
         self.assertEqual([self.against(self.loyalist, name) for name in ("P1", "AI2", "AI3", "AI4")], [False, True, True, True])
 
-    def test_a_seat_is_hurt_only_where_it_is_believed_against_the_computer_at_least_surely(self):
-        edge = {"AI1": {"loyalist": SURELY_AGAINST, "rebel": 1 - SURELY_AGAINST}}
-        self.assertEqual(self.against(self.lord, "AI1", edge), False)
-        edge["AI1"] = {"loyalist": SURELY_AGAINST - 0.001, "rebel": 1 - SURELY_AGAINST + 0.001}
-        self.assertEqual((self.against(self.lord, "AI1", edge), self.against(self.rebel, "AI1", edge)), (True, False))
-        edge["AI1"] = {"loyalist": 0.49, "rebel": 0.51}
-        self.assertEqual((self.against(self.lord, "AI1", edge), self.against(self.rebel, "AI1", edge)), (False, False))
-        # once the rebels are gone a hidden seat is the loyalist or the turncoat: half, so the bar is a quarter
+    def test_the_lord_goes_for_a_seat_believed_a_rebel_surely_and_the_loyalist_unless_it_is_known_no_rebel(self):
+        """By what the computer is (the user's rules of 2026-12-29 for the identity game): the LORD hurts a hidden seat
+        where it is believed a rebel ``REBEL_SUSPECT`` surely -- one that has shown nothing is one rebel in two and is
+        left alone until it shows -- and the LOYALIST hurts every hidden seat but the ones known not to be rebels
+        (``LOYALIST_BAR``).  A rebel goes on hurting a seat where it is on its side less surely than
+        ``SURELY_AGAINST``.  Until 2026-12-29 the lord's side went by that one measure too: the lord struck a seat he
+        took for a rebel five times in ten and his own loyalist's chance at four in ten."""
+        believed = {"AI1": {"loyalist": 0.15, "rebel": 0.85}}
+        self.assertEqual((self.against(self.lord, "AI1", believed), self.against(self.rebel, "AI1", believed)), (True, False))
+        for rebel in (SURELY_AGAINST, 0.5, REBEL_SUSPECT - 0.001, REBEL_SUSPECT):
+            with self.subTest(lord=True, rebel=rebel):
+                self.assertEqual(self.against(self.lord, "AI1", {"AI1": {"loyalist": 1 - rebel, "rebel": rebel}}),
+                                 rebel >= REBEL_SUSPECT)
+        for rebel in (LOYALIST_BAR - 0.001, LOYALIST_BAR, 0.9):
+            with self.subTest(loyalist=True, rebel=rebel):
+                self.assertEqual(self.against(self.loyalist, "AI2", {"AI2": {"loyalist": 1 - rebel, "rebel": rebel}}),
+                                 rebel >= LOYALIST_BAR)
+        self.assertEqual([self.against(self.rebel, "AI1", {"AI1": {"loyalist": 1 - rebel, "rebel": rebel}})
+                          for rebel in (0.26, 0.5, 0.15)], [False, False, True])     # a rebel: by SURELY_AGAINST
+        # once the rebels are gone a hidden seat is the loyalist or the turncoat: the lord's side goes for it where it
+        # is believed the turncoat ``TURNCOAT_SUSPECT`` surely (the loyalist knows him without being told)
         end = rebels_gone(self.lord)
-        self.assertEqual((self.against(end, "AI1", {"AI1": {"loyalist": 0.26, "turncoat": 0.74}}),
-                          self.against(end, "AI1", {"AI1": {"loyalist": 0.24, "turncoat": 0.76}})), (False, True))
+        self.assertEqual([self.against(end, "AI1", {"AI1": {"loyalist": 1 - share, "turncoat": share}})
+                          for share in (0.5, TURNCOAT_SUSPECT - 0.001, TURNCOAT_SUSPECT)], [False, False, True])
         for view in (scene().observation_for("P1"), scene("two_heroes").observation_for("P1")):
             self.assertEqual([is_against(view, the(view, "P1"), the(view, "AI1"), role_priors(view)),
                               is_against(view, the(view, "P1"), the(view, "P1"), role_priors(view))], [True, False])
 
-    def test_two_hidden_seats_that_fight_while_the_lord_looks_on_are_each_left_alone(self):
+    def test_once_the_rebels_are_gone_the_one_that_turned_on_the_seat_the_lord_trusts_is_struck_and_that_one_left_alone(self):
         end = rebels_gone(self.lord)
         self.assertEqual([self.against(end, name) for name in ("AI1", "AI4")], [False, False])
         helped = seen(seen(end, "AI1", "qingnang", "P1"), "AI1", "qingnang", "P1")
         fought = seen(seen(helped, "AI4", "sha", "AI1"), "AI1", "sha", "AI4")
-        self.assertEqual([self.against(fought, name) for name in ("AI1", "AI4")], [False, False])
+        # the one that turned on the seat the lord trusts is read the turncoat seven times in ten, and struck
+        # (``TURNCOAT_SUSPECT``; until 2026-12-29 both were left alone, for one blow was not SURELY_AGAINST)
+        self.assertEqual([self.against(fought, name) for name in ("AI1", "AI4")], [False, True])
         # the turncoat shown: against the lord
         self.assertEqual(self.against(set_players(end, AI4={"identity": "turncoat"}), "AI4"), True)
 
@@ -248,16 +273,33 @@ class WhoMayBeHurtTests(unittest.TestCase):
         self.assertGreater(card_score(rebel, red), 0)
         self.assertEqual(card_score(rebel, play("sha", card_of("sha", "hearts"), "AI1", by="AI2")), DECLINED)
         helped = seen(rebel, "AI1", "qingnang", "P1")
+        # 9 the more by the identity: the seat that stands by the lord is the rebels' first mark (``THE_LOYALIST_FIRST``)
         self.assertEqual((card_score(helped, play("sha", card_of("sha", "hearts"), "AI1", by="AI2")),
-                          card_score(helped, play("sha", card_of("sha", "hearts"), "AI1", by="AI2"), infer_public_identities(helped))), (-10, 71))
+                          card_score(helped, play("sha", card_of("sha", "hearts"), "AI1", by="AI2"), infer_public_identities(helped))), (-10, 80))
 
+
+    def test_a_seat_whose_identity_is_public_is_read_by_it_however_it_is_believed_and_the_lord_hunts_the_turncoat_once_his_loyalist_fell(self):
+        public = opened(five(public=True)).observation_for("P1")
+        lord, loyalist = the(public, "P1"), the(public, "AI1")
+        rebel_read = {"AI1": {"loyalist": 0.0, "rebel": 1.0}, "P1": {"lord": 1.0}}
+        self.assertEqual((is_against(public, lord, loyalist, rebel_read), is_against(public, loyalist, lord, rebel_read)), (False, False))
+        # the lord whose loyalist has fallen (none lives, and no hidden seat can be one): the turncoat made out
+        # TURNCOAT_SUSPECT surely is his mark with the rebels -- a seat four tenths a rebel and six the turncoat is
+        # struck, one four tenths the turncoat is not (until 2026-12-29 he waited for a rebel suspect that never came)
+        fallen = set_players(self.lord, AI3={"identity": "loyalist", "alive": False})
+        self.assertEqual([self.against(fallen, "AI1", {"AI1": {"loyalist": 0.0, "rebel": 1 - share, "turncoat": share}})
+                          for share in (0.2, TURNCOAT_SUSPECT - 0.001, TURNCOAT_SUSPECT)], [True, False, True])
+        # ...the lord's rule only: a loyalist (his loyalist is himself) goes for a rebel and waits for the rest
+        own = seat(self.engine.observation_for("AI1"))
+        self.assertEqual([is_against(own, the(own, "AI1"), the(own, "AI2"), {"AI2": {"rebel": share, "turncoat": 1 - share}})
+                          for share in (LOYALIST_BAR - 0.001, LOYALIST_BAR)], [False, True])
 
 class TurncoatTests(unittest.TestCase):
     """A turncoat is on nobody's side; the lord it is neither for nor against while anyone else lives."""
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.engine = five("guojia")
+        cls.engine = opened(five("guojia"))
         cls.turncoat = seat(cls.engine.observation_for("AI4"))
         cls.peach = put_hand(cls.engine, "AI4", "tao")
         cls.flash = put_hand(cls.engine, "AI4", "shan")
@@ -307,25 +349,35 @@ class TurncoatTests(unittest.TestCase):
         self.assertEqual((card_score(indulged, play("dismantle", card_of("dismantle"), "P1", by="AI4")),
                           card_score(indulged, play("steal", card_of("steal"), "P1", by="AI4"))), (DECLINED, DECLINED))
 
-    def test_it_goes_for_the_rebels_before_the_lord_s_side_and_the_lord_last(self):
+    def test_it_goes_for_the_side_that_has_the_more_strength_and_never_for_the_lord_while_another_lives(self):
+        """内奸: whichever side has the more strength is the one it hurts (the user's rule of 2026-12-29: 主+忠 >= 反，
+        先攻击忠，否则攻击反; ``turncoat_hunts``); the lord never while anybody else lives.  In this scene the lord has
+        nothing in his hand, so his side is the weaker and the turncoat goes for the rebels.  Until 2026-12-29 the
+        worth of a seat rose with how surely it was a rebel, whatever the table's strength, and the turncoat struck at
+        the rebels and at the lord's side alike from its first turn."""
         view = seat(self.turncoat)
         beliefs = {"P1": {"lord": 1.0}, "AI1": {"loyalist": 1.0}, "AI2": {"rebel": 1.0}, "AI3": {"rebel": 1.0}, "AI4": {"turncoat": 1.0}}
         self.assertEqual([_balance(view, the(view, "AI4"), the(view, name), beliefs) for name in ("AI2", "AI3", "AI1")],
                          [A_REBEL_FIRST, A_REBEL_FIRST, -A_REBEL_FIRST])
-        # a seat that may be either is of the side it is the more surely of
-        self.assertEqual([_balance(view, the(view, "AI4"), the(view, "AI1"), {"AI1": {"loyalist": share, "rebel": 1 - share}})
+        # a seat that may be either is of the side it is at least half surely of
+        self.assertEqual([_balance(view, the(view, "AI4"), the(view, "AI1"), {**beliefs, "AI1": {"loyalist": share, "rebel": 1 - share}})
                           for share in (0.6, 0.5, 0.4)], [-A_REBEL_FIRST, A_REBEL_FIRST, A_REBEL_FIRST])
-        # in the worth of its cards: a rebel, the loyalist, the lord
         red = lambda target: play("sha", card_of("sha", "hearts"), target, by="AI4")
-        self.assertEqual([card_score(view, red(name), beliefs) for name in ("AI2", "AI1", "P1")], [72, 48, DECLINED])
+        # in the worth of its cards: a rebel; the loyalist and the lord are left alone
+        self.assertEqual([card_score(view, red(name), beliefs) for name in ("AI2", "AI1", "P1")], [72, DECLINED, DECLINED])
+        # the lord's side the stronger (the lord with four cards): the loyalist, and the rebels are left alone
+        strong = set_players(view, P1={"hand_count": 4})
+        self.assertEqual([card_score(strong, red(name), beliefs) for name in ("AI2", "AI1", "P1")], [DECLINED, 72, DECLINED])
         # alone with the lord
         alone = set_players(view, AI1={"alive": False}, AI2={"alive": False}, AI3={"alive": False})
         self.assertGreater(card_score(alone, red("P1"), beliefs), 0)
-        # a rebel's death brings three cards: the last vigour of a rebel is worth the more, the loyalist's no more
-        for name in ("AI2", "AI1"):
+        # a rebel's death brings three cards: the last vigour of a rebel is worth 18 the more, the loyalist's no more
+        weak_lord = set_players(view, P1={"hp": 1, "hand_count": 0}, AI1={"hp": 1, "hand_count": 0})
+        weak_rebels = set_players(view, AI2={"hp": 1, "hand_count": 0}, AI3={"hp": 1, "hand_count": 0})
+        for name, scene in (("AI2", weak_lord), ("AI1", weak_rebels)):      # the rebels the stronger, the lord's side the stronger
             with self.subTest(target=name):
-                last = set_players(view, **{name: {"hp": 1, "hand_count": 0}})
-                at_two = card_score(set_players(view, **{name: {"hp": 2, "hand_count": 0}}), red(name), beliefs)
+                last = set_players(scene, **{name: {"hp": 1, "hand_count": 0}})
+                at_two = card_score(set_players(scene, **{name: {"hp": 2, "hand_count": 0}}), red(name), beliefs)
                 self.assertEqual(card_score(last, red(name), beliefs) - at_two, 38 if name == "AI2" else 20)     # three cards for the rebel
 
 
@@ -334,7 +386,7 @@ class TheLordsSideTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.engine = five()
+        cls.engine = opened(five())
         cls.lord = seat(cls.engine.observation_for("P1"))
 
     def test_what_a_card_is_worth_is_weighed_by_how_surely_the_seat_is_against_the_computer(self):
@@ -345,29 +397,45 @@ class TheLordsSideTests(unittest.TestCase):
                 card = play(kind, card_of(kind), "AI1")
                 self.assertEqual((card_score(self.lord, card, sure), card_score(self.lord, card, half)),
                                  {"sha": (72, 65), "duel": (13, 12), "dismantle": (50, 45), "steal": (60, 54), "indulgence": (71, 64)}[kind])
-        self.assertEqual(card_score(self.lord, play("sha", card_of("sha", "hearts"), "AI1"), {"AI1": {"loyalist": 0.15, "rebel": 0.85}}), DECLINED)
+        # the lord strikes a seat believed a rebel REBEL_SUSPECT surely, and no other
+        self.assertEqual([card_score(self.lord, play("sha", card_of("sha", "hearts"), "AI1"), {"AI1": {"loyalist": 0.15, "rebel": 0.85}}),
+                          card_score(self.lord, play("sha", card_of("sha", "hearts"), "AI1"), {"AI1": {"loyalist": 0.3, "rebel": 0.7}})],
+                         [61, DECLINED])
 
     def test_what_the_identity_adds_to_a_duel_counts_by_the_chance_the_duel_is_won(self):
-        # the rebel's computer: the lord and a seat surely the loyalist, the same in vigour and in cards.  A blow at the
-        # lord is worth 25 over one at his loyalist (``_goes_first``: the rebels win when he falls) -- in a duel only by
-        # the chance the duel is won: a quarter of it with no 杀 in the hand, two thirds with one, all but with four;
-        # 曹操's 奸雄 takes 3 off each wound of the lord
+        # the rebel's computer: the lord and a seat surely the loyalist, the same in vigour and in cards.  Where the
+        # rebels rush the lord (nothing made out of the loyalist: ``rushes_the_lord``) a blow at him is worth 25 over
+        # one at a loyalist (``_goes_first``: the rebels win when he falls) -- in a duel only by the chance the duel is
+        # won: a quarter of it with no 杀 in the hand, two thirds with one, all but with four; 曹操's 奸雄 takes 3 off
+        # each wound of the lord; and a loyalist nothing is known of is not struck at all (one rebel in two)
         rebel = set_players(seat(self.engine.observation_for("AI2")), P1={"hp": 4, "max_hp": 4, "hand_count": 4})
         beliefs = {"P1": {"lord": 1.0}, "AI1": {"loyalist": 1.0}, "AI2": {"rebel": 1.0}}
-        duels = []
-        for kills in (0, 1, 2, 4):
-            hand = (card_of("sha"),) * kills + (card_of("shan"),) * (4 - kills)
-            mine = set_players(rebel, AI2={"own_hand_card_ids": hand, "hand_count": 4})
-            duels.append(tuple(card_score(mine, play("duel", card_of("duel"), target, by="AI2"), beliefs) for target in ("P1", "AI1")))
-        self.assertEqual(duels, [(26, 22), (84, 70), (118, 98), (128, 106)])
-        self.assertEqual([at_lord - at_loyalist for at_lord, at_loyalist in duels], [4, 14, 20, 22])
+        unknown = {**beliefs, "AI1": {"loyalist": 0.25, "rebel": 0.5, "turncoat": 0.25}}
+
+        def duels_with(believed):
+            duels = []
+            for kills in (0, 1, 2, 4):
+                hand = (card_of("sha"),) * kills + (card_of("shan"),) * (4 - kills)
+                mine = set_players(rebel, AI2={"own_hand_card_ids": hand, "hand_count": 4})
+                duels.append(tuple(card_score(mine, play("duel", card_of("duel"), target, by="AI2"), believed) for target in ("P1", "AI1")))
+            return duels
+
+        rushing = duels_with(unknown)
+        self.assertEqual(rushing, [(26, DECLINED), (84, DECLINED), (118, DECLINED), (128, DECLINED)])
+        # the loyalist made out (since 2026-12-29, the user's rule: 反贼根据场况优先攻击主公或忠臣): the rebels take him
+        # out first -- 12 over the lord (``THE_LOYALIST_FIRST``), in a duel by the chance it is won: a quarter, two
+        # thirds, all but, all
+        duels = duels_with(beliefs)
+        self.assertEqual(duels, [(19, 25), (67, 78), (95, 109), (103, 118)])
+        self.assertEqual([at_loyalist - at_lord for at_lord, at_loyalist in duels], [6, 11, 14, 15])
 
     def test_a_rebel_is_worth_the_more_by_how_surely_it_is_one_to_the_lord_and_to_the_loyalist_only(self):
         red = play("sha", card_of("sha", "hearts"), "AI1")
         rebel = {"AI1": {"loyalist": 0.1, "rebel": 0.9}}
         doubtful = {"AI1": {"loyalist": 0.1, "rebel": 0.5, "turncoat": 0.4}}
-        self.assertEqual(card_score(self.lord, red, rebel) - card_score(self.lord, red, doubtful),
-                         round(THE_REBELS_FIRST * 0.9) - round(THE_REBELS_FIRST * 0.5))
+        # the lord strikes the one and not the other (``REBEL_SUSPECT``); the loyalist both, the more surely a rebel
+        # the more (``LOYALIST_BAR``)
+        self.assertEqual((card_score(self.lord, red, rebel), card_score(self.lord, red, doubtful)), (65, DECLINED))
         loyalist = seat(self.engine.observation_for("AI1"))
         kill = play("sha", card_of("sha", "hearts"), "AI2", by="AI1")
         self.assertEqual(card_score(loyalist, kill, {"AI2": {"rebel": 1.0}}) - card_score(loyalist, kill, {"AI2": {"rebel": 0.5, "turncoat": 0.5}}),
@@ -395,7 +463,7 @@ class TheLordsSideTests(unittest.TestCase):
                 self.assertEqual((last, last - not_last), (137, 38))
 
     def test_the_lord_who_causes_a_loyalist_s_death_loses_what_it_holds_and_knows_it(self):
-        engine, (shan, tao) = seated("caocao", [("shan", None), ("tao", None)], mode="five_player_identity")
+        engine, (shan, tao) = opened(seated("caocao", [("shan", None), ("tao", None)], mode="five_player_identity", public=False))
         put_equipment(engine, "P1", "bagua_formation")
         view = set_players(seat(engine.observation_for("P1")), AI1={"hp": 1, "hand_count": 0})
         lord, loyalist = the(view, "P1"), the(view, "AI1")
@@ -403,7 +471,8 @@ class TheLordsSideTests(unittest.TestCase):
         self.assertEqual(_kill_prize(view, lord, loyalist, {"AI1": {"loyalist": 1.0}}, 1.0), -(A_SEAT + held))
         half = {"loyalist": 0.5, "rebel": 0.5}
         self.assertEqual(_kill_prize(view, lord, loyalist, {"AI1": half}, 0.5), round(REBEL_BOUNTY * 0.5) - round((A_SEAT + held) * 0.5))
-        # one of ten a rebel: the last vigour is worth 22 less to the lord than where the seat is no loyalist
+        # nine in ten a rebel (struck, ``REBEL_SUSPECT``) and one in ten his loyalist: the last vigour is worth 22 less
+        # to the lord than where the seat is no loyalist
         red = play("sha", card_of("sha", "hearts"), "AI1")
         at_one, at_two = {"AI1": {"loyalist": 0.1, "rebel": 0.9}}, {"AI1": {"loyalist": 0.0, "rebel": 1.0}}
         self.assertEqual(card_score(view, red, at_one) - card_score(view, red, at_two), -22)
@@ -413,14 +482,17 @@ class TheLordsSideTests(unittest.TestCase):
                          round(REBEL_BOUNTY * 0.8) - round(A_SEAT * 0.2))
 
     def test_what_the_lord_s_last_blow_bring_and_cost_him_by_what_the_seat_may_be(self):
-        engine, (_shan, _tao) = seated("caocao", [("shan", None), ("tao", None)], mode="five_player_identity")
+        engine, (_shan, _tao) = opened(seated("caocao", [("shan", None), ("tao", None)], mode="five_player_identity", public=False))
         put_equipment(engine, "P1", "bagua_formation")
         view = set_players(seat(engine.observation_for("P1")), AI1={"hp": 1, "hand_count": 0})
         lord, loyalist = the(view, "P1"), the(view, "AI1")
         red = play("sha", card_of("sha", "hearts"), "AI1")
-        third = {"loyalist": 0.1, "rebel": 0.6, "turncoat": 0.3}
-        self.assertEqual(_kill_prize(view, lord, loyalist, {"AI1": third}, 0.1), 3)      # six in ten a rebel, a tenth a loyalist
-        self.assertEqual((card_score(view, red, {"AI1": third}), card_score(set_players(view, AI1={"hp": 2}), red, {"AI1": third})), (106, 85))
+        third = {"loyalist": 0.1, "rebel": 0.8, "turncoat": 0.1}
+        self.assertEqual(_kill_prize(view, lord, loyalist, {"AI1": third}, 0.1), 6)      # eight in ten a rebel, a tenth a loyalist
+        self.assertEqual((card_score(view, red, {"AI1": third}), card_score(set_players(view, AI1={"hp": 2}), red, {"AI1": third})), (112, 88))
+        # a seat six tenths a rebel is not struck by the lord while a rebel lives (``REBEL_SUSPECT``), whatever the prize
+        six = {"loyalist": 0.1, "rebel": 0.6, "turncoat": 0.3}
+        self.assertEqual((_kill_prize(view, lord, loyalist, {"AI1": six}, 0.1), card_score(view, red, {"AI1": six})), (3, DECLINED))
         half = {"loyalist": 0.0, "rebel": 0.5, "turncoat": 0.5}
         self.assertEqual(_kill_prize(view, lord, loyalist, {"AI1": half}, 0.0), 9)       # half a rebel: half of what his death brings
         self.assertEqual(card_score(view, red, {"AI1": {"loyalist": 0.2, "rebel": 0.2, "turncoat": 0.6}}), DECLINED)
@@ -431,10 +503,10 @@ class TheLordsSideTests(unittest.TestCase):
         self.assertEqual((card_score(self.lord, duel, sure), card_score(set_players(self.lord, AI1={"hp": 1}), duel, sure)), (13, 63))
         rebel, beliefs = seat(self.engine.observation_for("AI2")), {"P1": {"lord": 1.0}, "AI1": {"loyalist": 1.0}, "AI2": {"rebel": 1.0}}
         at = lambda hp: card_score(set_players(rebel, AI1={"hp": hp}), play("duel", card_of("duel"), "AI1", by="AI2"), beliefs)
-        self.assertEqual((at(4), at(1)), (22, 54))           # a rebel's duel at a loyalist: a seat's death, and no rebel's bounty
+        self.assertEqual((at(4), at(1)), (25, 57))           # a rebel's duel at the loyalist: 3 for who he is, a seat's death and no bounty
 
     def test_fanjian_at_the_last_vigour_carries_the_prize_of_the_kill(self):
-        engine, _ = seated("zhouyu", [], mode="five_player_identity")
+        engine, _ = opened(seated("zhouyu", [], mode="five_player_identity"))
         view = seat(engine.observation_for("P1"))
         fanjian, sure = lent("fanjian", "AI2"), {"AI2": {"loyalist": 0.0, "rebel": 1.0}}
         self.assertEqual((skill_score(view, fanjian), skill_score(set_players(view, AI2={"hp": 1}), fanjian)), (31, 68))
@@ -447,7 +519,7 @@ class TheLordsSideTests(unittest.TestCase):
         self.assertEqual(_heal_worth(wounded, the(wounded, "P1"), the(wounded, "AI1"), {"AI1": {"loyalist": 1.0}}), HEAL + 12)
 
     def test_the_lord_calls_for_a_kill_only_at_a_seat_it_may_hurt(self):
-        liubei = five("liubei")
+        liubei = opened(five("liubei"))
         call, view = skill("jijiang", "AI2"), liubei.observation_for("P1")
         self.assertEqual((skill_score(view, call, role_priors(view)), skill_score(seen(view, "AI2", "sha", "P1"), call, None)), (-10, 74))
 
@@ -455,22 +527,25 @@ class TheLordsSideTests(unittest.TestCase):
 class HiddenSeatsInThePromptsTests(unittest.TestCase):
     """The rules that ask for a seat -- 突袭, 流离, 方天画戟, the follow-up of 青龙偃月刀 -- go by ``is_against`` as the
     cards do: a hidden seat believed half and half is left out as surely as a loyalist would be, and one believed
-    against is taken.  Until #31 they asked only that the seat be not more on the computer's side than against it."""
+    against is taken.  The computer is the LORD here, so a seat is against it where it is believed a rebel
+    ``REBEL_SUSPECT`` surely (since 2026-12-29; before, the lord's side asked only that the seat be on it less surely
+    than ``SURELY_AGAINST``, and left a seat believed a rebel eight times in ten alone).  Until #31 these rules asked only
+    that the seat be not more on the computer's side than against it."""
 
     def test_tuxi_takes_from_a_hidden_seat_believed_against_and_from_none_believed_half(self):
-        engine, _ = seated("zhangliao", [], mode="five_player_identity", public=False)
+        engine, _ = opened(seated("zhangliao", [], mode="five_player_identity", public=False))
         view = seat(engine.observation_for("P1"))
         beliefs = lambda loyal: {**role_priors(view), "AI2": {"loyalist": loyal, "rebel": 1 - loyal}, "AI3": {"loyalist": 0.5, "rebel": 0.5}}
         trigger = asked("tuxi", option("yes", "yes"), option("pass", "pass"))
-        self.assertEqual([skill_option(view, trigger, beliefs(loyal))[0] for loyal in (0.5, 0.15, 0.1)], ["pass", "pass", "yes"])
+        self.assertEqual([skill_option(view, trigger, beliefs(loyal))[0] for loyal in (0.5, 0.3, 0.1)], ["pass", "pass", "yes"])
         targets = asked("tuxi_targets", *(option(f"target:{who}", "target", who) for who in ("AI1", "AI2", "AI3", "AI4")), most=2)
         held = {who: {"hand_count": count} for who, count in (("AI1", 0), ("AI2", 3), ("AI3", 5), ("AI4", 0))}
-        self.assertEqual([skill_option(seat(view, **held), targets, beliefs(loyal)) for loyal in (0.5, 0.15, 0.1)],
+        self.assertEqual([skill_option(seat(view, **held), targets, beliefs(loyal)) for loyal in (0.5, 0.3, 0.1)],
                          [None, None, ("target:AI2", "the_seats_against_it_that_hold_the_most")])     # None: no seat against, so no rule of its own
 
     def test_liuli_sends_the_kill_on_to_a_seat_believed_against_and_never_to_one_believed_half(self):
-        engine, ids = seated("daqiao", [("borrow_sword", None), ("shan", None)], mode="five_player_identity",
-                             roles=("lord", "rebel", "rebel", "loyalist", "loyalist"), public=False)
+        engine, ids = opened(seated("daqiao", [("borrow_sword", None), ("shan", None)], mode="five_player_identity",
+                                    roles=("lord", "rebel", "rebel", "loyalist", "loyalist"), public=False))
         ids.append(put_equipment(engine, "P1", "qinggang_sword"))          # reach two: the next seat and the one after it
         view = seat(engine.observation_for("P1"))
         send = asked("liuli", option("pass", "pass"), *(option(f"discard:{card}", "discard", card) for card in ids),
@@ -485,31 +560,49 @@ class HiddenSeatsInThePromptsTests(unittest.TestCase):
         named = "the_seat_against_the_computer_that_is_easiest_to_hurt"
         self.assertEqual((skill_option(easier, targets, beliefs(AI2=half, AI3=against)), skill_option(view, targets, beliefs(AI2=against, AI3=half))),
                          (("target:AI3", named), ("target:AI2", named)))
-        # and of those believed against the easier to hurt comes first, not the more surely against
+        # of those believed against the easier to hurt comes first, not the more surely against
         near_dying = set_players(view, AI3={"hp": 1, "max_hp": 4, "hand_count": 0})
         self.assertEqual(skill_option(near_dying, targets, beliefs(AI2={"loyalist": 0.0, "rebel": 1.0}, AI3={"loyalist": 0.1, "rebel": 0.9})),
                          ("target:AI3", named))
+        # where the engine offers no seat against (what is legal is decided by the card thrown away, which the view
+        # does not retrace): the one least on the computer's side -- a hidden seat at the prior before the lord, the
+        # lord with nothing in hand too (until 2026-12-29 the easier to hurt came first, and the lord was named)
+        engine, ids = opened(seated("daqiao", [("borrow_sword", None), ("shan", None)], mode="five_player_identity",
+                                    roles=("lord", "loyalist", "rebel", "rebel", "loyalist"), public=False))
+        put_equipment(engine, "P1", "qinggang_sword")
+        loyal = set_players(seat(engine.observation_for("AI4")), AI3={"alive": False, "identity": "rebel"})
+        only_friends = asked("liuli_target", option("target:P1", "target", "P1"), option("target:AI1", "target", "AI1"), source_id="AI2")
+        self.assertEqual((skill_option(loyal, only_friends, None), skill_option(set_players(loyal, P1={"hand_count": 0}), only_friends, None)),
+                         (("target:AI1", named), ("target:AI1", named)))
+        # the lord with his loyalist and the turncoat to choose from: the turncoat is nobody's, and takes the 杀
+        lord = opened(seated("daqiao", [("shan", None)], mode="five_player_identity")[0]).observation_for("P1")
+        either = asked("liuli_target", option("target:AI1", "target", "AI1"), option("target:AI4", "target", "AI4"), source_id="AI2")
+        self.assertEqual((skill_option(lord, either, None), skill_option(set_players(lord, AI1={"hand_count": 0}), either, None)),
+                         (("target:AI4", named), ("target:AI4", named)))
 
     def test_the_blade_goes_on_at_a_hidden_seat_believed_against_and_not_at_one_believed_half(self):
-        engine, (_tao, _flash, _kill, other) = seated("zhangfei", [("tao", None), ("shan", None), ("sha", None), ("sha", None)],
-                                                      mode="five_player_identity", roles=FIVE, public=False)
+        engine, (_tao, _flash, _kill, other) = opened(seated(
+            "zhangfei", [("tao", None), ("shan", None), ("sha", None), ("sha", None)], mode="five_player_identity", roles=FIVE,
+            public=False))
         blade = asked("qinglong_followup", option("stop", "pass"), option(f"continue:{other}", "continue", other))
         aimed = forced(engine.observation_for("P1"), "AI2", "AI3")           # a borrowed sword makes the computer 杀 AI2
         beliefs = lambda believed: {**role_priors(aimed), "AI2": believed}
         left = ("stop", "the_seat_is_on_the_computer_s_side")
-        self.assertEqual([by_rule(aimed, blade, beliefs(believed)) for believed in (PRIOR, {"loyalist": 0.5, "rebel": 0.5}, {"loyalist": 0.15, "rebel": 0.85})],
+        self.assertEqual([by_rule(aimed, blade, beliefs(believed)) for believed in (PRIOR, {"loyalist": 0.5, "rebel": 0.5}, {"loyalist": 0.3, "rebel": 0.7})],
                          [left] * 3)
         self.assertEqual(by_rule(aimed, blade, beliefs({"loyalist": 0.1, "rebel": 0.9})), (f"continue:{other}", "the_kill_worth_the_least_kept"))
 
     def test_the_halberd_adds_a_hidden_seat_believed_against_and_never_one_believed_half(self):
-        view = seat(five("sunquan", FIVE, public=False).observation_for("P1"))
+        view = seat(opened(five("sunquan", FIVE, public=False)).observation_for("P1"))
         request = asked("halberd_targets", option("target:AI3", "target", "AI3"), option("target:AI1", "target", "AI1"),
                         option("target:AI2", "target", "AI2"), option("target:AI4", "target", "AI4"), most=2)
         beliefs = lambda **seats: {**role_priors(view), **seats}
         added = "the_seats_against_the_computer_that_are_easiest_to_hurt"
         self.assertEqual(by_rule(view, request, beliefs()), ((), "no_seat_against_the_computer_to_add"))
         self.assertEqual(by_rule(view, request, beliefs(AI2={"loyalist": 0.5, "rebel": 0.5}, AI3={"loyalist": 0.1, "rebel": 0.9})), ("target:AI3", added))
-        self.assertEqual(by_rule(view, request, beliefs(AI2={"loyalist": 0.2, "rebel": 0.8}, AI3={"loyalist": 0.1, "rebel": 0.9})), ("target:AI3", added))
+        # both believed rebels more surely than REBEL_SUSPECT: both are added, the easier to hurt first
+        self.assertEqual(by_rule(view, request, beliefs(AI2={"loyalist": 0.2, "rebel": 0.8}, AI3={"loyalist": 0.1, "rebel": 0.9})),
+                         (("target:AI2", "target:AI3"), added))
 
 
 class RebelTests(unittest.TestCase):
@@ -517,7 +610,7 @@ class RebelTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.rebel = seat(five().observation_for("AI2"))
+        cls.rebel = seat(opened(five()).observation_for("AI2"))
 
     def test_the_lord_s_last_vigour_is_the_game(self):
         red, beliefs = play("sha", card_of("sha", "hearts"), "P1", by="AI2"), {"P1": {"lord": 1.0}, "AI2": {"rebel": 1.0}}
@@ -540,7 +633,7 @@ class PlayTests(unittest.TestCase):
     """What the computer does with it, every way it is made."""
 
     def test_every_difficulty_leaves_a_seat_that_has_shown_nothing_alone_and_fights_one_that_struck_the_lord(self):
-        view = seat(five("caocao").observation_for("P1"))
+        view = seat(opened(five("caocao")).observation_for("P1"))
         red = play("sha", card_of("sha", "hearts"), "AI3")
         for name, policy in all_policies().items():
             with self.subTest(policy=name):

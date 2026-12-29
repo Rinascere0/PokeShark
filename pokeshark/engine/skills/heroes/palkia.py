@@ -85,8 +85,12 @@ class Yakong(Skill):
         try:
             card, seats = yield from g.ask_segment(
                 self, holder,
+                # the context tells the computer's rule for the card's place at whom the card is aimed and by whom
+                # (``ai_wild._yakong_card``): it is asked for the card BEFORE the place of the seat, and has to know
+                # whether any seat the card may be turned on to is one it may hurt (2026-12-29)
                 Slot.cards(f"{self.id}:card", self.name, "弃置一张牌，将目标转移。", cards, category="use", pick="least",
-                           asked={"optional": True, "word": "不发动", "want": True}),
+                           asked={"optional": True, "word": "不发动", "want": True},
+                           context={"target_id": ev.target, "source_id": ev.source}),
                 Slot.seats(f"{self.id}:seat", self.name, "转移至另一名与你距离不大于1的角色。",
                            lambda before, named: others if before and before[0] else None, pick="enemy", holds=True))
         except Declined:

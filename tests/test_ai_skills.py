@@ -223,7 +223,8 @@ class LentCardTests(unittest.TestCase):
     def test_jijiang_is_worth_a_kill_at_a_seat_against_the_lord_and_nothing_at_one_on_his_side(self):
         engine, _ = seated("liubei", [], mode="five_player_identity")
         view = seat(engine.observation_for("P1"))
-        self.assertEqual([skill_score(view, lent("jijiang", who)) for who in ("AI1", "AI2", "AI3", "AI4")], [-10, 74, 74, 74])
+        # ...and nothing at the turncoat while a rebel lives (since 2026-12-29: 74 until that day, a turncoat being nobody's ally)
+        self.assertEqual([skill_score(view, lent("jijiang", who)) for who in ("AI1", "AI2", "AI3", "AI4")], [-10, 74, 74, -10])
         self.assertEqual(skill_score(seat(view, AI2={"hp": 2, "hand_count": 4}), lent("jijiang", "AI2")), 76)
 
 
@@ -363,10 +364,12 @@ class LijianTests(unittest.TestCase):
 
     def test_lijian_is_worth_the_damage_expected_between_two_seats_against_the_computer_and_nothing_between_one_on_its_side(self):
         self.assertEqual(skill_score(self.view, lent("lijian", "AI2", "AI3", cards=[self.card])), 38)
-        self.assertEqual(skill_score(self.view, lent("lijian", "AI2", "AI4", cards=[self.card])), 38)      # a turncoat is nobody's ally
-        # a loyalist and a rebel, as much at stake on either side: the rebel begins, for it is the likelier to run out first
-        self.assertEqual(skill_score(self.view, lent("lijian", "AI1", "AI2", cards=[self.card])), 11)
-        self.assertEqual(skill_score(self.view, lent("lijian", "AI1", "AI3", cards=[self.card])), 11)
+        self.assertEqual(skill_score(self.view, lent("lijian", "AI2", "AI4", cards=[self.card])), DECLINED)     # the turncoat is not struck while a rebel lives
+        # a loyalist and a rebel: both take their chance of the wound, so the loyalist is never set on one (since
+        # 2026-12-29: until that day the duel was worth 11, the rebel beginning -- and a loyalist set the lord on a
+        # rebel five times in four hundred games)
+        self.assertEqual(skill_score(self.view, lent("lijian", "AI1", "AI2", cards=[self.card])), DECLINED)
+        self.assertEqual(skill_score(self.view, lent("lijian", "AI1", "AI3", cards=[self.card])), DECLINED)
         self.assertEqual(skill_score(seat(self.view, AI1={"hp": 4, "hand_count": 0}), lent("lijian", "AI1", "AI2", cards=[self.card])), DECLINED)
         self.assertEqual(skill_score(seat(self.view, AI2={"hp": 1, "hand_count": 4}), lent("lijian", "AI2", "AI3", cards=[self.card])), 59)
         engine, (card,) = seated("diaochan", [("borrow_sword", None)], mode="five_player_identity",
@@ -476,7 +479,7 @@ class TuxiTests(unittest.TestCase):
         two = {**cards, "AI2": {"hand_count": 0}, "AI3": {"hand_count": 2}, "AI4": {"hand_count": 0}}
         self.assertEqual(answer(seat(view, **two), armed), ("pass", "the_cards_drawn_are_worth_more"))     # one seat with two cards
         targets = asked("tuxi_targets", *(option(f"target:{who}", "target", who) for who in ("AI1", "AI2", "AI3", "AI4")), most=2)
-        self.assertEqual(answer(seat(view, **cards), targets), (("target:AI2", "target:AI4"), "the_seats_against_it_that_hold_the_most"))
+        self.assertEqual(answer(seat(view, **cards), targets), (("target:AI2", "target:AI3"), "the_seats_against_it_that_hold_the_most"))    # the turncoat is left out while a rebel lives
         # what is believed of a hidden seat stands before how much it holds: the seat nine in ten believed a rebel,
         # with five cards, before the certain rebel with three (until #31 a quarter believed an ally was taken from
         # too); a seat a quarter believed an ally is left alone altogether (``ai_beliefs.is_against``)
@@ -486,7 +489,11 @@ class TuxiTests(unittest.TestCase):
         beliefs = lambda ai3: {**role_priors(view), "AI2": {"rebel": 1.0}, "AI3": ai3}
         self.assertEqual(skill_option(seat(view, **held), targets, beliefs({"rebel": 0.9, "loyalist": 0.1})),
                          (("target:AI3", "target:AI2"), "the_seats_against_it_that_hold_the_most"))
+        # three in four a rebel is struck too, since 2026-12-29 (the lord goes for a seat believed a rebel
+        # ``REBEL_SUSPECT`` surely; until that day a quarter believed an ally was left alone)
         self.assertEqual(skill_option(seat(view, **held), targets, beliefs({"rebel": 0.75, "loyalist": 0.25})),
+                         (("target:AI3", "target:AI2"), "the_seats_against_it_that_hold_the_most"))
+        self.assertEqual(skill_option(seat(view, **held), targets, beliefs({"rebel": 0.74, "loyalist": 0.26})),
                          ("target:AI2", "the_seats_against_it_that_hold_the_most"))
 
 
@@ -544,6 +551,17 @@ class LiuliTests(unittest.TestCase):
         self.assertEqual(answer(near_dying, targets), ("target:AI2", "the_seat_against_the_computer_that_is_easiest_to_hurt"))  # never a loyalist
         walled = hero(seat(view, AI2={"hp": 4, "hand_count": 0}), "AI2", "zhugeliang")
         self.assertEqual(answer(walled, self.asked(ids)), ("pass", "no_seat_against_the_computer_is_in_reach"))              # 空城: the 杀 would not go on
+
+    def test_the_reach_is_the_computer_s_attack_range_and_nothing_more(self):
+        """A 青釭剑 reaches two.  The rebel next to the computer threw the 杀 (spared), the other is two seats away
+        behind a +1 马 -- three: out of reach, and the card is kept.  (Until 2026-12-29 the rule added the weapon's
+        reach to one, and thought such a seat within reach.)"""
+        engine, ids, _view = self.scene()
+        put_equipment(engine, "P1", "qinggang_sword")
+        put_equipment(engine, "AI2", "jueying")
+        view = seat(engine.observation_for("P1"))
+        self.assertEqual(dict(view.distances_from_viewer), {"P1": 0, "AI1": 1, "AI2": 3, "AI3": 2, "AI4": 1})
+        self.assertEqual(answer(view, self.asked(ids)), ("pass", "no_seat_against_the_computer_is_in_reach"))
 
     def test_liuli_does_not_throw_away_what_keeps_the_seat_in_reach(self):
         engine, ids, view = self.scene()
@@ -738,15 +756,18 @@ class LijianByBeliefTests(unittest.TestCase):
     def test_a_rebel_s_lijian_names_the_lord_and_never_a_seat_known_to_be_a_fellow_rebel(self):
         view, card = self.table(public=True)
         self.assertEqual([skill_score(view, lent("lijian", "AI1", who, cards=[card])) for who in ("AI2", "AI3", "AI4")],
-                         [38, 11, 38])                    # the lord and the loyalist; the lord and the turncoat; never the loyalist and the fellow rebel
+                         [38, DECLINED, 38])              # the lord and the loyalist; the lord and the turncoat; never the lord and the fellow rebel
 
     def test_where_the_other_seats_are_hidden_the_rebel_goes_by_the_roles_that_are_left(self):
-        # a hidden seat is a loyalist, a rebel or the turncoat, one in three each: it is worth hurting (two in three it is
-        # not a fellow rebel), the lord the more -- and the lord begins against it, for the hidden seat is the likelier to run out
+        # a hidden seat is a loyalist, a rebel or the turncoat, one in three each: a fellow rebel one time in three,
+        # and the rebels set no duel it may take (since 2026-12-29; until that day the third of a damage expected was
+        # worth 29) -- one the rebels are sure is no fellow of theirs (it struck a seat that is one of theirs) is
         view, card = self.table(public=False)
-        self.assertEqual([skill_score(view, lent("lijian", "AI1", who, cards=[card])) for who in ("AI2", "AI3", "AI4")], [29, 29, 29])
+        self.assertEqual([skill_score(view, lent("lijian", "AI1", who, cards=[card])) for who in ("AI2", "AI3", "AI4")], [DECLINED] * 3)
         self.assertEqual([skill_score(view, lent("lijian", who, other, cards=[card])) for who, other in (("AI2", "AI3"), ("AI3", "AI4"))],
-                         [11, 11])                       # two hidden seats: a third of a damage expected, for a card to spare
+                         [DECLINED, DECLINED])
+        sure = {**role_priors(view), "P1": {"rebel": 1.0}, "AI1": {"lord": 1.0}, "AI4": {"rebel": 0.0, "loyalist": 0.5, "turncoat": 0.5}}
+        self.assertEqual(skill_score(view, lent("lijian", "AI1", "AI4", cards=[card]), sure), 38)
 
 
 if __name__ == "__main__":
