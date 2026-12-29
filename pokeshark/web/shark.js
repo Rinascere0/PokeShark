@@ -3022,6 +3022,20 @@
      * 58 hundredths of its frame at its widest (148 of 256 px, measured on the atlas) and its middle stands 9 px left of and
      * 12.5 px under the frame's own, so the frame is drawn the larger (``FX_SCRAP_SPAN``) and its anchor is moved the other
      * way (``FX_SCRAP_OFF``): the burst breaks over the middle of the pile's card */
+    var FX_HOP_MS = 200, FX_AIM_STEP = 120, FX_CHAIN_STEP = 90, FX_CHAIN_IN = 350, FX_CHAIN_LOCK = 500, FX_CHAIN_SHARE = 1.8;
+    /* the iron chain of the second round (the spec's 3.2): a blow it carries flies from one victim's picture to the next in
+     * 200 ms (160–260); the chains of the card run to its targets 120 ms apart; the locks and the breaks of several seats
+     * stand 90 ms apart; the standing chains of a seat come in 350 ms after its lock and are whole by 500, when the lock is
+     * over; the lock and the break are drawn 1.8 times the short side of the picture (their ink fills about three quarters of
+     * a frame at its most) */
+    var CARRIED_LINE = /^连环状态传导此([火雷])伤害至(.+?)。$/, RELEASE_LINE = /^(.+?)解除连环状态。$/,
+        CHAIN_LINE = /^(.+?)(?:横置武将牌，进入连环状态|重置武将牌，脱离连环状态)。$/;
+    /* how the rules write the chain: a blow carried to the seats named (of fire or of thunder), a group unchained (the
+     * others, then the one struck first), a seat chained by the card or let go by it.  They are read to know WHO is meant and
+     * in what order the rules did it; whether a seat is chained is what its states say */
+    var CARRIED_AS = {火: 'fire', 雷: 'thunder'};
+    var FX_ARC = '#a9c6ff', FX_KIND = {fire: '#ffb46a', thunder: '#a9c6ff'};
+    /* the colours of a flash of lightning and of the light on the one a carried blow starts from */
     /* the least time between two sounds of a kind, and how many sound at once at most */
     var FX_VICTORY = 2250;
     /* how long the end of a game that is won is held back for its show at speed 1: the victory's delay (650) and its
@@ -3034,7 +3048,7 @@
     var FX_GOLD = '#e9cb84', FX_LINK = 'rgba(214, 184, 121, 0.6)';
     /* the colours of what is drawn over the table (the design's 1.1): damage, recovery, a shield, a miss, gold, a chain */
     var FX_SOUNDS = {card_select: 0.2, card_move: 0.2, slash: 0.35, impact: 0.45, fire: 0.35, thunder: 0.35, dodge: 0.3, heal: 0.3,
-                     shield: 0.3, equip: 0.25, shatter: 0.25, awaken: 0.4};
+                     shield: 0.3, equip: 0.25, shatter: 0.25, awaken: 0.4, chain_lock: 0.3, chain_break: 0.3};
     /* the volume each of the kit's sounds is played at (the design's 9) */
     var KILLS = ['sha', 'sha_fire', 'sha_thunder'];
     /* every kind of 杀 */
@@ -3072,7 +3086,9 @@
         lightning: {landed: 'fog'},
         indulgence: {landed: 'moon', mist: true},
         bingliang: {landed: 'seal', link: true},
-        iron_chain: {link: true},
+        iron_chain: {aim: true},
+        // 铁索连环: the first round's short chain runs from the one who used it to every seat it is for (``aimed``); the lock,
+        // the standing chains, the conduction and the break are told by the rules (the second round's 3.2)
         borrow_sword: {mark: 'seal'},
         fire_attack: {cut: true},
         // 过河拆桥 plays nothing where its card was taken from (until the second round the card broke on the seat): the card
@@ -3186,6 +3202,12 @@
         return (kit && (kit.manifest[id] || (kit.r2 && kit.r2.atlases && kit.r2.atlases[id]))) || null;
     }
 
+    /** What the kit says of the texture ``id``: the second pack's alone (the first kit's textures are the field's, had by
+     * name: ``FieldFx``). */
+    function textureOf(kit, id) {
+        return (kit && kit.r2 && kit.r2.textures && kit.r2.textures[id]) || null;
+    }
+
     /** The frame of an atlas at ``elapsed`` ms of it: of one that loops, the turn it is in; of one that plays once, none once it
      * is over (−1).  The snowflakes are no animation: a style is chosen (``variant``), never a frame by time. */
     function frameOf(entry, elapsed, variant) {
@@ -3213,7 +3235,8 @@
         this.loading = {};
         this.failed = {};
         this.standing = [];
-        /* what is drawn every frame while it stands: the chain between seats that are chained, the way to a seat I chose */
+        /* what is drawn every frame while it stands: the chains over the pictures of the seats that are chained, a copy of a */
+        /* picture that moves, the way to a seat I chose */
         this.lost = 0;
         /* how many jobs were dropped for want of room or of their atlas: said by a probe of the page */
     }
@@ -3234,7 +3257,7 @@
      * and kept: on a page that is short of power the least recently used are let go of.  One that cannot be read is not
      * asked for again. */
     BattleFx.prototype.need = function (id) {
-        var fx = this, entry = atlasOf(this.kit, id), image;
+        var fx = this, entry = atlasOf(this.kit, id) || textureOf(this.kit, id), image;
         if (!entry || !root.Image) return;
         if (this.images[id]) {
             this.order.splice(this.order.indexOf(id), 1);
@@ -3551,7 +3574,45 @@
             context.restore();
         } else if (job.stroke === 'link' && from && to) {
             this.chain(context, from, to, Math.min(1, t * 4) * Math.min(1, fade * 2.5) * job.alpha, job.colour);
+        } else if (job.stroke === 'arc' && from && to) {
+            /* a flash of lightning from one picture to the next (the chain's conduction): run in the first quarter of its
+             * time, going out in the last */
+            this.arc(context, from, to, Math.min(1, t * 4) * Math.min(1, fade * 2.5) * job.alpha, job.colour, Math.floor(t * 8));
         }
+    };
+
+    /** A flash of lightning from ``from`` to ``to`` (both in the canvas's coordinates): a jagged line that runs straight on
+     * the whole, stepping aside at random -- another step at every ``phase``, that it flickers --, wide and faint under a
+     * thin bright one. */
+    BattleFx.prototype.arc = function (context, from, to, alpha, colour, phase) {
+        var length = Math.hypot(to.x - from.x, to.y - from.y), steps = Math.max(3, Math.round(length / 26)), reach = Math.min(16, length * 0.12);
+        var index, share, x, y, aside;
+        if (length < 2 || alpha <= 0) return;
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.strokeStyle = colour || FX_ARC;
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        for (index = 0; index <= steps; index += 1) {
+            share = index / steps;
+            x = from.x + (to.x - from.x) * share;
+            y = from.y + (to.y - from.y) * share;
+            if (index && index < steps) {
+                aside = Math.sin(index * 12.9898 + phase * 78.233) * 43758.5453;          // a number of its own per step and phase
+                aside = (aside - Math.floor(aside)) * 2 - 1;
+                x += -(to.y - from.y) / length * aside * reach;
+                y += (to.x - from.x) / length * aside * reach;
+            }
+            if (index) context.lineTo(x, y);
+            else context.moveTo(x, y);
+        }
+        context.globalAlpha = alpha * 0.35;
+        context.lineWidth = 5;
+        context.stroke();
+        context.globalAlpha = alpha;
+        context.lineWidth = 1.6;
+        context.stroke();
+        context.restore();
     };
 
     /** A chain from ``from`` to ``to`` (both in the canvas's coordinates): a link every sixteen pixels along a curve that
@@ -3948,10 +4009,15 @@
         }
     };
 
+    /** The address of the sound ``name``: the first kit's, or the second pack's. */
+    function soundOf(kit, name) {
+        return (kit.sfx && kit.sfx[name]) || (kit.r2 && kit.r2.sfx && kit.r2.sfx[name] && kit.r2.sfx[name].file) || null;
+    }
+
     FxSounds.prototype.buffer = function (name) {
         var context = this.context, sounds = this;
         if (!this.buffers[name] && root.fetch) {
-            this.buffers[name] = root.fetch(artUrl(this.base, this.kit.sfx[name])).then(function (answer) {
+            this.buffers[name] = root.fetch(artUrl(this.base, soundOf(this.kit, name))).then(function (answer) {
                 return answer.arrayBuffer();
             }).then(function (data) {
                 return new Promise(function (resolve) { context.decodeAudioData(data, resolve, function () { resolve(null); }); });
@@ -3962,7 +4028,7 @@
 
     FxSounds.prototype.play = function (name) {
         var context = this.context, sounds = this, now, gain, source;
-        if (!context || !this.kit || !this.kit.sfx[name] || context.state !== 'running' || this.state.mute) return false;
+        if (!context || !this.kit || !soundOf(this.kit, name) || context.state !== 'running' || this.state.mute) return false;
         now = Date.now();
         if (this.last[name] !== undefined && now - this.last[name] < FX_COOL) return false;
         if (this.voices >= FX_VOICES) return false;
@@ -4133,6 +4199,8 @@
          * shake of a 决斗's answer */
         this.duels = [];
         /* the 决斗 being resolved, the innermost last */
+        this.unchain();
+        /* nothing of the iron chain: no batch, no lock, no break */
         this.front.clear();
         this.front.standing = [];
         this.back.set(null, null);
@@ -4362,6 +4430,7 @@
     /** Off the table: nothing is shown and nothing is kept (the design's 10: leaving the table ends every animation, timer
      * and sound, and the next game starts from its own first model). */
     Show.prototype.quiet = function () {
+        this.unchain();
         this.front.clear();
         this.front.standing = [];
         this.back.set(null, null);
@@ -4834,21 +4903,26 @@
 
     // what is drawn every frame while it stands
 
-    /** The chain between seats that are chained, and the fine dashed way from my card to a seat I chose for what is down
+    /** The chains over the pictures of the seats that are chained (the second round's 3.2: every chained seat its own two
+     * strips, never a line from one seat to another), the copies of pictures that move, and the fine dashed way from my
+     * card to a seat I chose for what is down
      * (the design's 7).  Read again whenever the model is drawn. */
     Show.prototype.standing = function (model) {
-        var page = this.page, show = this, list = [], chained = [], mine, time = this.time;
-        if (!root.document) return;
-        model.seats.forEach(function (seat) {
-            if (seat.states.some(function (one) { return one.id === 'chained'; })) chained.push(seat.id);
-        });
-        if (chained.length > 1 && !this.state.reduced && this.state.mode !== 'fast') {
-            chained.slice(1).forEach(function (id, index) {
-                list.push({key: 'chain:' + chained[index] + ':' + id, still: true, from: chained[index], to: id, draw: function (context, fx) {
-                    var from = show.figure(this.from), to = show.figure(this.to);
-                    if (from && to) fx.chain(context, fx.point(from), fx.point(to), 0.32);
-                }});
+        var page = this.page, show = this, list = [], mine, time = this.time;
+        /* the chains of every seat the model has chained, and those of a seat whose release is told but whose break has not
+         * begun yet (the list is the show's to read where nothing is laid out) -- where the theme has the second pack */
+        if (textureOf(this.front.kit, 'chain_strip')) {
+            model.seats.forEach(function (seat) {
+                if (seat.states.some(function (one) { return one.id === 'chained'; })) list.push(show.bound(seat.id));
             });
+            Object.keys(this.loose).forEach(function (id) {
+                if (time < show.loose[id]) list.push(show.bound(id));
+                else delete show.loose[id];
+            });
+        }
+        if (!root.document) {
+            this.front.standing = list;
+            return;
         }
         mine = this.state.mine;
         if (mine && !this.state.reduced && this.state.mode !== 'fast') {
@@ -4903,6 +4977,7 @@
         var fresh = !!stage.kind && key !== this.cueKey;
         this.cueKey = key;
         this.askedNow = {};
+        this.chainLines(model.log, now);
         this.lines(model.log, now);
         /* the cue ``result`` closes the use AFTER what the rules confirm with the same model: the vigour that came back by
          * the 桃 just used is its own -- one ring, heard once --, not a second show of it */
@@ -4953,6 +5028,7 @@
         if (spec.wave) targets.forEach(function (id, at) { show.at(id, spec.wave, {delay: at * 65, scale: big, tag: open.id}); });
         if (spec.mark && targets.length) this.at(targets[0], spec.mark, {scale: 0.6, delay: 120, tag: open.id});
         if (spec.link && targets.length > 1) this.link(targets[0], targets[1], open.id);
+        if (spec.aim) this.aimed(source, targets, open.id);
         if (spec.tipsy) this.tipsy[source] = this.turn();
         if (spec.sound && !spec.atEffect) this.sound(spec.sound);
         else if (card && card.category === 'trick') this.sound('card_move');     // a card that acts later is heard as it acts
@@ -5160,9 +5236,14 @@
             var fell = before[id].hp - now[id].hp;
             /* what the cue says it took; where it says no number -- or none, and vigour went all the same -- what really went */
             var lost = said === null || (said === 0 && fell > 0) ? Math.max(1, fell) : said;
-            show.cut(source, id, lost, index * 70, lines[id] || stage.line);
+            var line = lines[id] || stage.line, nature = natureOf(line) || (open ? KILL_NATURE[open.kind] : null) || null;
+            /* a blow the rules say the chain carried to this seat lands as a hop off the one before it (``hopped``); every
+             * other blow is dealt by whoever dealt it (``cut``) */
+            var batch = show.conduction(id, nature);
+            if (batch) show.hopped(batch, id, lost, batch.nature, index * 70, source, line);
+            else show.cut(source, id, lost, index * 70, line);
             if (open) open.told[id] = lost ? 'struck' : 'spared';
-            show.carried(id, before, index);
+            show.stricken(id, nature, lost, before);
         });
     };
 
@@ -5273,16 +5354,217 @@
         if (combo.count > 1) this.seat(this.front.popup('x' + combo.count, this.corner(source), {plate: this.cardOf(source), delay: delay + 240, size: 18, colour: FX_GOLD}), source);
     };
 
-    /** 铁索连环: a seat that was chained and is not any more took a blow of fire or of thunder, and it was carried on
-     * along the chain to every seat that was chained with it (their own cues follow). */
-    Show.prototype.carried = function (id, before, index) {
-        var show = this, was = before[id];
-        if (!inList(was.states, 'chained')) return;
-        Object.keys(before).forEach(function (other, at) {
-            if (other !== id && before[other].alive && inList(before[other].states, 'chained')) {
-                show.link(id, other);
-            }
+
+    // the iron chain (the spec's 3.2): the lock, the chains that stand, the conduction, the break
+
+    Show.prototype.unchain = function () {
+        this.batches = [];
+        /* the blows the chain is carrying, the innermost last: ``{nature, names, told, first, origin}`` */
+        this.lastBlow = null;
+        /* the last blow of fire or of thunder that a seat which was chained lost by: where a carried blow starts */
+        this.bounds = {};
+        /* by seat, the moment of the show's clock its lock began (its standing chains come in from 350 ms after it) */
+        this.loose = {};
+        /* by seat, the moment its break begins: its standing chains stand till then */
+        this.chainOrder = [];
+        /* the seats the rules named in the lines of the chain that came with this model, in their order */
+    };
+
+    /** The lines of the chain among those that came with the model (read before anything else reads them): who is meant is
+     * read off the names by the seats of the model; whether a seat is chained is its states' to say (``changed``).  A line
+     * that says a blow is carried opens a batch; one that says seats are unchained closes the batches carried to them; the
+     * lines of a seat chained, let go by the card or unchained give the order of this model's locks and breaks (the rules
+     * write the others first and the one struck first last: so the breaks go). */
+    Show.prototype.chainLines = function (log, now) {
+        var show = this, order = [], named;
+        this.chainOrder = order;
+        (log || []).forEach(function (line) {
+            var text = line.text || '', found = CARRIED_LINE.exec(text);
+            if (found) return show.conducted(CARRIED_AS[found[1]] || 'fire', show.seatsNamed(found[2], now));
+            found = RELEASE_LINE.exec(text);
+            if (found) { named = show.seatsNamed(found[1], now); order.push.apply(order, named); return show.released(named); }
+            found = CHAIN_LINE.exec(text);
+            if (found) order.push.apply(order, show.seatsNamed(found[1], now));
         });
+    };
+
+    Show.prototype.seatsNamed = function (names, now) {
+        /* the seats whose heroes' names stand in ``names`` (the rules separate them by 、, and by 与 before the one struck
+         * first), in the order they are written; a name no seat has is nobody's */
+        var seats = now || {};
+        return names.split(/[、与]/).map(function (name) {
+            var found = null;
+            Object.keys(seats).forEach(function (id) { if (seats[id].name === name) found = id; });
+            return found;
+        }).filter(function (id) { return id !== null; });
+    };
+
+    Show.prototype.conducted = function (nature, names) {
+        /* the rules say a blow of ``nature`` is carried to ``names``, in their order: a batch.  It starts where the last blow
+         * of that nature was dealt to a seat that was chained (``lastBlow``: the one struck first -- its picture's middle as
+         * it stood then, kept for when it is down by now --); where the show never saw that blow, nowhere: the hits are drawn
+         * and nothing flies */
+        var last = this.lastBlow, first = last && last.nature === nature ? last : null;
+        this.batches.push({nature: nature, names: names, told: {}, first: first, origin: first, at: this.time});
+        this.lastBlow = null;
+    };
+
+    Show.prototype.released = function (names) {
+        /* the rules say ``names`` are unchained: the batches carried to them are over */
+        this.batches = this.batches.filter(function (batch) {
+            return !batch.names.length || !batch.names.every(function (id) { return names.indexOf(id) >= 0; });
+        });
+    };
+
+    Show.prototype.conduction = function (id, nature) {
+        /* the batch by which the blow that lands on the seat ``id`` now was carried, if any: the innermost that still waits
+         * for it and is of the blow's own kind (a blow of another kind that lands on a seat a batch waits for is nobody's
+         * hop: it is dealt as it was dealt) */
+        var found = null;
+        this.batches.forEach(function (batch) {
+            if (!batch.told[id] && inList(batch.names, id) && (!nature || nature === batch.nature)) found = batch;
+        });
+        return found;
+    };
+
+    Show.prototype.stricken = function (id, nature, lost, before) {
+        /* the seat ``id`` lost by a blow of fire or of thunder while it was chained: a blow the chain carries on starts here
+         * (``conducted``).  Nothing where the blow was kept off -- a seat that took nothing is not where the next one starts --
+         * nor where the blow was of neither kind */
+        this.lastBlow = nature && lost > 0 && before[id] && inList(before[id].states, 'chained') ? {seat: id, nature: nature, centre: this.figure(id)} : null;
+    };
+
+    /** A blow the chain carried lands on the seat ``id`` (the spec's 3.2): the one before is lit, and the blow comes off the
+     * middle of ITS picture -- a fireball, or a flash of lightning from one picture to the other -- in ``FX_HOP_MS``; exactly
+     * one elemental hit where it lands and the number once.  Never the card of the one who dealt the first blow again (the
+     * rules name the same source for a carried blow: ``cut`` would send a second fireball from there), never the general
+     * burst twice.  Where no blow before it is known, nothing flies: the hit alone. */
+    Show.prototype.hopped = function (batch, id, lost, nature, delay, source, line) {
+        var plate = this.cardOf(id), at = this.figure(id), from = batch.origin || batch.first, start = from && from.centre;
+        var heavy = lost >= 2, strong = heavy ? 1.2 : 1, long = heavy ? 1.3 : 1, warm = nature === 'fire';
+        batch.told[id] = lost;
+        if (lost > 0) batch.origin = {seat: id, nature: nature, centre: at};
+        if (start) {
+            start = (function (point) { return function () { return point; }; }(start));
+            this.front.stroke('ring', {at: start, plate: from.seat ? this.cardOf(from.seat) : null, duration: FX_HOP_MS, colour: FX_KIND[nature]});
+            if (warm) this.seat(this.front.play('fire', {from: start, to: at, plate: plate, delay: delay, duration: FX_HOP_MS, scale: 0.8}), id);
+            else this.front.stroke('arc', {from: start, to: at, delay: delay, duration: FX_HOP_MS});
+            delay += FX_HOP_MS;
+        }
+        if (!lost) return this.keptOff(id, delay, line);
+        if (warm) this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay, scale: 0.75 * strong, duration: 300 * long}), id);
+        else this.seat(this.front.play('thunder', {at: this.above(id, 0.25), plate: plate, delay: delay, scale: strong, duration: 500 * long}), id);
+        this.word(id, '\u2212' + lost, {delay: delay + 60, size: heavy ? 34 : 30, scale: heavy ? 1.2 : 1});
+        this.recoil(id, from && from.seat);
+        this.sound(warm ? 'fire' : 'thunder');
+        this.sound('impact');
+        this.counted(source, id, delay);
+        if (source) this.figures.damage[source] = (this.figures.damage[source] || 0) + lost;
+    };
+
+    /** 铁索连环 was used (the cue ``play``): the first round's short chain runs from the one who used it to every seat it is
+     * for, 120 ms apart -- to none that is chained already (the card is about to let that one go) and none that is its own
+     * target.  No line between the targets stands: the chains stand on each picture (``bound``). */
+    Show.prototype.aimed = function (source, targets, tag) {
+        var show = this, at = 0;
+        targets.forEach(function (id) {
+            if (id === source || (show.before && show.before[id] && inList(show.before[id].states, 'chained'))) return;
+            show.travel('chain', source, id, {delay: at * FX_AIM_STEP, tag: tag});
+            at += 1;
+        });
+    };
+
+    Show.prototype.chains = function (chained, unchained) {
+        /* what the states of the seats say of the chain (``changed``): the seats chained now are locked and the seats let go
+         * now are broken -- each group in the order the rules named them (``chainOrder``), 90 ms apart.  A seat that is down
+         * is cleared by its fall, and nothing is played for it */
+        var show = this, order = this.chainOrder;
+        var rank = function (id) { var at = order.indexOf(id); return at < 0 ? order.length : at; };
+        var byOrder = function (one, other) { return rank(one) - rank(other); };
+        chained.sort(byOrder).forEach(function (id, at) { show.chainLock(id, at * FX_CHAIN_STEP); });
+        unchained.sort(byOrder).forEach(function (id, at) { show.chainBreak(id, at * FX_CHAIN_STEP); });
+    };
+
+    Show.prototype.chainScale = function (id) {
+        /* the lock and the break of the seat ``id``: drawn 1.8 times the short side of its picture */
+        var rect = this.pictureRect(id), base = this.front.sizeOf(1, this.cardOf(id));
+        return Math.max(FX_SIZE_LEAST / base, Math.min(FX_SIZE_MOST, FX_CHAIN_SHARE * (rect ? Math.min(rect.width, rect.height) : FX_SIZE_LEAST)) / base);
+    };
+
+    Show.prototype.chainLock = function (id, delay) {
+        /* the seat ``id`` was chained: the lock plays over its picture and is heard once; its standing chains come in as the
+         * lock is nearly over */
+        this.at(id, 'chain_lock', {scale: this.chainScale(id), delay: delay || 0});
+        this.sound('chain_lock');
+        this.bounds[id] = this.time + (delay || 0);
+    };
+
+    Show.prototype.chainBreak = function (id, delay) {
+        /* the seat ``id`` was let go: the break plays over its picture and is heard once; its standing chains stand till the
+         * break begins */
+        this.at(id, 'chain_break', {scale: this.chainScale(id), delay: delay || 0});
+        this.sound('chain_break');
+        delete this.bounds[id];
+        this.loose[id] = this.time + (delay || 0);
+    };
+
+    /** What stands over the picture of the seat ``id`` while it is chained: two chains across it.  Whole from the first
+     * model that has it chained (a page that comes to a table where it is so); where the lock was seen, nothing for 350 ms
+     * and whole by 500 (the lock hands over to them).  The entry says it is still once they are whole, that the canvas ask
+     * for no frame for nothing. */
+    Show.prototype.bound = function (id) {
+        var show = this;
+        return {key: 'bound:' + id, seat: id, still: this.chainsWhole(id), draw: function (context, fx, time) {
+            var since = show.bounds[id], age = since === undefined ? Infinity : time - since, whole = show.chainsWhole(id, time);
+            show.strips(context, fx, id, whole ? 1 : age < FX_CHAIN_IN ? 0 : (age - FX_CHAIN_IN) / (FX_CHAIN_LOCK - FX_CHAIN_IN));
+            this.still = whole;                 // said again at every frame: the lock was seen after the entry was made
+        }};
+    };
+
+    Show.prototype.chainsWhole = function (id, time) {
+        var since = this.bounds[id];
+        return since === undefined || this.state.reduced || this.state.mode === 'fast' || (time === undefined ? this.time : time) - since >= FX_CHAIN_LOCK;
+    };
+
+    Show.prototype.pictureRect = function (id) {
+        /* the picture of the seat ``id`` as it is drawn, in the canvas's coordinates: the sprite whole as it stands fitted in
+         * its window, or the portrait's window */
+        var plate = this.page.plateOf(id), part = plate && (plate.querySelector('.sk-sprite') || plate.querySelector('.sk-portrait'));
+        var box = part && part.getBoundingClientRect(), fit, width, height;
+        if (!box || !box.width) return null;
+        if (part.classList.contains('sk-sprite') && part.naturalWidth) {
+            fit = Math.min(box.width / part.naturalWidth, box.height / part.naturalHeight);
+            width = part.naturalWidth * fit;
+            height = part.naturalHeight * fit;
+            return {x: box.left + (box.width - width) / 2 - this.front.box.left, y: box.top + (box.height - height) / 2 - this.front.box.top, width: width, height: height};
+        }
+        return {x: box.left - this.front.box.left, y: box.top - this.front.box.top, width: box.width, height: box.height};
+    };
+
+    Show.prototype.strips = function (context, fx, id, seen) {
+        /* two ``chain_strip`` of the second pack across the picture of the seat ``id``, clipped inside it, at ± the angle of
+         * its diagonal, a 128th of its height thick (5 px at least, 19 at most), tiled along the way (the pack's own ``chain``) */
+        var rect = this.pictureRect(id), image, th, length, diagonal, index;
+        fx.need('chain_strip');
+        image = fx.images.chain_strip;
+        if (!rect || !image || seen <= 0) return;
+        th = Math.max(5, Math.min(19, rect.height * 0.128));
+        length = th * 512 / 96;
+        diagonal = Math.hypot(rect.width, rect.height);
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        context.beginPath();
+        context.rect(rect.x, rect.y, rect.width, rect.height);
+        context.clip();
+        context.translate(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        context.globalAlpha = 0.94 * seen;
+        [-1, 1].forEach(function (side) {
+            context.save();
+            context.rotate(side * Math.atan2(rect.height, rect.width));
+            for (index = -diagonal / 2; index < diagonal / 2; index += length) context.drawImage(image, index, -th / 2, length, th);
+            context.restore();
+        });
+        context.restore();
     };
 
     /** The use is over (the cue ``result``): a target of a blow that neither took it nor got out of its way was kept from
@@ -5300,13 +5582,14 @@
             delete show.tipsy[open.source];
         }
         this.duels = this.duels.filter(function (one) { return one !== open; });
+        this.batches = [];                         // the settlement is over: no batch of the chain outlives it
         this.open = null;
         this.gainedBy = null;
     };
 
     /** What changed in every seat since the model before, and over the table: told by the rules, shown as it is. */
     Show.prototype.changed = function (stage, now, before, struck, open) {
-        var show = this, model = this.client.model, drawing = stage.kind === 'draw', field;
+        var show = this, model = this.client.model, drawing = stage.kind === 'draw', field, chained = [], unchained = [];
         Object.keys(now).forEach(function (id) {
             var was = before[id], is = now[id], down = false;
             var replaced = is.equips.some(function (card) { return !inList(was.equips, card); });
@@ -5323,6 +5606,10 @@
                 show.fallen(id);
                 down = true;                 // its cards go with it: the fall says so, and nothing breaks over it
             }
+            /* the iron chain (the spec's 3.2): a seat the model has chained now is locked after this round, in the order the
+             * rules named such seats; one it has let go is broken there -- not one that is down: its fall clears it */
+            if (!inList(was.states, 'chained') && inList(is.states, 'chained')) chained.push(id);
+            else if (inList(was.states, 'chained') && !inList(is.states, 'chained') && is.alive) unchained.push(id);
             if (is.armour > was.armour) show.armoured(id);
             if (is.turned !== was.turned) show.act(id, 'flipping');
             if (is.hero !== was.hero) show.transformed(id);
@@ -5353,6 +5640,7 @@
                 if (!inList(was.hazards, kind) && !inList(was.auras, kind) && OVER_FX[kind]) show.at(id, OVER_FX[kind], {scale: 0.8, delay: 140});
             });
         });
+        this.chains(chained, unchained);
         field = fieldNow(model);
         if (this.field && (field.weather !== this.field.weather || field.terrain !== this.field.terrain)) this.came(field, this.field, open);
         this.field = field;
@@ -5417,6 +5705,8 @@
         this.at(id, 'faint');
         this.act(id, 'falling');
         delete this.tipsy[id];
+        delete this.bounds[id];                     // a seat that is down is of no chain any more: nothing is broken for it
+        delete this.loose[id];
         /* a seat that is down is of no 决斗 any more: what the duel's state is to hold is let go with it */
         this.duels = this.duels.filter(function (one) { return one.source !== id && !inList(one.targets, id); });
     };
@@ -5591,6 +5881,7 @@
     Show.prototype.over = function (model) {
         var won = !!(model.result && model.result.outcome === 'win'), show = this, speed = Math.max(1, this.client.speed || 1);
         this.duels = [];                        // the game is over: no 决斗 goes on (one that was open when the last seat fell)
+        this.batches = [];
         if (!this.kit || this.state.reduced || this.state.mode === 'fast' || !won) return;
         this.held = 1;
         this.state.slow = 0.6;

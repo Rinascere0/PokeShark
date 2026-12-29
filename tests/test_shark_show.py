@@ -287,7 +287,7 @@ class TablesTests(unittest.TestCase):
     def test_the_tables_name_what_the_data_has(self):
         tables = self.tables
         kinds = {kind.kind_id: kind for kind in card_data.CARD_KINDS}
-        keys = ("cut", "duel", "self", "centre", "volley", "wave", "mark", "link", "tipsy", "landed", "over", "atEffect", "sound",
+        keys = ("cut", "duel", "self", "centre", "volley", "wave", "mark", "link", "aim", "tipsy", "landed", "over", "atEffect", "sound",
                 "weather", "terrain", "hazard", "aura", "mist")
         """what a line of the table of the cards says (``Show`` reads nothing else of it)"""
         for kind_id, spec in tables["CARD_FX"].items():
@@ -331,27 +331,34 @@ class TablesTests(unittest.TestCase):
         self.assertEqual(read, ["fire"] * len(KINDS) + ["thunder"] * len(KINDS) + [None] * (len(SENTENCES) - 2 * len(KINDS)))
 
     def test_what_is_played_is_in_the_kit(self):
-        """Every effect of the tables and of the script's own code is in the manifest, every texture is one of the eight,
-        and every sound the script asks for -- by its table or by its code -- is one of the twelve: a name the kit has not
-        would be played nowhere, and nothing would say so."""
+        """Every effect of the tables and of the script's own code is in the manifest -- the first kit's or the second
+        pack's (2026-12-29) --, every texture is one of the eight, and every sound the script asks for -- by its table or
+        by its code -- is one of the twelve or one of the second pack's: a name the kit has not would be played nowhere,
+        and nothing would say so."""
         tables, kit = self.tables, self.kit
         manifest, textures, sounds = set(kit["manifest"]), set(kit["textures"]), set(kit["sfx"])
+        pack = kit["r2"]
+        atlases, voices = manifest | set(pack["atlases"]), sounds | set(pack["sfx"])
         named = set()
         for spec in list(tables["CARD_FX"].values()) + list(tables["SKILL_FX"].values()):
             named.update(value for value in spec.values() if isinstance(value, str) and value not in sounds)
         for style in tables["HERO_FX"].values():
             named.update(style[name] for name in ("before", "flight") if name in style)
-        self.assertLessEqual(named, manifest, sorted(named - manifest))
+        self.assertLessEqual(named, atlases, sorted(named - atlases))
         self.assertEqual(set(tables["WEATHER_FX"].values()) | set(tables["TERRAIN_FX"].values()), textures)
-        self.assertEqual(set(tables["FX_SOUNDS"]), sounds)
+        # every sound of the first kit has its volume, and no other is named -- but the iron chain's two of the second pack
+        # (its other five -- the duel's fire and the weather's loops -- come with the fourth batch)
+        self.assertEqual(set(tables["FX_SOUNDS"]), sounds | {"chain_lock", "chain_break"})
+        self.assertLessEqual({"chain_lock", "chain_break"}, set(pack["sfx"]))
         self.assertTrue(all(0 < volume <= 0.5 for volume in tables["FX_SOUNDS"].values()))
         text = SCRIPT.read_text(encoding="utf-8")
         played = set(re.findall(r"\.(?:play|at|atMiddle)\((?:[^,()]+,\s*)?'([a-z_]+)'", text))
         self.assertLessEqual({"fire", "thunder", "impact", "negate", "victory", "faint"}, played)
-        self.assertLessEqual(played, manifest, sorted(played - manifest))
-        self.assertEqual(set(re.findall(r"\.stroke\('([a-z_]+)'", text)), {"link", "ring", "sparks"})
+        self.assertLessEqual(played, atlases, sorted(played - atlases))
+        self.assertLessEqual({"chain_lock", "chain_break"}, set(played) & set(pack["atlases"]))
+        self.assertEqual(set(re.findall(r"\.stroke\('([a-z_]+)'", text)), {"link", "ring", "sparks", "arc"})    # ``arc``: the chain's conduction
         heard = set(re.findall(r"\.sound\('([a-z_]+)'", text)) | set(re.findall(r"sound: '([a-z_]+)'", text))
-        self.assertLessEqual(heard, sounds, sorted(heard - sounds))
+        self.assertLessEqual(heard, voices, sorted(heard - voices))
 
 
 DRIVER = r"""

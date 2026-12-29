@@ -16,7 +16,13 @@ each expectation written from what the rules confirm, never from what the script
   star on the card of the seat that took it, the general burst not added; the 决斗 being resolved is kept and let go;
 - the recovery (3.5): ``clamp(3 + delta, 4, 8)`` green crosses over the picture, all within 650 ms, the exact number at
   the picture's edge, heard once; no ring, no motion of the card; nothing where nothing was gained, none for a seat that
-  stands again or is another hero.
+  stands again or is another hero;
+- the iron chain (3.2; B01, B02): a seat the model chains now is locked once, a seat it lets go is broken once, several
+  90 ms apart in the order the rules wrote their names, a seat that is down never; two chain strips stand over each
+  chained picture and no line joins two seats; a blow the rules say is carried lands as a hop off the picture of the one
+  before -- the one struck first, or the carried victim before that; one that is down lends its last place --, then ONE
+  elemental hit and the number: never a second fireball from the one who dealt the first blow; a chain of one seat only
+  breaks; a plain 杀 carries nothing.
 
 The games are the frozen computer's (``tests/frozen_ai.py``): the bridge of the first round's driver, with a page that
 keeps what the page is asked to fly.  The arithmetic and the timeline of a copy -- what needs places -- is run in node on
@@ -27,11 +33,18 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 import subprocess
+import tempfile
 import unittest
 from collections import Counter
+from pathlib import Path
 
+from pokeshark import pacing, presenter
+from pokeshark.data.cards import ALL_CARD_DEFINITIONS
 from pokeshark.presenter import Theme, codex_view, setup_form
+from pokeshark.scripted import ScriptedPlayer
+from pokeshark.table import Table, TableSetup
 
 from tests import frozen_ai
 from tests.test_shark_show import DUEL, FIVE, LONG_DUEL, MINUS, SCRIPT, _node, reel, seats
@@ -53,9 +66,23 @@ function bridge2(test) {
     };
     page.slotOf = function (cardId) { return (test.slots || []).indexOf(cardId) >= 0 ? {left: 10, top: 10, width: 64, height: 16} : null; };
     var show = new SHOW.Show(page), out = [], telling = [false], tell = show.tell;
-    show.sounds.play = function (name) { if (this.kit && this.kit.sfx[name]) heard.push(name); return false; };
+    show.sounds.play = function (name) { if (this.kit && (this.kit.sfx[name] || (this.kit.r2 && this.kit.r2.sfx && this.kit.r2.sfx[name]))) heard.push(name); return false; };
     show.tell = function () { telling[0] = true; return tell.apply(this, arguments); };
     var act = show.act, quiver = show.quiver, after = show.afterimage, banner = show.banner;
+    /* the iron chain as it is asked for (the second round's 3.2): the chains of the card aimed, a lock, a break, a batch
+       opened and a hop off the seat whose blow it starts from */
+    var chain = [], lock = show.chainLock, broke = show.chainBreak, hop = show.hopped, travel = show.travel, carried = show.conducted;
+    show.chainLock = function (id, delay) { chain.push('lock ' + id + ' @' + delay); return lock.apply(this, arguments); };
+    show.chainBreak = function (id, delay) { chain.push('break ' + id + ' @' + delay); return broke.apply(this, arguments); };
+    show.hopped = function (batch, id, lost, nature, delay) {
+        chain.push('hop ' + ((batch.origin || batch.first) || {seat: '?'}).seat + '>' + id + ' ' + nature + ' ' + lost + ' @' + delay);
+        return hop.apply(this, arguments);
+    };
+    show.travel = function (kind, source, target, options) {
+        if (kind === 'chain') chain.push('aim ' + source + '>' + target + ' @' + ((options && options.delay) || 0));
+        return travel.apply(this, arguments);
+    };
+    show.conducted = function (nature, names) { chain.push('carried ' + nature + ' to ' + names.join('+')); return carried.apply(this, arguments); };
     show.act = function (id, kind) { moved.push(kind + ' @' + id); return act.apply(this, arguments); };
     show.quiver = function (id) { ghosted.push('quiver ' + id); return quiver.apply(this, arguments); };
     show.afterimage = function (target, source) { ghosted.push('afterimage ' + target + ' of ' + source); return after.apply(this, arguments); };
@@ -80,13 +107,16 @@ function bridge2(test) {
                         asked: show.front.jobs.filter(function (job) { return before.indexOf(job) < 0; }).map(named),
                         heard: heard.splice(0), moved: moved.splice(0), flown: flown.splice(0), ghosted: ghosted.splice(0),
                         banners: banners.splice(0), open: openOf(show.open), wasOpen: was, duels: show.duels.length, over: !!model.result,
-                        trace: traced.splice(0)};
+                        trace: traced.splice(0), chain: chain.splice(0),
+                        /* the chains that stand over pictures (the first round's joined two seats: ``chain:``; the second round's
+                           are a seat's own: ``bound:``) */
+                        bound: show.front.standing.map(function (one) { return one.key; }).filter(function (key) { return /^(bound|chain):/.test(key); })};
             if (test.again) {
                 var once = show.front.jobs.slice();
                 telling[0] = false;
                 show.draw();                               // a model drawn again (a click, a resize): nothing anew
                 step.again = show.front.jobs.filter(function (job) { return once.indexOf(job) < 0; }).map(named)
-                    .concat(heard.splice(0), flown.splice(0), ghosted.splice(0), moved.splice(0), telling[0] ? ['told again'] : []);
+                    .concat(heard.splice(0), chain.splice(0), flown.splice(0), ghosted.splice(0), moved.splice(0), telling[0] ? ['told again'] : []);
             }
             if (!(test.hold || []).some(function (one) { return one === at; })) aged(show.front, BREATH);
             out.push(step);
@@ -97,7 +127,7 @@ function bridge2(test) {
 
 // pieces of the engine that need places: on a canvas that says yes to everything and records what it is asked
 function pieces(input) {
-    var out = {}, calls = [], fills = [], images = [], texts = [], held, quiet;
+    var out = {}, calls = [], fills = [], images = [], texts = [], held, quiet, points = [];
     function recorder(shared) {
         var stack = [];
         return new Proxy({}, {
@@ -106,7 +136,8 @@ function pieces(input) {
                 if (name === 'canvas') return shared.canvas;
                 /* as a real context keeps what a drawing set between ``save`` and ``restore`` (the state of the recorder is one
                  * object: without this the alpha of one drawing was read at the next, which never set its own) */
-                if (name === 'save') return function () { stack.push({globalAlpha: shared.globalAlpha, globalCompositeOperation: shared.globalCompositeOperation, fillStyle: shared.fillStyle}); };
+                if (name === 'save') return function () { stack.push({globalAlpha: shared.globalAlpha, globalCompositeOperation: shared.globalCompositeOperation, fillStyle: shared.fillStyle,
+                                                                       tx: shared.tx, ty: shared.ty, turn: shared.turn}); };
                 if (name === 'restore') return function () { kept = stack.pop(); if (kept) Object.assign(shared, kept); };
                 if (name in shared) return shared[name];
                 if (name === 'createLinearGradient' || name === 'createRadialGradient') return function () { return {addColorStop: function () {}}; };
@@ -115,6 +146,15 @@ function pieces(input) {
                     if (name === 'fillRect') fills.push([shared.fillStyle, Math.round(arguments[0] * 100) / 100, Math.round(arguments[1] * 100) / 100,
                                                         Math.round(arguments[2] * 100) / 100, Math.round(arguments[3] * 100) / 100]);
                     if (name === 'fillText') texts.push([Math.round(arguments[1] * 100) / 100, Math.round(arguments[2] * 100) / 100]);
+                    /* where the context stands: a translation and a turn are kept as ``save`` and ``restore`` give them back */
+                    if (name === 'translate') { shared.tx += arguments[0]; shared.ty += arguments[1]; }
+                    if (name === 'rotate') shared.turn += arguments[0];
+                    /* the ways a stroke is asked to draw and the window a drawing is clipped to, in the coordinates the context
+                       has at that moment; and where every picture is drawn (the translation it is given) */
+                    if (name === 'moveTo' || name === 'lineTo' || name === 'rect' || name === 'rotate') {
+                        points.push([name].concat([].map.call(arguments, function (value) { return Math.round(value * 100) / 100; })));
+                    }
+                    if (name === 'drawImage') points.push(['drawImage', Math.round(shared.tx * 100) / 100, Math.round(shared.ty * 100) / 100, Math.round(shared.turn * 100) / 100]);
                     if (name === 'drawImage') images.push([arguments.length, Math.round(arguments[arguments.length - 4] * 100) / 100,
                                                            Math.round(arguments[arguments.length - 3] * 100) / 100, Math.round(arguments[arguments.length - 2] * 100) / 100,
                                                            Math.round(arguments[arguments.length - 1] * 100) / 100, shared.globalAlpha, shared.globalCompositeOperation]);
@@ -123,7 +163,7 @@ function pieces(input) {
             set: function (target, name, value) { shared[name] = value; return true; }
         });
     }
-    held = {globalAlpha: 1, fillStyle: '', globalCompositeOperation: 'source-over'};
+    held = {globalAlpha: 1, fillStyle: '', globalCompositeOperation: 'source-over', tx: 0, ty: 0, turn: 0};
     quiet = new Proxy({}, {get: function (target, name) {
         if (name === 'createLinearGradient') return function () { return {addColorStop: function () {}}; };
         return function () {};
@@ -288,6 +328,135 @@ function pieces(input) {
     show.afterimage('AI1', 'P1');
     show.standing(input.model);
     out.twice = [Object.keys(show.ghosts).length, show.front.standing.length, show.front.standing[0].key, Math.round(show.ghosts.AI1.at - (show.time - 100))];
+
+    // -- the iron chain where there ARE places (the second round's 3.2): two seats whose portraits stand apart on a table,
+    //    a blow carried from the one to the other, the chains that stand over a picture and the lock's size.  The canvas's
+    //    box stands at 100, 50: the first portrait's middle is at 350, 210 of the window (250, 160 of the canvas) and the
+    //    second's at 650, 360 (550, 310)
+    var plates = {};
+    function portrait(id, left, top, sprite) {
+        var box = {left: left, top: top, width: 100, height: 120};
+        var part = {naturalWidth: 200, naturalHeight: 100, getBoundingClientRect: function () { return box; },
+                    classList: {contains: function (what) { return what === 'sk-sprite' && !!sprite; }}};
+        plates[id] = {getBoundingClientRect: function () { return box; },
+                      querySelector: function (what) { return what === (sprite ? '.sk-sprite' : '.sk-portrait') ? part : null; }};
+    }
+    portrait('AI1', 300, 150, false);
+    portrait('AI3', 600, 300, true);
+    var placed = {client: clientOf({}, []), element: {addEventListener: function () {}}, nodes: {fxFront: canvasOf(948, 473, context), fxBack: canvasOf(948, 473, quiet), body: {}},
+                  moves: function () { return true; }, flows: function () { return false; }, plateOf: function (id) { return plates[id] || null; }};
+    globalThis.document.addEventListener = function () {};         // the show listens for a touch and for the page being seen
+    var linked = new SHOW.Show(placed), atlas = {file: 'art/fx/atlases/fire.png', durationMs: 400, frames: 12, columns: 4, frameWidth: 256, frameHeight: 256, blend: 'lighter'};
+    linked.front.set({manifest: {fire: atlas, thunder: atlas, impact: atlas}, r2: {atlases: {chain_lock: atlas, chain_break: atlas}, textures: {chain_strip: {}}}}, '/art/');
+    linked.state.field = {left: 100, top: 50, width: 948, height: 473};
+    linked.sounds.play = function () { return false; };
+    linked.act = linked.counted = function () {};
+    function where(job) {                      // a job's anchors as the page sees them (none: null)
+        return ['at', 'from', 'to'].map(function (key) {
+            var point = job[key] ? (typeof job[key] === 'function' ? job[key]() : job[key]) : null;
+            return point ? [point.x, point.y] : null;
+        });
+    }
+    function fresh() { calls.length = 0; points.length = 0; images.length = 0; fills.length = 0; texts.length = 0; }
+    function drawn() {                         // what one frame drew: the strokes and the pictures, each picture where it stood
+        return [calls.filter(function (one) { return one === 'stroke'; }).length,
+                points.filter(function (one) { return one[0] === 'drawImage'; }).map(function (one) { return one.slice(1); })];
+    }
+    /* a blow of ``nature`` carried to AI3 off AI1, as the show asks for it and as the canvas draws it: what was asked (with the
+       delay of each) and where each is anchored; the flash's way and the fireball's place half-way through the hop; what is
+       left once the hop's 200 ms are over; where the hit is drawn */
+    function hop(nature, lost) {
+        var batch = {nature: nature, names: ['AI3'], told: {}, first: {seat: 'AI1', nature: nature, centre: linked.figure('AI1')}, origin: null};
+        linked.front.jobs = [];
+        linked.front.images = {fire: {}, thunder: {}, impact: {}, chain_strip: {}};
+        linked.hopped(batch, 'AI3', lost, nature, 0, 'P1', '');
+        var asked = linked.front.jobs.map(function (job) { return named(job) + (job.delay ? ' +' + job.delay : ''); }), anchors = linked.front.jobs.map(where);
+        fresh();
+        linked.front.draw(2000);
+        var first = drawn();
+        fresh();
+        linked.front.draw(2100);
+        var way = points.filter(function (one) { return one[0] === 'moveTo' || one[0] === 'lineTo'; }).map(function (one) { return [one[1], one[2]]; });
+        return {asked: asked, anchors: anchors, way: [way.length, way[0], way[way.length - 1]], first: first, middle: drawn()};
+    }
+    function later(time) {                     // the frame at ``time`` of the hop last asked for, and what is left after it
+        fresh();
+        linked.front.draw(time);
+        return drawn().concat([linked.front.jobs.map(named)]);
+    }
+    out.chainHop = hop('thunder', 1);
+    out.chainHop.after = [later(2200.1), later(2300)];
+    out.chainHopFire = hop('fire', 2);
+    out.chainHopFire.after = [later(2200.1), later(2300)];
+    /* what stands over the picture of a chained seat: whole from the first model that has it chained; where the lock was
+       seen, nothing for 350 ms, half at 425 and whole by 500; the entry says it is still only when they are whole */
+    function strips(time) {
+        var entry = linked.front.standing.filter(function (one) { return one.key === 'bound:AI1'; })[0];
+        fresh();
+        linked.front.draw(time);
+        return {still: entry ? entry.still : null, cut: points.filter(function (one) { return one[0] === 'rect'; }),
+                turned: points.filter(function (one) { return one[0] === 'rotate'; }).map(function (one) { return one[1]; }),
+                tiles: images.map(function (one) { return [one[1], one[2], one[3], one[4], one[5]]; })};
+    }
+    linked.front.jobs = [];
+    linked.bounds = {};
+    linked.loose = {};
+    linked.standing({seats: [{id: 'AI1', states: [{id: 'chained'}]}]});
+    out.chainStrips = [strips(2000)];
+    [340, 425, 500].forEach(function (age) { linked.bounds = {AI1: 2000}; out.chainStrips.push(strips(2000 + age)); });
+    linked.state.mode = 'fast';
+    linked.bounds = {AI1: 2000};
+    out.chainStrips.push(strips(2010));
+    linked.state.mode = 'standard';
+    /* where the page asked that nothing move: no lock and no break is asked for, and the chains stand whole at once */
+    linked.state.reduced = true;
+    linked.front.jobs = [];
+    linked.chainLock('AI1', 0);
+    linked.chainBreak('AI3', 0);
+    out.chainCalm = [linked.front.jobs.map(named), strips(2020)];
+    linked.state.reduced = false;
+    /* the lock and the break are drawn 1.8 times the short side of the picture (never under 64 px, never over 230): a
+       portrait 100 by 120, and the sprite of the second seat (200 by 100, fitted: 100 by 50) */
+    out.chainScale = ['AI1', 'AI3'].map(function (id) {
+        var rect = linked.pictureRect(id), scale = linked.chainScale(id), size = linked.front.sizeOf(1, linked.cardOf(id));
+        return [Math.round(rect.x), Math.round(rect.y), rect.width, rect.height, Math.round(scale * 1000) / 1000, Math.round(scale * size)];
+    });
+    /* several seats at once: each in the order the rules wrote their names, 90 ms apart; and a seat let go keeps its chains
+       till its break begins -- the break of a second seat 90 ms after the first --, then they go with it */
+    linked.front.jobs = [];
+    linked.front.standing = [];
+    linked.chainOrder = ['AI3', 'AI1'];
+    linked.chains(['AI1', 'AI3'], []);
+    out.chainAsked = linked.front.jobs.map(function (job) { return named(job) + (job.delay ? ' +' + job.delay : ''); }).concat([linked.front.jobs.map(where)]);
+    linked.front.jobs = [];
+    linked.time = 5000;
+    linked.chains([], ['AI1', 'AI3']);
+    var letGo = {seats: [{id: 'AI1', states: []}, {id: 'AI3', states: []}]}, standing = function () {
+        linked.standing(letGo);
+        return linked.front.standing.map(function (one) { return one.key; });
+    };
+    out.chainLoose = [linked.front.jobs.map(function (job) { return named(job) + (job.delay ? ' +' + job.delay : ''); }), standing()];
+    /* which batch a blow belongs to: the innermost that waits for the seat and is of the blow's own kind; one told is over for
+       that seat; a blow of another kind is nobody's hop; a line of release ends the batches it names whole */
+    linked.batches = [];
+    linked.conducted('fire', ['AI1', 'AI3']);
+    var first = linked.batches[0];
+    linked.conducted('fire', ['AI4', 'AI3']);
+    var inner = linked.batches[1];
+    out.chainBatch = [linked.conduction('AI3', 'thunder') === null, linked.conduction('AI3', 'fire') === inner, linked.conduction('AI3') === inner,
+                      linked.conduction('AI1', 'fire') === first, linked.conduction('AI2', 'fire') === null];
+    inner.told.AI3 = 1;
+    out.chainBatch.push(linked.conduction('AI3', 'fire') === first);
+    linked.released(['AI4', 'AI3']);
+    out.chainBatch.push(linked.batches.length, linked.conduction('AI3', 'fire') === first);
+    linked.released(['AI4']);
+    out.chainBatch.push(linked.batches.length);
+    linked.released(['AI1', 'AI3']);
+    out.chainBatch.push(linked.batches.length);
+    linked.time = 5089;
+    out.chainLoose.push(standing());
+    linked.time = 5091;
+    out.chainLoose.push(standing(), Object.keys(linked.loose));
     delete globalThis.document;
     delete globalThis.getComputedStyle;
     return out;
@@ -307,6 +476,24 @@ Promise.resolve().then(function () {
     process.exit(1);
 });
 """
+
+
+RUN2 = r"""
+var INPUT = JSON.parse(require('fs').readFileSync(process.argv[3], 'utf8'));
+""" + RUN.replace("var INPUT = __CASES__;", "").replace('"-"', '"-", process.argv[3]')
+
+
+def _run_cases(cases: dict) -> dict:
+    """As ``_run``, for cases too large to be a program's text (whole scripted games): node reads them from a file of their own."""
+    from tests.test_shark_show import DRIVER as FIRST
+    program = FIRST + "\n" + DRIVER + "\n" + RUN2
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "cases.json"
+        path.write_text(json.dumps(cases), encoding="utf-8")
+        result = subprocess.run([_node(), "-", str(SCRIPT), str(path)], input=program, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=480, encoding="utf-8")
+    if result.returncode != 0:
+        raise AssertionError("node failed:\n" + result.stderr[-4000:])
+    return json.loads(result.stdout)
 
 
 def setUpModule():
@@ -816,3 +1003,366 @@ class DuelTests(Games, unittest.TestCase):
         steps = _bridge([window])["steps"]                                 # 1101: the stop before, that the play cue be read
         self.assertEqual([step["duels"] for step in steps], [0, 1, 1, 1, 0])
         self.assertEqual((steps[3]["kind"], [name for step in steps for name in step["asked"] if "duel" in name]), ("negate", []))
+# ---- 3.2: the iron chain (B01, B02) -------------------------------------------------------------------------------------
+
+HUMAN = "P1"
+ELEMENTAL = {"card:" + card.definition_id for card in ALL_CARD_DEFINITIONS if card.kind_id in ("sha_fire", "sha_thunder")}
+"""the fire and the thunder 杀: a 杀 is one action ``play:kill:<card>``, the card says its attribute"""
+CHAIN_SEEDS = {"two": (20261303, "two", 114), "lone": (20261303, "lone", 379), "fire": (20261312, "two", 324), "three": (20261428, "three", 43),
+               "deaths": (20261557, "three", 104), "dying": (20261381, "two", 64), "reset": (20261387, "reset", None)}
+"""the scripted games of the chain, each from its first model to the stop after the last the tests read (None: the whole game)"""
+
+
+class ChainPlayer(ScriptedPlayer):
+    """The scripted person of the chain's games: neither computer ever leaves a seat chained, so the person chains.  With a
+    铁索连环 and an elemental 杀 in hand it chains two other seats (``two``); ``three``: a third with a second card; ``reset``:
+    then lets the card toggle one of them off; ``lone``: chains itself alone.  Then it plays the elemental 杀 at a chained
+    seat as long as one is; all else is the scripted player's own."""
+
+    def __init__(self, style: str = "two") -> None:
+        super().__init__(0, "active")
+        self.style, self.view, self.reset = style, None, False
+
+    def decide(self, request, view=None):
+        self.view = view
+        return super().decide(request, view)
+
+    def _play(self, request):
+        acts = list(request.actions or [])
+        seats = {seat["id"]: seat for seat in (self.view or {}).get("seats", [])}
+        is_chained = lambda one: seats.get(one, {}).get("alive") and "chained" in seats[one]["states"]  # noqa: E731
+        chained = [one for one in seats if one != HUMAN and is_chained(one)]
+        loose = [one for one in seats if one != HUMAN and seats[one]["alive"] and not is_chained(one)]
+        plain = lambda kinds: [a for a in acts if not a.get("skill") and a["id"].split(":")[1] in kinds]  # noqa: E731
+        elemental = [a for a in plain(("kill",)) if a["card"] in ELEMENTAL]
+        chain = plain(("iron_chain",))
+        play = lambda actions: {"type": "action", "id": actions[0]["id"]}  # noqa: E731
+        if self.style == "lone":
+            alone = [a for a in chain if a["targets"] == [HUMAN] and not is_chained(HUMAN)]
+            return play(alone) if alone else {"type": "end"}
+        if not chained:
+            pair = [a for a in chain if len(a["targets"]) == 2 and not any(is_chained(one) for one in a["targets"])]
+            return play(sorted(pair, key=lambda a: a["id"])) if pair and elemental else {"type": "end"}
+        if self.style == "three" and len(chained) < 3:
+            more = [a for a in chain if len(a["targets"]) == 1 and a["targets"][0] in loose]
+            if more:
+                return play(more)
+        if self.style == "reset" and not self.reset:
+            off = [a for a in chain if len(a["targets"]) == 1 and a["targets"][0] in chained]
+            if off:
+                self.reset = True
+                return play(off)
+        blow = [a for a in elemental if set(a["targets"]) & set(chained)]
+        return play(blow) if blow else {"type": "end"}
+
+
+def chain_reel(seed: int, style: str, upto: int | None = None) -> list[dict]:
+    """The models of a scripted game as a page is told them, from its first model to the stop ``upto`` (the pauses on): the
+    person -- P1 -- is the ``ChainPlayer``; every other request is answered by the computer as the tests have it fixed."""
+    theme = Theme.load()
+    table = Table(TableSetup(mode="five_player_identity", difficulty="medium", seed=seed, hero_pool="standard"), presentation=True, pace=pacing.Pacer())
+    player, step, after, models = ChainPlayer(style), table.start(), 0, []
+    while step.request is not None and (upto is None or len(models) <= upto):
+        model = presenter.game_view(table, theme, seat=HUMAN, after=after)
+        after = model["seq"]
+        models.append(model)
+        request = step.request
+        mine = request.seat == HUMAN and request.kind in ("play", "prompt")
+        step = table.step(request.id, player.decide(request, table.view(request.seat)) if mine else table.computer_answer(request))
+    return models
+
+
+CARRIED_TEXT = re.compile(r"^连环状态传导此([火雷])伤害至(.+?)。$")
+RELEASE_TEXT = re.compile(r"^(.+?)解除连环状态。$")
+BOUND_TEXT = re.compile(r"^(.+?)(?:横置武将牌，进入连环状态|重置武将牌，脱离连环状态)。$")
+
+
+def seats_named(names: str, model: dict) -> list[str]:
+    """The seats whose heroes the rules name in ``names``, in the order written."""
+    by_name = {seat["hero"]["name"]: seat["id"] for seat in model["seats"]}
+    return [by_name[name] for name in re.split(r"[、与]", names) if name in by_name]
+
+
+def lost(seat: str, amount: int) -> str:
+    """The number a blow writes on ``seat``'s card, as the bridge names it."""
+    return f"word {MINUS}{amount} @{seat}"
+
+
+def is_chained(seat: dict) -> bool:
+    return any(state["id"] == "chained" for state in seat["states"])
+
+
+def chain_told(models: list[dict]) -> list[tuple[int, str, list[str], list[str], list[tuple[str, str]]]]:
+    """What the rules and the states say of the chain at every stop of a game: ``(stop, what, the seats in the order the rules
+    wrote their names, the same seats in the order of the model, the blows carried -- nature, names --)``.  ``what`` is
+    ``locked`` (seats chained now), ``released`` (seats living on that lost the chain now), ``fell`` (a chained seat that is
+    down now: the states no longer say chained of it) or ``carried``."""
+    told = []
+    for index in range(1, len(models)):
+        before, model = seats(models[index - 1]), models[index]
+        names, carried = [], []
+        for line in model["log"]:
+            text = line["text"] or ""
+            found = CARRIED_TEXT.match(text)
+            if found:
+                carried.append(("fire" if found[1] == "火" else "thunder", seats_named(found[2], model)))
+                continue
+            found = RELEASE_TEXT.match(text) or BOUND_TEXT.match(text)
+            if found:
+                names += seats_named(found[1], model)
+        locked = [seat["id"] for seat in model["seats"] if seat["alive"] and is_chained(seat) and not is_chained(before[seat["id"]])]
+        released = [seat["id"] for seat in model["seats"] if seat["alive"] and not is_chained(seat) and is_chained(before[seat["id"]])]
+        fell = [seat["id"] for seat in model["seats"] if not seat["alive"] and is_chained(before[seat["id"]])]
+        for what, who in (("locked", locked), ("released", released), ("fell", fell)):
+            if who:
+                told.append((index, what, sorted(who, key=lambda one: names.index(one) if one in names else len(names)), who, carried))
+        if carried and not (locked or released or fell):
+            told.append((index, "carried", [], [], carried))
+    return told
+
+
+class ChainTests(unittest.TestCase):
+    """The iron chain on seven scripted games (``CHAIN_SEEDS``), as the bridge reads it (a page that has no places: what is
+    asked for at every stop) and as the canvas draws it where there are places (``pieces``).  The games: 赵云 chains 华佗 and
+    孙尚香, and his 雷杀 at 华佗 is carried to 孙尚香 (``two``: two seats, thunder); 赵云 chains himself alone (``lone``); 大乔
+    chains 吕蒙 and 华佗, and 吕蒙's 火杀 at 华佗 is carried to 吕蒙 himself, −2 by his 藤甲 (``fire``); 夏侯惇 chains 刘备,
+    华佗 and 孙尚香, and his 雷杀 at 孙尚香 is carried to 刘备 and then to 华佗 (``three``); 曹操 chains 孙尚香, 周瑜 and 张飞, and
+    his 火杀 at 张飞 is carried to 孙尚香 and 周瑜 -- 孙尚香 dies of it, and the rules carry the blow on again to 张飞 and
+    周瑜 -- (``deaths``); 郭嘉's 雷杀 at the chained 夏侯惇 is carried to 司马懿, who dies of it, and back to 夏侯惇
+    (``dying``); and after the chained 司马懿 died of a plain 杀, 铁索连环 lets 夏侯惇 go (``reset``)."""
+
+    @classmethod
+    def setUpClass(cls):
+        if _node() is None:
+            raise unittest.SkipTest("node is not on the PATH")
+        cls.games = {name: chain_reel(*spec) for name, spec in CHAIN_SEEDS.items()}
+        order = list(CHAIN_SEEDS)
+        steps = _run_cases({"bridge": {"form": cls.form(), "games": [cls.games[name] for name in order], "again": True}})["bridge"]["steps"]
+        cls.steps, at = {}, 0
+        for name in order:
+            cls.steps[name] = steps[at:at + len(cls.games[name])]
+            at += len(cls.games[name])
+        cls.told = {name: chain_told(cls.games[name]) for name in order}
+
+    @classmethod
+    def form(cls):
+        theme = Theme.load()
+        return {"form": setup_form(theme), "codex": codex_view(theme), "stats": None, "name": theme.name}
+
+    def said(self, name, step):
+        """What the rules and the states said of the chain at the stop ``step`` of the game ``name``, by ``chain_told``: the
+        seats chained now, let go now and down now, each in the order the rules wrote their names."""
+        return {what: [seat for stop, kind, order, _, _ in self.told[name] if stop == step and kind == what for seat in order]
+                for what in ("locked", "released", "fell")}
+
+    def test_each_seat_chained_now_is_locked_once_and_each_let_go_is_broken_once(self):
+        """(B01: 上锁, 解锁)  Where seats gain ``chained``, each is locked once -- the second pack's ``chain_lock`` over its
+        picture and its sound once --; where living seats lose it, each is broken once -- ``chain_break`` and its sound once
+        --; each group in the order the rules wrote their names (the others first, the one struck first last), 90 ms apart;
+        nowhere else, and nothing for a seat that is down."""
+        for name, steps in self.steps.items():
+            for step in steps:
+                said = self.said(name, step["stop"])
+                with self.subTest(game=name, stop=step["stop"]):
+                    self.assertEqual([one for one in step["chain"] if one.startswith("lock ")], [f"lock {seat} @{at * 90}" for at, seat in enumerate(said["locked"])])
+                    self.assertEqual([one for one in step["chain"] if one.startswith("break ")], [f"break {seat} @{at * 90}" for at, seat in enumerate(said["released"])])
+                    self.assertEqual([one for one in step["asked"] if "chain_lock" in one], [f"effect chain_lock @{seat}" for seat in said["locked"]])
+                    self.assertEqual([one for one in step["asked"] if "chain_break" in one], [f"effect chain_break @{seat}" for seat in said["released"]])
+                    self.assertEqual((step["heard"].count("chain_lock"), step["heard"].count("chain_break")), (len(said["locked"]), len(said["released"])))
+                    self.assertFalse([one for one in step["chain"] if one.split()[1] in said["fell"]])
+        self.assertEqual([(name, stop, self.steps[name][stop]["chain"], self.steps[name][stop]["bound"]) for name, stop in
+                          (("two", 39), ("three", 33), ("three", 36), ("deaths", 6), ("two", 113), ("three", 42), ("fire", 323), ("lone", 378), ("reset", 239))],
+                         [("two", 39, ["lock AI1 @0", "lock AI3 @90"], ["bound:AI1", "bound:AI3"]),
+                          ("three", 33, ["lock AI1 @0", "lock AI3 @90"], ["bound:AI1", "bound:AI3"]),
+                          ("three", 36, ["lock AI4 @0"], ["bound:AI4", "bound:AI1", "bound:AI3"]),
+                          ("deaths", 6, ["lock AI4 @0"], ["bound:AI1", "bound:AI4", "bound:AI2"]),
+                          ("two", 113, ["break AI3 @0", "break AI1 @90"], ["bound:AI1"]),            # 孙尚香与华佗解除连环状态: the others, then the one struck first
+                          ("three", 42, ["break AI1 @0", "break AI3 @90", "break AI4 @180"], ["bound:AI3", "bound:AI4"]),
+                          ("fire", 323, ["break AI1 @0", "break AI3 @90"], ["bound:AI3"]),
+                          ("lone", 378, ["break P1 @0"], []),
+                          ("reset", 239, ["break AI2 @0"], [])])
+
+    def test_the_card_aims_its_chain_at_the_seats_it_is_for_and_at_none_other(self):
+        """(B01: 指定目标)  The cue ``play`` of 铁索连环 runs the first round's short chain from the one who used the card to
+        every seat it is for that is not chained already -- the card is about to let that one go -- and that is not the user's
+        own seat, 120 ms apart.  No line between the targets is ever asked for."""
+        aimed = []
+        for name, steps in self.steps.items():
+            models = self.games[name]
+            for step in steps:
+                if step["kind"] != "play" or step["card"] != "iron_chain":
+                    continue
+                before = seats(models[step["stop"] - 1])
+                fresh = [seat for seat in step["targets"] if not is_chained(before[seat]) and seat != step["actor"]]
+                with self.subTest(game=name, stop=step["stop"]):
+                    self.assertEqual([one for one in step["chain"] if one.startswith("aim ")], [f"aim {step['actor']}>{seat} @{at * 120}" for at, seat in enumerate(fresh)])
+                    self.assertEqual([one for one in step["asked"] if one == "effect chain"], ["effect chain"] * len(fresh))
+                aimed.append((name, step["stop"], step["chain"]))
+        self.assertEqual(aimed, [("two", 38, ["aim P1>AI1 @0", "aim P1>AI3 @120"]), ("lone", 38, []), ("fire", 156, ["aim P1>AI1 @0", "aim P1>AI3 @120"]),
+                                 ("three", 32, ["aim P1>AI1 @0", "aim P1>AI3 @120"]), ("three", 35, ["aim P1>AI4 @0"]),
+                                 ("deaths", 2, ["aim P1>AI1 @0", "aim P1>AI2 @120"]), ("deaths", 5, ["aim P1>AI4 @0"]),
+                                 ("dying", 51, ["aim P1>AI1 @0", "aim P1>AI2 @120"]),
+                                 ("reset", 154, ["aim P1>AI1 @0", "aim P1>AI2 @120"]), ("reset", 238, [])])
+
+    def test_two_seats_a_carried_thunder_blow_is_one_bolt_on_the_carried_seat_and_no_more(self):
+        """(B01: 两人雷; X→A→B; never X→B)  赵云's 雷杀 at 华佗 is his own blow as the first round drew it.  The blow carried to
+        孙尚香 -- the rules say so in the same model, naming 赵云 as the source -- is ONE bolt on her card and ONE number: no
+        bolt of 赵云's dealing on her, no general burst beside it, and none of the first round's links between the two seats
+        anywhere in the game.  (The flash from 华佗's picture to hers needs places: the piece below.)"""
+        two = self.steps["two"]
+        self.assertEqual([(step["kind"], step["targets"], step["chain"], step["asked"], step["heard"]) for step in two[111:114]],
+                         [("damage", ["AI1"], [], ["effect thunder @AI1", "effect impact @AI1", lost("AI1", 1)], ["thunder", "impact"]),
+                          ("damage", ["AI3"], ["carried thunder to AI3", "hop AI1>AI3 thunder 1 @0"], ["effect thunder @AI3", lost("AI3", 1), "word x2 @P1"], ["thunder", "impact"]),
+                          ("result", [], ["break AI3 @0", "break AI1 @90"], ["effect chain_break @AI3", "effect chain_break @AI1"], ["chain_break", "chain_break"])])
+        self.assertEqual([(step["stop"], name) for step in two for name in step["asked"] + step["again"]
+                          if name.startswith("stroke") or "thunder" in name or "fire" in name],
+                         [(2, "effect fire @AI4"), (15, "stroke ring"), (42, "effect fire"),                  # 郭嘉's 火杀; 赵云's, dodged by 华佗
+                          (104, "stroke ring"), (110, "stroke ring"), (111, "effect thunder @AI1"), (112, "effect thunder @AI3")])
+
+    def test_three_seats_the_blow_passes_from_one_victim_to_the_next(self):
+        """(B01: 三人雷; X→A→B→C; never X→B or X→C)  One 雷杀 at 孙尚香 is carried to 刘备 and then to 华佗, each on its own cue:
+        a hop off the victim before -- off 孙尚香 for 刘备, off 刘备 for 华佗 -- and one bolt with one number where each lands."""
+        three = self.steps["three"]
+        self.assertEqual([(step["kind"], step["targets"], step["chain"], step["asked"]) for step in three[38:43]],
+                         [("play", ["AI4"], [], []),
+                          ("damage", ["AI4"], [], ["effect thunder @AI4", "effect impact @AI4", lost("AI4", 1)]),
+                          ("damage", ["AI1"], ["carried thunder to AI1+AI3", "hop AI4>AI1 thunder 1 @0"], ["effect thunder @AI1", lost("AI1", 1), "word x2 @P1"]),
+                          ("damage", ["AI3"], ["hop AI1>AI3 thunder 1 @0"], ["effect thunder @AI3", lost("AI3", 1), "word x3 @P1"]),
+                          ("result", [], ["break AI1 @0", "break AI3 @90", "break AI4 @180"],
+                           ["effect chain_break @AI1", "effect chain_break @AI3", "effect chain_break @AI4"])])
+        self.assertEqual([(step["stop"], name) for step in three for name in step["asked"] + step["again"] if name.startswith("stroke") or "thunder" in name],
+                         [(39, "effect thunder @AI4"), (40, "effect thunder @AI1"), (41, "effect thunder @AI3")])
+
+    def test_a_carried_fire_blow_is_dealt_to_the_attacker_himself_and_never_dealt_twice(self):
+        """(B01: 两人火; the one carried to is the attacker)  吕蒙's 火杀 at 华佗 is carried to 吕蒙 himself: one burst and the
+        number −2 on his card (his 藤甲), and no fireball of his own dealing on himself: the first round sent a second one from
+        the attacker -- here the attacker and the target are one seat."""
+        fire = self.steps["fire"]
+        self.assertEqual([(step["kind"], step["actor"], step["targets"], step["chain"], step["asked"], step["heard"]) for step in fire[321:324]],
+                         [("damage", "AI1", ["AI3"], [], ["effect fire @AI3", "effect impact @AI3", lost("AI3", 1)], ["fire", "impact"]),
+                          ("damage", "AI1", ["AI1"], ["carried fire to AI1", "hop AI3>AI1 fire 2 @0"], ["effect impact @AI1", lost("AI1", 2)], ["fire", "impact"]),
+                          ("result", "AI1", [], ["break AI1 @0", "break AI3 @90"], ["effect chain_break @AI1", "effect chain_break @AI3"], ["chain_break", "chain_break"])])
+        self.assertEqual([(step["stop"], name) for step in fire[321:] for name in step["asked"] + step["again"] if "fire" in name or "impact" in name],
+                         [(321, "effect fire @AI3"), (321, "effect impact @AI3"), (322, "effect impact @AI1")])
+
+    def test_a_seat_that_dies_is_cleared_and_its_last_place_is_where_the_next_hop_starts(self):
+        """(B02: B 阵亡, 两批穿插, 普通死亡)  In ``deaths`` the blow is carried to 孙尚香 and 周瑜; 孙尚香 dies of it and the rules
+        carry it on again to 张飞 and 周瑜: two batches, each hop off the victim before it IN ITS OWN batch -- the dying
+        孙尚香's last place for 张飞, 张飞 for 周瑜, and then 孙尚香 again for the outer batch's 周瑜 --; 孙尚香 is neither locked,
+        broken nor heard for: her fall cleared her.  In ``dying`` 司马懿 dies of the carried blow and it comes back to 夏侯惇
+        from 司马懿's last place; 司马懿 has no break, 夏侯惇 one."""
+        deaths = self.steps["deaths"]
+        self.assertEqual(deaths[94]["asked"], ["effect fire @AI4", "effect impact @AI4", lost("AI4", 1)])
+        self.assertEqual([(step["stop"], step["targets"], step["chain"], step["asked"], step["moved"]) for step in deaths[95:105] if step["chain"]],
+                         [(95, ["AI1"], ["carried fire to AI1+AI2", "hop AI4>AI1 fire 1 @0"], ["effect impact @AI1", lost("AI1", 1), "word x2 @P1"], ["stung @AI1"]),
+                          (97, ["AI4"], ["carried fire to AI4+AI2", "hop AI1>AI4 fire 1 @0"],
+                           ["effect impact @AI4", lost("AI4", 1), "word x3 @P1", "effect faint @AI1"], ["stung @AI4", "falling @AI1"]),
+                          (100, ["AI2"], ["hop AI4>AI2 fire 1 @0"],
+                           ["effect impact @AI2", lost("AI2", 1), "word x4 @P1", "crosses 4 @AI4", "word +1 @AI4"], ["stung @AI2"]),
+                          (102, ["AI2"], ["hop AI1>AI2 fire 1 @0", "break AI4 @0", "break AI2 @90"],
+                           ["effect impact @AI2", lost("AI2", 1), "word x5 @P1", "effect chain_break @AI4", "effect chain_break @AI2"], ["stung @AI2"])])
+        self.assertEqual((deaths[97]["heard"], deaths[102]["heard"], [one for step in deaths for one in step["chain"] if one.startswith(("break ", "lock "))]),
+                         (["fire", "impact"], ["fire", "impact", "chain_break", "chain_break"], ["lock AI1 @0", "lock AI2 @90", "lock AI4 @0", "break AI4 @0", "break AI2 @90"]))
+        dying = self.steps["dying"]
+        self.assertEqual([(step["kind"], step["targets"], step["chain"], step["asked"], step["moved"]) for step in dying[60:64]],
+                         [("damage", ["AI1"], [], ["effect thunder @AI1", "effect impact @AI1", lost("AI1", 1)], ["stung @AI1"]),
+                          ("damage", ["AI2"], ["carried thunder to AI2", "hop AI1>AI2 thunder 1 @0"], ["effect thunder @AI2", lost("AI2", 1), "word x2 @AI4"], ["stung @AI2"]),
+                          ("damage", ["AI1"], ["carried thunder to AI1", "hop AI2>AI1 thunder 1 @0"],
+                           ["effect thunder @AI1", lost("AI1", 1), "word x3 @AI4", "effect faint @AI2"], ["stung @AI1", "falling @AI2"]),
+                          ("result", [], ["break AI1 @0"], ["effect chain_break @AI1"], [])])
+        self.assertEqual((dying[63]["heard"], dying[63]["bound"]), (["chain_break"], []))
+
+    def test_a_lone_chain_only_breaks_and_a_plain_blow_carries_nothing(self):
+        """(B01: 自己单链, 单链只断; 普通杀不推导属性传播)  赵云 chains himself alone: locked once; 孙尚香's 南蛮入侵 that
+        hurts him, a blow of no element, carries nothing -- no hop and no batch anywhere in the game --; 孙权's 雷杀 at him is
+        his own blow; the rules unchain him alone and he is broken once."""
+        lone = self.steps["lone"]
+        self.assertEqual([one for step in lone for one in step["chain"] + step["again"] if one.startswith(("hop ", "carried "))], [])
+        self.assertEqual([(step["kind"], step["targets"], step["chain"], step["asked"]) for step in (lone[38], lone[39], lone[138], lone[377], lone[378])],
+                         [("play", ["P1"], [], []),
+                          ("result", [], ["lock P1 @0"], ["effect chain_lock @P1"]),
+                          ("damage", ["P1"], [], ["effect impact @P1", lost("P1", 1)]),
+                          ("damage", ["P1"], [], ["effect thunder @P1", "effect impact @P1", lost("P1", 1)]),
+                          ("result", [], ["break P1 @0"], ["effect chain_break @P1"])])
+
+    def test_a_chained_seat_that_dies_of_a_plain_blow_is_cleared_in_silence(self):
+        """(B02: 普通死亡)  The chained 司马懿 dies of 刘备's plain 杀: the blow is his own as any 杀, nothing is carried, and
+        his fall clears him -- no break, no sound, no chain of his left standing."""
+        reset = self.steps["reset"]
+        self.assertEqual([(step["kind"], step["targets"], step["chain"], step["asked"], step["moved"], step["heard"], step["bound"]) for step in reset[175:178]],
+                         [("play", ["AI1"], [], [], [], [], ["bound:AI1", "bound:AI2"]),
+                          ("damage", ["AI1"], [], ["effect slash @AI1", "effect impact @AI1", lost("AI1", 1)], ["stung @AI1"], ["slash", "impact"], ["bound:AI1", "bound:AI2"]),
+                          ("result", [], [], ["effect faint @AI1"], ["falling @AI1"], [], ["bound:AI2"])])
+
+    def test_the_card_that_lets_a_seat_go_aims_nothing_and_breaks_it_once(self):
+        """(B02: 重置)  铁索连环 used at 夏侯惇, who is chained already: the card is about to let him go, so no chain is aimed at
+        him; the rules' line of the reset comes with the use's ``result``, and he is broken once there."""
+        reset = self.steps["reset"]
+        self.assertTrue(is_chained(seats(self.games["reset"][237])["AI2"]))
+        self.assertEqual([(step["kind"], step["targets"], step["chain"], step["asked"], step["heard"]) for step in reset[238:240]],
+                         [("play", ["AI2"], [], [], ["card_move"]),
+                          ("result", [], ["break AI2 @0"], ["effect chain_break @AI2"], ["chain_break"])])
+
+    def test_no_line_joins_two_seats_and_nothing_is_asked_twice(self):
+        """(B01: 常驻跨角色线)  While seats are chained, chains stand over THEIR pictures -- one entry a seat, never an entry
+        from one seat to another as the first round had -- and over nobody else's, but one whose break was told and has not
+        begun yet (the bridge's clock stands still, so a break that waits 90 ms waits for ever there); a model drawn again
+        asks nothing anew."""
+        for name, steps in self.steps.items():
+            waiting = set()
+            for step in steps:
+                chained = {seat["id"] for seat in self.games[name][step["stop"]]["seats"] if is_chained(seat)}
+                waiting |= {one.split()[1] for one in step["chain"] if one.startswith("break ") and not one.endswith(" @0")}
+                waiting -= {one.split()[1][1:] for one in step["moved"] if one.startswith("falling ")}
+                with self.subTest(game=name, stop=step["stop"]):
+                    self.assertFalse([key for key in step["bound"] if key.startswith("chain:")])
+                    self.assertEqual({key[6:] for key in step["bound"]}, chained | waiting)
+                    self.assertEqual(step["again"], [])
+
+    def test_where_nothing_may_move_the_chain_is_heard_and_not_shown(self):
+        """(G02's 极速)  In 极速 no lock and no break is drawn and the chains of the card do not fly, and every seat is still
+        heard once; where the theme has no second pack nothing of the chain is shown, heard or left standing."""
+        two = self.games["two"][37:41]
+        fast = _bridge([two], settings=[["mode", "fast"]], again=True)["steps"]
+        self.assertEqual([step["chain"] for step in fast], [[], ["aim P1>AI1 @0", "aim P1>AI3 @120"], ["lock AI1 @0", "lock AI3 @90"], []])
+        self.assertEqual(([name for step in fast for name in step["asked"] + step["again"] if "chain" in name], [step["heard"].count("chain_lock") for step in fast]),
+                         ([], [0, 0, 2, 0]))
+        bare = _bridge([two], bare=True, again=True)["steps"]
+        self.assertEqual([name for step in bare for name in step["asked"] + step["again"] + step["heard"] + step["bound"] if "chain" in name], [])
+
+    def test_with_places_the_hop_the_strips_and_the_lock(self):
+        """(B01: 传导, 常驻, 上锁 where there ARE places)  Two portraits 100 by 120, 300 px and 150 px apart; the canvas's box
+        stands at 100, 50.  A carried blow: the one before is lit by a ring, the blow comes off the middle of ITS picture
+        (a flash of lightning, jagged, from 250, 160 to 550, 310 of the canvas; a fireball that rises along its way) in
+        200 ms, and exactly one elemental hit lands 200 ms after the hop began with the number 60 ms later; when the hop is
+        over only the hit and the number are left.  The chains: two strips across the picture, clipped inside it, at ± the
+        angle of its diagonal, 15.36 thick (a 128th of 120) and 81.92 long a tile (512 : 96); whole from the first model
+        that has the seat chained, nothing for 350 ms where the lock was seen, half at 425 and whole by 500; whole at once
+        in 极速 and where the page asked that nothing move, no lock and no break asked for there; the lock and
+        the break are drawn 1.8 times the short side of the picture (180 px for the portrait, 90 for a sprite 100 by 50);
+        several seats go 90 ms apart in the order the rules wrote them; a seat let go keeps its chains till its break
+        begins."""
+        pieces = _run({"pieces": {"model": self.games["two"][39]}})["pieces"]
+        lit = [[[350, 210], None, None], [None, [350, 210], [650, 360]]]
+        hop = pieces["chainHop"]
+        self.assertEqual((hop["asked"], hop["anchors"]), (["stroke ring", "stroke arc", "effect thunder @AI3 +200", "word " + MINUS + "1 @AI3 +260"],
+                                                         lit + [[[650, 307.5], None, None], [[650, 360], None, None]]))
+        self.assertEqual((hop["way"], hop["first"], hop["middle"]), ([14, [250, 160], [550, 310]], [1, []], [3, []]))
+        self.assertEqual(hop["after"], [[0, [[550, 257.5, 0]], ["effect thunder @AI3", "word " + MINUS + "1 @AI3"]]] * 2)
+        fire = pieces["chainHopFire"]
+        self.assertEqual((fire["asked"], fire["anchors"]), (["stroke ring", "effect fire @AI3", "effect impact @AI3 +200", "word " + MINUS + "2 @AI3 +260"],
+                                                           lit + [[[650, 360], None, None], [[650, 360], None, None]]))
+        self.assertEqual((fire["first"], fire["middle"]), ([1, [[250, 160, 0.23]]], [1, [[400, 214.88, 0.46]]]))
+        self.assertEqual(fire["after"], [[0, [[550, 310, 0]], ["effect impact @AI3", "word " + MINUS + "2 @AI3"]]] * 2)
+        tile = [[-78.1, -7.68, 81.92, 15.36, 0.94], [3.82, -7.68, 81.92, 15.36, 0.94]]
+        whole = {"still": True, "cut": [["rect", 0, 0, 948, 473], ["rect", 200, 100, 100, 120]], "turned": [-0.88, 0.88], "tiles": tile * 2}
+        self.assertEqual(pieces["chainStrips"], [whole,
+                                                 {"still": False, "cut": [["rect", 0, 0, 948, 473]], "turned": [], "tiles": []},
+                                                 dict(whole, still=False, tiles=[one[:4] + [0.47] for one in tile] * 2), whole, whole])
+        self.assertEqual(pieces["chainCalm"], [[], whole])            # nothing may move: no lock, no break, the chains whole
+        self.assertEqual(pieces["chainScale"], [[200, 100, 100, 120, 0.857, 180], [500, 285, 100, 50, 0.429, 90]])
+        self.assertEqual(pieces["chainAsked"], ["effect chain_lock @AI3", "effect chain_lock @AI1 +90", [[[650, 360], None, None], [[350, 210], None, None]]])
+        self.assertEqual(pieces["chainLoose"], [["effect chain_break @AI3", "effect chain_break @AI1 +90"], ["bound:AI1"], ["bound:AI1"], [], []])
+        # which batch a blow belongs to: the innermost that waits for the seat and is of the blow's own kind -- a blow of
+        # another kind is nobody's hop --; one told is over for that seat; a line of release ends the batches it names whole
+        self.assertEqual(pieces["chainBatch"], [True] * 6 + [1, True, 1, 0])
