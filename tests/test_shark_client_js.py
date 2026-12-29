@@ -51,7 +51,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from pokeshark import pacing, presenter, records                             # noqa: E402
 from pokeshark.engine.skills import SKILLS                                    # noqa: E402
 from tests.test_shark_presenter import BASE_SEED as _BASE_SEED, FIVE as _FIVE, SEGMENT_GAMES  # noqa: E402
-from tests.test_shark_presenter import card as _piece, first_stop as _first_stop, with_a_loan      # noqa: E402
+from tests.test_shark_presenter import card as _piece, first_stop as _first_stop, marks_walk, page_five_table, with_a_loan  # noqa: E402
 from pokeshark.server import VERSION, SharkLink                               # noqa: E402
 from pokeshark.table import PLAY, PROMPT, HUMAN, Refused, Table, TableSetup, fingerprint  # noqa: E402
 from tests import frozen_ai, sample_views                                     # noqa: E402
@@ -171,7 +171,8 @@ function run(test) {
         step.state = {note: client.note, warn: client.warn, status: client.status, armed: client.armed, choice: client.choice.data(),
                       lines: client.lines.length, gone: client.gone, auto: client.auto, speed: client.speed, last: client.lastSetup,
                       bubbles: Object.assign({}, client.bubbles), queue: client.queue.slice(),
-                      logLevel: client.logLevel, logOpen: client.logOpen};
+                      logLevel: client.logLevel, logOpen: client.logOpen,
+                      marks: Object.assign({}, client.marks), way: client.chosen.marks};
         return step;
     };
     if (test.form) {
@@ -214,6 +215,12 @@ function run(test) {
         else if (name === 'mode' || name === 'difficulty' || name === 'pool' || name === 'pack' || name === 'hero' || name === 'identity') client.choose(name, id);
         else if (name === 'again') client.again();
         else if (name === 'back') client.leaveGame();
+        // the marks of identity (2026-12-29): the way chosen among the settings of the game (marks:auto / marks:manual -- the user's
+        // second word of that day; kept, and told to the server where a game of identities is on and marks by another way); the
+        // player's mark on a seat (mark:<seat>@<role> -- no role, and the mark is cleared): the server is told, and the model comes
+        // again (``take``)
+        else if (name === 'marks') client.setMarks(id);
+        else if (name === 'mark') client.mark(id.slice(0, id.indexOf('@')), id.slice(id.indexOf('@') + 1));
         // the codex (图鉴, 2026-12-17): the key of the set-up opens it, its own goes back; a tab, a group in it, an entry
         // in that, the way a name on a line names (codex-go, its ids tab/group/entry) and back to the list on a phone
         else if (name === 'codex') client.openCodex();
@@ -556,6 +563,7 @@ def _plate(widget, sprites=SPRITES):
     What no word says is held by its colour: the name of a card marked 切裂 in a slot is written as what is disabled and
     has a line through it, and a seat whose card lies face down has its plate hatched."""
     seat = widget.seat()
+    mark = seat.get("mark")             # the mark of identity the seat wears, where the page marks (None in a model without marks)
     spec = widget.spec()                # the measures of the card as it is drawn: the whole one's, the compact one's, or a broad card's own
     brush = {"colours": [], "lines": []}
     words = _painted(widget, seat_ui, brush)
@@ -566,9 +574,12 @@ def _plate(widget, sprites=SPRITES):
 
     assert words[at] == seat["hero"]["kingdom_name"], words        # the kingdom is a badge now, whatever the name's length
     at += 1
-    role_kind = "named" if seat["role_name"] else ("unknown" if widget._identities and not seat["me"] else "none")
-    role = seat["role_name"] or "？" if role_kind != "none" else ""
-    if role_kind != "none":
+    # the role: named where it is known; else the mark of identity (2026-12-29), by the automatic way (a guess, with its question
+    # mark) or the player's own; else a question mark where the mode hides it and the seat is not mine -- the word the plate paints
+    label = widget._role_label()
+    role_kind = widget.role_look() or "none"
+    role = label[0] if label is not None else ""
+    if label is not None:
         assert words[at] == role, words
         at += 1
     assert near(words[at], seat["hero"]["name"]), words
@@ -615,7 +626,10 @@ def _plate(widget, sprites=SPRITES):
     # far as they fit, then one counting those that do not: marks_of) -- and last what the seat lost, or 阵亡
     judge, tail = [], words[at:]
     if bubble:
-        assert len(tail) == 1 and near(tail[0], bubble), words
+        # a seat that fell in the very blow that is told wears 阵亡 over its portrait too, before the line of what it lost (the end of
+        # the game of ``_marked_end`` is told on such a plate)
+        assert tail[1:] == [] or tail[:-1] == ["阵亡"], words
+        assert near(tail[-1], bubble), words
     else:
         for index, letter in enumerate(seat_ui.judge_letters(seat)):
             assert tail[index] == letter, words
@@ -641,7 +655,12 @@ def _plate(widget, sprites=SPRITES):
             "dying": seat["alive"] and seat["hp"] <= 0,   # the name is written in the colour of danger then
             "turned": bool(seat["turned"]),          # its card lies face down: the plate is hatched
             "role": role, "roleKind": role_kind,
-            "roleColour": seat["role_colour"] or "#9aa7b9", "hp": seat["hp"], "maxHp": seat["max_hp"], "tally": tally,
+            "roleColour": seat["role_colour"] or (mark["colour"] if mark else "#9aa7b9"), "hp": seat["hp"], "maxHp": seat["max_hp"], "tally": tally,
+            # the marks of identity (2026-12-29): whether the seat can be marked, the mark shown -- by which way, and how sure the
+            # automatic one is --, what that way believes of the seat, and the way the page marks by (None in a model without marks)
+            "markable": bool(widget.markable()), "marks": (widget._marks or {}).get("mode"),
+            "mark": {"role": mark["role"], "how": mark["how"], "sure": mark.get("sure")} if mark else None,
+            "beliefs": [item["name"] + (" " + str(seat_ui._percent(item["sure"])) + "%" if "sure" in item else "") for item in seat.get("beliefs") or []],
             "armour": seat.get("armour", 0), "slots": slots,
             # what the skills of the wild kingdom left on the seat, as the model says of each chip
             "chips": [{"id": chip["id"], "kind": chip["kind"], "name": chip["name"], "tip": chip.get("tip") or ""} for chip in seat["chips"]],
@@ -681,8 +700,14 @@ def _reading(page, sprites=SPRITES):
                 "field": top.field_tiles(),
                 "auto": top.btn_auto.isEnabled(), "autoOn": top.btn_auto.isChecked(), "resign": top.btn_resign.isEnabled(),
                 "armed": top.armed(), "resignText": top.btn_resign.text(), "leaveText": top.btn_leave.text(), "speed": top.speed(),
-                "tips": dict(tips, speed=top.btn_speed.toolTip())},
+                "tips": dict(tips, speed=top.btn_speed.toolTip(), settings=top.btn_settings.toolTip())},
         "art": page.model().get("art"),               # the table, the card back, the frames of the keys, the font
+        # the marks of identity: the way the page marks by, the roles a player may mark a seat with and -- since the settings of the
+        # game -- what the setting is called and its two ways (None in a model without them)
+        "marks": model.get("marks"),
+        # the key of the settings of the game (2026-12-29, the user's word: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换，而不是在
+        # 主界面切换): its word, and whether it is shown -- where the game has something to set (its marks) and is not over
+        "settings": {"word": top.btn_settings.text(), "shown": not top.btn_settings.isHidden()},
         "seats": [_plate(item, sprites) for item in view.plates()],
         "me": _plate(page.my_plate, sprites),
         "stage": {"words": words,
@@ -834,6 +859,13 @@ def _click(page, what):
         page.setup_panel.heroes.setCurrentIndex(page.setup_panel.heroes.findData(id_))
     elif name == "identity":
         page.setup_panel.roles.setCurrentIndex(page.setup_panel.roles.findData(id_))
+    # the marks of identity (2026-12-29): the way chosen among the settings of the game (what a line of its menu does), and the
+    # player's mark on a seat, as a box of the picker by its label sets it
+    elif name == "marks":
+        page._marks_chosen(id_)
+    elif name == "mark":
+        seat_id, _, role_id = id_.partition("@")
+        page.set_mark(seat_id, role_id or None)
     # the codex (图鉴): the key of the set-up opens it, its own goes back; the keys of the tabs, of the groups and of the
     # entries, the way a name on a line names, and -- a phone's key, a no-op on the desk where both columns stand -- the
     # list.  codex-go's ids are tab/group/entry (the mirror steps carry them slash-separated)
@@ -1021,6 +1053,10 @@ class ReadingsTests(unittest.TestCase):
         # around a real game (tests/test_contention_cards.py, ``chain_at_once``)
         chain = _chain_models()
         found["chain_yuzhi"], found["chain_dongzhi"], found["chain_bumian"] = chain["yuzhi"], chain["dongzhi"], chain["bumian"]
+        # the marks of identity (2026-12-29, the user's word: 标记身份，可选自动 或 手动): the game the tests of the pages play, at its
+        # opening and at the person's prompt of the 决斗 of the fifth turn, by the automatic way; and that stop by hand
+        found["marks_opening"], found["marks_stop"], found["marks_hand"], _ = _marked_stops()
+        found["marks_end"] = _marked_end()
         return found
 
     def cases(self):
@@ -1192,6 +1228,16 @@ class ReadingsTests(unittest.TestCase):
             ("the speed and 托管", {"models": [play], "do": ["speed:2", "auto"]}),
             ("on a page of the lobby", {"models": [made["opening"]], "embedded": True}),
             ("the set-up", {"form": form}),
+            # the marks of identity (2026-12-29; the set-up has had no keys for them since the user's second word of that day -- the
+            # way is the settings of the game's, ``ClientTests``): ... on the table: by the automatic way at the opening -- nothing
+            # marked, every hidden seat believed alike -- and at the person's stop of the fifth turn, where all three hidden seats are
+            # marked (the lord's and my own are never marked); by hand, 周瑜 marked a rebel by the player and the other two labels that
+            # open the picker; at the end of the game the mark set by hand is still worn and the key of the settings is gone
+            ("the marks of identity: by the automatic way, at the opening and once the table has spoken",
+             {"models": [live["marks_opening"], live["marks_stop"]]}),
+            ("the marks of identity: by hand", {"models": [live["marks_hand"]]}),
+            ("the marks of identity: by hand, on the least size of the page", {"models": [live["marks_hand"]], "size": (900, 560)}),
+            ("the marks of identity: at the end of the game", {"models": [live["marks_end"]]}),
             # these name heroes of the Three Kingdoms: they keep that pool, for a page with nothing kept chooses 宝可梦 (2026-12-11)
             ("the set-up on a page of the lobby", {"form": form, "embedded": True, "settings": {"pool": "standard"},
                                                    "do": ["mode:five_player_identity", "hero:ganning", "identity:rebel"]}),
@@ -1495,7 +1541,12 @@ class ReadingsTests(unittest.TestCase):
             "title": result["result"]["title"], "text": result["result"]["text"],
             "facts": "打了 " + str(result["result"]["turns"]) + " 回合" + GAP + "·" + GAP + "种子 " + str(result["seed"]),
             "status": "", "tips": {"again": "同样的设置，另起一局", "back": "回到开局的页面，换模式、武将或身份"}}
-        self.assertEqual(overlays, {"result": overlay, "the log at the level of the battle, and of everything": overlay})
+        end = self.live["marks_end"]
+        by_hand = {"title": end["result"]["title"], "text": end["result"]["text"],
+                   "facts": "打了 " + str(end["result"]["turns"]) + " 回合" + GAP + "·" + GAP + "种子 " + str(end["seed"]),
+                   "status": "", "tips": overlay["tips"]}
+        self.assertEqual(overlays, {"result": overlay, "the log at the level of the battle, and of everything": overlay,
+                                    "the marks of identity: at the end of the game": by_hand})
 
 
 def _stop(setup: dict, kind: str, prompt: str | None = None, where=None, yes_to=()) -> dict:
@@ -1512,6 +1563,31 @@ def _stop(setup: dict, kind: str, prompt: str | None = None, where=None, yes_to=
         answer = {"type": "choice", "ids": ["yes"]} if transition.request.prompt in yes_to else table.computer_answer(transition.request)
         transition = table.step(transition.request.id, answer)
     raise AssertionError(f"the game has no stop {prompt or kind}")
+
+
+def _marked_stops() -> tuple[dict, dict, dict, dict]:
+    """Four models with marks of identity (2026-12-29) of the game the tests of the pages play (``PAGE_FIVE``: P1 甘宁, a rebel; the
+    stops are ``MarkTests`` of the presenter's tests'): its first stop by the automatic way -- nothing marked, every hidden seat
+    believed alike --; the person's prompt of the 决斗 of the fifth turn by the automatic way -- 张飞 believed the loyalist, 大乔 a
+    rebel, 周瑜 the loyalist --; and that stop by hand, with nothing marked and with 周瑜 (AI2) marked a rebel by the player."""
+    theme = presenter.Theme.load()
+    ways = (presenter.RoleMarks(), presenter.RoleMarks(presenter.MANUAL), presenter.RoleMarks(presenter.MANUAL, {"AI2": "rebel"}))
+    stops = marks_walk(page_five_table(), theme, *ways)
+    opening = next(stops)[1][0]
+    for _, (auto, plain, hand), _ in stops:
+        if presenter.waits_for_person(auto) and auto["request"]["prompt"] == "duel_kill":
+            return opening, auto, plain, hand
+    raise AssertionError("the game has no stop duel_kill of the person")
+
+
+def _marked_end() -> dict:
+    """The end of the game of ``_marked_stops``, by hand with 周瑜 (AI2) marked a rebel by the player: he lives to the end (the
+    person, 张飞 and 大乔 fall; the game is lost in the nineteenth turn), so the mark set by hand is worn there -- under the end."""
+    last = None
+    for _, (_, _, hand), _ in marks_walk(page_five_table(), presenter.Theme.load(), presenter.RoleMarks(),
+                                         presenter.RoleMarks(presenter.MANUAL), presenter.RoleMarks(presenter.MANUAL, {"AI2": "rebel"})):
+        last = hand
+    return last
 
 
 def _borrow_offered(setup: dict) -> dict:
@@ -1919,6 +1995,146 @@ class ClientTests(unittest.TestCase):
         clicked = steps[1]
         self.assertEqual(clicked["sent"], self.answer_to(area["request"]["id"], plan["answer"]))
 
+    # the marks of identity (2026-12-29, the user's words of that day: 标记身份（可选自动 或 手动）…; 手动/自动标记身份的按钮，可以放在
+    # 游戏内的设置里切换，而不是在主界面切换).  The values are what ``tmp/probe_js_marks2.py`` of the round's folder printed.
+
+    def again(self, model):
+        return json.dumps({"v": VERSION, "kind": "table", "view": model, "again": True})
+
+    def role_of(self, step, seat_id):
+        """Of a reading of the page: what the label of the role of the seat ``seat_id`` says -- its word, its kind, whether the
+        seat can be marked and its mark (the seats and my own plate are both looked at)."""
+        reading = step["reading"]
+        seat = next(item for item in reading["seats"] + [reading["me"]] if item["id"] == seat_id)
+        return seat["role"], seat["roleKind"], seat["markable"], seat["mark"]
+
+    def opened(self, **fields):
+        return {"v": VERSION, "kind": "open", "mode": "five_player_identity", "difficulty": "simple", "hero": None, "identity": None,
+                "seed": 7, "pool": "standard", **fields}
+
+    def test_the_way_is_kept_by_the_page_and_said_with_every_game_it_opens(self):
+        """The set-up has no keys for the marks: the way is chosen among the settings of a game (the user's second word).  自动 is the
+        way where nothing was kept; the way the page keeps -- wherever it was chosen -- is said with EVERY game it opens, and by it
+        alone the page marks nothing: the model's is the way it marks by."""
+        first, identity, by_hand, opened_hand, by_auto, opened_auto, again = self.play(
+            form=self.form, seed=7, store={"pokeshark.settings.pool": "standard"},
+            do=["mode:five_player_identity", "marks:manual", "start", "marks:auto", "start", "start"])
+        kept = {"pokeshark.settings.pool": "standard"}
+        self.assertEqual(([key for key in first["reading"] if "mark" in key.lower()], first["sent"], first["state"]["way"], first["kept"]),
+                         ([], [], "auto", kept))
+        self.assertEqual(identity["sent"], [])
+        self.assertEqual((by_hand["sent"], by_hand["state"]["way"], by_hand["kept"]), ([], "manual", {**kept, "pokeshark.settings.marks": "manual"}))
+        self.assertEqual(opened_hand["sent"], [self.opened(marks="manual")])
+        # (a game opened, the set-up is kept with the rest -- the way with it)
+        opened_kept = {**kept, "pokeshark.settings.difficulty": "simple", "pokeshark.settings.mode": "five_player_identity", "pokeshark.settings.pick": "0"}
+        self.assertEqual((opened_hand["kept"], by_auto["sent"], by_auto["state"]["way"], by_auto["kept"]),
+                         ({**opened_kept, "pokeshark.settings.marks": "manual"}, [], "auto", {**opened_kept, "pokeshark.settings.marks": "auto"}))
+        self.assertEqual((opened_auto["sent"], again["sent"]), ([self.opened(marks="auto")], [self.opened(marks="auto")]))
+        # kept from last time: 手动 is read back, and a word that is neither way is 自动
+        last = lambda word: self.play(form=self.form, seed=7, store={**kept, "pokeshark.settings.marks": word},
+                                      do=["mode:five_player_identity", "start"])[2]      # noqa: E731
+        self.assertEqual([(step["state"]["way"], step["sent"]) for step in (last("manual"), last("auto"), last("neither"))],
+                         [("manual", [self.opened(marks="manual")]), ("auto", [self.opened(marks="auto")]), ("auto", [self.opened(marks="auto")])])
+
+    def test_a_mark_the_page_sets_by_hand_is_sent_to_the_server_and_shown_when_the_model_comes_again(self):
+        """The marks are the server's to show: the page tells it all of them, and its own reading stands until the model of the same
+        moment comes again (``again``) -- then the seat wears the mark; the mark cleared, the same way back."""
+        _, _, plain, marked = _marked_stops()
+        # the steps: the model came (``came``), the mark asked for (``asked``), the model with it (``shown``), the mark cleared
+        # (``cleared``), the model without it (``unshown``)
+        came, asked, shown, cleared, unshown = self.play(
+            form=self.form, models=[plain],
+            do=["mark:AI2@rebel", "take:" + self.again(marked), "mark:AI2@", "take:" + self.again(plain)])[1:]
+        a_list = ("？", "unknown", True, None)                 # a seat that can be marked and is not: its label opens the picker
+        worn = ("反贼", "manual", True, {"role": "rebel", "how": "manual", "sure": None})
+        self.assertEqual((came["sent"], came["reading"]["marks"]["mode"], came["state"]["marks"], came["state"]["way"]), ([], "manual", {}, "auto"))
+        self.assertEqual((asked["sent"], asked["state"]["marks"], self.role_of(asked, "AI2")),
+                         ([{"v": VERSION, "kind": "marks", "mode": "manual", "roles": {"AI2": "rebel"}}], {"AI2": "rebel"}, a_list))   # the page waits for the server's model
+        self.assertEqual((shown["sent"], self.role_of(shown, "AI2"), shown["state"]["lines"], shown["left"]),
+                         ([], worn, came["state"]["lines"], came["left"]))
+        self.assertEqual([self.role_of(shown, name)[:2] for name in ("AI4", "AI3", "AI1", "P1")],
+                         [("？", "unknown"), ("？", "unknown"), ("主公", "named"), ("反贼", "named")])
+        # cleared: the server is told there are none, and the seat is a question mark again when its model comes
+        self.assertEqual((cleared["sent"], cleared["state"]["marks"], self.role_of(cleared, "AI2")),
+                         ([{"v": VERSION, "kind": "marks", "mode": "manual", "roles": {}}], {}, worn))
+        self.assertEqual((unshown["sent"], self.role_of(unshown, "AI2"), unshown["reading"]["log"]), ([], a_list, shown["reading"]["log"]))
+
+    def test_the_way_is_switched_in_the_settings_of_the_game_and_the_marks_set_by_hand_are_kept_whatever_the_way(self):
+        """A way chosen where the game on the page marks by another is told to the server at once, with every mark set by hand, and
+        the model comes again by it: nothing moves (the request waited for is the same, the log gains no line, what was
+        acknowledged is not answered twice).  自动 shows the computer's marks and opens no picker; the marks set by hand are kept
+        all the same and stand again where the way comes back to 手动."""
+        _, by_computer, plain, marked = _marked_stops()
+        steps = self.play(form=self.form, models=[plain], do=[
+            "marks:manual", "mark:AI2@rebel", "marks:auto", "take:" + self.again(by_computer), "marks:auto", "mark:AI2@rebel",
+            "marks:manual", "take:" + self.again(marked), "mark:AI2@", "take:" + self.again(plain), "marks:bogus", "take:" + self.again(by_computer)])[1:]
+        came, same, asked, switched, by_computer_came, same_auto, by_hand_under_auto, back, worn, cleared, plain_again, neither, by_computer_again = steps
+        told = lambda mode, roles: {"v": VERSION, "kind": "marks", "mode": mode, "roles": roles}      # noqa: E731
+        a_list = ("？", "unknown", True, None)
+        self.assertEqual((same["sent"], same["state"]["way"]), ([], "manual"))                 # the model says this way already
+        self.assertEqual((asked["sent"], asked["state"]["marks"]), ([told("manual", {"AI2": "rebel"})], {"AI2": "rebel"}))
+        # 自动 in the settings: the server is told the way with the mark set by hand, and its model shows the computer's
+        self.assertEqual((same["state"]["way"], switched["sent"], switched["state"]["marks"], switched["state"]["way"]),
+                         ("manual", [told("auto", {"AI2": "rebel"})], {"AI2": "rebel"}, "auto"))
+        self.assertEqual([self.role_of(by_computer_came, name)[:2] for name in ("AI4", "AI3", "AI2", "AI1", "P1")],
+                         [("忠臣?", "auto"), ("反贼?", "auto"), ("忠臣?", "auto"), ("主公", "named"), ("反贼", "named")])
+        self.assertEqual((by_computer_came["state"]["marks"], by_computer_came["state"]["lines"], by_computer_came["left"]),
+                         ({"AI2": "rebel"}, came["state"]["lines"], came["left"]))
+        self.assertEqual(same_auto["sent"], [])                                                 # the model says this way already
+        self.assertEqual((by_hand_under_auto["sent"], by_hand_under_auto["state"]["marks"]), ([], {"AI2": "rebel"}))   # no picker by the automatic way
+        # 手动 again: told with the mark set by hand, and the seat wears it when the model comes
+        self.assertEqual((back["sent"], back["state"]["marks"], back["state"]["way"]), ([told("manual", {"AI2": "rebel"})], {"AI2": "rebel"}, "manual"))
+        self.assertEqual(self.role_of(worn, "AI2"), ("反贼", "manual", True, {"role": "rebel", "how": "manual", "sure": None}))
+        self.assertEqual((cleared["sent"], cleared["state"]["marks"]), ([told("manual", {})], {}))
+        self.assertEqual(self.role_of(plain_again, "AI2"), a_list)
+        self.assertEqual((neither["sent"], neither["state"]["way"]), ([told("auto", {})], "auto"))     # a word that is neither way: 自动
+        self.assertEqual([self.role_of(by_computer_again, name)[:2] for name in ("AI4", "AI3", "AI2")], [("忠臣?", "auto"), ("反贼?", "auto"), ("忠臣?", "auto")])
+        # every model that came again moved nothing
+        self.assertEqual([(step["state"]["lines"], step["left"], step["reading"]["log"] == came["reading"]["log"]) for step in steps],
+                         [(came["state"]["lines"], came["left"], True)] * len(steps))
+
+    def test_a_model_that_comes_again_moves_nothing(self):
+        """``again``: a pause the page acknowledged stays acknowledged -- it is not answered twice --, the log gains no line and
+        the request waited for is the same; the marks of the automatic way are read as any model's are."""
+        opening, _, _, _ = _marked_stops()
+        pause = opening["request"]["ms"]                       # the tables of the tests hold each pause for a moment
+        came, held, again, later = self.play(models=[opening], do=[f"wait:{pause}", "take:" + self.again(opening), "wait:700"])
+        acknowledged = [{"v": VERSION, "kind": "answer", "request": opening["request"]["id"], "answer": {"type": "presented"}}]
+        self.assertEqual((opening["request"]["kind"], came["sent"], came["left"], self.role_of(came, "AI2")),
+                         ("present", [], [pause], ("？", "unknown", True, None)))
+        self.assertEqual((held["sent"], held["left"]), (acknowledged, []))
+        self.assertEqual((again["sent"], again["left"], again["state"]["lines"], again["reading"]["log"]),
+                         ([], [], held["state"]["lines"], held["reading"]["log"]))
+        self.assertEqual((later["sent"], later["left"]), ([], []))
+        _, stop, _, _ = _marked_stops()                       # the person's stop of the fifth turn: two seats marked by the automatic way
+        came = self.play(models=[stop])[0]
+        self.assertEqual([self.role_of(came, name) for name in ("AI4", "AI3", "AI2", "AI1", "P1")],
+                         [("忠臣?", "auto", True, {"role": "loyalist", "how": "auto", "sure": 0.893}),
+                          ("反贼?", "auto", True, {"role": "rebel", "how": "auto", "sure": 0.843}),
+                          ("忠臣?", "auto", True, {"role": "loyalist", "how": "auto", "sure": 0.827}),
+                          ("主公", "named", False, None), ("反贼", "named", False, None)])
+        self.assertEqual((came["reading"]["marks"], came["reading"]["marks"] == stop["marks"]), (stop["marks"], True))
+
+    def test_nothing_is_marked_where_no_game_is_on_and_a_game_without_marks_opens_no_settings(self):
+        """No game on the page: nothing is sent, whichever way is chosen.  Over a game the server marks by the automatic way the
+        way switched to 手动 is told to the server and the page reads the computer's marks until its model comes -- then the label
+        is a picker's and a mark by hand goes as any other."""
+        _, by_computer, plain, _ = _marked_stops()
+        first, by_hand, asked = self.play(form=self.form, do=["marks:manual", "mark:AI2@rebel"])
+        self.assertEqual((first["sent"], by_hand["sent"], asked["sent"], asked["state"]["marks"]), ([], [], [], {}))
+        came, same, told, by_hand_came, marked = self.play(
+            models=[by_computer], do=["marks:auto", "marks:manual", "take:" + self.again(plain), "mark:AI2@rebel"])
+        self.assertEqual((came["reading"]["marks"]["mode"], same["sent"]), ("auto", []))
+        self.assertEqual((told["sent"], told["state"]["marks"], told["state"]["way"]),
+                         ([{"v": VERSION, "kind": "marks", "mode": "manual", "roles": {}}], {}, "manual"))
+        self.assertEqual(self.role_of(told, "AI2"), ("忠臣?", "auto", True, {"role": "loyalist", "how": "auto", "sure": 0.827}))
+        self.assertEqual((by_hand_came["sent"], self.role_of(by_hand_came, "AI2")), ([], ("？", "unknown", True, None)))
+        self.assertEqual((marked["sent"], marked["state"]["marks"]), ([{"v": VERSION, "kind": "marks", "mode": "manual", "roles": {"AI2": "rebel"}}], {"AI2": "rebel"}))
+        # a game without hidden identities has nothing to set: no marks in its model, and the way chosen is sent nowhere
+        duel, chosen = self.play(models=[self.samples["play"]], do=["marks:manual"])
+        self.assertEqual((duel["reading"]["marks"], duel["reading"]["settings"], duel["reading"]["top"]["tips"]["settings"],
+                          chosen["sent"], chosen["state"]["marks"]), (None, {"word": "设置", "shown": False}, "这一局的设置", [], {}))
+
     # what the server says
 
     def test_a_refused_answer_is_said_in_red_and_goes_after_a_moment_and_the_request_may_be_answered_again(self):
@@ -1946,7 +2162,7 @@ class ClientTests(unittest.TestCase):
             do=["hero:caocao", "start", "take:" + self.refused(reason="setup", detail="unknown mode: nope"), "start"])
         self.assertEqual((first["reading"]["warn"], first["reading"]["hero"], hero["reading"]["hero"]), ("", 0, 1))
         opened = {"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": "caocao", "identity": None,
-                  "seed": 20261207, "pool": "standard"}
+                  "seed": 20261207, "pool": "standard", "marks": "auto"}
         self.assertEqual((started["sent"], refused["reading"]["warn"], again["sent"]),
                          ([opened], "这样开不了一局：unknown mode: nope", [opened]))
         first, started = self.play(form=self.form, seed=0, store={}, do=["start"])
@@ -1973,7 +2189,8 @@ class ClientTests(unittest.TestCase):
         first, mode, chosen, started = self.play(form=self.form, store={}, do=["mode:two_heroes", "identity:loyalist", "start"])
         self.assertEqual((first["reading"]["rolesOn"], chosen["reading"]["rolesOn"], chosen["reading"]["role"]), (False, False, 0))
         self.assertEqual(started["sent"], [{"v": VERSION, "kind": "open", "mode": "two_heroes", "difficulty": "simple", "hero": None,
-                                            "identity": None, "seed": None, "pool": "wild+B00"}])   # 宝可梦, the base pack on, where nothing is kept
+                                            "identity": None, "seed": None, "pool": "wild+B00",
+                                            "marks": "auto"}])                         # 宝可梦, the base pack on, where nothing is kept; 自动
         self.assertEqual(started["kept"]["pokeshark.settings.mode"], "two_heroes")
         self.assertNotIn("pokeshark.settings.identity", started["kept"])
 
@@ -2027,8 +2244,9 @@ class ClientTests(unittest.TestCase):
                           [item[0] for item in back["reading"]["packs"] if item[2]]),
                          (0, 1 + len(both), ["每局从 36 个武将里抽一个。"], ["B00", "E03"]))
         opened = {"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": None, "identity": None,
-                  "seed": None, "pool": "wild+B00+E03"}
-        # the pick is off and is said in nothing: the message of a page of before there was the pick would do
+                  "seed": None, "pool": "wild+B00+E03", "marks": "auto"}
+        # the pick is off and is said in nothing: the message of a page of before there was the pick would do (not so of the way of
+        # the marks, said with every game since 2026-12-29; a page that says none is taken to mark 自动)
         self.assertEqual((started["sent"], started["state"]["last"]), ([opened], {"mode": "duel", "difficulty": "simple", "hero": None,
                                                                                 "identity": None, "seed": None, "pool": "wild+B00+E03",
                                                                                 "pick": False}))
@@ -2489,7 +2707,7 @@ class ClientTests(unittest.TestCase):
                          (False, False, "对局结束。"))
         self.assertEqual((resign_end["sent"], resign_end["state"]["armed"]), ([], ""))
         self.assertEqual(again["sent"], [{"v": VERSION, "kind": "open", "mode": "duel", "difficulty": "simple", "hero": "caocao",
-                                          "identity": None, "seed": None, "pool": "standard"}])
+                                          "identity": None, "seed": None, "pool": "standard", "marks": "auto"}])
         self.assertEqual((again["screen"], again["state"]["lines"], back["sent"]), ("setup", 0, [{"v": VERSION, "kind": "leave"}]))
 
     def test_认输_and_离开_are_asked_for_twice(self):
@@ -3549,13 +3767,13 @@ var real = globalThis.setTimeout;
 globalThis.setTimeout = function (fn) { return real(fn, 0); };   // the page holds its pauses for no time
 require(process.argv[2]);
 var PokeShark = globalThis.PokeShark;
-var tables = 0, done = false;
+var tables = 0, done = false, marks = 0, marked = false;
 var client = new PokeShark.Client(function (message) { process.stdout.write(JSON.stringify(message) + '\n'); });
 client.changed = function () {
     if (!done && client.model && client.model.result !== null) {
         done = true;
         real(function () {
-            process.stdout.write(JSON.stringify({done: true, tables: tables, reading: PokeShark.read(client)}) + '\n');
+            process.stdout.write(JSON.stringify({done: true, tables: tables, marks: marks, reading: PokeShark.read(client)}) + '\n');
             process.exit(0);
         }, 0);
     }
@@ -3573,6 +3791,13 @@ process.stdin.on('data', function (chunk) {
         if (message.kind === 'table') tables += 1;
         client.take(message);
         if (message.kind === 'form' && !client.lastSetup) { client.start(START); client.setAuto(true); }
+        // the marks of identity by hand (2026-12-29): at the person's first play phase the player marks the last seat that can be
+        // marked (周瑜, AI2: the one hidden seat that lives to the end) a rebel -- the link sends the model again (``again``)
+        if (MARKS && !marked && client.model && client.model.request && client.model.request.kind === 'play' && client.model.request.seat === 'P1') {
+            marked = true;
+            client.mark(client.model.seats.filter(function (one) { return one.markable; }).pop().id, 'rebel');
+            marks += 1;
+        }
     }
 });
 """
@@ -3593,16 +3818,18 @@ def played(setup: TableSetup) -> Table:
 @unittest.skipUnless(_node() is not None, "needs node")
 class WholeGameTests(unittest.TestCase):
 
-    def over_the_link(self):
+    def over_the_link(self, marks: bool = False):
         """The page in node plays the game of ``FIVE`` over a ``SharkLink`` under 托管: ``(what the page said at the end,
-        the link, where its records go, the last model the link sent)``."""
+        the link, where its records go, the last model the link sent)``.  ``marks``: the page marks the identities by hand
+        (2026-12-29) and marks a seat at its first play phase (``PLAYER``)."""
         room = tempfile.TemporaryDirectory(prefix="shark_whole_")
         self.addCleanup(room.cleanup)
         data = Path(room.name) / "data"
         player = Path(room.name) / "player.js"                 # the page in node: its clock holds nothing
         # the page opens the game with the pool its set-up has on where nothing was kept (宝可梦 since 2026-12-11): this
         # game is 甘宁's, so what it is told to start names the pool of the Three Kingdoms
-        player.write_text(PLAYER + "\nvar START = " + json.dumps(dict(FIVE, pool="standard")) + ";\n", encoding="utf-8")
+        player.write_text(PLAYER + "\nvar MARKS = " + json.dumps(marks) + ";\nvar START = "
+                          + json.dumps(dict(FIVE, pool="standard", **({"marks": "manual"} if marks else {}))) + ";\n", encoding="utf-8")
         process = subprocess.Popen([_node(), str(player), str(SCRIPT)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, encoding="utf-8")
         watchdog = threading.Timer(120, process.kill)
@@ -3660,6 +3887,24 @@ class WholeGameTests(unittest.TestCase):
                                                      "→ 孙权使用【青釭剑】（♠6）。"])   # the 军争 deck (2026-12-23)
         self.assertEqual(done["reading"]["log"][-1], "\u25a0 对局结束：主公与忠臣胜利。")   # the 军争 deck
 
+
+    def test_a_game_in_which_the_page_marks_a_seat_by_hand_is_played_out_to_the_same_end(self):
+        """The marks of identity by hand (2026-12-29, the user's word: 标记身份; the way is said with the game since the user's second
+        word of that day): the page opens the game saying it marks by hand,
+        marks 周瑜 a rebel at the person's first play phase -- the link answers with the model of that moment again (``again``) --,
+        and the game is played out to the end the table plays: one message more, the same record, the mark on nobody's account."""
+        done, link, data, _ = self.over_the_link(marks=True)
+        kept = records.read(data)
+        self.assertEqual((done["tables"], done["marks"], len(kept), kept[0]["where"]), (213, 1, 1, "standalone"))    # 212 models and the one again
+        self.assertEqual(fingerprint(link.table), fingerprint(played(TableSetup(**FIVE))))
+        self.assertEqual((link.marks, "marks" in kept[0]["setup"]), (presenter.RoleMarks("manual", {"AI2": "rebel"}), False))
+        reading = done["reading"]
+        self.assertEqual((reading["marks"]["mode"], [(seat["id"], seat["role"], seat["roleKind"], seat["markable"]) for seat in reading["seats"]]),
+                         ("manual", [("AI4", "内奸", "named", False), ("AI3", "反贼", "named", False), ("AI1", "主公", "named", False),
+                                     ("AI2", "反贼", "manual", True)]))
+        self.assertEqual([(seat["role"], seat["roleKind"], seat["markable"], seat["mark"]) for seat in reading["seats"] if seat["id"] == "AI2"],
+                         [("反贼", "manual", True, {"role": "rebel", "how": "manual", "sure": None})])
+        self.assertEqual((reading["me"]["role"], reading["me"]["markable"], reading["overlay"]["title"]), ("反贼", False, "你输了"))
 
     def test_the_page_follows_a_game_of_the_computer_as_the_tree_has_it_now_to_its_end(self):
         """The test above is the game of the computer of the starting point, pinned line by line (``tests/frozen_ai.py``).

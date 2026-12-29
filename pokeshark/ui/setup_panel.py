@@ -25,7 +25,8 @@ PICK = "选将"
 """The key that turns the pick of heroes on (2026-12-25, ``engine/draft.py``): the heroes are not drawn -- the game
 asks its modes' candidates and the person (and, for the computer seats, the seed) chooses one each.  Off where
 nothing was kept: a game that does not ask for the pick is laid out as it always was."""
-
+# (the marks of identity had two keys on the row of the role from the morning of 2026-12-29 -- 自动, 手动 --; since the user's second
+# word of that day the way is chosen among the settings of the game: ``SharkPage._settings_clicked``.  Nothing of them is here.)
 
 class SetupPanel(QFrame):
     """The set-up of a game.  ``start_clicked`` carries what was chosen: ``mode``, ``difficulty``, ``pool`` (which
@@ -38,7 +39,6 @@ class SetupPanel(QFrame):
     codex_clicked = pyqtSignal()
     """The key that opens the codex (图鉴, ``ui/codex.py``) was pressed; on the page only where the codex has a name
     (``set_codex``)."""
-
     def __init__(self, form: dict, *, title: str, embedded: bool = False, chosen: dict | None = None, parent=None):
         super().__init__(parent)
         self.setObjectName("SetupPanel")
@@ -386,8 +386,9 @@ class SetupPanel(QFrame):
     def _mode_changed(self) -> None:
         mode = self._modes[self._chosen(self._mode_buttons)]
         self.lbl_note.setText(mode["note"])
-        self.roles.setEnabled(bool(mode["identities"]))
-        if not mode["identities"]:
+        identities = bool(mode["identities"])
+        self.roles.setEnabled(identities)
+        if not identities:
             self.roles.setCurrentIndex(0)
 
     def _hero_changed(self) -> None:

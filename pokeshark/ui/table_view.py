@@ -560,9 +560,11 @@ class Piles(QWidget):
 class TableView(QWidget):
     """The seats besides mine, the stage and the piles.  ``set_model`` shows a model of ``presenter.game_view``;
     ``set_choosing`` says which seats can be clicked for what is chosen.  ``clicked`` carries the id of a seat whose
-    card was clicked.  ``layout_name`` says how the seats stand (the module says)."""
+    card was clicked; ``role_clicked`` the id of one whose label of role -- the picker of the marks, where the player marks
+    the identities by hand (2026-12-29) -- was clicked.  ``layout_name`` says how the seats stand (the module says)."""
 
     clicked = pyqtSignal(str)
+    role_clicked = pyqtSignal(str)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -628,12 +630,11 @@ class TableView(QWidget):
         while len(self._plates) < len(others):
             plate = SeatPlate(self)
             plate.clicked.connect(self.clicked)
+            plate.role_clicked.connect(self.role_clicked)
             self._plates.append(plate)
         for plate in self._plates[len(others):]:
             plate.hide()
-        for plate, seat in zip(self._plates, others):
-            plate.show()
-            plate.set_seat(seat, model["identities"])
+        self.set_seats(model)
         names = {seat["id"]: seat["hero"]["name"] for seat in model["seats"]}
         self._stage.set_stage(model["stage"], names, playing=(model.get("request") or {}).get("kind") == "play")
         self._piles.set_piles(model["table"])
@@ -643,6 +644,15 @@ class TableView(QWidget):
                 if plate is not None:
                     plate.hit(hit_words(model, seat_id))
         self._relayout()
+
+    def set_seats(self, model: dict) -> None:
+        """Show every other seat's card of the ``model`` again -- its role, its marks of identity, its vigour -- and nothing else:
+        not the stage, not the piles, not what a seat lost.  For a model made again because the marks of identity were set
+        (``SharkPage.set_mark``): nothing moved in the game."""
+        others = sorted((seat for seat in model["seats"] if not seat["me"]), key=lambda seat: seat["order"])
+        for plate, seat in zip(self._plates, others):
+            plate.show()
+            plate.set_seat(seat, model["identities"], model.get("marks"))
 
     @staticmethod
     def _rows(count: int, across: int, width: int) -> tuple[int, int]:

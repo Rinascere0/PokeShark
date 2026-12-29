@@ -24,6 +24,15 @@ card can be let go on is outlined as one that can be clicked; the seat the card 
 its card in the colour of what can be chosen (拖动到合法目标上时，会虚化该角色牌); a seat the card is over and cannot be let go on is
 washed in light red and wears the sign that says no over its portrait (非法目标则加一个小标识（如禁止符号）或将角色牌浅红色虚化).
 
+The marks of identity (2026-12-29, the user's word: 标记身份，可选自动 或 手动; ``presenter.RoleMarks``): where the page marks the
+identities it cannot see, the label of a hidden role shows the mark instead of the question mark -- a guess by the automatic way
+(``AUTO``: the colour of the role seen through a little, a dashed rim of light, and a question mark for its sign) or the player's
+own (``MANUAL``: the word in the colour of the role on the dark of the card, a dashed rim of that colour and a caret).  Where the
+player marks by hand, the label of every seat that can be marked OPENS A PICKER, marked or not (``ui/pick.py``: four boxes the size of
+the label, the first over the label itself -- the user's second word of that day, 2026-12-29; until then a menu listed the roles): its
+question mark has the caret too, a click on it is ``role_clicked`` and not the click of the plate, and what the mouse resting on it says
+is ``MARK_TIP``.
+
 Two sizes, one drawing (``SPECS``): the standard card, and the compact one for a table that has not the room.
 
 A third shape, since 2026-12-20 (the user's UI kit, whose own cards are laid this way: 角色区域使用横向信息卡片): the broad
@@ -34,10 +43,11 @@ and the equipment in a column beside it, their rows as tall as the portrait less
 
 from __future__ import annotations
 
+import math
 from html import escape
 from typing import NamedTuple
 
-from PyQt5.QtCore import QEvent, QPoint, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt5.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import QToolTip, QWidget
 
@@ -50,6 +60,15 @@ STANDARD = "standard"
 COMPACT = "compact"
 BROAD = "broad"
 """How a broad card is named by ``SeatPlate.kind``; its measures are made for the room there is (``broad``)."""
+NAMED, AUTO, MANUAL, UNKNOWN = "named", "auto", "manual", "unknown"
+"""What the label of a role is: the role where it is known (``NAMED``), a mark of identity by the automatic way (``AUTO``) or the
+player's own (``MANUAL``), or the question mark of a hidden role that nothing marks (``UNKNOWN``)."""
+CARET = 7
+"""How much room the caret of a label that opens the picker of the marks takes, in pixels."""
+MARK_TIP = "点一下，在身份牌旁边选一个身份标上（只是给自己看的记号）"
+"""What the label of a seat that can be marked says while the mouse rests on it, where the player marks by hand."""
+BELIEFS = "电脑的判断："
+"""Before what the automatic way believes of a seat, in the tool tip of its card."""
 
 
 class Spec(NamedTuple):
@@ -175,6 +194,14 @@ the bare name --, and 凤王 (the pack L00, 2026-12-24) is Ho-Oh there.  ``shark
 
 def _colour(name: str) -> QColor:
     return QColor(theme.TOKENS[name])
+
+
+def _dashed(colour: QColor) -> QPen:
+    """A pen of one pixel, broken: the rim of a label of role that is a guess or opens the picker (the marks of identity)."""
+    pen = QPen(colour, 1)
+    pen.setStyle(Qt.CustomDashLine)
+    pen.setDashPattern([2.0, 1.6])
+    return pen
 
 
 def _rounded(box: QRectF, radius: float) -> QPainterPath:
@@ -309,12 +336,35 @@ def marks_of(seat: dict, room: int | None = None) -> list[tuple[str, str]]:
     return fitted
 
 
+def _percent(sure: float) -> int:
+    """How sure a belief is, in whole percent -- as the web page rounds it (``Math.round``: half up)."""
+    return math.floor(sure * 100 + 0.5)
+
+
+def mark_words(mark: dict) -> str:
+    """What a mark of identity says in the line of a seat: by the player's hand it is the mark, by the automatic way a guess -- the
+    word of the role and how sure it is (``markWords`` of shark.js writes the same)."""
+    if mark["how"] != AUTO:
+        return f"标记：{mark['name']}"
+    sure = mark.get("sure")
+    return f"推测：{mark['name']}" + (f" {_percent(sure)}%" if sure is not None else "")
+
+
+def beliefs_words(beliefs) -> str:
+    """What the automatic way believes of a seat -- the likeliest role first -- or nothing where the model says nothing of it
+    (``beliefsWords`` of shark.js)."""
+    beliefs = list(beliefs or ())
+    return BELIEFS + "　".join(f"{item['name']} {_percent(item['sure'])}%" for item in beliefs) if beliefs else ""
+
+
 def tooltip_of(seat: dict) -> str:
-    """What the seat says when the mouse rests on it, as rich text."""
+    """What the seat says when the mouse rests on it, as rich text.  A mark of identity (``seat["mark"]``, where the page marks)
+    stands where the role of a seat whose role is known does, and what the automatic way believes of the seat is the last line."""
     hero = seat["hero"]
+    mark = seat.get("mark")
     lines = [f"<b>{escape(hero['name'])}</b>　{escape(hero['kingdom_name'])}"
              + (f"　{escape(hero['region'])}" if hero.get("region") else "")
-             + (f"　{escape(seat['role_name'])}" if seat["role_name"] else ""),
+             + (f"　{escape(seat['role_name'])}" if seat["role_name"] else f"　{escape(mark_words(mark))}" if mark else ""),
              f"体力 {seat['hp']}/{seat['max_hp']}"
              + (f"　护甲 {seat['armour']}" if seat.get("armour") else "")
              + f"　手牌 {seat['hand']}"
@@ -332,6 +382,9 @@ def tooltip_of(seat: dict) -> str:
         # seat, the pack 万象天境: 撒菱（…放置，剩余2个回合）：…; ``tooltipOfSeat`` of shark.js writes the same)
         lines.append("<br/>".join(escape(mark["tip"] if mark["tip"].startswith(mark["name"]) else f"{mark['name']}：{mark['tip']}")
                                   for mark in marks))
+    believed = beliefs_words(seat.get("beliefs"))
+    if believed:
+        lines.append(escape(believed))
     return "<br/><br/>".join(lines)
 
 
@@ -339,9 +392,11 @@ class SeatPlate(QWidget):
     """One seat, a card of the kind ``kind`` (``STANDARD`` or ``COMPACT``) with its room.  ``set_seat`` shows a seat's
     dictionary of the model (``presenter.game_view``); ``set_choosing`` says whether the seat can be clicked for what
     is chosen and whether it is chosen; ``hit`` puts a sentence on the card for a moment.  ``clicked`` carries the id
-    of the seat."""
+    of the seat; ``role_clicked`` the id of a seat whose label of role -- one that opens the picker, where the player marks
+    the identities by hand -- was clicked."""
 
     clicked = pyqtSignal(str)
+    role_clicked = pyqtSignal(str)
 
     def __init__(self, parent=None, kind=STANDARD) -> None:
         super().__init__(parent)
@@ -349,8 +404,12 @@ class SeatPlate(QWidget):
         self._kind = BROAD if isinstance(kind, Spec) else kind
         self._seat: dict | None = None
         self._identities = True
+        self._marks: dict | None = None       # the model's ``marks`` (how the page marks the identities), or None
+        self._role_box = QRect()              # where the label of the role was painted, in the widget's own pixels
         self._targetable = self._targeted = False
         self._under_mouse = self._pressed = False
+        self._role_pressed = False            # the mouse went down on a label that opens the picker and has not come up
+        self.setMouseTracking(True)           # the cursor over a label that opens the picker says so before anything is pressed
         self._drop = ""                       # what the card being dragged says of this seat (``set_drop``)
         self._bubble = ""
         self._bubble_timer = QTimer(self)
@@ -384,13 +443,87 @@ class SeatPlate(QWidget):
     def seat(self) -> dict | None:
         return self._seat
 
-    def set_seat(self, seat: dict, identities: bool = True) -> None:
+    def set_seat(self, seat: dict, identities: bool = True, marks: dict | None = None) -> None:
         """Show ``seat``.  ``identities``: the mode has hidden roles, so a seat whose role is not known shows a
-        question mark where its role would be."""
+        question mark where its role would be.  ``marks``: the model's ``marks`` (the way the page marks the identities,
+        ``presenter.RoleMarks``) where it has them -- then the seat's ``mark`` is shown in the place of the question mark,
+        and by the way of the player's own hand the label opens the picker of the marks."""
         self._seat = seat
         self._identities = identities
+        self._marks = marks
         self.setToolTip(tooltip_of(seat))
         self.update()
+
+    def marks_mode(self) -> str | None:
+        """How the page marks the identities (``presenter.AUTO`` or ``presenter.MANUAL``), or None where it marks nothing."""
+        return self._marks["mode"] if self._marks else None
+
+    def markable(self) -> bool:
+        """Whether the seat can be marked: its identity is hidden, it is not the person's own, and the page marks the identities."""
+        return bool(self._marks and self._seat is not None and self._seat.get("markable"))
+
+    def role_look(self) -> str | None:
+        """What the label of the role of the seat is (``NAMED``, ``AUTO``, ``MANUAL`` or ``UNKNOWN``), or None where the seat
+        has none -- its role is not known and the mode has none to hide."""
+        seat = self._seat
+        if seat is None:
+            return None
+        mark = seat.get("mark") if self._marks else None
+        if seat["role_name"]:
+            return NAMED
+        if mark is not None:
+            return AUTO if mark["how"] == AUTO else MANUAL
+        if self._identities and not seat["me"]:
+            return UNKNOWN
+        return None
+
+    def role_rect(self) -> QRect:
+        """Where the mouse finds the label of the role: the label and some room round it, in the widget's own pixels; empty
+        where the seat has no label.  Asked of the card before it was ever painted, it says where the label will go."""
+        box = self.role_box()
+        return QRect() if box.isEmpty() else box.adjusted(-6, -4, 4, 6)
+
+    def role_box(self) -> QRect:
+        """The label of the role's own box, in the widget's own pixels; empty where the seat has no label.  Asked of the card before
+        it was ever painted, it says where the label will go (``ui/pick.py`` puts the first of its boxes exactly over it)."""
+        box = self._role_box if not self._role_box.isEmpty() else (self._role_label()[3].toRect() if self._role_label() else QRect())
+        return QRect(box)
+
+    def badge_font(self) -> QFont:
+        """The font a badge of the card is written in (the kingdom's, the role's), of the size the card's kind gives it."""
+        badge_font = QFont(self.font())
+        badge_font.setPixelSize(self._spec.badge_px)
+        badge_font.setBold(True)
+        return badge_font
+
+    def _role_label(self) -> tuple[str, str, bool, QRectF] | None:
+        """What the label of the role of the seat is and where it goes: its word (a guess carries its question mark), its look
+        (``role_look``), whether it opens the picker, and its box over the top right corner of the portrait, in the
+        widget's own pixels; None where the seat has no label."""
+        seat = self._seat
+        if seat is None:
+            return None
+        mark = seat.get("mark") if self._marks else None
+        look = self.role_look()
+        if look is None:
+            return None
+        if look == NAMED:
+            role = seat["role_name"]
+        elif look in (AUTO, MANUAL):
+            role = mark["name"] + ("?" if look == AUTO else "")
+        else:
+            role = "？"
+        listed = self.markable() and self.marks_mode() == MANUAL
+        badge_font = QFont(self.font())
+        badge_font.setPixelSize(self._spec.badge_px)
+        badge_font.setBold(True)
+        breadth = QFontMetrics(badge_font).horizontalAdvance(role) + 10 + (CARET if listed else 0)
+        window = self.rows()["portrait"]
+        return role, look, listed, QRectF(window.right() - 2 - breadth, window.top() + 2, breadth, self._spec.badge)
+
+    def _list_at(self, position: QPoint) -> bool:
+        """Whether ``position`` is on a label that opens the picker of the marks."""
+        return self.markable() and self.marks_mode() == MANUAL and self.role_rect().contains(position)
 
     def set_choosing(self, targetable: bool, targeted: bool = False) -> None:
         """``targetable``: the seat can be clicked for what is chosen now; ``targeted``: it is chosen."""
@@ -553,7 +686,9 @@ class SeatPlate(QWidget):
         font = QFont(self.font())
 
         # the badges over the corners of the portrait: the kingdom at the left, the role at the right -- named when it
-        # is known, a question mark when the mode hides it
+        # is known; else a mark of identity (a guess with its sign, or the player's own); else a question mark when the
+        # mode hides it (the marks of identity: the module says)
+        self._role_box = QRect()
         badge = spec.badge
         badge_font = QFont(font)
         badge_font.setPixelSize(spec.badge_px)
@@ -569,21 +704,34 @@ class SeatPlate(QWidget):
         painter.drawRoundedRect(box, badge / 2, badge / 2)
         painter.setPen(QColor("#ffffff"))
         painter.drawText(box, Qt.AlignCenter, name)
-        role, known = seat["role_name"], True
-        if role is None and self._identities and not seat["me"]:
-            role, known = "？", False
-        elif role is None:
-            role = ""
-        if role:
-            breadth = metrics.horizontalAdvance(role) + 10
-            box = QRectF(window.right() - 2 - breadth, window.top() + 2, breadth, badge)
-            fill = QColor(seat["role_colour"] or theme.TOKENS["muted"])
-            fill.setAlpha(225)
-            painter.setPen(Qt.NoPen if known else QPen(_colour("muted"), 1))
-            painter.setBrush(fill if known else Qt.NoBrush)
+        mark = seat.get("mark") if self._marks else None
+        label = self._role_label()
+        if label is not None:
+            role, look, listed, box = label
+            self._role_box = box.toRect()
+            words = QRectF(box.left(), box.top(), box.width() - (CARET if listed else 0), box.height())
+            rim = _colour("muted")
+            if look in (NAMED, AUTO):
+                fill = QColor(seat["role_colour"] if look == NAMED else mark["colour"])
+                fill.setAlpha(225 if look == NAMED else 190)
+                pen = Qt.NoPen if look == NAMED else _dashed(QColor(255, 255, 255, 215))
+                painter.setBrush(fill)
+                painter.setPen(pen)
+            else:
+                # a mark by hand: the word in the colour of its role on the dark of the card; a hidden role nothing marks: none
+                rim = QColor(mark["colour"]) if look == MANUAL else _colour("muted")
+                painter.setPen(_dashed(rim))
+                painter.setBrush(QColor(10, 30, 26, 200) if look == MANUAL else Qt.NoBrush)
             painter.drawRoundedRect(box, badge / 2, badge / 2)
-            painter.setPen(QColor("#ffffff") if known else _colour("muted"))
-            painter.drawText(box, Qt.AlignCenter, role)
+            painter.setPen(QColor("#ffffff") if look in (NAMED, AUTO) else rim)
+            painter.drawText(words, Qt.AlignCenter, role)
+            if listed:
+                # the caret: the label opens the picker
+                tip, foot = box.center().y() + 1.5, box.center().y() - 2.5
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(rim)
+                painter.drawPolygon([QPointF(box.right() - CARET - 1, foot), QPointF(box.right() - 3, foot),
+                                     QPointF((box.right() - CARET - 1 + box.right() - 3) / 2, tip)])
 
         # the name of the hero; in the colour of danger while the seat is dying
         named = self._font(font, pictures, spec.name, bold=True)
@@ -811,15 +959,31 @@ class SeatPlate(QWidget):
     # -- the mouse --------------------------------------------------------------------------------------------
 
     def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.LeftButton and self._list_at(event.pos()):
+            # the label that opens the picker: its click opens the marks and is not the click of the plate, be the plate one that can be
+            # chosen or not
+            self._role_pressed = True
+            event.accept()
+            return
         if self._targetable and event.button() == Qt.LeftButton:
             self._pressed = True
             event.accept()
 
     def mouseReleaseEvent(self, event) -> None:
         pressed, self._pressed = self._pressed, False
+        on_role, self._role_pressed = self._role_pressed, False
+        if on_role and self._seat is not None and self.rect().contains(event.pos()):
+            self.role_clicked.emit(self._seat["id"])
+            event.accept()
+            return
         if pressed and self._seat is not None and self.rect().contains(event.pos()):
             self.clicked.emit(self._seat["id"])
             event.accept()
+
+    def mouseMoveEvent(self, event) -> None:
+        """The cursor says what a click comes to: a hand on a label that opens the picker and on a plate that can be chosen."""
+        hand = self._list_at(event.pos()) or self._targetable
+        self.setCursor(Qt.PointingHandCursor if hand else Qt.ArrowCursor)
 
     def enterEvent(self, _event) -> None:
         self._under_mouse = True

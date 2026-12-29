@@ -51,6 +51,7 @@ from pokeshark.engine.ai import make_ai_policies
 from pokeshark.engine.draft import AUTO_SALT, Draft
 from pokeshark.engine.gameplay import GameEngine, PresentationEvent
 from pokeshark.engine.match import HERO_IDS, create_match, resolve_roster
+from pokeshark.engine.observation import ObservationView
 from pokeshark.engine.random_stream import FixedSeedRandom
 from pokeshark.engine.segments import NotAnAnswer, segment_split
 from pokeshark.engine.state import snapshot_game_state
@@ -370,6 +371,14 @@ class Table:
             return Computed(_check({"type": "choice", "ids": ids}, request))
 
     # -- what a seat sees -------------------------------------------------------------------------------------
+
+    def observation(self, seat: str) -> ObservationView | None:
+        """What ``seat`` may see now, as the computer's policies read it (``engine.observation_for``): what a page
+        marks the hidden identities by (``presenter.game_view``, 2026-12-29).  None while the pick of heroes waits,
+        for there is no game yet."""
+        if seat not in self.seats:
+            raise ValueError(f"unknown seat: {seat}")
+        return self._engine.observation_for(seat) if self._engine is not None else None
 
     def view(self, seat: str) -> dict:
         """What ``seat`` can see now: the seats (its own hand whole, the others as counts), the piles, the request

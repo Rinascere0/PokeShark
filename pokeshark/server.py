@@ -8,16 +8,27 @@ this one copy.
 
 Messages are JSON objects with a version.  The server to the page: ``form`` (what the set-up offers, the codex beside
 it -- the 图鉴 the set-up page opens, ``presenter.codex_view``, 2026-12-17 --, the name of the theme and the games kept), ``table`` (a model of the game; its ``log`` and ``sounds`` hold what is new since the
-model before), ``refused`` (which request, and why), ``status`` (a sentence; when a game broke, the form follows
-and the page is back at the set-up).  The page to the server::
+model before; with ``again`` true -- 2026-12-29 -- the same moment once more, sent after the page set its marks of
+identity: nothing moves in the game and the page only draws the model), ``refused`` (which request, and why),
+``status`` (a sentence; when a game broke, the form follows and the page is back at the set-up).  The page to the
+server::
 
     {"v": 1, "kind": "open", "mode": ..., "difficulty": ..., "hero": ..., "identity": ..., "seed": ...}
     {"v": 1, "kind": "answer", "request": 12, "answer": {"type": "action", "id": ...}}
+    {"v": 1, "kind": "marks", "mode": "auto" | "manual", "roles": {"AI2": "rebel", "AI3": null}}
     {"v": 1, "kind": "leave"}
 
 An answer is one the table takes -- ``presented``, ``next``, ``skip``, ``action``, ``choice``, ``end``,
 ``pick`` (2026-12-25: the hero of the pick of heroes) or ``resign`` -- or ``{"type": "auto"}``: the computer
 answers for the player (托管).
+
+The marks of identity (2026-12-29, the user's word: 标记身份，可选自动 或 手动) are the page's, not the game's: ``open``
+says which way the page marks (``marks``: ``auto`` or ``manual``; nothing: ``auto``), and ``marks`` says the way and
+the marks the player set by hand -- every one of them, a seat by the role it is marked with (a role that is null, or a
+seat left out, is not marked).  The way may change while a game is on (the settings of the game: the user's word of the
+same day), and the marks set by hand are kept whatever the way is -- shown by the manual way alone.  They are kept for
+the models sent to that page alone (``presenter.RoleMarks``); the table does not hold them, the computer never reads
+them and a record does not carry them.  A game being on, the model is sent again with ``again`` true.
 
 Nothing the page sends is trusted.  The set-up has to be one of the form's; a request is answered by its own
 number; the table checks every answer before anything moves (``Refused``: the game, its random numbers and its
@@ -47,15 +58,19 @@ AUTO = "auto"
 """The answer by which the page asks the computer to answer for the player."""
 KEYS = {"open": ("v", "kind", "mode", "difficulty", "hero", "identity", "seed"),
         "answer": ("v", "kind", "request", "answer"),
+        "marks": ("v", "kind", "mode", "roles"),
         "leave": ("v", "kind")}
 """The keys of each message of the page, and no others."""
+MARKS_MOST = 16
+"""How many marked seats a ``marks`` message may name: no game of the rules has more seats than that."""
 SETUP_KEYS = ("mode", "difficulty", "hero", "identity", "seed")
 """What a page says of the game it opens."""
-OPTIONAL = {"pool", "pick"}
+OPTIONAL = {"pool", "pick", "marks"}
 """The keys a message may carry beside its own: ``open`` may say ``pool`` (which heroes are drawn from: standard,
 wild or all; since 2026-12-15 the wild kingdom with the packs it names on, ``wild+B00+E01``; left out or null:
-standard) and ``pick`` (2026-12-25: the pick of heroes, ``engine/draft.py``; left out or null: the heroes are
-drawn, as they always were).  A page of before there were more heroes than twenty-five sends none."""
+standard), ``pick`` (2026-12-25: the pick of heroes, ``engine/draft.py``; left out or null: the heroes are drawn,
+as they always were) and ``marks`` (2026-12-29: how the page marks the identities it cannot see, ``auto`` or
+``manual``; left out or null: ``auto``).  A page of before there were more heroes than twenty-five sends none."""
 WENT_WRONG = "这一局没有走通；请重新开局。"
 ART_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ttf": "font/ttf", ".otf": "font/otf"}
 """The type each file of a theme's art is given in."""
@@ -92,6 +107,11 @@ class SharkLink:
         self._theme = theme if theme is not None else presenter.Theme.load()
         self._table: Table | None = None
         self._after = 0                      # the seq of the last model sent: what comes after is new
+        self._marks = presenter.RoleMarks()
+        """How the page marks the hidden identities and what it marked by hand; its own, not the game's.  None of the
+        marks at the opening of a game, and the way the page kept (``marks`` of ``open``); the way and the marks as the
+        page says them since (``marks`` of a message).  A mark left on a seat that is not at the table, or whose
+        identity lies open, is shown nowhere."""
 
     @property
     def table(self) -> Table | None:
@@ -102,6 +122,11 @@ class SharkLink:
     def data_dir(self) -> Path:
         """Where the games that ended are kept."""
         return self._data_dir
+
+    @property
+    def marks(self) -> presenter.RoleMarks:
+        """How the page marks the identities it cannot see (``presenter.RoleMarks``)."""
+        return self._marks
 
     def hello(self) -> None:
         """The page is here: tell it what the set-up offers."""
@@ -146,6 +171,8 @@ class SharkLink:
             self._say_form()
         elif kind == "open":
             self._open(message)
+        elif kind == "marks":
+            self._set_marks(message)
         else:
             self._answer(message)
 
@@ -161,6 +188,7 @@ class SharkLink:
                                      pick=bool(message.get("pick"))), presentation=True,
                           pace=pacing.Pacer())
             table.start()
+            marks = presenter.RoleMarks(message.get("marks") or presenter.AUTO)
         except ValueError as error:                    # what the table says of a set-up it does not know
             self._refuse(None, "setup", str(error))
             return
@@ -171,8 +199,33 @@ class SharkLink:
             self._say_form()                              # the page is back at the set-up, the sentence still on it
             return
         self._drop()
-        self._table, self._after = table, 0
+        self._table, self._after, self._marks = table, 0, marks
         self._say_table()
+
+    def _set_marks(self, message: Mapping[str, Any]) -> None:
+        """Keep how the page marks the hidden identities and what it marked by hand -- the way is the game's settings
+        since the user's second word of 2026-12-29, and may change while a game is on --; a game being on, send its
+        model again with the marks (``again``: nothing moved in the game)."""
+        mode, roles = message["mode"], message["roles"]
+        if not isinstance(mode, str) or mode not in presenter.MARKS:
+            self._refuse(None, "message", f"identities are marked by {presenter.AUTO} or by {presenter.MANUAL}")
+            return
+        if not isinstance(roles, Mapping) or len(roles) > MARKS_MOST:
+            self._refuse(None, "message", f"roles is an object of at most {MARKS_MOST} seats, each by the role it is marked with")
+            return
+        for seat_id, role in roles.items():
+            if not isinstance(seat_id, str) or not seat_id or len(seat_id) > WORD_LIMIT:
+                self._refuse(None, "message", "a mark names a seat by its id")
+                return
+            if role is not None and (not isinstance(role, str) or len(role) > WORD_LIMIT):
+                self._refuse(None, "message", "a mark names a role by its id, or nothing")
+                return
+        # a role that is null is no mark; the marks set by hand are kept whatever the way is (shown by the manual way
+        # alone), so that they stand again where the page comes back to it
+        kept = {seat_id: role for seat_id, role in roles.items() if role is not None}
+        self._marks = presenter.RoleMarks(mode, kept)
+        if self._table is not None:
+            self._say_table(again=True)
 
     def _setup_problem(self, message: Mapping[str, Any]) -> str | None:
         """Why the set-up of an ``open`` cannot even be tried, or None when its shape is right (whether the words
@@ -188,6 +241,11 @@ class SharkLink:
         pick = message.get("pick")
         if pick is not None and not isinstance(pick, bool):
             return "pick is true or false, or nothing"
+        marks = message.get("marks")
+        if marks is not None and (not isinstance(marks, str) or len(marks) > WORD_LIMIT):
+            return "marks is a word of the form (how the page marks the identities), or nothing"
+        if marks is not None and marks not in presenter.MARKS:
+            return f"marks is {presenter.AUTO} or {presenter.MANUAL} (how the page marks the identities), or nothing"
         seed = message["seed"]
         if seed is not None and (type(seed) is not int or not 0 <= seed <= SEED_TOP):
             return f"seed is a whole number from 0 to {SEED_TOP}, or nothing"
@@ -236,13 +294,15 @@ class SharkLink:
         self._say("form", form=presenter.setup_form(self._theme), codex=presenter.codex_view(self._theme), stats=stats,
                   name=self._theme.name)
 
-    def _say_table(self) -> None:
+    def _say_table(self, *, again: bool = False) -> None:
+        """Send the model of the game as it stands (with the page's marks of identity); ``again``: the same moment was
+        sent already and only the marks were set since -- the page is told so, and keeps what it answered."""
         table = self._table
-        model = presenter.game_view(table, self._theme, after=self._after)
+        model = presenter.game_view(table, self._theme, after=self._after, marks=self._marks)
         self._after = model["seq"]
-        if model["result"] is not None:
+        if model["result"] is not None and not again:
             self._keep(table)
-        self._say("table", view=model)
+        self._say("table", view=model, **({"again": True} if again else {}))
 
     def _keep(self, table: Table) -> None:
         """Write the record of a game that ended."""

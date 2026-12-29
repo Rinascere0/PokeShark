@@ -74,12 +74,23 @@
         back: '回到开局的页面，换模式、武将或身份',
         full: '全屏显示：再点一次回到窗口',
         log: '收起或展开右边的对战记录',
+        settings: '这一局的设置',
         shut: '收起对战记录',
         open: '展开对战记录',
         battle: '只列出出牌、伤害、回复、装备和技能',
         everything: '列出规则说的每一句'
     };
-    var SETTINGS = ('mode', 'difficulty', 'hero', 'identity', 'pool', 'pick', 'speed').split(' ');
+    var SETTINGS = ('mode', 'difficulty', 'hero', 'identity', 'pool', 'pick', 'speed', 'marks').split(' ');
+    var AUTO = 'auto', MANUAL = 'manual';
+    /** The two ways a page marks the identities it cannot see (presenter.AUTO and presenter.MANUAL, 2026-12-29, the user's word:
+     *  标记身份（可选自动 或 手动）): by what is inferred of a seat from what was done in public, read again at every model, or by
+     *  what the player says of it.  A mark is for the eye alone: nothing of the game reads it. */
+    var MARK_TIP = '点一下，在身份牌旁边选一个身份标上（只是给自己看的记号）';
+    var BELIEFS = '电脑的判断：';
+    var SETTINGS_WORD = '设置';
+    /** The word of the option that clears a mark where a model written before there were settings of a game has none (the model's is
+     *  ``marks.none``: presenter.NONE). */
+    var NO_MARK = '???';
 
     // -- what the model says ----------------------------------------------------------------------------------------
 
@@ -149,13 +160,31 @@
         return card.name + (point ? '（' + point + '）' : '') + (card.text ? '：' + card.text : '');
     }
 
+    /** How sure the automatic mark of a seat is, in words: nothing where the model says nothing of it. */
+    function sureWords(sure) {
+        return sure === undefined || sure === null ? '' : ' ' + Math.round(sure * 100) + '%';
+    }
+
+    /** What a mark of identity says in the line of a seat (``mark_words`` of ui/seat.py): by the player's hand it is the mark, by the
+     *  automatic way a guess -- the word of the role and how sure it is. */
+    function markWords(mark) {
+        return mark.how === MANUAL ? '标记：' + mark.name : '推测：' + mark.name + sureWords(mark.sure);
+    }
+
+    /** What is believed of a seat by the automatic marks of identity (``beliefs`` of the model), the likeliest role first; nothing
+     *  where the model says nothing of it. */
+    function beliefsWords(beliefs) {
+        return beliefs && beliefs.length ? BELIEFS + beliefs.map(function (item) { return item.name + sureWords(item.sure); }).join('\u3000') : '';
+    }
+
     /** What a seat says when the mouse rests on its plate (``tooltip_of`` of ui/seat.py): its hero, its vigour and its
      * cards, its skills, its equipment and its judgement area -- and, at the end, the chips of it that say more than
-     * their word (a pile's cards). */
+     * their word (a pile's cards).  A mark of identity stands where the role of a seat whose role is known does, and what the
+     *  automatic way believes of the seat is the last line. */
     function tooltipOfSeat(seat) {
-        var hero = seat.hero;
+        var hero = seat.hero, mark = seat.mark || null;
         var lines = [hero.name + '\u3000' + hero.kingdom_name + (hero.region ? '\u3000' + hero.region : '')
-                     + (seat.role_name ? '\u3000' + seat.role_name : ''),
+                     + (seat.role_name ? '\u3000' + seat.role_name : mark ? '\u3000' + markWords(mark) : ''),
                      '体力 ' + seat.hp + '/' + seat.max_hp + (seat.armour ? '\u3000护甲 ' + seat.armour : '') + '\u3000手牌 ' + seat.hand
                      + (!seat.me && seat.distance !== null && seat.distance !== undefined ? '\u3000距离 ' + seat.distance : '')];
         var skills = hero.skills.map(function (skill) {
@@ -172,6 +201,8 @@
         // 撒菱（…放置，剩余2个回合）：…), as ``tooltip_of`` of ui/seat.py writes it
         var told = (seat.chips || []).filter(function (chip) { return chip.tip && chip.tip !== chip.name; });
         if (told.length) lines.push(told.map(function (chip) { return chip.tip.indexOf(chip.name) === 0 ? chip.tip : chip.name + '：' + chip.tip; }).join('\n'));
+        var believed = beliefsWords(seat.beliefs);
+        if (believed) lines.push(believed);
         return lines.join('\n');
     }
 
@@ -1471,9 +1502,14 @@
      * is chosen now (it says which seats can be clicked). */
     function readPlate(seat, model, page, view) {
         var bubble = page.bubbles[seat.id] || '';
+        // the role: named where it is known; else the mark of identity (2026-12-29, the user's word: 标记身份), by the automatic way (``auto``)
+        // or the player's own (``manual``); else a question mark where the mode hides it (``unknown``), and nothing where the mode has no
+        // roles (``none``)
+        var mark = seat.mark || null, marks = model.marks ? model.marks.mode : null;
         var role = seat.role_name || '';
-        var roleKind = role ? 'named' : (model.identities && !seat.me ? 'unknown' : 'none');
+        var roleKind = role ? 'named' : mark ? mark.how : (model.identities && !seat.me ? 'unknown' : 'none');
         if (roleKind === 'unknown') role = '？';
+        if (!role && mark) role = mark.name + (mark.how === AUTO ? '?' : '');   // a guess carries its sign
         var art = artOf(seat.hero);
         return {
             id: seat.id, order: seat.order, dead: !seat.alive, current: !!seat.current, bubble: bubble,
@@ -1483,7 +1519,14 @@
             dying: seat.alive && seat.hp <= 0,                   // the name is written in the colour of danger then
             // its card lies face down: the plate is hatched (its next turn is skipped)
             turned: !!seat.turned,
-            role: roleKind === 'none' ? '' : role, roleKind: roleKind, roleColour: seat.role_colour || '#9aa7b9',
+            role: roleKind === 'none' ? '' : role, roleKind: roleKind, roleColour: seat.role_colour || (mark ? mark.colour : '#9aa7b9'),
+            // the marks of identity: whether the seat can be marked (its identity hidden, and not mine), the mark shown -- by which way,
+            // and how sure the automatic one is --, what the automatic way believes of the seat, and the way the page marks by (nothing
+            // in a model written before there were marks)
+            markable: !!seat.markable,
+            mark: mark ? {role: mark.role, how: mark.how, sure: mark.sure === undefined ? null : mark.sure} : null,
+            beliefs: (seat.beliefs || []).map(function (item) { return item.name + sureWords(item.sure); }),
+            marks: marks,
             hp: seat.hp, maxHp: seat.max_hp,
             tally: seat.max_hp > 5 ? [String(seat.hp), '/' + seat.max_hp] : [],   // more points than the column holds as dots (five): x/y
             armour: seat.armour || 0,                           // the pips of armour beside the dots of vigour (the draft's 护甲)
@@ -1609,7 +1652,7 @@
                 resignText: page.armed === 'resign' ? '确认认输' : '认输',
                 leaveText: page.armed === 'leave' ? '确认离开' : '离开',
                 speed: page.speed,
-                tips: {auto: TIPS.auto, speed: speedTip(page.speed), resign: TIPS.resign, leave: TIPS.leave}
+                tips: {auto: TIPS.auto, speed: speedTip(page.speed), resign: TIPS.resign, leave: TIPS.leave, settings: TIPS.settings}
             },
             seats: model.seats.filter(function (seat) { return !seat.me; }).sort(function (a, b) { return a.order - b.order; })
                 .map(function (seat) { return readPlate(seat, model, page, view); }),
@@ -1651,6 +1694,14 @@
             },
             log: logBlocks(page.lines, page.logLevel).map(function (block) { return block.text; }),
             tray: readTray(view.tray, model),
+            // the marks of identity, as the model carries them (null in a model without them): the way the page marks by, the roles a player
+            // may mark a seat with, and -- since the settings of the game -- what the setting is called, the two ways and the word that
+            // clears a mark (``marks_view``)
+            marks: model.marks || null,
+            // the key of the settings of the game on the line above the table (2026-12-29, the user's word: 手动/自动标记身份的按钮，可以放在
+            // 游戏内的设置里切换，而不是在主界面切换): shown where the game has something to set -- its marks -- and it is not over
+            // (``Page.showSettings``)
+            settings: {word: SETTINGS_WORD, shown: !!(model.marks && !over)},
             overlay: over ? {
                 title: model.result.title, text: model.result.text,
                 facts: '打了 ' + model.result.turns + ' 回合' + GAP + '·' + GAP + '种子 ' + model.seed, status: page.status,
@@ -1958,6 +2009,11 @@
         // the pick of heroes (选将): off where nothing was kept -- a game that does not ask for the pick is laid
         // out as it always was (the corpus, the records); kept once the key is pressed
         this.chosen.pick = String(this.read('pick', '0')) === '1';
+        // how the page marks the identities it cannot see (2026-12-29): 自动 where nothing was kept
+        this.chosen.marks = this.read('marks', AUTO) === MANUAL ? MANUAL : AUTO;
+        /** The marks the player set by hand in the game on the page, a seat by the role it is marked with (``Client.mark``): none at the
+         *  opening of a game.  The server keeps them for the models it sends (``marks`` of a message): they are not the game's. */
+        this.marks = {};
         this.pickedHero = null;
         this.packsKept = [];
         /** The packs that were on last while the heroes named after Pokémon were drawn from: what is on again when the
@@ -2055,7 +2111,7 @@
             return;
         }
         if (message.kind === 'form') this.gotForm(message);
-        else if (message.kind === 'table') this.gotTable(message.view);
+        else if (message.kind === 'table') this.gotTable(message.view, !!message.again);
         else if (message.kind === 'refused') this.gotRefused(message);
         else if (message.kind === 'status') this.say(message.text || '');
     };
@@ -2086,9 +2142,17 @@
         this.touch();
     };
 
-    Client.prototype.gotTable = function (view) {
+    Client.prototype.gotTable = function (view, again) {
         if (!view || view.view !== VERSION) {
             this.say(OTHER_VERSION);
+            return;
+        }
+        if (again && this.model) {
+            // the moment shown already, sent again because the marks of identity were set (``Client.mark``): only the model changes.
+            // Nothing else is done again -- what the page answered stays answered (to forget it would answer a pause twice), the
+            // lines of the log are on the page, and no card flies or shakes once more
+            this.model = view;
+            this.touch();
             return;
         }
         this.answered = -1;
@@ -2358,11 +2422,14 @@
         this.hits = {};
         this.answered = -1;
         this.note = '';
+        this.marks = {};                               // the marks of identity are the game's: none at its opening
         this.stopTimers();
         var opened = {v: VERSION, kind: 'open', mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero,
                       identity: setup.identity, seed: setup.seed};
         if (setup.pool) opened.pool = setup.pool;      // which heroes are drawn from: the pool chosen (a form that names none sends no pool)
         if (setup.pick) opened.pick = true;            // the pick of heroes (选将): the heroes are chosen, not drawn
+        // how the page marks the identities (``marks``): said always -- the way kept from the settings of the game before (``Client.setMarks``)
+        opened.marks = (chosen.marks !== undefined ? chosen.marks : this.chosen.marks) === MANUAL ? MANUAL : AUTO;
         this.send(opened);
         this.touch();
     };
@@ -2785,6 +2852,34 @@
         this.touch();
     };
 
+    /** The way the page marks the identities it cannot see -- 自动 or 手动 --, chosen among the settings of a game (the user's word of
+     *  2026-12-29: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换，而不是在主界面切换; until then two keys of the set-up).  Kept,
+     *  like the rest of the choice, so that the games to come open by it; and where a game of identities is on the page the server is told
+     *  the way at once, with every mark set by hand -- kept whatever the way is --, and sends the model again by it (``again``).  The way a
+     *  game marks by is the model's still: nothing is sent where it says this way already, nor where the game has no marks. */
+    Client.prototype.setMarks = function (mode) {
+        mode = mode === MANUAL ? MANUAL : AUTO;
+        this.chosen.marks = mode;
+        this.keep('marks', mode);
+        var marks = this.model && this.model.marks;
+        if (!this.gone && this.screen === 'game' && marks && marks.mode !== mode) {
+            this.send({v: VERSION, kind: 'marks', mode: mode, roles: Object.assign({}, this.marks)});
+        }
+        this.touch();
+    };
+
+    /** The player marked the seat ``seatId`` with the role ``roleId`` by hand, or cleared the mark of it (no role).  The marks are
+     *  the server's to show: it is told all of them and sends the model again with them (``again``).  Nothing is sent where no game
+     *  is on the page, nor where the game on it does not mark by hand (the way is the model's: a game goes on marking its own way
+     *  whatever the set-up's keys say since) -- then a label is no list and nothing calls this. */
+    Client.prototype.mark = function (seatId, roleId) {
+        var marks = this.model && this.model.marks;
+        if (this.gone || !this.model || this.screen !== 'game' || !marks || marks.mode !== MANUAL) return;
+        if (roleId) this.marks[seatId] = roleId;
+        else delete this.marks[seatId];
+        this.send({v: VERSION, kind: 'marks', mode: MANUAL, roles: Object.assign({}, this.marks)});
+    };
+
     function readResign(page) {
         var model = page.model;
         return !!model && model.result === null && !spectating(model);
@@ -2814,7 +2909,8 @@
         plan: plan, Choice: Choice, cardsDown: cardsDown,          // the page's copy of the presenter's rules
         dragOf: dragOf, dropCard: dropCard, TABLE: TABLE,          // ... of a card dragged to where it is used
         trayOf: trayOf, clickTray: clickTray, clickTrayRow: clickTrayRow, followed: followed,
-        waitsForPerson: waitsForPerson, tooltipOfCard: tooltipOfCard, cardWords: cardWords
+        waitsForPerson: waitsForPerson, tooltipOfCard: tooltipOfCard, tooltipOfSeat: tooltipOfSeat, cardWords: cardWords,
+        markWords: markWords, beliefsWords: beliefsWords, AUTO: AUTO, MANUAL: MANUAL
     };
 
     // -- drawing a reading into an element ---------------------------------------------------------------------------
@@ -3476,7 +3572,9 @@
         var node = document.createElement(plate.targetable ? 'button' : 'div');
         node.className = 'sk-plate' + (plate.dead ? ' is-dead' : '') + (plate.current ? ' is-current' : '')
             + (plate.targetable ? ' is-targetable' : '') + (plate.targeted ? ' is-targeted' : '')
-            + (plate.turned ? ' is-turned' : '') + (plate.bubble ? ' has-bubble' : '');
+            + (plate.turned ? ' is-turned' : '') + (plate.bubble ? ' has-bubble' : '')
+            // its label of role is wider than a role's name (the marks of identity): one that opens the picker, or a guess with its sign
+            + (plate.markable && plate.marks === MANUAL || plate.mark && plate.mark.how === AUTO ? ' has-mark' : '');
         // every plate says which seat it is: a number that rises from it (``showLost``), the way shown to it from a card on
         // the stage (``drawTrail``) and a card that comes to its equipment (``flyCards``) look for it by that (``plateOf``).
         // Until 2026-12-11 only a plate that could be chosen had it, and none of those found the others.
@@ -3506,7 +3604,30 @@
         }
         portrait.appendChild(el('span', 'sk-badge sk-kingdom', plate.kingdom));
         if (plate.role) {
-            portrait.appendChild(el('span', 'sk-badge sk-role' + (plate.roleKind === 'unknown' ? ' is-unknown' : ''), plate.role));
+            // the role is named where it is known; a mark of identity (2026-12-29) is a guess by the automatic way (``is-auto``) or the
+            // player's own (``is-manual``).  Where the player marks by hand and the seat can be marked, the label opens a PICKER -- four boxes
+            // the size of the label, the first over it (the user's words of that day: 身份标签变为可点击下拉框, then 不需要这么大的下拉框): a
+            // click on it opens the marks (``Page.roleMenu``) and is not the click of the plate -- the nearest ``data-act`` wins, be the
+            // plate a key that chooses the seat or not
+            var markable = plate.markable && plate.marks === MANUAL;
+            var badge = el('span', 'sk-badge sk-role' + (plate.roleKind === 'unknown' ? ' is-unknown' : '')
+                           + (plate.roleKind === AUTO ? ' is-auto' : '') + (plate.roleKind === MANUAL ? ' is-manual' : '')
+                           + (markable ? ' is-mark' : ''), plate.role);
+            if (markable) {
+                badge.dataset.act = 'role';
+                badge.title = MARK_TIP;
+                badge.setAttribute('role', 'combobox');
+                badge.setAttribute('aria-haspopup', 'listbox');
+                badge.setAttribute('aria-expanded', 'false');
+                if (!plate.targetable) badge.tabIndex = 0;      // a plate that can be chosen is a key of its own
+                // the box a pointer finds: the corner of the portrait round the label (``.sk-role-hit`` of shark.css).  The portrait clips
+                // whatever stands outside it, and a label is 13 px tall on a phone: so the box is the seat's child, not the label's
+                var hit = el('span', 'sk-role-hit');
+                hit.dataset.act = 'role';
+                hit.title = MARK_TIP;
+                card.appendChild(hit);
+            }
+            portrait.appendChild(badge);
         }
         if (plate.targeted) portrait.appendChild(el('span', 'sk-target-mark'));
         // over the foot of the portrait (ui/seat.py ``judge_letters`` and ``marks_of``): a letter for every card in the judgement
@@ -3640,6 +3761,7 @@
         this.inDraw = false;
         this.fontAsked = false;                // whether the font of the theme was asked to be loaded
         this.peeked = null;                    // the seat whose skills are shown by a tap on its plate (``Page.peek``)
+        this.menuOf = null;                    // the seat whose label of role is opened as a list of the marks (``Page.roleMenu``)
         this.lit = [];                         // the seats whose card a way has been run to and is lit still (``strike``)
         this.codexOn = false;                  // whether the codex stands on the page in place of the set-up (``Page.drawCodex``)
         this.codexView = null;                 // the tab, the group and the entry of the codex shown (``Page.codexGo``)
@@ -3836,6 +3958,15 @@
             nodes.full.hidden = false;
             fullscreen.watch(this.element);
         }
+        // the settings of the game (2026-12-29, the user's word: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换，而不是在主界面切换): one key
+        // among those that hold for the whole game -- on the tall phone in the one row of them, the seventh --, shown where the game has
+        // something to set (an identity game: the marks of identity) and opening a box under itself (``Page.showSettings``).  Born hidden
+        nodes.settings = button('', 'settings', SETTINGS_WORD);
+        nodes.settings.title = TIPS.settings;
+        nodes.settings.setAttribute('aria-haspopup', 'menu');
+        nodes.settings.setAttribute('aria-expanded', 'false');
+        nodes.settings.hidden = true;
+        nodes.top.appendChild(nodes.settings);
         // (on a phone the row reads 离开, 认输 -- the user's order of 2026-12-18; the style sheet says so by ``order``)
         nodes.resign = button('sk-danger', 'resign', '认输');
         nodes.resign.title = TIPS.resign;
@@ -3947,6 +4078,18 @@
         nodes.peek = el('div', 'sk-peek');
         nodes.peek.hidden = true;
         nodes.body.appendChild(nodes.peek);
+        // the picker of the marks of identity (2026-12-29, the user's words of that day: 身份标签变为可点击下拉框; then 不需要这么大的下拉框，
+        // 可以用紧凑模式 2x2的小选择框; then 让2x2的左上的选项，正覆盖身份标记框): four boxes the size of the label of a seat whose
+        // identity is hidden, opened by a click on the label -- the first lies over the label itself.  A tap anywhere else shuts it
+        nodes.roleMenu = el('div', 'sk-role-menu');
+        nodes.roleMenu.setAttribute('role', 'listbox');
+        nodes.roleMenu.hidden = true;
+        nodes.body.appendChild(nodes.roleMenu);
+        // the settings of the game: a box under the key of the line above the table (what it holds is the model's: ``marks``)
+        nodes.settingsBox = el('div', 'sk-settings');
+        nodes.settingsBox.setAttribute('role', 'menu');
+        nodes.settingsBox.hidden = true;
+        nodes.body.appendChild(nodes.settingsBox);
 
         // the end of a game, over all of it
         nodes.overlay = el('div', 'sk-overlay');
@@ -3978,6 +4121,7 @@
                 // that cannot be chosen now) shows that seat's, or shuts them where they are shown (``Page.peek``)
                 var plate = event.target.closest('.sk-plate');
                 if (nodes.peek.contains(event.target)) page.peekShut();
+                else if (nodes.roleMenu.contains(event.target)) page.menuShut();
                 else if (plate && element.contains(plate)) page.peek(plate.dataset.id);
                 return;
             }
@@ -3986,8 +4130,16 @@
         // while the skills of a seat are shown, any tap shuts the box before it does what it was for (``Page.peekAway``):
         // one on another plate -- which then shows that seat's --, on a key of the page, or outside the page altogether.
         // It listens in the capture phase, so it runs before the plate's own click above
-        this.listening = function (event) { page.peekAway(event); };
+        this.listening = function (event) { page.peekAway(event); page.menuAway(event); page.settingsAway(event); };
         document.addEventListener('click', this.listening, true);
+        // the keyboard opens the picker of the marks where the mouse's click does: Enter or the space bar on the label that opens it
+        element.addEventListener('keydown', function (event) {
+            var badge = event.target && event.target.dataset ? event.target : null;
+            if ((event.key === 'Enter' || event.key === ' ') && badge && badge.dataset.act === 'role' && element.contains(badge)) {
+                event.preventDefault();
+                page.roleMenu(badge.closest('.sk-plate').dataset.id);
+            }
+        });
         element.addEventListener('change', function (event) {
             var field = event.target.dataset.field;
             if (field === 'hero' || field === 'identity') page.client.choose(field, event.target.value);
@@ -4340,6 +4492,13 @@
         else if (act === 'candidate') client.clickCandidate(target.dataset.id);
         else if (act === 'confirm-pick') client.confirmPick();
         else if (act === 'pick-toggle') client.setPick(!client.chosen.pick);
+        // the marks of identity (2026-12-29): the key of the settings of the game and its two ways (自动 / 手动, ``data-id``); the label
+        // of a seat's role that opens the picker; a box of it (``data-seat``: the seat, ``data-id``: the role) and the one that clears
+        else if (act === 'settings') this.settingsMenu();
+        else if (act === 'marks') { client.setMarks(target.dataset.id); this.settingsShut(); }
+        else if (act === 'role') this.roleMenu(target.closest('.sk-plate').dataset.id);
+        else if (act === 'mark') { client.mark(target.dataset.seat, target.dataset.id); this.menuShut(); }
+        else if (act === 'unmark') { client.mark(target.dataset.seat, ''); this.menuShut(); }
         else if (act === 'start') this.start();
         else if (act === 'lobby') client.toLobby();
         // the codex: its key on the set-up opens it; its own key goes back; a tab, a group of it and an entry of that are
@@ -4424,12 +4583,18 @@
             name.style.setProperty('--kingdom', hero.colour);
             head.appendChild(name);
             head.appendChild(el('span', 'sk-peek-kingdom', hero.kingdom_name));
-            if (seat.role_name) {
-                head.style.setProperty('--role', seat.role_colour || '#9aa7b9');
-                head.appendChild(el('span', 'sk-peek-role', seat.role_name));
+            // the role where it is known; else the mark of identity (2026-12-29) as a guess (``is-auto``) or the player's own (``is-manual``)
+            var mark = seat.mark || null;
+            if (seat.role_name || mark) {
+                head.style.setProperty('--role', seat.role_colour || (mark ? mark.colour : '#9aa7b9'));
+                head.appendChild(el('span', 'sk-peek-role' + (seat.role_name ? '' : mark.how === AUTO ? ' is-auto' : ' is-manual'),
+                                    seat.role_name || markWords(mark)));
             }
             head.appendChild(shut);
             peek.appendChild(head);
+            // what the automatic marks believe of the seat: a line under its name
+            var believed = beliefsWords(seat.beliefs);
+            if (believed) peek.appendChild(el('div', 'sk-peek-skill is-beliefs', believed));
             hero.skills.forEach(function (skill) {
                 var line = el('div', 'sk-peek-skill');
                 line.appendChild(el('b', 'sk-peek-skill-name', '【' + skill.name + '】'));
@@ -4444,6 +4609,171 @@
         }
         peek.hidden = false;
         this.placePeek();
+    };
+
+    /** Show the picker of the marks of the seat ``id`` by its plate -- four boxes the size of the label of its role, the first over the
+     *  label itself --, or shut it where it is shown (a click on the same label again). */
+    Page.prototype.roleMenu = function (id) {
+        this.menuOf = this.menuOf === id ? null : id;
+        if (this.menuOf) {
+            if (this.peeked) { this.peeked = null; this.showPeek(); }      // one box by the table at a time
+            if (this.settingsOf) this.settingsShut();
+        }
+        this.showRoleMenu();
+    };
+
+    Page.prototype.menuShut = function () {
+        this.menuOf = null;
+        this.showRoleMenu();
+    };
+
+    /** A tap anywhere while the picker of the marks is shown: the picker goes before the tap does what it was for.  A tap on the
+     *  picker itself is left to it.  One by the label of the seat whose picker is shown -- outside the picker, which covers the label
+     *  itself -- keeps it in mind, so that ``roleMenu``, which the same tap reaches next, shuts the picker instead of opening it anew. */
+    Page.prototype.menuAway = function (event) {
+        var menu = this.nodes.roleMenu, target = event.target;
+        if (!this.menuOf || menu.contains(target)) return;
+        var label = target && target.closest ? target.closest('[data-act="role"]') : null;
+        if (!label || !this.element.contains(label) || label.closest('.sk-plate').dataset.id !== this.menuOf) this.menuOf = null;
+        menu.hidden = true;
+    };
+
+    /** Draw the picker of the marks by the plate of the seat whose label was clicked (``menuOf``) -- again at every model and wherever the
+     *  table is laid out anew --, for a seat that can be marked and a page that marks by hand (手动): FOUR BOXES, each the size of the label
+     *  it is opened from, in a square of two by two -- the word that clears the mark (``marks.none``, the model's: ???), then the roles the
+     *  model says a player may mark with, each in the colour of its role and the one the seat is marked with now filled --, read left to
+     *  right and top to bottom (the user's word: 四个选项分别为??? 忠臣 反贼 内奸).  THE FIRST LIES OVER THE LABEL (the user's word: 让2x2的左上的
+     *  选项，正覆盖身份标记框), and the square goes right and down from it; where its right column would stand past the edge of the centre
+     *  -- the table and the console, not the log beside them -- or over ANOTHER seat's plate, it goes left instead (``is-left``: the square
+     *  mirrored, the first box its top right one).  Nothing is shown over the end of a game, nor for a seat gone or come to be known. */
+    Page.prototype.showRoleMenu = function () {
+        var menu = this.nodes.roleMenu, model = this.client.model;
+        var seat = this.menuOf && model ? seatOf(model, this.menuOf) : null;
+        var marks = model && model.marks ? model.marks : null;
+        var plate = seat ? this.plateOf(seat.id) : null;
+        var badge = plate ? plate.querySelector('.sk-badge[data-act="role"]') : null;
+        if (!seat || !seat.markable || !marks || marks.mode !== MANUAL || !badge || this.nodes.overlay.hidden === false) {
+            this.menuOf = null;
+            menu.hidden = true;
+            return;
+        }
+        menu.replaceChildren();
+        var current = seat.mark && seat.mark.how === MANUAL ? seat.mark.role : '';
+        // the size of every box is the label's own, as it stands now -- the wider while it carries its caret: all four are that wide
+        var at = badge.getBoundingClientRect();
+        menu.style.fontSize = getComputedStyle(badge).fontSize;          // the label's own on this page (13 px on a broad card, 9 on a phone)
+        menu.style.setProperty('--box-w', 'auto');                       // measured first: no box narrower than its word
+        menu.style.setProperty('--box-h', at.height.toFixed(2) + 'px');
+        [{role: '', name: marks.none || NO_MARK, colour: ''}].concat(marks.roles).forEach(function (option) {
+            var cell = button('sk-role-cell' + (option.role === current ? ' is-on' : ''), option.role ? 'mark' : 'unmark', '');
+            cell.dataset.seat = seat.id;
+            if (option.role) cell.dataset.id = option.role;
+            if (option.colour) cell.style.setProperty('--role', option.colour);     // set alone where there is a colour: the word that clears falls back
+            cell.appendChild(el('span', 'sk-role-box', option.name));
+            cell.setAttribute('role', 'option');
+            cell.setAttribute('aria-selected', option.role === current ? 'true' : 'false');
+            menu.appendChild(cell);
+        });
+        menu.hidden = false;
+        // the size of every box: the label's own as it stands now, or the width of the widest word where that is more (a question mark
+        // with its caret is narrower than a role's name)
+        var widest = at.width;
+        menu.querySelectorAll('.sk-role-box').forEach(function (node) { widest = Math.max(widest, node.getBoundingClientRect().width); });
+        menu.style.setProperty('--box-w', Math.ceil(widest) + 'px');
+        this.nodes.seats.querySelectorAll('.sk-badge[data-act="role"]').forEach(function (node) {
+            node.setAttribute('aria-expanded', node.closest('.sk-plate').dataset.id === seat.id ? 'true' : 'false');
+        });
+        this.placeRoleMenu(menu, badge, plate);
+    };
+
+    /** Put the picker ``menu`` by the label ``badge`` of the plate ``plate``: its first box over the label (their top and left edges one,
+     *  mirrored: their top and right edges -- the box is never narrower than the label), the square going right and down from it; where that is no room -- the
+     *  square past the right edge of the centre, or its right column over ANOTHER seat's plate --, mirrored (``is-left``) and going left.  The rows of the
+     *  seat's own card may stand under the right column (a broad card's name and vigour do: the user's order of the four boxes is kept, and the picker
+     *  covers its own card and shuts by any press elsewhere -- never another seat's).  The picker finds no pointer while the place is measured, that the
+     *  probe under its right column sees the plate that stands there and not the picker itself. */
+    Page.prototype.placeRoleMenu = function (menu, badge, plate) {
+        var body = this.nodes.body.getBoundingClientRect(), room = this.nodes.centre.getBoundingClientRect();
+        var at = badge.getBoundingClientRect();
+        var measure = function (mirrored) {
+            menu.classList.toggle('is-left', mirrored);
+            var box = menu.querySelector('.sk-role-box').getBoundingClientRect(), whole = menu.getBoundingClientRect();
+            var left = (mirrored ? at.right - box.right : at.left - box.left) + whole.left - body.left;
+            return {left: left, top: at.top - box.top + whole.top - body.top, right: left + whole.width, width: whole.width, height: whole.height};
+        };
+        var placed = measure(false), mirrored = placed.right > room.right - body.left - 2;      // past the right edge of the centre
+        if (!mirrored) {
+            menu.style.pointerEvents = 'none';
+            // the middle of the upper box of the right column, in the coordinates of the window (``placed`` are the body's)
+            var under = document.elementFromPoint(placed.right + body.left - placed.width * 0.25, placed.top + body.top + placed.height * 0.25);
+            menu.style.pointerEvents = '';
+            mirrored = !!(under && !plate.contains(under) && under.closest && under.closest('.sk-plate'));
+        }
+        if (mirrored) placed = measure(true);
+        menu.style.left = Math.round(placed.left) + 'px';
+        menu.style.top = Math.round(placed.top) + 'px';
+    };
+
+    /** Show the settings of the game under the key of the line above the table, or shut them where they are shown (a click on the same
+     *  key again). */
+    Page.prototype.settingsMenu = function () {
+        this.settingsOf = !this.settingsOf;
+        if (this.settingsOf) {
+            if (this.peeked) { this.peeked = null; this.showPeek(); }      // one box by the table at a time
+            if (this.menuOf) this.menuShut();
+        }
+        this.showSettings();
+    };
+
+    Page.prototype.settingsShut = function () {
+        this.settingsOf = false;
+        this.showSettings();
+    };
+
+    /** A tap anywhere while the settings of the game are shown shuts them before the tap does what it was for.  A tap on the box itself is
+     *  left to it, and one on its key to ``settingsMenu``, which the same tap reaches next. */
+    Page.prototype.settingsAway = function (event) {
+        var box = this.nodes.settingsBox, key = this.nodes.settings, target = event.target;
+        if (!this.settingsOf || box.contains(target) || key.contains(target)) return;
+        this.settingsOf = false;
+        box.hidden = true;
+    };
+
+    /** The key of the settings and the box under it, from the model (the user's word of 2026-12-29: 手动/自动标记身份的按钮，可以放在游戏内的
+     *  设置里切换，而不是在主界面切换): the key is shown where the game has something to set -- its ``marks``: an identity game -- and is
+     *  not over; the box says what the setting is called (``marks.title``) and has a key a way (``marks.ways``: 自动, 手动), the one the
+     *  game marks by now on.  Drawn again at every model and wherever the page is laid out anew. */
+    Page.prototype.showSettings = function () {
+        var box = this.nodes.settingsBox, key = this.nodes.settings, model = this.client.model;
+        var marks = model && model.marks ? model.marks : null;
+        var shown = !!(marks && this.nodes.overlay.hidden !== false);
+        key.hidden = !shown;
+        if (!shown || !this.settingsOf) {
+            this.settingsOf = shown && this.settingsOf;
+            box.hidden = true;
+            key.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        box.replaceChildren();
+        box.appendChild(el('div', 'sk-settings-head', marks.title));
+        var list = el('div', 'sk-settings-list');
+        (marks.ways || []).forEach(function (way) {
+            var on = way.id === marks.mode;
+            var option = button('sk-choice sk-settings-option' + (on ? ' is-on' : ''), 'marks', way.name);
+            option.dataset.id = way.id;
+            option.title = way.note || '';
+            option.setAttribute('aria-pressed', on ? 'true' : 'false');
+            list.appendChild(option);
+        });
+        box.appendChild(list);
+        box.hidden = false;
+        key.setAttribute('aria-expanded', 'true');
+        // under the key, centred on it, and inside the page -- the box of a key on the line above the table may stand over the head
+        // of the log beside it: ``placeFloat`` keeps a box of the TABLE inside the centre, which drew this one far left of its key
+        var body = this.nodes.body.getBoundingClientRect(), at = key.getBoundingClientRect(), edge = 4;
+        box.style.left = Math.round(Math.max(edge, Math.min(at.left + at.width / 2 - box.offsetWidth / 2 - body.left,
+                                                           body.width - box.offsetWidth - edge))) + 'px';
+        box.style.top = Math.round(at.bottom - body.top + edge) + 'px';
     };
 
     /** What ``peeked`` names in the ``model``: the ``seat`` whose skills are shown, or the ``field`` environment (the pack
@@ -4473,12 +4803,20 @@
             peek.hidden = true;
             return;
         }
+        this.placeFloat(peek, plate);
+    };
+
+    /** Put the box ``node`` (the skills of a seat) under the node ``plate`` -- under the plate of the seat, centred on it; over the plate
+     *  where there is no room under it (my own card, at the foot of the page).  Where it fits neither way -- the page is low and the box
+     *  is long --, it takes the side that has the more room.  Never past the edge of the centre -- the table and the console, not the log
+     *  beside them --, and never taller than it: what does not fit scrolls in the box. */
+    Page.prototype.placeFloat = function (node, plate) {
         // measured from the body (the box is positioned in it) and kept inside the centre -- the table and the console --,
         // so that it never lies over the log beside them on a desk
         var body = this.nodes.body.getBoundingClientRect(), room = this.nodes.centre.getBoundingClientRect();
         var at = plate.getBoundingClientRect(), edge = 4;
-        peek.style.maxHeight = Math.floor(room.height - 2 * edge) + 'px';   // before it is measured: the box may be the shorter for it
-        var width = peek.offsetWidth, height = peek.offsetHeight;
+        node.style.maxHeight = Math.floor(room.height - 2 * edge) + 'px';   // before it is measured: the box may be the shorter for it
+        var width = node.offsetWidth, height = node.offsetHeight;
         var left = at.left + at.width / 2 - width / 2 - body.left;
         left = Math.max(room.left - body.left + edge, Math.min(left, room.right - body.left - width - edge));
         // a tile of the line above the table is over the body: the box stands right under the line there
@@ -4488,8 +4826,8 @@
             top = over >= height ? at.top - body.top - edge - height
                 : under >= over ? room.bottom - body.top - edge - height : room.top - body.top + edge;
         }
-        peek.style.left = Math.round(left) + 'px';
-        peek.style.top = Math.round(top) + 'px';
+        node.style.left = Math.round(left) + 'px';
+        node.style.top = Math.round(top) + 'px';
     };
 
     /** 开始对局: what the widgets of the set-up say, as the desktop's ``SetupPanel.setup()`` gives it. */
@@ -4506,8 +4844,10 @@
         var client = this.client;
         this.element.classList.toggle('is-playing', client.screen === 'game' || client.screen === 'draft');
         if (client.screen !== 'game' && this.drag) this.dragEnd(true);      // no table: the card dragged to it is let go nowhere
-        // back at the set-up, the skills of a seat are not shown any more
+        // back at the set-up, the skills of a seat are not shown any more, nor the picker of its marks, nor the settings of the game
         if (client.screen !== 'game' && this.peeked) this.peekShut();
+        if (client.screen !== 'game' && this.menuOf) this.menuShut();
+        if (client.screen !== 'game' && this.settingsOf) this.settingsShut();
         // the codex stands in place of the set-up (nowhere else: a game begun goes before it)
         if (client.screen !== 'setup' && client.codexOn) client.codexOn = false;
         this.nodes.setup.hidden = client.screen !== 'setup' || client.codexOn;
@@ -4659,6 +4999,8 @@
             nodes.setupRoles.appendChild(option);
         });
         roles.appendChild(nodes.setupRoles);
+        // (the marks of identity had two keys here from the morning of 2026-12-29 -- 自动, 手动 at the right of this list --; the way
+        // is chosen among the settings of the game since the user's second word of that day: ``Page.showSettings``)
         var seed = row('种子', 'seed');
         nodes.seed = el('input', 'sk-input');
         nodes.seed.type = 'text';
@@ -5162,6 +5504,8 @@
         // last: the line of the hint and the box of a seat's skills, where everything stands now that it has its size
         this.placeHint();
         this.showPeek();
+        this.showRoleMenu();
+        this.showSettings();
         // a card dragged: one come since the drag began ends it; the plates may have been made again meanwhile (the reading changed)
         if (this.drag && (!client.model.request || client.model.request.id !== this.drag.asked)) this.dragEnd(true);
         if (this.drag) this.sayDrag();
@@ -6336,6 +6680,8 @@
         this.layoutHand();
         this.fitLog();
         this.placePeek();
+        this.showRoleMenu();                             // the picker and the settings are placed again as the table is
+        this.showSettings();
         if (this.layoutKey() !== this.drawnSize) {
             this.fitMarks();                             // a page shown where nothing had a size (a hidden page of the lobby)
             this.fitNames();

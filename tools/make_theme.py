@@ -57,6 +57,16 @@ ROLES = {
     "peasant": {"name": "农民", "colour": "#5b9bd8"},
 }
 
+ROLE_MARKS = {
+    "title": {"name": "标记身份"},
+    "none": {"name": "???"},
+    "auto": {"name": "自动", "note": "身份牌由电脑推断：按各家公开的出牌（谁打了主公、谁按兵不动……）标出最可能的身份，随局面刷新。"},
+    "manual": {"name": "手动", "note": "身份牌由你来标：点暗将的身份牌，在它旁边的小框里选一个身份，??? 清除。只是给自己看的记号，不影响对局。"},
+}
+"""The marks of identity (``presenter.AUTO`` and ``MANUAL``, 2026-12-29): what the setting of a game is called (``title``), the word
+of the option that clears a mark (``none``) and the two ways -- shown among the settings of a game, each with its note as its tool
+tip (until the user's second word of that day they were two keys of the set-up)."""
+
 SIDES = {
     "player_side": {"name": "我方", "colour": "#e2b23a"},
     "opposing_side": {"name": "对手", "colour": "#dd6b66"},
@@ -381,6 +391,7 @@ def build() -> dict:
         "suits": SUIT_NAMES,
         "slots": SLOTS,
         "hidden_role": "？",
+        "role_marks": ROLE_MARKS,
         "heroes": {
             hero.hero_id: {
                 "name": hero.name,

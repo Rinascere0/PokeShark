@@ -16,6 +16,7 @@ from pokeshark.data import cards as card_data
 from pokeshark.data import heroes as hero_data
 from pokeshark.data import modes as mode_data
 from pokeshark.data import packs as pack_data
+from pokeshark.engine import ai_beliefs
 from pokeshark.engine.state import GamePhase
 from pokeshark.presenter import Theme, card_view, game_view, hero_view, option_words, setup_form, skill_view
 from pokeshark.table import HUMAN, PLAY, PRESENT, PROMPT, SPECTATE, Table, TableSetup, fingerprint
@@ -120,6 +121,41 @@ def first_stop(setup: dict, kind: str, prompt: str | None = None, where=None) ->
             return model
         transition = table.step(transition.request.id, table.computer_answer(transition.request))
     raise AssertionError(f"the game has no stop {prompt or kind}")
+
+
+PAGE_FIVE = dict(mode="five_player_identity", difficulty="medium", hero="ganning", identity="rebel", pool="standard", seed=BASE_SEED)
+"""The five-player game the tests of the pages play (``FIVE`` of ``tests/test_shark_ui.py``): P1 甘宁, a rebel; AI1 孙权 the
+lord, AI2 周瑜 his loyalist, AI3 大乔 a rebel and AI4 张飞 the turncoat.  The marks of identity are read on it (``MarkTests``)."""
+MARKED_SEAT_KEYS = {"markable", "mark", "beliefs"}
+"""Of a seat, where the page marks the hidden identities (a ``RoleMarks`` given to ``game_view``): whether it can be marked, its
+mark, and -- by the automatic way alone -- what is believed of it."""
+
+
+def page_five_table(difficulty: str = "medium") -> Table:
+    """``PAGE_FIVE`` at ``difficulty``, shown (the pauses on, each one step: no game of this seed and this difficulty is like
+    another's)."""
+    return Table(TableSetup(mode=PAGE_FIVE["mode"], difficulty=difficulty, hero=PAGE_FIVE["hero"], identity=PAGE_FIVE["identity"],
+                            hero_pool=PAGE_FIVE["pool"], seed=PAGE_FIVE["seed"]), presentation=True, pace=lambda kind: 1)
+
+
+def marks_walk(table: Table, theme: Theme, *ways):
+    """Like ``walk``, reading TWO models at every stop: the model without marks (what a sample is made of) and, for each way
+    of ``ways`` (a ``presenter.RoleMarks``), the model with those marks.  Yields ``(plain, marked, request)`` -- ``marked`` a
+    list, one model a way -- and ``(plain, marked, None)`` at the end."""
+    transition = table.start()
+    after = 0
+    while transition.request is not None:
+        plain = game_view(table, theme, after=after)
+        marked = [game_view(table, theme, after=after, marks=way) for way in ways]
+        after = plain["seq"]
+        yield plain, marked, transition.request
+        transition = table.step(transition.request.id, table.computer_answer(transition.request))
+    yield game_view(table, theme, after=after), [game_view(table, theme, after=after, marks=way) for way in ways], None
+
+
+def seat_named(model: dict, seat_id: str) -> dict:
+    """The seat ``seat_id`` of a model."""
+    return next(seat for seat in model["seats"] if seat["id"] == seat_id)
 
 
 class ThemeTests(unittest.TestCase):
@@ -325,6 +361,9 @@ class SetupFormTests(unittest.TestCase):
         form = setup_form(theme)
         self.assertEqual(form["view"], presenter.VIEW_VERSION)
         self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "packs", "roles", "art"})   # art: stage L1; pools: stage S; packs: 2026-12-15
+        # no keys of the marks of identity (two stood there from the morning of 2026-12-29: the way is the game's settings' since the
+        # user's second word of that day, and the model of an identity game says it: ``MarkTests``)
+        self.assertNotIn("marks", form)
         self.assertEqual([(mode["id"], mode["players"], mode["identities"]) for mode in form["modes"]],
                          [("duel", 2, False), ("two_heroes", 3, False), ("happy_pair", 4, False),
                           ("five_player_identity", 5, True), ("eight_player_identity", 8, True)])
@@ -807,6 +846,239 @@ class GameViewTests(unittest.TestCase):
         self.assertFalse(presenter.is_over(spectate))
 
 
+BY_HAND = presenter.RoleMarks(presenter.MANUAL, {"AI2": "rebel", "AI1": "turncoat", "P1": "turncoat", "AI9": "rebel",
+                                                  "AI3": "bogus", "AI4": "lord"})
+"""Marks set by hand on ``PAGE_FIVE``: one that is shown (AI2, a hidden seat, marked a rebel) and five that are not -- on the
+lord, on the player's own seat, on a seat that is not at the table, and with two words that are no role a seat is marked with."""
+NEITHER = presenter.RoleMarks("neither", {"AI2": "rebel"})
+"""A way that is neither word, with a mark set: read as the automatic way, and the mark is nobody's."""
+MARK_ROLES = [{"role": "loyalist", "name": "忠臣", "colour": "#5b9bd8"}, {"role": "rebel", "name": "反贼", "colour": "#dd6b66"},
+              {"role": "turncoat", "name": "内奸", "colour": "#ad91e9"}]
+"""The roles a seat is marked with, as the model carries them: the roles the five-player game hides, each as the form words it."""
+MARK_SETTINGS = {"title": "标记身份", "none": "???"}   # and the notes of the ways are 47 and 53 letters long
+"""What the model says of the setting the way is chosen by (the user's word of 2026-12-29: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换): what
+it is called, the word of the option that clears a mark, and how long the note of each way is -- what ``probe_desk_marks2.py`` and
+``probe_web_marks2.py`` of the round's folder printed."""
+
+
+def marks_of(model: dict) -> dict:
+    """Of a model with marks: the seats that can be marked, each with ``(the id of the role of its mark, how sure)`` -- None
+    where there is no mark (and nothing of how sure, by hand)."""
+    return {seat["id"]: (seat["mark"]["role"], seat["mark"].get("sure")) if seat["mark"] else None
+            for seat in model["seats"] if seat["markable"]}
+
+
+def beliefs_of(model: dict) -> dict:
+    """Of a model with marks: what is believed of each seat, ``[(the name of the role, how sure), ...]``, the likeliest first."""
+    return {seat["id"]: [(held["name"], held["sure"]) for held in seat["beliefs"]] for seat in model["seats"]}
+
+
+class MarkTests(unittest.TestCase):
+    """The marks of identity (2026-12-29, the user's word: 新增机制：标记身份（可选自动 或 手动）。如果选自动，那么就按照默认的身份
+    判别方式，来自动标记（会随着行为刷新）；如果选手动，则身份标签变为可点击下拉框，玩家可以对任意非明置身份的角色，选择一种身份来标记):
+    what the model says of them at every stop of ``PAGE_FIVE``, by the automatic way and by hand, and what it says of the setting
+    the way is chosen by among the settings of a game (the user's second word of that day).  The values are what
+    ``probe_expect_manual.py``, ``probe_expect_changes.py``, ``probe_expect_why.py`` and ``probe_expect_more.py`` of the round's
+    folder printed."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.theme = Theme.load()
+        cls.table = page_five_table()
+        cls.stops = list(marks_walk(cls.table, cls.theme, presenter.RoleMarks(), BY_HAND, NEITHER))
+        cls.auto = [marked[0] for _, marked, _ in cls.stops]
+
+    def test_the_model_offers_the_two_ways_and_a_model_given_no_marks_is_what_it_was(self):
+        """The way is chosen among the settings of a game (the user's word of 2026-12-29: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换，而不是在
+        主界面切换): the set-up has no key of it, and the model of an identity game says what the setting is called, the two ways
+        with their notes and the word that clears a mark."""
+        theme = self.theme
+        self.assertEqual(presenter.MARKS, ("auto", "manual"))
+        self.assertNotIn("marks", setup_form(theme))
+        self.assertEqual((presenter.TITLE, presenter.NONE), tuple(MARK_SETTINGS[key] for key in ("title", "none")))
+        ways = [{"id": way, "name": theme.word("role_marks", way), "note": theme.data["role_marks"][way]["note"]} for way in presenter.MARKS]
+        self.assertEqual([(way["id"], way["name"], len(way["note"])) for way in ways],
+                         [("auto", "自动", 47), ("manual", "手动", 53)])
+        self.assertEqual(theme.word("role_marks", "title"), MARK_SETTINGS["title"])
+        self.assertEqual((presenter.RoleMarks().mode, dict(presenter.RoleMarks().roles)), ("auto", {}))
+        self.assertEqual((presenter.RoleMarks(presenter.MANUAL).mode, presenter.RoleMarks(presenter.MANUAL, {"AI2": "rebel"}).roles),
+                         ("manual", {"AI2": "rebel"}))
+        self.assertEqual(len(self.stops), 212)
+        for plain, marked, _ in self.stops:
+            self.assertNotIn("marks", plain)
+            self.assertEqual({key for seat in plain["seats"] for key in seat}, SEAT_KEYS)
+            # a way that is neither word is read as the automatic one, and marks set by it are nobody's
+            self.assertEqual(marked[2], marked[0])
+            # with marks: the model says the way, the roles and the setting, and of every seat the same keys -- and nothing else differs
+            for model, beliefs in zip(marked[:2], (True, False)):
+                self.assertEqual(set(model), MODEL_KEYS | {"marks"})
+                self.assertEqual(model["marks"], {**{key: MARK_SETTINGS[key] for key in ("title", "none")}, "mode": model["marks"]["mode"],
+                                                  "roles": MARK_ROLES, "ways": ways})
+                self.assertEqual(json.loads(presenter.dump(model)), model)
+                self.assertEqual({key for seat in model["seats"] for key in seat}, SEAT_KEYS | MARKED_SEAT_KEYS - (set() if beliefs else {"beliefs"}))
+                bare = dict(model, seats=[{key: value for key, value in seat.items() if key not in MARKED_SEAT_KEYS} for seat in model["seats"]])
+                self.assertEqual(dict(bare, marks=None), dict(plain, marks=None))
+
+    def test_at_the_opening_no_seat_is_marked_and_every_hidden_seat_is_believed_alike(self):
+        """Nothing marks a seat while nothing was done: the likeliest role of a hidden seat is its bare share of the roles that
+        are left -- a third each, to a rebel who knows of one rebel, himself --, and that is no reading of any seat (all three would
+        be marked the same).  The lord's identity lies open and the player knows his own: neither can be marked."""
+        plain, (auto, hand, neither), request = self.stops[0]
+        self.assertEqual((plain["turn"], request.kind, plain["identities"]), (1, PRESENT, True))
+        self.assertEqual((auto["marks"]["mode"], auto["marks"]["roles"], hand["marks"]["mode"], hand["marks"]["roles"]),
+                         ("auto", MARK_ROLES, "manual", MARK_ROLES))
+        self.assertEqual((marks_of(auto), marks_of(hand)), ({"AI4": None, "AI3": None, "AI2": None}, {"AI4": None, "AI3": None, "AI2": ("rebel", None)}))
+        alike = [("忠臣", 0.333), ("反贼", 0.333), ("内奸", 0.333)]
+        self.assertEqual(beliefs_of(auto), {"P1": [], "AI4": alike, "AI3": alike, "AI1": [], "AI2": alike})
+        self.assertEqual([(seat_named(auto, name)["role"], seat_named(auto, name)["markable"]) for name in ("P1", "AI1")], [("rebel", False), ("lord", False)])
+        self.assertEqual(seat_named(auto, "AI2")["beliefs"][0], dict(MARK_ROLES[0], sure=0.333))
+        self.assertEqual((presenter.SHOWN_BY, presenter.SHOWN_SURE), (0.1, 0.9))
+
+    def test_the_automatic_mark_names_the_likeliest_role_once_the_table_said_something_and_follows_what_the_seats_do(self):
+        """会随着行为刷新: every stop at which a mark moved, and what had been done in public before it.  The truth of the table is
+        周瑜 (AI2) the lord's loyalist, 大乔 (AI3) a rebel and 张飞 (AI4) the turncoat: the marks follow what is believed, and a seat
+        that struck a rebel is believed the lord's man be he the turncoat."""
+        auto = self.auto
+        marks_at = lambda index: marks_of(auto[index])
+        self.assertEqual([seat_named(auto[0], name)["hero"]["name"] for name in ("P1", "AI4", "AI3", "AI1", "AI2")], ["甘宁", "张飞", "大乔", "孙权", "周瑜"])
+        # the first mark: turn 2 -- 周瑜 struck P1, a rebel as P1 knows, and is read the likelier the lord's loyalist; the 决斗 he
+        # played at P1 right after tells the same again, by half
+        self.assertEqual([index for index, model in enumerate(auto) if any(mark for mark in marks_of(model).values())][0], 5)
+        self.assertEqual((auto[5]["turn"], marks_at(5), beliefs_of(auto[5])["AI2"]), (2, {"AI4": None, "AI3": None, "AI2": ("loyalist", 0.722)},
+                                                                                    [("忠臣", 0.722), ("内奸", 0.247), ("反贼", 0.031)]))
+        self.assertEqual(marks_at(9), {"AI4": None, "AI3": None, "AI2": ("loyalist", 0.827)})
+        # turn 4: 张飞 struck P1 three times
+        self.assertEqual((auto[57]["turn"], marks_at(57), marks_at(67)), (4, {"AI4": ("loyalist", 0.722), "AI3": None, "AI2": ("loyalist", 0.827)},
+                                                                          {"AI4": ("loyalist", 0.893), "AI3": None, "AI2": ("loyalist", 0.827)}))
+        # turn 5: 大乔 struck the lord -- a rebel, more than eight times in ten
+        self.assertEqual((auto[72]["turn"], marks_at(72)), (5, {"AI4": ("loyalist", 0.893), "AI3": ("rebel", 0.843), "AI2": ("loyalist", 0.827)}))
+        # what a page draws at P1's own stop of that turn (the prompt of his 决斗): the marks and all that is believed
+        stop = next(model for model in auto if presenter.waits_for_person(model) and model["request"]["prompt"] == "duel_kill")
+        self.assertEqual((stop["turn"], marks_of(stop), beliefs_of(stop)),
+                         (5, {"AI4": ("loyalist", 0.893), "AI3": ("rebel", 0.843), "AI2": ("loyalist", 0.827)},
+                          {"P1": [], "AI1": [],
+                           "AI4": [("忠臣", 0.893), ("内奸", 0.105), ("反贼", 0.002)],
+                           "AI3": [("反贼", 0.843), ("内奸", 0.151), ("忠臣", 0.006)],
+                           "AI2": [("忠臣", 0.827), ("内奸", 0.166), ("反贼", 0.007)]}))
+        self.assertEqual(seat_named(stop, "AI3")["mark"], dict(MARK_ROLES[1], how="auto", sure=0.843))
+        self.assertEqual(set(seat_named(stop, "AI3")["beliefs"][0]), {"role", "name", "colour", "sure"})
+        # turn 7: 周瑜 took a card off 张飞 -- a seat believed the lord's loyalist -- and is the less a loyalist; likelier than its bare
+        # share by ``SHOWN_BY`` all the same (0.546 against 0.333 + 0.10), so the mark stays
+        self.assertEqual((auto[100]["turn"], marks_at(100)["AI2"], beliefs_of(auto[100])["AI2"]), (7, ("loyalist", 0.546), [("忠臣", 0.546), ("内奸", 0.421), ("反贼", 0.033)]))
+        self.assertGreaterEqual(0.546, 1 / 3 + presenter.SHOWN_BY)
+        # turn 12: 周瑜 had let a turn of his own pass (按兵不动), and is marked the turncoat
+        self.assertEqual((auto[152]["turn"], marks_at(152)), (12, {"AI4": ("loyalist", 0.965), "AI3": ("rebel", 0.969), "AI2": ("turncoat", 0.851)}))
+        # turn 19: 张飞 struck the lord, and the mark that said loyalist nineteen stops long turns
+        self.assertEqual((auto[188]["turn"], marks_at(188), auto[208]["turn"], marks_at(208)),
+                         (17, {"AI4": ("loyalist", 0.729), "AI2": ("turncoat", 0.952)}, 19, {"AI4": ("turncoat", 0.763), "AI2": ("turncoat", 0.952)}))
+
+    def test_what_was_not_done_is_read_for_a_rebel_at_the_table_too(self):
+        """The rebel COMPUTER reads nothing in a seat that let its turn pass -- it goes for the lord whatever a seat that sat still may
+        be --, and a rebel AT THE TABLE is shown it (``shown_identities``).  周瑜 let his third turn pass without doing anything to
+        another seat: from the stop that ends it (the model already says turn 12) the page marks him the turncoat where the rebel
+        computer still believes him the loyalist, and so to the end of the game."""
+        table, theme, apart = page_five_table(), self.theme, []
+        transition, after = table.start(), 0
+        while transition.request is not None:
+            plain = game_view(table, theme, after=after)
+            marked = game_view(table, theme, after=after, marks=presenter.RoleMarks())
+            after = plain["seq"]
+            observation = table.observation(HUMAN)
+            shown, computer = ai_beliefs.shown_identities(observation), ai_beliefs.infer_public_identities(observation)
+            apart.append((plain["turn"], shown != computer, beliefs_of(marked)["AI2"], computer["AI2"]))
+            transition = table.step(transition.request.id, table.computer_answer(transition.request))
+        differing = [index for index, (_, differs, _, _) in enumerate(apart) if differs]
+        self.assertEqual((len(apart), differing[0], differing[-1], len(differing)), (211, 152, 210, 59))
+        self.assertEqual([(apart[index][0], apart[index][2]) for index in (151, 152)],
+                         [(12, [("忠臣", 0.546), ("内奸", 0.421), ("反贼", 0.033)]), (12, [("内奸", 0.851), ("忠臣", 0.127), ("反贼", 0.021)])])
+        self.assertEqual({role: round(value, 3) for role, value in apart[152][3].items()}, {"loyalist": 0.546, "rebel": 0.033, "turncoat": 0.421})
+
+    def test_a_seat_whose_identity_the_player_comes_to_know_is_no_longer_marked(self):
+        """大乔 fell in turn 15 and showed what she was; 张飞 fell at the end.  The one hidden seat that lives is all but one role
+        then (``SHOWN_SURE``)."""
+        auto = self.auto
+        fallen = next(model for model in auto if seat_named(model, "AI3")["role"] is not None)
+        self.assertEqual((fallen["turn"], seat_named(fallen, "AI3")["role"], seat_named(fallen, "AI3")["markable"],
+                          seat_named(fallen, "AI3")["mark"], seat_named(fallen, "AI3")["beliefs"]),
+                         (15, "rebel", False, None, []))
+        self.assertEqual(marks_of(fallen), {"AI4": ("loyalist", 0.886), "AI2": ("turncoat", 0.872)})
+        last = auto[-1]
+        self.assertEqual([(name, seat_named(last, name)["role"], seat_named(last, name)["markable"]) for name in ("P1", "AI4", "AI3", "AI1", "AI2")],
+                         [("P1", "rebel", False), ("AI4", "turncoat", False), ("AI3", "rebel", False), ("AI1", "lord", False), ("AI2", None, True)])
+        self.assertEqual((marks_of(last), beliefs_of(last)["AI2"]), ({"AI2": ("loyalist", 1.0)}, [("忠臣", 1.0)]))
+        self.assertEqual(seat_named(last, "AI2")["mark"], dict(MARK_ROLES[0], how="auto", sure=1.0))
+
+    def test_by_hand_a_mark_is_the_player_s_own_and_nothing_of_the_inference_is_in_the_model(self):
+        """任意非明置身份的角色: a seat whose identity is hidden and is not the player's own.  A mark set on any other seat, or with a
+        word that is no role, is not shown; nothing is believed by hand (no ``beliefs``), and the mark has no ``sure``."""
+        for _, (_, hand, neither), _ in self.stops:
+            self.assertEqual((hand["marks"]["mode"], hand["marks"]["roles"]), ("manual", MARK_ROLES))
+            # the seats that can be marked: the others' whose identity is hidden -- 大乔 from the stop she fell, 张飞 at the end
+            hidden = [name for name in ("AI4", "AI3", "AI2") if seat_named(hand, name)["role"] is None]
+            self.assertEqual([seat["id"] for seat in hand["seats"] if seat["markable"]],
+                             [name for name in ("P1", "AI4", "AI3", "AI1", "AI2") if name in hidden])
+            self.assertEqual(([seat["id"] for seat in hand["seats"] if seat["mark"]], marks_of(hand)), (["AI2"], {name: (("rebel", None) if name == "AI2" else None) for name in hidden}))
+        self.assertEqual(seat_named(self.stops[0][1][1], "AI2")["mark"], dict(MARK_ROLES[1], how="manual"))
+        # nothing of it is the game's: the table plays the same whatever is marked, and the record carries none of it
+        self.assertEqual([plain["seq"] for plain, _, _ in self.stops], [marked[0]["seq"] for _, marked, _ in self.stops])
+        self.assertEqual((sorted(self.table.record), self.table.record["setup"]),
+                         (["data", "engine", "outcome", "rules", "seed", "setup", "steps", "version"],
+                          {key: PAGE_FIVE[key] for key in ("mode", "difficulty", "hero", "identity", "pool")}))
+        view = self.table.view(HUMAN)
+        self.assertEqual([presenter.marks_view(self.table, self.theme, HUMAN, view["seats"], way)["mode"] for way in (BY_HAND, presenter.RoleMarks())],
+                         ["manual", "auto"])
+
+    def test_the_marks_set_by_hand_are_kept_whatever_the_way_and_shown_by_the_manual_way_alone(self):
+        """The way may change while a game is on: a mark set by hand is not dropped where the way goes to 自动 -- nothing of it is shown
+        there, the seat wears the automatic mark like any other --, and stands again where the way comes back to 手动."""
+        table = page_five_table()
+        kept = {"AI2": "rebel"}
+        stops = list(marks_walk(table, self.theme, presenter.RoleMarks(presenter.AUTO, kept), presenter.RoleMarks(presenter.MANUAL, kept)))
+        self.assertEqual(len(stops), len(self.stops))
+        for (_, (auto, hand), _), (_, (ever, by_hand, _neither), _) in zip(stops, self.stops):
+            # by the automatic way: what the automatic way ever said, mark or none, beliefs alike; by hand: the mark kept
+            self.assertEqual((auto["marks"], marks_of(auto), beliefs_of(auto)), (ever["marks"], marks_of(ever), beliefs_of(ever)))
+            self.assertEqual((hand["marks"]["mode"], marks_of(hand), "beliefs" in seat_named(hand, "AI2")),
+                             ("manual", marks_of(by_hand), False))
+        self.assertEqual(marks_of(stops[0][1][1]), {"AI4": None, "AI3": None, "AI2": ("rebel", None)})
+        self.assertEqual(marks_of(stops[0][1][0]), {"AI4": None, "AI3": None, "AI2": None})
+
+    def test_a_game_without_hidden_identities_has_no_marks_at_all(self):
+        duel = Table(TableSetup(mode="duel", difficulty="medium", hero="sunquan", hero_pool="standard", seed=BASE_SEED + 3),
+                     presentation=True, pace=lambda kind: 1)
+        stops = list(marks_walk(duel, self.theme, presenter.RoleMarks(), presenter.RoleMarks(presenter.MANUAL, {"AI1": "rebel"})))
+        self.assertEqual(len(stops), 425)
+        for plain, marked, _ in stops:
+            self.assertFalse(plain["identities"])
+            self.assertEqual(marked, [plain, plain])
+
+    def test_the_beliefs_are_the_computer_s_whole_inference_at_every_difficulty(self):
+        """The simple computer believes who struck the lord and no more (``simple_beliefs``); what a page marks is the whole inference
+        (``shown_identities``) at every difficulty -- at the simple one too, where 周瑜's blow at P1 is read and the simple computer's
+        own would have seen nothing in it."""
+        seen = {}
+        for difficulty, stops in (("simple", 152), ("medium", 211), ("hard", 291)):
+            table = page_five_table(difficulty)
+            walked, simple_differs, marked, fifth = 0, 0, 0, None
+            for index, (_, (model,), request) in enumerate(marks_walk(table, self.theme, presenter.RoleMarks())):   # read DURING the walk
+                walked += 1
+                observation = table.observation(HUMAN)
+                whole, simple = ai_beliefs.shown_identities(observation), ai_beliefs.simple_beliefs(observation)
+                markable = [seat["id"] for seat in model["seats"] if seat["markable"]]
+                self.assertEqual({name: beliefs_of(model)[name] for name in markable},
+                                 {name: [(presenter.role_view(role, self.theme)["name"], round(value, 3)) for role, value in sorted(dist.items(), key=lambda item: (-item[1], item[0])) if value > 0]
+                                  for name, dist in whole.items() if name in markable})
+                marked += any(mark for mark in marks_of(model).values())       # the end of the game counted too
+                if request is not None:                      # ``probe_expect_simple.py`` counts the stops that wait, alone
+                    fifth = beliefs_of(model)["AI2"] if index == 5 else fifth
+                    simple_differs += any(whole[name] != simple[name] for name in whole)
+            self.assertEqual(walked, stops + 1)
+            seen[difficulty] = (fifth, marked, simple_differs)
+        # ``seen``: what is believed of 周瑜 at the fifth stop (his blow at P1 in turn 2; nothing had been done yet in the hard game's),
+        # the stops with a mark on some seat, and those where the whole inference says more than the simple computer does
+        self.assertEqual(seen, {"simple": ([("忠臣", 0.722), ("内奸", 0.247), ("反贼", 0.031)], 148, 147),
+                                "medium": ([("忠臣", 0.722), ("内奸", 0.247), ("反贼", 0.031)], 207, 206),
+                                "hard": ([("忠臣", 0.333), ("反贼", 0.333), ("内奸", 0.333)], 277, 103)})      # ``probe_expect_simple.py``
 class DamageBubbleTests(unittest.TestCase):
     """What a page writes for a moment on the card of a seat that lost vigour says no name of its own (2026-12-13,
     the user's seventh list): the sentence each target's card is told (``stage["lines"]``) is the one the rules said
