@@ -22,7 +22,15 @@ each expectation written from what the rules confirm, never from what the script
   chained picture and no line joins two seats; a blow the rules say is carried lands as a hop off the picture of the one
   before -- the one struck first, or the carried victim before that; one that is down lends its last place --, then ONE
   elemental hit and the number: never a second fireball from the one who dealt the first blow; a chain of one seat only
-  breaks; a plain 杀 carries nothing.
+  breaks; a plain 杀 carries nothing;
+- the field (the spec's 4; F01): a weather tints the cloth -- source-over, the spec's colour at its strength -- and what
+  stands of it is laid once (the band of clouds, the frost, the wall of sand; a terrain its tiles, its glow); what moves
+  is the far particles behind the cards, the rays, the sigil, the fog, and the near particles in the AIR over the table, all
+  under one budget a frame (220 and 80 on a desk, 70 and 16 on a phone; a terrain's near places first, 10 and 2 at most;
+  ``budget``: largest remainder); the air is drawn into a sheet, the places that carry words, a number or a key -- and
+  every seat's card whole -- are taken out of THE SHEET, and it is copied before what stands and what is played; where
+  nothing may move only what stands; the dynamic field off: nothing; ``Show.field2`` false, or a theme without the second
+  pack: the first round's field as it was.
 
 The games are the frozen computer's (``tests/frozen_ai.py``): the bridge of the first round's driver, with a page that
 keeps what the page is asked to fly.  The arithmetic and the timeline of a copy -- what needs places -- is run in node on
@@ -457,6 +465,253 @@ function pieces(input) {
     out.chainLoose.push(standing());
     linked.time = 5091;
     out.chainLoose.push(standing(), Object.keys(linked.loose));
+    // -- the second round's field (the spec's 4): the budget; what each weather and each terrain lays on the table and what
+    //    it lets into the air; the places where no air may be drawn.  The table and every canvas made off it -- the still
+    //    part, the sheet -- each keep what they are asked, with what matters of every call (a picture by the name of its
+    //    file, a fill or a stroke by its colour, a gradient by where it runs and its stops)
+    out.budget = [[[24, 40, 6, 10], 80], [[46, 10, 6], 16], [[24, 40, 6], 14], [[1, 1, 1], 2], [[3, 3], 0], [[], 5], [[90, 70], 220]]
+        .map(function (one) { return SHOW.budget(one[0], one[1]); });
+    out.classes = SHOW.FX_QUIET;
+    var fieldOut = (function () {
+        var found = {}, asked = [], made = [], create = globalThis.document.createElement, old = globalThis.Image;
+        var widths = [globalThis.innerWidth, globalThis.innerHeight], pack = input.kit;
+        globalThis.Image = function () {
+            var one = this;
+            Object.defineProperty(one, 'src', {set: function (url) { one.url = url; asked.push(one); }});
+        };
+        function taped() {
+            var log = [], kept = {globalAlpha: 1, globalCompositeOperation: 'source-over', fillStyle: '', strokeStyle: '', lineWidth: 1, tx: 0, ty: 0, turn: 0}, stack = [];
+            var round = function (value) { return typeof value === 'number' ? Math.round(value * 100) / 100 : value; };
+            /* a gradient is named by its kind, where it runs and its stops: ``linear(0,0,948,236.5)`` among the fills, and
+               ``['linear', [0, 0, 948, 236.5], stops]`` where a rectangle was filled with it */
+            var paint = function (colour) { return colour && colour.stops ? colour.name : colour; };
+            var filled = function (colour) { return colour && colour.stops ? [colour.from, colour.at, colour.stops] : colour; };
+            var ctx = new Proxy({}, {get: function (target, name) {
+                var back;
+                if (name === 'save') return function () { stack.push(Object.assign({}, kept)); };
+                if (name === 'restore') return function () { back = stack.pop(); if (back) Object.assign(kept, back); };
+                if (name === 'createLinearGradient' || name === 'createRadialGradient') {
+                    return function () {
+                        var at = [].map.call(arguments, round);
+                        return {stops: [], from: name === 'createLinearGradient' ? 'linear' : 'radial', at: at,
+                                name: (name === 'createLinearGradient' ? 'linear' : 'radial') + '(' + at.join(',') + ')',
+                                addColorStop: function (stop, colour) { this.stops.push([stop, colour]); }};
+                    };
+                }
+                if (name in kept) return kept[name];
+                return function () {
+                    var args = [].map.call(arguments, round), name_ = String(name);
+                    var entry = [name_].concat(args);
+                    if (name_ === 'translate') { kept.tx += arguments[0]; kept.ty += arguments[1]; }
+                    if (name_ === 'rotate') kept.turn += arguments[0];
+                    if (name_ === 'fillRect') entry = ['fillRect', filled(kept.fillStyle), kept.globalAlpha, kept.globalCompositeOperation].concat(args);
+                    if (name_ === 'drawImage') {
+                        entry = ['drawImage', arguments[0] && arguments[0].url ? String(arguments[0].url).split('/').pop().replace('.png', '') : arguments[0],
+                                 kept.globalAlpha, kept.globalCompositeOperation, Math.round(kept.tx), Math.round(kept.ty), Math.round(kept.turn * 1000) / 1000].concat(args.slice(-4));
+                    }
+                    if (name_ === 'stroke') entry = ['stroke', kept.strokeStyle, kept.globalAlpha, kept.globalCompositeOperation, kept.lineWidth];
+                    if (name_ === 'fill') entry = ['fill', paint(kept.fillStyle), kept.globalAlpha, kept.globalCompositeOperation];
+                    if (name_ === 'rect') entry = ['rect', kept.globalCompositeOperation, kept.globalAlpha].concat(args);
+                    log.push(entry);
+                };
+            }, set: function (target, name, value) { kept[name] = value; return true; }});
+            return {ctx: ctx, log: log};
+        }
+        function tally(taped, named) {        // what a canvas (``taped()``) was asked since it was emptied
+            var out = {pictures: {}, fills: {}, strokes: {}, fillRects: [], rects: [], lines: 0};
+            taped.log.forEach(function (one) {
+                var what = one[1];
+                if (one[0] === 'drawImage') {
+                    what = typeof what === 'object' ? named(one[1]) : what;
+                    out.pictures[what] = (out.pictures[what] || 0) + 1;
+                } else if (one[0] === 'fill') out.fills[one[1]] = (out.fills[one[1]] || 0) + 1;
+                else if (one[0] === 'stroke') out.strokes[one[1]] = (out.strokes[one[1]] || 0) + 1;
+                else if (one[0] === 'fillRect') out.fillRects.push(one.slice(1));
+                else if (one[0] === 'rect') out.rects.push(one.slice(1));
+                else if (one[0] === 'lineTo') out.lines += 1;
+            });
+            return out;
+        }
+        /* a field over a table ``how[0]`` by ``how[1]`` in a window ``how[2]`` by ``how[3]``; its canvas and every canvas made
+           off it record what they are asked; ``frame(time, holes, passed)``: a frame at ``time`` of the show's clock and at
+           ``passed`` of the clock that really passes (the same where none is given) */
+        function open(kit, how, extra) {
+            var back = taped();
+            globalThis.innerWidth = how[2];
+            globalThis.innerHeight = how[3];
+            made.length = 0;
+            globalThis.document.createElement = function () {
+                var tape = taped(), canvas = {width: 0, height: 0, tape: tape};
+                canvas.getContext = function () { return tape.ctx; };
+                made.push(canvas);
+                return canvas;
+            };
+            var canvas = {width: 0, height: 0, box: {left: 100, top: 50, width: how[0], height: how[1]}};
+            canvas.getBoundingClientRect = function () { return this.box; };
+            canvas.getContext = function () { return back.ctx; };
+            var front = {canvas: canvas, dpr: 1, box: canvas.box};      /* the canvas over the table, as ``drawAir`` is given it */
+            var field = new SHOW.FieldFx(canvas, kit, '/art/', state(Object.assign({stage: {left: 100 + how[0] * 0.35, top: 50 + how[1] * 0.3, width: how[0] * 0.3, height: how[1] * 0.4}}, extra || {})));
+            function arrive() {                      // every picture that was asked for is here
+                asked.splice(0).forEach(function (one) { field.pictures[String(one.url).split('/').pop().replace('.png', '')] = one; });
+                field.underKey = '';
+            }
+            function frame(time, holes, passed) {     // a frame of the table and, where holes are given, a frame of the air over it;
+                var plan = field.plan(passed === undefined ? time : passed);     /* ``passed``: the time that really passed */
+                /* a canvas made off the page and what it is: ``under`` (the still part) or ``veil`` (the sheet: the fog banks,
+                   the rain's clouds over the felt, the air) */
+                function named(one) {
+                    return one === field.under ? 'under' : one === field.veil ? 'veil' : 'other';
+                }
+                back.log.length = 0;
+                made.forEach(function (one) { one.tape.log.length = 0; });
+                field.draw(time, passed);
+                if (holes) field.drawAir(front, back.ctx, passed === undefined ? time : passed, holes);
+                return {table: tally(back, named), parts: made.reduce(function (parts, one) { parts[named(one)] = tally(one.tape, named); return parts; }, {}),
+                        busy: field.busy(), sheets: [made.indexOf(field.under), made.indexOf(field.veil)],
+                        plan: {ground: plan.ground.map(function (one) { return [one.name, one.count]; }), air: plan.air.map(function (one) { return [one.name, one.part, one.count]; })}};
+            }
+            return {field: field, canvas: canvas, arrive: arrive, frame: frame};
+        }
+        var HOLES = [[300, 200, 50, 20], [100.25, 50.3, 80, 14]];
+        [['desk', [948, 473, 1240, 820]], ['phone', [390, 560, 390, 844]]].forEach(function (where) {
+            found[where[0]] = {};
+            [['sun', 'sunny_day', null], ['rain', 'rain_dance', null], ['snow', 'snowscape', null], ['sand', 'sandstorm', null],
+             ['electric', null, 'electric_terrain'], ['grass', null, 'grassy_terrain'], ['psychic', null, 'psychic_terrain'], ['mist', null, 'misty_terrain'],
+             ['sand+grass', 'sandstorm', 'grassy_terrain'], ['rain+electric', 'rain_dance', 'electric_terrain']].forEach(function (one) {
+                var page = open(pack, where[1]);
+                page.field.set(one[1], one[2]);
+                var waiting = page.frame(400).table;         // its pictures are not here yet
+                if (where[0] === 'desk' && one[0] === 'rain') found.waiting = waiting;
+                page.arrive();
+                found[where[0]][one[0]] = page.frame(1000, HOLES);
+            });
+        });
+        /* what stands still is laid once: a second frame copies it and draws what moves only */
+        var again = open(pack, [948, 473, 1240, 820]);
+        again.field.set('rain_dance', 'grassy_terrain');
+        again.frame(400);
+        again.arrive();
+        again.frame(1000);
+        found.twice = again.frame(1100);
+        /* a crossfade: the rain goes and the snow comes -- both share the budget meanwhile, and each is drawn the weaker for it */
+        var crossing = open(pack, [948, 473, 1240, 820]);
+        crossing.field.set('rain_dance', null);
+        crossing.frame(400);
+        crossing.arrive();
+        crossing.frame(1000);
+        crossing.field.set('snowscape', null);
+        crossing.arrive();
+        found.crossing = [crossing.frame(1100).plan, crossing.frame(1100).table, crossing.field.layers.map(function (one) { return one.slot + ':' + one.kind; })];
+        found.crossed = [crossing.frame(1500).plan, crossing.field.layers.map(function (one) { return one.slot + ':' + one.kind; })];
+        /* one layer goes and the other stands as it stood: the weather off leaves the terrain's own drawing whole (no tint, no
+           wall, no grain of sand), and the terrain off the weather's */
+        var pair = open(pack, [948, 473, 1240, 820]), terrainAlone;
+        pair.field.set('sandstorm', 'grassy_terrain');
+        pair.frame(400);
+        pair.arrive();
+        pair.frame(1000);
+        pair.field.set(null, 'grassy_terrain');
+        terrainAlone = pair.frame(1500);              // the sandstorm is gone 400 ms after it began to go
+        pair.field.set('sandstorm', null);
+        found.alone = [terrainAlone, pair.frame(2000)].map(function (one) {
+            return [one.plan, one.parts.under.pictures, one.parts.under.fillRects.map(function (rect) { return rect[0]; })];
+        });
+        /* where nothing may move, or the dynamic field is off, or the page is short of power */
+        found.fast = open(pack, [948, 473, 1240, 820], {mode: 'fast', low: false});
+        found.fast.field.set('sandstorm', 'psychic_terrain');
+        found.fast.frame(400);
+        found.fast.arrive();
+        found.fast = [found.fast.frame(1000, HOLES), found.fast.field.busy()];
+        found.calm = open(pack, [948, 473, 1240, 820], {reduced: true});
+        found.calm.field.set('snowscape', 'misty_terrain');
+        found.calm.frame(400);
+        found.calm.arrive();
+        found.calm = [found.calm.frame(1000, HOLES).table.pictures, found.calm.field.busy()];
+        found.off = open(pack, [948, 473, 1240, 820], {ambient: false});
+        found.off.field.set('rain_dance', null);
+        found.off.frame(400);
+        found.off.arrive();
+        found.off = [found.off.frame(1000, HOLES), found.off.field.busy()];
+        found.thin = open(pack, [948, 473, 1240, 820], {low: true});
+        found.thin.field.set('sandstorm', null);
+        found.thin.frame(400);
+        found.thin.arrive();
+        found.thin = found.thin.frame(1000, HOLES).plan;
+        /* the way back: the first round's field, as it was -- told so, or a theme that has no second pack */
+        var back = open(pack, [948, 473, 1240, 820], {field2: false});
+        back.field.set('rain_dance', null);
+        found.wayBack = [back.field.second(), back.frame(1000).table.fillRects, back.frame(1000).plan];
+        var first = open({textures: pack.textures}, [948, 473, 1240, 820]);
+        first.field.set('rain_dance', null);
+        found.noPack = [first.field.second(), first.frame(1000).table.fillRects];
+        found.empty = open(pack, [948, 473, 1240, 820]).field.busy();
+        /* the air comes first on the canvas over the table, before what stands on it and what is played; and it is drawn
+           where nothing else is */
+        var order = [], fx = new SHOW.BattleFx(canvasOf(948, 473, new Proxy({}, {get: function (target, name) { return function () { order.push(String(name)); }; }})), {manifest: {}}, '/art/', state());
+        fx.air = function (context) { context.air(); };
+        fx.standing = [{key: 'x', still: true, draw: function (context) { context.standing(); }}];
+        fx.popup('1', {x: 10, y: 10});
+        fx.draw(1000);
+        order.push('--');
+        fx.clear();
+        fx.standing = [];
+        fx.draw(1100);
+        found.order = order;
+        /* the air covers the table proper and nothing else: where the canvas over the table does not stand where the canvas
+           under the cards does, the sheet is copied at the place between them, the table's own size */
+        var moved = open(pack, [948, 473, 1240, 820]), over = taped(), last;
+        moved.field.set('rain_dance', null);
+        moved.frame(400);
+        moved.arrive();
+        moved.frame(1000);
+        moved.field.drawAir({canvas: {}, dpr: 1, box: {left: 80, top: 40, width: 1216, height: 744}}, over.ctx, 1000, HOLES);
+        last = over.log[over.log.length - 1];
+        found.moved = [[last[0], last[1] === moved.field.veil ? 'veil' : 'other'].concat(last.slice(2)), moved.frame(1000, HOLES).sheets];
+        /* the field of the second round keeps time by the clock that really passes: a layer set at 4000 ms of it is a third
+           in 100 ms of it and wholly in 400, whatever the show's own clock says (1000 was drawn before it was set) */
+        var clock = open(pack, [948, 473, 1240, 820]);
+        clock.field.draw(1000, 4000);
+        clock.field.set('rain_dance', null);
+        clock.arrive();
+        found.clock = [clock.field.layers.map(function (one) { return one.at; }), clock.field.plan(4100).ground[0].alpha, clock.field.plan(4400).ground[0].alpha];
+        /* a weather a skill sets with the look of the one that stands (a virtual sunny for 大晴天) goes on where that one
+           stood: no layer goes, none comes; the first round's field, told so, crosses to another weather as it always did */
+        var same = open(pack, [948, 473, 1240, 820]);
+        same.field.set('sunny_day', null);
+        same.frame(400);
+        same.arrive();
+        same.frame(1000);
+        same.field.set('sunny', null);
+        found.sameLook = [same.field.layers.map(function (one) { return [one.kind, one.at, one.going]; }), same.frame(1100).table.pictures];
+        same.field.state.field2 = false;
+        same.field.set('rainy', null);
+        found.sameLook.push(same.field.layers.map(function (one) { return [one.kind, one.at, one.going]; }));
+        /* a page short of power under the mist: no bank of it is left out whole -- four of seven stand, three near ones */
+        var thinMist = open(pack, [948, 473, 1240, 820], {low: true});
+        thinMist.field.set('snowscape', 'misty_terrain');
+        thinMist.frame(400);
+        thinMist.arrive();
+        found.thinMist = thinMist.frame(1000, HOLES).plan;
+        /* where no air may be drawn: the rectangles of the page that carry words, a number or a key */
+        var nodes = [{box: [10, 10, 50, 20]}, {box: [100.26, 50.34, 80, 14.04]}, {box: [0, 0, 0, 14]}, {box: [200, 300, 0, 10]}, {box: [-300, -300, 40, 12]}];
+        var whole = {addEventListener: function () {}, querySelectorAll: function () { return nodes; }}, show = new SHOW.Show({client: clientOf({}, []), element: whole, nodes: {}, plateOf: function () { return null; }, moves: function () { return true; }});
+        nodes.forEach(function (one) { one.getBoundingClientRect = function () { return {left: one.box[0], top: one.box[1], width: one.box[2], height: one.box[3]}; }; });
+        found.quiet = show.reserved();
+        /* a frame of the air that throws is given up and counted, the canvas over the table is not, and no air comes again */
+        show.back.drawAir = function () { throw new Error('the air is torn'); };
+        var kept = show.front.jobs;
+        show.front.air(context, 1000);
+        show.front.air(context, 1100);
+        found.torn = [show.faults, show.back.airless, show.front.jobs === kept];
+        show.back.set('rain_dance', null);                     // set again: the air is drawn again from then on
+        found.torn.push(show.back.airless);
+        globalThis.Image = old;
+        globalThis.document.createElement = create;
+        globalThis.innerWidth = widths[0];
+        globalThis.innerHeight = widths[1];
+        return found;
+    })();
+    Object.keys(fieldOut).forEach(function (key) { out['field_' + key] = fieldOut[key]; });
     delete globalThis.document;
     delete globalThis.getComputedStyle;
     return out;
@@ -522,6 +777,31 @@ def _bridge(games: list[list[dict]], bare: bool = False, **options) -> dict:
     theme = Theme.load()
     form = {"form": dict(setup_form(theme), fx=None) if bare else setup_form(theme), "codex": codex_view(theme), "stats": None, "name": theme.name}
     return _run({"bridge": dict({"form": form, "games": games}, **options)})["bridge"]
+
+
+def _kit() -> dict:
+    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
+    return setup_form(Theme.load())["fx"]
+
+
+def _kit() -> dict:
+    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
+    return setup_form(Theme.load())["fx"]
+
+
+def _kit() -> dict:
+    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
+    return setup_form(Theme.load())["fx"]
+
+
+def _kit() -> dict:
+    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
+    return setup_form(Theme.load())["fx"]
+
+
+def _kit() -> dict:
+    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
+    return setup_form(Theme.load())["fx"]
 
 
 def landed(models: list[dict], steps: list[dict]) -> list[tuple[int, str, str, dict]]:
@@ -795,7 +1075,7 @@ class DodgeTests(Games, unittest.TestCase):
         there is little; where nothing may move no copy is made.  The crosses: ``clamp(3 + delta, 4, 8)``, 80 ms apart at
         most, each 230 ms, the last over by 650 ms, in the two greens, of a side by the picture's height (8 to 19 px); the
         same seed at the same places.  A job's sound is heard once, as its first frame is drawn."""
-        pieces = _run({"pieces": {"model": self.duel[87]}})["pieces"]
+        pieces = _run({"pieces": {"model": self.duel[87], "kit": _kit()}})["pieces"]
         self.assertEqual(pieces["count"], [4, 5, 6, 7, 8, 8, 8, 4])
         self.assertIsNone(pieces["noKit"])
         six, eight = pieces["six"], pieces["eight"]
@@ -1342,7 +1622,7 @@ class ChainTests(unittest.TestCase):
         the break are drawn 1.8 times the short side of the picture (180 px for the portrait, 90 for a sprite 100 by 50);
         several seats go 90 ms apart in the order the rules wrote them; a seat let go keeps its chains till its break
         begins."""
-        pieces = _run({"pieces": {"model": self.games["two"][39]}})["pieces"]
+        pieces = _run({"pieces": {"model": self.games["two"][39], "kit": _kit()}})["pieces"]
         lit = [[[350, 210], None, None], [None, [350, 210], [650, 360]]]
         hop = pieces["chainHop"]
         self.assertEqual((hop["asked"], hop["anchors"]), (["stroke ring", "stroke arc", "effect thunder @AI3 +200", "word " + MINUS + "1 @AI3 +260"],
@@ -1366,3 +1646,434 @@ class ChainTests(unittest.TestCase):
         # which batch a blow belongs to: the innermost that waits for the seat and is of the blow's own kind -- a blow of
         # another kind is nobody's hop --; one told is over for that seat; a line of release ends the batches it names whole
         self.assertEqual(pieces["chainBatch"], [True] * 6 + [1, True, 1, 0])
+
+
+# ---- 4: the field (F01) --------------------------------------------------------------------------------------------------
+
+TABLES = {"desk": [948, 473, 1240, 820], "phone": [390, 560, 390, 844]}
+"""the table the pieces lay the field over and the window it lies in: a desk's -- the canvas under the cards is 948 by 473
+at 1240 by 820 and the canvas over it 1216 by 744, both read off the page -- and a tall phone's"""
+
+
+def seen(one: dict) -> list:
+    """A scenario of the field's pieces as its tests compare it: whether another frame is asked for; which canvases were made
+    off the page (the still part, the sheet: by the order they were made, -1 for none); the plan -- what is to be drawn on the
+    ground and in the air, ``[what, which kind of it, how many]`` --; what the table was asked, and what the still part and
+    the sheet were asked: the pictures by the name of their file, the fills and the strokes by their colour (a gradient by
+    where it runs), and the lines; and the rectangles each filled -- ``[colour, or [kind, where it runs, its stops], strength,
+    blend, x, y, width, height]``."""
+    def ask(tally: dict) -> list:
+        return [tally["pictures"], tally["fills"], tally["strokes"], tally["lines"]]
+
+    return [one["busy"], one["sheets"], one["plan"], ask(one["table"]), one["table"]["fillRects"],
+            {name: [ask(part), part["fillRects"]] for name, part in sorted(one["parts"].items())}]
+
+
+class FieldTests(unittest.TestCase):
+    """The field the second round's way (the spec's 4; F01): what each weather and each terrain lays on the table under one
+    budget, on a desk and on a phone; what stands still is laid once and copied; a crossfade shares the budget; 极速, the
+    dynamic field off and a page short of power; the way back; where no air may be drawn.  The pieces draw with recorders
+    for contexts -- what the canvases are ASKED, never what they show: that was looked at in a headless browser at the four
+    sizes (the round's ``probe_r2_pictures.py`` over the synthetic reel of the environments).  A scenario is made with
+    ``FieldFx.set`` as ``Show.changed`` calls it; the pictures of the pack are handed over as they arrive; the frame is drawn
+    1000 ms into the show's clock; two rectangles of the window stand for the places ``Show.reserved`` reads."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.pieces = _run({"pieces": {"model": reel(DUEL)[87], "kit": _kit()}})["pieces"]
+
+    def test_the_budget_scales_by_largest_remainder_and_leaves_what_fits_alone(self):
+        # a sandstorm beside a grass terrain on a desk (24 + 40 + 6 + 10 = 80): it all fits; the rain on a phone: 46 + 10 + 6
+        # into 16 -- 11.87, 2.58, 1.55, the two cut off most a place each --; a sandstorm on a phone beside a terrain (14 of
+        # 16 left): 4.8, 8, 1.2 -- the spec's own 5 + 8 + 1 + 2; three equal kinds into two places: the first two by index;
+        # nothing into no place; no kinds at all; the far particles of two weathers in a crossfade (160 into 220)
+        self.assertEqual(self.pieces["budget"], [[24, 40, 6, 10], [12, 3, 1], [5, 8, 1], [1, 1, 0], [0, 0], [], [90, 70]])
+
+    def test_what_a_desk_draws_for_each_weather_and_each_terrain(self):
+        pieces = self.pieces
+        # every weather alone, every terrain alone, and two of each together.  The weather's tint -- the spec's colour at its
+        # strength, source-over, over the whole table -- and what stands of a layer (the band of clouds, the frost, the wall
+        # of sand, the tiles, the glow) are LAID ONCE into ``under`` and copied; what moves is drawn every frame: on the table
+        # the far particles behind the cards, the rays, the sigil, the life of the grid, and the banks of fog and the clouds
+        # over the felt (each drawn in the sheet ``veil`` and copied); in the air the near particles, drawn into the same
+        # sheet, the two holes taken out of it there (four rectangles: each grown by 4 px and half out, then quite out), and
+        # the sheet copied onto the canvas over the table.  A frame is asked for while a layer stands and the field lives.
+        self.assertEqual({name: seen(one) for name, one in pieces['field_desk'].items()}, {
+            'electric': [True, [0, 1],
+                     {'air': [['electric', 0, 9]], 'ground': [['electric', 6]]},
+                     [{'under': 1, 'veil': 1}, {'#ffe68d': 6}, {'#f3d46e': 1}, 5],
+                     [],
+                     {'under': [[{'electric_grid': 12}, {}, {}, 0],
+                            []],
+                     'veil': [[{}, {'#000': 2, '#ffe68d': 9}, {}, 0],
+                            []]}],
+            'grass': [True, [0, 1],
+                     {'air': [['grass', 0, 8]], 'ground': [['grass', 0]]},
+                     [{'under': 1, 'veil': 1}, {}, {}, 0],
+                     [],
+                     {'under': [[{'grass': 24}, {}, {}, 0],
+                            []],
+                     'veil': [[{}, {'#000': 2, '#bfed82': 8}, {}, 0],
+                            []]}],
+            'mist': [True, [0, 1],
+                     {'air': [['mist', 0, 3]], 'ground': [['mist', 7]]},
+                     [{'under': 1, 'veil': 2}, {}, {}, 0],
+                     [],
+                     {'under': [[{}, {}, {}, 0],
+                            []],
+                     'veil': [[{}, {'#000': 2, 'radial(0,0,0,0,0,212.85)': 3, 'radial(0,0,0,0,0,331.1)': 7}, {}, 0],
+                            [[['linear', [0, 0, 113.76, 0], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 0, 113.76, 473],
+                            [['linear', [948, 0, 834.24, 0], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 834.24, 0, 113.76, 473],
+                            [['linear', [0, 0, 0, 66.22], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 0, 948, 66.22],
+                            [['linear', [0, 473, 0, 406.78], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 406.78, 948, 66.22]]]}],
+            'psychic': [True, [0, 1],
+                     {'air': [['psychic', 0, 8]], 'ground': [['psychic', 0]]},
+                     [{'psychic_sigil': 2, 'under': 1, 'veil': 1}, {}, {}, 0],
+                     [],
+                     {'under': [[{}, {}, {}, 0],
+                            [[['radial', [474, 236.5, 264.86, 474, 236.5, 529.72], [[0, 'rgba(197, 160, 238, 0)'], [1, 'rgba(197, 160, 238, 0.2)']]], 1, 'source-over', 0, 0, 948, 473]]],
+                     'veil': [[{}, {'#000': 2}, {'#ffcefd': 8}, 10],
+                            []]}],
+            'rain': [True, [0, 1],
+                     {'air': [['rain', 0, 46], ['rain', 1, 10], ['rain', 2, 6]], 'ground': [['rain', 90]]},
+                     [{'under': 1, 'veil': 2}, {}, {'#b3d6ff': 90}, 90],
+                     [],
+                     {'under': [[{'rain_clouds': 2}, {}, {}, 0],
+                            [['#102C49', 0.32, 'source-over', 0, 0, 948, 473]]],
+                     'veil': [[{'rain_clouds': 2}, {'#000': 2}, {'#ceebff': 60}, 56],
+                            [[['linear', [0, 94.6, 0, 236.5], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 0, 948, 236.5]]]}],
+            'rain+electric': [True, [0, 1],
+                     {'air': [['electric', 0, 9], ['rain', 0, 46], ['rain', 1, 10], ['rain', 2, 6]], 'ground': [['rain', 90], ['electric', 6]]},
+                     [{'under': 1, 'veil': 2}, {'#ffe68d': 6}, {'#b3d6ff': 90, '#f3d46e': 1}, 95],
+                     [],
+                     {'under': [[{'electric_grid': 12, 'rain_clouds': 2}, {}, {}, 0],
+                            [['#102C49', 0.32, 'source-over', 0, 0, 948, 473]]],
+                     'veil': [[{'rain_clouds': 2}, {'#000': 2, '#ffe68d': 9}, {'#ceebff': 60}, 56],
+                            [[['linear', [0, 94.6, 0, 236.5], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 0, 948, 236.5]]]}],
+            'sand': [True, [0, 1],
+                     {'air': [['sand', 0, 24], ['sand', 1, 40], ['sand', 2, 6]], 'ground': [['sand', 70]]},
+                     [{'under': 1, 'veil': 1}, {'#ffe6aa': 35}, {'#ffda90': 35}, 35],
+                     [],
+                     {'under': [[{}, {}, {}, 0],
+                            [['#925E30', 0.28, 'source-over', 0, 0, 948, 473],
+                            [['linear', [0, 0, 492.96, 0], [[0, 'rgba(190, 145, 91, 0.62)'], [1, 'rgba(206, 173, 117, 0)']]], 1, 'source-over', 0, 0, 492.96, 473]]],
+                     'veil': [[{'dust_cloud': 6}, {'#000': 2, '#ffe6aa': 40}, {'#ffda90': 24}, 24],
+                            []]}],
+            'sand+grass': [True, [0, 1],
+                     {'air': [['grass', 0, 8], ['sand', 0, 24], ['sand', 1, 40], ['sand', 2, 6]], 'ground': [['sand', 70], ['grass', 0]]},
+                     [{'under': 1, 'veil': 1}, {'#ffe6aa': 35}, {'#ffda90': 35}, 35],
+                     [],
+                     {'under': [[{'grass': 24}, {}, {}, 0],
+                            [['#925E30', 0.28, 'source-over', 0, 0, 948, 473],
+                            [['linear', [0, 0, 492.96, 0], [[0, 'rgba(190, 145, 91, 0.62)'], [1, 'rgba(206, 173, 117, 0)']]], 1, 'source-over', 0, 0, 492.96, 473]]],
+                     'veil': [[{'dust_cloud': 6}, {'#000': 2, '#bfed82': 8, '#ffe6aa': 40}, {'#ffda90': 24}, 24],
+                            []]}],
+            'snow': [True, [0, 1],
+                     {'air': [['snow', 0, 40], ['snow', 1, 10]], 'ground': [['snow', 70]]},
+                     [{'under': 1, 'veil': 1}, {'#e1f5ff': 70}, {}, 0],
+                     [],
+                     {'under': [[{}, {}, {}, 0],
+                            [['#C9E9FF', 0.2, 'source-over', 0, 0, 948, 473],
+                            [['linear', [0, 0, 151.68, 0], [[0, 'rgba(201, 233, 255, 0.42)'], [1, 'rgba(201, 233, 255, 0)']]], 1, 'source-over', 0, 0, 151.68, 473],
+                            [['linear', [948, 0, 796.32, 0], [[0, 'rgba(201, 233, 255, 0.42)'], [1, 'rgba(201, 233, 255, 0)']]], 1, 'source-over', 796.32, 0, 151.68, 473],
+                            [['linear', [0, 0, 0, 94.6], [[0, 'rgba(201, 233, 255, 0.42)'], [1, 'rgba(201, 233, 255, 0)']]], 1, 'source-over', 0, 0, 948, 94.6],
+                            [['linear', [0, 473, 0, 378.4], [[0, 'rgba(201, 233, 255, 0.42)'], [1, 'rgba(201, 233, 255, 0)']]], 1, 'source-over', 0, 378.4, 948, 94.6]]],
+                     'veil': [[{'snowflakes': 50}, {'#000': 2}, {}, 0],
+                            []]}],
+            'sun': [True, [0, 1],
+                     {'air': [['sun', 0, 14]], 'ground': [['sun', 40]]},
+                     [{'sun_rays': 1, 'under': 1, 'veil': 1}, {'#fff3ba': 40}, {}, 0],
+                     [[['radial', [758.4, 94.6, 0, 758.4, 94.6, 36.02], [[0, 'rgba(255, 230, 176, 0.22)'], [1, 'rgba(255, 230, 176, 0)']]], 1, 'lighter', 722.38, 58.58, 72.04, 72.04],
+                     [['radial', [568.8, 189.2, 0, 568.8, 189.2, 36.02], [[0, 'rgba(255, 230, 176, 0.22)'], [1, 'rgba(255, 230, 176, 0)']]], 1, 'lighter', 532.78, 153.18, 72.04, 72.04],
+                     [['radial', [379.2, 283.8, 0, 379.2, 283.8, 36.02], [[0, 'rgba(255, 230, 176, 0.22)'], [1, 'rgba(255, 230, 176, 0)']]], 1, 'lighter', 343.18, 247.78, 72.04, 72.04]],
+                     {'under': [[{}, {}, {}, 0],
+                            [['#FFE6B0', 0.16, 'source-over', 0, 0, 948, 473]]],
+                     'veil': [[{}, {'#000': 2, '#fff7d0': 14}, {}, 0],
+                            []]}],
+        })
+
+    def test_what_a_phone_draws(self):
+        pieces = self.pieces
+        # the smaller budgets of a phone: a terrain keeps two near places and the weather's kinds share the other 14 -- the
+        # rain alone is 12 + 3 + 1 and a sandstorm beside a grass terrain 5 + 8 + 1 + 2, as the spec has it; the tiles are
+        # smaller (three by three of the grid, two passes of three by three of grass), the band of clouds one tile, two lens
+        # spots in the sun
+
+        self.assertEqual({name: seen(one) for name, one in pieces['field_phone'].items()}, {
+            'electric': [True, [0, 1],
+                     {'air': [['electric', 0, 2]], 'ground': [['electric', 6]]},
+                     [{'under': 1, 'veil': 1}, {'#ffe68d': 6}, {'#f3d46e': 1}, 5],
+                     [],
+                     {'under': [[{'electric_grid': 9}, {}, {}, 0],
+                            []],
+                     'veil': [[{}, {'#000': 2, '#ffe68d': 2}, {}, 0],
+                            []]}],
+            'grass': [True, [0, 1],
+                     {'air': [['grass', 0, 2]], 'ground': [['grass', 0]]},
+                     [{'under': 1, 'veil': 1}, {}, {}, 0],
+                     [],
+                     {'under': [[{'grass': 18}, {}, {}, 0],
+                            []],
+                     'veil': [[{}, {'#000': 2, '#bfed82': 2}, {}, 0],
+                            []]}],
+            'mist': [True, [0, 1],
+                     {'air': [['mist', 0, 2]], 'ground': [['mist', 7]]},
+                     [{'under': 1, 'veil': 2}, {}, {}, 0],
+                     [],
+                     {'under': [[{}, {}, {}, 0],
+                            []],
+                     'veil': [[{}, {'#000': 2, 'radial(0,0,0,0,0,175.5)': 2, 'radial(0,0,0,0,0,392)': 7}, {}, 0],
+                            [[['linear', [0, 0, 46.8, 0], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 0, 46.8, 560],
+                            [['linear', [390, 0, 343.2, 0], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 343.2, 0, 46.8, 560],
+                            [['linear', [0, 0, 0, 78.4], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 0, 390, 78.4],
+                            [['linear', [0, 560, 0, 481.6], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 481.6, 390, 78.4]]]}],
+            'psychic': [True, [0, 1],
+                     {'air': [['psychic', 0, 2]], 'ground': [['psychic', 0]]},
+                     [{'psychic_sigil': 2, 'under': 1, 'veil': 1}, {}, {}, 0],
+                     [],
+                     {'under': [[{}, {}, {}, 0],
+                            [[['radial', [195, 280, 170.61, 195, 280, 341.21], [[0, 'rgba(197, 160, 238, 0)'], [1, 'rgba(197, 160, 238, 0.2)']]], 1, 'source-over', 0, 0, 390, 560]]],
+                     'veil': [[{}, {'#000': 2}, {'#ffcefd': 2}, 2],
+                            []]}],
+            'rain': [True, [0, 1],
+                     {'air': [['rain', 0, 12], ['rain', 1, 3], ['rain', 2, 1]], 'ground': [['rain', 70]]},
+                     [{'under': 1, 'veil': 2}, {}, {'#b3d6ff': 70}, 70],
+                     [],
+                     {'under': [[{'rain_clouds': 1}, {}, {}, 0],
+                            [['#102C49', 0.32, 'source-over', 0, 0, 390, 560]]],
+                     'veil': [[{'rain_clouds': 2}, {'#000': 2}, {'#ceebff': 16}, 15],
+                            [[['linear', [0, 112, 0, 280], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 0, 390, 280]]]}],
+            'rain+electric': [True, [0, 1],
+                     {'air': [['electric', 0, 2], ['rain', 0, 11], ['rain', 1, 2], ['rain', 2, 1]], 'ground': [['rain', 66], ['electric', 4]]},
+                     [{'under': 1, 'veil': 2}, {'#ffe68d': 4}, {'#b3d6ff': 66, '#f3d46e': 1}, 71],
+                     [],
+                     {'under': [[{'electric_grid': 9, 'rain_clouds': 1}, {}, {}, 0],
+                            [['#102C49', 0.32, 'source-over', 0, 0, 390, 560]]],
+                     'veil': [[{'rain_clouds': 2}, {'#000': 2, '#ffe68d': 2}, {'#ceebff': 14}, 13],
+                            [[['linear', [0, 112, 0, 280], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]], 1, 'destination-out', 0, 0, 390, 280]]]}],
+            'sand': [True, [0, 1],
+                     {'air': [['sand', 0, 6], ['sand', 1, 9], ['sand', 2, 1]], 'ground': [['sand', 70]]},
+                     [{'under': 1, 'veil': 1}, {'#ffe6aa': 35}, {'#ffda90': 35}, 35],
+                     [],
+                     {'under': [[{}, {}, {}, 0],
+                            [['#925E30', 0.28, 'source-over', 0, 0, 390, 560],
+                            [['linear', [0, 0, 202.8, 0], [[0, 'rgba(190, 145, 91, 0.62)'], [1, 'rgba(206, 173, 117, 0)']]], 1, 'source-over', 0, 0, 202.8, 560]]],
+                     'veil': [[{'dust_cloud': 1}, {'#000': 2, '#ffe6aa': 9}, {'#ffda90': 6}, 6],
+                            []]}],
+            'sand+grass': [True, [0, 1],
+                     {'air': [['grass', 0, 2], ['sand', 0, 5], ['sand', 1, 8], ['sand', 2, 1]], 'ground': [['sand', 70], ['grass', 0]]},
+                     [{'under': 1, 'veil': 1}, {'#ffe6aa': 35}, {'#ffda90': 35}, 35],
+                     [],
+                     {'under': [[{'grass': 18}, {}, {}, 0],
+                            [['#925E30', 0.28, 'source-over', 0, 0, 390, 560],
+                            [['linear', [0, 0, 202.8, 0], [[0, 'rgba(190, 145, 91, 0.62)'], [1, 'rgba(206, 173, 117, 0)']]], 1, 'source-over', 0, 0, 202.8, 560]]],
+                     'veil': [[{'dust_cloud': 1}, {'#000': 2, '#bfed82': 2, '#ffe6aa': 8}, {'#ffda90': 5}, 5],
+                            []]}],
+            'snow': [True, [0, 1],
+                     {'air': [['snow', 0, 13], ['snow', 1, 3]], 'ground': [['snow', 70]]},
+                     [{'under': 1, 'veil': 1}, {'#e1f5ff': 70}, {}, 0],
+                     [],
+                     {'under': [[{}, {}, {}, 0],
+                            [['#C9E9FF', 0.2, 'source-over', 0, 0, 390, 560],
+                            [['linear', [0, 0, 62.4, 0], [[0, 'rgba(201, 233, 255, 0.42)'], [1, 'rgba(201, 233, 255, 0)']]], 1, 'source-over', 0, 0, 62.4, 560],
+                            [['linear', [390, 0, 327.6, 0], [[0, 'rgba(201, 233, 255, 0.42)'], [1, 'rgba(201, 233, 255, 0)']]], 1, 'source-over', 327.6, 0, 62.4, 560],
+                            [['linear', [0, 0, 0, 112], [[0, 'rgba(201, 233, 255, 0.42)'], [1, 'rgba(201, 233, 255, 0)']]], 1, 'source-over', 0, 0, 390, 112],
+                            [['linear', [0, 560, 0, 448], [[0, 'rgba(201, 233, 255, 0.42)'], [1, 'rgba(201, 233, 255, 0)']]], 1, 'source-over', 0, 448, 390, 112]]],
+                     'veil': [[{'snowflakes': 16}, {'#000': 2}, {}, 0],
+                            []]}],
+            'sun': [True, [0, 1],
+                     {'air': [['sun', 0, 14]], 'ground': [['sun', 40]]},
+                     [{'sun_rays': 1, 'under': 1, 'veil': 1}, {'#fff3ba': 40}, {}, 0],
+                     [[['radial', [312, 112, 0, 312, 112, 23.2], [[0, 'rgba(255, 230, 176, 0.22)'], [1, 'rgba(255, 230, 176, 0)']]], 1, 'lighter', 288.8, 88.8, 46.4, 46.4],
+                     [['radial', [234, 224, 0, 234, 224, 23.2], [[0, 'rgba(255, 230, 176, 0.22)'], [1, 'rgba(255, 230, 176, 0)']]], 1, 'lighter', 210.8, 200.8, 46.4, 46.4]],
+                     {'under': [[{}, {}, {}, 0],
+                            [['#FFE6B0', 0.16, 'source-over', 0, 0, 390, 560]]],
+                     'veil': [[{}, {'#000': 2, '#fff7d0': 14}, {}, 0],
+                            []]}],
+        })
+
+    def test_what_stands_is_laid_once_and_copied_while_nothing_changes(self):
+        pieces = self.pieces
+        # rain over a grass terrain, 100 ms after the frame that laid them: the still part (the tint, the band of clouds,
+        # the tiles) is not laid again, its canvas is copied; what moves is drawn -- the clouds over the felt, the rain
+        self.assertEqual(
+            seen(pieces["field_twice"]),
+            [True,
+             [0, 1],
+             {'air': [['grass', 0, 8], ['rain', 0, 46], ['rain', 1, 10], ['rain', 2, 6]],
+              'ground': [['rain', 90], ['grass', 0]]},
+             [{'under': 1, 'veil': 1}, {}, {'#b3d6ff': 90}, 90],
+             [],
+             {'under': [[{}, {}, {}, 0], []],
+              'veil': [[{'rain_clouds': 2}, {}, {}, 0],
+                       [[['linear', [0, 94.6, 0, 236.5], [[0, 'rgba(0, 0, 0, 1)'], [1, 'rgba(0, 0, 0, 0)']]],
+                         1,
+                         'destination-out',
+                         0,
+                         0,
+                         948,
+                         236.5]]]}])
+        # before the pictures of the pack are here the rain falls and the still part is copied without them; a picture that
+        # cannot be read is not asked for again, and what it would have drawn is left out, nothing else
+        self.assertEqual(
+            pieces["field_waiting"],
+            {'fillRects': [],
+             'fills': {},
+             'lines': 90,
+             'pictures': {'under': 1},
+             'rects': [],
+             'strokes': {'#b3d6ff': 90}})
+
+    def test_one_layer_off_leaves_the_other_as_it_stood(self):
+        # a sandstorm beside a grass terrain, then the weather off: the tiles alone, no tint and no wall of sand left, and no
+        # grain of sand planned; then the weather alone where it was off before: the tint and the wall, no tile
+        self.assertEqual(
+            self.pieces["field_alone"],
+            [[{'air': [['grass', 0, 8]], 'ground': [['grass', 0]]}, {'grass': 24}, []],
+             [{'air': [['sand', 0, 24], ['sand', 1, 40], ['sand', 2, 6]], 'ground': [['sand', 70]]},
+              {},
+              ['#925E30',
+               ['linear', [0, 0, 492.96, 0], [[0, 'rgba(190, 145, 91, 0.62)'], [1, 'rgba(206, 173, 117, 0)']]]]]])
+
+    def test_a_crossfade_shares_the_budget_between_the_two_weathers(self):
+        pieces = self.pieces
+        # the rain goes and the snow comes: 100 ms in, both are drawn the weaker for their age and their kinds share ONE
+        # budget (40 + 10 + 46 + 10 + 6 = 112 into 80: 29, 7, 33, 7, 4) and so do the far particles (70 + 90 into 220: all);
+        # 500 ms in the rain is gone
+        crossing, crossed = pieces["field_crossing"], pieces["field_crossed"]
+        self.assertEqual(
+            (crossing[0], crossing[1]["fills"], crossing[1]["strokes"], crossing[2], crossed),
+            ({'air': [['snow', 0, 29], ['snow', 1, 7], ['rain', 0, 33], ['rain', 1, 7], ['rain', 2, 4]],
+              'ground': [['snow', 70], ['rain', 90]]},
+             {'#e1f5ff': 70},
+             {'#b3d6ff': 90},
+             ['weather:snowscape', 'weather:rain_dance'],
+             [{'air': [['snow', 0, 40], ['snow', 1, 10]], 'ground': [['snow', 70]]}, ['weather:snowscape']]))
+
+    def test_where_nothing_may_move_only_what_stands_and_nothing_where_the_field_is_off(self):
+        pieces = self.pieces
+        # 极速: the tint, the wall of sand, the glow and the sigil AS IT STANDS are laid once and copied; no sheet is made,
+        # no particle is drawn, no frame is asked for
+        self.assertEqual(
+            [seen(pieces["field_fast"][0]), pieces["field_fast"][1]],
+            [[False,
+              [0, -1],
+              {'air': [['psychic', 0, 8], ['sand', 0, 24], ['sand', 1, 40], ['sand', 2, 6]],
+               'ground': [['sand', 70], ['psychic', 0]]},
+              [{'under': 1}, {}, {}, 0],
+              [],
+              {'under': [[{'psychic_sigil': 2}, {}, {}, 0],
+                         [['#925E30', 0.28, 'source-over', 0, 0, 948, 473],
+                          [['linear',
+                            [0, 0, 492.96, 0],
+                            [[0, 'rgba(190, 145, 91, 0.62)'], [1, 'rgba(206, 173, 117, 0)']]],
+                           1,
+                           'source-over',
+                           0,
+                           0,
+                           492.96,
+                           473],
+                          [['radial',
+                            [474, 236.5, 264.86, 474, 236.5, 529.72],
+                            [[0, 'rgba(197, 160, 238, 0)'], [1, 'rgba(197, 160, 238, 0.2)']]],
+                           1,
+                           'source-over',
+                           0,
+                           0,
+                           948,
+                           473]]]}],
+             False])
+        # the page asked that nothing move: the frost of the snow and the banks of the mist stand in the still part
+        self.assertEqual(pieces["field_calm"], [{"under": 1}, False])
+        # the dynamic field off: nothing at all, neither tint nor particle, and no canvas made off the page
+        self.assertEqual(
+            [seen(pieces["field_off"][0]), pieces["field_off"][1]],
+            [[False,
+              [-1, -1],
+              {'air': [['rain', 0, 46], ['rain', 1, 10], ['rain', 2, 6]], 'ground': [['rain', 90]]},
+              [{}, {}, {}, 0],
+              [],
+              {}],
+             False])
+        # a page short of power: half the room in the air and on the ground, and no cloud of dust; a terrain keeps three
+        # fifths of its own life -- four of the mist's seven banks -- and its near places
+        self.assertEqual(pieces["field_thin"], {"air": [["sand", 0, 15], ["sand", 1, 25], ["sand", 2, 0]], "ground": [["sand", 70]]})
+        self.assertEqual(
+            pieces["field_thinMist"],
+            {'air': [['mist', 0, 3], ['snow', 0, 30], ['snow', 1, 7]], 'ground': [['snow', 70], ['mist', 4]]})
+
+    def test_the_field_keeps_time_by_the_clock_that_really_passes(self):
+        # a game played faster hurries the one-shot animations, not the weather (the spec's 4.2): a layer set when 4000 ms
+        # had really passed is a third in 100 ms of that clock and wholly in 400, whatever the show's own clock says
+        self.assertEqual(self.pieces["field_clock"],             [[4000], 0.2857142857142857, 1])
+
+    def test_a_weather_with_the_look_of_the_one_that_stands_goes_on_where_it_stood(self):
+        # 大晴天 set, then a skill's virtual sunny (the same look): one layer, the one that stood -- its coming is not
+        # shown again and nothing goes; the first round's field, told so, crosses to another weather as it always did
+        self.assertEqual(
+            self.pieces["field_sameLook"],
+            [[['sunny', 0, None]], {'sun_rays': 1, 'under': 1}, [['rainy', 1100, None], ['sunny', 0, 1100]]])
+
+    def test_the_way_back_is_the_first_round_s_field_unchanged(self):
+        pieces = self.pieces
+        # the show told to keep the first round's field (``Show.field2`` false): its own quiet life is drawn -- the two bands
+        # of mist of the first round -- and nothing of the second round's; the same for a theme that has the first pack alone;
+        # and with no weather and no terrain no frame is asked for
+        self.assertEqual(
+            (pieces["field_wayBack"][0], pieces["field_wayBack"][1], pieces["field_noPack"]),
+            (False,
+             [[['radial',
+                [9, 406.78, 0, 9, 406.78, 260.15],
+                [[0, 'rgba(170, 200, 190, 0.06)'], [1, 'rgba(170, 200, 190, 0)']]],
+               1,
+               'source-over',
+               0,
+               0,
+               948,
+               473],
+              [['radial',
+                [942, 94.6, 0, 942, 94.6, 260.15],
+                [[0, 'rgba(170, 200, 190, 0.06)'], [1, 'rgba(170, 200, 190, 0)']]],
+               1,
+               'source-over',
+               0,
+               0,
+               948,
+               473]],
+             [False, pieces["field_wayBack"][1]]))
+        self.assertIs(pieces["field_empty"], False)
+
+    def test_the_air_comes_first_covers_the_table_proper_and_no_place_that_carries_a_word(self):
+        pieces = self.pieces
+        # on the canvas over the table the air is drawn once the clip is set and before what stands and what is played there
+        # -- so that no hit and no number is taken out with it --, and again when nothing else is on it
+        self.assertEqual(
+            pieces["field_order"],
+            ['setTransform', 'clearRect', 'save', 'beginPath', 'rect', 'clip', 'air', 'standing', 'save',
+             'strokeText', 'fillText', 'restore', 'restore', '--', 'setTransform', 'clearRect', 'save', 'beginPath',
+             'rect', 'clip', 'air', 'restore'])
+        # the air is the table's own: copied onto the canvas over it where that stands against the canvas under the cards
+        # (20 by 10 px here), the table's size and no more -- it never runs on into the console under the table
+        self.assertEqual(
+            pieces["field_moved"],
+            [['drawImage', 'veil', 1, 'source-over', 0, 0, 0, 20, 10, 948, 473], [0, 1]])
+        # the places kept clear: the rectangles of the window where the page carries words, a number or a key -- a seat's
+        # card whole among them: the air passes the edge of a picture and never crosses one --, rounded to half a pixel;
+        # none for what has no size, none for what lies off the page; every class named is one the page writes
+        self.assertEqual(
+            pieces["field_quiet"],
+            [[10, 10, 50, 20], [100.5, 50.5, 80, 14], [-300, -300, 40, 12]])
+        self.assertEqual(
+            pieces["classes"],
+            ['sk-plate', 'sk-plate-name', 'sk-plate-vigour', 'sk-plate-hand', 'sk-equips', 'sk-skills', 'sk-badge',
+             'sk-judge', 'sk-plate-marks', 'sk-plate-foot', 'sk-fallen', 'sk-stage', 'sk-pile-count', 'sk-field',
+             'sk-top', 'sk-hint', 'sk-log', 'sk-keys', 'sk-btn', 'sk-banner', 'sk-tray', 'sk-peek', 'sk-waiting',
+             'sk-overlay'])
+        written = SCRIPT.read_text(encoding="utf-8") + SCRIPT.with_name("shark.css").read_text(encoding="utf-8")
+        self.assertEqual([name for name in pieces["classes"] if name not in written], [])
+
+    def test_a_frame_of_the_air_that_throws_is_given_up_counted_and_no_air_comes_again(self):
+        # the canvas over the table keeps what stands on it (its jobs are not let go, as they would be by a frame of ITS OWN
+        # that throws); the fault is counted once; the second frame asks nothing more of the air; and the field being set
+        # again lets the air be drawn again
+        self.assertEqual(self.pieces["field_torn"], [1, True, True, False])

@@ -3229,6 +3229,7 @@
         /* what is being played: each ``{effect | text | stroke, at, from, to, plate, delay, duration, scale, rotation, alpha,
          * tag, start}``; ``start`` -- the moment of the show's clock it begins -- is null until its first frame is drawn (an
          * effect waits for its atlas: it begins when the atlas is there, and is dropped when that takes too long) */
+        /* the air of the second round's field (the spec's 4.1), drawn before anything else: the show gives it its way in */
         this.images = {};
         /* the atlases decoded, by id, and the order they were last used in (``keep``) */
         this.order = [];
@@ -3442,9 +3443,10 @@
         if (!this.canvas) return;
         this.fit();
         context = this.begin();
-        if ((!this.jobs.length && !this.standing.length) || !this.state.field.width) return;
+        if ((!this.jobs.length && !this.standing.length && !this.air) || !this.state.field.width) return;
         context.save();
         this.clip(context);
+        if (this.air) this.air(context, time);
         this.standing.forEach(function (one) { one.draw(context, page, time); });
         /* an atlas is fetched and decoded in REAL time, whatever the speed the page plays at: so an effect waits for its own
          * in real time (``FX_WAIT``), not on the show's clock -- which runs four times as fast at 4× and would have given
@@ -3649,28 +3651,45 @@
         /* what stands or is going out: ``{slot, kind, texture, at, going?}`` -- ``at`` the moment of the show's clock it
          * came, ``going`` the moment it began to go */
         this.images = {};
+        /* the first kit's textures, decoded, by name */
+        this.pictures = {};
+        /* the second pack's pictures, decoded, by name (kept apart from the first kit's: a ``grass`` is had by both) */
         this.asked = {};
+        /* what stands, drawn once into a canvas of its own while nothing changes, and the key of what it holds */
         this.under = null;
         this.underKey = '';
         this.hushed = false;                /* a frame of it threw: nothing is drawn until its layers are set again (``Show.paint``) */
-        /* what stands, drawn once into a canvas of its own while nothing changes */
         this.time = 0;
+        /* the moment of the show's clock of the frame drawn last */
+        this.real = 0;
+        /* the time that really passed by that frame: the second round's field keeps time by it -- a game played faster does
+         * not make the wind faster (the spec's 4.2) --, the first round's by the show's clock, as it always did */
     }
     FieldFx.prototype = Object.create(FxCanvas.prototype);
     FieldFx.prototype.constructor = FieldFx;
 
     /** What stands over the table now: ``weather`` and ``terrain``, the ids of their cards (null for none).  What came
-     * fades in and what went fades out over 350 ms (the crossfade of the design's 6). */
+     * fades in over 350 ms and what went fades out over 400 (the crossfade of the design's 6). */
     FieldFx.prototype.set = function (weather, terrain) {
-        var time = this.time, page = this, next = [];
-        this.hushed = false;
+        var second = this.second(), page = this, next = [];
+        var time = second ? this.real : this.time;                  // each path by its own clock
+        /* whether a layer is the one that stands in a slot now: the first round's field knows it by the id of its card; the
+         * second round's by what it DRAWS -- a weather a skill sets with the look of the one that stands (a virtual sunny for
+         * 大晴天) goes on where that one stood, and neither the picture nor the sound begins again (the spec's 4.1) */
+        function stands(layer, slot, kind, texture) {
+            return layer.slot === slot && layer.going === undefined && (second ? !!texture && layer.texture === texture : layer.kind === kind);
+        }
+        this.hushed = false;                // drawn again from this setting on, the field and the air over it
+        this.airless = false;
         [['weather', weather], ['terrain', terrain]].forEach(function (one) {
+            var texture, was;
             if (!one[1]) return;
-            var was = page.layers.find(function (layer) { return layer.slot === one[0] && layer.kind === one[1] && layer.going === undefined; });
-            next.push({slot: one[0], kind: one[1], texture: (one[0] === 'weather' ? WEATHER_FX : TERRAIN_FX)[one[1]] || null, at: was ? was.at : time});
+            texture = (one[0] === 'weather' ? WEATHER_FX : TERRAIN_FX)[one[1]] || null;
+            was = page.layers.find(function (layer) { return stands(layer, one[0], one[1], texture); });
+            next.push({slot: one[0], kind: one[1], texture: texture, at: was ? was.at : time});
         });
         this.layers.forEach(function (was) {
-            if (was.going === undefined && !next.some(function (one) { return one.slot === was.slot && one.kind === was.kind; })) was.going = time;
+            if (was.going === undefined && !next.some(function (one) { return stands(was, one.slot, one.kind, one.texture); })) was.going = time;
         });
         this.layers = next.concat(this.layers.filter(function (was) { return was.going !== undefined && time - was.going < 400; }));
     };
@@ -3686,8 +3705,14 @@
     /** Whether another frame is to be asked for: the table's quiet life, or a layer coming or going -- where the field
      * does not live, what stands is drawn once and stays as it is. */
     FieldFx.prototype.busy = function () {
-        var time = this.time;
+        var time = this.second() ? this.real : this.time;
         if (this.hushed) return false;
+        /* the second round's field has no life of its own: a frame is asked for while a weather or a terrain stands and the
+         * field lives, or while one comes or goes */
+        if (this.second()) {
+            return (this.alive() && this.layers.length > 0) ||
+                !!(this.state.ambient && this.layers.some(function (one) { return one.going !== undefined || time - one.at < 350; }));
+        }
         return this.alive() || !!(this.state.ambient && this.layers.some(function (one) { return one.going !== undefined || time - one.at < 350; }));
     };
 
@@ -3705,10 +3730,11 @@
         return Math.round(most * (this.state.low ? FX_PARTICLES_LOW / FX_PARTICLES_MOST : 1) * this.state.quality);
     };
 
-    FieldFx.prototype.draw = function (time) {
+    FieldFx.prototype.draw = function (time, passed) {
         var context, alive;
         if (!this.canvas) return;
         this.time = time;
+        this.real = passed === undefined ? time : passed;
         if (this.hushed) return;                // a frame of it threw (``Show.paint``): nothing more until its layers are set again
         this.fit();
         if (!this.box.width || !this.box.height) return;
@@ -3717,6 +3743,7 @@
         context = this.begin();
         this.layers = this.layers.filter(function (one) { return one.going === undefined || time - one.going < 400; });
         if (!this.layers.length && !this.alive()) return;
+        if (this.second()) return this.drawSecond(context, this.real);     // the second round's field (the spec's 4), by its own clock
         if (this.state.ambient) this.drawUnder(context, time);
         this.drawLife(context, time);
         alive = this.alive();
@@ -3971,6 +3998,722 @@
         context.restore();
     };
 
+    // -- the second round's field (the spec's 4): three layers on the two canvases ---------------------------------------------------
+
+    var FIELD_TINT = {sun: ['#FFE6B0', 0.16], rain: ['#102C49', 0.32], snow: ['#C9E9FF', 0.20], sand: ['#925E30', 0.28]};
+    /* what each weather lays over the felt -- its colour and its strength, source-over --, kept while it stands */
+    var FIELD_PICTURE = {sun: 'sun_rays', rain: 'rain_clouds', grass: 'grass', electric: 'electric_grid', psychic: 'psychic_sigil'};
+    /* the picture of the second pack each layer draws by its first round's name (the snow, the sandstorm and the misty
+     * terrain are drawn of the page's own shapes) */
+    var FIELD_FAR = {sun: 40, rain: 90, snow: 70, sand: 70};
+    /* the far particles of each weather, drawn behind the cards */
+    var FIELD_AIR = {sun: [14], rain: [46, 10, 6], snow: [40, 10], sand: [24, 40, 6]};
+    /* the near particles of each weather by kind, drawn over the table where no word stands: the sun's bright dust; the rain's
+     * middle streaks, its near ones and its splashes; the snow's middle flakes and its near ones; a sandstorm's lines, its
+     * grains and its clouds of dust */
+    var FIELD_LIFE = {electric: 6, mist: 7};
+    /* what moves on the ground of a terrain and counts as its particles: the light points on the electric grid, the fog banks
+     * of the mist */
+    var TERRAIN_AIR = {grass: 8, electric: 9, psychic: 8, mist: 3};
+    /* the near particles of each terrain: leaves, points rising, symbols, banks of fog */
+    var FX_FIELD_MOST = {ground: [220, 70], air: [80, 16], room: [10, 2]};
+    /* what may be drawn in one frame, on a desk and on a phone: on the ground (behind the cards), in the air (over the table),
+     * and the near places kept for the terrain before the weather's are scaled into what is left */
+    var FX_QUIET = ['sk-plate', 'sk-plate-name', 'sk-plate-vigour', 'sk-plate-hand', 'sk-equips', 'sk-skills', 'sk-badge', 'sk-judge', 'sk-plate-marks',
+                    'sk-plate-foot', 'sk-fallen', 'sk-stage', 'sk-pile-count', 'sk-field', 'sk-top', 'sk-hint', 'sk-log', 'sk-keys', 'sk-btn',
+                    'sk-banner', 'sk-tray', 'sk-peek', 'sk-waiting', 'sk-overlay'];
+    /* the classes of the page that carry words, a number or a key, and a seat's card whole: nothing of the air is drawn
+     * over them (the spec's 4.1: the air sweeps over the decorated felt and past the edge of a picture) */
+    var FX_QUIET_ROOM = 4;
+    /* how far their rectangles grow before the air keeps clear of them (CSS px) */
+
+    function clamp(value, least, most) {
+        return Math.max(least, Math.min(most, value));
+    }
+
+    /** How many of each may be drawn when ``counts`` together are more than ``cap``: each its share, what is left over after
+     * the whole numbers going to those with the largest part cut off (the first of equals first).  Nothing is scaled where they
+     * fit.  So the kinds keep their places from frame to frame, and a particle is there or not by its index (the spec's 4.2). */
+    function budget(counts, cap) {
+        var total = counts.reduce(function (sum, one) { return sum + one; }, 0), shares, whole, order;
+        if (total <= cap) return counts.slice();
+        shares = counts.map(function (one) { return cap * one / total; });
+        whole = shares.map(Math.floor);
+        order = shares.map(function (_, at) { return at; }).sort(function (one, other) {
+            return (shares[other] - whole[other]) - (shares[one] - whole[one]) || one - other;
+        });
+        order.slice(0, cap - whole.reduce(function (sum, one) { return sum + one; }, 0)).forEach(function (at) { whole[at] += 1; });
+        return whole;
+    }
+
+    /** A number of its own between 0 and 1 for every ``index`` and every ``salt``: how large a particle is, how fast it goes … */
+    function lot(index, salt) {
+        return frac(Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453);
+    }
+
+    /** Where the particle ``index`` of a kind sets out: across and down the table, each its own place. */
+    function setOut(index) {
+        return [frac(Math.sin(index * 87.423 + 3) * 4237.143 + 0.01), frac(Math.sin(index * 39.75 + 9) * 843.682 + 0.4)];
+    }
+
+    function mote(context, x, y, radius) {
+        context.beginPath();
+        context.arc(x, y, radius, 0, Math.PI * 2);
+        context.fill();
+    }
+
+    function streak(context, x, y, toX, toY) {
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(toX, toY);
+        context.stroke();
+    }
+
+    /** A picture of the second pack by its pivot: the picture's own point (its ``pivot``, from 0 to 1) stands on (x, y), it is
+     * drawn ``width`` by ``height``, turned round that point and clipped by ``clip`` where it is given, in its own blend. */
+    function stamp(context, image, entry, x, y, width, height, alpha, angle, clip) {
+        context.save();
+        context.translate(x, y);
+        if (clip) clip(context);
+        context.rotate(angle || 0);
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
+        context.drawImage(image, -(entry.pivot ? entry.pivot[0] : 0.5) * width, -(entry.pivot ? entry.pivot[1] : 0.5) * height, width, height);
+        context.restore();
+    }
+
+    /** The frame ``at`` of an atlas of the second pack, as ``stamp`` draws a picture. */
+    function leaf(context, image, entry, at, x, y, size, alpha, angle) {
+        var columns = entry.columns || 1, width = entry.frameWidth, height = entry.frameHeight;
+        context.save();
+        context.translate(x, y);
+        context.rotate(angle || 0);
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
+        context.drawImage(image, (at % columns) * width, Math.floor(at / columns) * height, width, height,
+                          -(entry.pivot ? entry.pivot[0] : 0.5) * size, -(entry.pivot ? entry.pivot[1] : 0.5) * size, size, size);
+        context.restore();
+    }
+
+    /** Ask for a picture of the SECOND pack -- its texture ``name``, or its atlas -- as ``texture`` asks for one of the first
+     * kit's; it is kept apart from those (a ``grass`` is had by both).  One that cannot be read is not asked for again: what it
+     * would have drawn is left out, and nothing else. */
+    FieldFx.prototype.picture = function (name) {
+        var fx = this, entry = textureOf(this.kit, name) || atlasOf(this.kit, name), image;
+        if (!entry || this.pictures[name] || this.asked[name] || !root.Image) return;
+        image = new Image();
+        this.asked[name] = true;
+        image.onload = function () { fx.pictures[name] = image; fx.underKey = ''; };
+        image.onerror = function () { fx.missed = fx.missed || {}; fx.missed[name] = true; };
+        image.src = artUrl(this.base, entry.file);
+    };
+
+    /** Whether the field is drawn the second round's way (the spec's 4): the theme has the second pack and the show was not
+     * told to keep the first round's field (``Show.field2``: the way back). */
+    FieldFx.prototype.second = function () {
+        return !!(this.kit && this.kit.r2 && this.kit.r2.textures && this.state.field2 !== false);
+    };
+
+    /** Whether the page is laid out as a phone's (under 560 high, or under 900 wide): the spec's smaller budgets are the
+     * phone's there. */
+    FieldFx.prototype.small = function () {
+        return (root.innerHeight || 600) < 560 || (root.innerWidth || 1000) < 900;
+    };
+
+    /** The place a frame may take on this page -- ``ground``, ``air`` or ``room`` (the near places kept for a terrain) --, less
+     * where the page is short of power or has stepped its show down (``quality``). */
+    FieldFx.prototype.room = function (name) {
+        return Math.round(FX_FIELD_MOST[name][this.small() ? 1 : 0] * (this.state.low ? 0.5 : 1) * this.state.quality);
+    };
+
+    /** How strongly a layer is drawn at ``time``: coming in over 350 ms, going out over 400. */
+    FieldFx.prototype.strength = function (one, time) {
+        return Math.min(1, (time - one.at) / 350) * (one.going === undefined ? 1 : Math.max(0, 1 - (time - one.going) / 400));
+    };
+
+    /** What may be drawn in the frame at ``time`` under the budget (the spec's 4.2): on the ground the far particles of the
+     * weather and what moves on a terrain; in the air the terrain's near particles first -- never more than the room kept for
+     * them -- and then the weather's kinds, scaled into what is left.  Two weathers in a crossfade share it all.  A page short
+     * of power goes without the clouds of dust first (the spec's 4.2) and has half the room everywhere. */
+    FieldFx.prototype.plan = function (time) {
+        var page = this, plan = {ground: [], air: []}, weather = [], thin = !!this.state.low;
+        this.layers.forEach(function (one) {
+            var strength = page.strength(one, time), kind = one.texture;
+            if (strength <= 0) return;
+            if (one.slot === 'weather') {
+                plan.ground.push({name: kind, count: FIELD_FAR[kind] || 0, alpha: strength});
+                (FIELD_AIR[kind] || []).forEach(function (count, part) {
+                    weather.push({name: kind, part: part, count: thin && kind === 'sand' && part === 2 ? 0 : count, alpha: strength});
+                });
+            } else {
+                /* a page short of power: no cloud of dust of a sandstorm, three fifths of a terrain's own life, half the room
+                 * in the air and on the ground -- a terrain's fog is what shows it, so none of it is left out whole */
+                plan.ground.push({name: kind, count: thin ? Math.round((FIELD_LIFE[kind] || 0) * 0.6) : FIELD_LIFE[kind] || 0, alpha: strength});
+                if (TERRAIN_AIR[kind]) plan.air.push({name: kind, part: 0, count: Math.min(TERRAIN_AIR[kind], page.room('room')), alpha: strength});
+            }
+        });
+        budget(plan.ground.map(function (one) { return one.count; }), this.room('ground')).forEach(function (count, at) { plan.ground[at].count = count; });
+        budget(weather.map(function (one) { return one.count; }), Math.max(0, this.room('air') - plan.air.reduce(function (sum, one) { return sum + one.count; }, 0)))
+            .forEach(function (count, at) { weather[at].count = count; });
+        plan.air = plan.air.concat(weather);
+        return plan;
+    };
+
+    /** The sheet the field draws into before it is copied: a layer whose edges fade out, the rain's clouds over the felt, or
+     * the air with the places where none may be drawn taken out of it.  A canvas of its own, as large as the canvas under the
+     * cards (its coordinates are the sheet's: the air belongs to the table proper and is laid out there), made again when that
+     * changes its size.  One is enough: every use of it is over -- emptied, drawn, copied -- before the next begins. */
+    FieldFx.prototype.sheet = function () {
+        var sheet = this.veil;
+        if (!sheet) sheet = this.veil = document.createElement('canvas');
+        if (sheet.width !== this.canvas.width || sheet.height !== this.canvas.height) {
+            sheet.width = this.canvas.width;
+            sheet.height = this.canvas.height;
+        }
+        return sheet;
+    };
+
+    /** A sheet emptied and turned to CSS pixels. */
+    function blank(sheet, canvas) {
+        var own = sheet.getContext('2d');
+        own.setTransform(canvas.dpr, 0, 0, canvas.dpr, 0, 0);
+        own.clearRect(0, 0, canvas.box.width, canvas.box.height);
+        return own;
+    }
+
+    /** A layer's tint over the whole table, source-over. */
+    FieldFx.prototype.wash = function (context, colour, alpha) {
+        context.save();
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = 'source-over';
+        context.fillStyle = colour;
+        context.fillRect(0, 0, this.box.width, this.box.height);
+        context.restore();
+    };
+
+    /** The rain's clouds along the top of the table (the spec's 4.1): ``rain_clouds`` tiled from edge to edge -- 1024 by 256,
+     * four times as wide as high --, the band a quarter of the table's height (18 to 26 %). */
+    FieldFx.prototype.clouds = function (context, alpha) {
+        var image = this.pictures.rain_clouds, entry = textureOf(this.kit, 'rain_clouds'), w = this.box.width;
+        var high = Math.max(8, Math.round(this.box.height * 0.26)), wide = high * 4, x;
+        if (!image || !entry) return;
+        context.save();
+        context.globalAlpha = alpha * 0.9;
+        context.globalCompositeOperation = 'source-over';
+        for (x = 0; x < w; x += wide) context.drawImage(image, x, 0, Math.min(wide, w - x), high);
+        context.restore();
+    };
+
+    /** The rain's clouds over the felt itself: the same picture, large and a third as strong, going across the table as the
+     * clouds of a rainy sky pass over ground (a tile's width in 45 s; laid in the sheet, its top fading out).  The band along
+     * the top edge is behind the top row of the seats' cards on every layout of the page; these are seen wherever the felt
+     * lies open.  Where nothing may move they stand. */
+    FieldFx.prototype.drift = function (context, alpha, still) {
+        var w = this.box.width, h = this.box.height, image = this.pictures.rain_clouds, entry = textureOf(this.kit, 'rain_clouds');
+        var sheet = this.sheet(), own, high = Math.round(h * 0.62), wide = high * 4, slide = still ? 0 : (this.time || 0) / 1000 * wide / 45;
+        var x, soft;
+        if (!image || !entry) return;
+        own = blank(sheet, this);
+        own.save();
+        own.globalAlpha = alpha * 0.34;
+        own.translate(-frac(slide / wide) * wide, Math.round(h * 0.2));
+        for (x = 0; x < w + wide; x += wide) own.drawImage(image, x, 0, wide, high);
+        own.restore();
+        own.save();
+        own.globalCompositeOperation = 'destination-out';
+        soft = own.createLinearGradient(0, h * 0.2, 0, h * 0.5);
+        soft.addColorStop(0, 'rgba(0, 0, 0, 1)');
+        soft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        own.fillStyle = soft;
+        own.fillRect(0, 0, w, h * 0.5);
+        own.restore();
+        context.drawImage(sheet, 0, 0, w, h);
+    };
+
+    /** The snow's frost: white going out from each of the four edges. */
+    FieldFx.prototype.frost = function (context, alpha) {
+        var w = this.box.width, h = this.box.height, across = w * 0.16, down = h * 0.2, soft;
+        context.save();
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = 'source-over';
+        [[0, 0, across, 0, 0, 0, across, h], [w, 0, w - across, 0, w - across, 0, across, h],
+         [0, 0, 0, down, 0, 0, w, down], [0, h, 0, h - down, 0, h - down, w, down]].forEach(function (one) {
+            soft = context.createLinearGradient(one[0], one[1], one[2], one[3]);
+            soft.addColorStop(0, 'rgba(201, 233, 255, 0.42)');
+            soft.addColorStop(1, 'rgba(201, 233, 255, 0)');
+            context.fillStyle = soft;
+            context.fillRect(one[4], one[5], one[6], one[7]);
+        });
+        context.restore();
+    };
+
+    /** The sandstorm's wall of sand: thicker at the left edge, gone by the middle of the table. */
+    FieldFx.prototype.wall = function (context, alpha) {
+        var w = this.box.width, soft = context.createLinearGradient(0, 0, w * 0.52, 0);
+        soft.addColorStop(0, 'rgba(190, 145, 91, 0.62)');
+        soft.addColorStop(1, 'rgba(206, 173, 117, 0)');
+        context.save();
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = 'source-over';
+        context.fillStyle = soft;
+        context.fillRect(0, 0, w * 0.52, this.box.height);
+        context.restore();
+    };
+
+    /** A terrain's picture tiled square over the table: the grass (220 to 340 px a tile, stronger the larger the tile; half as
+     * strong again in the central play area) or the electric grid (240 to 360 px). */
+    FieldFx.prototype.tiles = function (context, name, alpha) {
+        var w = this.box.width, h = this.box.height, side = Math.min(w, h), grass = name === 'grass';
+        var image = this.pictures[name], entry = textureOf(this.kit, name), stage = this.state.stage;
+        var size = grass ? clamp(side * 0.6, 220, 340) : clamp(side * 0.65, 240, 360), strength, x, y;
+        var centre = stage && stage.width ? [stage.left - this.box.left - 24, stage.top - this.box.top - 24, stage.width + 48, stage.height + 48]
+                                         : [w * 0.3, h * 0.25, w * 0.4, h * 0.5];
+        function all(context) {
+            for (y = -size / 2; y < h; y += size) for (x = -size / 2; x < w; x += size) context.drawImage(image, x, y, size, size);
+        }
+        function begin(context) {
+            context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
+        }
+        if (!image || !entry) return;
+        strength = (grass ? 0.32 + (size - 220) / 120 * 0.23 : 0.28 + (size - 240) / 120 * 0.16) * alpha;
+        context.save();
+        if (!grass) {
+            begin(context);
+            context.globalAlpha = strength;
+            all(context);
+        } else {
+            begin(context);
+            context.globalAlpha = strength;
+            context.beginPath();                                /* the whole table but the central play area */
+            context.rect(0, 0, w, h);
+            context.rect(centre[0], centre[1], centre[2], centre[3]);
+            context.clip('evenodd');
+            all(context);
+            context.restore();
+            context.save();
+            begin(context);
+            context.globalAlpha = strength / 2;
+            context.beginPath();
+            context.rect(centre[0], centre[1], centre[2], centre[3]);
+            context.clip();
+            all(context);
+        }
+        context.restore();
+    };
+
+    /** The purple glow of the psychic terrain at the edges of the table. */
+    FieldFx.prototype.halo = function (context, alpha) {
+        var at = this.middle(), reach = Math.hypot(this.box.width, this.box.height) / 2, soft = context.createRadialGradient(at.x, at.y, reach * 0.5, at.x, at.y, reach);
+        soft.addColorStop(0, 'rgba(197, 160, 238, 0)');
+        soft.addColorStop(1, 'rgba(197, 160, 238, 0.2)');
+        context.save();
+        context.globalAlpha = alpha;
+        context.fillStyle = soft;
+        context.fillRect(0, 0, this.box.width, this.box.height);
+        context.restore();
+    };
+
+    /** The sun's rays (the spec's 4.1): ``sun_rays`` at 0.68, its pivot at the top right corner of the table -- the picture
+     * 1.08 times the table wide and 1.38 times its high, as the pack's own scene draws it --, swinging three degrees either
+     * way in twelve seconds; two or three lens spots down the diagonal. */
+    FieldFx.prototype.rays = function (context, time, alpha, still) {
+        var w = this.box.width, h = this.box.height, image = this.pictures.sun_rays, entry = textureOf(this.kit, 'sun_rays');
+        var side = Math.hypot(w, h) * 0.68, count = this.small() ? 2 : 3, index, at, x, y, soft;
+        if (!image || !entry) return;
+        stamp(context, image, entry, w, 0, w * 1.08, h * 1.38, 0.68 * alpha, still ? 0 : 0.0524 * Math.sin(time / 12000 * Math.PI * 2));
+        for (index = 0; index < count; index += 1) {
+            at = 0.2 + index * 0.2;
+            x = w * (1 - at);
+            y = h * at;
+            soft = context.createRadialGradient(x, y, 0, x, y, side * 0.05);
+            soft.addColorStop(0, 'rgba(255, 230, 176, 0.22)');
+            soft.addColorStop(1, 'rgba(255, 230, 176, 0)');
+            context.save();
+            context.globalAlpha = alpha;
+            context.globalCompositeOperation = 'lighter';
+            context.fillStyle = soft;
+            context.fillRect(x - side * 0.05, y - side * 0.05, side * 0.1, side * 0.1);
+            context.restore();
+        }
+    };
+
+    /** The sigil of the psychic terrain at the middle of the stage, the short side of the table across: its part outside the
+     * radius 330 of 1024 turns one way and the part inside the other, a turn in sixty seconds; each is clipped to its own, so
+     * neither is drawn twice (the spec's 4.1). */
+    FieldFx.prototype.sigil = function (context, time, alpha, still) {
+        var at = this.middle(), size = Math.min(this.box.width, this.box.height), within = size * 330 / 1024;
+        var turn = still ? 0 : time / 60000 * Math.PI * 2, image = this.pictures.psychic_sigil, entry = textureOf(this.kit, 'psychic_sigil');
+        if (!image || !entry) return;
+        stamp(context, image, entry, at.x, at.y, size, size, 0.5 * alpha, turn, function (context) {
+            context.beginPath();
+            context.arc(0, 0, size, 0, Math.PI * 2);
+            context.arc(0, 0, within, 0, Math.PI * 2, true);
+            context.clip();
+        });
+        stamp(context, image, entry, at.x, at.y, size, size, 0.5 * alpha, -turn, function (context) {
+            context.beginPath();
+            context.arc(0, 0, within, 0, Math.PI * 2);
+            context.clip();
+        });
+    };
+
+    /** What is going out towards the four edges of a sheet is taken off it: a layer drawn in a sheet ends softly at the table's
+     * edges and never shows a cut. */
+    FieldFx.prototype.edges = function (own) {
+        var w = this.box.width, h = this.box.height, across = w * 0.12, down = h * 0.14;
+        own.save();
+        own.globalCompositeOperation = 'destination-out';
+        [[0, 0, across, 0, 0, 0, across, h], [w, 0, w - across, 0, w - across, 0, across, h],
+         [0, 0, 0, down, 0, 0, w, down], [0, h, 0, h - down, 0, h - down, w, down]].forEach(function (one) {
+            var soft = own.createLinearGradient(one[0], one[1], one[2], one[3]);
+            soft.addColorStop(0, 'rgba(0, 0, 0, 1)');
+            soft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            own.fillStyle = soft;
+            own.fillRect(one[4], one[5], one[6], one[7]);
+        });
+        own.restore();
+    };
+
+    /** The banks of fog of the misty terrain: ``count`` soft drifts going across the table, a twelfth of their strength at the
+     * middle, ending softly at the four edges (drawn in the sheet and copied: the edges take nothing off what is under them). */
+    FieldFx.prototype.banks = function (context, time, alpha, still, count) {
+        var w = this.box.width, h = this.box.height, q = still ? 0 : time / 1000, sheet = this.sheet(), own, index, x, y, soft;
+        if (!count) return;
+        own = blank(sheet, this);
+        for (index = 0; index < count; index += 1) {
+            x = frac(index * 0.37 + 0.024 * q) * (w + 200) - 100;
+            y = (0.2 + 0.62 * frac(index * 0.81)) * h;
+            own.save();
+            own.translate(x, y);
+            own.scale(1, 0.5);
+            soft = own.createRadialGradient(0, 0, 0, 0, 0, h * 0.7);
+            soft.addColorStop(0, 'rgba(241, 221, 255, 0.12)');
+            soft.addColorStop(1, 'rgba(219, 172, 254, 0)');
+            own.fillStyle = soft;
+            mote(own, 0, 0, h * 0.7);
+            own.restore();
+        }
+        this.edges(own);
+        context.save();
+        context.globalAlpha = alpha;
+        context.drawImage(sheet, 0, 0, w, h);
+        context.restore();
+    };
+
+    /** The life of the electric grid: ``count`` points of light going along its lines, and a short arc between two of its
+     * corners every second. */
+    FieldFx.prototype.gridLife = function (context, time, alpha, count) {
+        var w = this.box.width, h = this.box.height, q = time, side = Math.min(w, h), size = clamp(side * 0.65, 240, 360);
+        var index, along, moment, step, x, y, toX, toY;
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.fillStyle = '#ffe68d';
+        for (index = 0; index < count; index += 1) {
+            along = frac(lot(index, 11) + (index % 2 ? q * 0.05 : -q * 0.04));
+            if (index % 2) { y = Math.round(h * (0.1 + lot(index, 12) * 0.8) / size) * size; x = along * w; }
+            else { x = Math.round(w * (0.1 + lot(index, 12) * 0.8) / size) * size; y = along * h; }
+            context.globalAlpha = alpha * (0.45 + 0.3 * Math.sin(q * 3 + index));
+            mote(context, x, y, 2.4);
+        }
+        moment = Math.floor(q);
+        step = q - moment;
+        if (step < 0.2) {
+            x = Math.round((0.1 + lot(moment, 13) * 0.8) * w / size) * size;
+            y = Math.round((0.1 + lot(moment, 14) * 0.8) * h / size) * size;
+            toX = lot(moment, 15) < 0.5 ? x + size : x;
+            toY = toX === x ? y + size : y;
+            context.strokeStyle = '#f3d46e';
+            context.lineWidth = 1.4;
+            context.globalAlpha = alpha * (1 - step / 0.2) * 0.8;
+            context.beginPath();
+            context.moveTo(x, y);
+            for (index = 1; index < 5; index += 1) context.lineTo(x + (toX - x) * index / 5 + (lot(moment + index, 16) - 0.5) * 24, y + (toY - y) * index / 5 + (lot(moment + index, 17) - 0.5) * 24);
+            context.lineTo(toX, toY);
+            context.stroke();
+        }
+        context.restore();
+    };
+
+    /** The far particles of a weather, behind the cards (the spec's 4.1): ``count`` of them, each its own by its index. */
+    FieldFx.prototype.far = function (context, kind, count, time, alpha) {
+        var w = this.box.width, h = this.box.height, q = time / 1000, index, out, x, y;
+        if (!count) return;
+        context.save();
+        context.lineCap = 'round';
+        for (index = 0; index < count; index += 1) {
+            out = setOut(index);
+            x = out[0] * w;
+            y = out[1] * h;
+            if (kind === 'sun') {
+                context.fillStyle = '#fff3ba';
+                context.globalAlpha = alpha * 0.55;
+                mote(context, x, frac(out[1] - q * 0.059) * h, (1 + lot(index, 1)) * 1.35);
+            } else if (kind === 'rain') {
+                y = frac(out[1] + q * 520 / (h + 60)) * (h + 60) - 20;
+                x = frac(out[0] - 0.14 * y / w) * w;
+                context.strokeStyle = '#b3d6ff';
+                context.lineWidth = 0.9;
+                context.globalAlpha = alpha * 0.4;
+                streak(context, x, y, x - 1.7, y + 12);
+            } else if (kind === 'snow') {
+                context.fillStyle = '#e1f5ff';
+                context.globalAlpha = alpha * 0.67;
+                mote(context, x + Math.sin(index + q * 0.85) * 12, frac(out[1] + q * (0.06 + lot(index, 2) * 0.06)) * (h + 40) - 20, 1.7);
+            } else if (kind === 'sand') {
+                x = frac(out[0] + q * (0.46 + lot(index, 3) * 0.8) * 0.45) * (w + 90) - 60;
+                if (index % 2) {
+                    context.strokeStyle = '#ffda90';
+                    context.lineWidth = 1;
+                    context.globalAlpha = alpha * 0.47;
+                    streak(context, x, y, x + 14, y - 1);
+                } else {
+                    context.fillStyle = '#ffe6aa';
+                    context.globalAlpha = alpha * 0.67;
+                    mote(context, x, y, 1.5);
+                }
+            }
+        }
+        context.restore();
+    };
+
+    /** One kind of what moves in the air over the table (the spec's 4.1), ``one.count`` particles of it, each its own by its
+     * index; ``part`` tells the weather's kinds apart.  Drawn into the sheet: the quiet places are taken out of that. */
+    FieldFx.prototype.near = function (own, one, time) {
+        var kind = one.name, part = one.part, count = one.count, w = this.box.width, h = this.box.height, q = time / 1000;
+        var alpha = one.alpha, index, out, x, y, size, entry, image, age, soft;
+        if (!count) return;
+        own.save();
+        own.lineCap = 'round';
+        if (kind === 'sun') {
+            own.globalCompositeOperation = 'lighter';
+            own.fillStyle = '#fff7d0';
+            own.globalAlpha = alpha * 0.75;
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index);
+                mote(own, out[0] * w, frac(out[1] - q * 0.059) * h, (1 + lot(index, 1)) * 1.9);
+            }
+        } else if (kind === 'rain' && part < 2) {
+            own.strokeStyle = '#ceebff';
+            own.lineWidth = part ? 2.2 : 1.55;
+            own.globalAlpha = alpha * (part ? 0.7 : 0.53);
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index + (part ? 200 : 0));
+                size = part ? 40 + lot(index, 5) * 20 : 22 + lot(index, 4) * 12;
+                y = frac(out[1] + q * 900 / (h + 60)) * (h + 60) - 20;
+                x = frac(out[0] - 0.14 * y / w) * w;
+                streak(own, x, y, x - size * 0.14, y + size);
+            }
+        } else if (kind === 'rain') {
+            own.strokeStyle = '#ceebff';
+            own.lineWidth = 1;
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index + 400);
+                age = frac(q / 0.9 + lot(index, 6));
+                if (age >= 0.33) continue;
+                own.globalAlpha = alpha * (1 - age / 0.33) * 0.5;
+                own.beginPath();
+                own.ellipse(out[0] * w, (0.25 + out[1] * 0.7) * h, 2 + age * 21, (2 + age * 21) * 0.45, 0, 0, Math.PI * 2);
+                own.stroke();
+            }
+        } else if (kind === 'snow') {
+            image = this.pictures.snowflakes;
+            entry = atlasOf(this.kit, 'snowflakes');
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index + (part ? 600 : 0));
+                size = part ? 14 + lot(index, 8) * 10 : 5 + lot(index, 7) * 4;
+                y = frac(out[1] + q * (0.1 + lot(index, 9) * 0.14) * (part ? 1 : 0.75)) * (h + 40) - 20;
+                x = out[0] * w + Math.sin(index + q * 0.85) * 12;
+                if (image && entry) leaf(own, image, entry, index % 12, x, y, size, alpha * (part ? 0.7 : 0.85), q * 0.4 + index);
+                else {
+                    own.globalCompositeOperation = 'lighter';
+                    own.fillStyle = '#e1f5ff';
+                    own.globalAlpha = alpha * 0.75;
+                    mote(own, x, y, size * 0.2);
+                }
+            }
+        } else if (kind === 'sand' && part === 2) {
+            image = this.pictures.dust_cloud;
+            entry = textureOf(this.kit, 'dust_cloud');
+            if (image && entry) {
+                size = clamp(w * 0.2, 110, 240);                 // 240 by 147 on a desk, as the pack's own scene draws them
+                for (index = 0; index < count; index += 1) {
+                    out = setOut(index + 800);
+                    stamp(own, image, entry, frac(out[0] + q * (0.46 + lot(index, 3) * 0.8) + index / count) * (w + size) - size / 2, out[1] * h, size, size * 0.6125, alpha * 0.7, 0);
+                }
+            }
+        } else if (kind === 'sand') {
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index + (part ? 1000 : 0));
+                x = frac(out[0] + q * (0.46 + lot(index, 3) * 0.8)) * (w + 90) - 60;
+                y = out[1] * h;
+                if (part) {
+                    own.fillStyle = '#ffe6aa';
+                    own.globalAlpha = alpha * 0.67;
+                    mote(own, x, y, 1.8);
+                } else {
+                    own.strokeStyle = '#ffda90';
+                    own.lineWidth = 1.5;
+                    own.globalAlpha = alpha * 0.47;
+                    streak(own, x, y, x + 30 + lot(index, 10) * 30, y - 2);
+                }
+            }
+        } else if (kind === 'grass') {
+            own.fillStyle = '#bfed82';
+            for (index = 0; index < count; index += 1) {
+                y = frac(index * 0.38 + q * 0.16) * h;
+                own.globalAlpha = alpha * 0.8;
+                own.save();
+                own.translate(frac(index * 0.69) * w + Math.sin(y * 0.03) * 16, y);
+                own.rotate(q * 2 + index);
+                own.beginPath();
+                own.ellipse(0, 0, 6, 2, 0, 0, Math.PI * 2);
+                own.fill();
+                own.restore();
+            }
+        } else if (kind === 'electric') {
+            own.globalCompositeOperation = 'lighter';
+            own.fillStyle = '#ffe68d';
+            own.globalAlpha = alpha * 0.85;
+            for (index = 0; index < count; index += 1) mote(own, frac(index * 0.723) * w, frac(index * 0.532 - q * 0.27) * h, 1.9);
+        } else if (kind === 'psychic') {
+            own.globalCompositeOperation = 'lighter';
+            own.strokeStyle = '#ffcefd';
+            own.lineWidth = 1.2;
+            own.globalAlpha = alpha * 0.68;
+            for (index = 0; index < count; index += 1) {
+                x = frac(index * 0.763) * w;
+                y = frac(index * 0.42 - q * 0.09) * h;
+                own.beginPath();
+                if (index % 3 === 0) own.arc(x, y, 4, 0, Math.PI * 2);
+                else if (index % 3 === 1) { own.moveTo(x, y - 4.5); own.lineTo(x + 4, y + 3); own.lineTo(x - 4, y + 3); own.closePath(); }
+                else { own.moveTo(x - 4, y); own.lineTo(x + 4, y); own.moveTo(x, y - 4); own.lineTo(x, y + 4); }
+                own.stroke();
+            }
+        } else if (kind === 'mist') {
+            for (index = 0; index < count; index += 1) {
+                x = frac(index * 0.61 + q * 0.012) * (w + 300) - 150;
+                y = (0.3 + index * 0.3) * h;
+                own.save();
+                own.translate(x, y);
+                own.scale(1, 0.5);
+                soft = own.createRadialGradient(0, 0, 0, 0, 0, Math.min(w, h) * 0.45);
+                soft.addColorStop(0, 'rgba(241, 221, 255, 0.08)');
+                soft.addColorStop(1, 'rgba(219, 172, 254, 0)');
+                own.fillStyle = soft;
+                own.globalAlpha = alpha;
+                mote(own, 0, 0, Math.min(w, h) * 0.45);
+                own.restore();
+            }
+        }
+        own.restore();
+    };
+
+    /** What stands still is laid once into a canvas of its own and copied from there while nothing changes (as the first round
+     * does): the tints, the clouds, the frost, the wall, the tiles and the glow -- and, where nothing may move, the rays, the
+     * sigil and the banks as they stand. */
+    FieldFx.prototype.laid = function (context, one, alpha, still) {
+        var kind = one.texture, tint = one.slot === 'weather' ? FIELD_TINT[kind] : null;
+        if (tint) this.wash(context, tint[0], tint[1] * alpha);
+        if (kind === 'rain') {
+            this.clouds(context, alpha);
+            if (still) this.drift(context, alpha, true);
+        }
+        else if (kind === 'snow') this.frost(context, alpha);
+        else if (kind === 'sand') this.wall(context, alpha);
+        else if (kind === 'sun' && still) this.rays(context, 0, alpha, true);
+        else if (kind === 'grass' || kind === 'electric') this.tiles(context, kind === 'grass' ? 'grass' : 'electric_grid', alpha);
+        else if (kind === 'psychic') {
+            this.halo(context, alpha);
+            if (still) this.sigil(context, 0, alpha, true);
+        } else if (kind === 'mist' && still) this.banks(context, 0, alpha, true, FIELD_LIFE.mist);
+    };
+
+    /** The air over the table (the second round's 4.1): what the plan gives the air, drawn into the sheet; the places that
+     * carry words or a key -- ``holes``, rectangles of the window, grown by ``FX_QUIET_ROOM`` -- are taken out of THE SHEET,
+     * softly at their edge, never out of the canvas itself; and the sheet is copied onto the canvas over the table -- this
+     * canvas's box and nowhere beyond it.  It is drawn before what stands and what is played there, so no hit and no number
+     * is taken out with it. */
+    FieldFx.prototype.drawAir = function (front, context, time, holes) {
+        var plan, sheet, own, page = this, quiet = holes || [];
+        if (!this.alive()) return;                              // 极速, a page that asked that nothing move, the field off: no air
+        plan = this.plan(time).air;
+        if (!plan.some(function (one) { return one.count > 0; })) return;
+        sheet = this.sheet();
+        own = blank(sheet, this);
+        plan.forEach(function (one) { page.near(own, one, time); });
+        if (quiet.length) {
+            own.save();
+            own.globalCompositeOperation = 'destination-out';
+            own.fillStyle = '#000';
+            /* the grown rectangle half out, the rectangle itself quite: four pixels of feather at its edge */
+            own.globalAlpha = 0.5;
+            own.beginPath();
+            quiet.forEach(function (one) { own.rect(one[0] - FX_QUIET_ROOM - page.box.left, one[1] - FX_QUIET_ROOM - page.box.top, one[2] + FX_QUIET_ROOM * 2, one[3] + FX_QUIET_ROOM * 2); });
+            own.fill();
+            own.globalAlpha = 1;
+            own.beginPath();
+            quiet.forEach(function (one) { own.rect(one[0] - page.box.left, one[1] - page.box.top, one[2], one[3]); });
+            own.fill();
+            own.restore();
+        }
+        /* copied onto the canvas over the table where this canvas stands: the air covers the table proper, and nothing else */
+        context.drawImage(sheet, this.box.left - front.box.left, this.box.top - front.box.top, this.box.width, this.box.height);
+    };
+
+    /** A frame of the field the second round's way: what stands still (copied), then -- where the field lives -- what moves
+     * slowly on the ground and the far particles under the budget.  Nothing where the dynamic field is off; the still part
+     * alone in 极速 and where nothing is to move. */
+    FieldFx.prototype.drawSecond = function (context, time) {
+        var page = this, alive = this.alive(), plan;
+        if (!this.state.ambient) return;
+        this.underSecond(context, time, !alive);           // where nothing may move, what moves is laid as it stands
+        if (!alive) return;
+        plan = this.plan(time);
+        this.layers.forEach(function (one) {
+            var alpha = page.strength(one, time), kind = one.texture;
+            if (alpha <= 0) return;
+            if (kind === 'sun') page.rays(context, time, alpha, false);
+            else if (kind === 'rain') page.drift(context, alpha, false);
+            else if (kind === 'psychic') page.sigil(context, time, alpha, false);
+            else if (kind === 'mist') page.banks(context, time, alpha, false, page.kept(plan, 'mist'));
+            else if (kind === 'electric') page.gridLife(context, time / 1000, alpha, page.kept(plan, 'electric'));
+        });
+        plan.ground.forEach(function (one) {
+            if (FIELD_FAR[one.name]) page.far(context, one.name, one.count, time, one.alpha);
+        });
+    };
+
+    /** How many of what moves on the ground of the terrain ``kind`` the plan allows. */
+    FieldFx.prototype.kept = function (plan, kind) {
+        var found = plan.ground.filter(function (one) { return one.name === kind; })[0];
+        return found ? found.count : 0;
+    };
+
+    /** The still part of the field, copied from the canvas it was laid into; laid again when the table's size, the layers,
+     * a picture's coming or a step of a crossfade changes. */
+    FieldFx.prototype.underSecond = function (context, time, still) {
+        var page = this, w = this.box.width, h = this.box.height, layer;
+        var key = JSON.stringify(['2', w, h, this.dpr, this.small(), this.state.low, still, this.layers.map(function (one) {
+            return [one.slot, one.kind, !FIELD_PICTURE[one.texture] || !!page.pictures[FIELD_PICTURE[one.texture]], page.strength(one, time).toFixed(2)];
+        })]);
+        this.layers.forEach(function (one) {
+            if (FIELD_PICTURE[one.texture]) page.picture(FIELD_PICTURE[one.texture]);
+            if (one.texture === 'snow') page.picture('snowflakes');
+            if (one.texture === 'sand') page.picture('dust_cloud');
+        });
+        if (key !== this.underKey) {
+            this.underKey = key;
+            if (!this.under) this.under = document.createElement('canvas');
+            if (this.under.width !== this.canvas.width || this.under.height !== this.canvas.height) {
+                this.under.width = this.canvas.width;
+                this.under.height = this.canvas.height;
+            }
+            layer = blank(this.under, this);
+            this.layers.forEach(function (one) { page.laid(layer, one, Math.min(1, page.strength(one, time)), still); });
+        }
+        context.drawImage(this.under, 0, 0, w, h);
+    };
+
     /** The kit's twelve sounds over WebAudio (the design's 9): let out by the first touch on the page, each read once;
      * two of a kind at least 70 ms apart, six voices at once at most (counted from the moment one is asked for), none
      * while the page is muted. */
@@ -4135,10 +4878,9 @@
         };
         /* what the canvases and the sounds are told at every frame: the level of the show, what the page asked, where
          * the table stands */
-        var show = this;
         this.front = new BattleFx(page.nodes.fxFront, null, page.client.art, this.state);
-        this.front.onSound = function (name) { show.sound(name); };
-        /* what a job carries (``sound``) is heard as its first frame is drawn */
+        this.front.onSound = function (name) { show.sound(name); };     /* what a job carries (``sound``) is heard as its first frame is drawn */
+        this.front.air = function (context, time) { show.breathe(context, time); };
         this.back = new FieldFx(page.nodes.fxBack, null, page.client.art, this.state);
         this.sounds = new FxSounds(page.client.art, null);
         this.sounds.state = this.state;
@@ -4147,6 +4889,7 @@
         this.disposed = false;
         this.faults = 0;                    /* frames given up because something the show draws threw (``paint``): a probe reads it */
         this.time = 0;
+        this.real = 0;                    /* the time that really passed (``tick``): the field of the second round keeps time by it */
         this.raf = null;
         this.last = 0;
         this.frames = {count: 0, ms: 0, most: 0};
@@ -4252,20 +4995,21 @@
     Show.prototype.settings = function () {
         var client = this.client, show = client.show || {}, state = this.state, page = this.page;
         var mode = inList(FX_MODES, show.mode) ? show.mode : 'standard';
-        var was = {mode: state.mode, ambient: state.ambient, reduced: state.reduced};
+        var was = {mode: state.mode, ambient: state.ambient, reduced: state.reduced, field2: state.field2};
         if (mode !== state.mode) this.front.standing = [];      // another level: what stands is read again
         state.mode = mode;
         state.ambient = show.ambient !== false;
         state.mute = !!show.mute;
         state.shake = show.shake !== false;
         state.reduced = page.moves ? !page.moves() : false;
-        if (was.mode !== state.mode || was.ambient !== state.ambient || was.reduced !== state.reduced) {
+        state.field2 = show.field2 !== false;                   // the second round's field; false: the first round's (the way back)
+        if (was.mode !== state.mode || was.ambient !== state.ambient || was.reduced !== state.reduced || was.field2 !== state.field2) {
             /* another level, the dynamic field turned on or off, the page asked that nothing move (or move again): the field
              * behind the cards is drawn as it stands now, at once -- nothing of the level before stays on its canvas -- and
              * it goes on drawing while anything moves in it; an effect in flight is dropped in 极速 and where nothing is to
              * move, a number or a word never */
             if (state.mode === 'fast' || state.reduced) this.front.jobs = this.front.jobs.filter(function (job) { return !!job.text; });
-            this.back.draw(this.time);
+            this.back.draw(this.time, this.real);
             if (this.back.busy() || this.front.busy()) this.wake();
         }
         state.low = state.low || !!(page.flows && page.flows()) || !!(root.navigator && root.navigator.hardwareConcurrency && root.navigator.hardwareConcurrency <= 4);
@@ -4326,7 +5070,7 @@
             this.fault(error);
         }
         try {
-            back.draw(this.time);
+            back.draw(this.time, this.real);
         } catch (error) {
             back.hushed = true;
             this.fault(error);
@@ -4365,7 +5109,8 @@
         this.last = now;
         this.frames.count += 1;
         from = root.performance ? root.performance.now() : now;
-        this.time += real * this.pace();
+        this.time += real * this.pace();                          /* the show's clock: one-shot animations, as fast as the game is played */
+        this.real += real;                                       /* and the time that really passed: the weather and the standing life */
         this.paint();
         cost = root.performance ? root.performance.now() - from : 0;
         this.frames.ms += cost;
@@ -4909,6 +5654,7 @@
      * (the design's 7).  Read again whenever the model is drawn. */
     Show.prototype.standing = function (model) {
         var page = this.page, show = this, list = [], mine, time = this.time;
+        if (root.document) this.holes = this.reserved();        // where no air may be drawn (the second round's 4.1)
         /* the chains of every seat the model has chained, and those of a seat whose release is told but whose break has not
          * begun yet (the list is the show's to read where nothing is laid out) -- where the theme has the second pack */
         if (textureOf(this.front.kit, 'chain_strip')) {
@@ -4962,6 +5708,39 @@
             }});
         });
         this.front.standing = list;
+    };
+
+    /** Where no air may be drawn (the second round's 4.1): the rectangles -- in the window's own coordinates -- of the parts of
+     * the page that carry words, a number or a key, and of every seat's card whole (the air passes the edge of a picture, it
+     * never crosses one): the names, the vigour and the counts of the seats' hands, the keys, the stage with its cards, the
+     * tiles of the field, the hint, the log.  Read again whenever the model is drawn: the plates are made again whenever
+     * their reading changes, and the page may have been laid out anew. */
+    Show.prototype.reserved = function () {
+        var whole = this.page.element, found = [], box, round = function (value) { return Math.round(value * 2) / 2; };
+        if (!whole || !whole.querySelectorAll || !root.document) return found;
+        whole.querySelectorAll(FX_QUIET.map(function (one) { return '.' + one; }).join(',')).forEach(function (node) {
+            box = node.getBoundingClientRect();
+            if (box.width >= 1 && box.height >= 1) found.push([round(box.left), round(box.top), round(box.width), round(box.height)]);
+        });
+        return found;
+    };
+
+    /** A frame's air over the table (the second round's field): what the field plans for the air, kept clear of the quiet
+     * places.  A frame of it that throws is given up -- counted, and no air is drawn again in this game -- and never let out:
+     * a frame of the canvas over the table that is given up would take the hits and the numbers standing on it with it. */
+    Show.prototype.breathe = function (context, time) {
+        var front = this.front, sized = front.box.width + 'x' + front.box.height;
+        if (this.back.airless) return;
+        try {
+            if (this.holed !== sized) {                        // the page was laid out anew since the places were read
+                this.holed = sized;
+                this.holes = this.reserved();
+            }
+            this.back.drawAir(front, context, this.real, this.holes || []);
+        } catch (error) {
+            this.back.airless = true;
+            this.fault(error);
+        }
     };
 
     // reading the model
@@ -6229,7 +7008,9 @@
         show: {BattleFx: BattleFx, FieldFx: FieldFx, FxSounds: FxSounds, Show: Show, readShowSettings: readShowSettings,
                CARD_FX: CARD_FX, SKILL_FX: SKILL_FX, HERO_FX: HERO_FX, WEATHER_FX: WEATHER_FX, TERRAIN_FX: TERRAIN_FX,
                GUARDED: GUARDED, KILLS: KILLS, DODGEABLE: DODGEABLE, PREVENT_WORDS: PREVENT_WORDS, FX_SOUNDS: FX_SOUNDS,
-               FX_MODES: FX_MODES, KILL_NATURE: KILL_NATURE, NATURE_WORDS: NATURE_WORDS, natureOf: natureOf, FX_WAIT: FX_WAIT}
+               FX_MODES: FX_MODES, KILL_NATURE: KILL_NATURE, NATURE_WORDS: NATURE_WORDS, natureOf: natureOf, FX_WAIT: FX_WAIT,
+               budget: budget, FX_QUIET: FX_QUIET, FX_QUIET_ROOM: FX_QUIET_ROOM, FIELD_TINT: FIELD_TINT, FIELD_FAR: FIELD_FAR,
+               FIELD_AIR: FIELD_AIR, TERRAIN_AIR: TERRAIN_AIR, FX_FIELD_MOST: FX_FIELD_MOST}
     };
 
     // -- drawing a reading into an element ---------------------------------------------------------------------------
