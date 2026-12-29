@@ -2999,11 +2999,29 @@
     var FX_ARC_LEAST = 20, FX_ARC_MOST = 60, FX_ARC_SHARE = 0.12;
     /* a travelling effect rises along a curve: a twelfth of the way, between these */
     var FX_RISE = 42, FX_RISE_MS = 600, FX_TEXT_FIELD = 230, FX_TEXT_LEAST = 14;
+    var FX_WORD_ROOM = 14;
+    /* the room a number needs beside the picture it rises next to (half of a small one, and a little): where the table has
+     * less of it on that side, the number rises on the other */
     /* how far a number rises and how long it stands; the size of an effect on a desk's field, which the design's own sizes of
  * the numbers are for (they shrink with the field and with the card, as an effect does), and the least they keep */
     var FX_LUNGE_MS = 240, FX_RECOIL_MS = 220, FX_DODGE_MS = 300, FX_RECOVER_MS = 450, FX_FAINT_MS = 650, FX_FLIP_MS = 300;
     /* how long each motion of a seat's card takes at speed 1 (the design's 4) */
     var FX_COOL = 70, FX_VOICES = 6;
+    var FX_DODGE_R2 = 360, FX_DODGE_TOP = 95, FX_DODGE_BACK = 220, FX_DODGE_GHOST = 0.34, FX_DODGE_FADED = 0.18, FX_DODGE_SEEN = 0.5,
+        FX_DODGE_REACH = 24, FX_DODGE_SHARE = 0.24, FX_QUIVER_MS = 180, FX_QUIVER_PX = 3;
+    /* the dodge of the second round (the spec's 3.3): 360 ms; aside as far as it goes by 95 and 40 % of the way back by 220; the
+     * picture half-seen at the extreme; its afterimage 0.34, then 0.18, gone by 220; at most 24 px, a 24th of the picture's
+     * width.  The shake of a 决斗's answer: 180 ms, 3 px */
+    var FX_CROSS_MS = 650, FX_CROSS_LIFE = 230, FX_CROSS_GAP = 80, FX_CROSS_MOST = 8, FX_CROSS_LEAST = 4, FX_CROSS_SIDE = 0.16;
+    var FX_CROSS_COLOUR = '#87ffab', FX_CROSS_RIM = '#0d7233';
+    /* the crosses of a recovery (the spec's 3.5): all of them within 650 ms, each 230 ms, 80 ms apart at most; four at least
+     * and eight at most; a 16th of the picture's height, 8 px at least and 19 at most */
+    var FX_SCRAP_LEAD = 240, FX_SCRAP_FLY = 220, FX_SCRAP_SIZE = 1.35, FX_SCRAP_SPAN = 0.58, FX_SCRAP_OFF = [-0.035, 0.049];
+    /* the landing of a card another seat took off one (the spec's 3.1): its copy leaves where it was shown 240 ms after the
+     * cue, flies 220 ms, and the burst SHOWS 1.35 times the width of the pile's card.  The first kit's ``shatter`` fills
+     * 58 hundredths of its frame at its widest (148 of 256 px, measured on the atlas) and its middle stands 9 px left of and
+     * 12.5 px under the frame's own, so the frame is drawn the larger (``FX_SCRAP_SPAN``) and its anchor is moved the other
+     * way (``FX_SCRAP_OFF``): the burst breaks over the middle of the pile's card */
     /* the least time between two sounds of a kind, and how many sound at once at most */
     var FX_VICTORY = 2250;
     /* how long the end of a game that is won is held back for its show at speed 1: the victory's delay (650) and its
@@ -3040,7 +3058,9 @@
         sha: {cut: true},
         sha_fire: {cut: true},
         sha_thunder: {cut: true},
-        tao: {self: 'heal', sound: 'heal'},
+        tao: {sound: 'heal'},
+        // a 桃 shows no ring while it is declared (the second round): the crosses and the number are where its vigour
+        // really comes back (``recovered``)
         jiu: {self: 'fury', tipsy: true},
         // -- the tricks (3.2)
         duel: {duel: true},
@@ -3055,7 +3075,9 @@
         iron_chain: {link: true},
         borrow_sword: {mark: 'seal'},
         fire_attack: {cut: true},
-        dismantle: {atEffect: 'shatter', sound: 'shatter'},
+        // 过河拆桥 plays nothing where its card was taken from (until the second round the card broke on the seat): the card
+        // stands beside the trick on the stage, and where it lies now is the pile's to say (``Show.scrapped``)
+        dismantle: {},
         steal: {atEffect: 'pull'},
         defog: {centre: 'wind'},
         rapid_spin: {self: 'wind'},
@@ -3077,9 +3099,9 @@
      * them; ``mark`` over the first seat it is for (the seal of a 借刀杀人); ``link`` a chain between two of them.  When the
      * rules CONFIRM something: ``landed`` over a seat when a delayed trick comes to lie in its judgement area; ``over``
      * when a hazard (``hazard``) or an aura (``aura``) comes to stand on one; ``atEffect`` when the card it acted on is
-     * shown (the cue ``effect``), with ``mist`` a breath of fog beside it; ``weather`` and ``terrain`` the layer they stand
-     * on.  And ``tipsy``, the weak glow a 酒 leaves; ``sound``, what is heard when it is used -- or, with ``atEffect``,
-     * as it acts */
+     * shown (the cue ``effect``: a 顺手牵羊 draws it away), with ``mist`` a breath of fog beside it; ``weather`` and
+     * ``terrain`` the layer they stand on.  And ``tipsy``, the weak glow a 酒 leaves; ``sound``, what is heard when it is
+     * used -- or, with ``atEffect``, as it acts */
     var OVER_FX = {};
     /* what is played over a seat when a hazard or an aura comes to stand on it, by the id of its kind (``CARD_FX``) */
     Object.keys(CARD_FX).forEach(function (kind) {
@@ -3157,6 +3179,23 @@
         return box && box.width ? {left: box.left - this.box.left, top: box.top - this.box.top, width: box.width, height: box.height} : null;
     };
 
+    /** What the kit says of the atlas ``id``: the first kit's manifest, or the atlases of the second pack (``kit.r2``: the
+     * catalog's own fields -- its ``kind`` says whether it plays once, loops, or is the snowflakes' twelve styles --, its
+     * ``pivot`` where it is anchored).  An id is had once across the two; null where neither has it. */
+    function atlasOf(kit, id) {
+        return (kit && (kit.manifest[id] || (kit.r2 && kit.r2.atlases && kit.r2.atlases[id]))) || null;
+    }
+
+    /** The frame of an atlas at ``elapsed`` ms of it: of one that loops, the turn it is in; of one that plays once, none once it
+     * is over (−1).  The snowflakes are no animation: a style is chosen (``variant``), never a frame by time. */
+    function frameOf(entry, elapsed, variant) {
+        var turn;
+        if (entry.kind === 'variants') return Math.max(0, Math.min(entry.frames - 1, Math.floor(variant || 0)));
+        if (elapsed < 0 || (!entry.loop && elapsed >= entry.durationMs)) return -1;
+        turn = (elapsed / entry.durationMs) % 1;
+        return Math.floor(turn * entry.frames) % entry.frames;
+    }
+
     /** The canvas over the table and my own card: the kit's atlases, the numbers that rise and a few strokes of its own
      * (the design's 11). */
     function BattleFx(canvas, kit, base, state) {
@@ -3195,7 +3234,7 @@
      * and kept: on a page that is short of power the least recently used are let go of.  One that cannot be read is not
      * asked for again. */
     BattleFx.prototype.need = function (id) {
-        var fx = this, entry = this.kit && this.kit.manifest[id], image;
+        var fx = this, entry = atlasOf(this.kit, id), image;
         if (!entry || !root.Image) return;
         if (this.images[id]) {
             this.order.splice(this.order.indexOf(id), 1);
@@ -3234,13 +3273,15 @@
      * take it back (the show of a trick a 无懈可击 stopped).  Nothing where the kit has no such effect, in 极速, or where the
      * page asked that nothing move. */
     BattleFx.prototype.play = function (id, options) {
-        var entry = this.kit && this.kit.manifest[id], job;
+        var entry = atlasOf(this.kit, id), job;
         options = options || {};
         if (!entry || this.failed[id] || this.state.reduced || this.state.mode === 'fast') return null;
         job = {effect: id, at: options.at || null, from: options.from || null, to: options.to || null, plate: options.plate || null,
                delay: options.delay || 0, duration: options.duration || entry.durationMs, scale: options.scale || 1,
                rotation: options.rotation === undefined ? null : options.rotation,
-               alpha: options.alpha === undefined ? 1 : options.alpha, tag: options.tag || null, start: null, asked: null};
+               alpha: options.alpha === undefined ? 1 : options.alpha, tag: options.tag || null, start: null, asked: null,
+               sound: options.sound || null};
+        /* ``sound``: what is heard as the job's first frame is drawn (a burst that lands when a card reaches the pile), once */
         this.jobs.push(job);
         while (this.jobs.length > FX_JOBS_MOST) {
             this.jobs.shift();
@@ -3265,6 +3306,61 @@
         this.jobs.push(job);
         return job;
     };
+
+    /** Green crosses twinkle over the picture at ``at`` -- ``amount`` is what came back: three and as many, four at least and
+     * eight at most --, each its 230 ms, the next 80 ms after the one before at most, all within 650 ms; where each stands
+     * comes from ``seed``, that a model drawn again shows them at the same places (``Show.crosses``).  ``plate`` bounds them
+     * as it bounds an effect.  Nothing where nothing is to move or in 极速: the number alone says what came back. */
+    BattleFx.prototype.twinkle = function (at, options) {
+        options = options || {};
+        if (!this.kit || this.state.reduced || this.state.mode === 'fast') return null;
+        var job = {crosses: Math.max(1, Math.floor(options.amount || 1)), seed: options.seed || 0, at: at || null, plate: options.plate || null,
+                   delay: options.delay || 0, duration: options.duration || FX_CROSS_MS, tag: options.tag || null, start: null};
+        this.jobs.push(job);
+        while (this.jobs.length > FX_JOBS_MOST) {
+            this.jobs.shift();
+            this.lost += 1;
+        }
+        return job;
+    };
+
+    /** How many crosses a recovery of ``amount`` twinkles: three and as many as came back, four at least and eight at
+     * most (the spec's 3.5: ``clamp(3 + delta, 4, 8)``). */
+    BattleFx.prototype.crossCount = function (amount) {
+        return Math.max(FX_CROSS_LEAST, Math.min(FX_CROSS_MOST, 3 + Math.floor(amount)));
+    };
+
+    /** One frame of the crosses: ``elapsed`` ms since they began. */
+    BattleFx.prototype.crosses = function (context, job, elapsed) {
+        var box = this.boxOf(job.at), count = this.crossCount(job.crosses), step = Math.min(FX_CROSS_GAP, 420 / (count - 1)), side, part, u, v, x, y, k;
+        if (!box) return;
+        side = Math.max(8, Math.min(19, box.height * FX_CROSS_SIDE));
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        for (var index = 0; index < count; index += 1) {
+            part = (elapsed - job.delay - index * step) / FX_CROSS_LIFE;
+            if (part < 0 || part > 1) continue;
+            u = frac((index * 0.618 + job.seed * 0.373));
+            v = frac(index * 0.36 + job.seed * 0.231);
+            x = box.left + box.width * (0.18 + 0.64 * u);
+            y = box.top + box.height * (0.32 + 0.55 * v - 0.17 * part);
+            k = side * (1 + 0.19 * Math.sin(part * 5));
+            context.globalAlpha = Math.max(0, Math.min(1, part * 6, (1 - part) * 2.3));
+            cross(context, x, y, k, 0.26, FX_CROSS_RIM, 1.5);               // a thin rim of dark green under it
+            cross(context, x, y, k, 0.26, FX_CROSS_COLOUR, 0);
+        }
+        context.restore();
+    };
+
+    function cross(context, x, y, k, share, colour, grow) {
+        context.fillStyle = colour;
+        context.fillRect(x - (k / 2 + grow), y - (k * share / 2 + grow), k + 2 * grow, k * share + 2 * grow);
+        context.fillRect(x - (k * share / 2 + grow), y - (k / 2 + grow), k * share + 2 * grow, k + 2 * grow);
+    }
+
+    function frac(value) {
+        return value - Math.floor(value);
+    }
 
     /** A stroke of the page's own, where the kit has no atlas: ``ring`` (a judgement: a ring round the card turned over,
      * in the colour of what it came out), ``link`` (a chain between two points) or ``sparks`` (a few motes leaving a point
@@ -3350,8 +3446,13 @@
             if (time >= job.start + job.duration) return;
             live.push(job);
             if (time < job.start) return;
+            if (job.sound) {
+                job.sound = null;                   // heard once: as the burst's first frame is drawn
+                if (page.onSound) page.onSound(job.effect);
+            }
             if (job.text) page.write(context, job, (time - job.start) / job.duration);
             else if (job.stroke) page.sketch(context, job, (time - job.start) / job.duration);
+            else if (job.crosses) page.crosses(context, job, time - job.start);
             else page.blit(context, job, (time - job.start) / job.duration);
         });
         context.restore();
@@ -3361,7 +3462,7 @@
     /** One frame of an effect: where it stands on its way (the quadratic curve of the design's 7, up by a twelfth of
      * the way), turned as it goes, in the size of the field; the frame is ``min(11, floor(t * 12))``. */
     BattleFx.prototype.blit = function (context, job, t) {
-        var entry = this.kit.manifest[job.effect], image = this.images[job.effect];
+        var entry = atlasOf(this.kit, job.effect), image = this.images[job.effect];
         var from = job.from ? this.point(job.from) : null, to = job.to ? this.point(job.to) : null;
         if (!entry || !image) return;                                      // never a frame without its picture
         var point = job.at ? this.point(job.at) : null, x, y, angle = job.rotation === null ? 0 : job.rotation;
@@ -3380,21 +3481,23 @@
             y = point.y;
         }
         size = this.sizeOf(job.scale, job.plate);
-        frame = Math.min(entry.frames - 1, Math.floor(t * entry.frames));
+        frame = frameOf(entry, t * (job.duration || entry.durationMs), job.variant);
+        if (frame < 0) return;
         context.save();
         context.translate(x, y);
         context.rotate(angle);
         context.globalAlpha = job.alpha;
         context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
         context.drawImage(image, (frame % entry.columns) * entry.frameWidth, Math.floor(frame / entry.columns) * entry.frameHeight,
-                          entry.frameWidth, entry.frameHeight, -size / 2, -size / 2, size, size);
+                          entry.frameWidth, entry.frameHeight, -(entry.pivot ? entry.pivot[0] : 0.5) * size, -(entry.pivot ? entry.pivot[1] : 0.5) * size,
+                          size, size);
         context.restore();
     };
 
     /** One frame of a number: written with a dark rim -- never the colour alone -- 12 px above the middle of the portrait
      * it is about, rising ``FX_RISE`` and going out; where nothing is to move it stands and goes out. */
     BattleFx.prototype.write = function (context, job, t) {
-        var point = this.point(job.at), settle = Math.min(1, t * 5), size = job.size, top;
+        var point = this.point(job.at), settle = Math.min(1, t * 5), size = job.size, top, start;
         if (!point) return;
         if (job.scale > 1) size = job.size * (1 + (job.scale - 1) * (1 - settle));
         context.save();
@@ -3405,10 +3508,12 @@
         context.lineWidth = Math.max(3, size * 0.17);
         context.strokeStyle = FX_OUTLINE;
         context.globalAlpha = Math.min(1, (1 - t) * 3);
-        /* the number rises ``FX_RISE``; where that would take it past the top of the field (a seat of the top row of a
-         * phone stands at the table's edge) it ends just inside instead, and so begins lower */
+        /* the number rises ``FX_RISE`` from 12 px above its anchor; where that would begin or end past the top of the field
+         * (a seat of the top row of a phone stands at the table's edge, and the anchor of a recovery's number is the top
+         * corner of its picture) it begins just inside instead, and rises over what is left to the edge */
         top = this.state.field.top - this.box.top + size / 2 + 2;
-        point.y -= 12 + (this.state.reduced ? 0 : Math.max(0, Math.min(FX_RISE, point.y - 12 - top)) * (1 - (1 - t) * (1 - t)));
+        start = Math.max(point.y - 12, top);
+        point.y = start - (this.state.reduced ? 0 : Math.max(0, Math.min(FX_RISE, start - top)) * (1 - (1 - t) * (1 - t)));
         context.strokeText(job.text, point.x, point.y);
         context.fillStyle = job.colour;
         context.fillText(job.text, point.x, point.y);
@@ -3922,8 +4027,18 @@
         return found;
     }
 
+    function pileNow(model) {
+        /* the top of the discard pile, as the model has it */
+        var table = (model && model.table) || {};
+        return {id: table.discard_top ? table.discard_top.id : null};
+    }
+
     function inList(list, item) {
         return !!list && list.indexOf(item) >= 0;
+    }
+
+    function easeOut(u) {
+        return 1 - (1 - u) * (1 - u);
     }
 
     /** How much a blow took, from what its cue says of it (``−2``, and ``0`` where the rules say nothing was lost); null
@@ -3954,7 +4069,10 @@
         };
         /* what the canvases and the sounds are told at every frame: the level of the show, what the page asked, where
          * the table stands */
+        var show = this;
         this.front = new BattleFx(page.nodes.fxFront, null, page.client.art, this.state);
+        this.front.onSound = function (name) { show.sound(name); };
+        /* what a job carries (``sound``) is heard as its first frame is drawn */
         this.back = new FieldFx(page.nodes.fxBack, null, page.client.art, this.state);
         this.sounds = new FxSounds(page.client.art, null);
         this.sounds.state = this.state;
@@ -4007,6 +4125,14 @@
         this.count = 0;
         this.told = null;
         this.held = 0;
+        this.pile = null;
+        /* the top of the discard pile as the model before had it: what says a card taken off a seat lies on the pile
+         * now (``onPile``) */
+        this.ghosts = {};
+        /* the pictures the canvas draws in place of their own on the cards, by seat: ``{kind, at, ms, …}`` -- a dodge, the
+         * shake of a 决斗's answer */
+        this.duels = [];
+        /* the 决斗 being resolved, the innermost last */
         this.front.clear();
         this.front.standing = [];
         this.back.set(null, null);
@@ -4128,6 +4254,7 @@
         } catch (error) {
             front.jobs = [];
             front.standing = [];
+            this.dropGhosts();
             this.fault(error);
         }
         try {
@@ -4221,6 +4348,9 @@
         now = seatsNow(model);
         if (this.before) this.tell(model, now);
         this.before = now;
+        /* what the model's news made (a 闪: the copy of a picture the canvas draws from now on) stands from this frame: the
+         * list of what stands is made again after the news, not before it alone */
+        this.standing(model);
         this.wake();
         if (root.document) {
             /* what a probe of the page reads off its element: the frames drawn, what was dropped for want of room */
@@ -4245,6 +4375,9 @@
         this.equipping = null;
         this.field = null;
         this.held = 0;
+        this.pile = null;
+        this.ghosts = {};
+        this.duels = [];
     };
 
     Show.prototype.sound = function (name) {
@@ -4329,8 +4462,8 @@
 
     // the cards of the seats: what they do
 
-    var MOTION_MS = {lunging: FX_LUNGE_MS, recoiling: FX_RECOIL_MS, stung: FX_RECOIL_MS, dodging: FX_DODGE_MS,
-                     recovering: FX_RECOVER_MS, falling: FX_FAINT_MS, flipping: FX_FLIP_MS};
+    var MOTION_MS = {lunging: FX_LUNGE_MS, recoiling: FX_RECOIL_MS, stung: FX_RECOIL_MS, dodging: FX_DODGE_R2,
+                     falling: FX_FAINT_MS, flipping: FX_FLIP_MS};
     /* how long each motion of a card takes at speed 1 */
 
     Show.prototype.ms = function (base) {
@@ -4375,12 +4508,214 @@
         this.act(target, 'recoiling', {x: -way.x / way.length * reach, y: -way.y / way.length * reach});
     };
 
-    /** The card of ``target`` steps aside of the way from ``source``, across it by 12 to 24 px, half-seen (闪避). */
-    Show.prototype.sidestep = function (target, source) {
-        var way = this.way(source, target), reach, side = (this.dodges[target] || {count: 0}).count % 2 ? -1 : 1;
-        if (!way || way.length < 1) return this.act(target, 'dodging');
-        reach = Math.min(24, Math.max(12, way.length * 0.05));
-        this.act(target, 'dodging', {x: -way.y / way.length * reach * side, y: way.x / way.length * reach * side});
+    /** The picture of the seat ``id`` as the canvas over the table can draw it: its sprite (the page's own image), or the
+     * portrait its card shows as a background -- decoded once more for the canvas, asked for the first time it is wanted
+     * (``pictures``; every seat is asked at every model, long before anything needs it).  Null where there is none, or where
+     * it is not decoded yet. */
+    Show.prototype.pictureOf = function (id) {
+        var plate = this.page.plateOf(id), part = plate && (plate.querySelector('.sk-sprite') || plate.querySelector('.sk-portrait'));
+        var found, url, image;
+        if (!part || !root.Image) return null;
+        if (part.classList.contains('sk-sprite')) {
+            return part.complete && part.naturalWidth ? {image: part, part: part, sprite: true} : null;
+        }
+        found = /url\((['"]?)(.*?)\1\)/.exec((root.getComputedStyle ? root.getComputedStyle(part).backgroundImage : '') || '');
+        /* the layers as the style sheet lists them: the veil, the portrait (the one address), the ground */
+        if (!found) return null;
+        url = found[2];
+        this.pictures = this.pictures || {};
+        image = this.pictures[url];
+        if (!image) {
+            image = new Image();
+            image.src = url;
+            this.pictures[url] = image;
+            return null;
+        }
+        return image.complete && image.naturalWidth ? {image: image, part: part, sprite: false} : null;
+    };
+
+    /** The box of the picture of the seat ``id`` on the page: the sprite's, or the portrait's. */
+    Show.prototype.pictureBox = function (id) {
+        var plate = this.page.plateOf(id), part = plate && (plate.querySelector('.sk-sprite') || plate.querySelector('.sk-portrait'));
+        var box = part && part.getBoundingClientRect();
+        return box && box.width ? box : null;
+    };
+
+    /** The ghost of the seat ``id`` while it is on: one whose picture there is, and whose time is not over. */
+    Show.prototype.livingGhost = function (id) {
+        var ghost = this.ghosts[id];
+        return !!(ghost && ghost.picture && this.time - ghost.at < ghost.ms);
+    };
+
+    Show.prototype.dropGhosts = function () {
+        /* a frame of the canvas over the cards threw (``paint``): the pictures it draws in place of their own are given back */
+        this.ghosts = {};
+        if (root.document) Object.keys(this.actors).forEach(this.pose, this);
+    };
+
+    /** The picture drawn at (``x``, ``y``) -- the canvas's own coordinates -- as it stands on its card: the sprite whole, the
+     * portrait covering its box, centred and from its top (as the style sheet lays it). */
+    Show.prototype.paintPicture = function (context, picture, x, y) {
+        var box = picture.part.getBoundingClientRect(), image = picture.image, side, sw, sh, fit, veil;
+        if (picture.sprite) {
+            /* as the style sheet fits it in the window: whole, centred, and smaller only where it does not fit */
+            fit = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+            return context.drawImage(image, x + (box.width - image.naturalWidth * fit) / 2, y + (box.height - image.naturalHeight * fit) / 2,
+                                     image.naturalWidth * fit, image.naturalHeight * fit);
+        }
+        side = Math.max(box.width / image.naturalWidth, box.height / image.naturalHeight);
+        sw = box.width / side;
+        sh = box.height / side;
+        context.drawImage(image, (image.naturalWidth - sw) / 2, 0, sw, sh, x, y, box.width, box.height);
+        /* the veil the style sheet lays over the portrait -- its foot kept readable --, for the copy stands over the card's */
+        veil = context.createLinearGradient(0, y, 0, y + box.height);
+        veil.addColorStop(0, 'rgba(17, 44, 38, 0)');
+        veil.addColorStop(0.55, 'rgba(17, 44, 38, 0)');
+        veil.addColorStop(0.75, 'rgba(17, 44, 38, 0.16)');
+        veil.addColorStop(1, 'rgba(17, 44, 38, 0.92)');
+        context.fillStyle = veil;
+        context.fillRect(x, y, box.width, box.height);
+    };
+
+    /** The window of the picture ``picture`` at (``x``, ``y``) as a path -- rounded as the style sheet rounds it --: what
+     * is drawn of the picture on the canvas is kept inside it. */
+    Show.prototype.pathPicture = function (context, picture, x, y) {
+        var box = picture.part.getBoundingClientRect(), radius = 0, found;
+        if (!picture.sprite && root.getComputedStyle) {
+            found = /^([\d.]+)px/.exec(root.getComputedStyle(picture.part).borderTopLeftRadius || '');
+            radius = found ? Math.min(parseFloat(found[1]), box.width / 2, box.height / 2) : 0;
+        }
+        context.beginPath();
+        if (!radius) return context.rect(x, y, box.width, box.height);
+        context.moveTo(x + radius, y);
+        context.arcTo(x + box.width, y, x + box.width, y + box.height, radius);
+        context.arcTo(x + box.width, y + box.height, x, y + box.height, radius);
+        context.arcTo(x, y + box.height, x, y, radius);
+        context.arcTo(x, y, x + box.width, y, radius);
+        context.closePath();
+    };
+
+    /** The picture of a ghost washed pale cyan, on a canvas of its own (made once a dodge): its afterimage. */
+    Show.prototype.tinted = function (ghost) {
+        var picture = ghost.picture, box = picture.part.getBoundingClientRect(), context;
+        if (!ghost.sheet && root.document) {
+            ghost.sheet = document.createElement('canvas');
+            ghost.sheet.width = Math.max(1, Math.round(box.width));
+            ghost.sheet.height = Math.max(1, Math.round(box.height));
+            context = ghost.sheet.getContext('2d');
+            this.paintPicture(context, picture, 0, 0);
+            context.globalCompositeOperation = 'source-atop';
+            context.fillStyle = 'rgba(150, 228, 240, 0.6)';
+            context.fillRect(0, 0, ghost.sheet.width, ghost.sheet.height);
+        }
+        return ghost.sheet || null;
+    };
+
+    /** One frame of a picture the canvas draws in place of its own on the card (``ghosts``), ``time`` on the show's clock: the
+     * dodge -- the picture aside and half-seen, its afterimage where it stood, two lines of speed --, or the shake of a
+     * 决斗's answer. */
+    Show.prototype.ghost = function (context, fx, ghost, time) {
+        var age = time - ghost.at, box = ghost.picture.part.getBoundingClientRect(), sheet, u, back, k, alpha, cx, cy, length;
+        if (age < 0 || age >= ghost.ms || !box.width) return;
+        if (ghost.kind === 'quiver') {
+            k = 1 - age / ghost.ms;
+            context.save();
+            context.globalCompositeOperation = 'source-over';
+            this.pathPicture(context, ghost.picture, box.left - fx.box.left, box.top - fx.box.top);
+            context.clip();
+            this.paintPicture(context, ghost.picture, box.left - fx.box.left + FX_QUIVER_PX * k * Math.sin(age / 28),
+                              box.top - fx.box.top + FX_QUIVER_PX * k * Math.cos(age / 23));
+            context.restore();
+            return;
+        }
+        u = age < FX_DODGE_TOP ? age / FX_DODGE_TOP : (age - FX_DODGE_TOP) / (FX_DODGE_BACK - FX_DODGE_TOP);
+        sheet = age < FX_DODGE_BACK ? this.tinted(ghost) : null;
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        if (sheet) {
+            /* the afterimage: 0.34 and then 0.18, gone by 220 -- inside the window of the picture where it stood */
+            context.globalAlpha = age < FX_DODGE_TOP ? FX_DODGE_GHOST + (FX_DODGE_FADED - FX_DODGE_GHOST) * u : FX_DODGE_FADED * (1 - u);
+            this.pathPicture(context, ghost.picture, box.left - fx.box.left, box.top - fx.box.top);
+            context.clip();
+            context.drawImage(sheet, box.left - fx.box.left, box.top - fx.box.top, box.width, box.height);
+            context.restore();
+            context.save();
+            context.globalCompositeOperation = 'source-over';
+        }
+        if (age >= FX_DODGE_TOP && age < FX_DODGE_BACK) {
+            /* two lines of speed, behind the picture, going out with the afterimage (outside its window: not kept in it) */
+            cx = box.left + box.width / 2 - fx.box.left;
+            cy = box.top + box.height / 2 - fx.box.top;
+            length = 14 + 8 * (1 - u);
+            context.strokeStyle = 'rgba(160, 232, 244, ' + (0.6 * (1 - u)).toFixed(3) + ')';
+            context.lineWidth = 1.5;
+            context.lineCap = 'round';
+            context.globalAlpha = 1;
+            [-0.28, 0.2].forEach(function (share) {
+                var ox = -ghost.y * box.height * share, oy = ghost.x * box.height * share;       // across the way
+                context.beginPath();
+                context.moveTo(cx + ox - ghost.x * box.width * 0.2, cy + oy - ghost.y * box.width * 0.2);
+                context.lineTo(cx + ox - ghost.x * (box.width * 0.2 + length), cy + oy - ghost.y * (box.width * 0.2 + length));
+                context.stroke();
+            });
+        }
+        /* the picture itself: aside as far as it goes by 95, 40 % of the way back by 220, home by 360; half-seen at the extreme.
+         * The way home is its own stretch, from 220 to 360 (``back``): measured from 95 like the way back, it stood at its end
+         * the moment it began -- the picture snapped home at 220 and went on past it to the other side */
+        back = age < FX_DODGE_BACK ? 0 : (age - FX_DODGE_BACK) / (FX_DODGE_R2 - FX_DODGE_BACK);
+        k = age < FX_DODGE_TOP ? easeOut(u) : age < FX_DODGE_BACK ? 1 - 0.6 * u : 0.4 * (1 - back);
+        alpha = age < FX_DODGE_TOP ? 1 + (FX_DODGE_SEEN - 1) * u : age < FX_DODGE_BACK ? FX_DODGE_SEEN + (0.8 - FX_DODGE_SEEN) * u : 0.8 + 0.2 * back;
+        context.restore();
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = alpha;
+        this.pathPicture(context, ghost.picture, box.left - fx.box.left + ghost.x * k, box.top - fx.box.top + ghost.y * k);
+        context.clip();
+        this.paintPicture(context, ghost.picture, box.left - fx.box.left + ghost.x * k, box.top - fx.box.top + ghost.y * k);
+        context.restore();
+    };
+
+    /** The seat ``target`` gets out of the way of what ``source`` dealt (闪避; the spec's 3.3): only its PICTURE moves -- aside
+     * of the way from ``source``, across it, towards the side where it keeps the most room inside the field, by 24 px at
+     * most and a 24th of its width -- and comes back; half-seen at the extreme, with its afterimage where it stood for the
+     * first 220 ms.  The canvas over the table draws both (``ghost``) and the picture's own on the card is hidden meanwhile
+     * (``is-ghosting``); the frame, the name and the count of the hand stay where they are.  Where the picture is not decoded
+     * yet only the card's own class says the dodge.  A second 闪 while one is on begins anew: the copy before is let go. */
+    Show.prototype.afterimage = function (target, source) {
+        var way = this.way(source, target), box = this.pictureBox(target), field = this.state.field, best = null, reach;
+        if (!way || way.length < 1 || this.state.reduced || this.state.mode === 'fast') return this.act(target, 'dodging');
+        [1, -1].forEach(function (sign) {
+            var x = -way.y / way.length * sign, y = way.x / way.length * sign;
+            var room = box && field.width ? Math.min(x > 0 ? (field.left + field.width - box.right) / x : x < 0 ? (box.left - field.left) / -x : Infinity,
+                                                     y > 0 ? (field.top + field.height - box.bottom) / y : y < 0 ? (box.top - field.top) / -y : Infinity) : Infinity;
+            if (!best || room > best.room) best = {x: x, y: y, room: room};
+        });
+        reach = Math.max(0, Math.min(FX_DODGE_REACH, box ? box.width * FX_DODGE_SHARE : FX_DODGE_REACH, best.room));
+        this.act(target, 'dodging', {x: best.x * reach, y: best.y * reach});
+        this.ghosts[target] = {kind: 'dodge', at: this.time, ms: FX_DODGE_R2, x: best.x * reach, y: best.y * reach, picture: this.pictureOf(target)};
+        this.pose(target);
+    };
+
+    /** The picture of the seat ``id`` shakes by 3 px for a moment: a 杀 of a 决斗 answered, no blood drawn (the spec's 3.4). */
+    Show.prototype.quiver = function (id) {
+        var show = this;
+        this.ghosts[id] = {kind: 'quiver', at: this.time, ms: FX_QUIVER_MS, picture: this.pictureOf(id)};
+        this.pose(id);
+        this.later(function () { show.pose(id); }, this.ms(FX_QUIVER_MS) + 40);
+    };
+
+    /** Just outside the top right corner of the picture of the seat ``id``: where the number of a recovery rises (the spec's
+     * 3.5: apart from the crosses, over the picture's edge).  Where the table ends too near that corner -- a plate of a tall
+     * phone's side column stands at the table's edge, and nothing is drawn outside the table --, the top left corner instead;
+     * where neither side has the room, just inside the top right corner. */
+    Show.prototype.edgeOf = function (id) {
+        var box = this.pictureBox(id), field = this.state.field;
+        if (!box) return this.figure(id);
+        if (field.width && field.left + field.width - box.right < FX_WORD_ROOM) {
+            if (box.left - field.left >= FX_WORD_ROOM) return {x: box.left - 2, y: box.top + 4};
+            return {x: box.right - FX_WORD_ROOM, y: box.top + 4};
+        }
+        return {x: box.right + 2, y: box.top + 4};
     };
 
     /** Put the motion of the seat ``id`` on its card as the card stands now.  A card is made again whenever what it shows
@@ -4391,7 +4726,13 @@
         if (!root.document) return;
         plate = this.page.plateOf(id);
         if (!plate) return;
-        plate.classList.remove('is-lunging', 'is-recoiling', 'is-stung', 'is-dodging', 'is-recovering', 'is-falling', 'is-flipping');
+        plate.classList.remove('is-lunging', 'is-recoiling', 'is-stung', 'is-dodging', 'is-recovering', 'is-falling', 'is-flipping', 'is-ghosting');
+        /* while the canvas draws the picture of this seat in place of its own (``ghosts``), the one on the card is hidden */
+        var ghost = !!this.livingGhost(id), picture = plate.querySelector('.sk-portrait');
+        plate.classList.toggle('is-ghosting', ghost);
+        /* the portrait's own word on itself (``--sk-portrait`` may be named on the card or on the element): the element's
+           class is what turns it off */
+        if (picture) picture.classList.toggle('is-ghosting', ghost);
         if (!motion) return;
         left = motion.at + motion.ms - Date.now();
         if (left <= 0) {
@@ -4419,6 +4760,8 @@
             var states = seat.states.map(function (one) { return one.id; });
             var local = seat.environment || [];
             show.actors[seat.id] = show.actors[seat.id] || {};
+            show.pictureOf(seat.id);
+            /* the picture asked for in good time (``pictureOf``): a dodge finds it decoded */
             STANDING.forEach(function (name) { plate.classList.remove(name); });
             if (seat.alive && seat.hp <= 0) plate.classList.add('is-dying');
             if (inList(states, 'chained')) plate.classList.add('is-chained');
@@ -4494,7 +4837,7 @@
     /** The chain between seats that are chained, and the fine dashed way from my card to a seat I chose for what is down
      * (the design's 7).  Read again whenever the model is drawn. */
     Show.prototype.standing = function (model) {
-        var page = this.page, show = this, list = [], chained = [], mine;
+        var page = this.page, show = this, list = [], chained = [], mine, time = this.time;
         if (!root.document) return;
         model.seats.forEach(function (seat) {
             if (seat.states.some(function (one) { return one.id === 'chained'; })) chained.push(seat.id);
@@ -4528,6 +4871,22 @@
                 }});
             });
         }
+        Object.keys(this.ghosts).forEach(function (id) {
+            var ghost = show.ghosts[id];
+            if (time - ghost.at >= ghost.ms) delete show.ghosts[id];
+            if (!ghost.picture || !show.livingGhost(id)) return;
+            list.push({key: 'ghost:' + id, still: false, seat: id, draw: function (context, fx, time) {
+                if (time - ghost.at >= ghost.ms) {
+                    /* its time is over: the entry goes with it, that the canvas ask for no frame for nothing (the next model
+                       makes the list anew) and the picture of the card is given back wherever the class stayed */
+                    delete show.ghosts[id];
+                    fx.standing = fx.standing.filter(function (one) { return one.key !== 'ghost:' + id; });
+                    show.pose(id);
+                    return;
+                }
+                show.ghost(context, fx, ghost, time);
+            }});
+        });
         this.front.standing = list;
     };
 
@@ -4551,6 +4910,7 @@
         this.changed(stage, now, before, struck, open);
         if (fresh && stage.kind === 'result') this.closed();
         if (model.result) this.over(model);
+        this.pile = pileNow(model);
     };
 
     /** One cue of the stage (``presenter.stage``): what was used, answered, put on, judged, lost. */
@@ -4566,7 +4926,7 @@
         else if (stage.kind === 'response') this.answered(stage.actor, last, stage.name);
         else if (stage.kind === 'negate') this.nullified(stage);
         else if (stage.kind === 'rescue') this.saved(stage.actor, last, targets, now);
-        else if (stage.kind === 'effect') this.acted(stage.actor, last);
+        else if (stage.kind === 'effect') this.acted(stage.actor, last, now, before);
         else if (stage.kind === 'damage') this.struck(stage, stage.actor, targets, now, before, struck);
         else if (stage.kind === 'retarget' && this.open) this.retarget(targets);
         else if (stage.kind === 'discard') this.sound('card_move');
@@ -4583,6 +4943,7 @@
         var kind = this.kindOf(card, name), spec = specOf(kind), show = this, big = this.state.mode === 'cinematic' ? 1.3 : 1;
         var open = this.open = {kind: kind, source: source, targets: targets.slice(), told: {}, id: 'u' + (++this.count)};
         if (spec.cut || spec.duel) open.strike = true;
+        if (spec.duel) this.duels.push(open);
         if (spec.self) {
             this.at(source, spec.self, {scale: big, tag: open.id});
             open.rung = true;
@@ -4595,6 +4956,8 @@
         if (spec.tipsy) this.tipsy[source] = this.turn();
         if (spec.sound && !spec.atEffect) this.sound(spec.sound);
         else if (card && card.category === 'trick') this.sound('card_move');     // a card that acts later is heard as it acts
+        /* the card's own sound was heard here (a 桃): what it confirms with the next model is not heard a second time */
+        open.rung = !!(spec.sound && !spec.atEffect);
     };
 
     Show.prototype.link = function (from, to, tag) {
@@ -4630,8 +4993,7 @@
             open.told[actor] = 'dodged';
             /* the dodges of a seat in one turn are counted: at the second the state is lit once (连续闪避, the design's 8) */
             this.dodges[actor] = {turn: this.turn(), count: this.dodges[actor] && this.dodges[actor].turn === this.turn() ? this.dodges[actor].count + 1 : 1};
-            this.at(actor, 'dodge');
-            this.sidestep(actor, open.source);
+            this.afterimage(actor, open.source);
             if (this.dodges[actor].count === 2) {
                 this.word(actor, '连续闪避', {colour: FX_MISSED, size: 18, delay: 120});
             }
@@ -4645,8 +5007,9 @@
             return;
         }
         if (open.kind === 'duel' && inList(KILLS, kind)) {
-            this.between(open.source, open.targets[0], 'duel');
-            this.lunge(actor, actor === open.source ? open.targets[0] : open.source);
+            /* the next 杀 of the 决斗: nothing bursts while no blood is drawn -- the picture of the one that played it shakes
+             * by 3 px (the spec's 3.4); the burst is the blow's own (``cut``) */
+            this.quiver(actor);
             this.sound('slash');
             return;
         }
@@ -4686,12 +5049,11 @@
         this.sound('shield');
     };
 
-    /** A 桃 while a seat is dying (the cue ``rescue``): its light over the seat that is saved; the number rises when its
-     * vigour really does (``recovered``). */
+    /** A 桃 while a seat is dying (the cue ``rescue``): it is heard; the crosses and the number come where its vigour
+     * really does (``recovered``) -- no ring here since the second round. */
     Show.prototype.saved = function (actor, card, targets, now) {
         var show = this, dying = targets.length ? targets : Object.keys(now).filter(function (id) { return now[id].alive && now[id].hp <= 0; });
         dying.forEach(function (id) {
-            show.at(id, 'heal', {scale: 0.8});
             show.saving[id] = actor;
             show.figures.saves[actor] = (show.figures.saves[actor] || 0) + 1;
             if (show.open && inList(show.open.targets, id) && !show.open.told[id]) show.open.told[id] = 'saved';
@@ -4699,22 +5061,77 @@
         if (dying.length) this.sound('heal');
     };
 
-    /** The card a trick acted on is shown beside it (the cue ``effect``): broken where it lay (过河拆桥), drawn from the
-     * one it was taken from to the one who takes it (顺手牵羊). */
-    Show.prototype.acted = function (actor, card) {
-        var open = this.open, spec = open && specOf(open.kind), holder;
-        if (!open || !card) return;
-        if (spec.atEffect) {
-            holder = this.holderOf(card.id) || open.targets[0] || actor;
-            if (open.kind === 'steal') {
-                this.front.play('pull', {from: this.figure(holder), to: this.figure(actor), scale: 0.9});
-                this.sound('card_move');
-                this.gainedBy = {from: holder, to: actor, card: card.id};
-            } else {
-                this.at(holder, spec.atEffect, {});
-                if (spec.sound) this.sound(spec.sound);
-            }
+    /** The card on the discard pile (the page's own node), or null where the page shows none. */
+    Show.prototype.pileCard = function () {
+        var piles = this.page.nodes && this.page.nodes.piles, pile = piles && piles.children && piles.children[1];
+        return pile && pile.querySelector ? pile.querySelector('.sk-card') : null;
+    };
+
+    /** The middle of the card on the discard pile, wherever the page puts it. */
+    Show.prototype.pilePoint = function () {
+        var card = this.pileCard(), box = card && card.getBoundingClientRect();
+        return box && box.width ? {x: box.left + box.width / 2, y: box.top + box.height / 2} : null;
+    };
+
+    /** Whether the pile says the card ``cardId`` lies on it NOW: its top is this card, and it was not the top before (the
+     * spec's 3.1: the same settlement, the top changed, the same card).  Another card on top says nothing (a batch where it is
+     * not the last, a card that went elsewhere), and so does a top that was already this card -- whatever the pile did. */
+    Show.prototype.onPile = function (cardId) {
+        var table = this.client.model && this.client.model.table, top = table ? table.discard_top : null;
+        return !!(cardId && top && top.id === cardId && (!this.pile || this.pile.id !== cardId));
+    };
+
+    /** A card was taken off a seat by another's doing -- the card 过河拆桥 shows beside itself on the stage (``from`` null:
+     * the copy leaves the stage), or an equipment a skill made go (``from``: the box its chip had) -- and the pile says it lies
+     * on it now (``onPile``): a copy of it flies to the pile (``Page.flyToPile``) and breaks as it lands -- the first kit's
+     * ``shatter``, showing 1.35 times the pile card's width (``FX_SCRAP_SPAN``), heard once with it.  Where the pile does not
+     * say so nothing breaks, and
+     * nothing is ever played on the seat it was taken from (the spec's 3.1; until this day the card broke on the seat). */
+    Show.prototype.scrapped = function (card, seat, from) {
+        /* ``card`` is the card as the stage shows it, or its id alone (``broken`` keeps the ids of a seat's equipment): of an
+         * id the card is the pile's top -- the proof below says that it is */
+        var id = typeof card === 'string' ? card : card && card.id, pile, box, base, size, show;
+        var key = 'scrap:' + id;
+        if (!id || !this.kit || !this.onPile(id)) return false;
+        if (this.askedNow && key in this.askedNow) return false;           // told once with one model
+        if (this.askedNow) this.askedNow[key] = true;
+        if (typeof card !== 'object' || !card) card = this.client.model.table.discard_top;
+        if (this.state.reduced || this.state.mode === 'fast') {
+            this.sound('shatter');                     // nothing moves there: the card is heard as it lands, once
+            return false;
         }
+        if (this.page.flyToPile) this.page.flyToPile(card, seat, from || null, this.ms(FX_SCRAP_FLY), this.ms(FX_SCRAP_LEAD));
+        pile = this.pileCard();
+        box = pile && pile.offsetWidth ? function () { return pile.getBoundingClientRect(); } : null;
+        base = this.front.sizeOf(1, box);
+        size = Math.max(FX_SIZE_LEAST, FX_SCRAP_SIZE * (box ? box().width : FX_SIZE_LEAST) / FX_SCRAP_SPAN);
+        show = this;
+        this.front.play('shatter', {
+            at: function () {
+                var point = show.pilePoint();
+                return point && {x: point.x - FX_SCRAP_OFF[0] * size, y: point.y - FX_SCRAP_OFF[1] * size};
+            },
+            plate: box, delay: this.ms(FX_SCRAP_LEAD + FX_SCRAP_FLY), scale: Math.max(FX_SIZE_LEAST / base, size / base), sound: 'shatter'});
+        return true;
+    };
+
+    /** The card a trick acted on is shown beside it (the cue ``effect``): drawn from the one it was taken from to the one who
+     * takes it (顺手牵羊); for 过河拆桥 nothing is played on the seat -- what becomes of the card is the pile's to say
+     * (``scrapped``). */
+    Show.prototype.acted = function (actor, card) {
+        var open = this.open, holder, cards = (this.client.model.stage && this.client.model.stage.cards) || [];
+        /* the cue is a 火攻's as well (it shows a card): there nothing is played -- only the two tricks that act on a
+         * card of a seat have a show here */
+        if (!open || !card || (open.kind !== 'steal' && open.kind !== 'dismantle')) return;
+        if (open.kind === 'steal') {
+            holder = this.holderOf(card.id) || open.targets[0] || actor;
+            this.front.play('pull', {from: this.figure(holder), to: this.figure(actor), scale: 0.9});
+            this.sound('card_move');
+            this.gainedBy = {from: holder, to: actor, card: card.id};
+            return;
+        }
+        if (cards.length < 2) return;                 // the trick alone is shown: no card of a seat is named
+        this.scrapped(card, open.targets[0] || actor, null);
     };
 
     Show.prototype.holderOf = function (cardId) {
@@ -4787,8 +5204,10 @@
             }
             this.sound('slash');
         } else if (!kept) {
-            if (open && open.kind === 'duel') this.between(open.source, target, 'duel');
-            this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay, scale: 0.9 * strong}), target);
+            /* a blow of a 决斗 is ONE burst, the kit's golden star, where it lands -- on the card of the seat that took it
+             * (the spec's 3.4): the general burst is not added, and nothing is played between the two seats */
+            if (open && open.kind === 'duel') this.at(target, 'duel', {scale: 0.9 * strong});
+            else this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay, scale: 0.9 * strong}), target);
         }
         if (style && style.sparks && plain && !nature) {      // the hero's own way with a PLAIN 杀: a fire or a thunder one is fire, thunder
             this.seat(this.front.stroke('sparks', {at: at, delay: delay + 120, colour: style.sparks, count: 8, way: way ? Math.atan2(way.y, way.x) : 0}), target);
@@ -4880,6 +5299,7 @@
             }
             delete show.tipsy[open.source];
         }
+        this.duels = this.duels.filter(function (one) { return one !== open; });
         this.open = null;
         this.gainedBy = null;
     };
@@ -4892,8 +5312,13 @@
             var replaced = is.equips.some(function (card) { return !inList(was.equips, card); });
             /* a card came into its equipment with this model */
             if (!was) return;
-            if (is.hp > was.hp) show.recovered(id, is.hp - was.hp, was);
-            else if (is.hp < was.hp && !struck[id]) show.drained(id, was.hp - is.hp);
+            if (is.hp > was.hp) {
+                /* vigour came back: for a seat that lives on as the same character it is a recovery, whatever its most did
+                 * (a most that moved can only have taken from what the seat had, never given: a difference upwards is real);
+                 * one that was down and stands again is another matter (``revived``), and so is one whose hero is another */
+                if (was.alive && is.alive && is.hero === was.hero) show.recovered(id, is.hp - was.hp, was);
+                else if (!was.alive && is.alive) show.revived(id);
+            } else if (is.hp < was.hp && !struck[id]) show.drained(id, was.hp - is.hp);
             if (was.alive && !is.alive) {
                 show.fallen(id);
                 down = true;                 // its cards go with it: the fall says so, and nothing breaks over it
@@ -4950,22 +5375,35 @@
         return (model.log || []).some(function (line) { return line.kind === 'skill' && this.speaker(line.text, seats) === id; }, this);
     };
 
+    Show.prototype.crosses = function (id, amount) {
+        /* the green crosses of a recovery over the picture of the seat ``id``: three and as many as came back; where each
+         * stands comes of the seat's place and the model's own number, that a model drawn again twinkles at the same places */
+        var show = this, model = this.client.model, index = -1;
+        (model.seats || []).forEach(function (seat, at) { if (seat.id === id) index = at; });
+        return this.seat(this.front.twinkle(function () { return show.pictureBox(id); }, {amount: amount, plate: this.cardOf(id),
+            seed: ((index + 1) * 31 + (Number(model.seq) || 0) % 89) % 97}), id);
+    };
+
     Show.prototype.recovered = function (id, amount, was) {
-        /* vigour came back: a green ring and the number with its plus (one ring: the 桃's own is playing still -- the cue
-         * ``play`` of a 桃 used on oneself, or the ``rescue`` of one played for a dying seat); a seat saved from its end is
-         * said so (绝处逢生) */
-        var saver = this.saving[id], own = this.open && this.open.rung && this.open.source === id && this.open.kind === 'tao';
+        /* vigour came back (the spec's 3.5), whatever brought it back -- a 桃, a skill, the grassy terrain, 治愈铃声 --: green
+         * crosses twinkle over the picture and the exact number rises at its edge; no ring, and the picture does not grow.
+         * Heard once: here, or with the 桃's own cue (the cue ``play`` of a 桃 used on oneself, the ``rescue`` of one played
+         * for a dying seat).  A seat saved from its end is said so (绝处逢生). */
+        var saver = this.saving[id], own = this.open && this.open.rung && this.open.kind === 'tao';
         if (this.open && inList(this.open.targets, id) && !this.open.told[id]) this.open.told[id] = 'healed';
-        if (!saver && !own) {
-            this.at(id, 'heal', {scale: 0.9});
-            this.sound('heal');                           // heard once: here, or with the 桃's own cue
-        }
-        this.word(id, '+' + amount, {colour: FX_RECOVERED, size: 26, delay: 80});
-        this.act(id, 'recovering');
+        if (!saver && !own) this.sound('heal');
+        this.crosses(id, amount);
+        this.word(id, '+' + amount, {colour: FX_RECOVERED, size: 18, at: this.edgeOf(id)});
         if (was.hp <= 0) {
             delete this.saving[id];
             this.banner('local', '绝处逢生', '', id, 900);
         }
+    };
+
+    Show.prototype.revived = function (id) {
+        /* a seat that was down stands again (a skill of its hero's): said so, and no more -- no crosses and no number, for
+         * what came back is no recovery of vigour by a card or a skill of the kind the crosses are for (the spec's 2.2) */
+        this.banner('local', '绝处逢生', '', id, 900);
     };
 
     Show.prototype.drained = function (id, lost) {
@@ -4979,6 +5417,8 @@
         this.at(id, 'faint');
         this.act(id, 'falling');
         delete this.tipsy[id];
+        /* a seat that is down is of no 决斗 any more: what the duel's state is to hold is let go with it */
+        this.duels = this.duels.filter(function (one) { return one.source !== id && !inList(one.targets, id); });
     };
 
     Show.prototype.armoured = function (id) {
@@ -5030,9 +5470,10 @@
         /* a card left a seat's equipment for nowhere on the table by another's doing -- a card or a skill of another seat
          * that makes it go (真实拆除) --: it comes apart there */
         var open = this.open;
-        if (open && specOf(open.kind).atEffect) return;         // shown where it lay by the cue ``effect`` already
-        this.at(id, 'shatter', {});
-        this.sound('shatter');
+        if (open && open.kind === 'dismantle') return;           // a 过河拆桥's own: told with its cue ``effect``
+        /* where the pile says it lies on it now, its copy flies from the slot it had to the pile and breaks as it lands (the
+         * page keeps the box of the chip: ``slotOf``); a card that went elsewhere breaks nowhere */
+        this.scrapped(card, id, this.page.slotOf ? this.page.slotOf(card) : null);
     };
 
     Show.prototype.charged = function (id) {
@@ -5149,6 +5590,7 @@
      * the table stays quiet, no flash for a loss; the end stands at once.  Nothing is held where nothing is shown. */
     Show.prototype.over = function (model) {
         var won = !!(model.result && model.result.outcome === 'win'), show = this, speed = Math.max(1, this.client.speed || 1);
+        this.duels = [];                        // the game is over: no 决斗 goes on (one that was open when the last seat fell)
         if (!this.kit || this.state.reduced || this.state.mode === 'fast' || !won) return;
         this.held = 1;
         this.state.slow = 0.6;
@@ -5167,7 +5609,9 @@
      *  size the design gives for a desk's field, smaller where the field or that card is smaller (as an effect is: the
      *  same measure), never under ``FX_TEXT_LEAST``. */
     Show.prototype.word = function (id, text, options) {
-        return this.seat(this.front.popup(text, this.crest(id), Object.assign({plate: this.cardOf(id)}, options || {})), id);
+        /* ``options.at``: where it stands, where that is not over the middle of the picture (a recovery's number rises from the
+         * picture's edge) */
+        return this.seat(this.front.popup(text, options && options.at ? options.at : this.crest(id), Object.assign({plate: this.cardOf(id)}, options || {})), id);
     };
 
     /** The job is played on the card of the seat ``id``: what a test reads of the show. */
@@ -8181,7 +8625,84 @@
             }
         });
         this.leaving = leaving;
+        // where the chips of equipment stand before the cards are drawn again, by the id of the card each shows: the show
+        // looks the box of one up that left a seat by another's doing, for its copy to fly from (``slotOf``; the chips are
+        // built in the order of the slots, and ``slotIds`` says which card each was built from)
+        var was = this.slotIds || {};
+        this.leftSlots = {};
+        Array.prototype.forEach.call(this.element.querySelectorAll('.sk-plate'), function (plate) {
+            var at = 0;
+            Array.prototype.forEach.call(plate.querySelectorAll('.sk-equip.is-filled'), function (chip) {
+                var card = (was[plate.dataset.id] || [])[at];
+                at += 1;
+                if (card) page.leftSlots[card] = chip.getBoundingClientRect();
+            });
+        });
+        this.slotIds = {};
+        ((model.seats) || []).forEach(function (seat) {
+            page.slotIds[seat.id] = (seat.slots || []).map(function (slot) { return slot.card ? slot.card.id : null; }).filter(Boolean);
+        });
         return found;
+    };
+
+    /** The box the chip of the equipment card ``cardId`` had before the cards were drawn again with the model now (null
+     * where it stood nowhere: it was not on the page, or it is still there). */
+    Page.prototype.slotOf = function (cardId) {
+        var box = this.leftSlots && this.leftSlots[cardId];
+        return box && box.width ? box : null;
+    };
+
+    /** The card on the discard pile (the pile's own node), or null where the page shows none. */
+    Page.prototype.pileCard = function () {
+        var pile = this.nodes.piles && this.nodes.piles.children ? this.nodes.piles.children[1] : null;
+        return pile && pile.querySelector ? pile.querySelector('.sk-card') : null;
+    };
+
+    /** A copy of the card ``card`` flies to the card on the discard pile and is let go as it lands (the battle's show,
+     * the spec's 3.1): it leaves where the chip of its equipment stood (``from``), else where the stage shows it, else --
+     * a card back -- from the card of the seat ``seat``; ``ms`` the flight, after ``delay``, easing out; it lands whole on
+     * the pile's card.  Where that card stands is read again at every frame (the page may be made another size on the
+     * way).  Nothing where the page asked that nothing animate. */
+    Page.prototype.flyToPile = function (card, seat, from, ms, delay) {
+        var page = this, shown = null, box, copy, own, start;
+        if (!card || !this.moves() || !root.requestAnimationFrame) return false;
+        // where the copy leaves
+        if (!from) {
+            Array.prototype.forEach.call(this.nodes.stageCards.children, function (node) {
+                if (node.skCard && node.skCard.id === card.id && node.offsetWidth) shown = node;
+            });
+            from = shown ? shown.getBoundingClientRect() : null;
+        }
+        box = !from ? this.plateOf(seat) : null;
+        box = box && box.offsetWidth ? box.getBoundingClientRect() : null;
+        if (!from && !box) return false;
+        copy = document.createElement('div');
+        copy.className = 'sk-flight';
+        page.element.appendChild(copy);
+        copy.appendChild(cardNode(card, shown ? shown.skSize : 'mini', null, page.client.art));
+        own = copy.firstChild.getBoundingClientRect();
+        if (!own.width) return copy.remove();
+        copy.style.width = own.width.toFixed(1) + 'px';
+        copy.style.height = own.height.toFixed(1) + 'px';
+        start = {x: (from || box).left + (from || box).width / 2, y: (from || box).top + (from || box).height / 2};
+        copy.style.transform = 'translate(' + (start.x - own.width / 2).toFixed(1) + 'px, ' + (start.y - own.height / 2).toFixed(1) + 'px)';
+        var begun = null;
+        var frame = function (time) {
+            var pile = page.pileCard(), to, u, k, x, y, grow;
+            if (begun === null) begun = time + delay;
+            to = pile && pile.offsetWidth ? pile.getBoundingClientRect() : null;
+            if (!to || !to.width) return copy.remove();         // no card on the pile now (the table is gone): it goes quietly
+            u = (time - begun) / ms;
+            if (u >= 1) return copy.remove();                   // landed: the show breaks it where it lies
+            k = u > 0 ? 1 - (1 - u) * (1 - u) : 0;
+            grow = 1 + (to.width / own.width - 1) * k;
+            x = start.x + (to.left + to.width / 2 - start.x) * k - own.width * grow / 2;
+            y = start.y + (to.top + to.height / 2 - start.y) * k - own.height * grow / 2;
+            copy.style.transform = 'translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) scale(' + grow.toFixed(3) + ')';
+            root.requestAnimationFrame(frame);
+        };
+        root.requestAnimationFrame(frame);
+        return true;
     };
 
     /** The card of the seat ``id`` on the page: my own, or one on the table (null where there is none). */

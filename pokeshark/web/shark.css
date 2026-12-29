@@ -1783,7 +1783,9 @@
 
 /* what a seat's card does (the design's 4): the sprite breathes at its own pace while the seat waits; the card goes
    towards its target and comes back (an attack), gives back a few pixels away from a blow and its portrait lights up (受伤),
-   steps aside of a way half-seen (闪避), grows a little (恢复), turns over (翻面) and goes dark when the seat is down.
+   turns over (翻面) and goes dark when the seat is down.  (A 闪 moves the PICTURE alone, on the canvas over the table --
+   the rule ``is-ghosting`` below --, since the second round: until then the whole seat stepped aside half-seen; a recovery grew the
+   portrait by 8 %, and does neither now: the crosses and the number say it.)
    Only the card's own box moves -- never the page --, by ``--sk-motion-x`` and ``-y``; ``--sk-motion-from`` is where a motion
    stands when the card is made again while it lasts (a negative delay, as the lighting of a way: ``.sk-plate.is-struck``).
    Nothing of it where the page asked that nothing animate (the script puts no class on then). */
@@ -1793,7 +1795,12 @@
     50% { transform: translate(-50%, calc(-50% - 2px)) scale(1.02); }
 }
 .sk.has-fx .sk-plate.is-dead .sk-sprite,
-.sk.has-fx .sk-plate.is-lunging .sk-sprite, .sk.has-fx .sk-plate.is-recoiling .sk-sprite, .sk.has-fx .sk-plate.is-dodging .sk-sprite { animation: none; }
+.sk.has-fx .sk-plate.is-lunging .sk-sprite, .sk.has-fx .sk-plate.is-recoiling .sk-sprite { animation: none; }
+/* while the canvas over the table draws the picture of a seat in place of its own (a 闪: the picture aside and its
+   afterimage; the shake of a 决斗's answer -- the class ``is-ghosting``), the picture on the card is not drawn: the frame,
+   the name and the count of the hand stay.  The portrait is turned off on its own element, where its address may be named */
+.sk.has-fx .sk-plate.is-ghosting .sk-sprite { visibility: hidden; }
+.sk-portrait.is-ghosting { --sk-portrait: none !important; }
 /* the seat whose turn it is: its edge breathes, low and slow (until it can be chosen: that outline is the game's) */
 .sk.has-fx .sk-plate.is-current:not(.is-targeted):not(.is-targetable) .sk-seat { animation: sk-current 2600ms ease-in-out infinite; }
 @keyframes sk-current {
@@ -1809,14 +1816,6 @@
 @keyframes sk-recoil { 0% { translate: 0 0; } 30% { translate: var(--sk-motion-x, 0px) var(--sk-motion-y, 0px); } 100% { translate: 0 0; } }
 .sk-plate.is-recoiling .sk-portrait, .sk-plate.is-stung .sk-portrait { animation: sk-light-up var(--sk-motion-ms, 220ms) var(--sk-motion-from, 0s) ease-out both; }
 @keyframes sk-light-up { 0%, 100% { filter: brightness(1); } 30% { filter: brightness(1.45); } }
-.sk-plate.is-dodging .sk-seat { animation: sk-dodge var(--sk-motion-ms, 300ms) var(--sk-motion-from, 0s) ease-out both; }
-@keyframes sk-dodge {
-    0% { translate: 0 0; opacity: 1; }
-    45% { translate: var(--sk-motion-x, 0px) var(--sk-motion-y, 0px); opacity: 0.25; }
-    100% { translate: 0 0; opacity: 1; }
-}
-.sk-plate.is-recovering .sk-portrait { animation: sk-recover var(--sk-motion-ms, 450ms) var(--sk-motion-from, 0s) ease-in-out; transform-origin: 50% 60%; }
-@keyframes sk-recover { 0%, 100% { scale: 1; } 50% { scale: 1.08; } }
 /* a seat goes down: its CARD sinks a few pixels and goes to the look of a seat that is out (the style sheet's own
    ``.is-dead``: 0.55) over the fall -- so that nothing snaps when the motion is over and its class goes */
 .sk-plate.is-falling { animation: sk-fall var(--sk-motion-ms, 650ms) var(--sk-motion-from, 0s) ease-out; }
@@ -1912,5 +1911,6 @@
     .sk.has-fx .sk-plate .sk-sprite, .sk.has-fx .sk-plate.is-current:not(.is-targeted):not(.is-targetable) .sk-seat,
     .sk.has-fx .sk-deck, .sk.has-fx .sk-plate.is-dying .sk-seat, .sk.is-fresh, .sk-banner, .sk-show-first { animation: none; }
     .sk-plate.is-lunging .sk-seat, .sk-plate.is-recoiling .sk-seat, .sk-plate.is-recoiling .sk-portrait, .sk-plate.is-stung .sk-portrait,
-    .sk-plate.is-dodging .sk-seat, .sk-plate.is-recovering .sk-portrait, .sk-plate.is-falling, .sk-plate.is-flipping .sk-seat { animation: none; }
+    .sk-plate.is-falling, .sk-plate.is-flipping .sk-seat { animation: none; }
+    /* (a picture is never given to the canvas where nothing may move: the script puts no ``is-ghosting`` on then) */
 }
