@@ -159,8 +159,8 @@ class HeroCatalogTests(unittest.TestCase):
 
 
 class SetupDataTests(unittest.TestCase):
-    def test_five_modes_and_shared_setup_options_are_declared(self) -> None:
-        self.assertEqual(len(MODES), 5)
+    def test_six_modes_and_shared_setup_options_are_declared(self) -> None:
+        self.assertEqual(len(MODES), 6)
         duel = MODE_BY_ID["duel"]
         self.assertEqual((duel.player_count, duel.ai_count, duel.starting_hand_sizes), (2, 1, (4, 4)))
         self.assertEqual(duel.opening_actor, "random")
@@ -212,6 +212,17 @@ class SetupDataTests(unittest.TestCase):
         doudizhu = MODE_BY_ID["two_heroes"]
         # the landlord of 斗地主 starts one vigour above its hero (2026-12-17, the user's word); the peasants do not
         self.assertEqual((doudizhu.lord_current_hp_delta, doudizhu.lord_max_hp_delta), (0, 1))
+
+        arena = MODE_BY_ID["arena"]
+        # 擂台 (2026-12-30): the draft's lord opens, and its first turn draws one card instead of two
+        self.assertEqual(arena.name, "擂台（1v1）")
+        self.assertEqual((arena.player_count, arena.ai_count), (2, 1))
+        self.assertEqual(arena.starting_hand_sizes, (4, 4))
+        self.assertEqual((arena.first_turn_draw_count, arena.initial_seat_distance), (1, 1))
+        self.assertFalse(arena.lord_skills_enabled)
+        self.assertFalse(arena.public_identity)
+        self.assertFalse(arena.identity_counts)
+        self.assertFalse(arena.seat_sides)
 
         self.assertEqual({item.difficulty for item in DIFFICULTIES}, set(Difficulty))
         self.assertEqual(len(HeroSelectionMethod), 3)

@@ -180,7 +180,7 @@ class GameEngine(EnvironmentRules, SkillRules):
             return None
         if self.state.result in {"draw", "unfinished"}:
             return self.state.result
-        if self.state.mode_id == "duel":
+        if self.state.mode_id in {"duel", "arena"}:
             return "win" if self.state.result == "player_side_win" else "loss"
         if self.state.mode_id == "two_heroes":
             won = {"landlord": "landlord_side_win", "peasant": "peasant_side_win"}.get(self._player("P1").identity)
@@ -3577,6 +3577,35 @@ class GameEngine(EnvironmentRules, SkillRules):
                 full_round_passed += 1
         return self._player(dying_id).hp > 0
 
+    def _mount_next(self, player_id: str) -> None:
+        """擂台: the next hero of the seat's bench takes the fallen one's place.  What the fallen one wears and
+        what lay over it is discarded, the hand stays its player's, the new one enters at its own full vigour,
+        and the skills it had are gone with it (the flags the skills keep are the new hero's to begin anew).
+        A hero of the bench that hides behind another's face (索罗亚克's 幻影) hides as it mounts: which hero
+        was decided when the roster was laid out (``engine/match.py``)."""
+        player = self._player(player_id)
+        fallen = self._hero_name(player)
+        for zone_id in (player.equipment_zone_id, player.judgment_zone_id):
+            for card_id in tuple(self._zone(zone_id).card_ids):
+                self._discard_card(card_id)
+        for zone in pile_zones(self.state, player):       # what skills laid over its card goes too
+            for card_id in tuple(zone.card_ids):
+                self._discard_card(card_id)
+        if self.in_state(player_id, "chained"):           # the fallen leave the chain (the chain carries on all the same)
+            self.set_state(player_id, "chained", False)
+        self._environment_player_dies(player_id)          # its environments go too, and the weather and terrain it set
+        hero_id = player.bench_hero_ids[0]
+        hero = HERO_BY_ID[hero_id]
+        player.hero_id = hero_id
+        player.max_hp = hero.base_hp
+        player.hp = hero.base_hp
+        player.armour = hero.armour
+        player.flags = {}
+        player.bench_hero_ids = player.bench_hero_ids[1:]
+        if disguise := self.state.disguise_by_hero.get(hero_id):
+            player.flags["disguise"] = disguise
+        self._append_log(f"{fallen}被击败！{self._hero_name(player)}替其上场。")
+
     def _player_dies(self, player_id: str, killer_id: str | None) -> Generator[Any, Any, None]:
         """A player dies, and what its killer got for it is obtained as any cards are (the skills hear of it); in
         斗地主 the peasant who is left picks how it is made whole, in 欢乐成双 the partner of the pair draws one."""
@@ -3635,6 +3664,12 @@ class GameEngine(EnvironmentRules, SkillRules):
         player = self._player(player_id)
         if not player.alive:
             return
+        if self.state.mode_id == "arena" and player.bench_hero_ids:
+            # 擂台: the fallen hero's side sends the next of its bench at once, and the turn in progress goes on:
+            # the seat never leaves the table (the mount is synchronous, no one observes between), so nothing of
+            # the turn engine has to know of it.  The side whose bench has run out dies the normal way below.
+            self._mount_next(player_id)
+            return
         player.alive = False
         player.identity_public = True
         self._append_log(f"{self._hero_name(player)}阵亡，身份公开。")
@@ -3677,6 +3712,11 @@ class GameEngine(EnvironmentRules, SkillRules):
     def _check_victory(self) -> str | None:
         alive = self.live_players()
         if self.state.mode_id == "duel":
+            if len(alive) <= 1:
+                return "player_side_win" if alive and alive[0].player_id == "P1" else "opposing_side_win"
+        elif self.state.mode_id == "arena":
+            # 擂台: a seat here only reaches this check with its bench run out (the engine mounts the next hero
+            # otherwise): the side that has no hero left to send has lost
             if len(alive) <= 1:
                 return "player_side_win" if alive and alive[0].player_id == "P1" else "opposing_side_win"
         elif self.state.mode_id == "two_heroes":

@@ -11,6 +11,7 @@ from pokeshark.engine.state import CardInstance, ControlType, GamePhase, GameSta
 from pokeshark.data.cards import ALL_CARD_DEFINITIONS, CARD_DEFINITIONS
 from pokeshark.data.heroes import HEROES, HERO_BY_ID, STANDARD_HEROES
 from pokeshark.data.modes import ALL_POOLS, STANDARD_POOL, WILD_POOL, Difficulty, Identity, MODE_BY_ID, heroes_of_pool, split_pool
+from pokeshark.engine.draft import ARENA_FIELD
 
 
 HERO_IDS = tuple(hero.hero_id for hero in HEROES)
@@ -33,6 +34,9 @@ class MatchRoster:
     hero_pool: str = "standard"
     disguise_hero_id: str | None = None
     """The second hero 索罗亚克 is dealt to hide behind (幻影); None where there is none at the table."""
+    opening_seat: str | None = None
+    """The seat that opens the arena's battle: the draft's lord (主公).  None in every other mode, where the
+    mode's ``opening_actor`` says who opens."""
 
 
 def deck_of(hero_pool: str) -> tuple[str, ...]:
@@ -67,17 +71,40 @@ def resolve_roster(
     hero_pool: str = "standard",
     hero_ids: tuple[str, ...] | None = None,
     identities: Mapping[str, str] | None = None,
+    opening_seat: str | None = None,
 ) -> MatchRoster:
     """The roster of a game.  ``hero_ids`` given (the pick of heroes, ``engine/draft.py``): the hero of every seat
     as the draft chose it -- the person's first, then the computer seats' -- and ``identities`` the draft's; the
     heroes are then only checked (known, one each, one a seat), never drawn, and a hero of the pool is not asked
     of them: the lord's legendary draw may name a hero the pool does not hold.  ``player_hero_id`` is the drawn
-    way: the person's own, the rest from the pool."""
+    way: the person's own, the rest from the pool.  The arena (擂台) lays six out instead: the person's three in
+    the order they mount, then the computer's three, and ``opening_seat`` (the draft's lord) opens the battle."""
     if mode_id not in MODE_BY_ID:
         raise ValueError(f"unknown mode: {mode_id}")
     mode = MODE_BY_ID[mode_id]
     random_stream = FixedSeedRandom(seed)
     disguise = None
+    if mode_id == "arena":
+        # the arena is played through its draft alone: six heroes, three a side, in mounting order
+        if hero_ids is None:
+            raise ValueError("the arena is played with the pick of heroes")
+        if len(hero_ids) != 2 * ARENA_FIELD or len(set(hero_ids)) != 2 * ARENA_FIELD \
+                or any(hero_id not in HERO_IDS for hero_id in hero_ids):
+            raise ValueError("the heroes of the pick do not seat this mode")
+        hero_ids = tuple(hero_ids)
+        player_ids = ("P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1)))
+        if opening_seat not in player_ids:
+            raise ValueError("the arena opens at the seat the draft's lord holds")
+        if identities is None or set(identities) != set(player_ids):
+            raise ValueError("the identities of the pick do not seat this mode")
+        if "zoroark" in hero_ids:
+            remaining = [hero_id for hero_id in (POOLS.get(hero_pool) or heroes_of_pool(hero_pool))
+                         if hero_id not in hero_ids]
+            random_stream.shuffle(remaining)
+            disguise = remaining[0] if remaining else None
+        return MatchRoster(mode_id, difficulty, hero_ids[0], tuple(hero_ids),
+                           tuple((player_id, str(identities[player_id])) for player_id in player_ids),
+                           seed, hero_pool, disguise, opening_seat)
     if hero_ids is not None:
         if len(hero_ids) != mode.player_count or len(set(hero_ids)) != len(hero_ids) \
                 or any(hero_id not in HERO_IDS for hero_id in hero_ids):
@@ -146,8 +173,15 @@ def create_match(
     identity_by_player = dict(roster.identities)
     players: list[PlayerState] = []
     canonical_ids = ["P1", *(f"AI{index}" for index in range(1, mode.ai_count + 1))]
+    arena = roster.mode_id == "arena"
     for seat_index, player_id in enumerate(player_ids):
-        hero_id = roster.hero_ids[canonical_ids.index(player_id)]
+        place = canonical_ids.index(player_id)
+        hero_id = roster.hero_ids[place]
+        if arena:
+            # the arena lays six heroes out: the seat's own is the first of its side's three, the other two
+            # wait on its bench in mounting order (engine/gameplay.py mounts them as the one before falls)
+            hero_id = roster.hero_ids[place * ARENA_FIELD]
+            bench = roster.hero_ids[place * ARENA_FIELD + 1:(place + 1) * ARENA_FIELD]
         identity = identity_by_player[player_id]
         hero = HERO_BY_ID[hero_id]
         max_hp = hero.base_hp
@@ -166,6 +200,7 @@ def create_match(
             hand_zone_id=f"{player_id}.hand",
             equipment_zone_id=f"{player_id}.equipment",
             judgment_zone_id=f"{player_id}.judgment",
+            bench_hero_ids=tuple(bench) if arena else (),
             flags=player_flags if roster.mode_id == "two_heroes" and identity == "landlord" else {},
         ))
     zones: dict[str, ZoneState] = {
@@ -185,14 +220,19 @@ def create_match(
             zone_id="draw_pile", visibility=Visibility.HIDDEN,
         ) for definition in deck_definitions(card_packs)
     }
+    disguises: dict[str, str] = {}
     if roster.disguise_hero_id:
-        # 索罗亚克 hides behind a second hero (幻影): which one is in its state, so that a replay comes to the same
+        # 索罗亚克 hides behind a second hero (幻影): which one is in its state, so that a replay comes to the same.
+        # The arena names it for the whole roster (a bench hero mounts later), every other mode for the seated one
+        disguises["zoroark"] = roster.disguise_hero_id
         for player in players:
             if player.hero_id == "zoroark":
                 player.flags["disguise"] = roster.disguise_hero_id
     zones["draw_pile"].card_ids.extend(cards)
     random_stream.shuffle(zones["draw_pile"].card_ids)
-    if mode.opening_actor == "random":
+    if roster.opening_seat is not None:
+        current_player_id = roster.opening_seat
+    elif mode.opening_actor == "random":
         current_player_id = random_stream.choice(tuple(player_ids))
     elif mode.opening_actor == "player":
         current_player_id = "P1"
@@ -204,6 +244,7 @@ def create_match(
         mode_id=roster.mode_id, players=players, cards=cards, zones=zones,
         random_stream=random_stream, phase=GamePhase.PREPARATION,
         current_player_id=current_player_id, card_packs=card_packs,
+        disguise_by_hero=disguises,
     )
     for player in players:
         hand_count = mode.starting_hand_sizes[player.seat_index]

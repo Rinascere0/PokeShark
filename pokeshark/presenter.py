@@ -226,7 +226,7 @@ def display_words(theme: "Theme") -> list[str]:
     does); one it has not is written in the page's own font."""
     return ([card_view(kind.kind_id, theme)["name"] for kind in card_data.CARD_KINDS]
             + [hero_view(hero.hero_id, theme)["name"] for hero in hero_data.HEROES]
-            + list(KEY_WORDS) + list(DRAFT_WORDS))
+            + list(KEY_WORDS) + list(DRAFT_WORDS) + list(ARENA_WORDS))
 
 
 class Theme:
@@ -1139,6 +1139,63 @@ said none."""
 DRAFT_WORDS = ("选择武将", "主公", "队友", "你", "号位", "传说", "已选", "先选", "候选")
 """The fixed words of the draft's screen (the sentences it shows come from the rules' request); the font of the
 theme has to have their letters (``display_words``)."""
+ARENA_WORDS = ("擂台选将", "暗牌", "明牌", "内奸", "对方", "安排上阵", "顺序", "上场", "被击败", "替其上场",
+               "取走了一张", "选了", "拿到了", "请双方各自定下上擂台的顺序", "请从", "张", "名")
+"""The fixed words of the arena's draft screen and of the lines it and the battle say; the font of the theme has
+to have their letters (``display_words``)."""
+
+
+def _arena_draft_asked(request: Mapping[str, Any] | None) -> dict | None:
+    """The request of the arena's draft, as a page answers it -- the same shape any ask carries."""
+    if request is None:
+        return None
+    return {
+        "id": request["id"], "kind": request["kind"], "seat": request["seat"], "prompt": request["prompt"],
+        "title": in_signs(request["title"]), "message": in_signs(request["message"]),
+        "min": request["min"], "max": request["max"], "ms": 0, "context": {},
+        "options": [dict(option, card=None, words=in_signs(option["label"])) for option in request["options"]],
+        "actions": [], "pool": [],
+    }
+
+
+def arena_draft_model(table: Table, view: Mapping[str, Any], draft: Mapping[str, Any], theme: Theme,
+                      seat: str, after: int) -> dict:
+    """The model of the arena's draft (``engine/draft.py`` ``ArenaDraft``): the ten cards as the seat shown knows
+    them -- a dark card by its back unless it is that seat's own --, the picks said so far, and, once the cards
+    have run out, the order its heroes mount in."""
+    told = table.events(seat, after)
+    my_cards = set(draft["my_cards"])
+    cards = [dict(card, hero=hero_view(card["hero"], theme) if card["hero"] else None,
+                  mine=card["hero"] in my_cards and card["hero"] is not None)
+             for card in draft["cards"]]
+    model = {
+        "view": VIEW_VERSION,
+        "draft": {
+            "kind": "arena",
+            "title": in_signs((view.get("request") or {}).get("title") or DRAFT_TITLE),
+            "message": in_signs((view.get("request") or {}).get("message") or ""),
+            "phase": draft["phase"],
+            "first": draft["first"],
+            "lord": draft["lord"],
+            "cards": cards,
+            "my_cards": [hero_view(hero_id, theme) for hero_id in draft["my_cards"]],
+            "turn": draft["turn"],
+            "order": draft.get("order"),
+        },
+        "me": seat,
+        "mode": view["mode"],
+        "mode_name": theme.word("modes", view["mode"], view["mode"]),
+        "difficulty": table.setup.difficulty,
+        "difficulty_name": theme.word("difficulties", table.setup.difficulty, table.setup.difficulty),
+        "seed": table.setup.seed,
+        "art": art_view(theme),
+        "request": _arena_draft_asked(view.get("request")),
+        "log": [_log_line(event, theme) for event in told if event["kind"] == "log"],
+        "sounds": [event["name"] for event in told if event["kind"] == "sound"],
+        "result": None,
+        "seq": view["seq"],
+    }
+    return model
 
 
 def draft_model(table: Table, view: Mapping[str, Any], theme: Theme, seat: str, after: int) -> dict:
@@ -1147,8 +1204,13 @@ def draft_model(table: Table, view: Mapping[str, Any], theme: Theme, seat: str, 
 
     A candidate carries the whole ``hero_view`` -- its portrait and its skills -- for the page to show; the request
     is the page's way to answer (its ``options`` name the same heroes by id).  ``taken`` is the picks the rules
-    have revealed, each with the seat as a line of the log names it (你, the lord, its place)."""
+    have revealed, each with the seat as a line of the log names it (你, the lord, its place).  The arena's draft
+    (``ArenaDraft``) says ``kind`` ``arena`` and shows the ten cards instead -- a dark one by its back, its hero
+    None unless the seat shown holds it -- and, once the cards have run out, the order the person's heroes mount
+    in."""
     draft = view["draft"]
+    if draft.get("kind") == "arena":
+        return arena_draft_model(table, view, draft, theme, seat, after)
     request = view["request"]
     asked = None
     if request is not None:
