@@ -28,8 +28,10 @@ The marks of identity (2026-12-29, the user's word: 标记身份，可选自动 
 identities it cannot see, the label of a hidden role shows the mark instead of the question mark -- a guess by the automatic way
 (``AUTO``: the colour of the role seen through a little, a dashed rim of light, and a question mark for its sign) or the player's
 own (``MANUAL``: the word in the colour of the role on the dark of the card, a dashed rim of that colour and a caret).  Where the
-player marks by hand, the label of every seat that can be marked is a LIST TO CHOOSE FROM, marked or not: its question mark has the
-caret too, a click on it is ``role_clicked`` and not the click of the plate, and what the mouse resting on it says is ``MARK_TIP``.
+player marks by hand, the label of every seat that can be marked OPENS A PICKER, marked or not (``ui/pick.py``: four boxes the size of
+the label, the first over the label itself -- the user's second word of that day, 2026-12-29; until then a menu listed the roles): its
+question mark has the caret too, a click on it is ``role_clicked`` and not the click of the plate, and what the mouse resting on it says
+is ``MARK_TIP``.
 
 Two sizes, one drawing (``SPECS``): the standard card, and the compact one for a table that has not the room.
 
@@ -62,8 +64,8 @@ NAMED, AUTO, MANUAL, UNKNOWN = "named", "auto", "manual", "unknown"
 """What the label of a role is: the role where it is known (``NAMED``), a mark of identity by the automatic way (``AUTO``) or the
 player's own (``MANUAL``), or the question mark of a hidden role that nothing marks (``UNKNOWN``)."""
 CARET = 7
-"""How much room the caret of a label that is a list takes, in pixels."""
-MARK_TIP = "点一下，选一个身份标上（只是给自己看的记号）"
+"""How much room the caret of a label that opens the picker of the marks takes, in pixels."""
+MARK_TIP = "点一下，在身份牌旁边选一个身份标上（只是给自己看的记号）"
 """What the label of a seat that can be marked says while the mouse rests on it, where the player marks by hand."""
 BELIEFS = "电脑的判断："
 """Before what the automatic way believes of a seat, in the tool tip of its card."""
@@ -195,7 +197,7 @@ def _colour(name: str) -> QColor:
 
 
 def _dashed(colour: QColor) -> QPen:
-    """A pen of one pixel, broken: the rim of a label of role that is a guess or a list to choose from (the marks of identity)."""
+    """A pen of one pixel, broken: the rim of a label of role that is a guess or opens the picker (the marks of identity)."""
     pen = QPen(colour, 1)
     pen.setStyle(Qt.CustomDashLine)
     pen.setDashPattern([2.0, 1.6])
@@ -390,7 +392,7 @@ class SeatPlate(QWidget):
     """One seat, a card of the kind ``kind`` (``STANDARD`` or ``COMPACT``) with its room.  ``set_seat`` shows a seat's
     dictionary of the model (``presenter.game_view``); ``set_choosing`` says whether the seat can be clicked for what
     is chosen and whether it is chosen; ``hit`` puts a sentence on the card for a moment.  ``clicked`` carries the id
-    of the seat; ``role_clicked`` the id of a seat whose label of role -- a list to choose from, where the player marks
+    of the seat; ``role_clicked`` the id of a seat whose label of role -- one that opens the picker, where the player marks
     the identities by hand -- was clicked."""
 
     clicked = pyqtSignal(str)
@@ -406,8 +408,8 @@ class SeatPlate(QWidget):
         self._role_box = QRect()              # where the label of the role was painted, in the widget's own pixels
         self._targetable = self._targeted = False
         self._under_mouse = self._pressed = False
-        self._role_pressed = False            # the mouse went down on a label that is a list and has not come up
-        self.setMouseTracking(True)           # the cursor over a label that is a list says so before anything is pressed
+        self._role_pressed = False            # the mouse went down on a label that opens the picker and has not come up
+        self.setMouseTracking(True)           # the cursor over a label that opens the picker says so before anything is pressed
         self._drop = ""                       # what the card being dragged says of this seat (``set_drop``)
         self._bubble = ""
         self._bubble_timer = QTimer(self)
@@ -445,7 +447,7 @@ class SeatPlate(QWidget):
         """Show ``seat``.  ``identities``: the mode has hidden roles, so a seat whose role is not known shows a
         question mark where its role would be.  ``marks``: the model's ``marks`` (the way the page marks the identities,
         ``presenter.RoleMarks``) where it has them -- then the seat's ``mark`` is shown in the place of the question mark,
-        and by the way of the player's own hand the label is a list to choose from."""
+        and by the way of the player's own hand the label opens the picker of the marks."""
         self._seat = seat
         self._identities = identities
         self._marks = marks
@@ -478,12 +480,25 @@ class SeatPlate(QWidget):
     def role_rect(self) -> QRect:
         """Where the mouse finds the label of the role: the label and some room round it, in the widget's own pixels; empty
         where the seat has no label.  Asked of the card before it was ever painted, it says where the label will go."""
-        box = self._role_box if not self._role_box.isEmpty() else (self._role_label()[3].toRect() if self._role_label() else QRect())
+        box = self.role_box()
         return QRect() if box.isEmpty() else box.adjusted(-6, -4, 4, 6)
+
+    def role_box(self) -> QRect:
+        """The label of the role's own box, in the widget's own pixels; empty where the seat has no label.  Asked of the card before
+        it was ever painted, it says where the label will go (``ui/pick.py`` puts the first of its boxes exactly over it)."""
+        box = self._role_box if not self._role_box.isEmpty() else (self._role_label()[3].toRect() if self._role_label() else QRect())
+        return QRect(box)
+
+    def badge_font(self) -> QFont:
+        """The font a badge of the card is written in (the kingdom's, the role's), of the size the card's kind gives it."""
+        badge_font = QFont(self.font())
+        badge_font.setPixelSize(self._spec.badge_px)
+        badge_font.setBold(True)
+        return badge_font
 
     def _role_label(self) -> tuple[str, str, bool, QRectF] | None:
         """What the label of the role of the seat is and where it goes: its word (a guess carries its question mark), its look
-        (``role_look``), whether it is a list to choose from, and its box over the top right corner of the portrait, in the
+        (``role_look``), whether it opens the picker, and its box over the top right corner of the portrait, in the
         widget's own pixels; None where the seat has no label."""
         seat = self._seat
         if seat is None:
@@ -507,7 +522,7 @@ class SeatPlate(QWidget):
         return role, look, listed, QRectF(window.right() - 2 - breadth, window.top() + 2, breadth, self._spec.badge)
 
     def _list_at(self, position: QPoint) -> bool:
-        """Whether ``position`` is on a label that is a list to choose from."""
+        """Whether ``position`` is on a label that opens the picker of the marks."""
         return self.markable() and self.marks_mode() == MANUAL and self.role_rect().contains(position)
 
     def set_choosing(self, targetable: bool, targeted: bool = False) -> None:
@@ -711,7 +726,7 @@ class SeatPlate(QWidget):
             painter.setPen(QColor("#ffffff") if look in (NAMED, AUTO) else rim)
             painter.drawText(words, Qt.AlignCenter, role)
             if listed:
-                # the caret: the label is a list to choose from
+                # the caret: the label opens the picker
                 tip, foot = box.center().y() + 1.5, box.center().y() - 2.5
                 painter.setPen(Qt.NoPen)
                 painter.setBrush(rim)
@@ -945,7 +960,7 @@ class SeatPlate(QWidget):
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton and self._list_at(event.pos()):
-            # the label that is a list: its click opens the marks and is not the click of the plate, be the plate one that can be
+            # the label that opens the picker: its click opens the marks and is not the click of the plate, be the plate one that can be
             # chosen or not
             self._role_pressed = True
             event.accept()
@@ -966,7 +981,7 @@ class SeatPlate(QWidget):
             event.accept()
 
     def mouseMoveEvent(self, event) -> None:
-        """The cursor says what a click comes to: a hand on a label that is a list and on a plate that can be chosen."""
+        """The cursor says what a click comes to: a hand on a label that opens the picker and on a plate that can be chosen."""
         hand = self._list_at(event.pos()) or self._targetable
         self.setCursor(Qt.PointingHandCursor if hand else Qt.ArrowCursor)
 

@@ -560,7 +560,7 @@ class Piles(QWidget):
 class TableView(QWidget):
     """The seats besides mine, the stage and the piles.  ``set_model`` shows a model of ``presenter.game_view``;
     ``set_choosing`` says which seats can be clicked for what is chosen.  ``clicked`` carries the id of a seat whose
-    card was clicked; ``role_clicked`` the id of one whose label of role -- a list to choose from, where the player marks
+    card was clicked; ``role_clicked`` the id of one whose label of role -- the picker of the marks, where the player marks
     the identities by hand (2026-12-29) -- was clicked.  ``layout_name`` says how the seats stand (the module says)."""
 
     clicked = pyqtSignal(str)

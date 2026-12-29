@@ -25,28 +25,20 @@ PICK = "选将"
 """The key that turns the pick of heroes on (2026-12-25, ``engine/draft.py``): the heroes are not drawn -- the game
 asks its modes' candidates and the person (and, for the computer seats, the seed) chooses one each.  Off where
 nothing was kept: a game that does not ask for the pick is laid out as it always was."""
-MARKS = "标记"
-"""The word before the keys of the marks of identity on the row of the role (2026-12-29, the user's word: 标记身份，可选自动 或
-手动): a key for each way, named and explained by the form (``presenter.AUTO`` and ``MANUAL``).  Which is on is the page's to
-keep (``SharkPage``), as the speed is -- it is not a part of the set-up a game is laid out from."""
-
+# (the marks of identity had two keys on the row of the role from the morning of 2026-12-29 -- 自动, 手动 --; since the user's second
+# word of that day the way is chosen among the settings of the game: ``SharkPage._settings_clicked``.  Nothing of them is here.)
 
 class SetupPanel(QFrame):
     """The set-up of a game.  ``start_clicked`` carries what was chosen: ``mode``, ``difficulty``, ``pool`` (which
     heroes are drawn from: the first pool of the form where none is chosen -- for the wild kingdom written with the
     packs that are on, ``wild+B00+E01``), ``hero`` (empty: drawn), ``identity`` (empty: drawn) and ``seed`` (a number
-    or None).  ``leave_clicked``: back to the lobby.  How the page marks the identities it cannot see (``marks``,
-    ``set_marks``; ``marks_changed`` when a key is pressed) is kept apart from it: it is the page's, not the game's."""
+    or None).  ``leave_clicked``: back to the lobby."""
 
     start_clicked = pyqtSignal(dict)
     leave_clicked = pyqtSignal()
     codex_clicked = pyqtSignal()
     """The key that opens the codex (图鉴, ``ui/codex.py``) was pressed; on the page only where the codex has a name
     (``set_codex``)."""
-    marks_changed = pyqtSignal(str)
-    """A key of the marks of identity (``mark_buttons``) was pressed: which way is on now (``presenter.AUTO`` or ``MANUAL``).
-    The page keeps it for the games to come (``SharkPage._marks_chosen``)."""
-
     def __init__(self, form: dict, *, title: str, embedded: bool = False, chosen: dict | None = None, parent=None):
         super().__init__(parent)
         self.setObjectName("SetupPanel")
@@ -187,25 +179,6 @@ class SetupPanel(QFrame):
         for role in form["roles"]:
             self.roles.addItem(role["name"], role["id"])
         role_row.addWidget(self.roles, 1)
-        # the marks of identity (2026-12-29, the user's word: 标记身份，可选自动 或 手动): two keys at the right of the list of
-        # the roles -- 自动 (what is inferred of a hidden seat from what was done in public) and 手动 (the player's own marks) --,
-        # as the key of the pick stands at the right of the heroes.  On the row of the role, so that the page grows no line: a game
-        # of identities alone has hidden identities to mark, and off with the list where the mode has none
-        self.lbl_marks = QLabel(MARKS)
-        self.lbl_marks.setObjectName("MarksWord")
-        role_row.addWidget(self.lbl_marks)
-        self._mark_buttons = QButtonGroup(self)
-        self._mark_buttons.setExclusive(True)
-        for way in form.get("marks", ()):
-            button = QPushButton(way["name"])
-            button.setCheckable(True)
-            button.setProperty("id", way["id"])
-            button.setMinimumHeight(34)
-            button.setToolTip(way.get("note", ""))
-            self._mark_buttons.addButton(button, self._id("marks:" + way["id"]))
-            role_row.addWidget(button)
-            button.toggled.connect(lambda _on=False: self._marks_changed())
-        self.set_marks(presenter.AUTO)
         seed_row = self._row(box, "种子")
         self.seed = QLineEdit()
         self.seed.setPlaceholderText("留空就每局不同")
@@ -417,29 +390,6 @@ class SetupPanel(QFrame):
         self.roles.setEnabled(identities)
         if not identities:
             self.roles.setCurrentIndex(0)
-        # the keys of the marks of identity belong to the row: a mode without hidden identities has nothing to mark
-        for button in self._mark_buttons.buttons():
-            button.setEnabled(identities)
-
-    # -- the marks of identity -------------------------------------------------------------------------------
-
-    def marks(self) -> str:
-        """How the page will mark the identities it cannot see: the way whose key is on (``presenter.AUTO`` where none is,
-        in a form that names no way)."""
-        return self._chosen(self._mark_buttons) or presenter.AUTO
-
-    def set_marks(self, way: str) -> None:
-        """Show the way ``way`` as the one chosen (what was kept from the game before)."""
-        button = self._mark_buttons.button(self._id("marks:" + way))
-        if button is not None:
-            button.setChecked(True)
-
-    def mark_buttons(self) -> list[QPushButton]:
-        """The keys of the two ways, in the form's order."""
-        return list(self._mark_buttons.buttons())
-
-    def _marks_changed(self) -> None:
-        self.marks_changed.emit(self.marks())
 
     def _hero_changed(self) -> None:
         hero = self._heroes.get(self.heroes.currentData())

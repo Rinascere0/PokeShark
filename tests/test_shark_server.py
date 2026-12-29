@@ -306,11 +306,16 @@ class LinkTests(LinkCase):
                          ("manual", {"AI4": None, "AI3": None, "AI2": ("rebel", "manual")}, presenter.RoleMarks("manual", {"AI2": "rebel"})))
         self.assertEqual({key for seat in again["view"]["seats"] for key in seat} - {"markable", "mark", "beliefs"},
                          {key for seat in kept["view"]["seats"] for key in seat} - {"markable", "mark", "beliefs"})
-        # by the automatic way again: what is believed is said once more and the marks are nobody's
+        # by the automatic way again -- the way is changed among the settings of the game (the user's second word of 2026-12-29) --: what
+        # is believed is said once more, nothing of the mark set by hand is shown, and the mark is KEPT; where the way comes back to
+        # 手动, the page saying its marks, it stands again
         self.link.handle({"v": 1, "kind": "marks", "mode": "auto", "roles": {"AI2": "rebel"}})
-        self.assertEqual((self.sent[-1].get("again"), marks_in(self.sent[-1]["view"]), self.link.marks),
-                         (True, {"AI4": None, "AI3": None, "AI2": None}, presenter.RoleMarks()))
+        self.assertEqual((self.sent[-1].get("again"), self.sent[-1]["view"]["marks"]["mode"], marks_in(self.sent[-1]["view"]), self.link.marks),
+                         (True, "auto", {"AI4": None, "AI3": None, "AI2": None}, presenter.RoleMarks("auto", {"AI2": "rebel"})))
         self.assertEqual(next(seat for seat in self.sent[-1]["view"]["seats"] if seat["id"] == "AI2")["beliefs"][0]["name"], "忠臣")
+        self.link.handle({"v": 1, "kind": "marks", "mode": "manual", "roles": {"AI2": "rebel"}})
+        self.assertEqual((self.sent[-1].get("again"), marks_in(self.sent[-1]["view"]), self.link.marks),
+                         (True, {"AI4": None, "AI3": None, "AI2": ("rebel", "manual")}, presenter.RoleMarks("manual", {"AI2": "rebel"})))
         # a mark on a seat that cannot be marked -- the lord's, the player's own, one that is not at the table -- is kept and shown nowhere
         unseen = {"AI2": "rebel", "AI9": "rebel", "AI1": "lord", "P1": "turncoat"}
         self.link.handle({"v": 1, "kind": "marks", "mode": "manual", "roles": unseen})
@@ -319,7 +324,7 @@ class LinkTests(LinkCase):
         self.assertEqual((self.refused(), self.link.table.pending.id), ([], kept["view"]["request"]["id"]))
         self.play_out()
         self.assertEqual((len(self.sent), Counter(message["kind"] for message in self.sent), Counter(message.get("again") for message in self.sent)),
-                         (215, {"table": 215}, {None: 212, True: 3}))
+                         (216, {"table": 216}, {None: 212, True: 4}))
         self.assertEqual(fingerprint(self.link.table), fingerprint(played(setup_of(OPEN))))
         self.assertEqual(len(records.read(self.data)), 1)
         self.assertNotIn("marks", records.read(self.data)[0]["setup"])

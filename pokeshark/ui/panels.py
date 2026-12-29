@@ -16,6 +16,8 @@ from . import theme
 
 RESIGN = "认输"
 LEAVE = "离开"
+SETTINGS = "设置"
+SETTINGS_TIP = "这一局的设置"
 TOP = 44                 # the height of the line above the table
 WIDE_BAR = 1080
 """A line above the table at least this wide shows the six phases of a turn as chips; a narrower one names the phase
@@ -109,8 +111,10 @@ class TopBar(QFrame):
     log_toggled = pyqtSignal(bool)
     auto_toggled = pyqtSignal(bool)
     speed_chosen = pyqtSignal(int)
+    settings_clicked = pyqtSignal()
     resign_clicked = pyqtSignal()
     leave_clicked = pyqtSignal()
+    """``settings_clicked``: the key of the settings of the game was pressed; the page opens its menu by the key (``SharkPage._settings_clicked``)."""
 
     def __init__(self, embedded: bool = False, parent=None) -> None:
         super().__init__(parent)
@@ -169,6 +173,13 @@ class TopBar(QFrame):
         self.btn_speed.setToolTip(self._speed_tip(1))
         self.btn_speed.clicked.connect(self._speed_clicked)
         row.addWidget(self.btn_speed)
+        # the settings of the game (2026-12-29, the user's word: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换，而不是在主界面切换):
+        # a key before those of danger, shown where the game has something to set -- its ``marks``: an identity game --, opening the
+        # menu of the page by the key.  Born hidden
+        self.btn_settings = QPushButton(SETTINGS)
+        self.btn_settings.setToolTip(SETTINGS_TIP)
+        self.btn_settings.setHidden(True)
+        row.addWidget(self.btn_settings)
         self.btn_resign = QPushButton(RESIGN)
         self.btn_resign.setObjectName("Danger")
         self.btn_resign.setToolTip("认输：这一局按你输了记")
@@ -177,6 +188,7 @@ class TopBar(QFrame):
         row.addWidget(self.btn_resign)
         row.addWidget(self.btn_leave)
         self.btn_auto.toggled.connect(self.auto_toggled)
+        self.btn_settings.clicked.connect(lambda: self.settings_clicked.emit())
         self.btn_resign.clicked.connect(lambda: self._two_step(self.btn_resign, self.resign_clicked))
         self.btn_leave.clicked.connect(lambda: self._two_step(self.btn_leave, self.leave_clicked))
         self.set_speed(1)
@@ -270,6 +282,8 @@ class TopBar(QFrame):
         self.field.set_field(model["table"].get("field"))
         self.btn_auto.setEnabled(mine["alive"] and not over)
         self.btn_resign.setEnabled(not over and not watching)
+        # the key of the settings stands where the game has something to set and is not over
+        self.btn_settings.setHidden(model.get("marks") is None or over)
         if over or watching:
             self.disarm()
 

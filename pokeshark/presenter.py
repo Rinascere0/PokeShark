@@ -313,10 +313,6 @@ def setup_form(theme: Theme) -> dict:
         "roles": [{"id": role.value, "name": theme.word("roles", role.value, role.value),
                    "colour": theme.colour("roles", role.value)}
                   for role in mode_data.Identity],
-        # the two ways a page marks the identities it cannot see (2026-12-29, the user's word: 标记身份，可选自动 或 手动):
-        # a key for each on the set-up, its note the key's tool tip
-        "marks": [{"id": way, "name": theme.word(GROUP, way, WORDS[way]),
-                   "note": theme.data.get(GROUP, {}).get(way, {}).get("note", "")} for way in MARKS],
     }
 
 
@@ -364,13 +360,24 @@ AUTO, MANUAL = "auto", "manual"
 手动）): ``AUTO`` -- 按照默认的身份判别方式来自动标记（会随着行为刷新）: what ``engine.ai_beliefs`` infers of every hidden
 seat from what was done, and not done, in public, read again at every model, so a mark follows what the seats do;
 ``MANUAL`` -- the label of a seat that can be marked is a list to choose from, and the player says of each seat what it
-is.  A mark is for the eye of the player alone: nothing of the game reads it, and a record does not carry it."""
+is.  A mark is for the eye of the player alone: nothing of the game reads it, and a record does not carry it.
+
+The way is chosen IN THE GAME (the user's word of the same day: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换，而不是在
+主界面切换): the model of an identity game carries the two ways (``marks_view``: ``title``, ``ways``) and a page shows them among
+the settings of the game.  It may be changed while the game is on -- the marks a player set by hand are kept all the same
+and stand again where the way comes back to ``MANUAL`` --, and a page keeps the way for the games to come.  The set-up has no
+key of it (until that word it had: 自动｜手动 at the end of its 身份 row)."""
 MARKS = (AUTO, MANUAL)
 GROUP = "role_marks"
-"""Where the theme keeps the words of the two ways (``tools/make_theme.py``); the theme's ``marks`` is another thing (the
-chips the skills of the wild kingdom leave on a seat)."""
+"""Where the theme keeps the words of the marks (``tools/make_theme.py``: the two ways, the name of the setting and the word that
+clears a mark); the theme's ``marks`` is another thing (the chips the skills of the wild kingdom leave on a seat)."""
 WORDS = {AUTO: "自动", MANUAL: "手动"}
 """What the two ways are called where the theme has no word of them."""
+TITLE = "标记身份"
+"""What the setting is called on a page where the theme has no word of it."""
+NONE = "???"
+"""The option of the picker that clears a mark (the user's word of 2026-12-29: 四个选项分别为??? 忠臣 反贼 内奸) where the theme
+has no word of it."""
 SHOWN_BY = 0.10
 """How much likelier than its bare share of the roles that are left the likeliest role of a hidden seat has to be for
 the automatic mark to name it.  Nothing marks a seat while nothing was done: at the opening of a five-player game
@@ -385,7 +392,8 @@ SHOWN_SURE = 0.9
 class RoleMarks:
     """How a page marks the hidden identities of an identity game (``marks`` of ``game_view``).  ``mode`` is ``AUTO`` or
     ``MANUAL`` (anything else is read as ``AUTO``); ``roles`` are the player's own marks, the id of a seat by the id of
-    the role it is marked with.  The page keeps them -- they are not the game's: the table does not hold them, the
+    the role it is marked with -- kept whatever the way is, and shown by ``MANUAL`` alone, so that they stand again where
+    the way comes back to it.  The page keeps them -- they are not the game's: the table does not hold them, the
     computer never reads them, and a record does not carry them."""
 
     mode: str = AUTO
@@ -406,10 +414,12 @@ def mark_view(role: str, theme: Theme, way: str, sure: float | None = None) -> d
 def marks_view(table: Table, theme: Theme, seat: str, players: list[dict], marks: RoleMarks) -> dict:
     """What the model says of the marks of an identity game for the seat ``seat`` (a game of public identities only has
     none of it): ``mode``; ``roles``, those a player may mark a seat with (the roles the mode hides: not the lord's,
-    which lies open); and ``by_seat``, of EVERY seat the same keys -- ``markable``, whether it can be marked (its
-    identity hidden, and not the player's own, which the player knows), its ``mark`` (None where there is none) and, of
-    the automatic way, ``beliefs``: what is believed of the seat, the likeliest role first (nothing of a seat whose
-    identity the player knows or that cannot be marked).
+    which lies open); ``ways``, the two ways as the settings of a game show them (each with its name and its note),
+    ``title``, what the setting is called, and ``none``, the word of the option that clears a mark; and ``by_seat``, of
+    EVERY seat the same keys -- ``markable``, whether it can be marked (its identity hidden, and not the player's own,
+    which the player knows), its ``mark`` (None where there is none) and, of the automatic way, ``beliefs``: what is
+    believed of the seat, the likeliest role first (nothing of a seat whose identity the player knows or that cannot
+    be marked).
 
     The automatic mark is the likeliest role of the seat once the table has said something of it (``SHOWN_BY``,
     ``SHOWN_SURE``); the beliefs are ``engine.ai_beliefs.shown_identities``, the inference the computer goes by --
@@ -442,7 +452,11 @@ def marks_view(table: Table, theme: Theme, seat: str, players: list[dict], marks
                     entry["mark"] = mark_view(best, theme, AUTO, sure)
                 entry["beliefs"] = [dict(role_view(role, theme), sure=round(value, 3)) for role, value in held]
         by_seat[player["id"]] = entry
-    return {"mode": mode, "roles": roles, "by_seat": by_seat}
+    return {"mode": mode, "roles": roles,
+            "title": theme.word(GROUP, "title", TITLE), "none": theme.word(GROUP, "none", NONE),
+            "ways": [{"id": way, "name": theme.word(GROUP, way, WORDS[way]),
+                      "note": theme.data.get(GROUP, {}).get(way, {}).get("note", "")} for way in MARKS],
+            "by_seat": by_seat}
 
 
 LANDLORD = "landlord"
@@ -783,7 +797,8 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0,
     no game yet, and the model is a draft's (``draft_model``).
 
     ``marks`` (2026-12-29): how the page marks the hidden identities of an identity game (``RoleMarks``).  Given, the
-    model says ``marks`` -- the way and the roles a player may mark with -- and of every seat ``markable``, ``mark``
+    model says ``marks`` -- the way, the roles a player may mark with, and what the settings of a game show of it (``title``,
+    ``ways``, ``none``: ``marks_view``) -- and of every seat ``markable``, ``mark``
     and, by the automatic way, ``beliefs`` (``marks_view``); not given -- a sample, a test, a page that marks nothing
     --, the model is what it was before that day.
     """
@@ -979,7 +994,8 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0,
         "difficulty_name": theme.word("difficulties", table.setup.difficulty, table.setup.difficulty),
         "seed": table.setup.seed,               # the seed of this game, the one drawn too: the end of it names it
         "identities": identities,
-        **({"marks": {"mode": marks_of["mode"], "roles": [role_view(role, theme) for role in marks_of["roles"]]}}
+        **({"marks": {"mode": marks_of["mode"], "roles": [role_view(role, theme) for role in marks_of["roles"]],
+                      "title": marks_of["title"], "none": marks_of["none"], "ways": marks_of["ways"]}}
            if marks_of is not None else {}),
         "art": art_view(theme),                 # what lies under the page, the back of a card, the keys' frames, the font
         "turn": view["turn"],

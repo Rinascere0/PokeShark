@@ -23,11 +23,12 @@ An answer is one the table takes -- ``presented``, ``next``, ``skip``, ``action`
 answers for the player (托管).
 
 The marks of identity (2026-12-29, the user's word: 标记身份，可选自动 或 手动) are the page's, not the game's: ``open``
-says which way the page marks (``marks``: ``auto`` or ``manual``; nothing: ``auto``), and ``marks`` says the marks
-the player set by hand -- every one of them, a seat by the role it is marked with (a role that is null, or a seat
-left out, is not marked).  They are kept for the models sent to that page alone (``presenter.RoleMarks``); the
-table does not hold them, the computer never reads them and a record does not carry them.  A game being on, the
-model is sent again with ``again`` true.
+says which way the page marks (``marks``: ``auto`` or ``manual``; nothing: ``auto``), and ``marks`` says the way and
+the marks the player set by hand -- every one of them, a seat by the role it is marked with (a role that is null, or a
+seat left out, is not marked).  The way may change while a game is on (the settings of the game: the user's word of the
+same day), and the marks set by hand are kept whatever the way is -- shown by the manual way alone.  They are kept for
+the models sent to that page alone (``presenter.RoleMarks``); the table does not hold them, the computer never reads
+them and a record does not carry them.  A game being on, the model is sent again with ``again`` true.
 
 Nothing the page sends is trusted.  The set-up has to be one of the form's; a request is answered by its own
 number; the table checks every answer before anything moves (``Refused``: the game, its random numbers and its
@@ -107,9 +108,10 @@ class SharkLink:
         self._table: Table | None = None
         self._after = 0                      # the seq of the last model sent: what comes after is new
         self._marks = presenter.RoleMarks()
-        """How the page marks the hidden identities and what it marked by hand (``marks`` of a message); its own, not
-        the game's.  Kept from one game to the next -- a page says the way once with ``open`` and its marks as they
-        change; a mark left on a seat that is not at the table, or whose identity lies open, is shown nowhere."""
+        """How the page marks the hidden identities and what it marked by hand; its own, not the game's.  None of the
+        marks at the opening of a game, and the way the page kept (``marks`` of ``open``); the way and the marks as the
+        page says them since (``marks`` of a message).  A mark left on a seat that is not at the table, or whose
+        identity lies open, is shown nowhere."""
 
     @property
     def table(self) -> Table | None:
@@ -201,8 +203,9 @@ class SharkLink:
         self._say_table()
 
     def _set_marks(self, message: Mapping[str, Any]) -> None:
-        """Keep how the page marks the hidden identities and what it marked by hand; a game being on, send its model
-        again with the marks (``again``: nothing moved in the game)."""
+        """Keep how the page marks the hidden identities and what it marked by hand -- the way is the game's settings
+        since the user's second word of 2026-12-29, and may change while a game is on --; a game being on, send its
+        model again with the marks (``again``: nothing moved in the game)."""
         mode, roles = message["mode"], message["roles"]
         if not isinstance(mode, str) or mode not in presenter.MARKS:
             self._refuse(None, "message", f"identities are marked by {presenter.AUTO} or by {presenter.MANUAL}")
@@ -217,9 +220,10 @@ class SharkLink:
             if role is not None and (not isinstance(role, str) or len(role) > WORD_LIMIT):
                 self._refuse(None, "message", "a mark names a role by its id, or nothing")
                 return
-        # a role that is null is no mark; by the automatic way nothing is marked by hand, whatever the page sends
+        # a role that is null is no mark; the marks set by hand are kept whatever the way is (shown by the manual way
+        # alone), so that they stand again where the page comes back to it
         kept = {seat_id: role for seat_id, role in roles.items() if role is not None}
-        self._marks = presenter.RoleMarks(mode, kept if mode == presenter.MANUAL else {})
+        self._marks = presenter.RoleMarks(mode, kept)
         if self._table is not None:
             self._say_table(again=True)
 

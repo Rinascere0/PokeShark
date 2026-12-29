@@ -59,11 +59,12 @@ is empty --, and over the foot of the portrait its judgement cards and its marks
 said by the mouse, not written on the plate; when a seat loses vigour, what the rules said of it stands for
 a moment on a dark band over the portrait; a seat that has fallen says 阵亡 over its portrait).  The seat
 whose turn it is has a golden edge, a seat that what is chosen can be for a blue outline, a chosen one a
-mark.  In an identity game the hidden identities can be MARKED (since 2026-12-29): the set-up's 身份 row ends with
-`标记` `自动` / `手动`.  By `自动` the badge of a hidden seat shows what the computer infers of it from what was done
-at the table, read again as the game goes (`反贼？`; the mouse's tip says how sure); by `手动` the badge of any seat
-whose identity is hidden is a drop-down list (`忠臣`, `反贼`, `内奸`) where you mark it yourself -- a note to your own
-eye: nothing of the game reads it. A prompt whose answers are cards of a pile of your own shows that pile in the tray.  `托管` lets the computer play for
+mark.  In an identity game the hidden identities can be MARKED (since 2026-12-29): the line above the table has a
+`设置` key while the game is on, with one setting, `标记身份`: `自动` / `手动`, switchable at any moment and kept
+for the games to come.  By `自动` the badge of a hidden seat shows what the computer infers of it from what was
+done at the table, read again as the game goes (`反贼？`; the mouse's tip says how sure); by `手动` a click on the
+badge of any seat whose identity is hidden opens four small boxes by it (`???`, `忠臣`, `反贼`, `内奸`, the first
+lying over the badge) where you mark it yourself -- a note to your own eye: nothing of the game reads it. A prompt whose answers are cards of a pile of your own shows that pile in the tray.  `托管` lets the computer play for
 you until it is clicked again, `1×`–`4×` is how long each action is held before the game goes on, `认输` and
 `离开` are asked for twice.  After the game the end is laid over the table: `再来一局` plays the same set-up
 with another seed, `返回开局` goes back to the set-up.

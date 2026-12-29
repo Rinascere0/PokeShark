@@ -360,7 +360,10 @@ class SetupFormTests(unittest.TestCase):
         theme = Theme.load()
         form = setup_form(theme)
         self.assertEqual(form["view"], presenter.VIEW_VERSION)
-        self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "packs", "roles", "marks", "art"})   # art: stage L1; pools: stage S; packs: 2026-12-15; marks: 2026-12-29
+        self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "packs", "roles", "art"})   # art: stage L1; pools: stage S; packs: 2026-12-15
+        # no keys of the marks of identity (two stood there from the morning of 2026-12-29: the way is the game's settings' since the
+        # user's second word of that day, and the model of an identity game says it: ``MarkTests``)
+        self.assertNotIn("marks", form)
         self.assertEqual([(mode["id"], mode["players"], mode["identities"]) for mode in form["modes"]],
                          [("duel", 2, False), ("two_heroes", 3, False), ("happy_pair", 4, False),
                           ("five_player_identity", 5, True), ("eight_player_identity", 8, True)])
@@ -852,6 +855,10 @@ NEITHER = presenter.RoleMarks("neither", {"AI2": "rebel"})
 MARK_ROLES = [{"role": "loyalist", "name": "忠臣", "colour": "#5b9bd8"}, {"role": "rebel", "name": "反贼", "colour": "#dd6b66"},
               {"role": "turncoat", "name": "内奸", "colour": "#ad91e9"}]
 """The roles a seat is marked with, as the model carries them: the roles the five-player game hides, each as the form words it."""
+MARK_SETTINGS = {"title": "标记身份", "none": "???"}   # and the notes of the ways are 47 and 53 letters long
+"""What the model says of the setting the way is chosen by (the user's word of 2026-12-29: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换): what
+it is called, the word of the option that clears a mark, and how long the note of each way is -- what ``probe_desk_marks2.py`` and
+``probe_web_marks2.py`` of the round's folder printed."""
 
 
 def marks_of(model: dict) -> dict:
@@ -869,7 +876,8 @@ def beliefs_of(model: dict) -> dict:
 class MarkTests(unittest.TestCase):
     """The marks of identity (2026-12-29, the user's word: 新增机制：标记身份（可选自动 或 手动）。如果选自动，那么就按照默认的身份
     判别方式，来自动标记（会随着行为刷新）；如果选手动，则身份标签变为可点击下拉框，玩家可以对任意非明置身份的角色，选择一种身份来标记):
-    what the model says of them at every stop of ``PAGE_FIVE``, by the automatic way and by hand.  The values are what
+    what the model says of them at every stop of ``PAGE_FIVE``, by the automatic way and by hand, and what it says of the setting
+    the way is chosen by among the settings of a game (the user's second word of that day).  The values are what
     ``probe_expect_manual.py``, ``probe_expect_changes.py``, ``probe_expect_why.py`` and ``probe_expect_more.py`` of the round's
     folder printed."""
 
@@ -880,12 +888,18 @@ class MarkTests(unittest.TestCase):
         cls.stops = list(marks_walk(cls.table, cls.theme, presenter.RoleMarks(), BY_HAND, NEITHER))
         cls.auto = [marked[0] for _, marked, _ in cls.stops]
 
-    def test_the_set_up_offers_the_two_ways_and_a_model_given_no_marks_is_what_it_was(self):
-        form = setup_form(self.theme)
+    def test_the_model_offers_the_two_ways_and_a_model_given_no_marks_is_what_it_was(self):
+        """The way is chosen among the settings of a game (the user's word of 2026-12-29: 手动/自动标记身份的按钮，可以放在游戏内的设置里切换，而不是在
+        主界面切换): the set-up has no key of it, and the model of an identity game says what the setting is called, the two ways
+        with their notes and the word that clears a mark."""
+        theme = self.theme
         self.assertEqual(presenter.MARKS, ("auto", "manual"))
-        self.assertEqual([(way["id"], way["name"]) for way in form["marks"]], [("auto", "自动"), ("manual", "手动")])
-        self.assertEqual([set(way) for way in form["marks"]], [{"id", "name", "note"}] * 2)
-        self.assertEqual([way["note"] for way in form["marks"]], [self.theme.data["role_marks"][way]["note"] for way in presenter.MARKS])
+        self.assertNotIn("marks", setup_form(theme))
+        self.assertEqual((presenter.TITLE, presenter.NONE), tuple(MARK_SETTINGS[key] for key in ("title", "none")))
+        ways = [{"id": way, "name": theme.word("role_marks", way), "note": theme.data["role_marks"][way]["note"]} for way in presenter.MARKS]
+        self.assertEqual([(way["id"], way["name"], len(way["note"])) for way in ways],
+                         [("auto", "自动", 47), ("manual", "手动", 53)])
+        self.assertEqual(theme.word("role_marks", "title"), MARK_SETTINGS["title"])
         self.assertEqual((presenter.RoleMarks().mode, dict(presenter.RoleMarks().roles)), ("auto", {}))
         self.assertEqual((presenter.RoleMarks(presenter.MANUAL).mode, presenter.RoleMarks(presenter.MANUAL, {"AI2": "rebel"}).roles),
                          ("manual", {"AI2": "rebel"}))
@@ -895,9 +909,11 @@ class MarkTests(unittest.TestCase):
             self.assertEqual({key for seat in plain["seats"] for key in seat}, SEAT_KEYS)
             # a way that is neither word is read as the automatic one, and marks set by it are nobody's
             self.assertEqual(marked[2], marked[0])
-            # with marks: the model says the way and the roles, and of every seat the same keys -- and nothing else differs
+            # with marks: the model says the way, the roles and the setting, and of every seat the same keys -- and nothing else differs
             for model, beliefs in zip(marked[:2], (True, False)):
                 self.assertEqual(set(model), MODEL_KEYS | {"marks"})
+                self.assertEqual(model["marks"], {**{key: MARK_SETTINGS[key] for key in ("title", "none")}, "mode": model["marks"]["mode"],
+                                                  "roles": MARK_ROLES, "ways": ways})
                 self.assertEqual(json.loads(presenter.dump(model)), model)
                 self.assertEqual({key for seat in model["seats"] for key in seat}, SEAT_KEYS | MARKED_SEAT_KEYS - (set() if beliefs else {"beliefs"}))
                 bare = dict(model, seats=[{key: value for key, value in seat.items() if key not in MARKED_SEAT_KEYS} for seat in model["seats"]])
@@ -909,7 +925,8 @@ class MarkTests(unittest.TestCase):
         be marked the same).  The lord's identity lies open and the player knows his own: neither can be marked."""
         plain, (auto, hand, neither), request = self.stops[0]
         self.assertEqual((plain["turn"], request.kind, plain["identities"]), (1, PRESENT, True))
-        self.assertEqual((auto["marks"], hand["marks"]), ({"mode": "auto", "roles": MARK_ROLES}, {"mode": "manual", "roles": MARK_ROLES}))
+        self.assertEqual((auto["marks"]["mode"], auto["marks"]["roles"], hand["marks"]["mode"], hand["marks"]["roles"]),
+                         ("auto", MARK_ROLES, "manual", MARK_ROLES))
         self.assertEqual((marks_of(auto), marks_of(hand)), ({"AI4": None, "AI3": None, "AI2": None}, {"AI4": None, "AI3": None, "AI2": ("rebel", None)}))
         alike = [("忠臣", 0.333), ("反贼", 0.333), ("内奸", 0.333)]
         self.assertEqual(beliefs_of(auto), {"P1": [], "AI4": alike, "AI3": alike, "AI1": [], "AI2": alike})
@@ -995,7 +1012,7 @@ class MarkTests(unittest.TestCase):
         """任意非明置身份的角色: a seat whose identity is hidden and is not the player's own.  A mark set on any other seat, or with a
         word that is no role, is not shown; nothing is believed by hand (no ``beliefs``), and the mark has no ``sure``."""
         for _, (_, hand, neither), _ in self.stops:
-            self.assertEqual(hand["marks"], {"mode": "manual", "roles": MARK_ROLES})
+            self.assertEqual((hand["marks"]["mode"], hand["marks"]["roles"]), ("manual", MARK_ROLES))
             # the seats that can be marked: the others' whose identity is hidden -- 大乔 from the stop she fell, 张飞 at the end
             hidden = [name for name in ("AI4", "AI3", "AI2") if seat_named(hand, name)["role"] is None]
             self.assertEqual([seat["id"] for seat in hand["seats"] if seat["markable"]],
@@ -1010,6 +1027,21 @@ class MarkTests(unittest.TestCase):
         view = self.table.view(HUMAN)
         self.assertEqual([presenter.marks_view(self.table, self.theme, HUMAN, view["seats"], way)["mode"] for way in (BY_HAND, presenter.RoleMarks())],
                          ["manual", "auto"])
+
+    def test_the_marks_set_by_hand_are_kept_whatever_the_way_and_shown_by_the_manual_way_alone(self):
+        """The way may change while a game is on: a mark set by hand is not dropped where the way goes to 自动 -- nothing of it is shown
+        there, the seat wears the automatic mark like any other --, and stands again where the way comes back to 手动."""
+        table = page_five_table()
+        kept = {"AI2": "rebel"}
+        stops = list(marks_walk(table, self.theme, presenter.RoleMarks(presenter.AUTO, kept), presenter.RoleMarks(presenter.MANUAL, kept)))
+        self.assertEqual(len(stops), len(self.stops))
+        for (_, (auto, hand), _), (_, (ever, by_hand, _neither), _) in zip(stops, self.stops):
+            # by the automatic way: what the automatic way ever said, mark or none, beliefs alike; by hand: the mark kept
+            self.assertEqual((auto["marks"], marks_of(auto), beliefs_of(auto)), (ever["marks"], marks_of(ever), beliefs_of(ever)))
+            self.assertEqual((hand["marks"]["mode"], marks_of(hand), "beliefs" in seat_named(hand, "AI2")),
+                             ("manual", marks_of(by_hand), False))
+        self.assertEqual(marks_of(stops[0][1][1]), {"AI4": None, "AI3": None, "AI2": ("rebel", None)})
+        self.assertEqual(marks_of(stops[0][1][0]), {"AI4": None, "AI3": None, "AI2": None})
 
     def test_a_game_without_hidden_identities_has_no_marks_at_all(self):
         duel = Table(TableSetup(mode="duel", difficulty="medium", hero="sunquan", hero_pool="standard", seed=BASE_SEED + 3),
