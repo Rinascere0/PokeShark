@@ -49,6 +49,8 @@ from tests.test_shark_presenter import walk
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "pokeshark" / "web" / "shark.js"
 KIT = ROOT / "pokeshark" / "themes" / "sanguosha" / "art" / "fx"
+PACK = KIT / "r2"
+"""The second pack of the show (2026-12-29, the user's PokeShark_BattleFX_R2): a directory of its own under the kit."""
 BASE_SEED = 20261207
 DUEL = {"mode": "duel", "difficulty": "medium", "seed": BASE_SEED, "hero_pool": "standard"}
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "seed": BASE_SEED, "hero_pool": "wild"}
@@ -143,7 +145,7 @@ class KitTests(unittest.TestCase):
         the kit's file with the address of each file in the place of its path."""
         self.assertIsNone(presenter.find_fx(None))
         self.assertEqual(self.kit, presenter.find_fx(self.theme.directory))
-        self.assertEqual(sorted(self.kit), ["manifest", "sfx", "textures"])
+        self.assertEqual(sorted(self.kit), ["manifest", "r2", "sfx", "textures"])
         self.assertEqual((len(self.kit["manifest"]), len(self.kit["textures"]), len(self.kit["sfx"])), (29, 8, 12))
         self.assertEqual(sorted(self.kit["manifest"]), sorted(self.manifest))
         for effect_id, entry in self.kit["manifest"].items():
@@ -167,6 +169,65 @@ class KitTests(unittest.TestCase):
                 data = self.theme.art_path(address).read_bytes()
                 self.assertEqual((data[:4], data[8:12]), (b"RIFF", b"WAVE"))
                 self.assertEqual(struct.unpack("<HHIIHH", data[20:36]), (1, 1, 44100, 88200, 2, 16))   # PCM, mono, 44.1 kHz, 16 bits
+
+    def test_the_second_pack_is_what_stands_in_the_theme_s_fx_r2_directory(self):
+        """The second pack as the user gave it (``~/poke/PokeShark_BattleFX_R2``, 2026-12-29): a directory of its own under
+        the first kit's, with a catalog of its own.  ``atlases`` -- 15, each 1024 x 768 in RGBA, 4 columns and 3 rows of
+        frames of 256 x 256; by its ``kind`` one that plays once (5), one that loops (9) or the snowflakes (twelve styles,
+        never an animation); blended ``lighter`` or -- what has to darken -- ``source-over`` --, ``textures`` (7, of the sizes
+        the catalog names) and ``audio`` (7: mono 44.1 kHz of 16 bits).  What the theme has of it is the pack's file with the
+        address of each file in the place of its path, under ``r2`` of the first kit, and the first kit's tables are as they
+        were (the second pack's ``grass`` and ``mist`` do not replace the first kit's ``grass`` and ``fog``).  The catalog and
+        the atlas table beside it are nobody's to fetch.  (That every frame keeps 16 px clear at its edges, that a loop's
+        last frame leads back to its first, that what tiles has no seam and that every sample is as the catalog says was
+        checked once on the day with the pack's own test, read as data: it needs Pillow and NumPy, which the suite does
+        not.)"""
+        pack, kit = self.kit["r2"], self.kit
+        catalog = json.loads((PACK / "catalog.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(pack), ["atlases", "sfx", "textures"])
+        self.assertEqual((len(pack["atlases"]), len(pack["textures"]), len(pack["sfx"])), (15, 7, 7))
+        for group, named in (("atlases", "atlases"), ("textures", "textures"), ("sfx", "audio")):
+            self.assertEqual(sorted(pack[group]), sorted(catalog[named]))
+            for item_id, entry in pack[group].items():
+                with self.subTest(**{group: item_id}):
+                    given = catalog[named][item_id]
+                    self.assertEqual(entry, {**given, "file": f"art/fx/r2/{given['file']}"})
+                    path = self.theme.art_path(entry["file"])
+                    self.assertEqual(path, PACK / given["file"])
+                    data = path.read_bytes()
+                    if group == "sfx":
+                        self.assertEqual((data[:4], data[8:12]), (b"RIFF", b"WAVE"))
+                        self.assertEqual(struct.unpack("<HHIIHH", data[20:36]), (1, 1, 44100, 88200, 2, 16))   # PCM, mono, 44.1 kHz, 16 bits
+                    else:
+                        self.assertEqual(png_size(path), (1024, 768) if group == "atlases" else (given["width"], given["height"]))
+                        self.assertEqual(data[24:26], b"\x08\x06")            # 8 bits a sample, RGBA
+        atlases = pack["atlases"]
+        self.assertEqual({name: entry["kind"] for name, entry in atlases.items() if entry["kind"] != "loop"},
+                         {"chain_break": "once", "chain_lock": "once", "rock_strike": "once", "spike_strike": "once",
+                          "toxic_strike": "once", "snowflakes": "variants"})
+        self.assertEqual(sum(entry["kind"] == "loop" for entry in atlases.values()), 9)
+        for name, entry in atlases.items():
+            with self.subTest(atlas=name):
+                self.assertEqual({key: entry[key] for key in ("width", "height", "frameWidth", "frameHeight", "columns", "rows", "frames", "anchor")},
+                                 {"width": 1024, "height": 768, "frameWidth": 256, "frameHeight": 256, "columns": 4, "rows": 3, "frames": 12, "anchor": "target"})
+                self.assertEqual(entry["loop"], entry["kind"] == "loop")
+                self.assertIn(entry["blend"], ("lighter", "source-over"))
+                self.assertEqual(len(entry["pivot"]), 2)
+                if entry["kind"] == "variants":
+                    self.assertEqual(entry["durationMs"], 0)               # a style is chosen, never a frame by time
+                else:
+                    self.assertGreater(entry["durationMs"], 0)
+        self.assertEqual([name for name, entry in atlases.items() if entry["blend"] == "source-over"], ["haze"])
+        self.assertEqual(sorted(name for name, entry in pack["textures"].items() if entry["blend"] == "source-over"),
+                         ["chain_strip", "dust_cloud", "rain_clouds"])
+        # no name is had twice where the two tables differ in what it is: an atlas of the second pack is not a texture of the first
+        self.assertFalse(set(atlases) & set(kit["manifest"]))
+        self.assertEqual(set(pack["textures"]) & set(kit["textures"]), {"grass"})
+        self.assertEqual((len(kit["manifest"]), len(kit["textures"]), len(kit["sfx"])), (29, 8, 12))
+        # what the pack says of itself is carried by the form, never asked for as a file
+        self.assertIsNone(self.theme.art_path("art/fx/r2/catalog.json"))
+        self.assertIsNone(self.theme.art_path("art/fx/r2/manifest.json"))
+        self.assertIn("art/fx/r2/atlases/flame.png", self.theme.addresses())
 
     def test_a_theme_without_the_kit_or_with_a_broken_one_has_none_and_what_is_not_there_is_not_had(self):
         bare = Theme({"id": "x", "name": "x"})
@@ -202,6 +263,9 @@ class KitTests(unittest.TestCase):
         self.assertIsNot(form["fx"]["manifest"], self.kit["manifest"])
         form["fx"]["manifest"]["slash"]["durationMs"] = 1
         self.assertEqual(self.kit["manifest"]["slash"]["durationMs"], self.manifest["slash"]["durationMs"])
+        form["fx"]["r2"]["atlases"]["flame"]["durationMs"] = 1
+        self.assertEqual(self.kit["r2"]["atlases"]["flame"]["durationMs"], 600)
+        self.assertIsNot(form["fx"]["r2"], self.kit["r2"])
         self.assertNotIn("fx", reel(DUEL)[0])
         self.assertNotIn("fx", self.theme.data)
 

@@ -14,6 +14,13 @@
 - **图鉴也跟着走**：两端的图鉴里牌的条目按开关画成字牌。要不要让图鉴永远显示原画，登记在 PENDING 149 等用户的话。
 - **测了什么**：桌面 `tests/test_shark_ui.py` 多一组 `SimpleTests`（`place` 的开关等价于没有画；开关重画手牌、舞台并把选择记下；`set_simple` 不出声、按下出声）；两页的读数镜像（`test_shark_client_js.py`）多 `top.simple` 和同句的鼠标提示，一条新测试对四个局面（没记、记着开着、按下、关回去）。真机看过：无头 Chromium 1240×820（开关前后、打一张牌、手机 390×844 与 844×390 的七键一行、无横向滚动、无页面报错）和桌面离屏 900×560（顶条挤得下）、五谷丰登的应答盘（`tmp/simple_mode/` 的探针和图）。
 - **哪几局不同**：没有——模型一个字没动，是页面自己怎么画的。
+### 战斗演出第二轮（2026-12-29，进行中；叠在 #84 之上）
+
+用户的话：「新开发+素材包已放入~/poke/PokeShark_BattleFX_R2，请继续开发」。设计和参数以包里的《PokeShark_R2_实施规范》（R2.1）为准；它修订了这一轮先写的方案（`~/workspace/pbe_shark_fx/tmp/docs/BATTLE_FX_ROUND2_PLAN.md`）。
+
+- **第二个素材包进了主题**：`pokeshark/themes/sanguosha/art/fx/r2/`——用户给的 `~/poke/PokeShark_BattleFX_R2/assets` 原样（31 个文件、8,952,814 字节，逐字节相同：15 张图集、7 张纹理、7 段音效、`catalog.json`，和一份只列图集的 `manifest.json`）。`presenter.find_fx` 另读 `r2/catalog.json`，放在 kit 的 `r2` 下（`atlases`、`textures`、`sfx` 三表，每项带着文件的地址），随开局表单发给页面一次：`form.fx` 从约 7 KB 到约 13.6 KB。第一轮的三张表原样不动：第二包的 `grass`（纹理）和 `mist`（图集）不覆盖第一轮的 `grass` 和 `fog`，页面各查各的表。两个服务器经同一个 `art_file` 给这些文件；清单本身不是谁来取的文件。清单读不到、或哪一项的文件不在，就没有那一项，页面照第一轮的演出画。
+- **样例**：`tests/shark_views/setup.json` 重写——表单多了第二个包（`python -m tests.sample_views --write`）。
+
 ## #84
 
 ### 战斗演出：按 `PokeShark_BattleFX` 的设计 kit 落地（2026-12-29）

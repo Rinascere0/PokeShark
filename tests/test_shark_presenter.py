@@ -4653,15 +4653,16 @@ class ArtTests(unittest.TestCase):
 
     def test_an_address_names_a_picture_the_theme_has_and_no_other_file(self):
         # the 25 heroes that have a portrait, 61 faces, 2 pictures, the font -- and, since 2026-12-29, the kit of the battle's
-        # show: 29 atlases, 8 textures and 12 sounds
-        self.assertEqual(len(self.theme.addresses()), 89 + 49)
+        # show: 29 atlases, 8 textures and 12 sounds; and its second pack of the same day: 15 atlases, 7 textures and 7 sounds
+        self.assertEqual(len(self.theme.addresses()), 89 + 49 + 29)
         for address in self.theme.addresses():
             with self.subTest(address=address):
                 self.assertEqual(self.theme.art_path(address), self.theme.directory / address)
                 self.assertTrue(self.theme.art_path(address).is_file())
         for address in (None, "", "art", "art/", "art/nope.png", "art/../serve.py", "art/../../serve.py", "../serve.py",
                         "serve.py", "pokeshark/presenter.py", "themes/sanguosha.json", "art/display.txt", ["art/table.jpg"],
-                        "art/fx/manifest.json", "art/fx", "art/fx/atlases", "art/fx/nope.png", "art/fx/atlases/nope.wav"):
+                        "art/fx/manifest.json", "art/fx", "art/fx/atlases", "art/fx/nope.png", "art/fx/atlases/nope.wav",
+                        "art/fx/r2/catalog.json", "art/fx/r2/manifest.json", "art/fx/r2", "art/fx/r2/atlases/nope.png"):
             with self.subTest(address=address):
                 self.assertIsNone(self.theme.art_path(address))
 
