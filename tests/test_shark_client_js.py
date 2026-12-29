@@ -477,6 +477,26 @@ KEPT = {
 """What of the script the tests read by name (``_inside``), and how each is written in the script."""
 
 
+BOX_OF = INSIDE_LOAD + r"""
+var inside = PokeShark.inside, out = [];
+function box(four) { return {left: four[0], top: four[1], right: four[0] + four[2], bottom: four[1] + four[3], width: four[2], height: four[3]}; }
+function card(one) {
+    // a card of the stage as the page measures it: its box on the window now, the names it wears, and -- where it is laid in the page --
+    // where the stage puts it and the box of the stage (its ``offsetParent``)
+    var rect = box(one.rect), node = {offsetWidth: one.place ? one.place[2] : 0, offsetHeight: one.place ? one.place[3] : 0,
+                offsetLeft: one.place ? one.place[0] : 0, offsetTop: one.place ? one.place[1] : 0,
+                offsetParent: one.place ? {getBoundingClientRect: function () { return box(INPUT.stage); }} : null,
+                getBoundingClientRect: function () { return rect; },
+                classList: {contains: function (name) { return one.names.indexOf(name) >= 0; }}};
+    var got = inside.boxOf(node);
+    out.push([got.left, got.top, got.width, got.height]);
+}
+INPUT.cards.forEach(card);
+process.stdout.write(JSON.stringify(out));
+"""
+"""The box a copy flies to (``boxOf`` of ``shark.js``), read in node for cards of boxes that answer as the page's do (``LayoutTests``):
+the boxes are what was measured in a browser by the probe of the round."""
+
 def _inside(names, calls=()):
     """What the script keeps to itself: ``names`` (``KEPT``), read in node, and what the functions among them say for
     ``calls`` (``{"name": ..., "args": [...], "page": {"flows": False}}``: ``page`` says, for one that asks its page
@@ -3538,6 +3558,26 @@ class LayoutTests(unittest.TestCase):
         self.assertIn("aroundSplit(count, width, height, tall)", script)
         self.assertIn("handHeight = wide ? WIDE_HEIGHT : HAND_HEIGHT,", script)
         self.assertIn("rowHeight = wide ? WIDE_ROW : parseFloat(style.getPropertyValue('--sk-hand-row')) || HAND_HEIGHT;", script)
+
+    def test_a_copy_flies_to_a_card_of_the_stage_turned_over_as_it_will_lie(self):
+        """A card of the stage turned over (a judgement, ``is-turned``) stands edge-on at the first frame of its turn: measured on the
+        window it is a line, and until 2026-12-29 the copy of every such card glided to the corner of the PAGE instead of on to the stage
+        and faded there (``scale(NaN)`` in the console at every judgement, on master's page too: seen in a headless browser, by no test --
+        the node tests have no layout).  ``boxOf`` reads a turned card off the layout, in whole pixels.  The boxes are what the page
+        measured at 844 x 390 in an eight-player game, the first flight of the game (``tmp/probe_web_turn_flight.py`` of the round's
+        folder); the copy's frames came out ``translate(392px, 164px) scale(1.000)`` and no animation held NaN to turn 13."""
+        lying = [391.71875, 163.90625, 52, 74]                       # the card's box on the window once it lies
+        edge_on = [417.71875, 162.23028564453125, 0, 77.3519287109375]   # ... at the first frame of its turn (perspective widens its height)
+        laid = [386, 11, 52, 74]                                      # where the stage lays it: offsetLeft, offsetTop, its size
+        stage = [6, 153, 832, 95.8125]                                # the box of the stage, the nearest one that is placed
+        cards = [{"rect": lying, "names": ["sk-card", "has-face"], "place": laid},      # a card that lies: its box as it is
+                 {"rect": [784, 176.8125, 41.08001708984375, 58.46000671386719], "names": ["sk-card", "sk-card--mini", "has-face"],
+                  "place": laid},                                                      # the pile's card, scaled by its transform: as it is
+                 {"rect": edge_on, "names": ["sk-card", "is-turned"], "place": laid}]  # turned over: where it will lie
+        got = _run({"line": "    root.PokeShark.inside = {boxOf: boxOf};", "cards": cards, "stage": stage}, "", BOX_OF)
+        self.assertEqual(got, [lying, cards[1]["rect"], [392, 164, 52, 74]])
+        script = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("var to = boxOf(target), from = flight.from;", script)     # the one flight that ends on a card of the stage
 
 
 # ---- a whole game over the link ----------------------------------------------------------------------------------
