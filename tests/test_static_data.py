@@ -169,7 +169,7 @@ class SetupDataTests(unittest.TestCase):
         self.assertFalse(duel.lord_skills_enabled)
 
         two_heroes = MODE_BY_ID["two_heroes"]
-        self.assertEqual(two_heroes.name, "斗地主：1地主2农民")
+        self.assertEqual(two_heroes.name, "斗地主（1地主2农民）")
         self.assertEqual((two_heroes.player_count, two_heroes.ai_count), (3, 2))
         self.assertEqual(two_heroes.starting_hand_sizes, (4, 4, 4))
         self.assertEqual((two_heroes.player_current_hp_delta, two_heroes.player_max_hp_delta), (0, 0))
@@ -178,7 +178,7 @@ class SetupDataTests(unittest.TestCase):
         self.assertTrue(two_heroes.public_identity)
 
         happy_pair = MODE_BY_ID["happy_pair"]
-        self.assertEqual(happy_pair.name, "欢乐成双：2v2")
+        self.assertEqual(happy_pair.name, "欢乐成双（2v2）")
         self.assertEqual((happy_pair.player_count, happy_pair.ai_count), (4, 3))
         self.assertEqual(happy_pair.starting_hand_sizes, (4, 4, 4, 5))   # the fourth seat begins with five cards
         self.assertEqual(happy_pair.seat_sides, ("player_side", "ai_side", "ai_side", "player_side"))

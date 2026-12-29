@@ -137,6 +137,22 @@ class LinkTests(LinkCase):
                                               (None, "message", f"a message of kind open has the keys {', '.join(KEYS['open'])}")})
         self.assertEqual((len(self.sent), self.link.table), (9, None))
 
+    def test_the_page_says_it_is_still_there_and_the_server_answers_at_once(self):
+        """A ping of the page (2026-12-29, the user's word: 有一小会没有操作，就显示断连了 -- the way the page and the server
+        talk is cut where nothing crosses it for a while): answered by a pong, and nothing of a game moves -- none is
+        asked for, and one being on is neither stopped nor sent again."""
+        self.link.handle({"v": VERSION, "kind": "ping"})
+        self.assertEqual([(message["kind"], message["v"]) for message in self.sent], [("pong", VERSION)])
+        self.assertEqual(self.link.table, None)
+        self.link.handle(OPEN)
+        first = self.sent[-1]
+        self.link.handle({"v": VERSION, "kind": "ping"})
+        self.assertEqual([message["kind"] for message in self.sent[1:]], ["table", "pong"])
+        self.assertEqual(self.sent[-2]["view"]["seq"], first["view"]["seq"])
+        # what is not exactly a ping is refused, as any message of the page is
+        self.link.handle({"v": VERSION, "kind": "ping", "extra": 1})
+        self.assertEqual(self.refused()[-1], (None, "message", f"a message of kind ping has the keys {', '.join(KEYS['ping'])}"))
+
     def test_a_set_up_that_is_not_one_of_the_form_opens_nothing(self):
         seed_word = f"seed is a whole number from 0 to {SEED_TOP}, or nothing"
         for changes, detail in (({"mode": "zhizhu"}, "unknown mode: zhizhu"),

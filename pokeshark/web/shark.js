@@ -45,11 +45,10 @@
     var HINT_OR_SEAT = '，或先点一个角色', HINT_CHANGE_SEAT = '，或换一名角色', HINT_ANOTHER_SEAT = '再点一名角色';
     var HINT_CLICK_SEATS = '点{}', HINT_ONE_MORE_SEAT = '，或再点一名角色', HINT_WAITING = '{}的{}';
     var HINT_CHANGE_CARD = '，或换一张牌', HINT_CHANGE_ITEM = '，或换一项', HINT_ONE_MORE_CARD = '，或再点一张牌';
-    // the pick of heroes (选将, ``engine/draft.py``): the words of its key on the set-up and what it says under the
-    // row of the heroes -- the same sentences the desktop page writes (ui/setup_panel.py)
-    var PICK_TIP = '选将：开局先抽各模式的候选武将，你和电脑各选一名（不勾就按这个列表抽武将）';
-    var PICK_NOTE = '选将开启：开局按模式抽候选武将——斗将和地主5选1、农民3选1；欢乐成双你和队友共用10个；'
-        + '身份局先抽身份再5选1，主公额外抽3个传说宝可梦、先选。';
+    // what the set-up says under the row of the heroes while 随机武将 stands in the list -- the same sentence the
+    // desktop page writes (ui/setup_panel.py, ``DRAWN_NOTE``): the drawn hero asks the pick of heroes (2026-12-29,
+    // the user's word: 取消选将按钮，其效果由"随机武将"条目继承)
+    var DRAWN_NOTE = '随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。';
     // what a place of a 段 says of taking another, or one more, by what it chooses (presenter.CHANGE_OF_SORT / MORE_OF_SORT)
     var CHANGE_OF_SORT = {seats: HINT_CHANGE_SEAT, cards: HINT_CHANGE_CARD, one: HINT_CHANGE_ITEM},
         MORE_OF_SORT = {seats: HINT_ONE_MORE_SEAT, cards: HINT_ONE_MORE_CARD, one: ''};
@@ -66,6 +65,16 @@
     var HEAD_GAP = '\u00a0 ';
     var WENT_AWAY = '和服务器的连接断了；请刷新页面。';
     var OTHER_VERSION = '页面和服务器不是同一个版本；请刷新页面。';
+    var HEARTBEAT_MS = 30000;
+    /** How often the page says to the server that it is still there (2026-12-29, the user's word: 有一小会没有操作，就显示
+     *  断连了): a message of its own every so often, answered by the server's pong.  The traffic of it keeps the way the
+     *  page and the server talk open where it would be cut while both are silent -- a router or a firewall drops a
+     *  connection nothing crosses for a while, and the server then gives the page up for gone --, and the server keeps
+     *  its own reckoning of the pages that stopped answering (``serve.py``, ``IDLE_SECONDS``): a page that is heard is
+     *  kept, one that is not is dropped, so nothing is held for ever.  ``HEARTBEATS_GONE``: how many such words may go
+     *  by with nothing heard back before the page says the connection is gone (a tab held in the background sends its
+     *  words sparsely -- throttled --, so only the words SENT without an answer are counted, never the time alone). */
+    var HEARTBEATS_GONE = 3;
     var TIPS = {
         auto: '让电脑替你出牌，直到你再点一次',
         simple: '简易版：牌面不画图，只写字；点一下换回来',
@@ -1536,7 +1545,8 @@
                 var cut = !!slot.card && !!seat.cut && seat.cut.id === slot.card.id;
                 return {name: slot.card ? slot.card.name : slot.name, filled: !!slot.card, cut: cut,
                         // the card in the slot, as the plate draws it: the sign of its suit, its rank, its name
-                        card: slot.card ? {suit: slot.card.suit, red: !!slot.card.red, rank: rankOf(slot.card), name: slot.card.name} : null,
+                        card: slot.card ? {id: slot.card.id, suit: slot.card.suit, red: !!slot.card.red, rank: rankOf(slot.card),
+                                           name: slot.card.name, text: slot.card.text || ''} : null,
                         slot: slot.name,                // the word of the slot (武器, 防具, +1 马, -1 马): the tool tip where it holds a card; written in grey on the whole card where it holds none
                         // what the mouse resting on the slot says: the word of the slot, then the card; nothing where it holds none
                         tip: slot.card ? slot.name + '：' + cardWords(slot.card) : ''};
@@ -1549,7 +1559,9 @@
             hand: seat.hand,
             judge: judgeLetters(seat).map(function (letter, index) {
                 var card = seat.judge[Math.min(index, seat.judge.length - 1)];
-                return {letter: letter, tip: '判定区：' + cardWords(card)};
+                // what holding the letter down says (``Page.infoPress``): the card itself, by its id, its name and what it does
+                return {letter: letter, tip: '判定区：' + cardWords(card),
+                        card: {id: card.id, name: card.name, text: card.text || ''}};
             }),
             fallen: !seat.alive,                                // 阵亡 over its portrait
             // the answer of a prompt that is my own seat is clicked on my plate like any other (2026-12-12, the user's sixth
@@ -1819,7 +1831,6 @@
         if (!form) return null;
         var mode = page.mode(), difficulty = page.difficulty(), pool = page.pool();
         var pools = page.pools(), offered = page.heroes(), packs = page.packs(), packsOn = page.packsOn();
-        var pick = !!page.chosen.pick;
         var heroFound = page.chosen.hero ? offered.findIndex(function (item) { return item.id === page.chosen.hero; }) : -1;
         var roleFound = mode.identities && page.chosen.identity
             ? form.roles.findIndex(function (item) { return item.id === page.chosen.identity; }) : -1;
@@ -1829,7 +1840,7 @@
         var stats = page.stats;
         return {
             art: form.art || {table: null, card_back: null, key: null, key_gold: null, font: null},   // as for ``read``
-            title: page.embedded ? '' : 'PokeShark', subtitle: page.themeName,
+            title: page.embedded ? '' : 'PokeShark',
             modes: form.modes.map(function (item) { return [item.id, item.name, item.id === mode.id]; }),
             note: mode.note,
             difficulties: form.difficulties.map(function (item) { return [item.id, item.name, item.id === difficulty.id]; }),
@@ -1850,14 +1861,11 @@
             hero: heroIndex,
             roles: [['', '随机身份']].concat(form.roles.map(function (item) { return [item.id, item.name]; })),
             role: roleIndex, rolesOn: !!mode.identities,
-            heroNote: pick ? [PICK_NOTE] : (hero ? [hero.kingdom_name + (hero.region ? '\u3000' + hero.region : '') + '\u3000' + hero.name + '\u3000'
+            heroNote: hero ? [hero.kingdom_name + (hero.region ? '\u3000' + hero.region : '') + '\u3000' + hero.name + '\u3000'
                               + hero.hp + ' 点体力' + (hero.half_heart ? ' + ½' : '')].concat(
                 hero.half_heart ? ['半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。'] : []).concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
-                : ['每局从 ' + offered.length + ' 个武将里抽一个。']),
-            // the key of the pick of heroes: the heroes are dealt at the table (``engine/draft.py``), off where
-            // nothing was kept (as the desktop's key is, ui/setup_panel.py)
-            pick: pick, pickWord: '选将', pickTip: PICK_TIP,
+                : [DRAWN_NOTE],               // 随机武将: the drawn hero asks the pick of heroes (2026-12-29; the key 选将 was its own)
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,
             // the key that opens the codex says its name (the codex's own, from the model); no key where the page has no codex
             codex: page.codex ? page.codex.title : '',
@@ -2012,9 +2020,6 @@
             var kept = page.read(key, '');
             page.chosen[key] = kept === null || kept === undefined ? '' : String(kept);
         });
-        // the pick of heroes (选将): off where nothing was kept -- a game that does not ask for the pick is laid
-        // out as it always was (the corpus, the records); kept once the key is pressed
-        this.chosen.pick = String(this.read('pick', '0')) === '1';
         // how the page marks the identities it cannot see (2026-12-29): 自动 where nothing was kept
         this.chosen.marks = this.read('marks', AUTO) === MANUAL ? MANUAL : AUTO;
         /** The marks the player set by hand in the game on the page, a seat by the role it is marked with (``Client.mark``): none at the
@@ -2409,9 +2414,11 @@
         this.screen = 'setup';                   // the table comes with the first model of the game
         this.model = null;
         var pool = chosen.pool !== undefined ? chosen.pool : (this.pool() ? this.pool().id : '');
+        // the pick of heroes (选将) rides on 随机武将 since 2026-12-29: a game whose hero is drawn asks the
+        // candidates at the table (``engine/draft.py``), a named hero does not
         var setup = {mode: chosen.mode, difficulty: chosen.difficulty, hero: chosen.hero || null,
                      identity: chosen.identity || null, seed: chosen.seed ? chosen.seed : null, pool: pool || null,
-                     pick: chosen.pick !== undefined ? !!chosen.pick : !!this.chosen.pick};
+                     pick: !chosen.hero};
         this.warn = '';
         this.status = '';
         this.lastSetup = {mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero, identity: setup.identity,
@@ -2419,7 +2426,6 @@
         var page = this;
         ['mode', 'difficulty', 'hero', 'identity'].forEach(function (key) { page.keep(key, chosen[key] || ''); });
         this.keep('pool', (chosen.pool !== undefined ? chosen.pool : this.chosen.pool) || '');
-        this.keep('pick', setup.pick ? '1' : '0');
         this.choice.reset();
         this.lines = [];
         this.stageCards = [];
@@ -2849,13 +2855,6 @@
         if (!model || !model.draft || !hero) return;
         this.pickedHero = null;
         this.answer({type: 'pick', hero: hero});
-    };
-
-    /** The key 选将 of the set-up: the heroes are chosen at the table (``engine/draft.py``) instead of drawn. */
-    Client.prototype.setPick = function (on) {
-        this.chosen.pick = !!on;
-        this.keep('pick', this.chosen.pick ? '1' : '0');
-        this.touch();
     };
 
     /** The way the page marks the identities it cannot see -- 自动 or 手动 --, chosen among the settings of a game (the user's word of
@@ -3662,6 +3661,7 @@
         plate.judge.forEach(function (card) {
             var shown = el('span', 'sk-judge', card.letter);
             shown.title = card.tip;
+            shown.skCard = card.card || null;                // what holding it down says (``Page.infoPress``)
             foot.appendChild(shown);
         });
         var marks = el('span', 'sk-plate-marks');
@@ -3715,6 +3715,7 @@
             var shown = el('span', 'sk-equip' + (slot.filled ? ' is-filled' : ' is-empty') + (slot.cut ? ' is-cut' : ''));
             if (slot.card) {
                 shown.title = slot.tip;
+                shown.skCard = slot.card;                    // what holding it down says (``Page.infoPress``)
                 shown.appendChild(suitNode(slot.card.suit, 9, slot.card.red ? 'var(--sk-red-suit-lit)' : 'currentColor'));
                 shown.appendChild(el('b', 'sk-equip-rank', rankOf(slot.card)));
                 shown.appendChild(el('span', 'sk-equip-name' + equipFont(slot.card.name), slot.card.name));
@@ -4108,6 +4109,13 @@
         nodes.peek = el('div', 'sk-peek');
         nodes.peek.hidden = true;
         nodes.body.appendChild(nodes.peek);
+        // what a card says of itself, shown by holding it down (``Page.infoPress``, 2026-12-29, the user's word:
+        // 长按一张牌时，可以显示它的介绍，点击其他位置时就关闭): a phone has no mouse to rest on a card, so what its
+        // tool tip says -- the name of it and what the rules say it does -- could not be read.  A tap anywhere else
+        // shuts the box, and so does its own key
+        nodes.info = el('div', 'sk-info');
+        nodes.info.hidden = true;
+        nodes.body.appendChild(nodes.info);
         // the picker of the marks of identity (2026-12-29, the user's words of that day: 身份标签变为可点击下拉框; then 不需要这么大的下拉框，
         // 可以用紧凑模式 2x2的小选择框; then 让2x2的左上的选项，正覆盖身份标记框): four boxes the size of the label of a seat whose
         // identity is hidden, opened by a click on the label -- the first lies over the label itself.  A tap anywhere else shuts it
@@ -4160,7 +4168,7 @@
         // while the skills of a seat are shown, any tap shuts the box before it does what it was for (``Page.peekAway``):
         // one on another plate -- which then shows that seat's --, on a key of the page, or outside the page altogether.
         // It listens in the capture phase, so it runs before the plate's own click above
-        this.listening = function (event) { page.peekAway(event); page.menuAway(event); page.settingsAway(event); };
+        this.listening = function (event) { page.infoAway(event); page.peekAway(event); page.menuAway(event); page.settingsAway(event); };
         document.addEventListener('click', this.listening, true);
         // the keyboard opens the picker of the marks where the mouse's click does: Enter or the space bar on the label that opens it
         element.addEventListener('keydown', function (event) {
@@ -4174,9 +4182,18 @@
             var field = event.target.dataset.field;
             if (field === 'hero' || field === 'identity') page.client.choose(field, event.target.value);
         });
-        // the mouse, or a finger, goes down on a card of the hand: where it goes on and comes up is heard until then, and a card is
-        // dragged to where it is used from there (``Page.pressed``, 2026-12-25)
-        element.addEventListener('pointerdown', function (event) { page.pressed(event); });
+        // the mouse, or a finger, goes down on a card of the hand that can be clicked -- where it goes on and comes up is heard
+        // until then, and a card is dragged to where it is used from there (``Page.pressed``, 2026-12-25) --; a finger goes down
+        // on ANY card, or a chip of equipment, or a letter of the judgement area -- held down, the box of what it is shows
+        // (``Page.infoPress``): a phone reads a card's words no other way
+        element.addEventListener('pointerdown', function (event) { page.pressed(event); page.infoPress(event); });
+        // while the box of a card is waited for or stands, the browser's own menu of a long press is not wanted
+        element.addEventListener('contextmenu', function (event) {
+            if ((page.infoHold || !page.nodes.info.hidden) && event.target.closest
+                && event.target.closest('.sk-card, .sk-equip, .sk-judge') && element.contains(event.target.closest('.sk-card, .sk-equip, .sk-judge'))) {
+                event.preventDefault();
+            }
+        });
         // the mouse comes onto a card of the hand or leaves it: the card shows its whole face meanwhile (``Page.handOver``)
         [['mouseover', true], ['mouseout', false]].forEach(function (watched) {
             element.addEventListener(watched[0], function (event) {
@@ -4522,7 +4539,6 @@
         else if (act === 'mode' || act === 'difficulty' || act === 'pool' || act === 'pack') client.choose(act, target.dataset.id);
         else if (act === 'candidate') client.clickCandidate(target.dataset.id);
         else if (act === 'confirm-pick') client.confirmPick();
-        else if (act === 'pick-toggle') client.setPick(!client.chosen.pick);
         // the marks of identity (2026-12-29): the key of the settings of the game and its two ways (自动 / 手动, ``data-id``); the label
         // of a seat's role that opens the picker; a box of it (``data-seat``: the seat, ``data-id``: the role) and the one that clears
         else if (act === 'settings') this.settingsMenu();
@@ -4545,6 +4561,7 @@
         else if (act === 'codex-list') client.codexGo(client.codexView, false);
         else if (act === 'field') this.peek(FIELD_PEEK + target.dataset.id);     // the box of an environment over the whole table
         else if (act === 'peek-shut') this.peekShut();
+        else if (act === 'info-shut') this.infoShut();
         else if (act === 'again') client.again();
         else if (act === 'back') client.leaveGame();
     };
@@ -4640,6 +4657,154 @@
         }
         peek.hidden = false;
         this.placePeek();
+    };
+
+    // what a card says of itself, shown by holding it down (2026-12-29, the user's word: 长按一张牌时，可以显示它的介绍，
+    // 点击其他位置时就关闭).  A phone has no mouse to rest on a card, so what its tool tip says -- the name of it and
+    // what the rules say it does -- could not be read.  The finger goes down on the card and stays: after ``LONG_PRESS_MS``
+    // the box shows; it moves or comes up sooner, and the tap or the drag it was goes on as it was.  A tap anywhere else
+    // shuts the box -- one on the card itself shuts it and does nothing else --, and so does the box's own key.
+
+    /** How long the finger stays on a card before the box of what it is shows. */
+    var LONG_PRESS_MS = 500;
+    /** The box of the card is shown by the press that opened it coming up: that click is the page's to swallow, not the
+     *  game's (a card of the hand would be played by the very press that meant to read it).  It is said by ``infoFresh``,
+     *  cleared by the click itself, or by a next press when no click followed (the finger went away, or the browser took
+     *  the pointer). */
+    var CARDS_OF_INFO = '.sk-card, .sk-equip, .sk-judge';
+
+    /** The pointer went down on something the page says a card's words of: a card anywhere (the hand, the stage, the tray,
+     *  a loan), a chip of equipment on a plate, a letter of a judgement area -- each carries its card (``skCard``).  The
+     *  pointer is heard until it comes up: gone ``LONG_PRESS_MS`` without a drag's worth of motion, the box shows
+     *  (``infoHeld``); gone sooner, or taken by the browser, and nothing of this remains. */
+    Page.prototype.infoPress = function (event) {
+        if (event.pointerType === 'mouse' && event.button !== 0) return;
+        this.infoFresh = false;                          // a press that is not the last one's click, whatever became of it
+        var node = event.target.closest ? event.target.closest(CARDS_OF_INFO) : null;
+        if (!node || !node.skCard || !this.element.contains(node)) return;
+        this.infoCancelPress();
+        var page = this;
+        this.infoHold = {id: event.pointerId, node: node, x: event.clientX, y: event.clientY,
+                         slop: event.pointerType === 'mouse' ? DRAG_SLOP : DRAG_TOUCH_SLOP};
+        this.infoTimer = root.setTimeout(function () { page.infoTimer = null; page.infoHeld(); }, LONG_PRESS_MS);
+        this.infoHearing = function (moved) { page.infoMoved(moved); };
+        document.addEventListener('pointermove', this.infoHearing);
+        document.addEventListener('pointerup', this.infoHearing);
+        document.addEventListener('pointercancel', this.infoHearing);
+    };
+
+    /** Nothing is heard of the pointer that went down on a card any more: the timer and the hearing of it are given up. */
+    Page.prototype.infoCancelPress = function () {
+        if (this.infoTimer) { root.clearTimeout(this.infoTimer); this.infoTimer = null; }
+        if (this.infoHearing) {
+            document.removeEventListener('pointermove', this.infoHearing);
+            document.removeEventListener('pointerup', this.infoHearing);
+            document.removeEventListener('pointercancel', this.infoHearing);
+            this.infoHearing = null;
+        }
+        this.infoHold = null;
+    };
+
+    /** The pointer that went down on a card went on, or came up, or was taken by the browser.  Gone further than a drag
+     *  begins, or up, or taken: the box is not shown by this press.  Taken while it stands: it is a tap of the page's
+     *  then -- the box keeps, the flag of the swallowed click goes. */
+    Page.prototype.infoMoved = function (event) {
+        var hold = this.infoHold;
+        if (!hold || event.pointerId !== hold.id) return;
+        if (event.type === 'pointercancel') {
+            this.infoFresh = false;
+            this.infoCancelPress();
+            return;
+        }
+        if (event.type === 'pointerup' || Math.max(Math.abs(event.clientX - hold.x), Math.abs(event.clientY - hold.y)) >= hold.slop) {
+            this.infoCancelPress();
+        }
+    };
+
+    /** The finger stayed on the card the whole ``LONG_PRESS_MS``: the box of what it is shows, and the press that opened
+     *  it is given up -- a card of the hand does not drag from a press that meant to read, and its click, coming with the
+     *  finger's coming up, is the page's to swallow (``infoAway``).  Nothing where a game is over. */
+    Page.prototype.infoHeld = function () {
+        var hold = this.infoHold;
+        this.infoCancelPress();
+        if (!hold || !this.element.contains(hold.node) || !hold.node.skCard || this.drag) return;
+        if (this.nodes.overlay && !this.nodes.overlay.hidden) return;
+        this.pressEnd();                       // a card of the hand that was hearing a drag hears it no more
+        this.infoOf = hold.node;
+        this.infoFresh = true;
+        this.showInfo();
+    };
+
+    /** Draw the box of what ``infoOf`` says: its name, the suit and the rank beside it, what the rules say it does. */
+    Page.prototype.showInfo = function () {
+        var info = this.nodes.info, card = this.infoOf && this.infoOf.skCard;
+        if (!card) { this.infoShut(); return; }
+        info.replaceChildren();
+        var head = el('div', 'sk-info-head');
+        head.appendChild(el('span', 'sk-info-name', card.name));
+        var point = pointOf(card);
+        if (point) head.appendChild(el('span', 'sk-info-point', point));
+        info.appendChild(head);
+        if (card.text) info.appendChild(el('p', 'sk-info-text', card.text));
+        info.appendChild(button('sk-shut sk-peek-shut', 'info-shut', '关闭'));
+        info.hidden = false;
+        this.placeInfo();
+    };
+
+    /** Put the box by the card it is about -- again at every model and wherever the table is laid out anew, by the node
+     *  the card stands in NOW (the hand and the plates are built again while the game goes on): gone, another that says
+     *  the same card is looked for; there is none, and the box goes. */
+    Page.prototype.placeInfo = function () {
+        var info = this.nodes.info;
+        if (info.hidden || !this.infoOf) return;
+        var at = this.infoAnchor();
+        if (!at) { this.infoShut(); return; }
+        this.infoOf = at;
+        this.placeFloat(info, at);
+    };
+
+    /** The node the card the box is about stands in now: its own where it is still on the page, else the first node that
+     *  says the same card. */
+    Page.prototype.infoAnchor = function () {
+        var held = this.infoOf;
+        if (!held || !held.skCard) return null;
+        if (this.element.contains(held)) return held;
+        var found = this.element.querySelectorAll(CARDS_OF_INFO);
+        for (var index = 0; index < found.length; index += 1) {
+            if (found[index].skCard && found[index].skCard.id === held.skCard.id) return found[index];
+        }
+        return null;
+    };
+
+    /** The box of a card is not shown any more: a press of its own still being held down (a tap that dismisses it, on
+     *  the very card) is given up too, or the box would stand again half a second later. */
+    Page.prototype.infoShut = function () {
+        this.infoOf = null;
+        this.infoFresh = false;
+        this.infoCancelPress();
+        this.nodes.info.hidden = true;
+    };
+
+    /** A tap anywhere while the box of a card stands: it goes before the tap does what it was for.  A tap on the box
+     *  itself is left to it; the click that ends the very press that opened it is swallowed (``infoFresh``: a card of the
+     *  hand would be played by it); one on the card the box is about shuts it and does nothing else; one anywhere else
+     *  shuts it and goes on to what it was for (a key of the page, the plate of another seat). */
+    Page.prototype.infoAway = function (event) {
+        var info = this.nodes.info, target = event.target;
+        if (this.infoFresh) {
+            this.infoFresh = false;
+            event.stopPropagation();
+            event.preventDefault();
+            return;
+        }
+        if (info.hidden || info.contains(target)) return;
+        if (this.infoOf && this.element.contains(this.infoOf) && target.closest && this.infoOf.contains(target)) {
+            event.stopPropagation();
+            event.preventDefault();
+            this.infoShut();
+            return;
+        }
+        this.infoShut();
     };
 
     /** Show the picker of the marks of the seat ``id`` by its plate -- four boxes the size of the label of its role, the first over the
@@ -4877,6 +5042,7 @@
         if (client.screen !== 'game' && this.drag) this.dragEnd(true);      // no table: the card dragged to it is let go nowhere
         // back at the set-up, the skills of a seat are not shown any more, nor the picker of its marks, nor the settings of the game
         if (client.screen !== 'game' && this.peeked) this.peekShut();
+        if (client.screen !== 'game' && !this.nodes.info.hidden) this.infoShut();
         if (client.screen !== 'game' && this.menuOf) this.menuShut();
         if (client.screen !== 'game' && this.settingsOf) this.settingsShut();
         // the codex stands in place of the set-up (nowhere else: a game begun goes before it)
@@ -4899,9 +5065,9 @@
     Page.prototype.drawSetup = function () {
         var reading = readForm(this.client), nodes = this.nodes;
         if (reading) this.drawArt(reading.art);
-        var key = reading ? JSON.stringify([reading.title, reading.subtitle, reading.modes, reading.difficulties, reading.pools,
+        var key = reading ? JSON.stringify([reading.title, reading.modes, reading.difficulties, reading.pools,
                                             reading.packsShown, reading.packs.map(function (item) { return item[1]; }),
-                                            reading.heroes, reading.roles, reading.codex, reading.pick]) : '';
+                                            reading.heroes, reading.roles, reading.codex]) : '';
         if (this.drawn.form !== key) {
             this.drawn.form = key;
             nodes.setup.replaceChildren();
@@ -4918,8 +5084,6 @@
         nodes.setupStats.textContent = reading.stats;
         nodes.setupRoles.disabled = !reading.rolesOn;
         nodes.setupHeroes.value = reading.heroes[reading.hero][0];
-        nodes.setupHeroes.disabled = reading.pick;      // the pick of heroes: the list names no hero
-        this.setOn(nodes.setupPick, reading.pick);
         nodes.setupRoles.value = reading.roles[reading.role][0];
         var heroNote = nodes.setupHero;
         heroNote.replaceChildren();
@@ -4964,7 +5128,8 @@
         nodes.setupTitle = el('div', 'sk-title', reading.title);
         nodes.setupTitle.hidden = !!this.client.embedded;
         panel.appendChild(nodes.setupTitle);
-        if (reading.subtitle) panel.appendChild(el('div', 'sk-subtitle', reading.subtitle));
+        // (the theme's name stood under it as a subtitle until 2026-12-29: the user's word of that day, 标准：三国杀
+        // 这几个字删掉 -- the set-up names the game and nothing more.)
         var row = function (label, kind) {
             var line = el('div', 'sk-row' + (kind ? ' sk-row--' + kind : ''));
             line.appendChild(el('span', 'sk-label', label));
@@ -4982,9 +5147,13 @@
             });
         };
         nodes.setupModes = [];
-        choices(row('模式', 'mode'), reading.modes, 'mode', nodes.setupModes);
+        var modeRow = row('模式', 'mode');
+        choices(modeRow, reading.modes, 'mode', nodes.setupModes);
+        // what the mode chosen says of itself (2026-12-29, the user's word: 介绍位置放在第二行右边而不是下面): it stands
+        // IN the row, after the keys of the modes -- the room of the line they end on that is left over, a line of
+        // its own where none is left --, never a paragraph of its own under the row
         nodes.setupNote = el('p', 'sk-hint sk-setup-note');
-        panel.appendChild(nodes.setupNote);
+        modeRow.appendChild(nodes.setupNote);
         var difficultyRow = row('难度', 'difficulty');
         nodes.setupDifficulties = [];
         choices(difficultyRow, reading.difficulties, 'difficulty', nodes.setupDifficulties);
@@ -5003,12 +5172,8 @@
             nodes.setupHeroes.appendChild(option);
         });
         heroes.appendChild(nodes.setupHeroes);
-        // the key of the pick of heroes (选将, 2026-12-25, ``engine/draft.py``), at the right of the list of heroes
-        // as the desktop's key is (ui/setup_panel.py): on, the list names no hero -- the candidates are dealt at the
-        // table and the game asks for the pick
-        nodes.setupPick = button('sk-choice', 'pick-toggle', reading.pickWord);
-        nodes.setupPick.title = reading.pickTip;
-        heroes.appendChild(nodes.setupPick);
+        // (the key of the pick of heroes 选将 stood here at the right of the list until 2026-12-29: the user's word of
+        // that day, 取消选将按钮，其效果由"随机武将"条目继承 -- a drawn hero asks the pick of the candidates.)
         // the packs of the wild kingdom (2026-12-15, the draft's section 6): a row of keys under the row of the heroes,
         // as on the desktop page -- a checkable key for each pack, on where the pack is in the pool.  The row is on the
         // page while it is the pool they belong to that is drawn from (drawSetup).  A form that names no pack has none.
@@ -5546,6 +5711,7 @@
         // last: the line of the hint and the box of a seat's skills, where everything stands now that it has its size
         this.placeHint();
         this.showPeek();
+        this.placeInfo();          // the box of a card stands by the card as it stands NOW (the hand and the plates were built again)
         this.showRoleMenu();
         this.showSettings();
         // a card dragged: one come since the drag began ends it; the plates may have been made again meanwhile (the reading changed)
@@ -6734,6 +6900,7 @@
         this.layoutHand();
         this.fitLog();
         this.placePeek();
+        this.placeInfo();
         this.showRoleMenu();                             // the picker and the settings are placed again as the table is
         this.showSettings();
         if (this.layoutKey() !== this.drawnSize) {
@@ -6750,6 +6917,8 @@
         fullscreen.forget(this.element);
         if (this.listening) document.removeEventListener('click', this.listening, true);
         this.pressEnd();
+        this.infoCancelPress();
+        this.infoShut();
         if (this.drag) this.dragEnd(true);
         if (this.swallow) document.removeEventListener('click', this.swallow, true);
         this.element.replaceChildren();
@@ -6771,7 +6940,7 @@
      *  ``client``, whose state ``PokeShark.read`` reads, and ``close``. */
     function mount(element, options) {
         options = options || {};
-        var socket = null, closed = false;
+        var socket = null, closed = false, heart = null, sentUnheard = 0;
         var client = new Client(function (message) {
             if (socket && socket.readyState === 1) socket.send(JSON.stringify(message));
         }, {embedded: options.embedded, leave: options.leave, store: options.store, clock: options.clock, art: options.art,
@@ -6783,6 +6952,7 @@
             socket = new root.WebSocket(/^\w+:/.test(options.ws) ? options.ws
                 : root.location.origin.replace(/^http/, 'ws') + options.ws);
             socket.onmessage = function (event) {
+                sentUnheard = 0;                           // something came back: the way is open (``heart``)
                 var message = null;
                 try {
                     message = JSON.parse(event.data);
@@ -6792,14 +6962,29 @@
                 client.take(message);
             };
             socket.onclose = function () {
+                if (heart) { root.clearInterval(heart); heart = null; }
                 if (!closed) client.lost();
             };
+            // the heartbeat (``HEARTBEAT_MS``): the page says it is still there, the server answers.  Three words sent
+            // with nothing heard back -- the way is cut, or the server is gone --, and the page says so (``Client.lost``),
+            // instead of standing on a connection nothing crosses either way any more
+            heart = root.setInterval(function () {
+                if (!socket || socket.readyState !== 1) return;
+                if (sentUnheard >= HEARTBEATS_GONE) {
+                    if (heart) { root.clearInterval(heart); heart = null; }
+                    if (!closed) client.lost();
+                    return;
+                }
+                sentUnheard += 1;
+                client.send({v: VERSION, kind: 'ping'});
+            }, HEARTBEAT_MS);
         }
         client.touch();
         var handle = {
             element: element, client: client,
             close: function () {
                 closed = true;
+                if (heart) { root.clearInterval(heart); heart = null; }
                 client.stopTimers();
                 client.changed = null;
                 if (socket) {

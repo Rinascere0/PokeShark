@@ -807,7 +807,7 @@ class GameViewTests(unittest.TestCase):
     def test_the_words_of_the_model(self):
         for model in self.models():
             self.assertEqual((model["mode_name"], model["difficulty_name"], model["identities"]),
-                             ("尔虞我诈：五人身份局", "中等", True))
+                             ("尔虞我诈（五人身份）", "中等", True))
             self.assertIn(model["phase_name"], ("准备阶段", "判定阶段", "摸牌阶段", "出牌阶段", "弃牌阶段", "结束阶段"))
             self.assertIsInstance(model["table"]["deck"], int)
             self.assertEqual(model["table"]["discard_count"] >= 1, model["table"]["discard_top"] is not None)

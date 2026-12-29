@@ -53,26 +53,26 @@ class ModeDefinition:
 
 MODES: tuple[ModeDefinition, ...] = (
     ModeDefinition(
-        mode_id="duel", name="斗将：1v1", player_count=2, ai_count=1,
+        mode_id="duel", name="狭路相逢（1v1）", player_count=2, ai_count=1,
         seat_order=("player", "ai_1"), opening_actor="random",
         starting_hand_sizes=(4, 4), random_seating=False, initial_seat_distance=1,
         first_turn_draw_count=1, lord_skills_enabled=False,
     ),
     ModeDefinition(
-        mode_id="two_heroes", name="斗地主：1地主2农民", player_count=3, ai_count=2,
+        mode_id="two_heroes", name="斗地主（1地主2农民）", player_count=3, ai_count=2,
         seat_order=("player", "ai_1", "ai_2"), opening_actor="landlord",
         starting_hand_sizes=(4, 4, 4), random_seating=False, initial_seat_distance=1,
         lord_max_hp_delta=1, lord_skills_enabled=False, public_identity=True,
     ),
     ModeDefinition(
-        mode_id="happy_pair", name="欢乐成双：2v2", player_count=4, ai_count=3,
+        mode_id="happy_pair", name="欢乐成双（2v2）", player_count=4, ai_count=3,
         seat_order=("player", "ai_1", "ai_2", "ai_3"), opening_actor="player",
         starting_hand_sizes=(4, 4, 4, 5), random_seating=False, initial_seat_distance=1,
         first_turn_draw_count=1, lord_skills_enabled=False, public_identity=True,
         seat_sides=("player_side", "ai_side", "ai_side", "player_side"),
     ),
     ModeDefinition(
-        mode_id="five_player_identity", name="尔虞我诈：五人身份局",
+        mode_id="five_player_identity", name="尔虞我诈（五人身份）",
         player_count=5, ai_count=4,
         seat_order=("player", "seat_2", "seat_3", "seat_4", "seat_5"),
         opening_actor="lord", starting_hand_sizes=(4, 4, 4, 4, 4),
@@ -82,7 +82,7 @@ MODES: tuple[ModeDefinition, ...] = (
         identity_options=("player_selects_identity", "random_identity_assignment"),
     ),
     ModeDefinition(
-        mode_id="eight_player_identity", name="八人身份局",
+        mode_id="eight_player_identity", name="群雄逐鹿（八人身份）",
         player_count=8, ai_count=7,
         seat_order=("player", "seat_2", "seat_3", "seat_4", "seat_5",
                     "seat_6", "seat_7", "seat_8"),
