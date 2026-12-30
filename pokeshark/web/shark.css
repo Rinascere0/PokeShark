@@ -269,14 +269,16 @@
 .sk-candidate.is-dim .sk-candidate-portrait { filter: grayscale(0.8) brightness(0.6); }
 .sk-candidate-taken {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    color: var(--sk-muted); font-size: 13px; font-weight: 700;
+    color: var(--sk-on-primary); font-size: 44px; font-weight: 700; line-height: 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 8px rgba(0, 0, 0, 0.35);
 }
 .sk-draft-foot { flex: none; display: flex; align-items: center; gap: 10px; }
 .sk-draft-room { flex: 1; }
 
 /* the arena's draft (擂台，2026-12-30; shark.js ``drawArenaDraft``): the note of the roles under the head, the
-   player's own cards as chips by the kingdom's colour, a dark card as the back of a card with the word 暗牌, and
-   -- once the cards have run out -- the three slots of the mounting order above the cards left to place */
+   player's own cards as chips by the kingdom's colour, a dark card the size of any candidate whose whole face is
+   the back of a card (2026-12-30, the user's word: no word on it), and -- once the cards have run out -- the three
+   slots of the mounting order above the cards left to place, each staged one numbered over its corner */
 .sk-draft-note { display: flex; align-items: baseline; gap: 12px; }
 .sk-draft-role {
     padding: 3px 10px; border: 1px solid var(--sk-highlight); border-radius: 14px;
@@ -292,17 +294,22 @@
 }
 .sk-arena-mine-chip.is-placed { opacity: 0.5; }
 .sk-arena-mine-chip.is-placed::after { content: '\5DF2\5B89\6392'; color: var(--sk-muted); font-size: 10px; }
-.sk-candidate-dark { justify-content: center; gap: 8px; }
+/* every card of the draft grid stands as tall as a candidate with its rows (2026-12-30, the user's word: the dark
+   card stretched to the normal card's size): the dark face then fills what is left of its card */
+.sk-draft-cards > .sk-candidate { min-height: 186px; }
+.sk-candidate-dark { justify-content: stretch; padding: 8px; }
 .sk-candidate-darkface {
-    width: 96px; height: 96px; border: 1px solid var(--sk-border); border-radius: 6px;
-    display: flex; align-items: center; justify-content: center;
-    color: var(--sk-muted); font-size: 18px; font-weight: 700; letter-spacing: 4px; text-indent: 4px;
+    flex: 1 1 auto; align-self: stretch; border: 1px solid var(--sk-border); border-radius: 6px;
     background: var(--sk-surface) var(--sk-card-back-picture, none);
     background-position: center; background-size: cover;
-    text-shadow: 0 1px 2px var(--sk-background);
 }
-.sk.has-font .sk-candidate-darkface { font-family: var(--sk-display); }
 .sk-candidate.is-dim .sk-candidate-darkface { filter: grayscale(0.8) brightness(0.6); }
+.sk-candidate-orderno {
+    position: absolute; right: 4px; top: 4px; min-width: 20px; height: 20px; padding: 0 5px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; color: var(--sk-on-primary);
+    background: var(--sk-highlight); border-radius: 10px;
+}
 .sk-candidate-darkmark {
     position: absolute; right: 4px; top: 4px; padding: 1px 5px; font-size: 10px; font-weight: 700;
     color: var(--sk-on-primary); background: var(--sk-accent, var(--sk-highlight)); border-radius: 4px;

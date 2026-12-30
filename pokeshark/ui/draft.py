@@ -10,7 +10,7 @@ another seat's pick has taken (the lord's, before the others choose) is drawn di
 
 from __future__ import annotations
 
-from PyQt5.QtCore import QRectF, QSize, Qt, pyqtSignal
+from PyQt5.QtCore import QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QFontMetrics, QPainter, QPen
 from PyQt5.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
@@ -36,6 +36,7 @@ class CandidateCard(QWidget):
         self._pictures = pictures
         self._picked = False
         self._dim = False
+        self._order_no: int | None = None
         self.setFixedSize(QSize(CARD_W, CARD_H))
         skills = "\n".join(f"【{skill['name']}】{'（主公技）' if skill['lord'] else ''}{skill['text']}"
                            .replace("\n", " ") for skill in hero["skills"])
@@ -54,6 +55,12 @@ class CandidateCard(QWidget):
         """A candidate another seat's pick has taken: drawn dim, never clickable."""
         if dim != self._dim:
             self._dim = dim
+            self.update()
+
+    def set_order_no(self, no: int | None) -> None:
+        """The place of the mounting order the hero stands in (擂台's order phase), None where it stands in none."""
+        if no != self._order_no:
+            self._order_no = no
             self.update()
 
     def mousePressEvent(self, event) -> None:
@@ -116,15 +123,25 @@ class CandidateCard(QWidget):
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(13, 37, 31, 190))
             painter.drawRoundedRect(card, 8, 8)
-            painter.setPen(QColor(tokens["muted"]))
-            painter.setFont(art_module.font(self._pictures, self.font(), 13, bold=True))
-            painter.drawText(card, Qt.AlignCenter, "已被选")
+            painter.setPen(QColor(tokens["on_primary"]))
+            painter.setFont(art_module.font(self._pictures, self.font(), 40, bold=True))
+            painter.drawText(card, Qt.AlignCenter, "×")
+        if self._order_no is not None:
+            # the place of the mounting order, over the top right corner (the user's word of 2026-12-30)
+            mark = QRectF(width - 26, 4, 22, 22)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(tokens["highlight"]))
+            painter.drawEllipse(mark)
+            painter.setPen(QColor(tokens["on_primary"]))
+            painter.setFont(art_module.font(self._pictures, self.font(), 12, bold=True))
+            painter.drawText(mark, Qt.AlignCenter, str(self._order_no))
 
 
 class DarkCard(QWidget):
-    """A dark card of the arena's draft (擂台，2026-12-30): the back of a card and the word 暗牌; clicked, it is
-    the place ``pick_id`` (hidden:N) the key that confirms sends.  A card another side's pick has taken is dim and
-    says who took it; never clickable.  ``back`` is the address of the card back the model's art carries."""
+    """A dark card of the arena's draft (擂台，2026-12-30): a card the size of any candidate whose whole face is
+    the back of a card (the user's word of that day: it says no word); clicked, it is the place ``pick_id``
+    (hidden:N) the key that confirms sends.  A card another side's pick has taken is dim and marked ×, who took it
+    is the tool tip; never clickable.  ``back`` is the address of the card back the model's art carries."""
 
     clicked = pyqtSignal(str)
 
@@ -136,7 +153,9 @@ class DarkCard(QWidget):
         self._pictures = pictures
         self._picked = False
         self._dim = taken_word is not None
-        self._back = art_module.scaled(pictures, back, QSize(PORTRAIT - 2, PORTRAIT - 2))
+        self._back = art_module.scaled(pictures, back, QSize(CARD_W - 12, CARD_H - 12))
+        if taken_word:
+            self.setToolTip(f"{taken_word}已取")
         self.setFixedSize(QSize(CARD_W, CARD_H))
 
     def set_picked(self, picked: bool) -> None:
@@ -161,25 +180,19 @@ class DarkCard(QWidget):
         painter.setPen(QPen(edge, 2 if self._picked else 1))
         painter.setBrush(Qt.NoBrush)
         painter.drawRoundedRect(card.adjusted(1, 1, -1, -1), 8, 8)
-        window = QRectF((width - PORTRAIT) / 2, 10, PORTRAIT, PORTRAIT)
+        window = card.adjusted(5.5, 5.5, -5.5, -5.5)
         painter.setPen(QPen(QColor(tokens["edge_dim"]), 1))
         painter.setBrush(QColor(tokens["surface"]))
         painter.drawRoundedRect(window, 6, 6)
         if self._back is not None:
             painter.drawPixmap(window.toRect().adjusted(1, 1, -1, -1), self._back)
-        painter.setPen(QColor(tokens["text"]))
-        painter.setFont(art_module.font(self._pictures, self.font(), 15, bold=True))
-        painter.drawText(QRectF(0, window.bottom() + 3, width, 20), Qt.AlignCenter, "暗牌")
-        painter.setPen(QColor(tokens["muted"]))
-        painter.setFont(art_module.font(self._pictures, self.font(), 11))
-        painter.drawText(QRectF(0, window.bottom() + 24, width, 15), Qt.AlignCenter, "背面朝上的角色卡")
         if self._taken_word is not None:
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(13, 37, 31, 190))
             painter.drawRoundedRect(card, 8, 8)
-            painter.setPen(QColor(tokens["muted"]))
-            painter.setFont(art_module.font(self._pictures, self.font(), 13, bold=True))
-            painter.drawText(card, Qt.AlignCenter, f"{self._taken_word}已取")
+            painter.setPen(QColor(tokens["on_primary"]))
+            painter.setFont(art_module.font(self._pictures, self.font(), 40, bold=True))
+            painter.drawText(card, Qt.AlignCenter, "×")
 
 
 def model_art_back(art: dict | None) -> str | None:
@@ -203,6 +216,12 @@ class DraftPanel(QFrame):
         self._model_art: dict | None = None
         self._picked: str | None = None
         self._cards: dict[str, CandidateCard] = {}
+        # the arena's order phase (2026-12-30, the user's word): the heroes staged for the mounting order but not
+        # confirmed yet -- a click puts one in the first free slot, another takes it out; and the rest of a
+        # confirmed order, which the panel answers itself as their requests come
+        self._staged: list[str] = []
+        self._pending: list[str] = []
+        self._draft: dict = {}
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addStretch(1)
@@ -299,6 +318,8 @@ class DraftPanel(QFrame):
         self.taken_layout.addStretch(1)
         self.taken_row.setVisible(bool(draft["taken"]))
         self._picked = None
+        self._staged = []
+        self._pending = []
         for card in self._cards.values():
             card.hide()
             card.deleteLater()
@@ -364,12 +385,15 @@ class DraftPanel(QFrame):
         self.mine_row.setVisible(bool(draft["my_cards"]))
         self._clear_row(self.order_layout)
         order = draft.get("order") or {}
-        for at in range(3):
-            placed = order.get("mine", [])[at] if at < len(order.get("mine", [])) else None
-            slot = QLabel(f"{at + 1}. {placed['name'] if placed else '（空）'}")
-            slot.setObjectName("Detail")
-            slot.setMinimumWidth(120)
-            self.order_layout.addWidget(slot)
+        # a new order of the mounting: staged heroes of a request that is gone stand again only while the phase
+        # goes on; any other draft (a new game among them) starts with nothing staged and nothing to answer
+        if draft["phase"] == "order":
+            self._draft = draft
+        else:
+            self._staged = []
+            self._pending = []
+            self._draft = {}
+        self._fill_slots(draft)
         self.order_row.setVisible(draft["phase"] == "order")
         self._picked = None
         for card in self._cards.values():
@@ -386,6 +410,7 @@ class DraftPanel(QFrame):
                 card.clicked.connect(self._pick)
                 self.grid.addWidget(card)
                 self._cards[hero["id"]] = card
+            self._stamp_order(draft)
         else:
             for card_dict in draft["cards"]:
                 if card_dict["pick_id"] is not None and not str(card_dict["pick_id"]).startswith("hidden:"):
@@ -407,16 +432,75 @@ class DraftPanel(QFrame):
         self.grid.addStretch(1)
         count = len(self._cards)
         self._scroll.setMinimumWidth(min(956, count * CARD_W + (count - 1) * 10 + 12))
-        self.btn_confirm.setEnabled(False)
+        placed = len(order.get("mine", []))
+        if draft["phase"] == "order":
+            self.btn_confirm.setEnabled(bool(self._staged) and placed + len(self._staged) >= 3)
+        else:
+            self.btn_confirm.setEnabled(False)
+        # the rest of an order once confirmed answers itself (the user's word of 2026-12-30, as the web page's
+        # ``gotTable`` does): one hero for each request that comes, drawn out a turn of the event loop later, so
+        # that this drawing stands before the answer that replaces it
+        if draft["phase"] == "order" and self._pending:
+            hero_id = self._pending.pop(0)
+            QTimer.singleShot(0, lambda: self.confirmed.emit(hero_id))
+
+    def _fill_slots(self, draft: dict) -> None:
+        """The three slots of the mounting order: the ones the server placed and, beside them, the ones staged but
+        not confirmed yet -- a click puts a hero in the first free slot, another click takes it out again."""
+        self._clear_row(self.order_layout)
+        order = draft.get("order") or {}
+        placed = list(order.get("mine", []))
+        left = {hero["id"]: hero for hero in order.get("left", [])}
+        slots = placed + [left[hero_id] for hero_id in self._staged if hero_id in left]
+        for at in range(3):
+            hero = slots[at] if at < len(slots) else None
+            slot = QLabel(f"{at + 1}. {hero['name'] if hero else '（空）'}")
+            slot.setObjectName("Detail")
+            slot.setMinimumWidth(120)
+            self.order_layout.addWidget(slot)
+
+    def _stamp_order(self, draft: dict) -> None:
+        """The number of the mounting order over the corner of every staged card, none on the others."""
+        order = draft.get("order") or {}
+        placed = len(order.get("mine", []))
+        for card in self._cards.values():
+            card.set_order_no(None)
+        for offset, hero_id in enumerate(self._staged):
+            card = self._cards.get(hero_id)
+            if card is not None:
+                card.set_order_no(placed + offset + 1)
 
     # -- inside ------------------------------------------------------------------------------------------------
 
     def _pick(self, hero_id: str) -> None:
+        draft = self._draft or {}
+        if draft.get("phase") == "order":
+            placed = len((draft.get("order") or {}).get("mine", []))
+            if hero_id in self._staged:
+                self._staged.remove(hero_id)
+            elif placed + len(self._staged) < 3:
+                self._staged.append(hero_id)
+            self._stamp_order(draft)
+            self._fill_slots(draft)
+            self.btn_confirm.setEnabled(bool(self._staged) and placed + len(self._staged) >= 3)
+            return
         self._picked = hero_id
         for other_id, card in self._cards.items():
             card.set_picked(other_id == hero_id and not card._dim)
         self.btn_confirm.setEnabled(True)
 
     def _confirm(self) -> None:
+        draft = self._draft or {}
+        if draft.get("phase") == "order":
+            # the order goes out one hero at a time: the first staged one now, the rest as their requests come
+            # (``_present_arena``); the key answers only once the three of the order stand in it
+            if not self._staged or len(self._staged) + len((draft.get("order") or {}).get("mine", [])) < 3:
+                return
+            hero_id = self._staged.pop(0)
+            self._pending = list(self._staged)
+            self._staged = []
+            self.btn_confirm.setEnabled(False)
+            self.confirmed.emit(hero_id)
+            return
         if self._picked is not None:
             self.confirmed.emit(self._picked)

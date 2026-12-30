@@ -2045,6 +2045,10 @@
          *  opening of a game.  The server keeps them for the models it sends (``marks`` of a message): they are not the game's. */
         this.marks = {};
         this.pickedHero = null;
+        /** The mounting order the player has staged but not confirmed yet (擂台's order phase, ``drawArenaDraft``):
+         *  a click puts a hero in the first free slot, another click takes it out; the key that confirms sends the
+         *  first of them and the page answers the rest itself as their requests come.  None where no order is being placed. */
+        this.pendingOrder = [];
         this.packsKept = [];
         /** The packs that were on last while the heroes named after Pokémon were drawn from: what is on again when the
          * player comes back to that pool (the base pack where there were none). */
@@ -2194,6 +2198,7 @@
             // one answer (``drawDraft``); the log's lines are the picks said so far
             this.toScreen('draft');
             this.pickedHero = null;
+            if (view.draft.kind !== 'arena' || view.draft.phase !== 'order') this.pendingOrder = [];
             this.warn = '';
             this.note = '';
             this.stop('note');
@@ -2205,9 +2210,20 @@
             }, this);
             this.arm();
             this.touch();
+            // the staged order answers itself once the key that confirms has sent its first pick (``confirmPick``):
+            // every new request of the order that comes while any is staged takes the next one, until the three
+            // of the order stand placed
+            var order = view.draft.kind === 'arena' ? view.draft : null;
+            if (order && order.phase === 'order' && this.pendingOrder.length) {
+                var waiting = requestOf(view);
+                if (waiting && waiting.kind === 'pick' && waiting.id !== this.answered) {
+                    this.answer({type: 'pick', hero: this.pendingOrder.shift()});
+                }
+            }
             return;
         }
         this.toScreen('game');
+        this.pendingOrder = [];
         this.warn = '';
         this.choice.sync(view);                  // what was chosen for another request does not stand
         this.note = '';
@@ -2852,19 +2868,41 @@
     // that confirms sends it -- as the desktop's screen answers (``ui/draft.py``)
 
     /** A candidate of the draft was clicked: it is the one the key that confirms sends.  One another seat's pick
-     * has taken (the lord's, before the others choose) is not clickable. */
+     * has taken (the lord's, before the others choose) is not clickable.  In the arena's order phase a click
+     * instead puts the hero in the first free slot of the order and another click takes it out again (the user's
+     * word of 2026-12-30): nothing is sent until the key that confirms is pressed. */
     Client.prototype.clickCandidate = function (heroId) {
         var model = this.model, request = model && requestOf(model);
         if (!model || !model.draft || !request || request.id === this.answered) return this.cameTo(null);
+        if (model.draft.kind === 'arena' && model.draft.phase === 'order') {
+            var at = this.pendingOrder.indexOf(heroId);
+            if (at >= 0) this.pendingOrder.splice(at, 1);
+            else if (this.pendingOrder.length + model.draft.order.mine.length < 3
+                     && request.options.some(function (option) { return option.id === heroId; })) {
+                this.pendingOrder.push(heroId);
+            }
+            this.touch();
+            return;
+        }
         if (!request.options.some(function (option) { return option.id === heroId; })) return this.cameTo(null);
         this.pickedHero = this.pickedHero === heroId ? null : heroId;
         this.touch();
     };
 
-    /** The key that confirms of the draft: the hero picked goes to the server. */
+    /** The key that confirms of the draft: the hero picked goes to the server.  In the arena's order phase it
+     * answers only once the three of the order stand in it, and sends the first staged one -- the rest go out
+     * by themselves as their requests come (``gotTable``). */
     Client.prototype.confirmPick = function () {
-        var model = this.model, hero = this.pickedHero;
-        if (!model || !model.draft || !hero) return;
+        var model = this.model;
+        if (!model || !model.draft) return;
+        if (model.draft.kind === 'arena' && model.draft.phase === 'order') {
+            if (!this.pendingOrder.length) return;
+            if (this.pendingOrder.length + model.draft.order.mine.length < 3) return;
+            this.answer({type: 'pick', hero: this.pendingOrder.shift()});
+            return;
+        }
+        var hero = this.pickedHero;
+        if (!hero) return;
         this.pickedHero = null;
         this.answer({type: 'pick', hero: hero});
     };
@@ -10708,7 +10746,8 @@
                                       mine: draft.order.mine.map(function (hero) { return hero.id; }),
                                       left: draft.order.left.map(function (hero) { return hero.id; })
                                   } : null,
-                                  client.pickedHero, model.request ? model.request.id : null]);
+                                  client.pickedHero, client.pendingOrder.slice(),
+                                  model.request ? model.request.id : null]);
         if (this.drawn.draft === key) return;
         this.drawn.draft = key;
         var root = this.nodes.draft;
@@ -10730,10 +10769,14 @@
         });
         panel.appendChild(chips);
         if (draft.phase === 'order') {
-            // the three slots of the mounting order, then the cards left to place under them
+            // the three slots of the mounting order -- the ones the server placed and, beside them, the ones the
+            // player has staged but not confirmed yet (``clickCandidate``) -- then the cards left to place under them
+            var leftOf = {};
+            draft.order.left.forEach(function (hero) { leftOf[hero.id] = hero; });
+            var slots = draft.order.mine.concat(client.pendingOrder.map(function (id) { return leftOf[id]; }));
             var strip = el('div', 'sk-arena-order');
             for (var at = 0; at < 3; at++) {
-                var hero = draft.order.mine[at] || null;
+                var hero = slots[at] || null;
                 var slot = el('span', 'sk-arena-slot' + (hero ? ' is-filled' : ''));
                 slot.appendChild(el('span', 'sk-arena-slot-no', String(at + 1)));
                 if (hero) {
@@ -10760,7 +10803,13 @@
         var grid = el('div', 'sk-draft-cards');
         if (draft.phase === 'order') {
             draft.order.left.forEach(function (hero) {
-                grid.appendChild(page.candidateNode(hero, false, hero.id === client.pickedHero));
+                var node = page.candidateNode(hero, false, false);
+                var staged = client.pendingOrder.indexOf(hero.id);
+                if (staged >= 0) {
+                    node.appendChild(el('span', 'sk-candidate-orderno',
+                                        String(draft.order.mine.length + staged + 1)));
+                }
+                grid.appendChild(node);
             });
         } else {
             draft.cards.forEach(function (card) {
@@ -10777,14 +10826,17 @@
         foot.appendChild(button('', 'back', '离开'));
         foot.appendChild(el('span', 'sk-draft-room', ''));
         var confirm = button('sk-primary', 'confirm-pick', '确定');
-        confirm.disabled = !client.pickedHero;
+        confirm.disabled = draft.phase === 'order'
+            ? !client.pendingOrder.length || draft.order.mine.length + client.pendingOrder.length < 3
+            : !client.pickedHero;
         foot.appendChild(confirm);
         panel.appendChild(foot);
     };
 
-    /** A dark card of the arena's draft: the back of a card and the word 暗牌, dimmed with who took it once it
-       is gone; a dark card the player holds is drawn as the hero it is (the model says it to them alone), marked
-       暗.  What the click answers is the card's `pick_id` (hidden:N), the same id the request offers. */
+    /** A dark card of the arena's draft: a card the size of any candidate whose whole face is the back of a card
+       (2026-12-30, the user's word: it says no word), dimmed and marked × with who took it once it is gone; a dark
+       card the player holds is drawn as the hero it is (the model says it to them alone), marked 暗.  What the click
+       answers is the card's `pick_id` (hidden:N), the same id the request offers. */
     Page.prototype.darkCandidateNode = function (card) {
         var client = this.client;
         if (card.hero) {
@@ -10799,15 +10851,16 @@
             node.dataset.id = card.pick_id;
         } else {
             node.disabled = true;
-            node.appendChild(el('span', 'sk-candidate-taken', (card.taken_word || '') + '已取'));
+            node.title = (card.taken_word || '') + '已取';
         }
-        node.appendChild(el('span', 'sk-candidate-darkface', '暗牌'));
+        node.appendChild(el('span', 'sk-candidate-darkface'));
+        if (card.taken_word) node.appendChild(el('span', 'sk-candidate-taken', '\u00d7'));
         return node;
     };
 
     /** One candidate of the draft, drawn as a seat's card is drawn: the portrait of its hero, its kingdom as a
      * badge over the portrait, its name, its vigour, and the names of its skills (what each does is the tool tip).
-     * A candidate another seat's pick has taken is dim and says so; it is not clickable. */
+     * A candidate another seat's pick has taken is dim and marked ×; it is not clickable. */
     Page.prototype.candidateNode = function (hero, dim, picked) {
         var base = this.client.art;
         var node = el('button', 'sk-candidate' + (dim ? ' is-dim' : '') + (picked ? ' is-picked' : ''));
@@ -10849,7 +10902,7 @@
             + hero.skills.map(function (skill) {
                 return '【' + skill.name + '】' + (skill.lord ? '（主公技）' : '') + skill.text;
             }).join('\n');
-        if (dim) node.appendChild(el('span', 'sk-candidate-taken', '已被选'));
+        if (dim) node.appendChild(el('span', 'sk-candidate-taken', '\u00d7'));
         return node;
     };
 

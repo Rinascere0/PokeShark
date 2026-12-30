@@ -113,11 +113,40 @@
     "pick_id": null
    },
    {
-    "hero": null,
+    "hero": {
+     "id": "meowth",
+     "name": "喵喵",
+     "kingdom": "wild",
+     "kingdom_name": "野",
+     "colour": "#b07fd6",
+     "hp": 3,
+     "gender": "none",
+     "region": "关都",
+     "half_heart": false,
+     "skills": [
+      {
+       "id": "shihuang",
+       "name": "拾荒",
+       "text": "每回合限两次，回合外装备牌因弃置进入弃牌堆后，你可判定，若为黑色且该牌仍在弃牌堆，获得之。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      },
+      {
+       "id": "jubao",
+       "name": "聚宝",
+       "text": "出牌阶段使用装备牌后，你可从至多两名体力大于你的其他角色处各获得一张手牌。若此时手牌数大于体力上限，翻面并结束回合。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      }
+     ],
+     "art": null
+    },
     "faceup": false,
-    "taken_by": "AI1",
-    "mine": false,
-    "taken_word": "对方",
+    "taken_by": "P1",
+    "mine": true,
+    "taken_word": "你",
     "pick_id": null
    },
    {
@@ -365,7 +394,7 @@
     }
    },
    {
-    "word": "对方",
+    "word": "你",
     "dark": true,
     "hero": null
    },
@@ -591,6 +620,36 @@
      }
     ],
     "art": null
+   },
+   {
+    "id": "meowth",
+    "name": "喵喵",
+    "kingdom": "wild",
+    "kingdom_name": "野",
+    "colour": "#b07fd6",
+    "hp": 3,
+    "gender": "none",
+    "region": "关都",
+    "half_heart": false,
+    "skills": [
+     {
+      "id": "shihuang",
+      "name": "拾荒",
+      "text": "每回合限两次，回合外装备牌因弃置进入弃牌堆后，你可判定，若为黑色且该牌仍在弃牌堆，获得之。",
+      "lord": false,
+      "locked": false,
+      "kind": "common"
+     },
+     {
+      "id": "jubao",
+      "name": "聚宝",
+      "text": "出牌阶段使用装备牌后，你可从至多两名体力大于你的其他角色处各获得一张手牌。若此时手牌数大于体力上限，翻面并结束回合。",
+      "lord": false,
+      "locked": false,
+      "kind": "common"
+     }
+    ],
+    "art": null
    }
   ],
   "turn": null,
@@ -717,6 +776,36 @@
       }
      ],
      "art": null
+    },
+    {
+     "id": "meowth",
+     "name": "喵喵",
+     "kingdom": "wild",
+     "kingdom_name": "野",
+     "colour": "#b07fd6",
+     "hp": 3,
+     "gender": "none",
+     "region": "关都",
+     "half_heart": false,
+     "skills": [
+      {
+       "id": "shihuang",
+       "name": "拾荒",
+       "text": "每回合限两次，回合外装备牌因弃置进入弃牌堆后，你可判定，若为黑色且该牌仍在弃牌堆，获得之。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      },
+      {
+       "id": "jubao",
+       "name": "聚宝",
+       "text": "出牌阶段使用装备牌后，你可从至多两名体力大于你的其他角色处各获得一张手牌。若此时手牌数大于体力上限，翻面并结束回合。",
+       "lord": false,
+       "locked": false,
+       "kind": "common"
+      }
+     ],
+     "art": null
     }
    ]
   }
@@ -773,6 +862,13 @@
     "category": "hero",
     "card": null,
     "words": "巨钳螳螂"
+   },
+   {
+    "id": "meowth",
+    "label": "喵喵",
+    "category": "hero",
+    "card": null,
+    "words": "喵喵"
    }
   ],
   "actions": [],
@@ -794,10 +890,10 @@
   {
    "seq": 2,
    "turn": 0,
-   "text": "内奸是对方，先选1张；主公是你，之后轮流各选2张，剩下的最后一张归内奸。",
+   "text": "内奸是对方，先选1张；主公是你，之后轮流各选2张，剩下的最后一张归主公——两边各得5张。",
    "private": false,
    "parts": [
-    "内奸是对方，先选1张；主公是你，之后轮流各选2张，剩下的最后一张归内奸。"
+    "内奸是对方，先选1张；主公是你，之后轮流各选2张，剩下的最后一张归主公——两边各得5张。"
    ],
    "kind": "other",
    "level": 1,
@@ -950,10 +1046,10 @@
   {
    "seq": 15,
    "turn": 0,
-   "text": "对方拿到了最后一张暗牌。",
+   "text": "你拿到了最后一张暗牌。",
    "private": false,
    "parts": [
-    "对方拿到了最后一张暗牌。"
+    "你拿到了最后一张暗牌。"
    ],
    "kind": "other",
    "level": 1,
@@ -961,6 +1057,18 @@
   },
   {
    "seq": 16,
+   "turn": 0,
+   "text": "最后一张暗牌是【喵喵】。",
+   "private": true,
+   "parts": [
+    "最后一张暗牌是【喵喵】。"
+   ],
+   "kind": "other",
+   "level": 1,
+   "owner": null
+  },
+  {
+   "seq": 17,
    "turn": 0,
    "text": "请双方各自定下上擂台的顺序：选3名，先选的最先上场。",
    "private": false,
@@ -974,5 +1082,5 @@
  ],
  "sounds": [],
  "result": null,
- "seq": 16
+ "seq": 17
 }
