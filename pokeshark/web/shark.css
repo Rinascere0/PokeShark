@@ -273,6 +273,25 @@
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 8px rgba(0, 0, 0, 0.35);
 }
 .sk-draft-foot { flex: none; display: flex; align-items: center; gap: 10px; }
+/* a phone carries the draft too (2026-12-31, the user's word: the cards are oversized there): one tier, every
+   measure of a card a step down; the dark face fills whatever the card comes to */
+@media (max-width: 559px) {
+    .sk-draft-cards > .sk-candidate { min-height: 148px; }
+    .sk-candidate { width: 112px; padding: 8px 6px 6px; gap: 3px; }
+    .sk-candidate.is-picked { padding: 7px 5px 5px; }
+    .sk-candidate-portrait { width: 64px; height: 64px; }
+    .sk-candidate-name { font-size: 13px; }
+    .sk-candidate-vigour { font-size: 10px; }
+    .sk-candidate-skills { gap: 2px; min-height: 16px; }
+    .sk-candidate-skill { padding: 0 4px; font-size: 10px; }
+    .sk-candidate-taken { font-size: 30px; }
+    .sk-candidate-orderno { right: 3px; top: 3px; min-width: 17px; height: 17px; font-size: 10px; }
+    .sk-arena-slot { width: 92px; min-height: 50px; padding: 12px 6px 6px; }
+    .sk-arena-slot-portrait { width: 24px; height: 24px; }
+    .sk-arena-slot-name { font-size: 11px; }
+    .sk-arena-mine-chip { font-size: 11px; padding: 2px 8px; }
+    .sk-draft-note { flex-wrap: wrap; gap: 6px; }
+}
 .sk-draft-room { flex: 1; }
 
 /* the arena's draft (擂台，2026-12-30; shark.js ``drawArenaDraft``): the note of the roles under the head, the
@@ -345,6 +364,10 @@
 .sk-bench-chip.has-art::before {
     content: ''; width: 20px; height: 20px; border-radius: 4px; border: 1px solid var(--sk-border);
     background: var(--sk-surface) var(--sk-portrait, none); background-position: center top; background-size: cover;
+}
+.sk-bench-sprite {
+    width: 20px; height: 20px; max-width: 26px; object-fit: contain;
+    border-radius: 4px; border: 1px solid var(--sk-border); background: var(--sk-surface);
 }
 .sk-bench-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

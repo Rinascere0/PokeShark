@@ -403,13 +403,30 @@ class BenchStrip(QWidget):
         word = QLabel("替补")
         word.setObjectName("Detail")
         row.addWidget(word)
-        self._chips: list[QLabel] = []
+        # a chip is the small picture of the hero (the theme's portrait, else the host's sprite of it) beside
+        # its name (2026-12-31, the user's word: 精致一点，放一个小图标)
+        self._chips: list[QWidget] = []
+        self._icons: list[QLabel] = []
+        self._labels: list[QLabel] = []
         self._bench: list = []
         for _ in range(2):
-            chip = QLabel()
+            chip = QWidget()
+            layout = QHBoxLayout(chip)
+            layout.setContentsMargins(4, 1, 8, 1)
+            layout.setSpacing(4)
+            icon = QLabel()
+            icon.setFixedSize(QSize(20, 20))
+            icon.setAlignment(Qt.AlignCenter)
+            layout.addWidget(icon)
+            label = QLabel()
+            label.setObjectName("BenchName")
+            layout.addWidget(label)
+            layout.addStretch(1)
             chip.setObjectName("BenchChip")
             row.addWidget(chip)
             self._chips.append(chip)
+            self._icons.append(icon)
+            self._labels.append(label)
         row.addStretch(1)
         self.setVisible(False)
 
@@ -426,7 +443,14 @@ class BenchStrip(QWidget):
                 continue
             hero = bench[at]
             name = hero["name"]
-            chip.setText(name)
+            self._labels[at].setText(name)
+            address = hero.get("art") or sprite_address(hero)
+            picture = art.scaled(self._pictures, address, QSize(20, 20)) if address else None
+            if picture is not None:
+                self._icons[at].setPixmap(picture)
+            else:
+                self._icons[at].clear()
+            self._icons[at].setVisible(picture is not None)
             chip.setStyleSheet(f"#BenchChip {{ border-left: 4px solid {hero['colour']}; }}")
             tip = hero["kingdom_name"] + "\u3000" + name + "\u3000" + str(hero["hp"]) + " 点体力"
             if hero.get("half_heart"):

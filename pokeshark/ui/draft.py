@@ -219,7 +219,9 @@ class DraftPanel(QFrame):
         # the arena's order phase (2026-12-30, the user's word): the heroes staged for the mounting order but not
         # confirmed yet -- a click puts one in the first free slot, another takes it out; and the rest of a
         # confirmed order, which the panel answers itself as their requests come
-        self._staged: list[str] = []
+        # three places, each a hero id or None: a click fills the FIRST FREE place, another empties THAT place
+        # alone (2026-12-31, the user's word -- none of the later heroes steps forward)
+        self._staged: list[str | None] = [None, None, None]
         self._pending: list[str] = []
         self._draft: dict = {}
         outer = QVBoxLayout(self)
@@ -318,7 +320,7 @@ class DraftPanel(QFrame):
         self.taken_layout.addStretch(1)
         self.taken_row.setVisible(bool(draft["taken"]))
         self._picked = None
-        self._staged = []
+        self._staged = [None, None, None]
         self._pending = []
         for card in self._cards.values():
             card.hide()
@@ -389,8 +391,13 @@ class DraftPanel(QFrame):
         # goes on; any other draft (a new game among them) starts with nothing staged and nothing to answer
         if draft["phase"] == "order":
             self._draft = draft
+            # the places behind the server's placed ones stand as they were; a place the server has taken
+            # (a hero of a former request, sent by the panel itself) empties here
+            placed_len = len((draft.get("order") or {}).get("mine", []))
+            for at in range(min(placed_len, 3)):
+                self._staged[at] = None
         else:
-            self._staged = []
+            self._staged = [None, None, None]
             self._pending = []
             self._draft = {}
         self._fill_slots(draft)
@@ -434,7 +441,8 @@ class DraftPanel(QFrame):
         self._scroll.setMinimumWidth(min(956, count * CARD_W + (count - 1) * 10 + 12))
         placed = len(order.get("mine", []))
         if draft["phase"] == "order":
-            self.btn_confirm.setEnabled(bool(self._staged) and placed + len(self._staged) >= 3)
+            filled = sum(1 for one in self._staged if one is not None)
+            self.btn_confirm.setEnabled(filled > 0 and filled + placed >= 3)
         else:
             self.btn_confirm.setEnabled(False)
         # the rest of an order once confirmed answers itself (the user's word of 2026-12-30, as the web page's
@@ -442,33 +450,36 @@ class DraftPanel(QFrame):
         # that this drawing stands before the answer that replaces it
         if draft["phase"] == "order" and self._pending:
             hero_id = self._pending.pop(0)
+            if hero_id in self._staged:
+                self._staged[self._staged.index(hero_id)] = None
+                self._stamp_order(draft)
+                self._fill_slots(draft)
             QTimer.singleShot(0, lambda: self.confirmed.emit(hero_id))
 
     def _fill_slots(self, draft: dict) -> None:
-        """The three slots of the mounting order: the ones the server placed and, beside them, the ones staged but
-        not confirmed yet -- a click puts a hero in the first free slot, another click takes it out again."""
+        """The three slots of the mounting order: the server's placed ones first, then the staged ones at their
+        OWN places -- a click fills the first free one, another click empties that place alone."""
         self._clear_row(self.order_layout)
         order = draft.get("order") or {}
         placed = list(order.get("mine", []))
         left = {hero["id"]: hero for hero in order.get("left", [])}
-        slots = placed + [left[hero_id] for hero_id in self._staged if hero_id in left]
         for at in range(3):
-            hero = slots[at] if at < len(slots) else None
+            hero = placed[at] if at < len(placed) else left.get(self._staged[at] or "")
             slot = QLabel(f"{at + 1}. {hero['name'] if hero else '（空）'}")
             slot.setObjectName("Detail")
             slot.setMinimumWidth(120)
             self.order_layout.addWidget(slot)
 
     def _stamp_order(self, draft: dict) -> None:
-        """The number of the mounting order over the corner of every staged card, none on the others."""
-        order = draft.get("order") or {}
-        placed = len(order.get("mine", []))
+        """The number of the mounting order over the corner of every staged card -- the ABSOLUTE place (a hole
+        behind it stays a hole), none on the others."""
         for card in self._cards.values():
             card.set_order_no(None)
-        for offset, hero_id in enumerate(self._staged):
-            card = self._cards.get(hero_id)
-            if card is not None:
-                card.set_order_no(placed + offset + 1)
+        for at, hero_id in enumerate(self._staged):
+            if hero_id is not None:
+                card = self._cards.get(hero_id)
+                if card is not None:
+                    card.set_order_no(at + 1)
 
     # -- inside ------------------------------------------------------------------------------------------------
 
@@ -476,13 +487,18 @@ class DraftPanel(QFrame):
         draft = self._draft or {}
         if draft.get("phase") == "order":
             placed = len((draft.get("order") or {}).get("mine", []))
+            filled = sum(1 for one in self._staged if one is not None)
             if hero_id in self._staged:
-                self._staged.remove(hero_id)
-            elif placed + len(self._staged) < 3:
-                self._staged.append(hero_id)
+                self._staged[self._staged.index(hero_id)] = None
+            elif filled + placed < 3:
+                for at in range(placed, 3):
+                    if self._staged[at] is None:
+                        self._staged[at] = hero_id
+                        break
             self._stamp_order(draft)
             self._fill_slots(draft)
-            self.btn_confirm.setEnabled(bool(self._staged) and placed + len(self._staged) >= 3)
+            filled = sum(1 for one in self._staged if one is not None)
+            self.btn_confirm.setEnabled(filled > 0 and filled + placed >= 3)
             return
         self._picked = hero_id
         for other_id, card in self._cards.items():
@@ -492,14 +508,21 @@ class DraftPanel(QFrame):
     def _confirm(self) -> None:
         draft = self._draft or {}
         if draft.get("phase") == "order":
-            # the order goes out one hero at a time: the first staged one now, the rest as their requests come
-            # (``_present_arena``); the key answers only once the three of the order stand in it
-            if not self._staged or len(self._staged) + len((draft.get("order") or {}).get("mine", [])) < 3:
+            # the order goes out one hero at a time, from the first filled place; the rest go as their requests
+            # come (``_present_arena``); the key answers only once the three of the order stand in it
+            placed = len((draft.get("order") or {}).get("mine", []))
+            filled = sum(1 for one in self._staged if one is not None)
+            if filled == 0 or filled + placed < 3:
                 return
-            hero_id = self._staged.pop(0)
-            self._pending = list(self._staged)
-            self._staged = []
+            for at in range(placed, 3):
+                if self._staged[at] is not None:
+                    hero_id = self._staged[at]
+                    self._staged[at] = None
+                    break
+            self._pending = [one for one in self._staged[placed:] if one is not None]
             self.btn_confirm.setEnabled(False)
+            self._stamp_order(draft)
+            self._fill_slots(draft)
             self.confirmed.emit(hero_id)
             return
         if self._picked is not None:

@@ -738,7 +738,7 @@ def _reading(page, sprites=SPRITES):
         "settings": {"word": top.btn_settings.text(), "shown": not top.btn_settings.isHidden()},
         "seats": [_plate(item, sprites) for item in view.plates()],
         "me": dict(_plate(page.my_plate, sprites),
-                   **({"bench": [{"name": hero["name"], "kingdom": hero["kingdom_name"], "colour": hero["colour"],
+                   **({"bench": [{"id": hero["id"], "name": hero["name"], "kingdom": hero["kingdom_name"], "colour": hero["colour"],
                                   "art": hero.get("art"), "hp": hero["hp"], "half_heart": bool(hero.get("half_heart"))}
                                  for hero in page.bench.heroes()]}
                       if page.bench.isVisible() else {})),

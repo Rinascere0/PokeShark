@@ -1578,8 +1578,8 @@
         // any, and the key is there where some do (an empty one would be a reading of nothing)
         if (seat.bench && seat.bench.length) {
             plate.bench = seat.bench.map(function (hero) {
-                return {name: hero.name, kingdom: hero.kingdom_name, colour: hero.colour, art: artOf(hero),
-                        hp: hero.hp, half_heart: !!hero.half_heart};
+                return {id: hero.id, name: hero.name, kingdom: hero.kingdom_name, colour: hero.colour,
+                        art: artOf(hero), hp: hero.hp, half_heart: !!hero.half_heart};
             });
         }
         return plate;
@@ -2046,9 +2046,11 @@
         this.marks = {};
         this.pickedHero = null;
         /** The mounting order the player has staged but not confirmed yet (擂台's order phase, ``drawArenaDraft``):
-         *  a click puts a hero in the first free slot, another click takes it out; the key that confirms sends the
-         *  first of them and the page answers the rest itself as their requests come.  None where no order is being placed. */
-        this.pendingOrder = [];
+         *  THREE places, each a hero id or null -- a click fills the FIRST FREE place, another click empties THAT
+         *  place alone (the user's word of 2026-12-31: the later heroes keep their places, none of them steps
+         *  forward); the key that confirms sends the first filled place and the page answers the rest itself as
+         *  their requests come.  All null where no order is being placed. */
+        this.pendingOrder = [null, null, null];
         this.packsKept = [];
         /** The packs that were on last while the heroes named after Pokémon were drawn from: what is on again when the
          * player comes back to that pool (the base pack where there were none). */
@@ -2198,7 +2200,7 @@
             // one answer (``drawDraft``); the log's lines are the picks said so far
             this.toScreen('draft');
             this.pickedHero = null;
-            if (view.draft.kind !== 'arena' || view.draft.phase !== 'order') this.pendingOrder = [];
+            if (view.draft.kind !== 'arena' || view.draft.phase !== 'order') this.pendingOrder = [null, null, null];
             this.warn = '';
             this.note = '';
             this.stop('note');
@@ -2214,16 +2216,16 @@
             // every new request of the order that comes while any is staged takes the next one, until the three
             // of the order stand placed
             var order = view.draft.kind === 'arena' ? view.draft : null;
-            if (order && order.phase === 'order' && this.pendingOrder.length) {
+            if (order && order.phase === 'order' && this.pendingOrder.some(function (id) { return id; })) {
                 var waiting = requestOf(view);
                 if (waiting && waiting.kind === 'pick' && waiting.id !== this.answered) {
-                    this.answer({type: 'pick', hero: this.pendingOrder.shift()});
+                    this.answer({type: 'pick', hero: this.stagedPick()});
                 }
             }
             return;
         }
         this.toScreen('game');
-        this.pendingOrder = [];
+        this.pendingOrder = [null, null, null];
         this.warn = '';
         this.choice.sync(view);                  // what was chosen for another request does not stand
         this.note = '';
@@ -2867,6 +2869,23 @@
     // the pick of heroes (选将, ``engine/draft.py``): a candidate is clicked (again, and it comes up), and the key
     // that confirms sends it -- as the desktop's screen answers (``ui/draft.py``)
 
+    /** The first hero staged from the server's placed ones onwards (the order's next answer), or null where the
+     * three places behind the placed ones stand empty; the place is emptied as the hero leaves. */
+    Client.prototype.stagedPick = function () {
+        var model = this.model;
+        if (!model || !model.draft || model.draft.kind !== 'arena'
+            || (model.draft.phase !== 'order') || !model.draft.order) return null;
+        var placed = model.draft.order.mine.length;
+        for (var at = placed; at < 3; at++) {
+            if (this.pendingOrder[at]) {
+                var hero = this.pendingOrder[at];
+                this.pendingOrder[at] = null;
+                return hero;
+            }
+        }
+        return null;
+    };
+
     /** A candidate of the draft was clicked: it is the one the key that confirms sends.  One another seat's pick
      * has taken (the lord's, before the others choose) is not clickable.  In the arena's order phase a click
      * instead puts the hero in the first free slot of the order and another click takes it out again (the user's
@@ -2876,10 +2895,11 @@
         if (!model || !model.draft || !request || request.id === this.answered) return this.cameTo(null);
         if (model.draft.kind === 'arena' && model.draft.phase === 'order') {
             var at = this.pendingOrder.indexOf(heroId);
-            if (at >= 0) this.pendingOrder.splice(at, 1);
-            else if (this.pendingOrder.length + model.draft.order.mine.length < 3
-                     && request.options.some(function (option) { return option.id === heroId; })) {
-                this.pendingOrder.push(heroId);
+            if (at >= 0) this.pendingOrder[at] = null;
+            else if (request.options.some(function (option) { return option.id === heroId; })) {
+                for (var free = model.draft.order.mine.length; free < 3; free++) {
+                    if (!this.pendingOrder[free]) { this.pendingOrder[free] = heroId; break; }
+                }
             }
             this.touch();
             return;
@@ -2896,9 +2916,9 @@
         var model = this.model;
         if (!model || !model.draft) return;
         if (model.draft.kind === 'arena' && model.draft.phase === 'order') {
-            if (!this.pendingOrder.length) return;
-            if (this.pendingOrder.length + model.draft.order.mine.length < 3) return;
-            this.answer({type: 'pick', hero: this.pendingOrder.shift()});
+            var sent = this.stagedPick();
+            if (!sent) return;
+            this.answer({type: 'pick', hero: sent});
             return;
         }
         var hero = this.pickedHero;
@@ -8861,7 +8881,8 @@
      * the layout, by the classes ``is-compact`` and ``is-broad`` (``Page.layoutTable``). */
     /** The bench of the arena (擂台): the word 替补 and the heroes that wait to mount my seat, each a chip in
        its kingdom's colour; the tool tip says the vigour.  The model of my seat alone carries them. */
-    function benchNode(bench, base) {
+    function benchNode(bench, client) {
+        var base = client.art;
         var node = el('div', 'sk-bench');
         node.appendChild(el('span', 'sk-bench-word', '替补'));
         bench.forEach(function (hero) {
@@ -8870,6 +8891,19 @@
             if (hero.art) {
                 chip.classList.add('has-art');
                 chip.style.setProperty('--sk-portrait', cssUrl(base, hero.art));
+            } else {
+                // the theme has no portrait of the hero: the host's sprite of it, as the plates draw
+                var sprite = spriteOf(hero, client);
+                if (sprite) {
+                    chip.classList.add('has-sprite');
+                    var img = document.createElement('img');
+                    img.className = 'sk-bench-sprite';
+                    img.alt = '';
+                    img.draggable = false;
+                    img.src = sprite;
+                    img.addEventListener('error', function () { img.remove(); });
+                    chip.insertBefore(img, chip.firstChild);
+                }
             }
             chip.appendChild(el('span', 'sk-bench-name', hero.name));
             chip.title = hero.kingdom + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力'
@@ -10773,6 +10807,8 @@
             // player has staged but not confirmed yet (``clickCandidate``) -- then the cards left to place under them
             var leftOf = {};
             draft.order.left.forEach(function (hero) { leftOf[hero.id] = hero; });
+            // ``pendingOrder`` is indexed by ABSOLUTE place (a hole stands where a staged one was taken out; none
+            // of the later heroes steps forward, the user's word of 2026-12-31)
             var slots = draft.order.mine.concat(client.pendingOrder.map(function (id) { return leftOf[id]; }));
             var strip = el('div', 'sk-arena-order');
             for (var at = 0; at < 3; at++) {
@@ -10806,8 +10842,7 @@
                 var node = page.candidateNode(hero, false, false);
                 var staged = client.pendingOrder.indexOf(hero.id);
                 if (staged >= 0) {
-                    node.appendChild(el('span', 'sk-candidate-orderno',
-                                        String(draft.order.mine.length + staged + 1)));
+                    node.appendChild(el('span', 'sk-candidate-orderno', String(staged + 1)));
                 }
                 grid.appendChild(node);
             });
@@ -10827,7 +10862,7 @@
         foot.appendChild(el('span', 'sk-draft-room', ''));
         var confirm = button('sk-primary', 'confirm-pick', '确定');
         confirm.disabled = draft.phase === 'order'
-            ? !client.pendingOrder.length || draft.order.mine.length + client.pendingOrder.length < 3
+            ? draft.order.mine.length + client.pendingOrder.filter(function (id) { return id; }).length < 3
             : !client.pickedHero;
         foot.appendChild(confirm);
         panel.appendChild(foot);
@@ -10979,7 +11014,7 @@
         });
         drawn = this.region('mine', reading.me, nodes.mine, function (holder, me) {
             holder.appendChild(plateNode(me, client.art));
-            if (me.bench && me.bench.length) holder.appendChild(benchNode(me.bench, client.art));
+            if (me.bench && me.bench.length) holder.appendChild(benchNode(me.bench, client));
         }) || drawn;
         this.layoutTable();
         if (drawn && this.lit.length) relight(this);     // what a way has lit goes on lit on the plates built anew (``strike``)
