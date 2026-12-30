@@ -78,8 +78,19 @@ MODE_NOTES = {
     "two_heroes": "一名地主与两名农民对战，身份公开；地主打倒两名农民获胜，农民打倒地主获胜。",
     "happy_pair": "二对二的组队对战，队伍公开；先打倒对方一队的一方获胜。",
     "five_player_identity": "五人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。",
-    "eight_player_identity": "八人身份局，一主二忠四反一内，只有主公的身份公开；胜负与五人身份局相同。",
+    "eight_player_identity": "八人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。",
 }
+
+MODE_CAMPS = {
+    "duel": "我方1，电脑1",
+    "two_heroes": "地主1，农民2",
+    "happy_pair": "我方2，电脑2",
+    "five_player_identity": "主公1，忠臣1，反贼2，内奸1",
+    "eight_player_identity": "主公1，忠臣2，反贼4，内奸1",
+}
+"""Who sits on which camp, in a line -- the first line of the set-up's note of a mode (2026-12-30, the user's word:
+介绍改成两行，第一行为阵营配置，如"主公1，反贼2，..."或（地主1，农民2）; the second is ``MODE_NOTES``).  The words are
+the theme's own: the roles for an identity game, the sides for the two that are dealt (``SIDES``)."""
 
 PHASES = {
     "preparation": "准备阶段",
@@ -369,6 +380,7 @@ def build() -> dict:
                 "players": mode.player_count,
                 "identities": bool(mode.identity_counts),
                 "note": MODE_NOTES[mode.mode_id],
+                "camps": MODE_CAMPS[mode.mode_id],
             }
             for mode in mode_data.MODES
         },

@@ -1842,7 +1842,7 @@
             art: form.art || {table: null, card_back: null, key: null, key_gold: null, font: null},   // as for ``read``
             title: page.embedded ? '' : 'PokeShark',
             modes: form.modes.map(function (item) { return [item.id, item.name, item.id === mode.id]; }),
-            note: mode.note,
+            note: mode.note, camps: mode.camps || '',
             difficulties: form.difficulties.map(function (item) { return [item.id, item.name, item.id === difficulty.id]; }),
             // the pools of heroes: one checkable button for each, saying the pool's name, its note the button's tool tip
             // (ui/setup_panel.py); the heroes offered below are those of the pool chosen
@@ -5065,7 +5065,7 @@
     Page.prototype.drawSetup = function () {
         var reading = readForm(this.client), nodes = this.nodes;
         if (reading) this.drawArt(reading.art);
-        var key = reading ? JSON.stringify([reading.title, reading.modes, reading.difficulties, reading.pools,
+        var key = reading ? JSON.stringify([reading.title, reading.modes, reading.camps, reading.difficulties, reading.pools,
                                             reading.packsShown, reading.packs.map(function (item) { return item[1]; }),
                                             reading.heroes, reading.roles, reading.codex]) : '';
         if (this.drawn.form !== key) {
@@ -5080,6 +5080,7 @@
         if (!reading) return;
         nodes.setupWarn.textContent = reading.warn || '';
         nodes.setupWarn.hidden = !reading.warn;
+        nodes.setupCamps.textContent = reading.camps;
         nodes.setupNote.textContent = reading.note;
         nodes.setupStats.textContent = reading.stats;
         nodes.setupRoles.disabled = !reading.rolesOn;
@@ -5147,13 +5148,14 @@
             });
         };
         nodes.setupModes = [];
-        var modeRow = row('模式', 'mode');
-        choices(modeRow, reading.modes, 'mode', nodes.setupModes);
-        // what the mode chosen says of itself (2026-12-29, the user's word: 介绍位置放在第二行右边而不是下面): it stands
-        // IN the row, after the keys of the modes -- the room of the line they end on that is left over, a line of
-        // its own where none is left --, never a paragraph of its own under the row
+        choices(row('模式', 'mode'), reading.modes, 'mode', nodes.setupModes);
+        // what the mode chosen says of itself, TWO lines under the row (2026-12-30, the user's word: 介绍改成两行 --
+        // who sits on which camp first, then what the mode is; the 2026-12-29 word had it in the row of the modes,
+        // taken back the same evening: 恢复到固定下一行)
+        nodes.setupCamps = el('p', 'sk-hint sk-setup-camps');
+        panel.appendChild(nodes.setupCamps);
         nodes.setupNote = el('p', 'sk-hint sk-setup-note');
-        modeRow.appendChild(nodes.setupNote);
+        panel.appendChild(nodes.setupNote);
         var difficultyRow = row('难度', 'difficulty');
         nodes.setupDifficulties = [];
         choices(difficultyRow, reading.difficulties, 'difficulty', nodes.setupDifficulties);

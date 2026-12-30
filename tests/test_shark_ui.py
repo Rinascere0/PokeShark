@@ -546,12 +546,17 @@ class SetUpTests(PageCase):
         self.assertEqual((panel.heroes.itemText(1), panel.heroes.itemData(1)), ("魏\u3000曹操（4）", "caocao"))
         self.assertEqual(panel.lbl_hero.text(), "随机武将：开局按模式抽候选武将，你和电脑各选一名"
                                                 "（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。")
-        for mode, note, roles in (("狭路相逢（1v1）", "与一名武将一对一单挑，先击败对方者获胜。", False),
-                                  ("斗地主（1地主2农民）", "一名地主与两名农民对战，身份公开；地主打倒两名农民获胜，农民打倒地主获胜。", False),
-                                  ("尔虞我诈（五人身份）", "五人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。", True),
-                                  ("群雄逐鹿（八人身份）", "八人身份局，一主二忠四反一内，只有主公的身份公开；胜负与五人身份局相同。", True)):
+        for mode, camps, note, roles in (("狭路相逢（1v1）", "我方1，电脑1",
+                                          "与一名武将一对一单挑，先击败对方者获胜。", False),
+                                         ("斗地主（1地主2农民）", "地主1，农民2",
+                                          "一名地主与两名农民对战，身份公开；地主打倒两名农民获胜，农民打倒地主获胜。", False),
+                                         ("尔虞我诈（五人身份）", "主公1，忠臣1，反贼2，内奸1",
+                                          "五人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。", True),
+                                         ("群雄逐鹿（八人身份）", "主公1，忠臣2，反贼4，内奸1",
+                                          "八人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。", True)):
             [button for button in panel.findChildren(QPushButton) if button.text() == mode][0].setChecked(True)
-            self.assertEqual((panel.lbl_note.text(), panel.roles.isEnabled()), (note, roles))
+            self.assertEqual((panel.lbl_camps.text(), panel.lbl_note.text(), panel.roles.isEnabled()),
+                             (camps, note, roles))   # the camps first, then the note (2026-12-30)
         panel.heroes.setCurrentIndex(1)
         self.assertTrue(panel.lbl_hero.text().startswith("<div>魏\u3000曹操\u30004 点体力<br/><b>【奸雄】</b>每次受到由牌造成的伤害"))
         self.assertIn("<b>【护驾】</b>主公技，", panel.lbl_hero.text())
@@ -617,6 +622,7 @@ class SetUpTests(PageCase):
             fits(panel.lbl_hero, panel.heroes.itemText(index))
         for mode in ("duel", "two_heroes", "five_player_identity"):
             [button for button in panel.findChildren(QPushButton) if button.property("id") == mode][0].setChecked(True)
+            fits(panel.lbl_camps, f"the camps of {mode}")
             fits(panel.lbl_note, f"the note of {mode}")
         page._start(dict(mode="nowhere", difficulty="medium", hero="", identity="", seed=None))
         fits(panel.lbl_warn, "the warning")

@@ -190,10 +190,11 @@
 .sk-select:disabled, .sk-input:disabled { color: var(--sk-disabled); }
 .sk-select:focus-visible, .sk-input:focus-visible { border-color: var(--sk-accent); outline: none; }
 .sk-setup-hero { padding-left: 52px; }
-/* what the mode chosen says of itself: IN the row of the modes (2026-12-29, the user's word: 介绍位置放在第二行右边而
-   不是下面) -- after its keys, filling the room of the line they end on that is left over (a line of its own where none
-   is left), never a paragraph of its own under the row */
-.sk-setup-note { flex: 1 1 auto; min-width: 150px; margin: 0; }
+/* what the mode chosen says of itself, TWO lines under the row of the modes (2026-12-30, the user's word: 介绍改成
+   两行 -- who sits on which camp first, then what the mode is; the 2026-12-29 word had the note in the row of the
+   modes, taken back the same evening: 恢复到固定下一行) */
+.sk-setup-camps { margin: 0; }
+.sk-setup-note { margin: 0; }
 /* the packs of the wild kingdom (2026-12-15): a row of keys under the row of the heroes, two pixels closer to it than the
    rows stand to each other (on the desktop the line is six pixels under the row, ``ui/setup_panel.py``) */
 .sk-row--packs { margin-top: -2px; }
@@ -1754,7 +1755,7 @@
     }
     .sk-panel > .sk-row { flex-wrap: nowrap; align-items: center; gap: 6px; }
     .sk-panel .sk-row--mode { grid-column: 1 / -1; }
-    .sk-panel .sk-row--mode .sk-row-body { flex-wrap: wrap; gap: 6px; }
+    .sk-panel .sk-setup-camps, .sk-panel .sk-setup-note { grid-column: 1 / -1; margin-top: -2px; font-size: 11px; line-height: 1.2; }
     .sk-panel .sk-row--difficulty { grid-column: 1; }
     .sk-panel .sk-row--hero { grid-column: 2; }
     .sk-panel .sk-row--packs { grid-column: 1 / -1; margin-top: 0; }
@@ -1795,7 +1796,7 @@
     .sk-skills { height: 112px; }
     /* keep setup compact enough that 开始对局 stays above the 50 px lobby nav even on 360 px tall screens */
     .sk-panel { padding: 6px 10px; gap: 4px 10px; }
-    .sk-panel .sk-setup-note, .sk-panel .sk-setup-hero { display: none; }
+    .sk-panel .sk-setup-camps, .sk-panel .sk-setup-note, .sk-panel .sk-setup-hero { display: none; }
 }
 
 /* narrow landscape phones (640x360, 667x375): trim side columns slightly to keep the hand wide */

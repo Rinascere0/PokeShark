@@ -805,6 +805,7 @@ def _form_reading(page):
             "art": presenter.art_view(page._theme),        # what the page draws with before a game too
             "modes": [[button.property("id"), button.text(), button.isChecked()] for button in panel._mode_buttons.buttons()],
             "note": panel.lbl_note.text(),
+            "camps": panel.lbl_camps.text(),
             "difficulties": [[button.property("id"), button.text(), button.isChecked()] for button in panel._difficulty_buttons.buttons()],
         # the pools of heroes: a checkable button for each, saying the pool's name; its note is the button's tool tip
         "pools": [[button.property("id"), button.text(), button.isChecked()] for button in panel._pool_buttons.buttons()],

@@ -102,6 +102,12 @@ class SetupPanel(QFrame):
             self._mode_buttons.addButton(button, self._id(mode["id"]))
             mode_row.addWidget(button)
             button.toggled.connect(lambda _on=False: self._mode_changed())
+        # what the mode chosen says of itself, TWO lines under the row (2026-12-30, the user's word: 介绍改成两行 --
+        # the camps first, then what the mode is; 2026-12-29's word had it in the row of the modes on the web, taken
+        # back the same evening: 恢复到固定下一行)
+        self.lbl_camps = WrappedLabel()
+        self.lbl_camps.setObjectName("Hint")
+        box.addWidget(self.lbl_camps)
         self.lbl_note = WrappedLabel()                 # the words wrap: the label says how tall they are
         self.lbl_note.setObjectName("Hint")
         box.addWidget(self.lbl_note)
@@ -369,6 +375,7 @@ class SetupPanel(QFrame):
 
     def _mode_changed(self) -> None:
         mode = self._modes[self._chosen(self._mode_buttons)]
+        self.lbl_camps.setText(mode["camps"])
         self.lbl_note.setText(mode["note"])
         identities = bool(mode["identities"])
         self.roles.setEnabled(identities)
