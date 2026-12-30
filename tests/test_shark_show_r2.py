@@ -30,7 +30,15 @@ each expectation written from what the rules confirm, never from what the script
   ``budget``: largest remainder); the air is drawn into a sheet, the places that carry words, a number or a key -- and
   every seat's card whole -- are taken out of THE SHEET, and it is copied before what stands and what is played; where
   nothing may move only what stands; the dynamic field off: nothing; ``Show.field2`` false, or a theme without the second
-  pack: the first round's field as it was.
+  pack: the first round's field as it was;
+- the seat slots (the spec's 5; F02, F03): a seat's hazard and its aura are tracked instance by instance -- ``(seat, slot,
+  visible instance)``, the instance known by its name, its card and who set it --; what stands over the seat is the second
+  pack's own picture where the pack lays it, in over 300 ms and out over 300 ms by the clock that really passes, the frame by
+  the instance's own age; a toll is shown where the rules say so in as many words AND the loss is confirmed (the hazard's
+  strike over the picture, the sandstorm's cloud of dust), a loss of vigour is the number alone -- never a blow's burst --,
+  白雾 and 神秘守护 shine for 150 ms where they acted; a picture under 48 px at 0.6; no picture: a shape; ``Show.seats2``
+  false or a theme without the second pack: the first round's way.  The models of the counterexample of the spec are made by
+  hand, their words the rules's own (``seat_case``).
 
 The games are the frozen computer's (``tests/frozen_ai.py``): the bridge of the first round's driver, with a page that
 keeps what the page is asked to fly.  The arithmetic and the timeline of a copy -- what needs places -- is run in node on
@@ -118,7 +126,9 @@ function bridge2(test) {
                         trace: traced.splice(0), chain: chain.splice(0),
                         /* the chains that stand over pictures (the first round's joined two seats: ``chain:``; the second round's
                            are a seat's own: ``bound:``) */
-                        bound: show.front.standing.map(function (one) { return one.key; }).filter(function (key) { return /^(bound|chain):/.test(key); })};
+                        bound: show.front.standing.map(function (one) { return one.key; }).filter(function (key) { return /^(bound|chain):/.test(key); }),
+                        /* what stands over the seats' pictures -- their hazards and their auras (the second round's 5) */
+                        slots: show.front.standing.map(function (one) { return one.key; }).filter(function (key) { return /^slot:/.test(key); })};
             if (test.again) {
                 var once = show.front.jobs.slice();
                 telling[0] = false;
@@ -127,6 +137,7 @@ function bridge2(test) {
                     .concat(heard.splice(0), chain.splice(0), flown.splice(0), ghosted.splice(0), moved.splice(0), telling[0] ? ['told again'] : []);
             }
             if (!(test.hold || []).some(function (one) { return one === at; })) aged(show.front, BREATH);
+            show.real += BREATH;                   /* the time that really passes runs on by the same breath (what stands over the seats by it) */
             out.push(step);
         });
     });
@@ -712,6 +723,407 @@ function pieces(input) {
         return found;
     })();
     Object.keys(fieldOut).forEach(function (key) { out['field_' + key] = fieldOut[key]; });
+
+    // -- the second round's seat slots (the spec's 5): what is tracked over the seats as the models come, what each slot
+    //    draws where there ARE places, what the rules' sentences make -- a toll, a loss, 白雾, 神秘守护 --, the sandstorm's
+    //    sweep, the strike over a picture, and the first round's way back.  One show of its own on a page whose plates are
+    //    boxes: every seat's picture 100 by 120, 300 px apart, in a card 110 by 182; the canvas over the table has its box at
+    //    100, 50, as the others of these pieces.  The models are made by hand over one model of a fixed game -- only its shape
+    //    is the game's --, the clock that really passes is turned by hand, and no layout is asked for (no document: no plate
+    //    wears a class, save where the classes are what is read)
+    var seatOut = (function () {
+        var found = {}, pack = input.kit, had = globalThis.document, seq = 0;
+        var base = input.model, who = base.seats[base.seats.length - 1], NAME = who.hero.name, ID = who.id, MINE = base.seats[0].id;
+        var MINE_NAME = base.seats[0].hero.name;
+        var KINDS = Object.keys(SHOW.SLOT_KINDS).sort(), SLOT = SHOW.SLOT_KINDS, vigour = who.max_hp;
+        var LOSS = NAME + '失去1点体力（当前2）。', MINE_LOSS = MINE_NAME + '失去1点体力（当前2）。';
+        var SAID = {spikes: '撒菱：' + NAME + '的装备区没有牌，失去1点体力。', stealth_rock: '隐形岩：' + NAME + '失去1点体力。',
+                    toxic_spikes: '毒菱：' + NAME + '没有可弃置的手牌，失去1点体力。',
+                    sandstorm: '沙暴：' + NAME + '的体力值为全场最高且高于全场最低体力值，失去1点体力。'};
+        delete globalThis.document;
+        found.kinds = [KINDS, SHOW.SLOT_STRIKE, SHOW.SLOT_FADE, SHOW.SLOT_SMALL];
+        function round(value) { return Math.round(value * 1000) / 1000; }
+        function platesOf(portrait) {                 // a card about each seat's picture; ``portrait`` is the picture's size
+            var plates = {};
+            base.seats.forEach(function (seat, index) {
+                var left = 200 + index * 300, top = 100, wide = portrait[0], high = portrait[1], plate = {};
+                var part = {getBoundingClientRect: function () { return {left: left, top: top, width: wide, height: high}; },
+                            classList: {contains: function () { return false; }, toggle: function () {}}};
+                plate.added = [];
+                plate.classList = {add: function (name) { plate.added.push(name); }, remove: function () {}, toggle: function () {}};
+                plate.style = {setProperty: function () {}};
+                plate.getBoundingClientRect = function () { return {left: left - 5, top: top - 31, width: 110, height: 182}; };
+                plate.querySelector = function (what) { return what === '.sk-portrait' ? part : null; };
+                /* the places of the card that carry words -- its name and its count of the vigour --, as ``cardText`` reads them */
+                plate.querySelectorAll = function () {
+                    return [{getBoundingClientRect: function () { return {left: left + 155, top: top - 20, width: 150, height: 24}; }},
+                            {getBoundingClientRect: function () { return {left: left + 155, top: top + 10, width: 100, height: 16}; }}];
+                };
+                plates[seat.id] = plate;
+            });
+            return plates;
+        }
+        function opened(plates, kit) {
+            var page = {client: clientOf({}, []), nodes: {fxFront: canvasOf(948, 473, quiet)}, moves: function () { return true; }, flows: function () { return false; }};
+            var show, act, moved = [];
+            page.plateOf = function (id) { return plates[id] || null; };
+            show = new SHOW.Show(page);
+            act = show.act;
+            show.act = function (id, kind) {
+                var back = act.apply(this, arguments);
+                if (!show.state.reduced && show.state.mode !== 'fast') moved.push(kind + ' @' + id);
+                return back;
+            };
+            show.sounds.play = function () { return false; };
+            show.moved = moved;
+            show.client.fx = kit || pack;
+            show.give(kit || pack);
+            show.client.game = 1;
+            show.front.fit();
+            return show;
+        }
+        function standing(kind, card, setter) {       // an environment over the seat ``ID``, by the kind's own slot
+            return {id: SLOT[kind], slot: SLOT[kind], slot_name: '', kind: kind, name: '', card: card ? {id: card, kind: kind, name: ''} : null,
+                    text: '', setter: setter || MINE, setter_name: '', target: ID, turns: 2, tip: ''};
+        }
+        function over(kinds, cards) {                 // the seat ``ID`` has these environments
+            return function (model) {
+                model.seats.forEach(function (seat) { if (seat.id === ID) seat.environment = kinds.map(function (kind, at) { return standing(kind, cards && cards[at]); }); });
+            };
+        }
+        function down(id) {                           // the seat ``id`` lost one of its vigour with this model
+            return function (model) {
+                model.seats.forEach(function (seat) { if (seat.id === id) seat.hp = Math.max(1, seat.hp - 1); });
+                if (id === ID) vigour = Math.max(1, vigour - 1);
+            };
+        }
+        function up(id) {
+            return function (model) {
+                model.seats.forEach(function (seat) { if (seat.id === id) seat.hp += 1; });
+                if (id === ID) vigour += 1;
+            };
+        }
+        function both(first, second) { return function (model) { (first || function () {})(model); (second || function () {})(model); }; }
+        function modelOf(edit, lines, cue) {
+            var model = JSON.parse(JSON.stringify(base));
+            model.seq += 1000 + (seq += 1);
+            model.log = (lines || []).map(function (text, index) {
+                return {seq: model.seq - lines.length + index, turn: model.turn, text: text, private: false, parts: [text], kind: 'other', level: 1, owner: null};
+            });
+            /* ``cue``: the stage tells a loss of the seats it names, as ``lose_hp`` raises it -- ``damage``, with the sentence of the loss */
+            model.stage = cue ? {kind: 'damage', text: '−1', actor: cue[0], cards: [], targets: cue.slice(), damage: true, name: null, line: '', lines: {}}
+                              : {kind: null, text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: ''};
+            model.seats.forEach(function (seat) { delete seat.environment; if (seat.id === ID) seat.hp = vigour; });
+            (edit || function () {})(model);
+            return model;
+        }
+        function take(show, model, real) {
+            if (real !== undefined) show.real = real;
+            show.client.take({v: 1, kind: 'table', view: model});
+            show.draw();
+            return model;
+        }
+        function tracked(show) {
+            return Object.keys(show.slots).sort().map(function (key) { var one = show.slots[key]; return [key, one.kind, one.card, one.setter, one.since]; });
+        }
+        function leaving(show) { return show.slotsOut.map(function (one) { return [one.seat, one.slot, one.kind, one.going]; }); }
+        function entries(show) {
+            return show.front.standing.filter(function (one) { return one.key.indexOf('slot:') === 0; })
+                .map(function (one) { return [one.key, one.still]; });
+        }
+        function jobs(show) {                          // what the canvas over the table holds: [what, the seat, its delay, over a picture, its sweep]
+            return show.front.jobs.map(function (job) {
+                return [job.effect || job.text || job.stroke || (job.crosses ? 'crosses ' + SHOW.BattleFx.prototype.crossCount(job.crosses) : null),
+                        job.seat || null, job.delay || 0, job.rect ? 'picture' : null, job.sweep || null];
+            });
+        }
+
+        // -- where the pack lays each picture: over a picture 100 by 120, and over its card 110 by 182
+        found.place = KINDS.map(function (kind) {
+            return [kind, SHOW.slotPlace({x: 100, y: 50, width: 100, height: 120}, kind).map(round), SHOW.slotPlace({x: 95, y: 19, width: 110, height: 182}, kind, SHOW.SLOT_CARD).map(round)];
+        });
+
+        // -- what is tracked as the models come, and the standing entries with it
+        var show = opened(platesOf([100, 120])), track = {}, first;
+        take(show, modelOf(over(['spikes'], ['c1'])), 0);
+        first = show.slots[ID + ':hazard'];
+        track.come = [tracked(show), entries(show), show.moved.slice()];
+        show.draw();                                                        // the same model drawn again (a click, a resize)
+        take(show, modelOf(over(['spikes'], ['c1'])), 300);
+        track.same = [show.slots[ID + ':hazard'] === first, tracked(show), entries(show)];
+        take(show, modelOf(over(['spikes', 'heal_bell'], ['c1', 'c2'])), 1000);
+        track.both = [tracked(show), entries(show)];
+        take(show, modelOf(over(['stealth_rock', 'heal_bell'], [null, 'c9'])), 1200);
+        track.crossed = [tracked(show), leaving(show), entries(show), show.moved.slice()];
+        show.real = 1350;
+        show.standing(show.client.model);                                   // drawn again half-way: the list is made again
+        track.half = entries(show);
+        take(show, modelOf(), 1500);
+        track.gone = [tracked(show), leaving(show), entries(show)];
+        show.front.standing.slice().forEach(function (one) { one.draw(quiet, show.front, show.time); });
+        show.real = 1800;                                                   // their time is over as they are drawn: the entries go with it
+        show.front.standing.slice().forEach(function (one) { one.draw(quiet, show.front, show.time); });
+        track.over = [leaving(show), entries(show), show.front.standing.length, show.front.busy()];
+        show.client.game += 1;                                              // another game: nothing of the one before stands
+        take(show, modelOf(over(['spikes'], ['c1'])), 2000);
+        track.newGame = [tracked(show), entries(show), show.slots[ID + ':hazard'] === first];
+        show.client.screen = 'setup';                                       // off the table
+        show.draw();
+        track.off = [tracked(show), leaving(show), entries(show)];
+        // where nothing may move -- 极速, the page's reduced motion, the dynamic field off --: the instance stands whole at
+        // once, still, and one that goes is let go at once
+        track.calm = [['mode', 'fast'], ['moves', false], ['show', {ambient: false}]].map(function (way) {
+            var calm = opened(platesOf([100, 120]));
+            if (way[0] === 'mode') calm.client.show = {mode: way[1]};
+            if (way[0] === 'moves') calm.page.moves = function () { return false; };
+            if (way[0] === 'show') calm.client.show = way[1];
+            take(calm, modelOf(over(['spikes'])), 0);
+            var come = [entries(calm), calm.back.alive()];
+            take(calm, modelOf(), 100);
+            return come.concat([leaving(calm), entries(calm)]);
+        });
+        // the way back: ``Show.seats2`` false, or a theme that has the first kit alone -- nothing is tracked, nothing stands,
+        // and the first kit's burst is played as it was
+        var thin = JSON.parse(JSON.stringify(pack)), none = JSON.parse(JSON.stringify(pack));
+        delete thin.r2.atlases.mist;                                        // the pack without the picture of 白雾
+        none.r2.atlases = {};                                               // the pack without any picture of a slot
+        track.back = [function (calm) { calm.seats2 = false; }, function (calm) { calm.front.kit = {manifest: pack.manifest}; }].map(function (way) {
+            var calm = opened(platesOf([100, 120]));
+            way(calm);
+            take(calm, modelOf(), 0);
+            take(calm, modelOf(over(['spikes', 'mist'])), 100);
+            return [calm.secondSeats(), tracked(calm), entries(calm), jobs(calm)];
+        });
+        // the first kit's burst where a hazard or an aura comes: not where the second pack's picture of it stands; where the
+        // pack lacks the picture of one, it is played for that one
+        var burst = opened(platesOf([100, 120]));
+        take(burst, modelOf(), 0);
+        take(burst, modelOf(over(['spikes', 'mist'])), 100);
+        track.burst = [burst.secondSeats(), jobs(burst)];
+        burst.front.kit = thin;
+        take(burst, modelOf(), 200);
+        take(burst, modelOf(over(['spikes', 'mist'])), 300);
+        track.lacking = [burst.secondSeats(), jobs(burst), tracked(burst)];
+        // what a card wears: the corner ticks of a hazard stay; the golden glow of an aura is the first round's, worn only
+        // where the second pack's picture of that aura does not stand
+        globalThis.document = {};
+        burst.pose = function () {};
+        function worn() { return [[burst.page.plateOf(MINE).added.slice()], [burst.page.plateOf(ID).added.slice()]]; }
+        function wear(kit, seats2) {
+            base.seats.forEach(function (seat) { burst.page.plateOf(seat.id).added.length = 0; });
+            burst.front.kit = kit;
+            burst.seats2 = seats2;
+            burst.poseAll(modelOf(over(['spikes', 'mist'])));
+            return worn();
+        }
+        track.worn = [wear(pack), wear(thin), wear(pack, false)];
+        delete globalThis.document;
+        found.track = track;
+
+        // -- one frame of each picture where there ARE places: the source frame by the instance's age, where it is laid, in what
+        //    strength and blend; 黑雾's dimming before its smoke; 神秘守护's ring with the card's inside cut out
+        function taped() {
+            var log = [], kept = {globalAlpha: 1, globalCompositeOperation: 'source-over', fillStyle: '', strokeStyle: '', tx: 0, ty: 0}, stack = [];
+            var ctx = new Proxy({}, {get: function (target, name) {
+                if (name === 'save') return function () { stack.push(Object.assign({}, kept)); };
+                if (name === 'restore') return function () { var back = stack.pop(); if (back) Object.assign(kept, back); };
+                if (name === 'createLinearGradient' || name === 'createRadialGradient') return function () { return {addColorStop: function () {}}; };
+                if (name in kept) return kept[name];
+                return function () {
+                    var args = [].map.call(arguments, function (value) { return typeof value === 'number' ? round(value) : value; });
+                    if (name === 'translate') { kept.tx += arguments[0]; kept.ty += arguments[1]; }
+                    /* a frame of an atlas (nine: the source, then where it is laid) or a picture whole (five); where the context stands is added */
+                    if (name === 'drawImage') log.push(['drawImage', arguments[0].url].concat(arguments.length === 9 ? args.slice(1, 5) : [],
+                                                        [round(args[arguments.length === 9 ? 5 : 1] + kept.tx), round(args[arguments.length === 9 ? 6 : 2] + kept.ty)],
+                                                        arguments.length === 9 ? args.slice(7) : args.slice(3)).concat([kept.globalAlpha, kept.globalCompositeOperation]));
+                    else if (name === 'fill') log.push(['fill', kept.fillStyle, round(kept.globalAlpha)]);
+                    else if (name === 'rect' || name === 'clip' || name === 'stroke') log.push([String(name)].concat(args));
+                };
+            }, set: function (target, name, value) { kept[name] = value; return true; }});
+            return {ctx: ctx, log: log};
+        }
+        function entryOf(show, kind) {
+            var key = 'slot:' + ID + ':' + SLOT[kind] + ':' + kind;
+            return show.front.standing.filter(function (one) { return one.key === key || one.key === key + ':out'; })[0];
+        }
+        function painted(show, kind, tape) {
+            var entry = entryOf(show, kind);
+            tape.log.length = 0;
+            if (entry) entry.draw(tape.ctx, show.front, show.time);
+            return tape.log.slice();
+        }
+        var frames = opened(platesOf([100, 120])), tape = taped();
+        KINDS.forEach(function (kind) {
+            var calm = opened(platesOf([100, 120]));
+            calm.client.show = {mode: 'fast'};
+            KINDS.forEach(function (one) { frames.front.images[one] = calm.front.images[one] = {url: one}; });
+            take(frames, modelOf(over([kind])), 0);
+            take(calm, modelOf(over([kind])), 0);
+            frames.real = 500;
+            (found.frames = found.frames || []).push([kind, painted(frames, kind, tape), painted(calm, kind, tape)]);   // 500 ms in; and where nothing may move
+        });
+        // the frame follows the instance's own age, and the phase is kept while the same instance stands; another instance
+        // of the same name begins again
+        take(frames, modelOf(over(['spikes'], ['c7'])), 0);
+        found.phase = [300, 500, 1199, 1200, 1201].map(function (real) { frames.real = real; return painted(frames, 'spikes', tape); });
+        take(frames, modelOf(over(['spikes'], ['c8'])), 1500);
+        frames.real = 1800;
+        found.phase.push(painted(frames, 'spikes', tape));
+        // a picture under 48 px (a low phone's): all of it at 0.6, that the silhouette stays to be read
+        var small = opened(platesOf([40, 40])), smallTape = taped();
+        KINDS.forEach(function (one) { small.front.images[one] = {url: one}; });
+        take(small, modelOf(over(['spikes', 'safeguard'])), 0);
+        small.real = 400;
+        found.small = [painted(small, 'spikes', smallTape), painted(small, 'safeguard', smallTape)];
+        // where the pack has no picture of a slot, or its file could not be read: the shape that stands for it
+        var shapes = opened(platesOf([100, 120]), none), shapeTape = taped();
+        KINDS.forEach(function (one) { shapes.front.images[one] = {url: one}; });
+        found.shapes = KINDS.map(function (kind) {
+            take(shapes, modelOf(over([kind])), 0);
+            shapes.real = 400;
+            return [kind, painted(shapes, kind, shapeTape)];
+        });
+        take(shapes, modelOf(over(['spikes'])), 500);
+        shapes.real = 900;
+        shapes.front.kit = pack;
+        shapes.front.failed.spikes = true;                // the file could not be read
+        found.failed = painted(shapes, 'spikes', shapeTape);
+        delete shapes.front.failed.spikes;                // its picture is still coming: nothing stands for it meanwhile
+        delete shapes.front.images.spikes;
+        found.coming = painted(shapes, 'spikes', shapeTape);
+
+        // -- the rules' sentences: a hazard's toll is its strike where the loss is confirmed, the sandstorm's is its cloud of
+        //    dust, and a loss that no hazard names is the number alone -- never the general burst of a blow
+        var told = opened(platesOf([100, 120]));
+        function toll(kinds, lines, cue, lost, real) {
+            vigour = who.max_hp;                                            // the seat is whole again where each case begins
+            take(told, modelOf(), real);                                    // nothing stands over the seat
+            take(told, modelOf(over(kinds)), real + 400);                   // the hazard comes to stand
+            told.front.jobs.length = 0;
+            told.moved.length = 0;
+            take(told, modelOf(both(over(kinds), lost), lines, cue), real + 1000);   // the rules speak, and the seat lost
+            return [jobs(told), told.moved.slice()];
+        }
+        /* the hazard's own line and the loss: its strike (the sandstorm's: its cloud of dust), the number, and a light */
+        found.toll = [['spikes', [SAID.spikes, LOSS], 'spike_strike'], ['stealth_rock', [SAID.stealth_rock, LOSS], 'rock_strike'],
+                      ['toxic_spikes', [SAID.toxic_spikes, LOSS], 'toxic_strike'], ['sandstorm', [SAID.sandstorm, LOSS], 'sand_hit']]
+            .map(function (one, index) { return toll(one[0] === 'sandstorm' ? [] : [one[0]], one[1], [ID], down(ID), index * 2000); });
+        found.cost = toll([], [LOSS], [ID], down(ID), 9000);                // a skill's cost: no hazard names it
+        found.named = toll(['spikes'], [SAID.spikes, MINE_LOSS], [MINE], down(MINE), 11000);   // another seat's loss is told: no strike
+        found.unconfirmed = toll(['spikes'], [SAID.spikes], null, null, 13000);            // the hazard's line and no loss told
+        found.vigour = toll(['spikes'], [SAID.spikes], null, down(ID), 15000);             // no cue names the seat: its vigour does
+        take(told, modelOf(), 17000);
+        take(told, modelOf(over(['spikes'])), 17400);
+        told.front.jobs.length = 0;
+        told.moved.length = 0;
+        take(told, modelOf(both(over(['spikes']), down(ID)), [SAID.spikes, LOSS], [ID]), 18000);
+        found.once = [jobs(told), told.moved.slice()];
+        told.draw();                                                        // drawn again: nothing anew
+        found.twice = [[jobs(told), told.moved.slice()], found.once];
+        told.client.show = {mode: 'fast'};                                  // 极速: the number alone, nothing played
+        found.fast = [['spikes', [SAID.spikes, LOSS]], ['sandstorm', [SAID.sandstorm, LOSS]]].map(function (one, index) {
+            var real = 19000 + index * 2000;
+            vigour = who.max_hp;
+            take(told, modelOf(), real);
+            take(told, modelOf(over(one[0] === 'sandstorm' ? [] : [one[0]])), real + 400);
+            told.front.jobs.length = 0;
+            told.moved.length = 0;
+            take(told, modelOf(both(over(one[0] === 'sandstorm' ? [] : [one[0]]), down(ID)), one[1], [ID]), real + 1000);
+            return [jobs(told), told.moved.slice(), told.front.standing.filter(function (entry) { return entry.key.indexOf('slot:') === 0; }).map(function (entry) { return [entry.key, entry.still]; })];
+        });
+        told.client.show = {};
+        var quietPack = JSON.parse(JSON.stringify(pack));
+        delete quietPack.r2.atlases.spike_strike;                           // the pack has no strike of it, no cloud of dust
+        delete quietPack.r2.textures.dust_cloud;
+        told.front.kit = quietPack;
+        found.noPicture = [['spikes', [SAID.spikes, LOSS]], ['sandstorm', [SAID.sandstorm, LOSS]]].map(function (one, index) {
+            var real = 23000 + index * 2000;
+            vigour = who.max_hp;
+            take(told, modelOf(), real);
+            take(told, modelOf(over(one[0] === 'sandstorm' ? [] : [one[0]])), real + 400);
+            told.front.jobs.length = 0;
+            take(told, modelOf(both(over(one[0] === 'sandstorm' ? [] : [one[0]]), down(ID)), one[1], [ID]), real + 1000);
+            return [jobs(told)];
+        });
+        told.front.kit = pack;
+        told.seats2 = false;                                                 // the first round's way: the number alone there too
+        vigour = who.max_hp;
+        take(told, modelOf(), 28000);
+        take(told, modelOf(over(['spikes'])), 28400);
+        told.front.jobs.length = 0;
+        take(told, modelOf(both(over(['spikes']), down(ID)), [SAID.spikes, LOSS], [ID]), 29000);
+        found.firstWay = [told.secondSeats(), jobs(told)];
+        // 白雾 calls off a move, 神秘守护 throws a delayed trick out: the aura shines for 150 ms -- the second over the
+        // instance that stood at the stop before, for the rules took it with the same model
+        var shine = opened(platesOf([100, 120])), shineTape = taped();
+        KINDS.forEach(function (one) { shine.front.images[one] = {url: one}; });
+        take(shine, modelOf(over(['mist'])), 0);
+        take(shine, modelOf(over(['mist']), ['白雾：' + NAME + '取消此次移动。']), 200);
+        found.shine = [[0, 149, 150, 400].map(function (age) { shine.real = 200 + age; return painted(shine, 'mist', shineTape).length; }), Object.keys(shine.lit)];
+        take(shine, modelOf(over(['safeguard'])), 1000);
+        take(shine, modelOf(over([]), ['神秘守护：' + NAME + '弃置判定区的【乐不思蜀】。']), 1200);
+        found.shine.push([[0, 149, 150, 299, 300].map(function (age) {
+            var drawn;
+            shine.real = 1200 + age;
+            drawn = painted(shine, 'safeguard', shineTape).filter(function (one) { return one[0] === 'drawImage'; });
+            return [drawn.length, drawn.length ? drawn[0][drawn[0].length - 2] : null];
+        }), Object.keys(shine.lit), tracked(shine)]);
+        // 治愈铃声 at the preparation of its target: the hazard and the bell go out; where the seat was whole it draws a card
+        // and no number stands; where it was hurt, the recovery is the first round's own
+        var bell = opened(platesOf([100, 120]));
+        take(bell, modelOf(over(['spikes', 'heal_bell'], ['c1', 'c2'])), 0);
+        take(bell, modelOf(), 1000);
+        found.bell = [[leaving(bell), entries(bell), jobs(bell), tracked(bell)]];
+        take(bell, modelOf(over(['spikes', 'heal_bell'], ['c1', 'c2'])), 2000);
+        take(bell, modelOf(down(ID)), 2100);                                // it was hurt before the bell rang
+        bell.front.jobs.length = 0;
+        take(bell, modelOf(up(ID)), 3000);                                  // the bell rings: the hazard goes and the seat recovers
+        found.bell.push([leaving(bell), entries(bell), jobs(bell)]);
+        // a seat that is down: what stood over it goes out
+        var dead = opened(platesOf([100, 120]));
+        take(dead, modelOf(over(['haze'])), 0);
+        take(dead, modelOf(function (model) { model.seats.forEach(function (seat) { if (seat.id === ID) { seat.alive = false; seat.hp = 0; } }); }), 100);
+        found.dead = [tracked(dead), leaving(dead)];
+
+        // -- the strike over a picture and the sandstorm's sweep, as the canvas over the table draws them (a canvas of its own:
+        //    its box at 100, 50, a picture at 500, 100 of the window)
+        var canvas = taped(), box = {left: 500, top: 100, width: 100, height: 120};
+        var rect = function () { return box; }, struck = new SHOW.BattleFx(canvasOf(948, 473, canvas.ctx), pack, '/art/', state());
+        struck.images.spike_strike = {url: 'spike_strike'};
+        struck.images.dust_cloud = {url: 'dust_cloud'};
+        struck.sweep = function (ctx, job, age) { SHOW.Show.prototype.sandSweep.call({front: struck, state: struck.state}, ctx, job, age); };
+        struck.play('spike_strike', {rect: rect});
+        found.strike = [1000, 1210, 1419, 1420].map(function (time) {
+            canvas.log.length = 0;
+            struck.draw(time);
+            return canvas.log.slice();
+        });
+        struck.jobs.push({effect: 'sand_hit', sweep: 'dust_cloud', at: null, from: null, to: null, plate: null, rect: rect, delay: 0, duration: 480,
+                          scale: 1, rotation: null, alpha: 1, tag: null, start: null, asked: null, sound: null});
+        found.sweep = [0, 80, 240, 267, 400, 479, 480].map(function (age) {
+            canvas.log.length = 0;
+            struck.draw(2000 + age);
+            return canvas.log.slice(2);
+        });
+        found.swept = [struck.jobs.length, struck.lost];
+        // without its picture a sweep waits as an effect waits for its atlas, and is dropped and counted as it is
+        var waiting = new SHOW.BattleFx(canvasOf(948, 473, context), pack, '/art/', state());
+        waiting.jobs.push({effect: 'sand_hit', sweep: 'dust_cloud', at: null, from: null, to: null, plate: null, rect: rect, delay: 0, duration: 480,
+                           scale: 1, rotation: null, alpha: 1, tag: null, start: null, asked: null, sound: null});
+        waiting.draw(3000);
+        found.waiting = [waiting.jobs.length, waiting.lost];
+        waiting.jobs[0].asked = -1000;                                      // it was asked for long before
+        waiting.draw(3001);
+        found.waiting.push(waiting.jobs.length, waiting.lost);
+
+        // -- what the script makes of the rules' own sentences (given by the test, had from the engine): nothing where the
+        //    sentence tells no toll and no act of an aura
+        found.sentences = (input.sentences || []).map(function (text) { return [text, SHOW.slotSentence(text)]; });
+
+        globalThis.document = had;
+        return found;
+    })();
+    Object.keys(seatOut).forEach(function (key) { out['seat_' + key] = seatOut[key]; });
     delete globalThis.document;
     delete globalThis.getComputedStyle;
     return out;
@@ -2077,3 +2489,541 @@ class FieldTests(unittest.TestCase):
         # that throws); the fault is counted once; the second frame asks nothing more of the air; and the field being set
         # again lets the air be drawn again
         self.assertEqual(self.pieces["field_torn"], [1, True, True, False])
+
+
+# ---- 5: the seat slots (F02, F03) ----------------------------------------------------------------------------------------
+
+SLOT_BASE = 87
+"""The stop of the fixed duel whose model the hand-made models of the seats are written over (甘宁 against 孙权, both alive)."""
+
+
+def _rules_of_the_slots() -> dict:
+    """The rules' own words for what stands over a seat, from the engine itself: over a duel of 甘宁 and 孙权 with the pack
+    万象天境 on, NOTHING is played -- the sandstorm, 撒菱 and 治愈铃声 are set by the rules' own way (``set_environment``), a loss
+    of vigour that no hazard names is dealt by ``lose_hp`` (a skill's cost), and the preparation of 孙权 is run by hand --, and
+    at each moment the sentences of the log (those the other seat is told too) and what the model carries for what stood
+    are kept.  A test that typed a sentence of the rules would only agree with itself."""
+    from tests.skill_case import Router, clear_hand, drive, equip, find, give, scene
+
+    engine = scene(("ganning", "sunquan"), environments=True)
+    theme = Theme.load()
+    names = {player.player_id: engine._hero_name(player) for player in engine.state.players}
+    sunquan = engine._player("AI1")
+    said, stood = {}, {}
+
+    def moment(name, run):
+        mark = len(engine.logs)
+        run()
+        said[name] = [one.text for one in engine.logs[mark:] if not one.private_to]
+        stood[name] = {item[0]: presenter.environment_view(item, names, theme) for item in engine.environments_view()}
+
+    def whole_again():
+        sunquan.hp = sunquan.max_hp
+
+    moment("weather", lambda: engine.set_environment("sandstorm", "P1", None, card_id=find(engine, "sandstorm")))
+    moment("cost", lambda: drive(engine, engine.lose_hp("AI1", 1)))              # 4 -> 3: the sentence says so
+    moment("spikes", lambda: engine.set_environment("spikes", "P1", "AI1", card_id=find(engine, "spikes")))
+    moment("toll", lambda: drive(engine, engine._hazard_in_preparation(engine.environment_of("AI1", "hazard"), sunquan)))
+    whole_again()
+    moment("bell", lambda: engine.set_environment("heal_bell", "P1", "AI1", card_id=find(engine, "heal_bell")))
+    moment("rung", lambda: drive(engine, engine._heal_bell_rings(sunquan, engine.environment_of("AI1", "aura"))))
+    # 隐形岩 over a seat that wears something and keeps it on: the point is lost
+    equip(engine, "AI1", "renwang_shield")
+    moment("stealth_rock", lambda: engine.set_environment("stealth_rock", "P1", "AI1", card_id=find(engine, "stealth_rock")))
+    moment("stone", lambda: drive(engine, engine._hazard_in_preparation(engine.environment_of("AI1", "hazard"), sunquan),
+                                  Router({"environment_stealth_rock": "lose"})))
+    whole_again()
+    # 毒菱 at the end of the turn of a seat that has a card it may not throw away (marked) and but one point left
+    moment("toxic_spikes", lambda: engine.set_environment("toxic_spikes", "P1", "AI1", card_id=find(engine, "toxic_spikes")))
+    clear_hand(engine, "AI1")
+    engine.cut("AI1", give(engine, "AI1", "sha")[0])
+    sunquan.hp = 1
+    moment("toxic", lambda: drive(engine, engine._environment_end(sunquan)))
+    sunquan.alive, sunquan.hp = True, sunquan.max_hp          # the scene's seat was let die there: it stands again
+    # 白雾 calls off a skill of another seat that was about to make a card of its owner's leave; 神秘守护 throws a delayed trick out
+    moment("mist", lambda: engine.set_environment("mist", "P1", "AI1", card_id=find(engine, "mist")))
+    engine._skill_owners.append("P1")
+    kept = give(engine, "AI1", "shan")[0]
+    moment("kept", lambda: drive(engine, engine._environment_mist_keeps(kept, None), Router({"environment_mist": "cancel"})))
+    engine._skill_owners.pop()
+    moment("safeguard", lambda: engine.set_environment("safeguard", "P1", "AI1", card_id=find(engine, "safeguard")))
+    moment("cleared", lambda: drive(engine, engine._environment_safeguard(sunquan, find(engine, "indulgence")),
+                                     Router({"environment_safeguard": "clear"})))
+    moment("locked", lambda: (engine.set_environment("spikes", "P1", "AI1", card_id=find(engine, "spikes")),
+                              engine.set_environment("haze", "P1", "AI1", card_id=find(engine, "haze"))))
+    whole_again()
+    engine._player("P1").hp = 2                                # the sandstorm takes from him whose vigour is the highest
+    moment("sand", lambda: drive(engine, engine._weather_in_preparation(engine.environment_of(None, "weather"), sunquan)))
+    card = stood["weather"]["weather"]["card"]["id"]
+    tiles = {"weather": [("weather", "sandstorm", card, "P1", None, 1)], "none": []}
+    return {"lines": said, "entries": stood, "theme": theme,
+            "field": {name: presenter.field_view({"environment": standing}, names, theme) for name, standing in tiles.items()}}
+
+
+def seat_case(base: dict) -> list[dict]:
+    """The models of the counterexample of the spec's 5 (F03), made by hand over ``base`` -- only its shape is the game's:
+    the sandstorm, 撒菱 and 治愈铃声 on the table together, 孙权 whole and 甘宁 at 2.  A loss of vigour no hazard names (a skill's
+    cost) comes first, then 撒菱 comes to stand and takes its toll, then the bell rings over a seat that is whole; then
+    隐形岩 comes to stand and takes its toll; last the sandstorm's toll, and 铁索连环's lock over a seat that has a hazard
+    and an aura.  The sentences are the rules' own (``_rules_of_the_slots``), the entries of the model are what the presenter
+    writes for them, and the cue of each loss is what ``lose_hp`` raises: ``damage``, with its sentence."""
+    rules = _rules_of_the_slots()
+    theme, models, seq, vigour = rules["theme"], [], base["seq"], [base["seats"][-1]["max_hp"]]
+
+    def lines_of(texts):                                      # a line of the log as the presenter writes it, by the rules' words
+        nonlocal seq
+        out = []
+        for text in texts:
+            seq += 1
+            out.append(presenter._log_line({"seq": seq, "turn": base["turn"], "text": text, "private": False, "cards": []}, theme))
+        return out
+
+    def model(said, *, tiles="none", environments=None, lost=False, whole_again=False, cue=False):
+        """One stop: what the log says, what stands over the table and over 孙权 (``environments``: the moment of the rules whose
+        entries are carried), whether he lost one (``lost``; the cue of the stage tells it where ``cue``) or was made whole."""
+        nonlocal seq
+        seq += 10
+        one = copy.deepcopy(base)
+        one["seq"], one["log"], one["table"]["field"] = seq, lines_of(said), copy.deepcopy(rules["field"][tiles])
+        one["stage"] = {"kind": None, "text": "", "actor": None, "cards": [], "targets": [], "damage": False, "name": None, "line": ""}
+        vigour[0] = vigour[0] - 1 if lost else base["seats"][-1]["max_hp"] if whole_again else vigour[0]
+        for seat in one["seats"]:
+            seat.pop("environment", None)
+            seat["states"] = []
+            seat["hp"] = seat["max_hp"] - (2 if seat["id"] == "P1" else 0) if seat["id"] == "P1" else vigour[0]
+            if seat["id"] == "AI1" and environments:
+                seat["environment"] = copy.deepcopy([rules["entries"][environments][slot] for slot in sorted(rules["entries"][environments])
+                                                     if slot.endswith((".hazard", ".aura"))])
+        if cue:
+            sentence = said[-1]
+            one["stage"] = {"kind": "damage", "text": MINUS + "1", "actor": "AI1", "cards": [], "targets": ["AI1"], "damage": True, "name": None,
+                            "line": sentence, "lines": {"AI1": sentence[len(one["seats"][-1]["hero"]["name"]):]}}
+        models.append(one)
+        return one
+
+    lines = rules["lines"]
+    model([])                                                                   # the table as it stands
+    model(lines["weather"], tiles="weather")
+    model(lines["cost"], lost=True, cue=True)                                   # a skill's cost: the number alone
+    model(lines["spikes"], environments="spikes")                               # 撒菱 comes to stand
+    model(lines["toll"], environments="spikes", lost=True, cue=True)            # its toll
+    model([], environments="spikes", whole_again=True)                          # made whole again
+    model(lines["bell"], environments="bell")                                   # 治愈铃声 comes to stand over the hazard
+    model(lines["rung"])                                                        # it rings: both go, and no recovery
+    model(lines["stealth_rock"], environments="stealth_rock")                   # 隐形岩 comes to stand
+    model(lines["stone"], environments="stealth_rock", lost=True, cue=True)     # its toll
+    model([], environments="stealth_rock", whole_again=True)                    # made whole again
+    model(lines["sand"], lost=True, cue=True)                                   # the sandstorm's toll
+    locked = model(lines["locked"], environments="locked")                      # a hazard and an aura come to stand over the seat
+    locked["seats"][-1]["states"] = [{"id": "chained", "name": "铁索连环"}]         # and the iron chain locks it
+    return models
+
+SHOW_SLOTS = {"stealth_rock": "hazard", "spikes": "hazard", "toxic_spikes": "hazard", "sticky_web": "hazard",
+              "haze": "aura", "mist": "aura", "safeguard": "aura", "heal_bell": "aura"}
+"""What the spec's table says of each environment: its slot (钉子 or 光环)."""
+
+
+class SeatTests(unittest.TestCase):
+    """The second round's seat slots (the spec's 5; F02, F03): a seat's hazard and its aura are tracked instance by instance --
+    ``(seat, slot, visible instance)``, the instance known by its name, its card and who set it --, and what stands over the
+    seat is the second pack's own picture where the pack lays it, by the instance's own age on the clock that really passes;
+    what the rules say in as many words is shown, and nothing else: a toll where the loss is confirmed (the cue of the stage
+    or the vigour), a shine where 白雾 or 神秘守护 acted, the number alone for any other loss; the first round's way is the way
+    back.  The arithmetic and the drawings are run in node on shows of their own (``seat_*`` of the pieces); the counterexample
+    of the spec is read off the bridge over hand-made models whose words are the rules' own."""
+
+    @classmethod
+    def setUpClass(cls):
+        base, cls.rules = reel(DUEL)[SLOT_BASE], _rules_of_the_slots()
+        cls.said = [text for texts in cls.rules["lines"].values() for text in texts]
+        cls.pieces = _run({"pieces": {"model": base, "kit": _kit(), "sentences": cls.said}})["pieces"]
+        cls.steps = _bridge([seat_case(base)], again=True)["steps"]
+
+    def test_the_sentences_the_show_reads_are_the_rules_own(self):
+        """The show reads the rules' sentences, never the state of the table alone (仅凭在场状态选来源): what the script makes of
+        each sentence the engine says of a seat's environments -- the toll of each hazard and of the sandstorm, 白雾's calling
+        off a move, 神秘守护's throwing a delayed trick out, and the sentences around them that tell nothing of the kind: what
+        was set, what covered what, what was removed, a loss no hazard names --, read off ``slotSentence``.  The sentences are
+        the engine's own, had with nothing played (``_rules_of_the_slots``)."""
+        self.assertEqual(
+            self.pieces["seat_sentences"],
+            [['【沙暴】置于全场的天气槽（甘宁放置，持续至设置者放置后的下个普通回合结束）。', None],
+             ['孙权失去1点体力（当前3）。', None],
+             ['【撒菱】置于孙权的钉子槽（甘宁放置，持续至目标放置后的第二个普通回合结束）。', None],
+             ['撒菱：孙权的装备区没有牌，失去1点体力。', ['toll', 'spikes', '孙权的装备区没有牌，']],
+             ['孙权失去1点体力（当前2）。', None],
+             ['【治愈铃声】置于孙权的光环槽（甘宁放置，持续至目标放置后的下个普通回合结束）。', None],
+             ['【撒菱】被【治愈铃声】移除，进入弃牌堆。', None],
+             ['【治愈铃声】发动后移除，进入弃牌堆。', None],
+             ['【隐形岩】置于孙权的钉子槽（甘宁放置，持续至目标放置后的第二个普通回合结束）。', None],
+             ['隐形岩：孙权失去1点体力。', ['toll', 'stealth_rock', '孙权']],
+             ['孙权失去1点体力（当前3）。', None],
+             ['【隐形岩】被【毒菱】覆盖，进入弃牌堆。', None],
+             ['【毒菱】置于孙权的钉子槽（甘宁放置，持续至目标放置后的第二个普通回合结束）。', None],
+             ['毒菱：孙权没有可弃置的手牌，失去1点体力。', ['toll', 'toxic_spikes', '孙权没有可弃置的手牌，']],
+             ['孙权失去1点体力（当前0）。', None],
+             ['孙权阵亡，身份公开。', None],
+             ['【毒菱】随孙权阵亡清除，进入弃牌堆。', None],
+             ['对局结束：玩家阵营胜利。', None],
+             ['【白雾】置于孙权的光环槽（甘宁放置，持续至目标放置后的下个普通回合结束）。', None],
+             ['白雾：孙权取消此次移动。', ['lit', 'mist', '孙权']],
+             ['【白雾】被【神秘守护】覆盖，进入弃牌堆。', None],
+             ['【神秘守护】置于孙权的光环槽（甘宁放置，持续至目标放置后的下个普通回合结束）。', None],
+             ['神秘守护：孙权弃置判定区的【乐不思蜀】。', ['lit', 'safeguard', '孙权']],
+             ['【神秘守护】发动后移除，进入弃牌堆。', None],
+             ['【撒菱】置于孙权的钉子槽（甘宁放置，持续至目标放置后的第二个普通回合结束）。', None],
+             ['【黑雾】置于孙权的光环槽（甘宁放置，持续至目标放置后的下个普通回合结束）。', None],
+             ['沙暴：孙权的体力值为全场最高且高于全场最低体力值，失去1点体力。', ['toll', '沙暴', '孙权的体力值为全场最高且高于全场最低体力值，']],
+             ['孙权失去1点体力（当前3）。', None]])
+
+    def test_the_eight_environments_of_a_seat_and_where_the_pack_lays_each(self):
+        """(F02's list)  The eight the rules know as a seat's own -- four hazards, four auras --, each in the slot its card
+        says; the picture that plays once over a seat when a hazard takes its toll; how long one is in and out (300 ms); a
+        picture under 48 px is seen at 0.6; where the pack lays each over a picture 100 by 120 (the stones above, the
+        spikes at the feet, the web at the top left corner) and the one over the whole card 110 by 182."""
+        pieces, pack = self.pieces, _kit()["r2"]["atlases"]
+        from pokeshark.data.cards import CARD_KIND_BY_ID
+        from pokeshark.engine.environment import LOCAL_KINDS
+        kinds, strikes = pieces["seat_kinds"][0], pieces["seat_kinds"][1]
+        eight = ["haze", "heal_bell", "mist", "safeguard", "spikes", "stealth_rock", "sticky_web", "toxic_spikes"]
+        self.assertEqual((kinds, sorted(LOCAL_KINDS)), (eight, eight))            # the script's eight are the rules' eight
+        self.assertEqual({kind: CARD_KIND_BY_ID[kind].subtype for kind in kinds}, SHOW_SLOTS)   # each in the slot its card says
+        self.assertEqual(sorted(kind for kind, slot in SHOW_SLOTS.items() if slot == "hazard"), ["spikes", "stealth_rock", "sticky_web", "toxic_spikes"])
+        self.assertEqual(sorted(kind for kind, slot in SHOW_SLOTS.items() if slot == "aura"), ["haze", "heal_bell", "mist", "safeguard"])
+        # the three hazards that take a vigour have a strike of their own, none for 黏黏网; how long one is in and out; how small a
+        # picture is seen less
+        self.assertEqual(
+            pieces["seat_kinds"][1:],
+            [{'spikes': 'spike_strike', 'stealth_rock': 'rock_strike', 'toxic_spikes': 'toxic_strike'}, 300, 48])
+        # every picture of a slot loops and draws ``lighter`` save 黑雾; every strike plays once, as long as the spec's table says
+        self.assertEqual([(pack[strikes[kind]]["loop"], pack[strikes[kind]]["durationMs"]) for kind in ("stealth_rock", "spikes", "toxic_spikes")],
+                         [(False, 450), (False, 420), (False, 480)])
+        self.assertEqual([(kind, pack[kind]["loop"], pack[kind]["blend"]) for kind in kinds],
+                         [(kind, True, "source-over" if kind == "haze" else "lighter") for kind in kinds])
+        self.assertEqual(
+            pieces["seat_place"],
+            [['haze', [150, 110, 108, 139.2], [150, 74, 110, 110]],
+             ['heal_bell', [150, 110, 110, 141.6], [150, 74, 110, 110]],
+             ['mist', [150, 110, 118, 141.6], [150, 74, 110, 110]],
+             ['safeguard', [150, 100, 100, 100], [150, 110, 145.2, 225.68]],
+             ['spikes', [150, 134, 112, 92], [150, 74, 110, 110]],
+             ['stealth_rock', [150, 70.7, 99, 93], [150, 74, 110, 110]],
+             ['sticky_web', [131, 81, 78, 78], [150, 74, 110, 110]],
+             ['toxic_spikes', [150, 134, 112, 92], [150, 74, 110, 110]]])
+
+    def test_what_is_tracked_as_the_models_come(self):
+        """(F02: 同一实例重绘沿用相位；同名覆盖只有在确认实例更替时才交叉淡化；移除或到期按槽位 300 ms 淡出)  An instance is
+        known by its name, its card and who set it; the same instance stands on over models drawn again; one that is
+        replaced goes out as the other comes in, both half-seen at 150 ms; one the model no longer has goes out over
+        300 ms and its entry goes with it (the canvas asks for no frame for nothing); another game and the table left
+        clear everything.  Where nothing may move -- 极速, a reduced motion, the dynamic field off -- an instance stands
+        whole and still at once, and one that goes is let go at once."""
+        track = self.pieces["seat_track"]
+        # an instance with the name, its card and who set it; its entry never still where the table has its quiet life
+        self.assertEqual(
+            track["come"],
+            [[['AI1:hazard', 'spikes', 'c1', 'P1', 0]], [['slot:AI1:hazard:spikes', False]], []])
+        # the same model drawn again, and the next one with the same instance: the SAME instance (its phase is kept)
+        self.assertEqual(
+            track["same"],
+            [True, [['AI1:hazard', 'spikes', 'c1', 'P1', 0]], [['slot:AI1:hazard:spikes', False]]])
+        # a hazard and an aura are two slots: two instances
+        self.assertEqual(
+            track["both"],
+            [[['AI1:aura', 'heal_bell', 'c2', 'P1', 1000], ['AI1:hazard', 'spikes', 'c1', 'P1', 0]],
+             [['slot:AI1:hazard:spikes', False], ['slot:AI1:aura:heal_bell', False]]])
+        # both replaced -- the hazard by another name, the bell by the same name set as another card (the rules never set one
+        # of the same name over one that stands): the old go out as the new come in
+        self.assertEqual(
+            track["crossed"],
+            [[['AI1:aura', 'heal_bell', 'c9', 'P1', 1200], ['AI1:hazard', 'stealth_rock', None, 'P1', 1200]],
+             [['AI1', 'hazard', 'spikes', 1200], ['AI1', 'aura', 'heal_bell', 1200]],
+             [['slot:AI1:hazard:stealth_rock', False],
+              ['slot:AI1:aura:heal_bell', False],
+              ['slot:AI1:hazard:spikes:out', False],
+              ['slot:AI1:aura:heal_bell:out', False]],
+             []])
+        self.assertEqual(
+            track["half"],
+            [['slot:AI1:hazard:stealth_rock', False],
+             ['slot:AI1:aura:heal_bell', False],
+             ['slot:AI1:hazard:spikes:out', False],
+             ['slot:AI1:aura:heal_bell:out', False]])
+        # nothing left: both go out, and their entries with them once their 300 ms are over
+        self.assertEqual(
+            track["gone"],
+            [[],
+             [['AI1', 'hazard', 'stealth_rock', 1500], ['AI1', 'aura', 'heal_bell', 1500]],
+             [['slot:AI1:hazard:stealth_rock:out', False], ['slot:AI1:aura:heal_bell:out', False]]])
+        self.assertEqual(
+            track["over"],
+            [[], [], 0, False])
+        self.assertEqual(
+            track["newGame"],
+            [[['AI1:hazard', 'spikes', 'c1', 'P1', 2000]], [['slot:AI1:hazard:spikes', False]], False])
+        self.assertEqual(
+            track["off"],
+            [[], [], []])
+        # 极速, the page's reduced motion, the dynamic field off
+        self.assertEqual(
+            track["calm"],
+            [[[['slot:AI1:hazard:spikes', True]], False, [], []],
+             [[['slot:AI1:hazard:spikes', True]], False, [], []],
+             [[['slot:AI1:hazard:spikes', True]], False, [], []]])
+
+    def test_the_way_back_is_the_first_round_s_way(self):
+        """(保留原版回退)  ``Show.seats2`` false, or a theme that has the first kit alone: nothing is tracked, nothing stands
+        over a seat, and the first kit's burst is played where a hazard or an aura comes as it always was.  With the second
+        pack: no burst (its picture comes in in its place), and where the pack lacks the picture of one environment the
+        burst is played for that one.  What a card wears: the corner ticks of a hazard stay, the golden glow of an aura is
+        the first round's and is not worn where the pack's picture of it stands."""
+        track = self.pieces["seat_track"]
+        self.assertEqual(
+            track["back"],
+            [[False, [], [], [['seal', 'AI1', 140, None, None], ['fog', 'AI1', 140, None, None]]],
+             [False, [], [], [['seal', 'AI1', 140, None, None], ['fog', 'AI1', 140, None, None]]]])
+        self.assertEqual(
+            track["burst"],
+            [True, []])
+        self.assertEqual(
+            track["lacking"],
+            [True,
+             [['fog', 'AI1', 140, None, None]],
+             [['AI1:aura', 'mist', None, 'P1', 300], ['AI1:hazard', 'spikes', None, 'P1', 300]]])
+        # what the two cards wear -- 甘宁's and 孙权's: the second round's way, the pack without 白雾's picture, the first round's way
+        self.assertEqual(
+            track["worn"],
+            [[[[]], [['has-hazard']]], [[[]], [['has-hazard', 'has-aura']]], [[[]], [['has-hazard', 'has-aura']]]])
+
+    def test_one_frame_of_each_picture_where_there_are_places(self):
+        """(F02: 40 px 立绘上先保留轮廓；缺图只降级对应效果：钉子回退几何图形，雾气回退柔团)  At 500 ms of each instance: the frame of
+        its own age -- a loop of 1200 ms (撒菱's of 1000) in twelve frames, 256 by 256 in the sheet --, laid where the pack
+        lays it (the canvas's box stands at 100, 50; the picture at 200, 100 of the window), in ``lighter`` save 黑雾, which
+        first lays a third of black on the picture and draws in ``source-over``; 神秘守护 over the whole card (1.32 by 1.24 of
+        it), cut out of the places of the card that carry its words -- its name and its count of vigour here.  Where nothing
+        may move: the first frame.  A picture under 48 px: everything at 0.6.  No picture of the pack, or a file that could not be read: stones, spikes, a web, soft drifts, a ring, notes;
+        a picture still coming: nothing meanwhile."""
+        pieces = self.pieces
+        self.assertEqual(
+            pieces["seat_frames"],
+            [['haze',
+              [['fill', '#000', 0.3],
+               ['drawImage', 'haze', 256, 256, 256, 256, 396, 40.4, 108, 139.2, 1, 'source-over']],
+              [['fill', '#000', 0.3], ['drawImage', 'haze', 0, 0, 256, 256, 396, 40.4, 108, 139.2, 1, 'source-over']]],
+             ['heal_bell',
+              [['drawImage', 'heal_bell', 256, 256, 256, 256, 395, 39.2, 110, 141.6, 1, 'lighter']],
+              [['drawImage', 'heal_bell', 0, 0, 256, 256, 395, 39.2, 110, 141.6, 1, 'lighter']]],
+             ['mist',
+              [['drawImage', 'mist', 256, 256, 256, 256, 391, 39.2, 118, 141.6, 1, 'lighter']],
+              [['drawImage', 'mist', 0, 0, 256, 256, 391, 39.2, 118, 141.6, 1, 'lighter']]],
+             ['safeguard',
+              [['rect', 377.4, -2.84, 145.2, 225.68],
+               ['rect', 555, 30, 150, 24],
+               ['rect', 555, 60, 100, 16],
+               ['clip', 'evenodd'],
+               ['drawImage', 'safeguard', 256, 256, 256, 256, 377.4, -2.84, 145.2, 225.68, 1, 'lighter']],
+              [['rect', 377.4, -2.84, 145.2, 225.68],
+               ['rect', 555, 30, 150, 24],
+               ['rect', 555, 60, 100, 16],
+               ['clip', 'evenodd'],
+               ['drawImage', 'safeguard', 0, 0, 256, 256, 377.4, -2.84, 145.2, 225.68, 1, 'lighter']]],
+             ['spikes',
+              [['drawImage', 'spikes', 512, 256, 256, 256, 394, 88, 112, 92, 1, 'lighter']],
+              [['drawImage', 'spikes', 0, 0, 256, 256, 394, 88, 112, 92, 1, 'lighter']]],
+             ['stealth_rock',
+              [['drawImage', 'stealth_rock', 256, 256, 256, 256, 400.5, 24.2, 99, 93, 1, 'lighter']],
+              [['drawImage', 'stealth_rock', 0, 0, 256, 256, 400.5, 24.2, 99, 93, 1, 'lighter']]],
+             ['sticky_web',
+              [['drawImage', 'sticky_web', 256, 256, 256, 256, 392, 42, 78, 78, 1, 'lighter']],
+              [['drawImage', 'sticky_web', 0, 0, 256, 256, 392, 42, 78, 78, 1, 'lighter']]],
+             ['toxic_spikes',
+              [['drawImage', 'toxic_spikes', 256, 256, 256, 256, 394, 88, 112, 92, 1, 'lighter']],
+              [['drawImage', 'toxic_spikes', 0, 0, 256, 256, 394, 88, 112, 92, 1, 'lighter']]]])
+        # 300, 500, 1199, 1200 and 1201 ms of one instance: the frame follows its own age and begins again at its loop's
+        # end; another instance of the same name (another card) begins at its first frame
+        self.assertEqual(
+            pieces["seat_phase"],
+            [[['drawImage', 'spikes', 768, 0, 256, 256, 394, 88, 112, 92, 1, 'lighter']],
+             [['drawImage', 'spikes', 512, 256, 256, 256, 394, 88, 112, 92, 1, 'lighter']],
+             [['drawImage', 'spikes', 512, 0, 256, 256, 394, 88, 112, 92, 1, 'lighter']],
+             [['drawImage', 'spikes', 512, 0, 256, 256, 394, 88, 112, 92, 1, 'lighter']],
+             [['drawImage', 'spikes', 512, 0, 256, 256, 394, 88, 112, 92, 1, 'lighter']],
+             [['drawImage', 'spikes', 768, 0, 256, 256, 394, 88, 112, 92, 1, 'lighter']]])
+        # the spikes at 0.6 over a picture 40 by 40 (at the feet: 44.8 by 36.8); the ring over the card whole, as large as ever, at 0.6
+        self.assertEqual(
+            pieces["seat_small"],
+            [[['drawImage', 'spikes', 0, 256, 256, 256, 397.6, 65.2, 44.8, 36.8, 0.6, 'lighter']],
+             [['rect', 377.4, -2.84, 145.2, 225.68],
+              ['rect', 555, 30, 150, 24],
+              ['rect', 555, 60, 100, 16],
+              ['clip', 'evenodd'],
+              ['drawImage', 'safeguard', 0, 256, 256, 256, 377.4, -2.84, 145.2, 225.68, 0.6, 'lighter']]])
+        self.assertEqual(
+            pieces["seat_shapes"],
+            [['haze',
+              [['fill', '#000', 0.3],
+               ['fill', 'rgba(40, 20, 60, 0.3)', 0.667],
+               ['fill', 'rgba(40, 20, 60, 0.3)', 0.333],
+               ['fill', 'rgba(40, 20, 60, 0.3)', 1]]],
+             ['heal_bell',
+              [['fill', '#8fe3a0', 0.667],
+               ['stroke'],
+               ['fill', '#8fe3a0', 0.333],
+               ['stroke'],
+               ['fill', '#8fe3a0', 1],
+               ['stroke']]],
+             ['mist',
+              [['fill', 'rgba(225, 240, 250, 0.16)', 0.533],
+               ['fill', 'rgba(225, 240, 250, 0.16)', 0.267],
+               ['fill', 'rgba(225, 240, 250, 0.16)', 0.8]]],
+             ['safeguard',
+              [['rect', 377.4, -2.84, 145.2, 225.68],
+               ['rect', 555, 30, 150, 24],
+               ['rect', 555, 60, 100, 16],
+               ['clip', 'evenodd'],
+               ['stroke']]],
+             ['spikes',
+              [['fill', '#f3cf6a', 1], ['fill', '#f3cf6a', 1], ['fill', '#f3cf6a', 1], ['fill', '#f3cf6a', 1]]],
+             ['stealth_rock', [['fill', '#b48ae0', 1], ['fill', '#b48ae0', 1], ['fill', '#b48ae0', 1]]],
+             ['sticky_web',
+              [['stroke'], ['stroke'], ['stroke'], ['stroke'], ['stroke'], ['stroke'], ['stroke'], ['stroke']]],
+             ['toxic_spikes',
+              [['fill', '#cf9be8', 1],
+               ['fill', '#cf9be8', 1],
+               ['fill', '#cf9be8', 1],
+               ['fill', '#cf9be8', 1],
+               ['fill', '#8fe3a0', 0.667],
+               ['fill', '#8fe3a0', 0.333],
+               ['fill', '#8fe3a0', 1]]]])
+        self.assertEqual(
+            [pieces["seat_failed"], pieces["seat_coming"]],
+            [[['fill', '#f3cf6a', 1], ['fill', '#f3cf6a', 1], ['fill', '#f3cf6a', 1], ['fill', '#f3cf6a', 1]], []])
+
+    def test_a_toll_is_shown_where_the_rules_say_so_and_the_loss_is_confirmed(self):
+        """(F03; 确认的失去体力: 一个 −N，明确钉子或沙暴来源时再加对应局部效果)  The hazard's own sentence and the loss told by
+        the cue: its strike over the picture of the seat, the number and a light -- and never the general burst of a blow.
+        A loss no hazard names (a skill's cost): the number alone.  The hazard's sentence with no loss told: nothing; with
+        the seat's vigour one lower and no cue naming it: the strike.  A loss of another seat told by the cue while the
+        sentence names this one: nothing but that seat's number.  Asked once a model.  In 极速 the number alone, and no
+        motion of the card; where the pack has no strike and no cloud of dust, and on the first round's way: the number."""
+        pieces = self.pieces
+        self.assertEqual(
+            pieces["seat_toll"],
+            [[[['spike_strike', 'AI1', 0, 'picture', None], ['−1', 'AI1', 0, None, None]], ['stung @AI1']],
+             [[['rock_strike', 'AI1', 0, 'picture', None], ['−1', 'AI1', 0, None, None]], ['stung @AI1']],
+             [[['toxic_strike', 'AI1', 0, 'picture', None], ['−1', 'AI1', 0, None, None]], ['stung @AI1']],
+             [[['sand_hit', 'AI1', 0, 'picture', 'dust_cloud'], ['−1', 'AI1', 0, None, None]], ['stung @AI1']]])
+        self.assertEqual(
+            pieces["seat_cost"],
+            [[['−1', 'AI1', 0, None, None]], ['stung @AI1']])
+        self.assertEqual(
+            pieces["seat_named"],
+            [[['−1', 'P1', 0, None, None]], ['stung @P1']])
+        self.assertEqual(
+            pieces["seat_unconfirmed"],
+            [[], []])
+        self.assertEqual(
+            pieces["seat_vigour"],
+            [[['spike_strike', 'AI1', 0, 'picture', None], ['−1', 'AI1', 0, None, None]], ['stung @AI1']])
+        # drawn again: nothing anew
+        self.assertEqual(
+            pieces["seat_twice"],
+            [[[['spike_strike', 'AI1', 0, 'picture', None], ['−1', 'AI1', 0, None, None]], ['stung @AI1']],
+             [[['spike_strike', 'AI1', 0, 'picture', None], ['−1', 'AI1', 0, None, None]], ['stung @AI1']]])
+
+    def test_where_nothing_may_move_and_where_the_pack_has_no_picture(self):
+        pieces = self.pieces
+        self.assertEqual(
+            pieces["seat_fast"],
+            [[[['−1', 'AI1', 0, None, None]], [], [['slot:AI1:hazard:spikes', True]]],
+             [[['−1', 'AI1', 0, None, None]], [], []]])
+        self.assertEqual(
+            pieces["seat_noPicture"],
+            [[[['−1', 'AI1', 0, None, None]]], [[['−1', 'AI1', 0, None, None]]]])
+        self.assertEqual(
+            pieces["seat_firstWay"],
+            [False, [['−1', 'AI1', 0, None, None]]])
+
+    def test_an_aura_shines_where_the_rules_say_it_acted(self):
+        """(明确阻止技能移牌时短亮 150 ms；明确挡钉或弃延时牌时边线短亮一次)  「白雾：X取消此次移动。」: the aura's picture is drawn
+        twice for 150 ms; 「神秘守护：X弃置判定区的【…】。」: the aura is gone with the same model, and the instance that stood at
+        the stop before shines as it goes out."""
+        self.assertEqual(
+            self.pieces["seat_shine"],
+            [[2, 2, 1, 1],
+             [],
+             [[[2, 1], [2, 0.5033333333333334], [1, 0.5], [1, 0.0033333333333332993], [0, None]], [], []]])
+
+    def test_the_bell_and_a_seat_that_is_down(self):
+        """(移除钉子只退出钉子。确认回复后播放十字)  治愈铃声 at the preparation of its target: the hazard goes and the bell with
+        it, and where the seat was whole no number stands; where it had been hurt, the recovery is the first round's own.
+        A seat that is down: what stood over it goes out."""
+        self.assertEqual(
+            self.pieces["seat_bell"],
+            [[[['AI1', 'hazard', 'spikes', 1000], ['AI1', 'aura', 'heal_bell', 1000]],
+              [['slot:AI1:hazard:spikes:out', False], ['slot:AI1:aura:heal_bell:out', False]],
+              [],
+              []],
+             [[], [], [['crosses 4', 'AI1', 0, None, None], ['+1', 'AI1', 0, None, None]]]])
+        self.assertEqual(
+            self.pieces["seat_dead"],
+            [[], [['AI1', 'aura', 'haze', 100]]])
+
+    def test_the_strike_and_the_sweep_as_the_canvas_draws_them(self):
+        """(沙暴明确扣体力时可用 `dust_cloud` 向目标短扫并出数值，`sand_hit` 是该组合的逻辑名，没有同名单独图集)  A job laid
+        over a picture (``rect``) draws each of its frames as large as the picture is wide and high, by the show's clock; it
+        ends with its 420 ms.  The sandstorm's cloud of dust: 1.3 times the picture's long side wide (156 by 95.55), it
+        comes from the table's left edge, is whole at 80 ms, arrives at the picture by 45 % of its 480 ms and goes out
+        over the rest; ``sand_hit`` is no atlas -- the job waits for the pack's ``dust_cloud`` as an effect waits for its
+        atlas, and is dropped and counted where it does not come."""
+        pieces = self.pieces
+        self.assertEqual(
+            pieces["seat_strike"],
+            [[['rect', 0, 0, 948, 473],
+              ['clip'],
+              ['drawImage', 'spike_strike', 0, 0, 256, 256, 400, 50, 100, 120, 1, 'lighter']],
+             [['rect', 0, 0, 948, 473],
+              ['clip'],
+              ['drawImage', 'spike_strike', 512, 256, 256, 256, 400, 50, 100, 120, 1, 'lighter']],
+             [['rect', 0, 0, 948, 473],
+              ['clip'],
+              ['drawImage', 'spike_strike', 768, 512, 256, 256, 400, 50, 100, 120, 1, 'lighter']],
+             [['rect', 0, 0, 948, 473], ['clip']]])
+        self.assertEqual(
+            pieces["seat_sweep"],
+            [[['drawImage', 'dust_cloud', 92.4, 62.225, 156, 95.55, 0, 'source-over']],
+             [['drawImage', 'dust_cloud', 184.844, 62.225, 156, 95.55, 0.7, 'source-over']],
+             [['drawImage', 'dust_cloud', 342, 62.225, 156, 95.55, 0.6363636363636364, 'source-over']],
+             [['drawImage', 'dust_cloud', 342, 62.225, 156, 95.55, 0.5647727272727273, 'source-over']],
+             [['drawImage', 'dust_cloud', 342, 62.225, 156, 95.55, 0.21212121212121215, 'source-over']],
+             [['drawImage', 'dust_cloud', 342, 62.225, 156, 95.55, 0.0026515151515153043, 'source-over']],
+             []])
+        self.assertEqual(
+            [pieces["seat_swept"], pieces["seat_waiting"]],
+            [[0, 0], [1, 0, 0, 1]])
+
+    def test_sandstorm_spikes_and_the_bell_together_the_counterexample_of_the_spec(self):
+        """(F03: 双槽反例)  沙暴、撒菱、治愈铃声同场.  A loses 1 point for a skill's cost: only −1.  Next, with 撒菱's own
+        sentence: spike_strike.  Then 治愈铃声 takes 撒菱 off while A is whole: the golden spikes go out and no +1 stands.
+        Independent of any seed: the models are made by hand (``seat_case``) and their words are the rules' own."""
+        self.assertEqual(
+            [[step["asked"], step["moved"], step["heard"], step["bound"], step["slots"]] for step in self.steps],
+            [[[], [], [], [], []],
+             [[], [], [], [], []],
+             [['word −1 @AI1'], ['stung @AI1'], [], [], []],
+             [[], [], [], [], ['slot:AI1:hazard:spikes']],
+             [['effect spike_strike @AI1', 'word −1 @AI1'], ['stung @AI1'], [], [], ['slot:AI1:hazard:spikes']],
+             [['crosses 5 @AI1', 'word +2 @AI1'], [], ['heal'], [], ['slot:AI1:hazard:spikes']],
+             [[], [], [], [], ['slot:AI1:hazard:spikes', 'slot:AI1:aura:heal_bell']],
+             [[], [], [], [], ['slot:AI1:hazard:spikes:out', 'slot:AI1:aura:heal_bell:out']],
+             [[], [], [], [], ['slot:AI1:hazard:stealth_rock']],
+             [['effect rock_strike @AI1', 'word −1 @AI1'], ['stung @AI1'], [], [], ['slot:AI1:hazard:stealth_rock']],
+             [['crosses 4 @AI1', 'word +1 @AI1'], [], ['heal'], [], ['slot:AI1:hazard:stealth_rock']],
+             [['effect sand_hit @AI1', 'word −1 @AI1'], ['stung @AI1'], [], [], ['slot:AI1:hazard:stealth_rock:out']],
+             [['effect chain_lock @AI1'],
+              [],
+              ['chain_lock'],
+              ['bound:AI1'],
+              ['slot:AI1:aura:haze', 'slot:AI1:hazard:spikes']]])
+        # a model drawn again tells nothing anew, anywhere in the case
+        self.assertEqual([step["again"] for step in self.steps], [[]] * len(self.steps))
