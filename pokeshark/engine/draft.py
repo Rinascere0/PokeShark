@@ -318,7 +318,8 @@ class ArenaDraft:
 
     The first picker is drawn (内奸), the other is the lord (主公): words of the draft alone, unrelated to any
     identity -- both seats' identity is ``opposing_side``, as in 斗将.  The first picker takes one card, then the
-    sides alternate two a turn, and the card left over is the first picker's.  A face-up card is taken by its
+    sides alternate two a turn, and the card left over is the lord's (the user's word of 2026-12-30:
+    1x-2y-2x-2y-2x-1y) -- each side holds five.  A face-up card is taken by its
     hero; a face-down one by the place it holds among the dark ones (``hidden:0`` …), its hero known from then
     on to the side that took it alone.  The picks are public as they are made -- a dark pick is said without
     its name --, so each side knows which face-up cards the other holds and how many dark ones, and nothing
@@ -365,7 +366,7 @@ class ArenaDraft:
         self._order: dict[str, list[int]] = {seat: [] for seat in self.seats}
         self.lines.append("擂台选将：明牌5张、暗牌5张。")
         self.lines.append(f"内奸是{self._seat_word(self.first_picker)}，先选1张；主公是{self._seat_word(self.lord)}，"
-                          f"之后轮流各选2张，剩下的最后一张归内奸。")
+                          f"之后轮流各选2张，剩下的最后一张归主公——两边各得5张。")
         self._run_until_person()
 
     # -- what the table asks -----------------------------------------------------------------------------------
@@ -529,14 +530,15 @@ class ArenaDraft:
                                              if self._faceup[index] and not any(
                                                  index in hand for hand in self._hands.values()))
             if left:
+                # the card left over is the lord's (the user's word of 2026-12-30: 1x-2y-2x-2y-2x-1y, each side five)
                 index = left[0]
-                self._hands[self.first_picker].append(index)
+                self._hands[self.lord].append(index)
                 if self._faceup[index]:
-                    self.lines.append(f"{self._seat_word(self.first_picker)}拿到了最后一张明牌"
+                    self.lines.append(f"{self._seat_word(self.lord)}拿到了最后一张明牌"
                                       f"【{_name(self._cards[index])}】。")
                 else:
-                    self.lines.append(f"{self._seat_word(self.first_picker)}拿到了最后一张暗牌。")
-                    if self.first_picker == "P1":
+                    self.lines.append(f"{self._seat_word(self.lord)}拿到了最后一张暗牌。")
+                    if self.lord == "P1":
                         self.lines.append({"text": f"最后一张暗牌是【{_name(self._cards[index])}】。", "to": ("P1",)})
             self.phase = "order"
             self.lines.append("请双方各自定下上擂台的顺序：选3名，先选的最先上场。")

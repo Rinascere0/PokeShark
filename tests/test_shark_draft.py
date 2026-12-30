@@ -356,16 +356,15 @@ class ArenaDraftTests(unittest.TestCase):
 
     def test_the_turns_take_one_then_two_alternately_and_the_leftover_is_the_first_pickers(self):
         # seed 20261230: the computer is the traitor, the person holds 4; seed 7: the person is the traitor, 6
+        # the user's word of 2026-12-30 (1x-2y-2x-2y-2x-1y): the card left over is the lord's, each side holds five
         draft = self.scripted(self.deal(20261230), 20261230)
-        self.assertEqual(len(draft.view()["my_cards"]), 4)
         counts = {seat: sum(1 for card in draft.view()["cards"] if card["taken_by"] == seat)
                   for seat in ("P1", "AI1")}
-        self.assertEqual(counts, {"P1": 4, "AI1": 6})
-        # seed 7, the person the traitor: it is asked 5 times for cards and 3 for the order
+        self.assertEqual(counts, {"P1": 5, "AI1": 5})       # the person is the lord here: it holds the leftover
         draft = self.scripted(self.deal(7), 7)
         counts = {seat: sum(1 for card in draft.view()["cards"] if card["taken_by"] == seat)
                   for seat in ("P1", "AI1")}
-        self.assertEqual(counts, {"P1": 6, "AI1": 4})
+        self.assertEqual(counts, {"P1": 5, "AI1": 5})       # the person is the traitor here: the computer the lord
         self.assertIn("拿到了最后一张", " ".join(line if isinstance(line, str) else line["text"] for line in draft.lines))
 
     def test_a_dark_pick_tells_no_name_but_its_holders(self):
@@ -400,7 +399,6 @@ class ArenaDraftTests(unittest.TestCase):
         self.assertEqual(draft.identity_by_player, {"P1": "opposing_side", "AI1": "opposing_side"})
 
     def test_the_order_message_counts_what_is_still_to_place(self):
-        draft = self.scripted(self.deal(7), 7)
         # seed 7's picks already leave the order made; deal afresh and place one, then read the message
         draft = self.deal(7)
         rng = FixedSeedRandom(7)
