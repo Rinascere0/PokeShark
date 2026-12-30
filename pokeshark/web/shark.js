@@ -4561,7 +4561,8 @@
         else if (act === 'codex-list') client.codexGo(client.codexView, false);
         else if (act === 'field') this.peek(FIELD_PEEK + target.dataset.id);     // the box of an environment over the whole table
         else if (act === 'peek-shut') this.peekShut();
-        else if (act === 'info-shut') this.infoShut();
+        // (the box of a card had a 关闭 key of its own until 2026-12-31: the user's word -- a tap outside the box
+        // shuts it, and that is the one way)
         else if (act === 'again') client.again();
         else if (act === 'back') client.leaveGame();
     };
@@ -4735,7 +4736,9 @@
         this.showInfo();
     };
 
-    /** Draw the box of what ``infoOf`` says: its name, the suit and the rank beside it, what the rules say it does. */
+    /** Draw the box of what ``infoOf`` says: its name, the suit and the rank beside it, what the rules say it does.
+     *  (No key of its own since 2026-12-31, the user's word: 卡牌介绍里不需要关闭按钮 -- a tap anywhere outside the
+     *  box shuts it, and that is the one way.) */
     Page.prototype.showInfo = function () {
         var info = this.nodes.info, card = this.infoOf && this.infoOf.skCard;
         if (!card) { this.infoShut(); return; }
@@ -4746,7 +4749,6 @@
         if (point) head.appendChild(el('span', 'sk-info-point', point));
         info.appendChild(head);
         if (card.text) info.appendChild(el('p', 'sk-info-text', card.text));
-        info.appendChild(button('sk-shut sk-peek-shut', 'info-shut', '关闭'));
         info.hidden = false;
         this.placeInfo();
     };
