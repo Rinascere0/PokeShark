@@ -2141,6 +2141,7 @@
         this.stats = message.stats || null;
         this.themeName = message.name || '';
         this.fx = (this.form && this.form.fx) || null;
+        if (this.fx && this.fx.r2) this.secondSettings();      // the three ways back to the first round are settings where the second pack is
         // a hero kept that is not in the pool kept (or the form's first) -- among the packs that are on, for the wild
         // kingdom -- gives way to a drawn one, as the desktop's does
         if (this.chosen.hero && !this.heroes().some(function (hero) { return hero.id === this.chosen.hero; }, this)) this.chosen.hero = '';
@@ -2931,6 +2932,15 @@
         });
         return kept;
     }
+
+    /** Where the theme has the second pack (``form.fx.r2``): the three ways back to the first round -- the field, the hazards and auras
+     *  of the seats, the duel's hot-blood state -- are settings of the show too, kept like the rest and on where nothing was kept.  Known
+     *  once the form is: they are read then, each once (what the page kept stands while it lives). */
+    Client.prototype.secondSettings = function () {
+        ['field2', 'seats2', 'duel2'].forEach(function (key) {
+            if (!(key in this.show)) this.show[key] = String(this.read('show_' + key, '1')) === '1';
+        }, this);
+    };
 
     Client.prototype.setShow = function (key, value) {
         /** Keep one of the show's settings (``mode``: one of ``FX_MODES``; ``ambient``, ``shake``, ``mute``: true or false) and
@@ -4884,7 +4894,7 @@
      * told to keep the first round's (``Show.seats2``, the way back: the first kit's burst when one comes, the golden glow the
      * style sheet lays round a card with an aura, no picture standing). */
     Show.prototype.secondSeats = function () {
-        return this.seats2 !== false && !!(this.front.kit && this.front.kit.r2 && this.front.kit.r2.atlases);
+        return this.state.seats2 !== false && this.seats2 !== false && !!(this.front.kit && this.front.kit.r2 && this.front.kit.r2.atlases);
     };
 
     /** The window of the seat ``id``'s picture (the spec's R) as the page has it: a function, read again at every frame -- a
@@ -5175,7 +5185,7 @@
     /** Whether the duel that is being resolved is shown the second round's way: the theme has the second pack and the show was
      * not told to keep the first round's (``Show.duel2``, the way back: no flame, no warm light, nothing dimmed). */
     Show.prototype.secondDuel = function () {
-        return this.duel2 !== false && !!(this.front.kit && this.front.kit.r2 && this.front.kit.r2.atlases);
+        return this.state.duel2 !== false && this.duel2 !== false && !!(this.front.kit && this.front.kit.r2 && this.front.kit.r2.atlases);
     };
 
     /** The duel that is being resolved now: the innermost of those the show still holds -- a 决斗 from its cue ``play`` until
@@ -5638,6 +5648,8 @@
         this.client = page.client;
         this.state = {
             mode: 'standard', reduced: false, low: false, quality: 1, ambient: true, mute: false, shake: true, slow: 1,
+            seats2: true, duel2: true,
+            /* the second round's hazards and auras, its hot-blood state: the page's switches (false: the first round's way) */
             font: FX_FONT, field: {left: 0, top: 0, width: 0, height: 0}, stage: null, mine: null
         };
         /* what the canvases and the sounds are told at every frame: the level of the show, what the page asked, where
@@ -5763,14 +5775,18 @@
     Show.prototype.settings = function () {
         var client = this.client, show = client.show || {}, state = this.state, page = this.page;
         var mode = inList(FX_MODES, show.mode) ? show.mode : 'standard';
-        var was = {mode: state.mode, ambient: state.ambient, reduced: state.reduced, field2: state.field2, mute: state.mute};
-        if (mode !== state.mode) this.front.standing = [];      // another level: what stands is read again
+        var was = {mode: state.mode, ambient: state.ambient, reduced: state.reduced, field2: state.field2, mute: state.mute,
+                   seats2: state.seats2, duel2: state.duel2};
+        var seats2 = show.seats2 !== false, duel2 = show.duel2 !== false;     /* the second round's hazards and auras, its hot-blood state */
+        if (mode !== state.mode || seats2 !== state.seats2 || duel2 !== state.duel2) this.front.standing = [];      // another level, another way: what stands is read again
         state.mode = mode;
         state.ambient = show.ambient !== false;
         state.mute = !!show.mute;
         state.shake = show.shake !== false;
         state.reduced = page.moves ? !page.moves() : false;
         state.field2 = show.field2 !== false;                   // the second round's field; false: the first round's (the way back)
+        state.seats2 = seats2;                                 // the second round's hazards and auras; false: the first round's (the way back)
+        state.duel2 = duel2;                                   // the second round's hot-blood state; false: the first round's (the way back)
         if (was.mode !== state.mode || was.ambient !== state.ambient || was.reduced !== state.reduced || was.field2 !== state.field2) {
             /* another level, the dynamic field turned on or off, the page asked that nothing move (or move again): the field
              * behind the cards is drawn as it stands now, at once -- nothing of the level before stays on its canvas -- and
@@ -5780,8 +5796,11 @@
             this.back.draw(this.time, this.real);
             if (this.back.busy() || this.front.busy()) this.wake();
         }
-        if (was.mute !== state.mute || was.ambient !== state.ambient) this.sounds.loops(this.field);     /* the second round's loops: muted, or the
-            dynamic environment off, they end; back, they begin again (the spec's 6.1) */
+        if (seats2 !== was.seats2 || duel2 !== was.duel2) this.wake();          /* one frame more: what stood a way that is no longer wanted
+            is taken off the canvas */
+        if (was.mute !== state.mute || was.ambient !== state.ambient || was.field2 !== state.field2)                   /* the second round's loops: muted, or the
+            dynamic environment off, or the first round's field asked for, they end; back, they begin again (the spec's 6.1) */
+            this.sounds.loops(state.field2 ? this.field : null);
         state.low = state.low || !!(page.flows && page.flows()) || !!(root.navigator && root.navigator.hardwareConcurrency && root.navigator.hardwareConcurrency <= 4);
         state.font = (page.element && page.element.classList && page.element.classList.contains('has-font') ? DISPLAY + ', ' : '') + FX_FONT;
         if (page.element && page.element.classList) {
@@ -7220,7 +7239,7 @@
         field = fieldNow(model);
         if (this.field && (field.weather !== this.field.weather || field.terrain !== this.field.terrain)) this.came(field, this.field, open);
         this.field = field;
-        this.sounds.loops(field);                             // the second round's loops under the table (the spec's 6.1)
+        this.sounds.loops(this.state.field2 ? field : null);  // the second round's loops under the table (the spec's 6.1); the first round's field has none
         this.back.set(field.weather, field.terrain);
     };
 
@@ -7370,7 +7389,7 @@
      *  coming is not laid: one model says that there is one and who answered last, not who is duelling whom. */
     Show.prototype.laid = function (model) {
         this.field = fieldNow(model);
-        this.sounds.loops(this.field);                        // the loops of what stands, as the field is laid as it stands (the spec's 6.1)
+        this.sounds.loops(this.state.field2 ? this.field : null);   /* the loops of what stands, as the field is laid as it stands (the spec's 6.1) */
         this.back.set(this.field.weather, this.field.terrain);
     };
 
@@ -7584,8 +7603,13 @@
     /** What a test reads of the show's settings (``Client.show``): its level and word, the speed, the three switches. */
     function readShow(client) {
         var show = client.show || {}, mode = inList(FX_MODES, show.mode) ? show.mode : 'standard';
-        return {mode: mode, word: FX_MODE_WORDS[mode], speed: client.speed, ambient: show.ambient !== false, shake: show.shake !== false,
-                mute: !!show.mute, modes: FX_MODES.map(function (one) { return [one, FX_MODE_WORDS[one]]; }), speeds: SPEEDS.slice()};
+        var reading = {mode: mode, word: FX_MODE_WORDS[mode], speed: client.speed, ambient: show.ambient !== false, shake: show.shake !== false,
+                       mute: !!show.mute, modes: FX_MODES.map(function (one) { return [one, FX_MODE_WORDS[one]]; }), speeds: SPEEDS.slice()};
+        if (client.fx && client.fx.r2) {                        // the second round's three ways back, where the theme has its pack
+            reading.second = true;
+            ['field2', 'seats2', 'duel2'].forEach(function (key) { reading[key] = show[key] !== false; });
+        }
+        return reading;
     }
 
     // -- the page's part: the canvases, the banner, the settings of the show, and the flights of cards gained ----------------------
@@ -7719,6 +7743,19 @@
                 switches.appendChild(node);
             });
             panel.appendChild(switches);
+            if (reading.second) {                               // the second round's three modules, where the theme has its pack (the spec's 1)
+                var ways = el('div', 'sk-show-row');
+                ways.appendChild(el('span', 'sk-show-label', '新版'));
+                [['field2', '场地'], ['seats2', '角色环境'], ['duel2', '热血态']].forEach(function (one) {
+                    var way = button('sk-choice sk-show-key', 'show-switch', one[1]);
+                    way.dataset.id = one[0];
+                    way.setAttribute('aria-pressed', reading[one[0]] ? 'true' : 'false');
+                    way.classList.toggle('is-on', !!reading[one[0]]);
+                    ways.appendChild(way);
+                });
+                panel.appendChild(ways);
+                panel.appendChild(el('p', 'sk-show-note', '新版的场地、角色环境和热血态：关掉哪一项，哪一项就回到原来的做法。'));
+            }
             panel.appendChild(el('p', 'sk-show-note', '标准：保留主体；沉浸：完整演出；极速：只留关键反馈。页面设置了「减少动态」时不播放动画。'));
         }
         if (!this.tipAsked && client.screen === 'game' && client.model && !client.model.draft) {
