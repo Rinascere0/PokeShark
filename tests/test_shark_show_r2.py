@@ -38,7 +38,11 @@ each expectation written from what the rules confirm, never from what the script
   strike over the picture, the sandstorm's cloud of dust), a loss of vigour is the number alone -- never a blow's burst --,
   白雾 and 神秘守护 shine for 150 ms where they acted; a picture under 48 px at 0.6; no picture: a shape; ``Show.seats2``
   false or a theme without the second pack: the first round's way.  The models of the counterexample of the spec are made by
-  hand, their words the rules's own (``seat_case``).
+  hand, their words the rules's own (``seat_case``);
+- the duel's hot-blood state (the spec's 3.4; D01): while a 决斗 is resolved -- from its cue ``play`` until the cue ``result``
+  closes it --, flames stand along the top edge of both cards, the frames breathe warm, every other seat's picture is dimmed
+  to 0.78 and the table's edge warms; the duel is heard once as it begins (``duel_ignite``); where nothing may move all stands
+  still; no flame of the pack: sparks; ``Show.duel2`` false or a theme without the second pack: nothing of it.
 
 The games are the frozen computer's (``tests/frozen_ai.py``): the bridge of the first round's driver, with a page that
 keeps what the page is asked to fly.  The arithmetic and the timeline of a copy -- what needs places -- is run in node on
@@ -128,7 +132,9 @@ function bridge2(test) {
                            are a seat's own: ``bound:``) */
                         bound: show.front.standing.map(function (one) { return one.key; }).filter(function (key) { return /^(bound|chain):/.test(key); }),
                         /* what stands over the seats' pictures -- their hazards and their auras (the second round's 5) */
-                        slots: show.front.standing.map(function (one) { return one.key; }).filter(function (key) { return /^slot:/.test(key); })};
+                        slots: show.front.standing.map(function (one) { return one.key; }).filter(function (key) { return /^slot:/.test(key); }),
+                        /* the hot-blood state of the duel being resolved (the second round's 3.4) */
+                        hot: show.front.standing.map(function (one) { return one.key; }).filter(function (key) { return /^hot:/.test(key); })};
             if (test.again) {
                 var once = show.front.jobs.slice();
                 telling[0] = false;
@@ -1124,6 +1130,300 @@ function pieces(input) {
         return found;
     })();
     Object.keys(seatOut).forEach(function (key) { out['seat_' + key] = seatOut[key]; });
+
+    // -- the second round's duel (the spec's 3.4): the hot-blood state while a 决斗 is resolved -- what stands over the table
+    //    from its cue ``play`` to the cue ``result``, frame by frame where there ARE places, where nothing may move, on a
+    //    phone, the fallback, the way back, and the flames of a card that has marks on it and no room above its top.  One show
+    //    of its own on a page whose plates are boxes: every seat's card 310 by 166 with its picture 150 by 150 at its top left (a
+    //    desk's broad card), 320 px apart -- or, where the case says so, a card of another shape with the marks the page sets on it
+    //    (``SHAPES``) --; the canvas over the table has its
+    //    box at 100, 50, as the others of these pieces, and its top is the table's.  The models are made by hand over one model
+    //    of a fixed game -- only its shape is the game's --: a 决斗 is played, answered, closed; the clock that really passes
+    //    is turned by hand, and no layout is asked for (no document: the corner of a card is 12 px round)
+    var hotOut = (function () {
+        var found = {}, pack = input.kit, base = input.hot, CARD = input.duel, seq = 0, had = globalThis.document, tall = globalThis.innerHeight, TALL = globalThis.innerHeight;
+        if (!base || !CARD) return found;                   // only where the case gives a model of five and the card of a 决斗
+        var MINE = base.seats[0].id, OTHERS = base.seats.slice(1).map(function (one) { return one.id; }), FOE = OTHERS[0], THIRD = OTHERS[1], FOURTH = OTHERS[2];
+        var FLAME = pack.r2.atlases.flame, FIELD = {left: 100, top: 50, width: 948, height: 473};
+        delete globalThis.document;
+        globalThis.getComputedStyle = function () { return {borderTopLeftRadius: '12px'}; };
+        function round(value) { return Math.round(value * 1000) / 1000; }
+        function fine(value) { return Math.round(value * 10000) / 10000; }
+        var SHAPES = {
+            plain: {card: [310, 166], picture: [5, 8, 150, 150], marks: {}},
+            /* a small card of a phone's row: its picture along its top, the badge of its camp at the top left and that of its role at
+               the top right, its name under the picture; the broad card of a desk's top row: its picture at the left, its name right
+               of it, right under the top */
+            small: {card: [104, 77], picture: [0, 1, 104, 21], marks: {'.sk-kingdom': [0.7, 5, 13, 11], '.sk-role': [82, 5, 13, 11], '.sk-plate-name': [3, 24, 98, 11]}},
+            broad: {card: [235, 64], picture: [4, 4, 90, 56], marks: {'.sk-kingdom': [4, 5, 18, 18], '.sk-role': [190, 5, 40, 18], '.sk-plate-name': [137, 9, 60, 24]}},
+            /* a card of a desk's top row in a game of five (measured on the page, 1240 by 820): the badge of its role at the top right of
+               the PICTURE, the name right of the picture -- a third of the card's top is free, between the badges */
+            row: {card: [310, 166], picture: [9, 9, 148, 148], marks: {'.sk-kingdom': [11, 11, 23, 22], '.sk-role': [130, 11, 25, 22], '.sk-plate-name': [165, 9, 136, 42]}}
+        };
+        function platesOf(top, shape) {                 // a card for each seat, its top at ``top`` (the window's coordinates), of the shape named -- or given
+            var plates = {}, kind = typeof shape === 'object' && shape ? shape : SHAPES[shape || 'plain'];
+            base.seats.forEach(function (seat, index) {
+                var left = 200 + index * 320, part = {getBoundingClientRect: function () { return {left: left + kind.picture[0], top: top + kind.picture[1], width: kind.picture[2], height: kind.picture[3]}; },
+                                                      classList: {contains: function () { return false; }, toggle: function () {}}};
+                var plate = {classList: {add: function () {}, remove: function () {}, toggle: function () {}}, style: {setProperty: function () {}}, added: [], asks: 0}, marks = {};
+                plate.classList.add = function (name) { plate.added.push(name); };
+                plate.getBoundingClientRect = function () { return {left: left, top: top, width: kind.card[0], height: kind.card[1]}; };
+                Object.keys(kind.marks).forEach(function (what) {
+                    marks[what] = {getBoundingClientRect: function () {     /* a mark of the card, where the page has it; the show's asks are counted */
+                        plate.asks += 1;
+                        return {left: left + kind.marks[what][0], top: top + kind.marks[what][1], width: kind.marks[what][2], height: kind.marks[what][3]};
+                    }};
+                });
+                plate.querySelector = function (what) { return what === '.sk-portrait' ? part : marks[what] || null; };
+                plate.querySelectorAll = function () { return []; };
+                plates[seat.id] = plate;
+            });
+            return plates;
+        }
+        function marksOf(shape) {                        // the marks of MY card of that shape on the canvas: [what, left, top, width, height] as ``boxOf`` gives them
+            var kind = typeof shape === 'object' && shape ? shape : SHAPES[shape || 'plain'];
+            return Object.keys(kind.marks).map(function (what) {
+                var box = kind.marks[what];
+                return [what, 100 + box[0], box[1], box[2], box[3]];      // the card is at 200, 50 of the window: at 100, 0 of the canvas
+            });
+        }
+        function opened(plates, kit) {
+            var page = {client: clientOf({}, []), nodes: {fxFront: canvasOf(948, 473, quiet)}, moves: function () { return true; }, flows: function () { return false; }};
+            var show, heard = [];
+            page.plateOf = function (id) { return plates[id] || null; };
+            show = new SHOW.Show(page);
+            show.sounds.play = function (name) { heard.push(name); return false; };
+            show.heard = heard;
+            show.client.fx = kit || pack;
+            show.give(kit || pack);
+            show.client.game = 1;
+            show.front.fit();
+            return show;
+        }
+        function modelOf(edit, cue) {
+            var model = JSON.parse(JSON.stringify(base));
+            model.seq += 1000 + (seq += 1);
+            model.log = [];
+            /* ``cue``: ``['play', who, whom]`` a 决斗 is played; ``['response', who]`` a 杀 is played in answer; ``['result']`` the
+               use is over -- as the stage tells them */
+            model.stage = !cue ? {kind: null, text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: ''}
+                : cue[0] === 'play' ? {kind: 'play', text: '', actor: cue[1], cards: [CARD], targets: cue.slice(2), damage: false, name: null, line: '', lines: {}}
+                : cue[0] === 'response' ? {kind: 'response', text: '打出【杀】', actor: cue[1], cards: [{id: 'k1', kind: 'sha', name: '杀', red: false}], targets: [], damage: false, name: '杀', line: '', lines: {}}
+                : {kind: 'result', text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: '', lines: {}};
+            model.seats.forEach(function (seat) { delete seat.environment; seat.states = []; seat.hp = seat.max_hp; seat.alive = true; });
+            (edit || function () {})(model);
+            return model;
+        }
+        function take(show, model, real) {
+            if (real !== undefined) show.real = real;
+            show.client.take({v: 1, kind: 'table', view: model});
+            show.draw();
+            return model;
+        }
+        function keys(show) {                            // what stands of the duel: [key, still]
+            return show.front.standing.filter(function (one) { return one.key.indexOf('hot:') === 0; }).map(function (one) { return [one.key, one.still]; });
+        }
+        function draw(show, key, real) {                 // one frame of the entry ``key``, with every drawing it asks for
+            var between = traced(), entry = show.front.standing.filter(function (one) { return one.key === key; })[0];
+            if (!entry) return null;
+            if (real !== undefined) show.real = real;
+            show.state.field = FIELD;                // the table, where the page has none (the edge's bands are laid over it)
+            entry.draw(between, show.front, show.time);
+            return between.log();
+        }
+        function traced() {                              // the recording context, saying with each drawing its alpha, colour and blend
+            var log = [];
+            var between = new Proxy(context, {get: function (target, name) {
+                var own = target[name];
+                if (typeof own !== 'function') return own;
+                if (name === 'createLinearGradient') return function (x0, y0, x1, y1) {
+                    var shade = {from: [round(x0), round(y0), round(x1), round(y1)], stops: [],
+                                 addColorStop: function (at, colour) { shade.stops.push([at, colour]); }};
+                    return shade;
+                };
+                return function () {
+                    var args = Array.prototype.slice.call(arguments), entry;
+                    if (name === 'drawImage') entry = ['flame', args[1] / 256 + 4 * args[2] / 256, round(args[5]), round(args[6]), round(args[7]), round(args[8]),
+                                                      fine(target.globalAlpha), target.globalCompositeOperation];
+                    else if (name === 'fillRect') entry = ['band'].concat([fine(target.globalAlpha), target.fillStyle.from, target.fillStyle.stops], args.map(round));
+                    else if (name === 'stroke') entry = ['stroke', fine(target.globalAlpha), target.strokeStyle, target.globalCompositeOperation, target.lineWidth];
+                    else if (name === 'fill') entry = ['fill', fine(target.globalAlpha), target.fillStyle, target.globalCompositeOperation];
+                    else if (name === 'arc') entry = ['spark', round(args[0]), round(args[1]), round(args[2]), fine(target.globalAlpha)];
+                    else return own.apply(target, arguments);
+                    log.push(entry);
+                    return own.apply(target, arguments);
+                };
+            }, set: function (target, name, value) { target[name] = value; return true; }});
+            between.log = function () { return log.splice(0); };
+            return between;
+        }
+        function duels(show) { return (show.duels || []).map(function (one) { return [one.source, one.targets]; }); }
+
+        // -- the numbers: where the flames stand and how they turn; the pack's flame
+        found.shape = [SHOW.HOT_SHARES, SHOW.HOT_MS, SHOW.HOT_STAGGER, SHOW.HOT_FLAME_MS, SHOW.HOT_DIM, SHOW.HOT_EDGE,
+                       [FLAME.loop, FLAME.durationMs, FLAME.pivot, FLAME.blend, FLAME.frames, FLAME.columns]];
+
+        // -- a duel is played: what stands from its cue, what is heard, and what nothing more; answered; closed
+        var show = opened(platesOf(50)), open = {}, first;
+        take(show, modelOf(), 0);
+        open.before = [keys(show), show.heard.slice()];
+        take(show, modelOf(null, ['play', MINE, FOE]), 0);
+        open.played = [keys(show), show.heard.splice(0), duels(show), show.front.standing.map(function (one) { return one.key; })];
+        first = show.duels[0];
+        show.draw();                                                         // the same model drawn again (a click, a resize)
+        open.again = [keys(show), show.heard.slice(), show.duels[0] === first];
+        take(show, modelOf(null, ['response', FOE]), 400);
+        open.answered = [keys(show), show.heard.splice(0)];
+        take(show, modelOf(null, ['result']), 900);
+        open.closed = [keys(show), show.heard.splice(0), duels(show), show.front.standing.length];
+        take(show, modelOf(null, ['result']), 1000);                        // the pause that holds the cue
+        open.held = [keys(show), show.heard.slice()];
+        take(show, modelOf(), 1100);
+        open.after = [keys(show), show.heard.slice()];
+        found.open = open;
+
+        // -- frame by frame: the card of a duelist that stands at the top of the table (no room above it), the other at the
+        //    same table; a bystander; the table's edge
+        var frames = [], ages = [0, 160, 300, 350, 600, 700];
+        show = opened(platesOf(50));
+        take(show, modelOf(), 0);
+        take(show, modelOf(null, ['play', MINE, FOE]), 0);
+        show.front.images.flame = {};
+        ages.forEach(function (age) {
+            var mine = draw(show, 'hot:' + MINE, age), foe = draw(show, 'hot:' + FOE, age), by = draw(show, 'hot:dim:' + THIRD, age), edge = draw(show, 'hot:edge', age);
+            frames.push([age, mine.filter(function (one) { return one[0] !== 'flame'; }), mine.filter(function (one) { return one[0] === 'flame'; }),
+                         foe.filter(function (one) { return one[0] === 'flame'; }), by, edge.length, edge.slice(0, 2)]);
+        });
+        found.frames = frames;
+        // where there IS room above the card: the flames stand on its top edge, rising above it
+        show = opened(platesOf(300));
+        take(show, modelOf(), 0);
+        take(show, modelOf(null, ['play', MINE, FOE]), 0);
+        show.front.images.flame = {};
+        found.room = draw(show, 'hot:' + MINE, 0).filter(function (one) { return one[0] === 'flame'; });
+
+        // -- a phone's page and a low one keep the two corners
+        found.small = ['phone', 'low'].map(function (way) {
+            var page;
+            if (way === 'phone') globalThis.innerHeight = 390;           // laid out as a phone's: under 560 high
+            else if (tall === undefined) delete globalThis.innerHeight; else globalThis.innerHeight = tall;
+            page = opened(platesOf(50));
+            take(page, modelOf(), 0);
+            take(page, modelOf(null, ['play', MINE, FOE]), 0);
+            if (way === 'low') page.state.low = true;
+            page.front.images.flame = {};
+            return [page.back.small(), page.state.low, draw(page, 'hot:' + MINE, 0).filter(function (one) { return one[0] === 'flame'; })];
+        });
+        if (tall === undefined) delete globalThis.innerHeight; else globalThis.innerHeight = tall;
+
+        // -- where nothing may move -- 极速, the page's reduced motion, the dynamic field off --: all stands still
+        found.calm = [['mode', 'fast'], ['moves', false], ['show', {ambient: false}]].map(function (way) {
+            var calm = opened(platesOf(50));
+            if (way[0] === 'mode') calm.client.show = {mode: way[1]};
+            if (way[0] === 'moves') calm.page.moves = function () { return false; };
+            if (way[0] === 'show') calm.client.show = way[1];
+            take(calm, modelOf(), 0);
+            take(calm, modelOf(null, ['play', MINE, FOE]), 0);
+            calm.front.images.flame = {};
+            return [calm.back.alive(), keys(calm).every(function (one) { return one[1]; }), JSON.stringify(draw(calm, 'hot:' + MINE, 0)) === JSON.stringify(draw(calm, 'hot:' + MINE, 700)),
+                    draw(calm, 'hot:' + MINE, 0)];
+        });
+
+        // -- a card with marks on it and no room above its top (the top row of every table): the flames stand between the card's
+        //    widest stretch of its top that no mark takes (a card of a desk's top row: over its picture, between its badges) and
+        //    keep their size; where no stretch holds them (a phone's small card: its name under the whole of its top) they stand
+        //    between the badges -- on a phone the two of them -- and end above the name; a badge not where its card keeps it
+        //    bounds the stretch where it is, a name that stands low and a card without marks count for nothing.  The marks are
+        //    measured once while the card and its plate are the same, again for a plate the page lays out anew
+        var flamesOf = function (page) { return draw(page, 'hot:' + MINE, 0).filter(function (one) { return one[0] === 'flame'; }); };
+        var placed = platesOf(50, 'small'), phone = opened(placed), asked;
+        globalThis.innerHeight = 390;                                 // a phone's page: two flames
+        take(phone, modelOf(), 0);
+        take(phone, modelOf(null, ['play', MINE, FOE]), 0);
+        phone.front.images.flame = {};
+        asked = [placed[MINE].asks];                                   // the show asked for the card's three marks, once each
+        draw(phone, 'hot:' + MINE, 300);
+        asked.push(placed[MINE].asks);                                 // the same card and the same plate: not again
+        placed[MINE] = platesOf(50, 'small')[MINE];                    // the page lays the card out anew
+        draw(phone, 'hot:' + MINE, 600);
+        asked.push(placed[MINE].asks);                                 // once each again
+        found.marks = [[phone.hotFree(MINE, phone.cardBox(MINE), 2), flamesOf(phone), marksOf('small')], asked];
+        if (TALL === undefined) delete globalThis.innerHeight; else globalThis.innerHeight = TALL;
+        found.marks.push(['broad', 'row', 'plain', 'both at the left, the name low', 'no mark at all'].map(function (kind, at) {
+            var shapes = [null, null, null,
+                          {card: [104, 77], picture: [0, 1, 104, 21], marks: {'.sk-kingdom': [0.7, 5, 13, 11], '.sk-role': [15, 5, 13, 11], '.sk-plate-name': [3, 60, 98, 11]}},
+                          {card: [104, 77], picture: [0, 1, 104, 21], marks: {}}];
+            var desk = opened(platesOf(50, shapes[at] || kind));
+            take(desk, modelOf(), 0);
+            take(desk, modelOf(null, ['play', MINE, FOE]), 0);
+            desk.front.images.flame = {};
+            return [kind, desk.back.small(), desk.hotFree(MINE, desk.cardBox(MINE), 3), flamesOf(desk), marksOf(shapes[at] || kind)];
+        }));
+
+        // -- the table's edge under a weather: 大晴天 and 雨天 have half of it
+        show = opened(platesOf(50));
+        take(show, modelOf(), 0);
+        take(show, modelOf(null, ['play', MINE, FOE]), 0);
+        found.weather = [null, 'sandstorm', 'sunny', 'rain_dance', 'snowscape'].map(function (weather) {
+            show.field = {weather: weather, terrain: null};
+            return [weather, draw(show, 'hot:edge', 0)];
+        });
+
+        // -- the fallback: no picture of the flame in the pack, or one that could not be read: sparks; one still coming: nothing
+        var thin = JSON.parse(JSON.stringify(pack));
+        delete thin.r2.atlases.flame;
+        found.fallback = [function (page) { page.front.kit = thin; }, function (page) { page.front.failed.flame = true; }, function (page) { delete page.front.images.flame; }].map(function (way) {
+            var page = opened(platesOf(50));
+            take(page, modelOf(), 0);
+            take(page, modelOf(null, ['play', MINE, FOE]), 0);
+            page.front.images.flame = {};
+            way(page);
+            return draw(page, 'hot:' + MINE, 160).filter(function (one) { return one[0] === 'flame' || one[0] === 'spark'; });
+        });
+
+        // -- a duel within a duel: the innermost is the one in focus; once it is over no use is open and nothing is in focus
+        show = opened(platesOf(50));
+        take(show, modelOf(), 0);
+        take(show, modelOf(null, ['play', MINE, FOE]), 0);
+        var within = [keys(show), show.heard.splice(0)];
+        take(show, modelOf(null, ['play', THIRD, FOURTH]), 500);
+        within.push(keys(show), show.heard.splice(0));
+        take(show, modelOf(null, ['result']), 800);
+        within.push(keys(show), show.heard.splice(0), duels(show), !!show.open);
+        found.within = within;
+
+        // -- a duelist that is down ends it; off the table; another game
+        show = opened(platesOf(50));
+        take(show, modelOf(), 0);
+        take(show, modelOf(null, ['play', MINE, FOE]), 0);
+        take(show, modelOf(function (model) { model.seats.forEach(function (seat) { if (seat.id === FOE) { seat.alive = false; seat.hp = 0; } }); }), 300);
+        var ended = [keys(show), duels(show)];
+        show.client.screen = 'setup';
+        show.draw();
+        ended.push(keys(show), duels(show));
+        show.client.screen = 'game';
+        show.client.game += 1;
+        take(show, modelOf(), 400);                                         // another game: its first model is the baseline
+        ended.push(keys(show));
+        take(show, modelOf(null, ['play', MINE, FOE]), 500);
+        ended.push(keys(show));
+        found.ended = ended;
+
+        // -- the way back: ``Show.duel2`` false, or a theme that has the first kit alone -- nothing stands and nothing is heard
+        found.back = [function (page) { page.duel2 = false; }, function (page) { page.front.kit = {manifest: pack.manifest}; page.front.images = {}; }].map(function (way) {
+            var page = opened(platesOf(50));
+            way(page);
+            take(page, modelOf(), 0);
+            take(page, modelOf(null, ['play', MINE, FOE]), 0);
+            return [page.secondDuel(), keys(page), page.heard.slice(), page.duels.length];
+        });
+        // what a card wears: nothing of the duel is a class (the state is the canvas's alone)
+        found.worn = base.seats.map(function (seat) { return show.page.plateOf(seat.id).added.slice(); });
+        delete globalThis.getComputedStyle;
+        if (had === undefined) delete globalThis.document; else globalThis.document = had;
+        return found;
+    })();
+    Object.keys(hotOut).forEach(function (key) { out['hot_' + key] = hotOut[key]; });
     delete globalThis.document;
     delete globalThis.getComputedStyle;
     return out;
@@ -1189,26 +1489,6 @@ def _bridge(games: list[list[dict]], bare: bool = False, **options) -> dict:
     theme = Theme.load()
     form = {"form": dict(setup_form(theme), fx=None) if bare else setup_form(theme), "codex": codex_view(theme), "stats": None, "name": theme.name}
     return _run({"bridge": dict({"form": form, "games": games}, **options)})["bridge"]
-
-
-def _kit() -> dict:
-    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
-    return setup_form(Theme.load())["fx"]
-
-
-def _kit() -> dict:
-    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
-    return setup_form(Theme.load())["fx"]
-
-
-def _kit() -> dict:
-    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
-    return setup_form(Theme.load())["fx"]
-
-
-def _kit() -> dict:
-    """The kit of the theme as a page is given it with the set-up's form: the first pack's and the second's."""
-    return setup_form(Theme.load())["fx"]
 
 
 def _kit() -> dict:
@@ -3027,3 +3307,857 @@ class SeatTests(unittest.TestCase):
               ['slot:AI1:aura:haze', 'slot:AI1:hazard:spikes']]])
         # a model drawn again tells nothing anew, anywhere in the case
         self.assertEqual([step["again"] for step in self.steps], [[]] * len(self.steps))
+
+
+# ---- 6: the duel's hot-blood state (D01) ----
+
+GAMES = [[163,
+  160,
+  162,
+  'AI1',
+  ['P1'],
+  [[160, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [161, 'damage', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['impact'], []],
+   [162, 'damage', 0, [], [], []]]],
+ [142,
+  29,
+  31,
+  'AI1',
+  ['AI4'],
+  [[29,
+    'play',
+    1,
+    ['hot:AI1', 'hot:AI4', 'hot:dim:AI2', 'hot:dim:AI3', 'hot:dim:P1', 'hot:edge'],
+    ['duel_ignite', 'card_move'],
+    []],
+   [30, 'damage', 1, ['hot:AI1', 'hot:AI4', 'hot:dim:AI2', 'hot:dim:AI3', 'hot:dim:P1', 'hot:edge'], ['impact'], []],
+   [31, 'result', 0, [], [], []],
+   [32, 'result', 0, [], [], []]]],
+ [142,
+  63,
+  65,
+  'P1',
+  ['AI3'],
+  [[63, 'play', 1, ['hot:AI3', 'hot:P1', 'hot:dim:AI1', 'hot:dim:AI2', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [64, 'damage', 1, ['hot:AI3', 'hot:P1', 'hot:dim:AI1', 'hot:dim:AI2', 'hot:edge'], ['impact'], []],
+   [65, 'result', 0, [], [], []],
+   [66, 'result', 0, [], [], []]]],
+ [1286,
+  22,
+  26,
+  'P1',
+  ['AI1'],
+  [[22, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [23, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], [], []],
+   [24, 'response', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['slash'], []],
+   [25, 'damage', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['impact'], []],
+   [26, 'result', 0, [], [], []],
+   [27, 'result', 0, [], [], []]]],
+ [1286,
+  264,
+  266,
+  'AI1',
+  ['P1'],
+  [[264, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [265, 'damage', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['impact'], []],
+   [266, 'result', 0, [], [], []],
+   [267, 'result', 0, [], [], []]]],
+ [1286,
+  322,
+  324,
+  'AI1',
+  ['P1'],
+  [[322, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [323, 'damage', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['impact'], []],
+   [324, 'result', 0, [], [], []],
+   [325, 'result', 0, [], [], []]]],
+ [1286,
+  614,
+  616,
+  'AI1',
+  ['P1'],
+  [[614, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [615, 'damage', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['impact'], []],
+   [616, 'result', 0, [], [], []],
+   [617, 'result', 0, [], [], []]]],
+ [1286,
+  747,
+  750,
+  'P1',
+  ['AI1'],
+  [[747, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [748, 'response', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['slash'], []],
+   [749, 'damage', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['impact'], []],
+   [750, 'result', 0, [], [], []],
+   [751, 'result', 0, [], [], []]]],
+ [1286,
+  935,
+  937,
+  'P1',
+  ['AI1'],
+  [[935, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [936, 'damage', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['impact'], []],
+   [937, 'result', 0, [], [], []],
+   [938, 'result', 0, [], [], []]]],
+ [1286,
+  1102,
+  1112,
+  'AI1',
+  ['P1'],
+  [[1102, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['duel_ignite', 'card_move'], []],
+   [1103, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], [], []],
+   [1104, 'play', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], [], []],
+   [1105, 'response', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['slash'], []],
+   [1106, 'response', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['slash'], []],
+   [1107, 'response', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['slash'], []],
+   [1108, 'response', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], [], []],
+   [1109, 'response', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], [], []],
+   [1110, 'response', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['slash'], []],
+   [1111, 'damage', 1, ['hot:AI1', 'hot:P1', 'hot:edge'], ['impact'], []],
+   [1112, 'result', 0, [], [], []],
+   [1113, 'result', 0, [], [], []]]]]
+"""the duels of the three fixed games as the probe printed them (tmp/r2/hot_games.txt): per duel ``[the game's length, the stop
+of its cue ``play``, the stop of its last, who played it, at whom, the rows of its window]``, a row ``[stop, the cue's kind, the
+duels the show holds, the duel's entries that stand, what is heard, what a second drawing asks anew]``"""
+HOT_FIVE, HOT_PLAY = 20, 22
+"""the stops of the fixed games whose models the pieces of the duel are made over: a game of five where every seat lives (20),
+and the play of a 决斗 in the long duel (22: its stage carries the card)"""
+
+
+def _flame_frame(age: int, at: int) -> int:
+    """the frame of a flame at ``age`` ms of the duel: the flame ``at`` (0, 1, 2) is this far behind in its phase (160 ms each),
+    on the pack's loop of 600 ms in twelve frames"""
+    turn = ((age - at * 160) % 600 + 600) % 600
+    return int(turn / 600 * 12) % 12
+
+
+def _breath(age: int) -> float:
+    """0 to 1 and back, one breath in 700 ms"""
+    import math
+    return 0.5 - 0.5 * math.cos(age * 2 * math.pi / 700)
+
+
+class HotTests(unittest.TestCase):
+    """The second round's duel (the spec's 3.4; D01, and F02's 决斗叠加): from the cue ``play`` of a 决斗 to the cue ``result``
+    that closes it, flames stand along the top edge of both cards, the frames breathe warm, every other seat's picture is
+    dimmed to 0.78 and the table's edge warms; the duel is heard once as it begins; where nothing may move all stands still;
+    no flame of the pack: sparks; ``Show.duel2`` false or a theme without the second pack: nothing of it.  The drawings are run
+    in node on a show of its own (``hot_*`` of the pieces: a card 310 by 166 whose top is the table's, its picture 150 by 150 at
+    its top left, the canvas over the table at 100, 50 of a table 948 by 473); what the fixed games make of it is read off the
+    bridge.  The expectations are what the probes printed (``probe_hot_pieces.py``, ``probe_hot_games.py``)."""
+
+    @classmethod
+    def setUpClass(cls):
+        five, cls.long = reel(FIVE), reel(LONG_DUEL)
+        said = [text for texts in _rules_of_the_slots()["lines"].values() for text in texts]
+        cls.pieces = _run({"pieces": {"model": reel(DUEL)[SLOT_BASE], "kit": _kit(), "sentences": said, "hot": five[HOT_FIVE],
+                                      "duel": cls.long[HOT_PLAY]["stage"]["cards"][0]}})["pieces"]
+        cls.steps = _bridge([reel(DUEL), five, cls.long], again=True)["steps"]
+
+    def test_the_numbers_of_the_state(self):
+        """Where the flames stand (18 %, 50 %, 82 % of the card's width), how long a breath is (700 ms), how far apart the
+        flames' phases are (160 ms), the flame's loop (600 ms), how much a bystander's picture is dimmed (0.22 of black: 0.78
+        of its brightness), the vignette (0.08, of 0.06–0.10), and what the pack says of its flame (a loop of 600 ms, its pivot
+        0.5 by 0.82, lighter, twelve frames in four columns)."""
+        shape = self.pieces["hot_shape"]
+        self.assertEqual(shape,             [[0.18, 0.5, 0.82], 700, 160, 600, 0.22, 0.08, [True, 600, [0.5, 0.82], 'lighter', 12, 4]])
+        self.assertEqual(shape[:6], [[0.18, 0.5, 0.82], 700, 160, 600, 0.22, 0.08])
+        self.assertEqual(shape[6], [True, 600, [0.5, 0.82], "lighter", 12, 4])
+
+    def test_it_stands_from_the_play_to_the_result_and_is_heard_once(self):
+        """(D01: 两席火舌…退出干净; G01: 重复一次性数为 0)  Before the 决斗 is played nothing stands and nothing is heard;
+        with its cue ``play`` both duelists' cards and the table's edge stand -- never still: the canvas asks for frames --,
+        the pictures of the three other seats -- still --, and ``duel_ignite`` is heard; the same model drawn again: the same
+        entries (the same objects), nothing anew; a 杀 in answer: all stands, only the 杀 is heard; the cue ``result`` takes
+        it all; the pause that holds that cue and the model after: nothing, and no sound again."""
+        opened = self.pieces["hot_open"]
+        self.assertEqual(opened,             {'after': [[], []],
+             'again': [[['hot:P1', False],
+                        ['hot:AI4', False],
+                        ['hot:dim:AI3', True],
+                        ['hot:dim:AI1', True],
+                        ['hot:dim:AI2', True],
+                        ['hot:edge', False]],
+                       [],
+                       True],
+             'answered': [[['hot:P1', False],
+                           ['hot:AI4', False],
+                           ['hot:dim:AI3', True],
+                           ['hot:dim:AI1', True],
+                           ['hot:dim:AI2', True],
+                           ['hot:edge', False]],
+                          ['slash']],
+             'before': [[], []],
+             'closed': [[], [], [], 0],
+             'held': [[], []],
+             'played': [[['hot:P1', False],
+                         ['hot:AI4', False],
+                         ['hot:dim:AI3', True],
+                         ['hot:dim:AI1', True],
+                         ['hot:dim:AI2', True],
+                         ['hot:edge', False]],
+                        ['duel_ignite', 'card_move'],
+                        [['P1', ['AI4']]],
+                        ['hot:P1', 'hot:AI4', 'hot:dim:AI3', 'hot:dim:AI1', 'hot:dim:AI2', 'hot:edge']]})
+        standing = [["hot:P1", False], ["hot:AI4", False], ["hot:dim:AI3", True], ["hot:dim:AI1", True], ["hot:dim:AI2", True], ["hot:edge", False]]
+        self.assertEqual(opened["before"], [[], []])
+        self.assertEqual(opened["played"][:2], [standing, ["duel_ignite", "card_move"]])
+        self.assertEqual(opened["again"], [standing, [], True])
+        self.assertEqual(opened["answered"], [standing, ["slash"]])
+        self.assertEqual((opened["closed"], opened["held"], opened["after"]), ([[], [], [], 0], [[], []], [[], []]))
+
+    def test_frame_by_frame_a_card_at_the_top_of_the_table(self):
+        """(D01: 双方卡框…平缓呼吸…火舌…沿上边缘 18%、50%、82%…相位错开 160 ms; 旁观者仅立绘亮度约 0.78)  The card of a
+        duelist, frame by frame: its frame stroked twice (a wide breath of it, then the line) and warm light on its picture,
+        their alphas following one breath of 700 ms (least at 0 and 700 ms, most at 350); three flames as large as 0.30 of the
+        card's height (49.8: a card 310 by 166 has no quarter of its width to spare), at 18 %, 50 % and 82 % of its width, each
+        on its own phase; where the card stands at the top of the table the flame's ink begins at the card's top edge and
+        reaches down into the card, whole (never cut by the top of the canvas).  The other duelist's flames are the same.  A
+        bystander: 0.22 of black on its picture, and nothing else.  The table's edge: four bands."""
+        frames = self.pieces["hot_frames"]
+        self.assertEqual(frames,             [[0,
+              [['stroke', 0.1, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.35, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.08, '#ff9a4a', 'source-over']],
+              [['flame', 0, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 8, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 5, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['flame', 0, 450.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 8, 550.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 5, 649.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['fill', 0.22, '#000', 'source-over']],
+              4,
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22]]],
+             [160,
+              [['stroke', 0.1693, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.5232, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.1233, '#ff9a4a', 'source-over']],
+              [['flame', 3, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 8, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['flame', 3, 450.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 550.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 8, 649.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['fill', 0.22, '#000', 'source-over']],
+              4,
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22]]],
+             [300,
+              [['stroke', 0.2521, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.7302, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.175, '#ff9a4a', 'source-over']],
+              [['flame', 6, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 2, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 11, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['flame', 6, 450.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 2, 550.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 11, 649.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['fill', 0.22, '#000', 'source-over']],
+              4,
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22]]],
+             [350,
+              [['stroke', 0.26, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.75, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.18, '#ff9a4a', 'source-over']],
+              [['flame', 7, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 3, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['flame', 7, 450.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 3, 550.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 649.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['fill', 0.22, '#000', 'source-over']],
+              4,
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22]]],
+             [600,
+              [['stroke', 0.1301, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.4253, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.0988, '#ff9a4a', 'source-over']],
+              [['flame', 0, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 8, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 5, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['flame', 0, 450.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 8, 550.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 5, 649.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['fill', 0.22, '#000', 'source-over']],
+              4,
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22]]],
+             [700,
+              [['stroke', 0.1, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.35, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.08, '#ff9a4a', 'source-over']],
+              [['flame', 2, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 10, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 7, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['flame', 2, 450.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 10, 550.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 7, 649.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+              [['fill', 0.22, '#000', 'source-over']],
+              4,
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22]]]])
+        for at, age in enumerate((0, 160, 300, 350, 600, 700)):
+            card, light, breath = frames[at][1], frames[at][2], _breath(age)
+            with self.subTest(age=age):
+                self.assertEqual([one[0] for one in card], ["stroke", "stroke", "fill"])
+                self.assertEqual([(one[1], one[2], one[3], one[4]) for one in card[:2]],
+                                 [(round(0.1 + 0.16 * breath, 4), "#ff9a4a", "lighter", 6), (round(0.35 + 0.4 * breath, 4), "#ff9a4a", "lighter", 1.5)])
+                self.assertEqual(card[2][1:], [round(0.08 + 0.1 * breath, 4), "#ff9a4a", "source-over"])
+                self.assertEqual([(round(one[2] + one[4] / 2, 1), one[3] + 0.82 * one[4], one[4], one[5], one[6:]) for one in light],
+                                 [(155.8, 35.159, 49.8, 49.8, [0.9, "lighter"]), (255.0, 35.159, 49.8, 49.8, [0.9, "lighter"]), (354.2, 35.159, 49.8, 49.8, [0.9, "lighter"])])
+                self.assertEqual([round(one[2], 1) for one in light], [130.9, 230.1, 329.3])                                         # each frame's left
+                self.assertEqual([round(one[3] + 29 / 256 * 49.8, 1) for one in light], [0.0, 0.0, 0.0])                             # its ink, from the card's top edge
+                self.assertTrue(all(0 <= one[3] + 222 / 256 * 49.8 <= 166 for one in light))                                          # ... down into the card
+                self.assertEqual([one[1] for one in light], [_flame_frame(age, at) for at in range(3)])
+                self.assertEqual([([one[1]] + one[3:7]) for one in frames[at][3]], [([one[1]] + one[3:7]) for one in light])   # the other duelist: the same
+                self.assertEqual([round(one[2] - mine[2], 1) for one, mine in zip(frames[at][3], light)], [320.0] * 3)               # one card further
+                self.assertEqual(frames[at][4], [["fill", 0.22, "#000", "source-over"]])
+                self.assertEqual((frames[at][5], frames[at][6][0][1:4]), (4, [1, [0, 0, 0, 66.22], [[0, "rgba(255, 154, 74, 0.08)"], [1, "rgba(255, 154, 74, 0)"]]]))
+        self.assertEqual([row[1][0][1] for row in frames], [0.1, round(0.1 + 0.16 * _breath(160), 4), round(0.1 + 0.16 * _breath(300), 4), 0.26, 0.1301, 0.1])
+
+    def test_where_there_is_room_above_the_card_the_flame_stands_on_its_top_edge(self):
+        """The pack lays a flame with its bottom centre on the edge, rising above it: where the card stands lower on the table
+        (300 px down here), each flame's pivot -- 0.82 of the frame -- is on the top edge: the frame reaches 40.84 above it and
+        8.96 below."""
+        self.assertEqual(self.pieces["hot_room"],             [['flame', 0, 130.9, 209.164, 49.8, 49.8, 0.9, 'lighter'],
+             ['flame', 8, 230.1, 209.164, 49.8, 49.8, 0.9, 'lighter'],
+             ['flame', 5, 329.3, 209.164, 49.8, 49.8, 0.9, 'lighter']])
+        self.assertEqual([(one[4], one[3]) for one in self.pieces["hot_room"]], [(49.8, 209.164)] * 3)                # the side, the frame's top
+        self.assertEqual([(round(one[2] + one[4] / 2, 1), round(one[3] + 0.82 * one[4], 3)) for one in self.pieces["hot_room"]],
+                         [(155.8, 250.0), (255.0, 250.0), (354.2, 250.0)])                                               # the anchor: on the card's top edge
+
+    def test_a_phone_s_page_and_a_low_one_keep_the_two_corners(self):
+        """(手机只保留两角)  On a page laid out as a phone's (under 560 high), and on a low one, the flames at 18 % and 82 % of
+        the card's width stand and the one in the middle does not."""
+        self.assertEqual(self.pieces["hot_small"],             [[True,
+              False,
+              [['flame', 0, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 8, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']]],
+             [False,
+              True,
+              [['flame', 0, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 8, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']]]])
+        self.assertEqual([(one[0], one[1]) for one in self.pieces["hot_small"]], [(True, False), (False, True)])
+        for one in self.pieces["hot_small"]:
+            self.assertEqual([(flame[1], flame[2]) for flame in one[2]], [(0, 130.9), (8, 329.3)])
+
+    def test_a_card_at_the_top_of_the_table_with_marks_on_it(self):
+        """(2026-12-30, seen in the round's pictures; F01: nothing of the show covers what is to be read)  Where a duelist's
+        card has no room above its top and the page has set marks on it, its flames cover none of them: they stand in the
+        widest stretch of the card's top that no mark takes, whole from the top of the canvas.  A card of a desk's top row
+        -- the badge of the role at the top right of the picture, the name right of the picture (a game of five), or the name
+        right under the top (a broad card) --: the flames stand over the picture, between the badges, and keep their size.
+        A small card of a phone's row -- its picture along its top, a badge at each top corner, its name under the picture,
+        under the whole of its top --: no stretch holds them; the two flames stand between the badges and end above the
+        name.  A badge that is not at its corner bounds the stretch where it is; a name that stands low, or no mark at
+        all, nothing.  The marks are asked for once while the card and its plate are the same, and once again for a plate
+        laid out anew."""
+        small, asked, desk = self.pieces["hot_marks"]
+        self.assertEqual(self.pieces["hot_marks"],             [[{'depth': 22, 'left': 15.699999999999989, 'right': 80},
+              [['flame', 0, 115.724, -2.633, 23.1, 23.1, 0.9, 'lighter'],
+               ['flame', 8, 156.876, -2.633, 23.1, 23.1, 0.9, 'lighter']],
+              [['.sk-kingdom', 100.7, 5, 13, 11], ['.sk-role', 182, 5, 13, 11], ['.sk-plate-name', 103, 24, 98, 11]]],
+             [0, 3, 3],
+             [['broad',
+               False,
+               {'depth': 21.333333333333332, 'left': 24, 'right': 135},
+               [['flame', 0, 134.38, -2.189, 19.2, 19.2, 0.9, 'lighter'],
+                ['flame', 8, 169.9, -2.189, 19.2, 19.2, 0.9, 'lighter'],
+                ['flame', 5, 205.42, -2.189, 19.2, 19.2, 0.9, 'lighter']],
+               [['.sk-kingdom', 104, 5, 18, 18], ['.sk-role', 290, 5, 40, 18], ['.sk-plate-name', 237, 9, 60, 24]]],
+              ['row',
+               False,
+               {'depth': 55.333333333333336, 'left': 36, 'right': 128},
+               [['flame', 0, 127.66, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+                ['flame', 8, 157.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+                ['flame', 5, 186.54, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+               [['.sk-kingdom', 111, 11, 23, 22], ['.sk-role', 230, 11, 25, 22], ['.sk-plate-name', 265, 9, 136, 42]]],
+              ['plain',
+               False,
+               {'depth': 55.333333333333336, 'left': 0, 'right': 310},
+               [['flame', 0, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+                ['flame', 8, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+                ['flame', 5, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']],
+               []],
+              ['both at the left, the name low',
+               False,
+               {'depth': 25.666666666666668, 'left': 30, 'right': 104},
+               [['flame', 0, 131.77, -2.633, 23.1, 23.1, 0.9, 'lighter'],
+                ['flame', 8, 155.45, -2.633, 23.1, 23.1, 0.9, 'lighter'],
+                ['flame', 5, 179.13, -2.633, 23.1, 23.1, 0.9, 'lighter']],
+               [['.sk-kingdom', 100.7, 5, 13, 11], ['.sk-role', 115, 5, 13, 11], ['.sk-plate-name', 103, 60, 98, 11]]],
+              ['no mark at all',
+               False,
+               {'depth': 25.666666666666668, 'left': 0, 'right': 104},
+               [['flame', 0, 107.17, -2.633, 23.1, 23.1, 0.9, 'lighter'],
+                ['flame', 8, 140.45, -2.633, 23.1, 23.1, 0.9, 'lighter'],
+                ['flame', 5, 173.73, -2.633, 23.1, 23.1, 0.9, 'lighter']],
+               []]]])
+
+        def ink(flame):
+            """the ink of a flame as it is drawn -- 55 to 197 of its frame across, 29 to 222 down (the pack's flame, measured)"""
+            return (flame[2] + 55 / 256 * flame[4], flame[3] + 29 / 256 * flame[5], flame[2] + 197 / 256 * flame[4], flame[3] + 222 / 256 * flame[5])
+
+        def crosses(one, mark):
+            """whether a box (left, top, right, bottom) and a mark of the card (what, left, top, width, height) share a point"""
+            return one[0] < mark[1] + mark[3] and one[2] > mark[1] and one[1] < mark[2] + mark[4] and one[3] > mark[2]
+
+        rows = [(small[0], small[1], small[2])] + [(one[2], one[3], one[4]) for one in desk]
+        for free, flames, marks in rows:                                 # every flame of every card: whole from the canvas' top, over no mark
+            self.assertTrue(flames)
+            for flame in flames:
+                box = ink(flame)
+                self.assertLess(abs(box[1]), 0.1)
+                self.assertEqual([mark[0] for mark in marks if crosses(box, mark)], [])
+        self.assertEqual((asked, [one[4] for one in small[1]]), ([0, 3, 3], [23.1, 23.1]))              # measured once, not again on the same plate
+        self.assertEqual(({key: round(value, 6) for key, value in small[0].items()}, len(small[1]), small[2][2][2]),
+                         ({"left": 15.7, "right": 80, "depth": 22}, 2, 24))                           # between the badges, above the name: two (a phone's page)
+        self.assertLess(max(ink(flame)[3] for flame in small[1]), 24)
+        by = {one[0]: one for one in desk}
+        broad = by["broad"]
+        self.assertEqual(({key: round(value, 6) for key, value in broad[2].items()}, [one[4] for one in broad[3]], broad[4][2][1]),
+                         ({"left": 24, "right": 135, "depth": round(64 / 3, 6)}, [19.2] * 3, 237))     # the name takes the right of the span; the flames keep their size
+        self.assertLess(max(ink(flame)[2] for flame in broad[3]), 237)
+        row = by["row"]
+        self.assertEqual(({key: round(value, 6) for key, value in row[2].items()}, [one[4] for one in row[3]]),
+                         ({"left": 36, "right": 128, "depth": round(166 / 3, 6)}, [49.8] * 3))      # over the picture, between the badges: the card's full size
+        self.assertTrue(all(100 + 36 <= ink(flame)[0] and ink(flame)[2] <= 100 + 128 for flame in row[3]))
+        self.assertEqual(({key: round(value, 6) for key, value in by["both at the left, the name low"][2].items()},
+                          {key: round(value, 6) for key, value in by["no mark at all"][2].items()}, by["plain"][4], by["no mark at all"][4]),
+                         ({"left": 30, "right": 104, "depth": round(77 / 3, 6)}, {"left": 0, "right": 104, "depth": round(77 / 3, 6)}, [], []))
+        self.assertEqual([one[1:] for one in by["plain"][3]], [one[1:] for one in self.pieces["hot_frames"][0][2]])   # a card without marks: as before
+
+    def test_where_nothing_may_move_all_stands_still(self):
+        """(G02: 极速、减少动态…静态状态标记可读)  极速, the page's reduced motion, the dynamic field off: every entry is still
+        (the canvas asks for no frame for it), and the frame drawn at 0 ms is the frame drawn at 700 ms: the flame's first,
+        the light half-way of its breath, the bystander's dim and the edge as ever."""
+        calm = self.pieces["hot_calm"]
+        self.assertEqual(calm,             [[False,
+              True,
+              True,
+              [['stroke', 0.18, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.55, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.13, '#ff9a4a', 'source-over'],
+               ['flame', 0, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']]],
+             [False,
+              True,
+              True,
+              [['stroke', 0.18, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.55, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.13, '#ff9a4a', 'source-over'],
+               ['flame', 0, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']]],
+             [False,
+              True,
+              True,
+              [['stroke', 0.18, '#ff9a4a', 'lighter', 6],
+               ['stroke', 0.55, '#ff9a4a', 'lighter', 1.5],
+               ['fill', 0.13, '#ff9a4a', 'source-over'],
+               ['flame', 0, 130.9, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 230.1, -5.677, 49.8, 49.8, 0.9, 'lighter'],
+               ['flame', 0, 329.3, -5.677, 49.8, 49.8, 0.9, 'lighter']]]])
+        for one in calm:
+            self.assertEqual(one[:3], [False, True, True])
+            self.assertEqual([flame[1] for flame in one[3] if flame[0] == "flame"], [0, 0, 0])
+
+    def test_the_edge_gives_way_under_the_sun_and_the_rain(self):
+        """(桌缘暖色渐晕 alpha 0.06–0.10…和晴天、雨天共存时先削弱渐晕)  Four bands -- along the top, the bottom, the left and
+        the right edge of the table, each from the colour at the very edge to nothing 66.22 in (0.14 of the table's short
+        side) -- at 0.08 under no weather, under 沙暴 and under 雪景, at half of it (0.04) under 大晴天 and 雨天."""
+        weather = self.pieces["hot_weather"]
+        self.assertEqual(weather,             [[None,
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 0, 66.22, 0],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                66.22,
+                473],
+               ['band',
+                1,
+                [948, 0, 881.78, 0],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                881.78,
+                0,
+                66.22,
+                473]]],
+             ['sandstorm',
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 0, 66.22, 0],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                66.22,
+                473],
+               ['band',
+                1,
+                [948, 0, 881.78, 0],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                881.78,
+                0,
+                66.22,
+                473]]],
+             ['sunny',
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.04)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.04)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 0, 66.22, 0],
+                [[0, 'rgba(255, 154, 74, 0.04)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                66.22,
+                473],
+               ['band',
+                1,
+                [948, 0, 881.78, 0],
+                [[0, 'rgba(255, 154, 74, 0.04)'], [1, 'rgba(255, 154, 74, 0)']],
+                881.78,
+                0,
+                66.22,
+                473]]],
+             ['rain_dance',
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.04)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.04)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 0, 66.22, 0],
+                [[0, 'rgba(255, 154, 74, 0.04)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                66.22,
+                473],
+               ['band',
+                1,
+                [948, 0, 881.78, 0],
+                [[0, 'rgba(255, 154, 74, 0.04)'], [1, 'rgba(255, 154, 74, 0)']],
+                881.78,
+                0,
+                66.22,
+                473]]],
+             ['snowscape',
+              [['band',
+                1,
+                [0, 0, 0, 66.22],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 473, 0, 406.78],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                406.78,
+                948,
+                66.22],
+               ['band',
+                1,
+                [0, 0, 66.22, 0],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                0,
+                0,
+                66.22,
+                473],
+               ['band',
+                1,
+                [948, 0, 881.78, 0],
+                [[0, 'rgba(255, 154, 74, 0.08)'], [1, 'rgba(255, 154, 74, 0)']],
+                881.78,
+                0,
+                66.22,
+                473]]]])
+        self.assertEqual([one[0] for one in weather], [None, "sandstorm", "sunny", "rain_dance", "snowscape"])
+        for name, bands in weather:
+            with self.subTest(weather=name):
+                self.assertEqual([one[4:] for one in bands], [[0, 0, 948, 66.22], [0, 406.78, 948, 66.22], [0, 0, 66.22, 473], [881.78, 0, 66.22, 473]])
+                self.assertEqual([one[2] for one in bands], [[0, 0, 0, 66.22], [0, 473, 0, 406.78], [0, 0, 66.22, 0], [948, 0, 881.78, 0]])
+                self.assertEqual([one[3][0][1] for one in bands], ["rgba(255, 154, 74, %s)" % (0.08 if name in (None, "sandstorm", "snowscape") else 0.04)] * 4)
+                self.assertEqual([one[3][1] for one in bands], [[1, "rgba(255, 154, 74, 0)"]] * 4)
+
+    def test_no_flame_of_the_pack_sparks_and_nothing_while_one_is_coming(self):
+        """(7.4: 火舌回退火星; 6.2: 缺图只降级对应效果)  A pack without the flame, or one whose flame could not be read: five
+        sparks rise from each of the three anchors (15 in all), each fading as it rises, in the flame's colour; while the
+        picture is still coming nothing is drawn in its place (no flash of sparks before the flame)."""
+        self.assertEqual(self.pieces["hot_fallback"],             [[['spark', 161.516, 26.925, 1.511, 0.594],
+              ['spark', 151.578, 20.75, 1.336, 0.432],
+              ['spark', 158.282, 14.575, 1.162, 0.27],
+              ['spark', 155.201, 8.4, 0.988, 0.108],
+              ['spark', 155.997, 33.1, 1.685, 0.756],
+              ['spark', 255, 35.159, 1.743, 0.81],
+              ['spark', 256.906, 28.984, 1.569, 0.648],
+              ['spark', 251.298, 22.808, 1.394, 0.486],
+              ['spark', 260.283, 16.633, 1.22, 0.324],
+              ['spark', 248.444, 10.458, 1.046, 0.162],
+              ['spark', 360.642, 12.516, 1.104, 0.216],
+              ['spark', 346.823, 6.341, 0.93, 0.054],
+              ['spark', 346.559, 31.042, 1.627, 0.702],
+              ['spark', 362.16, 24.867, 1.453, 0.54],
+              ['spark', 346.384, 18.692, 1.278, 0.378]],
+             [['spark', 161.516, 26.925, 1.511, 0.594],
+              ['spark', 151.578, 20.75, 1.336, 0.432],
+              ['spark', 158.282, 14.575, 1.162, 0.27],
+              ['spark', 155.201, 8.4, 0.988, 0.108],
+              ['spark', 155.997, 33.1, 1.685, 0.756],
+              ['spark', 255, 35.159, 1.743, 0.81],
+              ['spark', 256.906, 28.984, 1.569, 0.648],
+              ['spark', 251.298, 22.808, 1.394, 0.486],
+              ['spark', 260.283, 16.633, 1.22, 0.324],
+              ['spark', 248.444, 10.458, 1.046, 0.162],
+              ['spark', 360.642, 12.516, 1.104, 0.216],
+              ['spark', 346.823, 6.341, 0.93, 0.054],
+              ['spark', 346.559, 31.042, 1.627, 0.702],
+              ['spark', 362.16, 24.867, 1.453, 0.54],
+              ['spark', 346.384, 18.692, 1.278, 0.378]],
+             []])
+        sparks, broken, coming = self.pieces["hot_fallback"]
+        self.assertEqual((sparks == broken, len(sparks), coming), (True, 15, []))
+        self.assertEqual([round(one[1], 1) for one in sparks[4::5]], [156.0, 248.4, 346.4])              # the lowest of each anchor's sparks
+        self.assertTrue(all(one[0] == "spark" and 0 < one[4] < 0.82 for one in sparks))
+
+    def test_a_duel_within_a_duel(self):
+        """(3.4: 嵌套决斗以当前最内层为焦点)  A 决斗 played while another is resolved: the inner one's two cards are the duelists
+        and every other seat -- the outer duel's two too -- a bystander; the inner one is heard as it begins; its end leaves no
+        use open, and nothing is in focus (the show still holds the one before it, as it always did)."""
+        within = self.pieces["hot_within"]
+        self.assertEqual(within,             [[['hot:P1', False],
+              ['hot:AI4', False],
+              ['hot:dim:AI3', True],
+              ['hot:dim:AI1', True],
+              ['hot:dim:AI2', True],
+              ['hot:edge', False]],
+             ['duel_ignite', 'card_move'],
+             [['hot:dim:P1', True],
+              ['hot:dim:AI4', True],
+              ['hot:AI3', False],
+              ['hot:AI1', False],
+              ['hot:dim:AI2', True],
+              ['hot:edge', False]],
+             ['duel_ignite', 'card_move'],
+             [],
+             ['shield'],
+             [['P1', ['AI4']]],
+             False])
+        self.assertEqual([sorted(one[0] for one in key if not one[0].startswith("hot:dim")) for key in (within[0], within[2])],
+                         [["hot:AI4", "hot:P1", "hot:edge"], ["hot:AI1", "hot:AI3", "hot:edge"]])
+        self.assertEqual([sorted(one[0] for one in within[2] if one[0].startswith("hot:dim"))], [["hot:dim:AI2", "hot:dim:AI4", "hot:dim:P1"]])
+        self.assertEqual((within[1], within[3], within[4], within[7]), (["duel_ignite", "card_move"], ["duel_ignite", "card_move"], [], False))
+
+    def test_a_duelist_that_is_down_off_the_table_another_game(self):
+        """(3.4: 死亡终止…断线或跳转后必须撤销)  A duelist that is down ends its duel; off the table nothing stands and no duel
+        is held; another game begins from nothing, and its own first 决斗 stands."""
+        self.assertEqual(self.pieces["hot_ended"],             [[],
+             [],
+             [],
+             [],
+             [],
+             [['hot:P1', False],
+              ['hot:AI4', False],
+              ['hot:dim:AI3', True],
+              ['hot:dim:AI1', True],
+              ['hot:dim:AI2', True],
+              ['hot:edge', False]]])
+        self.assertEqual(self.pieces["hot_ended"][:5], [[], [], [], [], []])
+
+    def test_the_way_back_is_the_first_round_s(self):
+        """(保留旧开关，可分模块回退)  ``Show.duel2`` false, or a theme that has the first kit alone: nothing stands over the
+        table and the duel is not heard."""
+        self.assertEqual(self.pieces["hot_back"],             [[False, [], ['card_move'], 1], [False, [], ['card_move'], 1]])
+        self.assertEqual(self.pieces["hot_back"], [[False, [], ["card_move"], 1], [False, [], ["card_move"], 1]])
+
+    def test_no_plate_wears_a_class_of_the_duel(self):
+        """The state is the canvas's alone: no plate wears a class for it (the shake, the chain and the rest are as they were)."""
+        self.assertEqual(self.pieces["hot_worn"],             [[], [], [], [], []])
+        self.assertEqual(self.pieces["hot_worn"], [[], [], [], [], []])
+
+    def test_ten_duels_of_three_fixed_games(self):
+        """(D01; G01: 重播、迟到音效、常驻累积)  Every 决斗 of the three fixed games -- ten --: nothing stands before its cue
+        ``play`` and nothing outside any of them; with it both duelists' cards, the pictures of the other seats that live
+        and the table's edge, and ``duel_ignite`` heard; through its answers (the stops 1102 to 1111 of the long duel: six
+        杀 in answer, and two more cues of a card played) and on the blow the same; the cue ``result`` that follows takes it
+        all -- and the 决斗 that ends the first game is over with the blow that ends the game --; never a sound of it again; a
+        model drawn again asks nothing anew anywhere in the three games; no duel is left open at the end of a game."""
+        lengths, dims = (163, 142, 1286), {163: [[]], 142: [["AI2", "AI3", "P1"], ["AI1", "AI2"]], 1286: [[]] * 7}
+        windows = [(one[0], one[1], one[2]) for one in GAMES]
+        self.assertEqual(windows, [(163, 160, 162), (142, 29, 31), (142, 63, 65), (1286, 22, 26), (1286, 264, 266), (1286, 322, 324), (1286, 614, 616), (1286, 747, 750),
+                                   (1286, 935, 937), (1286, 1102, 1112)])
+        at, heard_all, rows_all = 0, [], []
+        for length in lengths:
+            rows_all.append(self.steps[at:at + length])
+            heard_all.extend(step["heard"] for step in self.steps[at:at + length])
+            at += length
+        self.assertEqual([[step["again"] for step in rows if step["again"]] for rows in rows_all], [[], [], []])
+        self.assertEqual([rows[-1]["duels"] for rows in rows_all], [0, 0, 0])
+        self.assertEqual(sum(names.count("duel_ignite") for names in heard_all), 10)
+        # nothing of a duel stands outside the duels: every stop that has an entry is inside the window of one of its game
+        for at, length in enumerate(lengths):
+            inside = [stop for game, first, last, *_ in GAMES if game == length for stop in range(first, last + 1)]
+            self.assertEqual([step["stop"] for step in rows_all[at] if step["hot"] and step["stop"] not in inside], [])
+        for game, first, last, actor, targets, rows in GAMES:
+            with self.subTest(game=game, first=first):
+                self.assertEqual(len(targets), 1)
+                dim = dims[game].pop(0)
+                mine = rows_all[lengths.index(game)]
+                self.assertEqual(rows, [[step["stop"], step["kind"], step["duels"], sorted(step["hot"]), step["heard"], step["again"]]
+                                        for step in mine[first:min(last + 2, len(mine))]])
+                for stop, kind, duels, hot, heard, again in rows:
+                    # a duel stands from its cue ``play`` until the cue that closes it -- or, in the game that is lost at the
+                    # blow, until the blow that ends the game
+                    self.assertEqual((duels, hot), (1, sorted(["hot:" + actor, "hot:" + targets[0], "hot:edge"] + ["hot:dim:" + one for one in dim])) if first <= stop < last
+                                     else (0, []), (stop, kind))
+                    self.assertEqual(heard.count("duel_ignite"), 1 if stop == first else 0, (stop, heard))
+                    self.assertEqual(again, [], (stop, again))
+        self.assertEqual((len(GAMES), dims), (10, {163: [], 142: [], 1286: []}))

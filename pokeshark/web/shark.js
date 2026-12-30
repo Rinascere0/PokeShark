@@ -4889,8 +4889,13 @@
 
     /** The window of the seat ``id``'s picture (the spec's R) as the page has it: a function, read again at every frame -- a
      * plate is made again whenever its reading changes.  Null where the page has no place for it. */
+    Show.prototype.portraitPart = function (id) {
+        var plate = this.page.plateOf(id);
+        return plate && plate.querySelector ? plate.querySelector('.sk-portrait') : null;
+    };
+
     Show.prototype.portraitOf = function (id) {
-        var plate = this.page.plateOf(id), part = plate && plate.querySelector && plate.querySelector('.sk-portrait');
+        var part = this.portraitPart(id);
         return part ? function () { return part.getBoundingClientRect(); } : null;
     };
 
@@ -5040,11 +5045,12 @@
     };
 
     /** 黑雾 over a seat: its picture at about 0.70 of its brightness -- a third of black on the portrait's window, in its
-     * rounded shape, on the canvas over the table. */
-    Show.prototype.dimPicture = function (context, id, rect, alpha) {
-        var plate = this.page.plateOf(id), part = plate && plate.querySelector && plate.querySelector('.sk-portrait');
+     * rounded shape, on the canvas over the table.  ``dark``: how much of black is laid (a bystander of a duel has a fifth and
+     * a little: the second round's 3.4). */
+    Show.prototype.dimPicture = function (context, id, rect, alpha, dark) {
+        var part = this.portraitPart(id);
         context.save();
-        context.globalAlpha = 0.3 * alpha;
+        context.globalAlpha = (dark === undefined ? 0.3 : dark) * alpha;
         context.globalCompositeOperation = 'source-over';
         context.fillStyle = '#000';
         if (part) this.pathPicture(context, {part: part}, rect.x, rect.y);
@@ -5147,6 +5153,232 @@
     /** The rules said the aura ``kind`` over the seat ``id`` acted: it shines for ``SLOT_LIT_MS``. */
     Show.prototype.litSlot = function (id, kind) {
         if (this.secondSeats() && SLOT_KINDS[kind]) this.lit[id + ':' + SLOT_KINDS[kind]] = this.real;
+    };
+
+    // -- the second round's duel (the spec's 3.4): the hot-blood state -- while a 决斗 is being resolved, flames stand along the
+    //    top edge of both cards, the frames breathe warm, a bystander's picture is dimmed and the table's edge warms ---------------
+
+    var HOT_MS = 700, HOT_DIM = 0.22, HOT_EDGE = 0.08, HOT_WEAK = 0.5, HOT_BAND = 0.14;
+    /* the period of the frames' breathing; how much of black is laid on a BYSTANDER's picture (0.78 of its brightness); the warm
+     * vignette's alpha at the table's edge (0.06–0.10: 0.08) and what is left of it under 大晴天 or 雨天 (they tint the cloth
+     * already: the vignette gives way first); how far in from the edge it reaches, of the table's short side */
+    var HOT_SHARES = [0.18, 0.5, 0.82], HOT_WIDE = 0.25, HOT_HIGH = 0.3, HOT_STAGGER = 160, HOT_FLAME_MS = 600, HOT_INK_TOP = 0.706;
+    var HOT_INK_BELOW = 0.047, HOT_INK_HALF = 0.285, HOT_GAP = 2, HOT_SMALL = 10;
+    /* where along the card's top edge the flames stand (a phone keeps the two corners); a flame is as large as a quarter of the
+     * card's width and at most 0.30 of its height; the flames' phases are this far apart (ms).  The pack's flame loops in 600 ms,
+     * its pivot 0.82 down its frame, and its ink is 55 by 74 % of the frame: it ends 0.706 of the frame above its pivot, reaches
+     * 0.047 of it below and 0.285 of it to either side of its middle; a flame that stands within a card keeps 2 px from the marks of
+     * the card (``HOT_GAP``), and is at least 10 large (``HOT_SMALL``: where less would fit, it ends above the name instead) */
+    var HOT_WARM = '#ff9a4a';
+    /* the warm colour of the light on the duelists' pictures, of their frames and of the table's edge */
+
+    /** Whether the duel that is being resolved is shown the second round's way: the theme has the second pack and the show was
+     * not told to keep the first round's (``Show.duel2``, the way back: no flame, no warm light, nothing dimmed). */
+    Show.prototype.secondDuel = function () {
+        return this.duel2 !== false && !!(this.front.kit && this.front.kit.r2 && this.front.kit.r2.atlases);
+    };
+
+    /** The duel that is being resolved now: the innermost of those the show still holds -- a 决斗 from its cue ``play`` until
+     * the cue ``result`` closes it (``closed``), until one of its seats is down (``fallen``) or until nothing is on the table --,
+     * and only while a use is open at all: where a 决斗 was played within the settlement of another, the inner one is the duel
+     * in focus, and when it is over the show holds no use open (the one before it is let go with the inner one's end: nothing
+     * is in focus any more).  Null where none is.  The moment it caught fire is kept on it: the flames and the breathing run
+     * from there, on the clock that really passes. */
+    Show.prototype.hotDuel = function () {
+        var open = this.duels && this.duels.length ? this.duels[this.duels.length - 1] : null;
+        if (!open || !this.open || !this.secondDuel()) return null;
+        if (open.hot === undefined) open.hot = this.real;
+        return open;
+    };
+
+    /** The standing entries of the hot-blood state: both duelists' cards (``hot:<seat>``), the pictures of every other seat that
+     * lives (``hot:dim:<seat>``) and the table's edge (``hot:edge``).  The flames loop and the frames breathe where the table has
+     * its quiet life; where nothing may move (极速, the page's reduced motion, the dynamic field off) all stands still: the
+     * first frame, the light half-way.  Read again whenever the model is drawn. */
+    Show.prototype.hotEntries = function (list) {
+        var show = this, open = this.hotDuel(), model = this.client.model, sides, still = !this.back.alive();
+        if (!open || !model) return;
+        sides = [open.source].concat(open.targets);
+        model.seats.forEach(function (seat) {
+            if (!seat.alive) return;
+            list.push(inList(sides, seat.id)
+                ? {key: 'hot:' + seat.id, still: still, seat: seat.id, draw: function (context, fx) { show.hotCard(context, fx, this); }}
+                : {key: 'hot:dim:' + seat.id, still: true, seat: seat.id, draw: function (context, fx) { show.hotBystander(context, fx, this); }});
+        });
+        list.push({key: 'hot:edge', still: still, draw: function (context, fx) { show.hotEdge(context, fx); }});
+    };
+
+    /** Where the flames of a card that has no room above its top stand so that they cover no mark of the card: ``left`` and
+     * ``right``, the widest stretch of its top that no mark of the card takes -- from the card's left in the canvas' points,
+     * the marks keeping ``HOT_GAP`` at both their sides: the two badges of its picture (the camp's, the role's) so far as
+     * they stand at the top of the card, and its name so far as that stands near the top --; and ``depth``, how far below
+     * the card's top the flames may reach: a third of its height.  ``count``: how many flames are to stand there.  Where no
+     * stretch holds them (a small card of a phone's row: its name lies under the whole of its top), they stand in the widest
+     * stretch between the badges and end above the name instead.  Measured again when the card or its plate is laid out
+     * anew, kept till then.  (2026-12-30: at the shares of the whole card, the flames stood over the badges of a small card
+     * -- the top row of a phone's page in a game of five --, and a broad card's centre flame lay on its name.) */
+    Show.prototype.hotFree = function (id, card, count) {
+        var plate = this.page.plateOf(id), front = this.front, kept = this.hotKept, name, found, taken, wide;
+        var box = function (part) { return part ? front.boxOf(function () { return part.getBoundingClientRect(); }) : null; };
+        var free = function (marks) {                /* the widest stretch of the top that none of ``marks`` takes: [from its left, to its right] */
+            var best = null, from = 0, to;
+            marks.slice().sort(function (one, other) { return one[0] - other[0]; }).forEach(function (mark) {
+                to = mark[0] - HOT_GAP;
+                if (to >= from && (!best || to - from > best[1] - best[0])) best = [from, to];
+                from = Math.max(from, mark[1] + HOT_GAP);
+            });
+            return !best || card.width - from > best[1] - best[0] ? [from, card.width] : best;
+        };
+        if (!plate || !plate.querySelector) return {left: 0, right: card.width, depth: card.height / 3};
+        this.hotKept = kept = kept || {};
+        if (kept[id] && kept[id].plate === plate && kept[id].x === card.x && kept[id].y === card.y && kept[id].width === card.width && kept[id].height === card.height) {
+            return kept[id].value;
+        }
+        name = box(plate.querySelector('.sk-plate-name'));
+        found = {left: 0, right: card.width, depth: card.height / 3};
+        taken = [];
+        [box(plate.querySelector('.sk-kingdom')), box(plate.querySelector('.sk-role'))].forEach(function (mark) {
+            if (mark && mark.top - card.y < card.height / 2) taken.push([mark.left - card.x, mark.left + mark.width - card.x]);
+        });
+        wide = free(name && name.top - card.y < found.depth + HOT_GAP ? taken.concat([[name.left - card.x, name.left + name.width - card.x]]) : taken);
+        if (wide[1] - wide[0] >= count * 2 * HOT_INK_HALF * HOT_SMALL) {
+            found.left = wide[0];
+            found.right = wide[1];
+        } else {
+            found.left = free(taken)[0];             /* between the badges, and -- the name lying under it all -- above it */
+            found.right = free(taken)[1];
+            if (name && name.top - card.y < found.depth + HOT_GAP) found.depth = Math.max(0, name.top - card.y - HOT_GAP);
+        }
+        kept[id] = {plate: plate, x: card.x, y: card.y, width: card.width, height: card.height, value: found};
+        return found;
+    };
+
+    /** One frame of a duelist's card: its frame and its picture breathe warm (one breath in ``HOT_MS``) and the flames stand along
+     * its top edge, at ``HOT_SHARES`` of its width -- a phone's card and a low page's keep the two corners --, each on its own
+     * phase.  The pack lays a flame with its bottom centre ON the edge: so it stands where there is room above the card for it.
+     * Where the card stands at the top of the table (the top row of every layout), too near the canvas' top for that, it stands
+     * within the card's top instead, as far down as it takes to be seen whole -- in the widest stretch of the top that none
+     * of the card's marks takes (``hotFree``), and no larger than that strip.  Where the pack's flame cannot be had, sparks
+     * stand for it; where it is still coming, nothing yet. */
+    Show.prototype.hotCard = function (context, fx, entry) {
+        var id = entry.seat, card = this.cardBox(id), rect = this.portraitBox(id), alive = this.back.alive();
+        var age = this.real - this.hotDuel().hot, breath = alive ? 0.5 - 0.5 * Math.cos(age * 2 * Math.PI / HOT_MS) : 0.5;
+        var side, shares, atlas, image, room, free, from, wide;
+        if (!card) return;
+        this.hotFrame(context, id, card, breath);              /* the frame breathes warm */
+        if (rect) {                                             /* and warm light lies on the picture */
+            context.save();
+            context.globalCompositeOperation = 'source-over';
+            context.globalAlpha = 0.08 + 0.1 * breath;
+            context.fillStyle = HOT_WARM;
+            this.pathPicture(context, {part: this.portraitPart(id)}, rect.x, rect.y);
+            context.fill();
+            context.restore();
+        }
+        side = Math.min(HOT_WIDE * card.width, HOT_HIGH * card.height);
+        shares = this.back.small() || this.state.low ? [HOT_SHARES[0], HOT_SHARES[2]] : HOT_SHARES;
+        atlas = atlasOf(fx.kit, 'flame');
+        image = fx.images.flame;
+        fx.need('flame');
+        room = Math.max(0, HOT_INK_TOP * side - Math.max(0, card.y));        /* how far in the flame stands for want of room above */
+        from = card.x;
+        wide = card.width;
+        if (room > 0) {                                                     /* within the card: where its top is free of marks, no deeper than its name */
+            free = this.hotFree(id, card, shares.length);
+            side = Math.min(side, (Math.max(0, card.y) + free.depth) / (HOT_INK_TOP + HOT_INK_BELOW), (free.right - free.left) / (shares.length * 2 * HOT_INK_HALF));
+            room = Math.max(0, HOT_INK_TOP * side - Math.max(0, card.y));
+            from = card.x + free.left;
+            wide = free.right - free.left;
+        }
+        if (side < 1) return;
+        shares.forEach(function (share, at) {
+            var ax = from + share * wide, ay = card.y + room, mine = age - at * HOT_STAGGER, frame;
+            if (!atlas || fx.failed.flame) hotSparks(context, ax, ay, side, alive ? mine : 0, 0.9);
+            else if (image) {
+                frame = alive ? frameOf(atlas, ((mine % atlas.durationMs) + atlas.durationMs) % atlas.durationMs, 0) : 0;
+                if (frame >= 0) hotFlame(context, image, atlas, ax, ay, side, frame, 0.9);
+            }
+        });
+    };
+
+    /** One frame of the pack's flame (``frame`` of its atlas) with its pivot on (``ax``, ``ay``), as large as ``side``: it rises
+     * above that point and reaches a little below it. */
+    function hotFlame(context, image, atlas, ax, ay, side, frame, alpha) {
+        context.save();
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = 'lighter';
+        context.drawImage(image, (frame % atlas.columns) * atlas.frameWidth, Math.floor(frame / atlas.columns) * atlas.frameHeight,
+                          atlas.frameWidth, atlas.frameHeight, ax - (atlas.pivot ? atlas.pivot[0] : 0.5) * side,
+                          ay - (atlas.pivot ? atlas.pivot[1] : 0.5) * side, side, side);
+        context.restore();
+    }
+
+    /** What stands for the pack's flame where it cannot be had: five sparks rise from the anchor over the flame's own loop and
+     * go out; still -- the first moment of it -- where nothing may move. */
+    function hotSparks(context, ax, ay, side, age, alpha) {
+        var at, q;
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.fillStyle = HOT_WARM;
+        for (at = 0; at < 5; at += 1) {
+            q = frac(age / HOT_FLAME_MS + at / 5);
+            context.globalAlpha = alpha * (1 - q) * 0.9;
+            context.beginPath();
+            context.arc(ax + Math.sin(at * 2.3 + q * 3) * side * 0.16, ay - q * side * 0.62, Math.max(0.6, side * 0.035 * (1 - q * 0.5)), 0, Math.PI * 2);
+            context.fill();
+        }
+        context.restore();
+    }
+
+    /** The card of the seat ``id`` -- ``card`` on the canvas -- with a warm light round its frame at ``breath`` of its full strength
+     * (0 to 1): a wide breath of it outside the line, and the line itself, in the colour of the flames. */
+    Show.prototype.hotFrame = function (context, id, card, breath) {
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.strokeStyle = HOT_WARM;
+        context.lineJoin = 'round';
+        context.lineWidth = 6;
+        context.globalAlpha = 0.1 + 0.16 * breath;
+        this.pathPicture(context, {part: this.page.plateOf(id)}, card.x, card.y);
+        context.stroke();
+        context.lineWidth = 1.5;
+        context.globalAlpha = 0.35 + 0.4 * breath;
+        context.stroke();
+        context.restore();
+    };
+
+    /** One frame over the picture of a seat that is no duelist: it is dimmed to 0.78 of its brightness. */
+    Show.prototype.hotBystander = function (context, fx, entry) {
+        var rect = this.portraitBox(entry.seat);
+        if (rect) this.dimPicture(context, entry.seat, rect, 1, HOT_DIM);
+    };
+
+    /** One frame of the table's edge while a duel is resolved: a warm vignette along its four sides -- ``HOT_EDGE`` at the very
+     * edge, nothing ``HOT_BAND`` of the table's short side in --, and half of it under 大晴天 and 雨天. */
+    Show.prototype.hotEdge = function (context, fx, entry) {
+        var field = this.state.field, weather = this.field && WEATHER_FX[this.field.weather];
+        var strength = weather === 'sun' || weather === 'rain' ? HOT_WEAK : 1, alpha = HOT_EDGE * strength, paint = 'rgba(255, 154, 74, ';
+        var x = field.left - fx.box.left, y = field.top - fx.box.top, wide = field.width, high = field.height, band = Math.min(wide, high) * HOT_BAND;
+        var fade;
+        if (!context.createLinearGradient) return;
+        fade = function (x0, y0, x1, y1) {                  /* from the edge in: the colour at ``alpha``, then nothing */
+            var shade = context.createLinearGradient(x0, y0, x1, y1);
+            shade.addColorStop(0, paint + alpha + ')');
+            shade.addColorStop(1, paint + '0)');
+            return shade;
+        };
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = 1;
+        context.fillStyle = fade(0, y, 0, y + band);
+        context.fillRect(x, y, wide, band);
+        context.fillStyle = fade(0, y + high, 0, y + high - band);
+        context.fillRect(x, y + high - band, wide, band);
+        context.fillStyle = fade(x, 0, x + band, 0);
+        context.fillRect(x, y, band, high);
+        context.fillStyle = fade(x + wide, 0, x + wide - band, 0);
+        context.fillRect(x + wide - band, y, band, high);
+        context.restore();
     };
 
     /** The kit's twelve sounds over WebAudio (the design's 9): let out by the first touch on the page, each read once;
@@ -6112,6 +6344,8 @@
         /* what stands over the seats -- their hazards and their auras, tracked instance by instance (the second round's 5) */
         this.trackSeats(model);
         this.seatEntries(list);
+        this.hotEntries(list);
+        /* and the hot-blood state of the duel being resolved (the second round's 3.4) */
         if (!root.document) {
             this.front.standing = list;
             return;
@@ -6244,7 +6478,10 @@
         var kind = this.kindOf(card, name), spec = specOf(kind), show = this, big = this.state.mode === 'cinematic' ? 1.3 : 1;
         var open = this.open = {kind: kind, source: source, targets: targets.slice(), told: {}, id: 'u' + (++this.count)};
         if (spec.cut || spec.duel) open.strike = true;
-        if (spec.duel) this.duels.push(open);
+        if (spec.duel) {
+            this.duels.push(open);
+            if (this.hotDuel()) this.sound('duel_ignite');       /* it catches fire (the second round's 3.4): heard once */
+        }
         if (spec.self) {
             this.at(source, spec.self, {scale: big, tag: open.id});
             open.rung = true;
@@ -7471,7 +7708,8 @@
                budget: budget, FX_QUIET: FX_QUIET, FX_QUIET_ROOM: FX_QUIET_ROOM, FIELD_TINT: FIELD_TINT, FIELD_FAR: FIELD_FAR,
                FIELD_AIR: FIELD_AIR, TERRAIN_AIR: TERRAIN_AIR, FX_FIELD_MOST: FX_FIELD_MOST,
                SLOT_KINDS: SLOT_KINDS, SLOT_STRIKE: SLOT_STRIKE, SLOT_PLACE: SLOT_PLACE, SLOT_CARD: SLOT_CARD, SLOT_FADE: SLOT_FADE,
-               SLOT_SMALL: SLOT_SMALL, slotPlace: slotPlace, slotSentence: slotSentence}
+               SLOT_SMALL: SLOT_SMALL, slotPlace: slotPlace, slotSentence: slotSentence,
+               HOT_SHARES: HOT_SHARES, HOT_MS: HOT_MS, HOT_STAGGER: HOT_STAGGER, HOT_FLAME_MS: HOT_FLAME_MS, HOT_DIM: HOT_DIM, HOT_EDGE: HOT_EDGE}
     };
 
     // -- drawing a reading into an element ---------------------------------------------------------------------------
