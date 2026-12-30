@@ -54,6 +54,22 @@ each expectation written from what the rules confirm, never from what the script
 - the three ways back to the first round are the page's switches where the theme has the second pack (the spec's 1: 保留旧开关，
   可分模块回退): the field, the hazards and auras of the seats, the duel's hot-blood state -- kept under the page's own keys, on
   where nothing was kept; the field's switch takes the loops with it; the show has its gate shut for a module that is back.
+- the ladder a slow page takes the second round's field down (the spec's 4.2: 低配依次关闭虚化与尘团、降低前景密度、降低远景密度、静态化循环):
+  ``state.step`` 0 to 4 -- a window of ninety frames that came late, or whose show cost more than 8 ms (``FX_FRAME_BUDGET``), takes the page one
+  step down before the first round's own ``quality`` gives way; windows that came on time and cost little take it up, more of them after every
+  fall; a page short of power from the start begins at 1 --; the cap on the pixels a canvas is drawn on (``FX_CANVAS_MOST``); the caches of
+  pictures (what is in use is the floor; on a page short of power the oldest picture that nothing uses is let go of: twelve on the canvas over the
+  table, four in the field); the weather's pictures and those of what stands asked for before the kit's common atlases on a page's first model; the
+  frame a late picture asks for; what ``data-show`` says of it; and the chains of oval links where the pack's strip cannot be had (the spec's 6.1).
+- the ladder a slow page takes the second round's field down (the spec's 4.2: 低配依次关闭虚化与尘团、降低前景密度、降低远景密度、静态化循环 --
+  ``state.step`` 0 to 4 -- a window of frames that came late (ninety of them, or -- where the second round's field is drawn -- 1500 ms and
+  twelve at least), or whose show cost more than 8 ms (``FX_FRAME_BUDGET``), takes the page one step down before the first round's own
+  ``quality`` gives way; windows that came on time and cost little take it up, as many more of them after every failed climb; the last step
+  draws nothing, so the page waits there and tries the step above (``Show.rest``), never off the table or hidden; a page short of power from
+  the start begins at 1; the cap on the pixels a canvas is drawn on (``FX_CANVAS_MOST``); the caches of pictures (what is in use is the floor;
+  on a page short of power the oldest picture that nothing uses is let go of: twelve on the canvas over the table, four in the field); the
+  weather's pictures and those of what stands asked for before the kit's common atlases on a page's first model; the frame a late picture asks
+  for; what ``data-show`` says of it; and the chains of oval links where the pack's strip cannot be had (the spec's 6.1).
 
 The games are the frozen computer's (``tests/frozen_ai.py``): the bridge of the first round's driver, with a page that
 keeps what the page is asked to fly.  The arithmetic and the timeline of a copy -- what needs places -- is run in node on
@@ -644,7 +660,8 @@ function pieces(input) {
         found.alone = [terrainAlone, pair.frame(2000)].map(function (one) {
             return [one.plan, one.parts.under.pictures, one.parts.under.fillRects.map(function (rect) { return rect[0]; })];
         });
-        /* where nothing may move, or the dynamic field is off, or the page is short of power */
+        /* where nothing may move, or the dynamic field is off, or a page three steps down the ladder (what one short of power was given
+           before the ladder: ``ladder_thin`` says so) */
         found.fast = open(pack, [948, 473, 1240, 820], {mode: 'fast', low: false});
         found.fast.field.set('sandstorm', 'psychic_terrain');
         found.fast.frame(400);
@@ -660,7 +677,7 @@ function pieces(input) {
         found.off.frame(400);
         found.off.arrive();
         found.off = [found.off.frame(1000, HOLES), found.off.field.busy()];
-        found.thin = open(pack, [948, 473, 1240, 820], {low: true});
+        found.thin = open(pack, [948, 473, 1240, 820], {low: true, step: 3});
         found.thin.field.set('sandstorm', null);
         found.thin.frame(400);
         found.thin.arrive();
@@ -714,8 +731,8 @@ function pieces(input) {
         same.field.state.field2 = false;
         same.field.set('rainy', null);
         found.sameLook.push(same.field.layers.map(function (one) { return [one.kind, one.at, one.going]; }));
-        /* a page short of power under the mist: no bank of it is left out whole -- four of seven stand, three near ones */
-        var thinMist = open(pack, [948, 473, 1240, 820], {low: true});
+        /* three steps down the ladder under the mist: no bank of it is left out whole -- four of seven stand, three near ones */
+        var thinMist = open(pack, [948, 473, 1240, 820], {low: true, step: 3});
         thinMist.field.set('snowscape', 'misty_terrain');
         thinMist.frame(400);
         thinMist.arrive();
@@ -1523,6 +1540,596 @@ function pieces(input) {
     Object.keys(laidOut).forEach(function (key) { out['laid_' + key] = laidOut[key]; });
     delete globalThis.document;
     delete globalThis.getComputedStyle;
+    // -- the ladder a slow page takes the second round's field down (the spec's 4.2: 低配依次关闭虚化与尘团、降低前景密度、降低远景密度、静态化循环),
+    //    the cap on a canvas' pixels (控制 DPR 和画布像素总量), the caches of pictures (初始解码优先当前天气和在场状态 … 缓存以当前活跃集合为底线，
+    //    回收不活跃资源 … 单独记录常驻角色图集数量), the frame a late picture asks for, and the chains of oval links where the pack's strip
+    //    cannot be had (the spec's 6.1).  Nothing is awaited and no sound is made: a fake Image says what was asked for, and the pieces
+    //    say when a picture comes
+    var ladderOut = (function () {
+        var found = {}, pack = input.kit, base = input.hot;
+        if (!base || !pack.r2 || !pack.r2.textures) return {none: 'no second pack, or no model of a game asked for'};
+        var DESK = [948, 473, 1240, 820], PHONE = [390, 560, 390, 844], widths = [globalThis.innerWidth, globalThis.innerHeight];
+        var old = globalThis.Image, asked = [], wakes = 0, came = 0, at, from, was;
+        function field(how, extra, kit) {
+            globalThis.innerWidth = how[2];
+            globalThis.innerHeight = how[3];
+            return new SHOW.FieldFx(canvasOf(how[0], how[1], quiet), kit || pack, '/art/', state(extra || {}));
+        }
+        function sized(plan) {
+            return {ground: plan.ground.map(function (one) { return [one.name, one.count]; }), air: plan.air.map(function (one) { return [one.name, one.part, one.count]; })};
+        }
+        /* a show of its own with the second pack; ``take(edit)`` gives it a model with rain and the grassy terrain on the table and
+           nothing over the seats, unless ``edit`` says otherwise; ``flows(value)`` says whether the page is laid out as a phone's */
+        function opened(kit) {
+            var page = {client: clientOf({}, []), element: {addEventListener: function () {}, removeEventListener: function () {}},
+                        nodes: {fxFront: canvasOf(948, 473, quiet), body: null}, moves: function () { return true; }, flows: function () { return flows; }};
+            var flows = false, show = new SHOW.Show(page), seq = 0, model;
+            page.plateOf = function () { return null; };
+            show.client.fx = kit || pack;
+            show.give(kit || pack);
+            show.client.game = 1;
+            show.front.fit();
+            show.flows = function (value) { flows = value; };
+            show.take = function (edit) {
+                model = JSON.parse(JSON.stringify(base));
+                model.seq += 1000 + (seq += 1);
+                model.log = [];
+                model.stage = {kind: null, text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: '', lines: {}};
+                model.table = model.table || {};
+                model.table.field = [{id: 'weather', kind: 'rain_dance'}, {id: 'terrain', kind: 'grassy_terrain'}];
+                model.seats.forEach(function (seat) { delete seat.environment; seat.states = []; });
+                (edit || function () {})(model);
+                show.client.take({v: 1, kind: 'table', view: model});
+                show.draw();
+                return model;
+            };
+            show.again = function () {                           /* the same model once more, as the page draws it after a resize or on coming back */
+                show.client.take({v: 1, kind: 'table', view: model});
+                show.draw();
+            };
+            return show;
+        }
+        /* frames until the window in the page's hand is judged (``Show.learn`` empties it): how many make one is for the page to say
+           (``found.windows``) */
+        function till(show, cost, real) {
+            var count = 0;
+            do { show.learn(cost, real); count += 1; } while (show.lens.length);
+            return count;
+        }
+        function windows(show, cost, real, times) {
+            for (at = 0; at < times; at += 1) till(show, cost, real);
+        }
+        /* the page's timers, held: what the show asks for is kept with its delay and nothing runs till ``fire`` lets the last one asked
+           for; ``shut`` gives the page its own back */
+        function clock() {
+            var had = {setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout}, kept = [], taken = 0, last = {};
+            globalThis.setTimeout = function (what, ms) { last = {what: what, ms: ms, on: true}; kept.push(last); return last; };
+            globalThis.clearTimeout = function (one) { if (one && one.on) { one.on = false; taken += 1; } };
+            return {ms: function () { return last.ms; }, ask: function () { return kept.length; }, taken: function () { return taken; },
+                    fire: function () { var one = kept.filter(function (x) { return x.on; }).pop(); one.on = false; one.what(); },
+                    shut: function () { globalThis.setTimeout = had.setTimeout; globalThis.clearTimeout = had.clearTimeout; }};
+        }
+        /* [the step, the quality, how many calm windows a step up asks, the calm ones counted, the step the page rose to, whether it waits] */
+        function where(show) { return [show.state.step, show.state.quality, show.calmMost, show.calm, show.risen, !!show.probing]; }
+
+        /* a fake Image: every picture asked for is kept, and the pieces say when one comes (``arrive``) or cannot be read (``fail``) */
+        globalThis.Image = function () { asked.push(this); };
+        function file(one) { return String(one.src).split('/').pop().replace('.png', ''); }
+        function files() { return asked.slice(from).map(file); }
+        function wanted(name) { return asked.filter(function (one) { return file(one) === name; }).pop(); }
+        function arrive(name) { came += 1; wanted(name).onload(); }
+        function fail(name) { came += 1; wanted(name).onerror(); }
+
+        // the room a frame has at each step of the ladder, on a desk and on a phone
+        found.rooms = [DESK, PHONE].map(function (how) {
+            function rooms(extra) { var page = field(how, extra); return [page.room('ground'), page.room('air'), page.room('room')]; }
+            var line = [0, 1, 2, 3, 4].map(function (step) {
+                var page = field(how, {step: step});
+                return [step, page.small(), [page.room('ground'), page.room('air'), page.room('room')], page.alive()];
+            });
+            line.push(['quality 0.75 at the first step', rooms({step: 0, quality: 0.75})]);
+            line.push(['quality 0.5, three steps down', rooms({step: 3, quality: 0.5})]);
+            line.push(['the fourth step, told to keep the first round\'s field', field(how, {step: 4, field2: false}).alive()]);
+            line.push(['the fourth step in 极速', field(how, {step: 4, mode: 'fast'}).alive()]);
+            return [how, line];
+        });
+        found.plans = [DESK, PHONE].map(function (how) {
+            return [how, [0, 1, 2, 3, 4].map(function (step) {
+                var page = field(how, {step: step});
+                page.real = 1000;
+                page.set('sandstorm', 'grassy_terrain');
+                page.real = 2000;
+                return [step, sized(page.plan(2000))];
+            })];
+        });
+        found.thin = (function () {                      // what a page short of power was given before the ladder is its third step
+            var page = field(DESK, {step: 3}), sand;
+            page.real = 1000;
+            page.set('sandstorm', null);
+            page.real = 2000;
+            sand = sized(page.plan(2000));
+            page = field(DESK, {step: 3});
+            page.real = 1000;
+            page.set('snowscape', 'misty_terrain');
+            page.real = 2000;
+            return [sand, sized(page.plan(2000))];
+        })();
+        found.busy = [0, 1, 2, 3, 4].map(function (step) {
+            var page = field(DESK, {step: step});
+            page.real = 1000;
+            page.set('sandstorm', null);
+            var now = page.busy();
+            page.real = 1500;
+            return [step, page.alive(), now, page.busy()];
+        });
+
+        // how many frames make a window: ninety as the first round's page judges by, or -- where the second round's field is drawn -- as soon as
+        // they have taken 1500 ms and are at least twelve (a page at seven frames a second must not wait twelve seconds for every step)
+        found.windows = (function () {
+            var mine = opened(), first = opened({manifest: {}}), line = [];
+            [16.7, 40, 117, 200].forEach(function (real) { line.push([real, till(mine, 1, real), till(first, 1, real)]); });
+            mine.state.field2 = false;
+            line.push(['the second pack, told to keep the first round\'s field', till(mine, 1, 200)]);
+            return line;
+        })();
+
+        // what a page learns of its frames: a window is judged by its middle frame and by what the show's own cost in the middle one
+        found.learn = (function () {
+            var mine = opened(), line = [], held = clock();
+            function read(what) { line.push([what, mine.laddered()].concat(where(mine))); }
+            mine.take();                                   /* at a table, with a game on it: a page that can be tried */
+            read('a page as it starts');
+            windows(mine, 1, 16.7, 7);
+            read('seven windows on time, the show costing a millisecond a frame');
+            till(mine, 1, 40);
+            read('a late window (40 ms): one step down; the first round\'s own measure is untouched');
+            till(mine, 8.1, 16.7);
+            read('frames on time and the show a hair over the budget of a frame (8.1 ms): down all the same');
+            till(mine, 8, 16.7);
+            read('eight: at the budget, neither way');
+            till(mine, 4, 16.7);
+            read('four: neither calm nor over');
+            windows(mine, 1, 40, 2);
+            read('two late windows: the ladder\'s end, where nothing moves, and the page waits there');
+            line.push(['…for as many milliseconds as five calm windows take at sixty frames a second', held.ms()]);
+            held.fire();
+            read('the wait is over: the step above is tried, and the page stands at a step it rose to');
+            till(mine, 1, 40);
+            read('late again at once: a failed climb, back at the end');
+            line.push(['…and the next wait is twice as long (ms)', held.ms()]);
+            held.fire();
+            windows(mine, 1, 16.7, 5);
+            read('the next try holds five calm windows: not one step up yet (ten are asked)');
+            till(mine, 1, 40);
+            read('…and a late window then: back at the end, but no failed climb -- five calm windows held');
+            line.push(['…the wait is as it was (ms)', held.ms()]);
+            held.fire();
+            till(mine, 1, 40);
+            held.fire();
+            till(mine, 1, 40);
+            held.fire();
+            till(mine, 1, 40);
+            held.fire();
+            till(mine, 1, 40);
+            read('four failed climbs one after the other: the wait is capped');
+            line.push(['…(ms)', held.ms()]);
+            held.fire();
+            windows(mine, 1, 16.7, 79);
+            read('the page has room again: seventy-nine calm windows at the step it rose to');
+            till(mine, 1, 16.7);
+            read('the eightieth: one step up');
+            windows(mine, 1, 16.7, 80);
+            read('eighty more: the next');
+            windows(mine, 1, 16.7, 80);
+            read('eighty more: the first step, the page still at a step it rose to');
+            windows(mine, 1, 16.7, 159);
+            read('at the first step it is not trusted yet');
+            till(mine, 1, 16.7);
+            read('held twice as long at the step it rose to: trusted again, and the calm a step up asks is halved');
+            /* what a slide down that goes on costs: nothing -- a page is not counted step by step */
+            mine = opened();
+            mine.take();
+            windows(mine, 1, 40, 4);
+            read('another page, four late windows one after the other');
+            line.push(['…its wait (ms)', held.ms()]);
+            /* on time, and the show's own share of the frame well within its budget: so many windows in a row take the page one step up */
+            windows(mine, 1, 4, 4);
+            read('the show at four milliseconds: four calm windows, judged at the last step by hand');
+            till(mine, 1, 4);
+            read('the fifth: one step up');
+            windows(mine, 1, 18.4, 4);
+            read('four windows at 18.4 ms, the show cheap: calm');
+            windows(mine, 1, 18.5, 1);
+            read('one at 18.5: not calm -- the count begins again');
+            windows(mine, 1, 4, 5);
+            read('five calm: the step above');
+            was = held.ask();
+            /* not the second round's field that is drawn: the first round's own measure, as it always was */
+            mine = opened();
+            mine.take();
+            mine.state.field2 = false;               /* after the model was read: the settings would set it back */
+            read('told to keep the first round\'s field');
+            windows(mine, 1, 40, 3);
+            read('three late windows: no step, the first round\'s own measure gives way a quarter at a time');
+            mine = opened({manifest: {}});
+            mine.take();
+            read('a theme with the first pack alone');
+            windows(mine, 1, 40, 1);
+            read('a late window');
+            mine = opened();
+            mine.take();
+            mine.state.reduced = true;
+            windows(mine, 1, 40, 4);
+            read('a page that asked that nothing move: nothing is learned');
+            line.push(['…and no timer was asked for by the three pages since', held.ask() - was]);
+            mine.untimer();
+            held.shut();
+            return line;
+        })();
+
+        // the wait at the last step: off the table or hidden the step above is not tried; back at the table, or after a banner ended the wait,
+        // the next model read sets it again; and the return to the same game and the same model lays the field again
+        found.waits = (function () {
+            var mine = opened(), line = [], held, had = globalThis.document, stood;
+            function layers(show) { return show.back.layers.map(function (one) { return one.slot + ':' + one.kind; }).sort().join(','); }
+            function read(what) { line.push([what, mine.state.step, mine.risen, !!mine.probing]); }
+            mine.take();
+            held = clock();
+            windows(mine, 1, 40, 4);
+            line.push(['four late windows: the end, and the wait (ms)'].concat(where(mine).slice(5), [held.ms()]));
+            mine.again();
+            line.push(['the same model read again as a page draws it after a resize: nothing anew, the wait as it was', mine.field, !!mine.probing, held.ask()]);
+            mine.client.screen = 'lobby';
+            held.fire();
+            line.push(['the wait is over off the table: nothing is tried, the wait begins again (ms)'].concat(where(mine).slice(4), [held.ms()]));
+            mine.client.screen = 'game';
+            mine.again();
+            line.push(['back at the same game while the wait stands: it is left as it is', mine.state.step, !!mine.probing, held.ask()]);
+            mine.untimer();
+            line.push(['a banner (or leaving the table) ends it with the show\'s other timers', mine.state.step, !!mine.probing, held.taken()]);
+            mine.take();
+            line.push(['…and the next model read at the table sets it again (ms)', mine.state.step, !!mine.probing, held.ms()]);
+            /* off the table for good: the field is let go of with the rest; the same model, read again at the return, lays it as it stands */
+            mine.quiet();
+            line.push(['off the table: the wait ends with the show\'s other timers, and the weather and the terrain are let go of', mine.state.step, !!mine.probing, mine.field, mine.front.jobs.length]);
+            mine.again();
+            line.push(['…and back at the same game, the same model read again: the wait is set again (ms), the weather and the terrain are laid as they stand, '
+                       + 'and nothing is played for them', mine.state.step, !!mine.probing, held.ms(), mine.field, layers(mine), mine.front.jobs.length]);
+            mine.again();
+            line.push(['…and drawn again from there, as after a resize: as it was', mine.field, layers(mine), mine.front.jobs.length, held.ask()]);
+            globalThis.document = {hidden: true};
+            held.fire();
+            line.push(['hidden: nothing is tried, the wait begins again (ms)'].concat(where(mine).slice(4), [held.ms()]));
+            globalThis.document = {hidden: false};
+            held.fire();
+            line.push(['seen again, the wait over: the step above is tried'].concat(where(mine)));
+            if (had === undefined) delete globalThis.document; else globalThis.document = had;
+            mine.dispose();
+            line.push(['the page gone: no wait, and none asked for since', mine.state.step, !!mine.probing, held.ask()]);
+            held.shut();
+            return line;
+        })();
+
+        found.low = (function () {                        // a page short of power from the start begins one step down
+            var mine = opened(), line = [];
+            mine.take();
+            line.push(['a page with room', mine.state.step, mine.state.low, mine.state.lowFrom]);
+            mine.flows(true);
+            mine.take();
+            line.push(['laid out as a phone\'s from then on: one step down, once', mine.state.step, mine.state.low, mine.state.lowFrom]);
+            mine.flows(false);
+            mine.take();
+            line.push(['roomy again: a page stays what it was found to be, and so does its step', mine.state.step, mine.state.low]);
+            windows(mine, 1, 40, 2);
+            line.push(['two late windows', mine.state.step, mine.calmMost]);
+            mine = opened();
+            windows(mine, 1, 40, 2);
+            line.push(['another page, roomy, two late windows', mine.state.step, mine.state.low, mine.state.lowFrom]);
+            mine.flows(true);
+            mine.take();
+            line.push(['…then laid out as a phone\'s: no step for that, it is further down already', mine.state.step, mine.state.lowFrom]);
+            return line;
+        })();
+
+        // the pixels a canvas is drawn on: at most FX_CANVAS_MOST where the theme has the second pack, whatever the device's density
+        found.fit = (function () {
+            var density = globalThis.devicePixelRatio, line = [];
+            function fitted(kit, width, height, quality, dpr) {
+                var canvas = canvasOf(width, height, quiet), page = new SHOW.FieldFx(canvas, kit, '/art/', state({quality: quality}));
+                globalThis.devicePixelRatio = dpr;
+                page.fit();
+                return [page.dpr, canvas.width, canvas.height, Math.round(canvas.width * canvas.height / 1000) / 1000];
+            }
+            var second = {manifest: {}, r2: {textures: {}}}, first = {manifest: {}};
+            line.push([SHOW.FX_CANVAS_MOST, 'a desk\'s table, 948 by 473, density 2, the second pack', fitted(second, 948, 473, 1, 2)]);
+            line.push(['the same without the second pack', fitted(first, 948, 473, 1, 2)]);
+            line.push(['a window 1840 by 880, density 2, the second pack', fitted(second, 1840, 880, 1, 2)]);
+            line.push(['the same without the second pack', fitted(first, 1840, 880, 1, 2)]);
+            line.push(['1840 by 880, quality 0.75 (a pixel to a pixel, as the first round does)', fitted(second, 1840, 880, 0.75, 2)]);
+            line.push(['2560 by 1440, density 1', fitted(second, 2560, 1440, 1, 1)]);
+            line.push(['3840 by 2160, density 1: never under one', fitted(second, 3840, 2160, 1, 1)]);
+            line.push(['a phone\'s table, 390 by 560, density 3', fitted(second, 390, 560, 1, 3)]);
+            globalThis.devicePixelRatio = density;
+            return line;
+        })();
+
+        /* a model's edit: spikes over AI1, AI3 chained (``edit`` on top) */
+        function seat(edit) {
+            return function (model) {
+                model.seats.forEach(function (one) {
+                    if (one.id === 'AI1') one.environment = [{id: SHOW.SLOT_KINDS.spikes, slot: SHOW.SLOT_KINDS.spikes, slot_name: '', kind: 'spikes', name: '', card: null,
+                                                              text: '', setter: 'AI2', setter_name: '', target: 'AI1', turns: 2, tip: ''}];
+                    if (one.id === 'AI3') one.states = [{id: 'chained'}];
+                });
+                (edit || function () {})(model);
+            };
+        }
+
+        // the cache of the canvas over the table: what is in use stays; on a page that keeps twelve, the oldest that nothing uses goes
+        found.front = (function () {
+            var kit = {manifest: {}}, line = [], atlas = {durationMs: 400, frames: 12, columns: 4, frameWidth: 256, frameHeight: 256, blend: 'lighter'};
+            var thin, kept, desk, count, here = came;
+            wakes = 0;
+            for (at = 1; at <= 23; at += 1) kit.manifest['p' + at] = Object.assign({file: 'art/p' + at + '.png'}, atlas);
+            function page(low) {
+                var fx = new SHOW.BattleFx(canvasOf(948, 473, quiet), kit, '/art/', state({low: low}));
+                fx.onPicture = function () { wakes += 1; };
+                return fx;
+            }
+            function order(fx) { return fx.order.slice(); }
+            thin = page(true);
+            thin.standing = [{key: 'slot:AI1:hazard:spikes', picture: 'spikes'}, {key: 'slot:AI2:hazard:spikes', picture: 'spikes'}, {key: 'hot:AI1', picture: 'flame'},
+                             {key: 'bound:AI2', picture: 'chain_strip'}, {key: 'way:AI1'}];
+            thin.jobs = [{effect: 'p1'}, {effect: 'sand_hit', sweep: 'p2'}, {text: '−1'}];
+            line.push(['what is in use: the pictures of the jobs and of what stands; how many different ones what stands draws', thin.floor(), thin.resident()]);
+            kept = page(true);
+            kept.standing = [{key: 'a', picture: 'p3'}];
+            kept.jobs = [{effect: 'p2'}];
+            for (at = 1; at <= 13; at += 1) { kept.need('p' + at); arrive('p' + at); }
+            line.push(['thirteen pictures came on a page that keeps twelve; p2 is played, p3 stands', order(kept), kept.floor()]);
+            for (at = 14; at <= 20; at += 1) { kept.need('p' + at); arrive('p' + at); }
+            line.push(['and seven more came', order(kept)]);
+            kept.need('p2');
+            kept.need('p3');
+            kept.need('p21');
+            arrive('p21');
+            line.push(['p2 and p3 drawn from, then p21 came: the oldest that nothing uses goes', order(kept)]);
+            kept.standing = order(kept).filter(function (name) { return name !== 'p2'; }).map(function (name, index) { return {key: 'k' + index, picture: name}; });
+            kept.jobs = [{effect: 'p2'}];
+            kept.need('p22');
+            arrive('p22');
+            line.push(['every picture in use, and another came: all stay', order(kept).length, Object.keys(kept.images).length]);
+            kept.jobs = [];
+            kept.standing = [{key: 'a', picture: 'p22'}];
+            kept.need('p23');
+            arrive('p23');
+            line.push(['nothing uses the others any more, and one more came: twelve again, the oldest first', order(kept)]);
+            count = asked.length;
+            kept.need('p13');
+            kept.need('p13');
+            line.push(['p13, let go of above, is asked for again -- once for two asks -- and is not here meanwhile', asked.length - count, order(kept).length, !!kept.images.p13]);
+            arrive('p13');
+            line.push(['…and is here: the oldest that nothing uses went for it', order(kept)]);
+            desk = page(false);
+            for (at = 1; at <= 20; at += 1) { desk.need('p' + at); arrive('p' + at); }
+            line.push(['a page with room keeps them all', order(desk).length]);
+            kit.manifest.bad = Object.assign({file: 'art/bad.png'}, atlas);
+            was = wakes;
+            desk.need('bad');
+            fail('bad');
+            count = asked.length;
+            desk.need('bad');
+            line.push(['a picture that cannot be read: the show is asked for its frame all the same, and it is not asked for again', wakes - was, desk.failed.bad, desk.loading.bad, asked.length - count]);
+            line.push(['every picture that came to these pages, and the one that could not be read, asked the show for a frame once', came - here, wakes]);
+            return line;
+        })();
+
+        // the cache of the field: on a page short of power four pictures of the second pack at most, those of what stands aside
+        found.pictures = (function () {
+            var line = [], thin = field(DESK, {low: true}), desk = field(DESK, {low: false}), late, here = came;
+            wakes = 0;
+            function names(page) { return Object.keys(page.pictures).sort(); }
+            function gone(page) {                // as ``draw`` does: a layer that began to go is let go 400 ms after
+                page.layers = page.layers.filter(function (one) { return one.going === undefined || page.real - one.going < 400; });
+            }
+            thin.onPicture = desk.onPicture = function () { wakes += 1; };
+            from = asked.length;
+            thin.ask();
+            line.push(['nothing stands: nothing is asked for', asked.length - from, thin.floor(), thin.pictureOrder]);
+            from = asked.length;
+            thin.real = 1000;
+            thin.set('sunny_day', null);
+            thin.ask();
+            line.push(['the sun is set: its rays are asked for', files(), thin.floor()]);
+            arrive('sun_rays');
+            from = asked.length;
+            thin.real = 2000;
+            thin.set('rain_dance', 'grassy_terrain');
+            thin.ask();
+            arrive('rain_clouds');
+            arrive('grass');
+            line.push(['rain and grass, both here: three pictures', names(thin), thin.pictureOrder]);
+            from = asked.length;
+            thin.real = 3000;
+            thin.set('snowscape', 'electric_terrain');
+            thin.ask();
+            line.push(['snow and the electric terrain set: their pictures are asked for', files()]);
+            arrive('snowflakes');
+            line.push(['the flakes are here: four pictures stay', names(thin), thin.pictureOrder]);
+            arrive('electric_grid');
+            line.push(['the grid is here, a fifth: the sun\'s rays, that nothing stands on, are let go of', names(thin), thin.pictureOrder, thin.asked.sun_rays]);
+            from = asked.length;
+            thin.real = 4000;
+            thin.set('sunny_day', 'electric_terrain');
+            thin.ask();
+            line.push(['the sun again while the snow goes out: its rays are asked for again', files()]);
+            arrive('sun_rays');
+            line.push(['…and here: the rain\'s clouds are let go of, the snow\'s flakes stay while it goes', names(thin), thin.pictureOrder, thin.floor()]);
+            thin.real = 4400;
+            gone(thin);
+            thin.ask();
+            line.push(['the snow is gone: two pictures stand on nothing and stay till a fifth comes', names(thin), thin.pictureOrder, thin.floor()]);
+            from = asked.length;
+            thin.real = 5000;
+            thin.set('sandstorm', 'psychic_terrain');
+            thin.ask();
+            line.push(['the sandstorm and the psychic terrain: dust and sigil are asked for', files()]);
+            arrive('dust_cloud');
+            arrive('psychic_sigil');
+            line.push(['both here: the grass and the flakes, the oldest, are let go of', names(thin), thin.pictureOrder]);
+            late = field(DESK, {low: true});
+            late.onPicture = thin.onPicture;
+            late.real = 1000;
+            late.set('rain_dance', null);
+            from = asked.length;
+            was = wakes;
+            late.ask();
+            fail('rain_clouds');
+            line.push(['the rain asked for, and its picture cannot be read: the show is asked for its frame all the same', asked.length - from, wakes - was, late.missed, names(late)]);
+            from = asked.length;
+            late.ask();
+            line.push(['…and it is not asked for again', asked.length - from]);
+            desk.real = 1000;
+            desk.set('sunny_day', null);
+            desk.ask();
+            arrive('sun_rays');
+            desk.real = 2000;
+            desk.set('rain_dance', 'grassy_terrain');
+            desk.ask();
+            arrive('rain_clouds');
+            arrive('grass');
+            desk.real = 3000;
+            desk.set('snowscape', 'electric_terrain');
+            desk.ask();
+            arrive('snowflakes');
+            arrive('electric_grid');
+            line.push(['a page with room: every picture stays', names(desk).length, desk.pictureOrder]);
+            line.push(['every picture that came to these fields, and the one that could not be read, asked the show for a frame once', came - here, wakes]);
+            return line;
+        })();
+
+        // what is asked for first on a page, and the frame a late picture asks for
+        found.first = (function () {
+            var mine = opened(), line = [], count;
+            mine.front.onPicture = function () { wakes += 1; };       // what the canvas over the table is told by its constructor: the show is asked for a frame
+            from = asked.length;
+            mine.take(seat());
+            line.push(['the first model: rain, the grassy terrain, spikes over AI1, AI3 chained -- the weather\'s pictures, then what stands, then the kit\'s common four', files()]);
+            count = asked.length;
+            mine.take(seat());
+            line.push(['the second model: nothing is asked for again', asked.length - count]);
+            mine.front.set(pack, '/art/');                    // the cache of the canvas over the table was emptied
+            from = asked.length;
+            mine.take(seat());
+            line.push(['…what stands asks again as the next model is read; the weather\'s pictures are the field\'s own and stay', files()]);
+            wakes = 0;
+            arrive('chain_strip');
+            arrive('spikes');
+            line.push(['two pictures came: a frame is asked for at each', wakes]);
+            mine.give(pack);                                   // the show is given the kit anew (another theme's came and went)
+            from = asked.length;
+            mine.take(seat());
+            line.push(['the show given the kit anew: the standing pictures, then the four common ones, again; the weather\'s pictures are the field\'s own and are still here', files()]);
+            count = asked.length;
+            mine.take(seat());
+            line.push(['and once only', asked.length - count]);
+            return line;
+        })();
+        // a canvas that waited for a picture asks the show for a frame when it comes, and when it is known not to come: both canvases are
+        // told so by the show's constructor
+        found.wake = (function () {
+            var mine = opened(), line = [], wake = mine.wake;
+            mine.wake = function () { wakes += 1; return wake.apply(this, arguments); };
+            wakes = 0;
+            mine.front.came();
+            mine.back.came();
+            line.push(['the canvas over the table and the field each say a picture came', wakes]);
+            wakes = 0;
+            mine.take(seat());
+            line.push(['a model drawn asks for a frame of its own', wakes]);
+            return line;
+        })();
+
+        // what a probe of the page reads off its element
+        found.data = (function () {
+            var had = globalThis.document, line = [];
+            globalThis.document = {addEventListener: function () {}};
+            try {
+                var mine = opened(), attribute = [];
+                mine.page.element.setAttribute = function (name, value) { attribute.push([name, value]); };
+                mine.take(seat());
+                line.push(['after the first model, the strip not here yet', attribute[attribute.length - 1][0], JSON.parse(attribute[attribute.length - 1][1])]);
+                arrive('chain_strip');
+                mine.state.step = 3;
+                mine.take(seat());
+                line.push(['the strip here, three steps down', JSON.parse(attribute[attribute.length - 1][1])]);
+                mine.state.step = 4;
+                mine.take(seat());
+                line.push(['the last step: nothing moves, and the page waits there for the step above', JSON.parse(attribute[attribute.length - 1][1])]);
+                mine.untimer();
+            } finally {
+                if (had === undefined) delete globalThis.document; else globalThis.document = had;
+            }
+            return line;
+        })();
+
+        // the chains where the pack's strip cannot be had: the same two strips, of oval links of the page's own
+        found.links = (function () {
+            var line = [], kit = linked.front.kit, log = [], held = {strokeStyle: '', lineWidth: 1, globalAlpha: 1};
+            var ctx = new Proxy({}, {get: function (target, name) {
+                if (name in held) return held[name];
+                return function () { log.push([String(name)].concat([].map.call(arguments, function (value) { return typeof value === 'number' ? Math.round(value * 100) / 100 : value; }))); };
+            }, set: function (target, name, value) {
+                held[name] = value;
+                if (name === 'strokeStyle') log.push(['ink', value]);
+                if (name === 'lineWidth') log.push(['width', value]);
+                return true;
+            }});
+            function count(list) { return list.reduce(function (found, one) { found[one] = (found[one] || 0) + 1; return found; }, {}); }
+            function drawn() {
+                var entry, links, inks;
+                linked.front.standing = [];
+                linked.standing({seats: [{id: 'AI1', states: [{id: 'chained'}]}, {id: 'AI3', states: [{id: 'chained'}]}]});
+                entry = linked.front.standing[0] || {};
+                log.length = 0;
+                held.globalAlpha = 1;
+                linked.front.ctx = ctx;
+                linked.front.draw(2200);
+                linked.front.ctx = context;
+                links = log.filter(function (one) { return one[0] === 'ellipse'; });
+                inks = count(log.filter(function (one) { return one[0] === 'ink'; }).map(function (one) { return one[1]; }));
+                return {keys: linked.front.standing.map(function (one) { return one.key; }), picture: entry.picture, still: entry.still, alpha: held.globalAlpha,
+                        tiles: log.filter(function (one) { return one[0] === 'drawImage'; }).length, links: links.length, first: links.slice(0, 4), last: links.slice(-2),
+                        inks: inks, strokes: log.filter(function (one) { return one[0] === 'stroke'; }).length,
+                        clips: log.filter(function (one) { return one[0] === 'clip'; }).length,
+                        widths: log.filter(function (one) { return one[0] === 'width'; }).slice(0, 4)};
+            }
+            linked.front.failed = {};
+            linked.front.loading = {};
+            linked.front.images.chain_strip = {};
+            line.push(['the pack\'s strip here', drawn()]);
+            delete linked.front.images.chain_strip;
+            linked.front.loading.chain_strip = {};
+            line.push(['the strip on its way: nothing yet', drawn()]);
+            linked.front.loading = {};
+            linked.front.failed.chain_strip = true;
+            line.push(['the strip cannot be read: links of the page\'s own', drawn()]);
+            linked.front.set({manifest: kit.manifest, r2: {atlases: kit.r2.atlases}}, '/art/');
+            line.push(['a catalog without the strip: links all the same', drawn()]);
+            linked.front.set({manifest: kit.manifest}, '/art/');
+            line.push(['a theme with the first pack alone: nothing stands for the chains', drawn()]);
+            linked.front.set(kit, '/art/');
+            linked.front.standing = [];
+            return line;
+        })();
+
+        globalThis.Image = old;
+        globalThis.innerWidth = widths[0];
+        globalThis.innerHeight = widths[1];
+        return found;
+    })();
+    Object.keys(ladderOut).forEach(function (key) { out['ladder_' + key] = ladderOut[key]; });
+
     // -- the three ways back to the first round are the page's switches (the spec's 1: 保留旧开关，可分模块回退): what the page reads and keeps
     //    for a theme with the second pack and for one without; and a show of its own under the switches -- the field back to the first round
     //    takes the loops with it, the hazards and auras of the seats and the hot-blood state have their gate shut, what stands is read
@@ -3138,8 +3745,9 @@ class FieldTests(unittest.TestCase):
               [],
               {}],
              False])
-        # a page short of power: half the room in the air and on the ground, and no cloud of dust; a terrain keeps three
-        # fifths of its own life -- four of the mist's seven banks -- and its near places
+        # three steps down the ladder (what a page short of power was given before the ladder): half the room in the air and on the
+        # ground, and no cloud of dust; a terrain keeps three fifths of its own life -- four of the mist's seven banks -- and its near
+        # places
         self.assertEqual(pieces["field_thin"], {"air": [["sand", 0, 15], ["sand", 1, 25], ["sand", 2, 0]], "ground": [["sand", 70]]})
         self.assertEqual(
             pieces["field_thinMist"],
@@ -5373,3 +5981,656 @@ class WayTests(unittest.TestCase):
              ['weather:rain_dance/rain', 'terrain:electric_terrain/electric'],
              ['weather:rain_dance/rain', 'terrain:electric_terrain/electric']]
         )
+
+
+# ---- 10: the ladder of a slow page, the caches of pictures and the chains' links (the spec's 4.2, 6.1) ----
+
+
+class LadderTests(unittest.TestCase):
+    """A page whose frames come late, or whose show costs more than the budget of a frame, takes the second round's field down a ladder in the
+    order of the spec (4.2: 低配依次关闭虚化与尘团、降低前景密度、降低远景密度、静态化循环), and a page that is quiet again takes it up; the last
+    step draws nothing, so there the page waits and tries the step above; the canvases
+    are capped in pixels (4.2: 控制 DPR 和画布像素总量); the caches of pictures keep what is in use (缓存以当前活跃集合为底线，回收不活跃资源),
+    on a page's first model the weather's pictures and those of what stands are asked for before the kit's common atlases (初始解码优先当前天气和
+    在场状态), and a picture that comes late asks for the frame that draws it; where the pack's chain strip cannot be had the chains are woven
+    oval links (6.1: 锁链回退椭圆链节).  Read in node on fields, canvases and shows of their own, with a fake Image that says what was asked
+    for (the pieces say when a picture comes).  The expectations are what the probe printed (``probe_loops_pieces.py`` with
+    ``PIECES_PREFIX=ladder``).  On the page itself the links were looked at beside the pack's strip (``tmp/r2/probe_links_page.py``).
+
+    A line of ``ladder_learn``: [what was fed, whether the second round's field is the one drawn, the step, the quality, how many calm windows
+    a step up asks, the calm windows counted, the step the page rose to, whether it waits there] -- or the wait, in milliseconds; of
+    ``ladder_waits``: what was done and what the page came to; of ``ladder_front`` and ``ladder_pictures``: what was done and what the cache
+    holds, in the order it was last used in."""
+
+    @classmethod
+    def setUpClass(cls):
+        five, cls.long = reel(FIVE), reel(LONG_DUEL)
+        said = [text for texts in _rules_of_the_slots()["lines"].values() for text in texts]
+        cls.pieces = _run({"pieces": {"model": reel(DUEL)[SLOT_BASE], "kit": _kit(), "sentences": said, "hot": five[HOT_FIVE],
+                                      "duel": cls.long[HOT_PLAY]["stage"]["cards"][0]}})["pieces"]
+
+    def test_the_ladder_thins_the_field_in_the_order_of_the_spec(self):
+        """(规范 4.2: 低配依次关闭虚化与尘团、降低前景密度、降低远景密度、静态化循环)  Nothing is drawn blurred on this page, so the
+        first step takes only the sandstorm's clouds of dust; the second halves the room in the air and the places kept for a terrain;
+        the third halves the room on the ground and leaves a terrain three fifths of its own life; on the fourth what loops stands
+        still: the field does not live and, a layer once in, asks for no frame.  A desk shares 220 / 80 / 10 and a phone 70 / 16 / 2,
+        as the spec says; the first round's own ``quality`` scales them still.  Told to keep the first round's field, the fourth step
+        is not the page's.  What a page short of power was given before the ladder is its third step: the field's pieces, pinned
+        then and not again, say so."""
+        pieces = self.pieces
+        self.assertEqual(pieces["ladder_rooms"],             [[[948, 473, 1240, 820],
+              [[0, False, [220, 80, 10], True],
+               [1, False, [220, 80, 10], True],
+               [2, False, [220, 40, 5], True],
+               [3, False, [110, 40, 5], True],
+               [4, False, [110, 40, 5], False],
+               ['quality 0.75 at the first step', [165, 60, 8]],
+               ['quality 0.5, three steps down', [55, 20, 3]],
+               ["the fourth step, told to keep the first round's field", True],
+               ['the fourth step in 极速', False]]],
+             [[390, 560, 390, 844],
+              [[0, True, [70, 16, 2], True],
+               [1, True, [70, 16, 2], True],
+               [2, True, [70, 8, 1], True],
+               [3, True, [35, 8, 1], True],
+               [4, True, [35, 8, 1], False],
+               ['quality 0.75 at the first step', [53, 12, 2]],
+               ['quality 0.5, three steps down', [18, 4, 1]],
+               ["the fourth step, told to keep the first round's field", True],
+               ['the fourth step in 极速', False]]]])
+        self.assertEqual(pieces["ladder_plans"],             [[[948, 473, 1240, 820],
+              [[0,
+                {'air': [['grass', 0, 8], ['sand', 0, 24], ['sand', 1, 40], ['sand', 2, 6]],
+                 'ground': [['sand', 70], ['grass', 0]]}],
+               [1,
+                {'air': [['grass', 0, 8], ['sand', 0, 24], ['sand', 1, 40], ['sand', 2, 0]],
+                 'ground': [['sand', 70], ['grass', 0]]}],
+               [2,
+                {'air': [['grass', 0, 5], ['sand', 0, 13], ['sand', 1, 22], ['sand', 2, 0]],
+                 'ground': [['sand', 70], ['grass', 0]]}],
+               [3,
+                {'air': [['grass', 0, 5], ['sand', 0, 13], ['sand', 1, 22], ['sand', 2, 0]],
+                 'ground': [['sand', 70], ['grass', 0]]}],
+               [4,
+                {'air': [['grass', 0, 5], ['sand', 0, 13], ['sand', 1, 22], ['sand', 2, 0]],
+                 'ground': [['sand', 70], ['grass', 0]]}]]],
+             [[390, 560, 390, 844],
+              [[0,
+                {'air': [['grass', 0, 2], ['sand', 0, 5], ['sand', 1, 8], ['sand', 2, 1]],
+                 'ground': [['sand', 70], ['grass', 0]]}],
+               [1,
+                {'air': [['grass', 0, 2], ['sand', 0, 5], ['sand', 1, 9], ['sand', 2, 0]],
+                 'ground': [['sand', 70], ['grass', 0]]}],
+               [2,
+                {'air': [['grass', 0, 1], ['sand', 0, 3], ['sand', 1, 4], ['sand', 2, 0]],
+                 'ground': [['sand', 70], ['grass', 0]]}],
+               [3,
+                {'air': [['grass', 0, 1], ['sand', 0, 3], ['sand', 1, 4], ['sand', 2, 0]],
+                 'ground': [['sand', 35], ['grass', 0]]}],
+               [4,
+                {'air': [['grass', 0, 1], ['sand', 0, 3], ['sand', 1, 4], ['sand', 2, 0]],
+                 'ground': [['sand', 35], ['grass', 0]]}]]]])
+        self.assertEqual(pieces["ladder_busy"],             [[0, True, True, True],
+             [1, True, True, True],
+             [2, True, True, True],
+             [3, True, True, True],
+             [4, False, True, False]])
+        for where in pieces["ladder_rooms"]:
+            line = where[1]
+            self.assertEqual([one[0] for one in line[:5]], [0, 1, 2, 3, 4])
+            self.assertEqual(line[0][2], line[1][2])              # the first step takes nothing from the room
+            self.assertEqual(line[2][2][0], line[0][2][0])         # the ground keeps its room to the third step
+            self.assertEqual(line[3][2], line[4][2])
+            self.assertEqual([one[3] for one in line[:5]], [True, True, True, True, False])
+        self.assertEqual(pieces["ladder_rooms"][0][1][0][2], [220, 80, 10])
+        self.assertEqual(pieces["ladder_rooms"][1][1][0][2], [70, 16, 2])
+        for where in pieces["ladder_plans"]:
+            steps = {one[0]: one[1] for one in where[1]}
+            self.assertEqual(steps[1]["ground"], steps[0]["ground"])
+            self.assertEqual(steps[1]["air"][-1][:2], ["sand", 2])
+            self.assertEqual(steps[1]["air"][-1][2], 0)                # the first step: no cloud of dust
+            self.assertEqual(steps[1]["air"][0], steps[0]["air"][0])
+            self.assertEqual(steps[2]["air"], steps[3]["air"])
+            self.assertEqual(steps[4], steps[3])
+        desk, phone = ({one[0]: one[1] for one in where[1]} for where in pieces["ladder_plans"])
+        self.assertEqual(desk[1]["air"][1:3], desk[0]["air"][1:3])        # on a desk the weather fits its room: the rest is not scaled for it
+        self.assertEqual(sum(one[2] for one in phone[1]["air"][1:]), sum(one[2] for one in phone[0]["air"][1:]))   # on a phone the dust's room goes to the rest
+        self.assertEqual(desk[2]["air"][1:], [["sand", 0, 13], ["sand", 1, 22], ["sand", 2, 0]])
+        self.assertEqual(pieces["ladder_plans"][0][1][0][1]["air"], [["grass", 0, 8], ["sand", 0, 24], ["sand", 1, 40], ["sand", 2, 6]])
+        self.assertEqual(pieces["ladder_plans"][0][1][3][1]["ground"], [["sand", 70], ["grass", 0]])
+        self.assertEqual(pieces["ladder_plans"][1][1][3][1]["ground"], [["sand", 35], ["grass", 0]])
+        self.assertEqual([one[1:] for one in pieces["ladder_busy"]], [[True, True, True]] * 4 + [[False, True, False]])
+        self.assertEqual(pieces["ladder_thin"], [pieces["field_thin"], pieces["field_thinMist"]])
+
+    def test_a_slow_page_steps_down_the_ladder_and_a_quiet_one_up(self):
+        """(规范 4.2: 低配依次关闭…; 8 ms 作为演出代码单帧执行预算)  A window of frames is judged by its middle one: one that came
+        late (40 ms), or whose show cost more than 8 ms though its frames were on time, takes the page one step down -- before anything of
+        the first round's own ``quality`` gives way, and only while the second round's field is the one drawn.  A step up takes calm
+        windows in a row: five after a quiet start, twice as many after every failed climb (a page that falls back within five calm
+        windows of the step it rose to: ten, twenty, forty, eighty at most -- a page on the edge of its budget does not swing between two
+        steps) and half as many once a step up held as long; a slide that goes on is not counted step by step.  Told to keep the first
+        round's field, or on a theme with the first pack alone, the first round's rule as it always was; a page that asked that nothing
+        move learns nothing.  A page short of power from the start begins one step down, once."""
+        learn = self.pieces["ladder_learn"]
+        self.assertEqual(learn,             [['a page as it starts', True, 0, 1, 5, 0, None, False],
+             ['seven windows on time, the show costing a millisecond a frame', True, 0, 1, 5, 7, None, False],
+             ["a late window (40 ms): one step down; the first round's own measure is untouched",
+              True,
+              1,
+              1,
+              5,
+              0,
+              None,
+              False],
+             ['frames on time and the show a hair over the budget of a frame (8.1 ms): down all the same',
+              True,
+              2,
+              1,
+              5,
+              0,
+              None,
+              False],
+             ['eight: at the budget, neither way', True, 2, 1, 5, 0, None, False],
+             ['four: neither calm nor over', True, 2, 1, 5, 0, None, False],
+             ["two late windows: the ladder's end, where nothing moves, and the page waits there",
+              True,
+              4,
+              1,
+              5,
+              0,
+              None,
+              True],
+             ['…for as many milliseconds as five calm windows take at sixty frames a second', 7500],
+             ['the wait is over: the step above is tried, and the page stands at a step it rose to',
+              True,
+              3,
+              1,
+              5,
+              0,
+              3,
+              False],
+             ['late again at once: a failed climb, back at the end', True, 4, 1, 10, 0, None, True],
+             ['…and the next wait is twice as long (ms)', 15000],
+             ['the next try holds five calm windows: not one step up yet (ten are asked)', True, 3, 1, 10, 5, 3, False],
+             ['…and a late window then: back at the end, but no failed climb -- five calm windows held',
+              True,
+              4,
+              1,
+              10,
+              0,
+              None,
+              True],
+             ['…the wait is as it was (ms)', 15000],
+             ['four failed climbs one after the other: the wait is capped', True, 4, 1, 80, 0, None, True],
+             ['…(ms)', 120000],
+             ['the page has room again: seventy-nine calm windows at the step it rose to',
+              True,
+              3,
+              1,
+              80,
+              79,
+              3,
+              False],
+             ['the eightieth: one step up', True, 2, 1, 80, 0, 2, False],
+             ['eighty more: the next', True, 1, 1, 80, 0, 1, False],
+             ['eighty more: the first step, the page still at a step it rose to', True, 0, 1, 80, 0, 0, False],
+             ['at the first step it is not trusted yet', True, 0, 1, 80, 159, 0, False],
+             ['held twice as long at the step it rose to: trusted again, and the calm a step up asks is halved',
+              True,
+              0,
+              1,
+              40,
+              0,
+              None,
+              False],
+             ['another page, four late windows one after the other', True, 4, 1, 5, 0, None, True],
+             ['…its wait (ms)', 7500],
+             ['the show at four milliseconds: four calm windows, judged at the last step by hand',
+              True,
+              4,
+              1,
+              5,
+              4,
+              None,
+              True],
+             ['the fifth: one step up', True, 3, 1, 5, 0, 3, False],
+             ['four windows at 18.4 ms, the show cheap: calm', True, 3, 1, 5, 4, 3, False],
+             ['one at 18.5: not calm -- the count begins again', True, 3, 1, 5, 0, 3, False],
+             ['five calm: the step above', True, 2, 1, 5, 0, 2, False],
+             ["told to keep the first round's field", False, 0, 1, 5, 0, None, False],
+             ["three late windows: no step, the first round's own measure gives way a quarter at a time",
+              False,
+              0,
+              0.5,
+              5,
+              0,
+              None,
+              False],
+             ['a theme with the first pack alone', False, 0, 1, 5, 0, None, False],
+             ['a late window', False, 0, 0.75, 5, 0, None, False],
+             ['a page that asked that nothing move: nothing is learned', True, 0, 1, 5, 0, None, False],
+             ['…and no timer was asked for by the three pages since', 0]])
+        self.assertEqual(self.pieces["ladder_low"],             [['a page with room', 0, False, None],
+             ["laid out as a phone's from then on: one step down, once", 1, True, True],
+             ['roomy again: a page stays what it was found to be, and so does its step', 1, True],
+             ['two late windows', 3, 5],
+             ['another page, roomy, two late windows', 2, False, None],
+             ["…then laid out as a phone's: no step for that, it is further down already", 2, True]])
+        fed = {one[0]: one[1:] for one in learn}
+        drawn = [one for one in learn if len(one) == 8]      # [fed, the second round's field drawn, step, quality, calm wanted, calm counted, step risen to, waits]
+        for one in drawn:
+            self.assertEqual(one[7], one[2] == 4)            # the page waits at the last step, and only there
+            if one[1]:
+                self.assertEqual(one[3], 1)                  # the ladder goes down before the first round's own measure gives way
+            else:
+                self.assertEqual(one[2], 0)                  # no ladder: the first round's field keeps its step
+        self.assertEqual(fed["a page as it starts"], [True, 0, 1, 5, 0, None, False])
+        self.assertEqual(fed["seven windows on time, the show costing a millisecond a frame"], [True, 0, 1, 5, 7, None, False])
+        self.assertEqual(fed["a late window (40 ms): one step down; the first round's own measure is untouched"], [True, 1, 1, 5, 0, None, False])
+        self.assertEqual(fed["frames on time and the show a hair over the budget of a frame (8.1 ms): down all the same"], [True, 2, 1, 5, 0, None, False])
+        self.assertEqual(fed["eight: at the budget, neither way"], fed["four: neither calm nor over"])
+        self.assertEqual(fed["two late windows: the ladder's end, where nothing moves, and the page waits there"], [True, 4, 1, 5, 0, None, True])
+        self.assertEqual(fed["…for as many milliseconds as five calm windows take at sixty frames a second"], [7500])
+        self.assertEqual(fed["the wait is over: the step above is tried, and the page stands at a step it rose to"], [True, 3, 1, 5, 0, 3, False])
+        self.assertEqual(fed["late again at once: a failed climb, back at the end"], [True, 4, 1, 10, 0, None, True])
+        self.assertEqual(fed["…and the next wait is twice as long (ms)"], [15000])
+        self.assertEqual(fed["the next try holds five calm windows: not one step up yet (ten are asked)"], [True, 3, 1, 10, 5, 3, False])
+        self.assertEqual(fed["…and a late window then: back at the end, but no failed climb -- five calm windows held"], [True, 4, 1, 10, 0, None, True])
+        self.assertEqual(fed["…the wait is as it was (ms)"], [15000])
+        capped = fed["four failed climbs one after the other: the wait is capped"]
+        self.assertEqual(capped, [True, 4, 1, 80, 0, None, True])
+        self.assertEqual(fed["…(ms)"], [capped[3] * 1500])           # as long as eighty calm windows take at sixty frames a second
+        self.assertEqual(fed["the page has room again: seventy-nine calm windows at the step it rose to"], [True, 3, 1, 80, 79, 3, False])
+        self.assertEqual(fed["the eightieth: one step up"], [True, 2, 1, 80, 0, 2, False])
+        self.assertEqual(fed["eighty more: the next"], [True, 1, 1, 80, 0, 1, False])
+        top = fed["eighty more: the first step, the page still at a step it rose to"]
+        self.assertEqual(top, [True, 0, 1, 80, 0, 0, False])
+        self.assertEqual(fed["at the first step it is not trusted yet"], top[:4] + [2 * top[3] - 1, 0, False])
+        self.assertEqual(fed["held twice as long at the step it rose to: trusted again, and the calm a step up asks is halved"], top[:3] + [40, 0, None, False])
+        slide = fed["another page, four late windows one after the other"]
+        self.assertEqual(slide, [True, 4, 1, 5, 0, None, True])         # a slide that goes on is not counted step by step
+        self.assertEqual(fed["…its wait (ms)"], [slide[3] * 1500])
+        self.assertEqual(fed["the show at four milliseconds: four calm windows, judged at the last step by hand"], [True, 4, 1, 5, 4, None, True])
+        self.assertEqual(fed["the fifth: one step up"], [True, 3, 1, 5, 0, 3, False])
+        self.assertEqual(fed["four windows at 18.4 ms, the show cheap: calm"], [True, 3, 1, 5, 4, 3, False])
+        self.assertEqual(fed["one at 18.5: not calm -- the count begins again"], [True, 3, 1, 5, 0, 3, False])
+        self.assertEqual(fed["five calm: the step above"], [True, 2, 1, 5, 0, 2, False])
+        self.assertEqual(fed["told to keep the first round's field"], [False, 0, 1, 5, 0, None, False])
+        self.assertEqual(fed["three late windows: no step, the first round's own measure gives way a quarter at a time"], [False, 0, 0.5, 5, 0, None, False])
+        self.assertEqual(fed["a theme with the first pack alone"], [False, 0, 1, 5, 0, None, False])
+        self.assertEqual(fed["a late window"], [False, 0, 0.75, 5, 0, None, False])
+        self.assertEqual(fed["a page that asked that nothing move: nothing is learned"], [True, 0, 1, 5, 0, None, False])
+        self.assertEqual(fed["…and no timer was asked for by the three pages since"], [0])
+        low = self.pieces["ladder_low"]
+        self.assertEqual([one[1:3] for one in low[:3]], [[0, False], [1, True], [1, True]])
+        self.assertEqual(low[3][1:], [3, 5])
+        self.assertEqual(low[4][1], 2)
+        self.assertEqual(low[5][1], 2)
+
+    def test_a_window_of_frames_is_over_sooner_where_they_come_late(self):
+        """(规范 4.2; a page at seven frames a second must not wait twelve seconds for every step of the ladder)  Where the second round's
+        field is drawn a window is over once it has ninety frames, or 1500 ms of them and twelve at least: ninety on a page on time,
+        thirty-eight where a frame takes 40 ms, thirteen at 117, twelve at 200.  The first round's page, or one told to keep its field,
+        judges by ninety as it always did."""
+        windows = self.pieces["ladder_windows"]
+        self.assertEqual(windows,             [[16.7, 90, 90],
+             [40, 38, 90],
+             [117, 13, 90],
+             [200, 12, 90],
+             ["the second pack, told to keep the first round's field", 90]])
+        self.assertEqual([one[0] for one in windows[:4]], [16.7, 40, 117, 200])
+        self.assertEqual([one[1] for one in windows], [90, 38, 13, 12, 90])
+        self.assertEqual([one[2] for one in windows[:4]], [90] * 4)
+        self.assertEqual(windows[4][1], 90)
+
+    def test_the_last_step_waits_and_off_the_table_nothing_is_tried(self):
+        """(规范 4.2: 静态化循环; the design's 10: leaving the table ends every timer; 7.2 G01: 后台返回、离桌)  The last step of the
+        ladder draws no frame, so nothing would be measured there: the page waits as long as the calm it asks for takes (five windows:
+        seven and a half seconds), then tries the step above.  Off the table, or hidden, the step above is not tried -- nothing would be
+        measured -- and the wait begins again; back at the same game while the wait stands, it is left as it is.  A banner, or leaving
+        the table, ends it with the show's other timers, and the next model read at the table sets it again; a page that is gone waits
+        for nothing.
+
+        Coming back to the same game and the same model (7.2 G01: 离桌、后台返回 -- 状态恢复, 重复一次性数为 0): off the table the weather and the
+        terrain are let go of with the rest; the same model, read again at the return, lays them as they stand (nothing is played for
+        them) and sets the wait again -- until now a model that was told already showed nothing anew, the same model after a return
+        included, so the field was not laid again until the next model came (seen on a real page: the page stayed at the third step
+        with no frame for 64 s).  A model drawn again from there, as after a resize, is as it was."""
+        waits = self.pieces["ladder_waits"]
+        self.assertEqual(waits,             [['four late windows: the end, and the wait (ms)', True, 7500],
+             ['the same model read again as a page draws it after a resize: nothing anew, the wait as it was',
+              {'terrain': 'grassy_terrain', 'weather': 'rain_dance'},
+              True,
+              1],
+             ['the wait is over off the table: nothing is tried, the wait begins again (ms)', None, True, 7500],
+             ['back at the same game while the wait stands: it is left as it is', 4, True, 2],
+             ["a banner (or leaving the table) ends it with the show's other timers", 4, False, 1],
+             ['…and the next model read at the table sets it again (ms)', 4, True, 7500],
+             ["off the table: the wait ends with the show's other timers, and the weather and the terrain are let go "
+              'of',
+              4,
+              False,
+              None,
+              0],
+             ['…and back at the same game, the same model read again: the wait is set again (ms), the weather and the '
+              'terrain are laid as they stand, and nothing is played for them',
+              4,
+              True,
+              7500,
+              {'terrain': 'grassy_terrain', 'weather': 'rain_dance'},
+              'terrain:grassy_terrain,terrain:grassy_terrain,weather:rain_dance,weather:rain_dance',
+              0],
+             ['…and drawn again from there, as after a resize: as it was',
+              {'terrain': 'grassy_terrain', 'weather': 'rain_dance'},
+              'terrain:grassy_terrain,terrain:grassy_terrain,weather:rain_dance,weather:rain_dance',
+              0,
+              4],
+             ['hidden: nothing is tried, the wait begins again (ms)', None, True, 7500],
+             ['seen again, the wait over: the step above is tried', 3, 1, 5, 0, 3, False],
+             ['the page gone: no wait, and none asked for since', 3, False, 5]])
+        self.assertEqual(waits[0][1:], [True, 7500])
+        self.assertEqual(waits[1][1], {"terrain": "grassy_terrain", "weather": "rain_dance"})
+        self.assertEqual(waits[1][2:], [True, 1])
+        self.assertEqual(waits[2][2:], [True, 7500])
+        self.assertEqual(waits[3][1:], [4, True, 2])
+        self.assertEqual(waits[4][1:], [4, False, 1])
+        self.assertEqual(waits[5][1:], [4, True, 7500])
+        gone, back, again = waits[6], waits[7], waits[8]
+        self.assertEqual(gone[1:], [4, False, None, 0])
+        self.assertEqual(back[1:4], [4, True, 7500])
+        self.assertEqual(back[4], waits[1][1])
+        self.assertEqual(back[5], "terrain:grassy_terrain,terrain:grassy_terrain,weather:rain_dance,weather:rain_dance")
+        self.assertEqual(back[6], 0)
+        self.assertEqual(again[1:], [back[4], back[5], 0, 4])
+        self.assertEqual(waits[9][2:], [True, 7500])
+        self.assertEqual(waits[10][1:], [3, 1, 5, 0, 3, False])
+        self.assertEqual(waits[11][1:], [3, False, 5])
+
+    def test_the_canvases_are_capped_in_pixels_where_the_theme_has_the_second_pack(self):
+        """(规范 4.2: 控制 DPR 和画布像素总量)  Where the theme has the second pack a canvas is drawn on at most 4,194,304 pixels
+        (4096 by 1024), whatever the device's density: a window 1840 by 880 at density 2, 6.48 million pixels as the first round draws
+        it, is drawn at 1.61 to a pixel -- 4.19 million; never under one; a desk's table and a phone's are under the cap and are drawn
+        as before.  Without the second pack, or with the quality stepped down (a pixel to a pixel), as the first round does."""
+        fit = self.pieces["ladder_fit"]
+        self.assertEqual(fit,             [[4194304, "a desk's table, 948 by 473, density 2, the second pack", [2, 1896, 946, 1.794]],
+             ['the same without the second pack', [2, 1896, 946, 1.794]],
+             ['a window 1840 by 880, density 2, the second pack', [1.6094582104625446, 2961, 1416, 4.193]],
+             ['the same without the second pack', [2, 3680, 1760, 6.477]],
+             ['1840 by 880, quality 0.75 (a pixel to a pixel, as the first round does)', [1, 1840, 880, 1.619]],
+             ['2560 by 1440, density 1', [1, 2560, 1440, 3.686]],
+             ['3840 by 2160, density 1: never under one', [1, 3840, 2160, 8.294]],
+             ["a phone's table, 390 by 560, density 3", [2, 780, 1120, 0.874]]])
+        self.assertEqual(fit[0][0], 4194304)
+        self.assertEqual(fit[0][2], fit[1][1])
+        self.assertEqual(fit[2][1][3], 4.193)
+        self.assertLessEqual(fit[2][1][1] * fit[2][1][2], 4194304)
+        self.assertEqual(fit[3][1], [2, 3680, 1760, 6.477])
+        self.assertEqual(fit[4][1][:2], [1, 1840])
+        self.assertEqual([one[1][:2] for one in fit[5:8]], [[1, 2560], [1, 3840], [2, 780]])
+
+    def test_the_caches_keep_what_is_in_use_and_let_the_rest_go_on_a_page_short_of_power(self):
+        """(规范 4.2: 缓存以当前活跃集合为底线，回收不活跃资源; 单独记录常驻角色图集数量)  The canvas over the table: in use are the pictures
+        of the effects that play or wait, and those of what stands (each standing entry names its picture); on a page that keeps twelve
+        the oldest picture that nothing uses is let go of -- never the one that came -- and where every one is in use all stay; a page
+        with room keeps them all; a picture let go of is asked for again, once; one that cannot be read is not asked for again.  The
+        field: on a page short of power four pictures of the second pack at most, those of what stands and of what is going out aside
+        (the floor); the weather's own are asked for again when it comes back.  How many different pictures what stands draws is said
+        apart (``resident``).  Every picture that came, and every one that could not be read, asked the show for a frame once."""
+        front, pictures = self.pieces["ladder_front"], self.pieces["ladder_pictures"]
+        self.assertEqual(front,             [['what is in use: the pictures of the jobs and of what stands; how many different ones what stands draws',
+              ['p1', 'p2', 'spikes', 'spikes', 'flame', 'chain_strip'],
+              3],
+             ['thirteen pictures came on a page that keeps twelve; p2 is played, p3 stands',
+              ['p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8', 'p9', 'p10', 'p11', 'p12', 'p13'],
+              ['p2', 'p3']],
+             ['and seven more came',
+              ['p2', 'p3', 'p11', 'p12', 'p13', 'p14', 'p15', 'p16', 'p17', 'p18', 'p19', 'p20']],
+             ['p2 and p3 drawn from, then p21 came: the oldest that nothing uses goes',
+              ['p12', 'p13', 'p14', 'p15', 'p16', 'p17', 'p18', 'p19', 'p20', 'p2', 'p3', 'p21']],
+             ['every picture in use, and another came: all stay', 13, 13],
+             ['nothing uses the others any more, and one more came: twelve again, the oldest first',
+              ['p14', 'p15', 'p16', 'p17', 'p18', 'p19', 'p20', 'p2', 'p3', 'p21', 'p22', 'p23']],
+             ['p13, let go of above, is asked for again -- once for two asks -- and is not here meanwhile',
+              1,
+              12,
+              False],
+             ['…and is here: the oldest that nothing uses went for it',
+              ['p15', 'p16', 'p17', 'p18', 'p19', 'p20', 'p2', 'p3', 'p21', 'p22', 'p23', 'p13']],
+             ['a page with room keeps them all', 20],
+             ['a picture that cannot be read: the show is asked for its frame all the same, and it is not asked for '
+              'again',
+              1,
+              True,
+              None,
+              0],
+             ['every picture that came to these pages, and the one that could not be read, asked the show for a frame '
+              'once',
+              45,
+              45]])
+        self.assertEqual(pictures,             [['nothing stands: nothing is asked for', 0, [], None],
+             ['the sun is set: its rays are asked for', ['sun_rays'], ['sun_rays']],
+             ['rain and grass, both here: three pictures',
+              ['grass', 'rain_clouds', 'sun_rays'],
+              ['sun_rays', 'rain_clouds', 'grass']],
+             ['snow and the electric terrain set: their pictures are asked for', ['snowflakes', 'electric_grid']],
+             ['the flakes are here: four pictures stay',
+              ['grass', 'rain_clouds', 'snowflakes', 'sun_rays'],
+              ['sun_rays', 'rain_clouds', 'grass', 'snowflakes']],
+             ["the grid is here, a fifth: the sun's rays, that nothing stands on, are let go of",
+              ['electric_grid', 'grass', 'rain_clouds', 'snowflakes'],
+              ['rain_clouds', 'grass', 'snowflakes', 'electric_grid'],
+              False],
+             ['the sun again while the snow goes out: its rays are asked for again', ['sun_rays']],
+             ["…and here: the rain's clouds are let go of, the snow's flakes stay while it goes",
+              ['electric_grid', 'grass', 'snowflakes', 'sun_rays'],
+              ['grass', 'electric_grid', 'snowflakes', 'sun_rays'],
+              ['sun_rays', 'electric_grid', 'snowflakes']],
+             ['the snow is gone: two pictures stand on nothing and stay till a fifth comes',
+              ['electric_grid', 'grass', 'snowflakes', 'sun_rays'],
+              ['grass', 'snowflakes', 'sun_rays', 'electric_grid'],
+              ['sun_rays', 'electric_grid']],
+             ['the sandstorm and the psychic terrain: dust and sigil are asked for', ['dust_cloud', 'psychic_sigil']],
+             ['both here: the grass and the flakes, the oldest, are let go of',
+              ['dust_cloud', 'electric_grid', 'psychic_sigil', 'sun_rays'],
+              ['sun_rays', 'electric_grid', 'dust_cloud', 'psychic_sigil']],
+             ['the rain asked for, and its picture cannot be read: the show is asked for its frame all the same',
+              1,
+              1,
+              {'rain_clouds': True},
+              []],
+             ['…and it is not asked for again', 0],
+             ['a page with room: every picture stays',
+              5,
+              ['sun_rays', 'rain_clouds', 'grass', 'snowflakes', 'electric_grid']],
+             ['every picture that came to these fields, and the one that could not be read, asked the show for a frame '
+              'once',
+              14,
+              14]])
+        self.assertEqual(front[0][1], ["p1", "p2", "spikes", "spikes", "flame", "chain_strip"])
+        self.assertEqual(front[0][2], 3)
+        self.assertEqual(len(front[1][1]), 12)
+        self.assertEqual("p1" in front[1][1], False)
+        self.assertEqual(front[1][2], ["p2", "p3"])
+        self.assertEqual(front[4][1:], [13, 13])
+        self.assertEqual(front[6][1:], [1, 12, False])
+        self.assertEqual(front[8][1], 20)
+        self.assertEqual(front[9][1:], [1, True, None, 0])
+        self.assertEqual(front[10][1], front[10][2])
+        self.assertEqual(pictures[0][1], 0)
+        self.assertEqual(pictures[5][1:3], [["electric_grid", "grass", "rain_clouds", "snowflakes"], ["rain_clouds", "grass", "snowflakes", "electric_grid"]])
+        self.assertEqual(pictures[5][3], False)
+        self.assertEqual(pictures[7][1], ["electric_grid", "grass", "snowflakes", "sun_rays"])
+        self.assertEqual(pictures[11][1:], [1, 1, {"rain_clouds": True}, []])
+        self.assertEqual(pictures[12][1], 0)
+        self.assertEqual(pictures[13][1], 5)
+        self.assertEqual(pictures[14][1], pictures[14][2])
+
+    def test_the_weather_and_what_stands_are_decoded_first_and_a_late_picture_gets_its_frame(self):
+        """(规范 4.2: 初始解码优先当前天气和在场状态)  On a page's first model the pictures of the weather and the terrain it lay are
+        asked for first, then those of what stands over the seats (the strike a hazard will need, its own picture, the chains' strip),
+        and the kit's four common atlases last -- until now these were asked for as the kit was given, before all of those.  The next
+        model asks for nothing again; a canvas given its kit anew asks for what stands as the next model is read (the weather's
+        pictures are the field's own and stay); the show given the kit anew asks for the common four once more.  A picture that comes,
+        or that is known not to come, makes the canvas ask the show for the frame that draws it: where nothing else moves no other
+        frame came before the next model.  ``data-show`` says the step and whether the page waits there, how many pictures the canvas
+        over the table has decoded, and how many different ones what stands draws."""
+        pieces = self.pieces
+        self.assertEqual(pieces["ladder_first"],             [["the first model: rain, the grassy terrain, spikes over AI1, AI3 chained -- the weather's pictures, then "
+              "what stands, then the kit's common four",
+              ['rain_clouds', 'grass', 'spike_strike', 'chain_strip', 'spikes', 'slash', 'dodge', 'heal', 'impact']],
+             ['the second model: nothing is asked for again', 0],
+             ["…what stands asks again as the next model is read; the weather's pictures are the field's own and stay",
+              ['chain_strip', 'spikes']],
+             ['two pictures came: a frame is asked for at each', 2],
+             ["the show given the kit anew: the standing pictures, then the four common ones, again; the weather's "
+              "pictures are the field's own and are still here",
+              ['chain_strip', 'spikes', 'slash', 'dodge', 'heal', 'impact']],
+             ['and once only', 0]])
+        self.assertEqual(pieces["ladder_wake"],             [['the canvas over the table and the field each say a picture came', 2],
+             ['a model drawn asks for a frame of its own', 1]])
+        self.assertEqual(pieces["ladder_data"],             [['after the first model, the strip not here yet',
+              'data-show',
+              {'atlases': 0,
+               'frames': 0,
+               'level': 'standard',
+               'longest': 0,
+               'lost': 0,
+               'playing': 0,
+               'quality': 1,
+               'resident': 2,
+               'step': 0,
+               'waiting': False}],
+             ['the strip here, three steps down',
+              {'atlases': 1,
+               'frames': 0,
+               'level': 'standard',
+               'longest': 0,
+               'lost': 0,
+               'playing': 0,
+               'quality': 1,
+               'resident': 2,
+               'step': 3,
+               'waiting': False}],
+             ['the last step: nothing moves, and the page waits there for the step above',
+              {'atlases': 1,
+               'frames': 0,
+               'level': 'standard',
+               'longest': 0,
+               'lost': 0,
+               'playing': 0,
+               'quality': 1,
+               'resident': 2,
+               'step': 4,
+               'waiting': True}]])
+        first = pieces["ladder_first"]
+        self.assertEqual(first[0][1], ["rain_clouds", "grass", "spike_strike", "chain_strip", "spikes", "slash", "dodge", "heal", "impact"])
+        self.assertEqual(first[1][1], 0)
+        self.assertEqual(first[2][1], ["chain_strip", "spikes"])
+        self.assertEqual(first[3][1], 2)
+        self.assertEqual(first[4][1], ["chain_strip", "spikes", "slash", "dodge", "heal", "impact"])
+        self.assertEqual(first[5][1], 0)
+        self.assertEqual(pieces["ladder_wake"], [["the canvas over the table and the field each say a picture came", 2], ["a model drawn asks for a frame of its own", 1]])
+        self.assertEqual(pieces["ladder_data"][0][2]["resident"], 2)
+        self.assertEqual(pieces["ladder_data"][0][2]["atlases"], 0)
+        self.assertEqual([pieces["ladder_data"][0][2][key] for key in ("step", "waiting")], [0, False])
+        self.assertEqual(pieces["ladder_data"][1][1], {"atlases": 1, "frames": 0, "level": "standard", "longest": 0, "lost": 0, "playing": 0,
+                                                      "quality": 1, "resident": 2, "step": 3, "waiting": False})
+        self.assertEqual(pieces["ladder_data"][2][1], {"atlases": 1, "frames": 0, "level": "standard", "longest": 0, "lost": 0, "playing": 0,
+                                                      "quality": 1, "resident": 2, "step": 4, "waiting": True})
+
+    def test_the_chains_are_woven_oval_links_where_the_strip_cannot_be_had(self):
+        """(规范 6.1: 锁链回退椭圆链节)  Where the theme has the second pack the strips stand over every chained seat whether or not the
+        pack's ``chain_strip`` can be had.  Its picture on its way: nothing is drawn yet.  The picture cannot be read, or the catalog
+        has none: the same two strips across the picture, at the same 0.94, each a chain of steel ovals with a dark edge, every link
+        drawn again where it passes over the one before it (the lower half of their meeting for one link, the upper half for the
+        next): 33 ovals to a strip over a portrait 100 by 120 (17 links, 16 of them drawn again over the next), 55 over a
+        sprite 100 by 50.  A theme with the first pack alone: nothing
+        stands for the chains."""
+        links = self.pieces["ladder_links"]
+        self.assertEqual(links,             [["the pack's strip here",
+              {'alpha': 0.94,
+               'clips': 3,
+               'first': [],
+               'inks': {},
+               'keys': ['bound:AI1', 'bound:AI3'],
+               'last': [],
+               'links': 0,
+               'picture': 'chain_strip',
+               'still': True,
+               'strokes': 0,
+               'tiles': 12,
+               'widths': []}],
+             ['the strip on its way: nothing yet',
+              {'alpha': 1,
+               'clips': 1,
+               'first': [],
+               'inks': {},
+               'keys': ['bound:AI1', 'bound:AI3'],
+               'last': [],
+               'links': 0,
+               'picture': 'chain_strip',
+               'still': True,
+               'strokes': 0,
+               'tiles': 0,
+               'widths': []}],
+             ["the strip cannot be read: links of the page's own",
+              {'alpha': 0.94,
+               'clips': 89,
+               'first': [['ellipse', -83.13, 0, 12.9, 6.14, 0, 0, 6.28],
+                         ['ellipse', -73.07, 0, 12.9, 6.14, 0, 0, 6.28],
+                         ['ellipse', -63.01, 0, 12.9, 6.14, 0, 0, 6.28],
+                         ['ellipse', -52.94, 0, 12.9, 6.14, 0, 0, 6.28]],
+               'inks': {'#14161c': 176, '#b4bfce': 176},
+               'keys': ['bound:AI1', 'bound:AI3'],
+               'last': [['ellipse', 46.83, 0, 5.38, 2.56, 0, 0, 6.28], ['ellipse', 51.03, 0, 5.38, 2.56, 0, 0, 6.28]],
+               'links': 176,
+               'picture': 'chain_strip',
+               'still': True,
+               'strokes': 352,
+               'tiles': 0,
+               'widths': [['width', 2.4576000000000002],
+                          ['width', 1.10592],
+                          ['width', 2.4576000000000002],
+                          ['width', 1.10592]]}],
+             ['a catalog without the strip: links all the same',
+              {'alpha': 0.94,
+               'clips': 89,
+               'first': [['ellipse', -83.13, 0, 12.9, 6.14, 0, 0, 6.28],
+                         ['ellipse', -73.07, 0, 12.9, 6.14, 0, 0, 6.28],
+                         ['ellipse', -63.01, 0, 12.9, 6.14, 0, 0, 6.28],
+                         ['ellipse', -52.94, 0, 12.9, 6.14, 0, 0, 6.28]],
+               'inks': {'#14161c': 176, '#b4bfce': 176},
+               'keys': ['bound:AI1', 'bound:AI3'],
+               'last': [['ellipse', 46.83, 0, 5.38, 2.56, 0, 0, 6.28], ['ellipse', 51.03, 0, 5.38, 2.56, 0, 0, 6.28]],
+               'links': 176,
+               'picture': 'chain_strip',
+               'still': True,
+               'strokes': 352,
+               'tiles': 0,
+               'widths': [['width', 2.4576000000000002],
+                          ['width', 1.10592],
+                          ['width', 2.4576000000000002],
+                          ['width', 1.10592]]}],
+             ['a theme with the first pack alone: nothing stands for the chains',
+              {'alpha': 1,
+               'clips': 1,
+               'first': [],
+               'inks': {},
+               'keys': [],
+               'last': [],
+               'links': 0,
+               'strokes': 0,
+               'tiles': 0,
+               'widths': []}]])
+        self.assertEqual([one[0] for one in links], ["the pack's strip here", "the strip on its way: nothing yet", "the strip cannot be read: links of the page's own",
+                                                    "a catalog without the strip: links all the same", "a theme with the first pack alone: nothing stands for the chains"])
+        strip, waiting, woven, catalog, first = (one[1] for one in links)
+        self.assertEqual((strip["tiles"], strip["links"]), (12, 0))
+        self.assertEqual((waiting["tiles"], waiting["links"], waiting["alpha"]), (0, 0, 1))
+        self.assertEqual([one["keys"] for one in (strip, waiting, woven, catalog)], [["bound:AI1", "bound:AI3"]] * 4)
+        self.assertEqual(first["keys"], [])
+        self.assertEqual(woven, catalog)
+        self.assertEqual((woven["links"], woven["strokes"], woven["clips"], woven["tiles"]), (176, 352, 89, 0))
+        self.assertEqual(woven["inks"], {"#14161c": 176, "#b4bfce": 176})
+        self.assertEqual(woven["first"][0], ["ellipse", -83.13, 0, 12.9, 6.14, 0, 0, 6.28])
+        self.assertEqual(woven["last"][-1], ["ellipse", 51.03, 0, 5.38, 2.56, 0, 0, 6.28])

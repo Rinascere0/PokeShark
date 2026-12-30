@@ -3000,6 +3000,8 @@
     var FX_PRELOAD = ['slash', 'dodge', 'heal', 'impact'];
     /* asked for as soon as the kit is known; every other atlas when something is first played with it */
     var FX_IMAGES_LOW = 12;
+    /* of the second pack's pictures the FIELD keeps decoded on a page short of power, those of what stands aside (the floor) */
+    var FX_FIELD_PICTURES_LOW = 4;
     /* atlases kept decoded on a page that is short of power (about 3 MiB each); all of them elsewhere */
     var FX_SIZE_MOST = 230, FX_SIZE_LEAST = 64, FX_SIZE_SHARE = 0.5, FX_SIZE_PLATE = 1.75;
     /* an effect is drawn about half the short side of the field -- 160 to 230 px on a desk, never under 64 on a phone --,
@@ -3053,6 +3055,22 @@
      * a breath after it */
     var FX_WATCH = 90;
     /* frames a step of the page's quality is judged over (by the middle one of them: one long frame decides nothing) */
+    var FX_WATCH_LEAST = 12, FX_WATCH_MS = 1500;
+    /* where the second round's field is drawn a window is over sooner: its frames have taken this long and are at least so many (a page at
+       seven frames a second must not wait twelve seconds for every step of the ladder; one long frame still decides nothing) */
+    var FX_STEPS = 4;
+    /* how far a page steps the second round's field down when its frames come late or its show costs more than a frame's budget (the spec's
+       4.2: 低配依次关闭虚化与尘团、降低前景密度、降低远景密度、静态化循环): 1 no cloud of dust of a sandstorm (nothing is drawn blurred on
+       this page), 2 half the room in the air, 3 half the room on the ground and three fifths of a terrain's own life, 4 what loops stands
+       still; a page short of power from the start begins at 1 */
+    var FX_FRAME_BUDGET = 8;
+    /* what a frame of the show's own may cost at most (ms; the spec's 4.2: 8 ms 作为演出代码单帧执行预算): a window of frames whose middle
+       one cost more takes the page one step down the ladder, were its frames on time */
+    var FX_CALM = 5, FX_CALM_MOST = 80;
+    /* how many windows of frames in a row, come on time and costing little, take the page one step up again: five after a quiet start, twice
+       as many after every fall (at most eighty: a page on the edge of its budget does not swing between two steps), halved once a step up held */
+    var FX_CANVAS_MOST = 4194304;
+    /* the pixels a canvas is drawn on at most where the theme has the second pack (4096 by 1024: 16 MiB a canvas), whatever the device's density */
     var FX_FONT = '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif';
     var FX_DAMAGE = '#ff9876', FX_RECOVERED = '#afea99', FX_SHIELD = '#84c9ff', FX_MISSED = '#d3d6cc', FX_OUTLINE = '#152720';
     var FX_GOLD = '#e9cb84', FX_LINK = 'rgba(214, 184, 121, 0.6)';
@@ -3175,6 +3193,8 @@
     FxCanvas.prototype.fit = function () {
         var box = this.canvas.getBoundingClientRect();
         var dpr = this.state.quality < 1 ? 1 : Math.min(root.devicePixelRatio || 1, 2);
+        if (this.kit && this.kit.r2 && box.width * box.height * dpr * dpr > FX_CANVAS_MOST) dpr = Math.max(1, Math.sqrt(FX_CANVAS_MOST / (box.width * box.height)));
+        /* where the theme has the second pack a canvas is drawn on at most FX_CANVAS_MOST pixels (the spec's 4.2: 控制 DPR 和画布像素总量) */
         var width = Math.max(1, Math.round(box.width * dpr)), height = Math.max(1, Math.round(box.height * dpr));
         this.box = {left: box.left, top: box.top, width: box.width, height: box.height};
         this.dpr = dpr;
@@ -3278,21 +3298,52 @@
         if (this.loading[id] || this.failed[id]) return;
         image = new Image();
         this.loading[id] = image;
-        image.onerror = function () { delete fx.loading[id]; fx.failed[id] = true; };
+        image.onerror = function () { delete fx.loading[id]; fx.failed[id] = true; fx.came(); };
         image.src = artUrl(this.base, entry.file);
         if (!image.decode) {
             image.onload = function () { delete fx.loading[id]; fx.keep(id, image); };
             return;
         }
         image.decode().then(function () { delete fx.loading[id]; fx.keep(id, image); },
-                            function () { delete fx.loading[id]; fx.failed[id] = true; });
+                            function () { delete fx.loading[id]; fx.failed[id] = true; fx.came(); });
+    };
+
+    /** The pictures in use now, which stay (the spec's 4.2: 缓存以当前活跃集合为底线): those of the effects that wait for theirs or are
+     *  playing, and those of what stands over the table (``picture`` of a standing entry). */
+    BattleFx.prototype.floor = function () {
+        var floor = [];
+        this.jobs.forEach(function (job) { if (job.effect) floor.push(job.sweep || job.effect); });
+        this.standing.forEach(function (one) { if (one.picture) floor.push(one.picture); });
+        return floor;
+    };
+
+    /** How many different pictures what stands over the table draws -- the resident atlases of the seats' states (the spec's 4.2: 单独记录
+     *  常驻角色图集数量). */
+    BattleFx.prototype.resident = function () {
+        var found = [];
+        this.standing.forEach(function (one) { if (one.picture && found.indexOf(one.picture) < 0) found.push(one.picture); });
+        return found.length;
     };
 
     BattleFx.prototype.keep = function (id, image) {
         this.images[id] = image;
         this.order.push(id);
-        var most = this.state.low ? FX_IMAGES_LOW : Infinity;
-        while (this.order.length > most) delete this.images[this.order.shift()];
+        var most = this.state.low ? FX_IMAGES_LOW : Infinity, floor, at;
+        while (this.order.length > most) {
+            /* the least recently used picture that nothing uses goes -- never the one that came, which was asked for --; where every
+               one is in use all stay (the active set is the floor) */
+            floor = this.floor();
+            floor.push(id);
+            for (at = 0; at < this.order.length && floor.indexOf(this.order[at]) >= 0; at += 1) {}
+            if (at >= this.order.length) break;
+            delete this.images[this.order.splice(at, 1)[0]];
+        }
+        this.came();
+    };
+
+    /** A picture came, or is known not to come: the show is asked for the frame that draws what waited for it (``onPicture``). */
+    BattleFx.prototype.came = function () {
+        if (this.onPicture) this.onPicture();
     };
 
     BattleFx.prototype.preload = function (ids) {
@@ -3718,7 +3769,10 @@
      * 10: nothing moves with the dynamic field off, in 极速 or where nothing is to move); what stands -- the texture and the
      * tint -- wherever the dynamic field is on, still; nothing at all where it is off. */
     FieldFx.prototype.alive = function () {
-        return !!(this.kit && this.state.ambient && this.state.mode !== 'fast' && !this.state.reduced);
+        /* the last step of the ladder too (the spec's 4.2: 静态化循环): what stands is drawn, nothing that loops moves -- the second
+           round's field alone; told to keep the first round's, the page has its life as it always did */
+        return !!(this.kit && this.state.ambient && this.state.mode !== 'fast' && !this.state.reduced &&
+                  ((this.state.step || 0) < FX_STEPS || !this.second()));
     };
 
     /** Whether another frame is to be asked for: the table's quiet life, or a layer coming or going -- where the field
@@ -4119,12 +4173,75 @@
      * would have drawn is left out, and nothing else. */
     FieldFx.prototype.picture = function (name) {
         var fx = this, entry = textureOf(this.kit, name) || atlasOf(this.kit, name), image;
-        if (!entry || this.pictures[name] || this.asked[name] || !root.Image) return;
+        if (!entry || !root.Image) return;
+        if (this.pictures[name]) {
+            this.touched(name);                                // drawn from: the last used
+            return;
+        }
+        if (this.asked[name]) return;
         image = new Image();
         this.asked[name] = true;
-        image.onload = function () { fx.pictures[name] = image; fx.underKey = ''; };
-        image.onerror = function () { fx.missed = fx.missed || {}; fx.missed[name] = true; };
+        image.onload = function () { fx.asked[name] = false; fx.pictures[name] = image; fx.underKey = ''; fx.touched(name); fx.came(); };
+        image.onerror = function () { fx.missed = fx.missed || {}; fx.missed[name] = true; fx.came(); };
         image.src = artUrl(this.base, entry.file);
+    };
+
+    /** ``name`` was drawn from, or has come: it is the last used of the second pack's pictures on this page.  Where the page is short of
+     *  power at most ``FX_FIELD_PICTURES_LOW`` of them stay decoded (the spec's 4.2: 回收不活跃资源): the least recently used that no layer
+     *  stands on is let go of, and asked for again when one does; those of what stands and of what is going out are the floor (the spec's
+     *  4.2: 缓存以当前活跃集合为底线). */
+    FieldFx.prototype.touched = function (name) {
+        var floor, at;
+        this.pictureOrder = this.pictureOrder || [];
+        if (this.pictureOrder[this.pictureOrder.length - 1] !== name) {
+            this.pictureOrder = this.pictureOrder.filter(function (one) { return one !== name; }).concat([name]);
+        }
+        if (!this.state.low) return;
+        while (this.pictureOrder.length > FX_FIELD_PICTURES_LOW) {
+            floor = this.floor();
+            floor.push(name);                                  // the one that came, or was drawn from: never the first to go
+            for (at = 0; at < this.pictureOrder.length && floor.indexOf(this.pictureOrder[at]) >= 0; at += 1) {}
+            if (at >= this.pictureOrder.length) break;        // every picture is in use: all stay
+            delete this.pictures[this.pictureOrder.splice(at, 1)[0]];
+        }
+    };
+
+    /** The pictures of the second pack a layer draws: its own, and the snow's flakes or the sandstorm's clouds of dust.  ``texture`` is
+     *  the layer's visual key (``rain``, ``snow`` ...). */
+    function picturesOf(texture) {
+        var names = FIELD_PICTURE[texture] ? [FIELD_PICTURE[texture]] : [];
+        if (texture === 'snow') names.push('snowflakes');
+        if (texture === 'sand') names.push('dust_cloud');
+        return names;
+    }
+
+    /** The pictures of what stands and of what is going out: each layer's own, the snow's flakes, the sandstorm's clouds of dust. */
+    FieldFx.prototype.floor = function () {
+        var floor = [];
+        this.layers.forEach(function (one) { floor = floor.concat(picturesOf(one.texture)); });
+        return floor;
+    };
+
+    /** Ask for the pictures of what stands and of what is going out: as the field is laid on a page's first model -- before the kit's
+     *  common atlases (``Show.draw``; the spec's 4.2: 初始解码优先当前天气) -- and at every frame of its still part. */
+    FieldFx.prototype.ask = function () {
+        var page = this;
+        this.floor().forEach(function (name) { page.picture(name); });
+    };
+
+    /** Ask for the pictures of the weather and the terrain ``Show.draw`` is about to lay on a page's first model: before all else that
+     *  is decoded for that model -- what stands over the seats, the kit's common atlases (the spec's 4.2: 初始解码优先当前天气).
+     *  ``field`` is what ``fieldNow`` read of the model: ``weather`` and ``terrain``, the ids of their cards, null for none. */
+    FieldFx.prototype.askAhead = function (field) {
+        var page = this;
+        [WEATHER_FX[field.weather], TERRAIN_FX[field.terrain]].forEach(function (texture) {
+            if (texture) picturesOf(texture).forEach(function (name) { page.picture(name); });
+        });
+    };
+
+    /** A picture came, or is known not to come: the show is asked for the frame that draws it (``onPicture``). */
+    FieldFx.prototype.came = function () {
+        if (this.onPicture) this.onPicture();
     };
 
     /** Whether the field is drawn the second round's way (the spec's 4): the theme has the second pack and the show was not
@@ -4140,9 +4257,11 @@
     };
 
     /** The place a frame may take on this page -- ``ground``, ``air`` or ``room`` (the near places kept for a terrain) --, less
-     * where the page is short of power or has stepped its show down (``quality``). */
+     * where the page has stepped the field down its ladder (``step``: the air thinned from its second step, the ground from its third;
+     * the spec's 4.2) or has stepped its show down (``quality``). */
     FieldFx.prototype.room = function (name) {
-        return Math.round(FX_FIELD_MOST[name][this.small() ? 1 : 0] * (this.state.low ? 0.5 : 1) * this.state.quality);
+        var step = this.state.step || 0;
+        return Math.round(FX_FIELD_MOST[name][this.small() ? 1 : 0] * (name === 'ground' ? (step < 3 ? 1 : 0.5) : (step < 2 ? 1 : 0.5)) * this.state.quality);
     };
 
     /** How strongly a layer is drawn at ``time``: coming in over 350 ms, going out over 400. */
@@ -4152,10 +4271,11 @@
 
     /** What may be drawn in the frame at ``time`` under the budget (the spec's 4.2): on the ground the far particles of the
      * weather and what moves on a terrain; in the air the terrain's near particles first -- never more than the room kept for
-     * them -- and then the weather's kinds, scaled into what is left.  Two weathers in a crossfade share it all.  A page short
-     * of power goes without the clouds of dust first (the spec's 4.2) and has half the room everywhere. */
+     * them -- and then the weather's kinds, scaled into what is left.  Two weathers in a crossfade share it all.  The ladder of a page whose frames come late (the spec's 4.2; ``step``): it goes
+     * without the clouds of dust first, then has half the room in the air, then half the room on the ground and three fifths of a
+     * terrain's own life, then nothing that loops moves (``alive``). */
     FieldFx.prototype.plan = function (time) {
-        var page = this, plan = {ground: [], air: []}, weather = [], thin = !!this.state.low;
+        var page = this, plan = {ground: [], air: []}, weather = [], step = this.state.step || 0, thin = step >= 1, spare = step >= 3;
         this.layers.forEach(function (one) {
             var strength = page.strength(one, time), kind = one.texture;
             if (strength <= 0) return;
@@ -4165,9 +4285,9 @@
                     weather.push({name: kind, part: part, count: thin && kind === 'sand' && part === 2 ? 0 : count, alpha: strength});
                 });
             } else {
-                /* a page short of power: no cloud of dust of a sandstorm, three fifths of a terrain's own life, half the room
-                 * in the air and on the ground -- a terrain's fog is what shows it, so none of it is left out whole */
-                plan.ground.push({name: kind, count: thin ? Math.round((FIELD_LIFE[kind] || 0) * 0.6) : FIELD_LIFE[kind] || 0, alpha: strength});
+                /* from the ladder's third step three fifths of a terrain's own life and half the room on the ground (``room``) --
+                 * a terrain's fog is what shows it, so none of it is left out whole */
+                plan.ground.push({name: kind, count: spare ? Math.round((FIELD_LIFE[kind] || 0) * 0.6) : FIELD_LIFE[kind] || 0, alpha: strength});
                 if (TERRAIN_AIR[kind]) plan.air.push({name: kind, part: 0, count: Math.min(TERRAIN_AIR[kind], page.room('room')), alpha: strength});
             }
         });
@@ -4715,11 +4835,7 @@
         var key = JSON.stringify(['2', w, h, this.dpr, this.small(), this.state.low, still, this.layers.map(function (one) {
             return [one.slot, one.kind, !FIELD_PICTURE[one.texture] || !!page.pictures[FIELD_PICTURE[one.texture]], page.strength(one, time).toFixed(2)];
         })]);
-        this.layers.forEach(function (one) {
-            if (FIELD_PICTURE[one.texture]) page.picture(FIELD_PICTURE[one.texture]);
-            if (one.texture === 'snow') page.picture('snowflakes');
-            if (one.texture === 'sand') page.picture('dust_cloud');
-        });
+        this.ask();
         if (key !== this.underKey) {
             this.underKey = key;
             if (!this.under) this.under = document.createElement('canvas');
@@ -4988,6 +5104,8 @@
         function entry(one) {
             var going = one.going !== undefined;
             list.push({key: 'slot:' + one.seat + ':' + one.slot + ':' + one.kind + (going ? ':out' : ''), still: still, seat: one.seat,
+                       picture: one.kind,
+                       /* the picture it draws, where it is one of the canvas': asked for as the list is made, never let go of while it stands */
                        slot: one.slot, kind: one.kind, going: one.going, since: one.since,
                        draw: function (context, fx, time) {
                            if (going && show.real - one.going >= SLOT_FADE) {
@@ -5212,7 +5330,7 @@
         model.seats.forEach(function (seat) {
             if (!seat.alive) return;
             list.push(inList(sides, seat.id)
-                ? {key: 'hot:' + seat.id, still: still, seat: seat.id, draw: function (context, fx) { show.hotCard(context, fx, this); }}
+                ? {key: 'hot:' + seat.id, still: still, seat: seat.id, picture: 'flame', draw: function (context, fx) { show.hotCard(context, fx, this); }}
                 : {key: 'hot:dim:' + seat.id, still: true, seat: seat.id, draw: function (context, fx) { show.hotBystander(context, fx, this); }});
         });
         list.push({key: 'hot:edge', still: still, draw: function (context, fx) { show.hotEdge(context, fx); }});
@@ -5648,7 +5766,8 @@
         this.client = page.client;
         this.state = {
             mode: 'standard', reduced: false, low: false, quality: 1, ambient: true, mute: false, shake: true, slow: 1,
-            seats2: true, duel2: true,
+            seats2: true, duel2: true, step: 0,
+            /* how far the page has stepped the second round's field down (the spec's 4.2; ``FX_STEPS``) */
             /* the second round's hazards and auras, its hot-blood state: the page's switches (false: the first round's way) */
             font: FX_FONT, field: {left: 0, top: 0, width: 0, height: 0}, stage: null, mine: null
         };
@@ -5656,10 +5775,15 @@
          * the table stands */
         this.front = new BattleFx(page.nodes.fxFront, null, page.client.art, this.state);
         this.front.onSound = function (name) { show.sound(name); };     /* what a job carries (``sound``) is heard as its first frame is drawn */
+        /* a picture that a canvas waited for has come, or is known not to come: the frame that draws it is asked for.  Where nothing else
+           moves -- 极速, a page that asked that nothing move, the last step of the ladder -- no other frame came before the next model, and a
+           hazard's picture put on a seat while the player thinks stood empty until then */
+        this.front.onPicture = function () { show.wake(); };
         this.front.air = function (context, time) { show.breathe(context, time); };
         this.front.sweep = function (context, job, age) { show.sandSweep(context, job, age); };
         /* a job that is no atlas of its own (the sandstorm's toll) is drawn by the show's own way */
         this.back = new FieldFx(page.nodes.fxBack, null, page.client.art, this.state);
+        this.back.onPicture = function () { show.wake(); };          /* the weather's pictures: the same */
         this.sounds = new FxSounds(page.client.art, null);
         this.sounds.state = this.state;
         this.kit = undefined;
@@ -5673,6 +5797,17 @@
         this.frames = {count: 0, ms: 0, most: 0};
         /* how many frames were drawn, what they cost together and what the longest cost (ms): what a probe of the page reads */
         this.lens = [];
+        this.own = [];
+        /* what a frame of the show's own cost, window by window (``learn``): the ladder of the second round's field is judged by it too */
+        this.watched = 0;
+        /* how long the window's frames have taken (``learn``) */
+        this.calm = 0;
+        this.calmMost = FX_CALM;
+        this.risen = null;
+        /* the calm windows counted at the step the page is on, how many of them in a row a step up takes, and the step the page rose to
+           (null: none that it can fall back from) */
+        this.probing = null;
+        /* the wait at the last step of the ladder (``rest``) */
         this.timer = null;
         this.slowness = null;
         this.game = -1;
@@ -5728,6 +5863,7 @@
         this.front.standing = [];
         this.back.set(null, null);
         this.state.slow = 1;
+        this.rest();                    // a page at the last step of the ladder begins its wait for the step above as the game begins
     };
 
     Show.prototype.give = function (kit) {
@@ -5736,7 +5872,9 @@
         this.back.kit = kit || null;
         this.back.underKey = '';
         this.sounds.set(kit, this.client.art);
-        if (kit) this.front.preload(FX_PRELOAD);
+        this.warmed = false;
+        /* the kit's common atlases are asked for once the first model was read with it (``draw``): the weather and what stands on the
+           table ask for their pictures first (the spec's 4.2: 初始解码优先当前天气和在场状态) */
     };
 
     Show.prototype.dispose = function () {
@@ -5757,6 +5895,8 @@
         if (this.slowness) root.clearTimeout(this.slowness);
         (this.passed || []).forEach(function (id) { root.clearTimeout(id); });
         this.passed = [];
+        if (this.probing) root.clearTimeout(this.probing);      // the wait at the last step of the ladder (``rest``)
+        this.probing = null;
         this.timer = this.slowness = null;
     };
 
@@ -5802,6 +5942,11 @@
             dynamic environment off, or the first round's field asked for, they end; back, they begin again (the spec's 6.1) */
             this.sounds.loops(state.field2 ? this.field : null);
         state.low = state.low || !!(page.flows && page.flows()) || !!(root.navigator && root.navigator.hardwareConcurrency && root.navigator.hardwareConcurrency <= 4);
+        if (state.low && !state.lowFrom) {                     /* a page short of power from the start begins one step down the ladder
+            (no cloud of dust); what it measures from there decides the rest */
+            state.lowFrom = true;
+            if (!state.step) state.step = 1;
+        }
         state.font = (page.element && page.element.classList && page.element.classList.contains('has-font') ? DISPLAY + ', ' : '') + FX_FONT;
         if (page.element && page.element.classList) {
             /* the style sheet moves a card only under has-fx: the level is not 极速 and the page moves (the cards' own motion
@@ -5913,17 +6058,90 @@
      * frames are long, the page draws less (fewer particles, the canvases at a pixel to a pixel) and where they are cheap
      * again it draws what it did -- never skipping what says how an action came out. */
     Show.prototype.learn = function (cost, real) {
-        var mean;
+        var mean, own, step, most;
         if (this.state.reduced) return;
         this.lens.push(Math.max(cost, real));
-        if (this.lens.length < FX_WATCH) return;
+        this.own.push(cost);
+        this.watched += real;
+        if (this.lens.length < FX_WATCH && (!this.laddered() || this.lens.length < FX_WATCH_LEAST || this.watched < FX_WATCH_MS)) return;
         this.lens.sort(function (one, other) { return one - other; });
+        this.own.sort(function (one, other) { return one - other; });
         mean = this.lens[Math.floor(this.lens.length / 2)];
+        own = this.own[Math.floor(this.own.length / 2)];
         this.lens = [];
+        this.own = [];
+        this.watched = 0;
+        step = this.state.step || 0;
+        most = this.calmMost || FX_CALM;
+        if (this.laddered()) {
+            if (step < FX_STEPS && (mean > 30 || own > FX_FRAME_BUDGET)) {
+                /* a window of frames that came late, or whose show cost more than the budget of a frame (the spec's 4.2): the second round's
+                   field goes one step down its ladder before anything of the first round's own measure is given up.  A climb that fails -- the
+                   page falls back within ``FX_CALM`` calm windows of the step it rose to -- doubles the calm the next climb needs
+                   (``calmMost``): a page on the edge of its budget does not swing between two steps; a slide that goes on is not counted
+                   step by step */
+                if (this.risen === step && this.calm < FX_CALM) this.calmMost = Math.min(FX_CALM_MOST, most * 2);
+                this.state.step = step + 1;
+                this.calm = 0;
+                this.risen = null;
+                this.back.underKey = '';
+                this.rest();                                    // at the last step nothing moves: the page waits, then tries again
+                return;
+            }
+            /* on time, and the show's own share of the frame well within its budget: so many windows in a row take the page one step up
+               (``FX_CALM`` after a quiet start); held twice as long at the step it rose to, the page is trusted a little more */
+            this.calm = mean < 18.5 && own < FX_FRAME_BUDGET / 2 ? this.calm + 1 : 0;
+            if (this.risen !== null && this.calm === 2 * most) {
+                this.calmMost = Math.max(FX_CALM, Math.round(most / 2));
+                this.calm = 0;
+                this.risen = null;
+            } else if (step > 0 && this.calm === most) this.rise(step - 1);
+        }
         if (mean > 30 && this.state.quality > 0.5) this.state.quality = Math.max(0.5, this.state.quality - 0.25);
         else if (mean < 14 && this.state.quality < 1) this.state.quality = Math.min(1, this.state.quality + 0.25);
         else return;
         this.back.underKey = '';
+    };
+
+    /** Whether the second round's field is the one drawn on this page: then its ladder (``state.step``, ``FX_STEPS``) is what a slow page steps
+     *  down, before the first round's own measure. */
+    Show.prototype.laddered = function () {
+        return this.back.second();
+    };
+
+    /** One step up the ladder, to ``to``: by calm windows (``learn``) or by the wait at the last step (``tryAgain``).  The page is at a step it
+     *  rose to (``risen``) until it falls back or is trusted again. */
+    Show.prototype.rise = function (to) {
+        this.state.step = to;
+        this.calm = 0;
+        this.risen = to;
+        this.back.underKey = '';
+        this.rest();
+    };
+
+    /** The last step of the ladder: nothing moves, so no frame is drawn and nothing would be measured -- the page could never climb.  It waits
+     *  as long as ``calmMost`` calm windows take at sixty frames a second, then tries the step above (``tryAgain``): the field lives again and
+     *  is measured as any other; late again, it is back here -- a failed climb -- and waits twice as long.  At another step, or with nothing of
+     *  it to wait for, the wait that was set is taken back.  It is one of the show's timers: leaving the table ends it, and the next model read at
+     *  the table sets it again (``draw``).  Off the table or hidden, the step above is not tried: nothing would be measured there. */
+    Show.prototype.rest = function () {
+        var show = this;
+        if (this.probing) root.clearTimeout(this.probing);
+        this.probing = null;
+        if ((this.state.step || 0) < FX_STEPS) return;
+        this.probing = root.setTimeout(function () {
+            show.probing = null;
+            if (show.disposed) return;
+            if (show.live() && !(root.document && root.document.hidden)) show.tryAgain();
+            else show.rest();                                  // off the table or hidden: nothing would be measured; the wait begins again
+        }, (this.calmMost || FX_CALM) * FX_WATCH * 1000 / 60);
+    };
+
+    /** The wait at the last step is over: one step up, and a frame. */
+    Show.prototype.tryAgain = function () {
+        if (this.disposed || (this.state.step || 0) < FX_STEPS) return;
+        this.rise(FX_STEPS - 1);
+        this.wake();
     };
 
     // what the page asks of the show
@@ -5938,14 +6156,19 @@
             this.quiet();
             return;
         }
+        if ((this.state.step || 0) >= FX_STEPS && !this.probing) this.rest();   /* back at a table the page left at the last step, or after a banner
+            ended the wait: it begins again with the model read */
         this.measure();
         if (client.game !== this.game) {
             this.game = client.game;
             this.reset();
         }
+        if (!this.warmed && this.state.field2) this.back.askAhead(fieldNow(model));   /* a page's first model: the pictures of the weather and the terrain it lays, before all else that is decoded for it (the spec's 4.2: 初始解码优先当前天气) */
         this.poseAll(model);
         this.standing(model);
-        if (this.told === model.seq) return;
+        /* a model drawn again (a click, a resize) shows nothing anew: nothing is told twice -- save where the page left the table and came back
+           to the same game and the same model: off the table the field was let go of (``quiet``), and the model lays it again as it stands */
+        if (this.told === model.seq && this.before) return;
         this.told = model.seq;
         now = seatsNow(model);
         if (this.before) this.tell(model, now);
@@ -5954,11 +6177,19 @@
         /* what the model's news made (a 闪: the copy of a picture the canvas draws from now on) stands from this frame: the
          * list of what stands is made again after the news, not before it alone */
         this.standing(model);
+        if (!this.warmed) {                                     /* the first model read since the kit was given: now the kit's common atlases, after the
+            weather and what stands asked for their pictures (the spec's 4.2: 初始解码优先当前天气和在场状态) */
+            this.warmed = true;
+            if (this.kit) this.front.preload(FX_PRELOAD);
+        }
         this.wake();
         if (root.document) {
-            /* what a probe of the page reads off its element: the frames drawn, what was dropped for want of room */
+            /* what a probe of the page reads off its element: the frames drawn, what was dropped for want of room; the page's step down the
+               ladder (the spec's 4.2) and whether it waits there to try the step above; the pictures decoded on the canvas over the table,
+               and how many of them what stands draws (the spec's 4.2: 单独记录常驻角色图集数量) */
             this.page.element.setAttribute('data-show', JSON.stringify({frames: this.frames.count, longest: Math.round(this.frames.most),
-                lost: this.front.lost, playing: this.front.jobs.length, level: this.state.mode, quality: this.state.quality}));
+                lost: this.front.lost, playing: this.front.jobs.length, level: this.state.mode, quality: this.state.quality, step: this.state.step || 0,
+                waiting: !!this.probing, atlases: this.front.order.length, resident: this.front.resident()}));
         }
     };
 
@@ -6452,7 +6683,7 @@
         if (root.document) this.holes = this.reserved();        // where no air may be drawn (the second round's 4.1)
         /* the chains of every seat the model has chained, and those of a seat whose release is told but whose break has not
          * begun yet (the list is the show's to read where nothing is laid out) -- where the theme has the second pack */
-        if (textureOf(this.front.kit, 'chain_strip')) {
+        if (textureOf(this.front.kit, 'chain_strip') || (this.front.kit && this.front.kit.r2)) {   /* the strip, or links where it cannot be had */
             model.seats.forEach(function (seat) {
                 if (seat.states.some(function (one) { return one.id === 'chained'; })) list.push(show.bound(seat.id));
             });
@@ -6466,6 +6697,7 @@
         this.seatEntries(list);
         this.hotEntries(list);
         /* and the hot-blood state of the duel being resolved (the second round's 3.4) */
+        this.askPictures(list);
         if (!root.document) {
             this.front.standing = list;
             return;
@@ -6507,7 +6739,15 @@
                 show.ghost(context, fx, ghost, time);
             }});
         });
+        this.askPictures(list);
         this.front.standing = list;
+    };
+
+    /** What stands asks for the pictures it draws, as its list is made (the spec's 4.2: 初始解码优先在场状态): a page's first model asks for
+     *  them before the kit's common atlases do (``Show.draw``). */
+    Show.prototype.askPictures = function (list) {
+        var front = this.front;
+        list.forEach(function (one) { if (one.picture) front.need(one.picture); });
     };
 
     /** Where no air may be drawn (the second round's 4.1): the rectangles -- in the window's own coordinates -- of the parts of
@@ -7105,7 +7345,7 @@
      * for no frame for nothing. */
     Show.prototype.bound = function (id) {
         var show = this;
-        return {key: 'bound:' + id, seat: id, still: this.chainsWhole(id), draw: function (context, fx, time) {
+        return {key: 'bound:' + id, seat: id, picture: 'chain_strip', still: this.chainsWhole(id), draw: function (context, fx, time) {
             var since = show.bounds[id], age = since === undefined ? Infinity : time - since, whole = show.chainsWhole(id, time);
             show.strips(context, fx, id, whole ? 1 : age < FX_CHAIN_IN ? 0 : (age - FX_CHAIN_IN) / (FX_CHAIN_LOCK - FX_CHAIN_IN));
             this.still = whole;                 // said again at every frame: the lock was seen after the entry was made
@@ -7135,10 +7375,11 @@
     Show.prototype.strips = function (context, fx, id, seen) {
         /* two ``chain_strip`` of the second pack across the picture of the seat ``id``, clipped inside it, at ± the angle of
          * its diagonal, a 128th of its height thick (5 px at least, 19 at most), tiled along the way (the pack's own ``chain``) */
-        var rect = this.pictureRect(id), image, th, length, diagonal, index;
+        var rect = this.pictureRect(id), image, th, length, diagonal, index, strip = textureOf(fx.kit, 'chain_strip');
         fx.need('chain_strip');
         image = fx.images.chain_strip;
-        if (!rect || !image || seen <= 0) return;
+        /* the pack's strip is in the catalog and its picture is neither here nor known as unreadable: it is on its way -- nothing yet */
+        if (!rect || seen <= 0 || (!image && strip && !fx.failed.chain_strip)) return;
         th = Math.max(5, Math.min(19, rect.height * 0.128));
         length = th * 512 / 96;
         diagonal = Math.hypot(rect.width, rect.height);
@@ -7149,13 +7390,52 @@
         context.clip();
         context.translate(rect.x + rect.width / 2, rect.y + rect.height / 2);
         context.globalAlpha = 0.94 * seen;
-        [-1, 1].forEach(function (side) {
+        if (image) [-1, 1].forEach(function (side) {
             context.save();
             context.rotate(side * Math.atan2(rect.height, rect.width));
             for (index = -diagonal / 2; index < diagonal / 2; index += length) context.drawImage(image, index, -th / 2, length, th);
             context.restore();
         });
+        else this.links(context, rect, th, diagonal);         /* the pack's strip cannot be had: oval links of the page's own (the spec's 6.1) */
         context.restore();
+    };
+
+    /** The chains of a seat where the pack's ``chain_strip`` cannot be had (the catalog has none, or its picture cannot be read): the same
+     *  two strips across the picture, made of oval links of the page's own (the spec's 6.1: 锁链回退椭圆链节) -- steel ovals with a dark
+     *  edge, each through the one before it: over it above the strip and under it below, the next the other way round.  Drawn where
+     *  ``strips`` is: clipped inside the picture, about its middle, turned along one of its diagonals.  ``th`` the strip's thickness
+     *  (the pack's is as thick), ``diagonal`` its length. */
+    function link(context, x, along, across) {
+        context.beginPath();
+        context.ellipse(x, 0, along, across, 0, 0, Math.PI * 2);
+        context.strokeStyle = '#14161c';
+        context.lineWidth = Math.max(2, across * 0.4);
+        context.stroke();
+        context.strokeStyle = '#b4bfce';
+        context.lineWidth = Math.max(1, across * 0.18);
+        context.stroke();
+    }
+
+    Show.prototype.links = function (context, rect, th, diagonal) {
+        var along = th * 0.84, across = th * 0.4, pitch = along * 0.78, count = Math.ceil(diagonal / pitch) + 1, index, x;
+        [-1, 1].forEach(function (turn) {
+            context.save();
+            context.rotate(turn * Math.atan2(rect.height, rect.width));
+            context.lineJoin = 'round';
+            for (index = 0; index < count; index += 1) link(context, -diagonal / 2 + (index - 0.5) * pitch, along, across);
+            /* the weave: the link before is drawn again where it passes over this one, the lower half of their meeting for one link,
+               the upper half for the next */
+            for (index = 1; index < count; index += 1) {
+                x = -diagonal / 2 + (index - 0.5) * pitch;
+                context.save();
+                context.beginPath();
+                context.rect(x - pitch - along * 0.2, index % 2 ? 0 : -across - th * 0.2, pitch + along * 0.4, across + th * 0.2);
+                context.clip();
+                link(context, x - pitch, along, across);
+                context.restore();
+            }
+            context.restore();
+        });
     };
 
     /** The use is over (the cue ``result``): a target of a blow that neither took it nor got out of its way was kept from
@@ -7391,6 +7671,7 @@
         this.field = fieldNow(model);
         this.sounds.loops(this.state.field2 ? this.field : null);   /* the loops of what stands, as the field is laid as it stands (the spec's 6.1) */
         this.back.set(this.field.weather, this.field.terrain);
+        if (this.state.field2) this.back.ask();                /* their pictures asked for now, before the kit's common atlases (the spec's 4.2: 初始解码优先当前天气) */
     };
 
     Show.prototype.gained = function (id, count, is, was) {
@@ -7858,6 +8139,9 @@
                CARD_FX: CARD_FX, SKILL_FX: SKILL_FX, HERO_FX: HERO_FX, WEATHER_FX: WEATHER_FX, TERRAIN_FX: TERRAIN_FX,
                GUARDED: GUARDED, KILLS: KILLS, DODGEABLE: DODGEABLE, PREVENT_WORDS: PREVENT_WORDS, FX_SOUNDS: FX_SOUNDS,
                LOOP_OF: LOOP_OF, FX_LOOP_GAIN: FX_LOOP_GAIN, FX_LOOP_FADE: FX_LOOP_FADE,
+               FX_STEPS: FX_STEPS, FX_FRAME_BUDGET: FX_FRAME_BUDGET, FX_CALM: FX_CALM, FX_CALM_MOST: FX_CALM_MOST, FX_CANVAS_MOST: FX_CANVAS_MOST,
+               FX_FIELD_PICTURES_LOW: FX_FIELD_PICTURES_LOW,
+               FX_WATCH_LEAST: FX_WATCH_LEAST, FX_WATCH_MS: FX_WATCH_MS,
                FX_MODES: FX_MODES, KILL_NATURE: KILL_NATURE, NATURE_WORDS: NATURE_WORDS, natureOf: natureOf, FX_WAIT: FX_WAIT,
                budget: budget, FX_QUIET: FX_QUIET, FX_QUIET_ROOM: FX_QUIET_ROOM, FIELD_TINT: FIELD_TINT, FIELD_FAR: FIELD_FAR,
                FIELD_AIR: FIELD_AIR, TERRAIN_AIR: TERRAIN_AIR, FX_FIELD_MOST: FX_FIELD_MOST,
