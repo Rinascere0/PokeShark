@@ -43,6 +43,9 @@ each expectation written from what the rules confirm, never from what the script
   closes it --, flames stand along the top edge of both cards, the frames breathe warm, every other seat's picture is dimmed
   to 0.78 and the table's edge warms; the duel is heard once as it begins (``duel_ignite``); where nothing may move all stands
   still; no flame of the pack: sparks; ``Show.duel2`` false or a theme without the second pack: nothing of it.
+- a game's first model on a page (the spec's G01: 重连, looking on): the weather and the terrain that stand already are laid as
+  they stand and nothing is played for them; the model after, with the same field, changes nothing; a cue the first model carries
+  is not shown; off the table; another game; the first round's field; 极速 and the rest.
 
 The games are the frozen computer's (``tests/frozen_ai.py``): the bridge of the first round's driver, with a page that
 keeps what the page is asked to fly.  The arithmetic and the timeline of a copy -- what needs places -- is run in node on
@@ -1424,6 +1427,92 @@ function pieces(input) {
         return found;
     })();
     Object.keys(hotOut).forEach(function (key) { out['hot_' + key] = hotOut[key]; });
+
+    // -- a game's FIRST model on a page (the spec's G01: a page that joins a game in progress, comes back to one, or looks on): the
+    //    weather and the terrain that stand already are laid as they stand -- the field the show holds and the layers behind the
+    //    cards --, and nothing is played for them; the model after, with the same field: the layers as they were; another field: as
+    //    always; a cue the first model carries is not shown (it is the baseline); a first model without a field; off the table;
+    //    another game; the first round's field; 极速, the page's reduced motion, the dynamic environment off.  A show of these
+    //    pieces' own, told what it says to the canvas behind the cards and what it plays
+    var laidOut = (function () {
+        var found = {}, pack = input.kit, base = input.hot, seq = 0, had = globalThis.document;
+        if (!base) return found;
+        delete globalThis.document;                        // no page: the show is not told of touches
+        var MINE = base.seats[0].id, FOE = base.seats[1].id;
+        function opened(kit) {
+            var page = {client: clientOf({}, []), nodes: {fxFront: canvasOf(948, 473, quiet)}, moves: function () { return true; }, flows: function () { return false; }};
+            var show, played = [], said = [], set;
+            page.plateOf = function () { return null; };
+            show = new SHOW.Show(page);
+            show.sounds.play = function (name) { played.push(name); return false; };
+            show.came = function () { played.push('came'); };
+            set = show.back.set;
+            show.back.set = function (weather, terrain) { said.push([weather, terrain]); return set.call(this, weather, terrain); };
+            show.client.fx = kit || pack;
+            show.give(kit || pack);
+            show.client.game = 1;
+            show.front.fit();
+            show.played = played;
+            show.said = said;
+            return show;
+        }
+        function take(show, weather, terrain, cue) {
+            var model = JSON.parse(JSON.stringify(base)), field = [];
+            model.seq += 1000 + (seq += 1);
+            model.log = [];
+            if (weather) field.push({id: 'weather', slot: 'weather', kind: weather});
+            if (terrain) field.push({id: 'terrain', slot: 'terrain', kind: terrain});
+            model.table = model.table || {};
+            model.table.field = field;
+            model.stage = cue ? {kind: 'play', text: '吕布使用【杀】', actor: MINE, cards: [{id: 'k1', kind: 'sha', name: '杀', red: false}], targets: [FOE], damage: false, name: '杀', line: '', lines: {}}
+                : {kind: null, text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: '', lines: {}};
+            show.client.take({v: 1, kind: 'table', view: model});
+            show.draw();
+        }
+        function read(show) {                // what stands of the field, what the canvas behind the cards was told, what is played
+            return [show.field, show.back.layers.map(function (one) { return [one.slot, one.kind, one.at, one.going === undefined ? null : one.going]; }),
+                    show.front.jobs.length, show.played.splice(0)];
+        }
+        // a page comes to a table where the rain and the electric terrain stand
+        var show = opened();
+        take(show, 'rain_dance', 'electric_terrain');
+        found.join = read(show).concat([show.said.slice()]);
+        take(show, 'rain_dance', 'electric_terrain');              // the model after: the same field
+        found.same = read(show).concat([show.said.length]);
+        take(show, 'sandstorm', 'electric_terrain');               // the weather changes: as always
+        found.changed = read(show);
+        // a page comes between two models of a 决斗-like cue: the cue the first model carries is not shown (it is the baseline), the field is
+        show = opened();
+        take(show, 'snowscape', null, true);
+        found.cue = read(show).concat([show.duels.length, show.open]);
+        // a page comes to a table with no field, and the weather comes with the model after
+        show = opened();
+        take(show, null, null);
+        found.none = read(show);
+        take(show, 'snowscape', null);
+        found.arrival = read(show);
+        // off the table, and another game whose first model has a field
+        show = opened();
+        take(show, 'rain_dance', null);
+        show.client.screen = 'setup';
+        show.draw();
+        found.off = read(show);
+        show.client.screen = 'game';
+        show.client.game += 1;
+        take(show, 'sandstorm', 'grassy_terrain');
+        found.game = read(show);
+        // the first round's field (``Show.field2`` false); 极速; the page's reduced motion; the dynamic environment off
+        found.ways = [function (page) { page.client.show = {field2: false}; }, function (page) { page.client.show = {mode: 'fast'}; },
+                      function (page) { page.page.moves = function () { return false; }; }, function (page) { page.client.show = {ambient: false} }].map(function (way) {
+            var page = opened();
+            way(page);
+            take(page, 'rain_dance', 'psychic_terrain');
+            return read(page).concat([page.state.mode, page.state.reduced, page.state.ambient]);
+        });
+        if (had === undefined) delete globalThis.document; else globalThis.document = had;
+        return found;
+    })();
+    Object.keys(laidOut).forEach(function (key) { out['laid_' + key] = laidOut[key]; });
     delete globalThis.document;
     delete globalThis.getComputedStyle;
     return out;
@@ -4161,3 +4250,118 @@ class HotTests(unittest.TestCase):
                     self.assertEqual(heard.count("duel_ignite"), 1 if stop == first else 0, (stop, heard))
                     self.assertEqual(again, [], (stop, again))
         self.assertEqual((len(GAMES), dims), (10, {163: [], 142: [], 1286: []}))
+
+
+# ---- 7: a game's first model on a page (G01) ----
+
+
+class LaidTests(unittest.TestCase):
+    """A game's FIRST model on a page (the spec's G01: 重连, 后台返回, looking on): a page that joins a game in progress, comes back to
+    one or looks on gets one model first -- the weather and the terrain that stand already are laid as they stand (the field the show
+    holds, the layers behind the cards), and nothing is played for them.  Until 2026-12-30 the first model was the baseline alone and
+    told the canvases nothing of the field: on such a page a weather that stood was not shown until it changed (seen in a headless
+    Chromium: ``tmp/r2/probe_join_page.py``).  A show of its own in node, told what it says to the canvas behind the cards and what it
+    plays; the models are made by hand over one model of a fixed game.  The expectations are what the probe printed
+    (``probe_laid_pieces.py``)."""
+
+    @classmethod
+    def setUpClass(cls):
+        five, cls.long = reel(FIVE), reel(LONG_DUEL)
+        said = [text for texts in _rules_of_the_slots()["lines"].values() for text in texts]
+        cls.pieces = _run({"pieces": {"model": reel(DUEL)[SLOT_BASE], "kit": _kit(), "sentences": said, "hot": five[HOT_FIVE],
+                                      "duel": cls.long[HOT_PLAY]["stage"]["cards"][0]}})["pieces"]
+
+    def test_a_page_that_comes_to_a_table_where_a_weather_and_a_terrain_stand_shows_them(self):
+        """(G01: 重连、后台返回：状态恢复)  The page's first model has the rain and the electric terrain: the show holds that field,
+        both layers stand behind the cards (nothing going out), no job is asked for and nothing is played -- no burst at the middle
+        of the stage, no sound.  The model after, with the same field: the same layers, laid at the same moment, nothing played.
+        A weather changes with the model after that: as always (the new one stands, the one before goes out, ``came`` is said)."""
+        join, same, changed = self.pieces["laid_join"], self.pieces["laid_same"], self.pieces["laid_changed"]
+        self.assertEqual(join,             [{'terrain': 'electric_terrain', 'weather': 'rain_dance'},
+             [['weather', 'rain_dance', 0, None], ['terrain', 'electric_terrain', 0, None]],
+             0,
+             [],
+             [[None, None], ['rain_dance', 'electric_terrain']]])
+        self.assertEqual(same,             [{'terrain': 'electric_terrain', 'weather': 'rain_dance'},
+             [['weather', 'rain_dance', 0, None], ['terrain', 'electric_terrain', 0, None]],
+             0,
+             [],
+             3])
+        self.assertEqual(changed,             [{'terrain': 'electric_terrain', 'weather': 'sandstorm'},
+             [['weather', 'sandstorm', 0, None],
+              ['terrain', 'electric_terrain', 0, None],
+              ['weather', 'rain_dance', 0, 0]],
+             0,
+             ['came']])
+        self.assertEqual(join[0], {"weather": "rain_dance", "terrain": "electric_terrain"})
+        self.assertEqual((join[1], join[2], join[3]), ([["weather", "rain_dance", 0, None], ["terrain", "electric_terrain", 0, None]], 0, []))
+        self.assertEqual(join[4], [[None, None], ["rain_dance", "electric_terrain"]])            # said once to the canvas behind the cards
+        self.assertEqual((same[1], same[2], same[3], same[4]), (join[1], 0, [], 3))                # the same layers, laid where they were
+        self.assertEqual((changed[0], changed[1][:2], changed[3]), ({"weather": "sandstorm", "terrain": "electric_terrain"},
+                                                                    [["weather", "sandstorm", 0, None], ["terrain", "electric_terrain", 0, None]], ["came"]))
+        self.assertEqual([one[:2] + [one[3] is not None] for one in changed[1][2:]], [["weather", "rain_dance", True]])   # the rain goes out
+
+    def test_the_first_model_stays_the_baseline(self):
+        """Nothing that happened before the page came is shown: a cue the first model carries (a 杀 played) asks for no job and no
+        sound, opens no use -- the field is laid all the same.  A first model without a field lays nothing; the weather that comes
+        with the model after is shown as always."""
+        cue, none, arrival = self.pieces["laid_cue"], self.pieces["laid_none"], self.pieces["laid_arrival"]
+        self.assertEqual(cue,             [{'terrain': None, 'weather': 'snowscape'}, [['weather', 'snowscape', 0, None]], 0, [], 0, None])
+        self.assertEqual(none,             [{'terrain': None, 'weather': None}, [], 0, []])
+        self.assertEqual(arrival,             [{'terrain': None, 'weather': 'snowscape'}, [['weather', 'snowscape', 0, None]], 0, ['came']])
+        self.assertEqual((cue[0], cue[1], cue[2], cue[3], cue[4], cue[5]),
+                         ({"weather": "snowscape", "terrain": None}, [["weather", "snowscape", 0, None]], 0, [], 0, None))
+        self.assertEqual(none, [{"weather": None, "terrain": None}, [], 0, []])
+        self.assertEqual((arrival[0], arrival[1], arrival[3]), ({"weather": "snowscape", "terrain": None}, [["weather", "snowscape", 0, None]], ["came"]))
+
+    def test_off_the_table_and_another_game(self):
+        """Off the table: no field is held and what stood goes out.  Another game whose first model has a field: it is laid as it
+        stands, nothing played."""
+        off, game = self.pieces["laid_off"], self.pieces["laid_game"]
+        self.assertEqual(off,             [None, [['weather', 'rain_dance', 0, 0]], 0, []])
+        self.assertEqual(game,             [{'terrain': 'grassy_terrain', 'weather': 'sandstorm'},
+             [['weather', 'sandstorm', 0, None],
+              ['terrain', 'grassy_terrain', 0, None],
+              ['weather', 'rain_dance', 0, 0]],
+             0,
+             []])
+        self.assertEqual((off[0], off[1][0][:2], off[1][0][3] is not None, off[2], off[3]), (None, ["weather", "rain_dance"], True, 0, []))
+        self.assertEqual((game[0], [one[:2] for one in game[1][:2]], game[3]), ({"weather": "sandstorm", "terrain": "grassy_terrain"},
+                                                                               [["weather", "sandstorm"], ["terrain", "grassy_terrain"]], []))
+
+    def test_under_every_way_the_field_is_laid(self):
+        """(规范 4.2: 极速或减少动态时保留色调)  The first round's field (``Show.field2`` false), 极速, the page's reduced motion,
+        the dynamic environment off: the first model's field is told to the canvas behind the cards in each."""
+        ways = self.pieces["laid_ways"]
+        self.assertEqual(ways,             [[{'terrain': 'psychic_terrain', 'weather': 'rain_dance'},
+              [['weather', 'rain_dance', 0, None], ['terrain', 'psychic_terrain', 0, None]],
+              0,
+              [],
+              'standard',
+              False,
+              True],
+             [{'terrain': 'psychic_terrain', 'weather': 'rain_dance'},
+              [['weather', 'rain_dance', 0, None], ['terrain', 'psychic_terrain', 0, None]],
+              0,
+              [],
+              'fast',
+              False,
+              True],
+             [{'terrain': 'psychic_terrain', 'weather': 'rain_dance'},
+              [['weather', 'rain_dance', 0, None], ['terrain', 'psychic_terrain', 0, None]],
+              0,
+              [],
+              'standard',
+              True,
+              True],
+             [{'terrain': 'psychic_terrain', 'weather': 'rain_dance'},
+              [['weather', 'rain_dance', 0, None], ['terrain', 'psychic_terrain', 0, None]],
+              0,
+              [],
+              'standard',
+              False,
+              False]])
+        self.assertEqual([one[4:] for one in ways], [["standard", False, True], ["fast", False, True], ["standard", True, True], ["standard", False, False]])
+        for way in ways:
+            self.assertEqual((way[0], [one[:2] for one in way[1]], way[2], way[3]),
+                             ({"weather": "rain_dance", "terrain": "psychic_terrain"}, [["weather", "rain_dance"], ["terrain", "psychic_terrain"]], 0, []))

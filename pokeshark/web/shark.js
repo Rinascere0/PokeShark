@@ -5831,6 +5831,7 @@
         this.told = model.seq;
         now = seatsNow(model);
         if (this.before) this.tell(model, now);
+        else this.laid(model);                           /* the game's first model on this page: the weather and the terrain that stand are laid as they stand */
         this.before = now;
         /* what the model's news made (a 闪: the copy of a picture the canvas draws from now on) stands from this frame: the
          * list of what stands is made again after the news, not before it alone */
@@ -7256,6 +7257,19 @@
     Show.prototype.came = function (field, was, open) {
         var spec = open && specOf(open.kind);
         if (spec && (spec.terrain || (spec.weather && !was.weather)) && this.state.mode !== 'fast') this.atMiddle('terrain', {scale: 1.2});
+    };
+
+    /** A game's first model on this page -- a page that joins a game in progress, comes back to one (a reload, a connection come
+     *  back) or looks on --: the weather and the terrain that stand already are laid as they stand, fading in as what comes
+     *  does; nothing is played for them (no burst at the middle of the stage).  The first model stays the baseline everything
+     *  after is read against: nothing that happened before the page came is shown; but what STANDS is the page's to show from
+     *  its first moment.  (2026-12-30: until now the first model told the canvases nothing of the field, so on a page that came
+     *  to a table where a weather stood the weather was not shown until it changed; the chains of the seats and what stands
+     *  over them were read off the model at every frame, the field was not.)  A 决斗 that is being resolved at the page's
+     *  coming is not laid: one model says that there is one and who answered last, not who is duelling whom. */
+    Show.prototype.laid = function (model) {
+        this.field = fieldNow(model);
+        this.back.set(this.field.weather, this.field.terrain);
     };
 
     Show.prototype.gained = function (id, count, is, was) {
