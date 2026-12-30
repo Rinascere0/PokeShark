@@ -348,7 +348,7 @@ class TablesTests(unittest.TestCase):
         self.assertEqual(set(tables["WEATHER_FX"].values()) | set(tables["TERRAIN_FX"].values()), textures)
         # every sound of the first kit has its volume, and no other is named -- but the iron chain's two of the second pack
         # (its other five -- the duel's fire and the weather's loops -- come with the fourth batch)
-        self.assertEqual(set(tables["FX_SOUNDS"]), sounds | {"chain_lock", "chain_break"})
+        self.assertEqual(set(tables["FX_SOUNDS"]), sounds | {"chain_lock", "chain_break", "duel_ignite"})
         self.assertLessEqual({"chain_lock", "chain_break"}, set(pack["sfx"]))
         self.assertTrue(all(0 < volume <= 0.5 for volume in tables["FX_SOUNDS"].values()))
         text = SCRIPT.read_text(encoding="utf-8")

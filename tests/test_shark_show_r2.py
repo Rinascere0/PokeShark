@@ -45,7 +45,12 @@ each expectation written from what the rules confirm, never from what the script
   still; no flame of the pack: sparks; ``Show.duel2`` false or a theme without the second pack: nothing of it.
 - a game's first model on a page (the spec's G01: 重连, looking on): the weather and the terrain that stand already are laid as
   they stand and nothing is played for them; the model after, with the same field, changes nothing; a cue the first model carries
-  is not shown; off the table; another game; the first round's field; 极速 and the rest.
+  is not shown; off the table; another game; the first round's field; 极速 and the rest;
+- the second round's loops (the spec's 6.1; F01, G01): under the table the weather's own sound and the terrain's, one voice each at
+  most (``FxSounds``), over a fake WebAudio: none before the page is let out and nothing held over; the same virtual weather does
+  not begin again; let out by the browser and let in again; muted, the dynamic environment off, off the table: they end, and come
+  back; 极速 and reduced motion leave them; a sound that cannot be read or that the pack lacks: nothing for it; the show says the
+  field of its models to the engine, a game's first model on the page among them.
 
 The games are the frozen computer's (``tests/frozen_ai.py``): the bridge of the first round's driver, with a page that
 keeps what the page is asked to fly.  The arithmetic and the timeline of a copy -- what needs places -- is run in node on
@@ -1515,7 +1520,286 @@ function pieces(input) {
     Object.keys(laidOut).forEach(function (key) { out['laid_' + key] = laidOut[key]; });
     delete globalThis.document;
     delete globalThis.getComputedStyle;
-    return out;
+    // -- the second round's loops (the spec's 6.1; F01: 天气重复音; G01: 离桌清理) over a fake WebAudio that says every source it is asked
+    //    for, every gain it is told and when each voice stops, with a clock that stands still: under the table the weather's own sound
+    //    and the terrain's, each at most one voice; none before the page is let out and nothing held over; the same virtual weather
+    //    does not begin again; let out by the browser and let in again; mute and the dynamic environment; a sound the pack lacks or
+    //    that cannot be read; and the show of these pieces, fed models whose table has a weather and a terrain -- a game's first
+    //    model on the page among them.  Awaited by the end of these pieces
+    var loopsOut = (function () {
+        var found = {}, pack = input.kit, base = input.hot, cannot = null, lines, walk;
+        var had = {audio: globalThis.AudioContext, fetch: globalThis.fetch}, round = function (value) { return Math.round(value * 1000) / 1000; };
+        if (!base || !pack.r2 || !pack.r2.sfx) return Promise.resolve({none: 'no second pack, or no model of a game asked for'});      /* these pieces are awaited: a promise always */
+        function audio() {                                      // a context that says what it is asked; ``cannot``: the sound it cannot read
+            var me = {state: 'suspended', currentTime: 0, destination: {}, sources: [], gains: [], reads: [], bad: cannot || null, log: []};
+            me.resume = function () { me.state = 'running'; return Promise.resolve(); };
+            me.close = function () { me.state = 'closed'; return Promise.resolve(); };
+            me.decodeAudioData = function (data, ok) { me.reads.push(data.name); ok(me.bad === data.name ? null : {name: data.name, duration: 8}); };
+            me.createBufferSource = function () {
+                var source = {loop: false, buffer: null, started: 0, stopped: null, connect: function (node) { source.to = node; node.from = source; }};
+                source.start = function () { source.started += 1; me.log.push(['start', source.buffer.name]); };
+                source.stop = function (when) { source.stopped = when; me.log.push(['stop', source.buffer.name]); };
+                me.sources.push(source);
+                return source;
+            };
+            me.createGain = function () {
+                var gain = {connect: function (node) { gain.to = node; }, from: null};
+                gain.log = [];
+                gain.gain = {value: 1,                               // as an AudioParam keeps its value on the param
+                    setValueAtTime: function (value, at) { gain.log.push(['set', value, at]); this.value = value; },
+                    linearRampToValueAtTime: function (value, at) { gain.log.push(['ramp', value, at]); this.value = value; },
+                    cancelScheduledValues: function (at) { gain.log.push(['cancel', at]); }
+                };
+                me.gains.push(gain);
+                return gain;
+            };
+            return me;
+        }
+        globalThis.fetch = function (url) {                    // every sound is there, and is named by its address
+            return Promise.resolve({arrayBuffer: function () { return Promise.resolve({name: url.split('/').pop()}); }});
+        };
+        globalThis.AudioContext = function () { return audio(); };
+        function settled() {                                     // till every promise of the engine has come in
+            return new Promise(function (done) { setImmediate(function () { setImmediate(done); }); });
+        }
+        function state(sound) {                                // what sounds: [the voices, the sources -- name, how many times started, when stopped, whether it loops --]
+            return [['weather', 'terrain'].map(function (role) {
+                var one = sound.looped[role];
+                return one ? one.name : (sound.coming[role] ? sound.coming[role] + ' (coming)' : '-');
+            }), sound.context ? sound.context.sources.map(function (one) {
+                return [one.buffer.name, one.started, one.stopped === null ? null : round(one.stopped), one.loop];
+            }) : null];
+        }
+        function schedule(context) {                           // what each gain was told since this was last read, in order, under its sound's name
+            return context.gains.filter(function (one) { return one.log.length; }).map(function (one) {
+                return [one.from.buffer.name, one.log.splice(0).map(function (line) {
+                    return line.map(function (value) { return typeof value === 'number' ? round(value) : value; });
+                })];
+            });
+        }
+        function sounding(context) {                            // the sources of a context that may sound now: started and not stopped
+            return context.sources.filter(function (one) { return one.started && one.stopped === null; }).map(function (one) { return one.buffer.name; });
+        }
+        function alive(sound) {                                // what may sound now in the sound's context
+            return sound.context ? sounding(sound.context) : [];
+        }
+        walk = async function () {
+            var sound = new SHOW.FxSounds('/art/', pack), first, second, third, thin;
+            sound.state = {mute: false, ambient: true};
+            found.shape = [SHOW.FX_LOOP_FADE, SHOW.FX_LOOP_GAIN, SHOW.LOOP_OF];
+            found.files = ['amb_rain', 'amb_wind_sand', 'amb_wind_snow', 'amb_electric'].map(function (name) {
+                var file = pack.r2.sfx[name];
+                return [name, file.file, file.durationMs, file.loop];
+            });
+            lines = [];
+            sound.loops({weather: 'rain_dance', terrain: 'electric_terrain'});        // wanted before the page is let out
+            await settled();
+            lines.push(['wanted before the page is touched', state(sound), sound.wanted]);
+            sound.state.mute = true;
+            sound.unlock();                                                          // a touch while muted: no context
+            sound.state.mute = false;
+            lines.push(['a touch while the page is muted', state(sound), sound.context]);
+            sound.unlock();                                                          // the first touch: what is wanted NOW begins
+            await settled();
+            lines.push(['the first touch', state(sound), schedule(sound.context)]);
+            first = sound.looped.weather.source;
+            third = sound.looped.terrain.source;
+            found.first = {loop: first.loop, through: !!first.to, to: !!first.to && first.to.to === sound.context.destination};
+            for (var at = 0; at < 20; at += 1) sound.loops({weather: 'rain_dance', terrain: 'electric_terrain'});
+            await settled();
+            lines.push(['the same field said 20 times', state(sound), first === sound.looped.weather.source, third === sound.looped.terrain.source]);
+            sound.loops({weather: 'rainy', terrain: 'electric_terrain'});             // the other real weather of the same virtual one
+            await settled();
+            lines.push(['雨天 for 乞雨: the same virtual weather', state(sound), first === sound.looped.weather.source]);
+            sound.loops({weather: 'sandstorm', terrain: null});                       // another weather, and no terrain
+            for (at = 0; at < 5; at += 1) sound.again();                              // read again while it is coming
+            await settled();
+            second = sound.looped.weather.source;
+            lines.push(['the sandstorm, and no terrain; read five times while coming', state(sound), schedule(sound.context), alive(sound),
+                        sound.context.reads.slice()]);
+            sound.state.mute = true;
+            sound.again();
+            await settled();
+            lines.push(['muted', state(sound), schedule(sound.context), alive(sound)]);
+            sound.state.mute = false;
+            sound.again();
+            await settled();
+            lines.push(['unmuted', state(sound), schedule(sound.context), alive(sound)]);
+            sound.state.ambient = false;
+            sound.again();
+            await settled();
+            lines.push(['the dynamic environment off', state(sound), alive(sound)]);
+            sound.state.ambient = true;
+            sound.again();
+            await settled();
+            lines.push(['the dynamic environment on', state(sound), alive(sound)]);
+            sound.loops({weather: 'sunny_day', terrain: 'grassy_terrain'});           // 大晴天 and 青草: the pack has no loop of either
+            sound.loops({weather: 'snowscape', terrain: null});
+            sound.loops(null);                                                       // ... and off the table before its sound is read
+            await settled();
+            lines.push(['the snow, and off the table before its sound is read', state(sound), alive(sound)]);
+            sound.loops({weather: 'snowscape', terrain: null});
+            await settled();
+            lines.push(['the snow again', state(sound), alive(sound)]);
+            sound.loops({weather: 'rain_dance', terrain: null});
+            await settled();
+            sound.context.state = 'suspended';                                       // the browser lets the page out (it is in the background)
+            sound.loops({weather: 'snowscape', terrain: 'electric_terrain'});         // and a model that came meanwhile
+            lines.push(['let out: the context suspended, another weather came', state(sound), sound.wanted]);
+            sound.unlock();                                                          // a touch when the page is back
+            await settled();
+            lines.push(['let in again by a touch', state(sound), sound.context.state, alive(sound)]);
+            sound.close();
+            lines.push(['closed', state(sound), sound.context, sound.wanted]);
+            found.walk = lines;
+            // a sound that cannot be read, and one the pack lacks: nothing sounds for it, the rest does
+            found.cannot = await (async function () {
+                var page = new SHOW.FxSounds('/art/', pack), line;
+                page.state = {mute: false, ambient: true};
+                cannot = 'amb_electric.wav';
+                page.unlock();
+                page.loops({weather: 'rain_dance', terrain: 'electric_terrain'});
+                await settled();
+                line = [['the electric terrain cannot be read', state(page), page.context.reads.slice(), alive(page)]];
+                page.close();
+                cannot = null;
+                return line;
+            })();
+            found.lacking = await (async function () {          // a sound the pack lacks: nothing sounds for it; the kit changes: read again
+                var page, line;
+                thin = JSON.parse(JSON.stringify(pack));
+                delete thin.r2.sfx.amb_wind_snow;
+                page = new SHOW.FxSounds('/art/', thin);
+                page.state = {mute: false, ambient: true};
+                page.unlock();
+                page.loops({weather: 'snowscape', terrain: null});
+                await settled();
+                line = [['the pack has no sound of the snow', state(page), page.context.reads.slice()]];
+                page.set(pack, '/art/');
+                await settled();
+                line.push(['the kit that has it: the snow sounds, said by no one', state(page)]);
+                page.loops({weather: 'sandstorm', terrain: null});
+                await settled();
+                line.push(['then the sandstorm', state(page)]);
+                page.close();
+                return line;
+            })();
+            // the show: a game's first model on the page says the loops as it lays the field; the page's mute and the dynamic environment;
+            // 极速 and reduced motion leave them; off the table; another game; disposed
+            found.show = await (async function () {
+                var page = {client: clientOf({}, []), element: {addEventListener: function () {}, removeEventListener: function () {}},
+                            nodes: {fxFront: canvasOf(948, 473, quiet), body: null}, moves: function () { return true; }, flows: function () { return false; }};
+                var mine = new SHOW.Show(page), line = [], model, seq = 0, first, context;
+                page.plateOf = function () { return null; };
+                mine.client.fx = pack;
+                mine.give(pack);
+                mine.client.game = 1;
+                mine.front.fit();
+                model = JSON.parse(JSON.stringify(base));
+                model.log = [];
+                model.stage = {kind: null, text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: '', lines: {}};
+                model.table = model.table || {};
+                model.seats.forEach(function (seat) { delete seat.environment; seat.states = []; });
+                function take(weather, terrain) {
+                    model.seq += 1000 + (seq += 1);
+                    model.table.field = [].concat(weather ? [{id: 'weather', kind: weather}] : [], terrain ? [{id: 'terrain', kind: terrain}] : []);
+                    mine.client.take({v: 1, kind: 'table', view: JSON.parse(JSON.stringify(model))});
+                    mine.draw();
+                }
+                take('rain_dance', 'electric_terrain');                              // the game's first model on this page
+                await settled();
+                line.push(['the first model, with the rain and the electric terrain; the page never touched', state(mine.sounds), mine.sounds.wanted, mine.field]);
+                mine.sounds.unlock();
+                await settled();
+                line.push(['the first touch', state(mine.sounds), schedule(mine.sounds.context)]);
+                first = mine.sounds.looped.weather.source;
+                take('rainy', 'electric_terrain');
+                await settled();
+                line.push(['another model: 雨天 for 乞雨, the same virtual weather', state(mine.sounds), first === mine.sounds.looped.weather.source]);
+                mine.client.show = {mute: true};
+                take('rainy', 'electric_terrain');
+                await settled();
+                line.push(['muted in the settings of the show', state(mine.sounds), alive(mine.sounds)]);
+                mine.client.show = {ambient: false};
+                take('rainy', 'electric_terrain');
+                await settled();
+                line.push(['unmuted, the dynamic environment off', state(mine.sounds), alive(mine.sounds)]);
+                take('sandstorm', null);
+                await settled();
+                line.push(['the sandstorm, and no terrain; the dynamic environment still off', state(mine.sounds), mine.field, alive(mine.sounds)]);
+                mine.client.show = {mode: 'fast'};
+                take('sandstorm', null);
+                await settled();
+                line.push(['the dynamic environment on again, 极速', state(mine.sounds), schedule(mine.sounds.context), mine.state.mode]);
+                mine.page.moves = function () { return false; };
+                take('sandstorm', null);
+                await settled();
+                line.push(['the page asks that nothing move', state(mine.sounds), alive(mine.sounds), mine.state.reduced]);
+                mine.client.show = {mode: 'standard'};
+                mine.page.moves = function () { return true; };
+                mine.client.screen = 'setup';
+                mine.draw();
+                await settled();
+                line.push(['off the table', state(mine.sounds), mine.sounds.wanted, mine.field, alive(mine.sounds)]);
+                mine.client.screen = 'game';
+                mine.client.game += 1;
+                take('sandstorm', 'grassy_terrain');                                 // another game, whose first model has the sandstorm
+                await settled();
+                line.push(['another game: its first model', state(mine.sounds), schedule(mine.sounds.context), mine.field]);
+                context = mine.sounds.context;
+                mine.dispose();
+                line.push(['disposed', state(mine.sounds), mine.sounds.context, mine.sounds.wanted, sounding(context), context.state]);
+                return line;
+            })();
+            // thirty models after one another, each drawn twice: the weather changes from one to the next, the terrain now and then; a
+            // voice begins for a change alone, and never more than one a role may sound (G01: 常驻累积)
+            found.churn = await (async function () {
+                var page = {client: clientOf({}, []), element: {addEventListener: function () {}, removeEventListener: function () {}},
+                            nodes: {fxFront: canvasOf(948, 473, quiet), body: null}, moves: function () { return true; }, flows: function () { return false; }};
+                var mine = new SHOW.Show(page), model, seq = 0, context, began = [], most = 0, had = ['rain_dance', 'rainy', 'sandstorm', 'sunny_day', 'snowscape', 'rain_dance'],
+                    terrains = [null, null, 'electric_terrain', null, 'grassy_terrain', 'electric_terrain'], whole;
+                page.plateOf = function () { return null; };
+                mine.client.fx = pack;
+                mine.give(pack);
+                mine.client.game = 1;
+                mine.front.fit();
+                mine.sounds.unlock();
+                model = JSON.parse(JSON.stringify(base));
+                model.log = [];
+                model.stage = {kind: null, text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: '', lines: {}};
+                model.table = model.table || {};
+                model.seats.forEach(function (seat) { delete seat.environment; seat.states = []; });
+                function take(weather, terrain) {
+                    model.seq += 1000 + (seq += 1);
+                    model.table.field = [].concat(weather ? [{id: 'weather', kind: weather}] : [], terrain ? [{id: 'terrain', kind: terrain}] : []);
+                    mine.client.take({v: 1, kind: 'table', view: JSON.parse(JSON.stringify(model))});
+                    mine.draw();
+                }
+                for (var at = 0; at < 30; at += 1) {
+                    whole = mine.sounds.context ? mine.sounds.context.sources.length : 0;
+                    take(had[at % 6], terrains[at % 6]);
+                    await settled();
+                    mine.draw();                                                // the same model again
+                    await settled();
+                    began.push([had[at % 6], terrains[at % 6], (mine.sounds.context ? mine.sounds.context.sources.length : 0) - whole, alive(mine.sounds)]);
+                    most = Math.max(most, alive(mine.sounds).length);
+                }
+                whole = mine.sounds.context.sources.length;
+                context = mine.sounds.context;
+                mine.dispose();
+                return [began, whole, most, [state(mine.sounds), sounding(context), context.state, mine.sounds.wanted]];
+            })();
+            if (had.audio === undefined) delete globalThis.AudioContext; else globalThis.AudioContext = had.audio;
+            if (had.fetch === undefined) delete globalThis.fetch; else globalThis.fetch = had.fetch;
+            return found;
+        };
+        return walk();
+    })();
+
+    return loopsOut.then(function (loops) {
+        Object.keys(loops).forEach(function (key) { out['loops_' + key] = loops[key]; });
+        return out;
+    });
 }
 """
 
@@ -1524,7 +1808,7 @@ var INPUT = __CASES__;
 var answer = {};
 Promise.resolve().then(function () {
     if (INPUT.bridge) answer.bridge = bridge2(INPUT.bridge);
-    if (INPUT.pieces) answer.pieces = pieces(INPUT.pieces);
+    if (INPUT.pieces) return Promise.resolve(pieces(INPUT.pieces)).then(function (out) { answer.pieces = out; });     /* the pieces may be awaited (the loops' sounds are read) */
 }).then(function () {
     process.stdout.write(JSON.stringify(answer), function () { process.exit(0); });
 }).catch(function (error) {
@@ -4365,3 +4649,457 @@ class LaidTests(unittest.TestCase):
         for way in ways:
             self.assertEqual((way[0], [one[:2] for one in way[1]], way[2], way[3]),
                              ({"weather": "rain_dance", "terrain": "psychic_terrain"}, [["weather", "rain_dance"], ["terrain", "psychic_terrain"]], 0, []))
+
+
+# ---- 8: the second round's loops (the spec's 6.1; F01, G01) ----
+
+
+class LoopTests(unittest.TestCase):
+    """Under the table the weather's own sound and the terrain's (the spec's 6.1; E1–E4): 天气与场地各最多一路, gains 0.08 / 0.05, a
+    fade of 300–500 ms, the same virtual weather does not begin again; the page's gesture unlocks them, mute and the dynamic
+    environment and leaving the table end them.  An engine of its own in node over a FAKE WebAudio that says every source it is asked
+    for, every gain it is told and when each voice stops, with a clock that stands still -- not a sound as heard; what is heard is
+    looked at on the real page (``tmp/r2/probe_loops_page.py``).  The expectations are what the probe printed
+    (``probe_loops_pieces.py``).  What a line holds: [what was done, [the two voices -- the weather's, the terrain's: the sound's
+    name, ``-`` where none --, the context's sources -- name, how many times started, when stopped, whether it loops --], what
+    follows: what each gain was told ([set / ramp / cancel, value, at]), the sources that may sound now, ...]."""
+
+    @classmethod
+    def setUpClass(cls):
+        five, cls.long = reel(FIVE), reel(LONG_DUEL)
+        said = [text for texts in _rules_of_the_slots()["lines"].values() for text in texts]
+        cls.pieces = _run({"pieces": {"model": reel(DUEL)[SLOT_BASE], "kit": _kit(), "sentences": said, "hot": five[HOT_FIVE],
+                                      "duel": cls.long[HOT_PLAY]["stage"]["cards"][0]}})["pieces"]
+
+    def test_the_pack_holds_four_loops_and_the_engine_knows_what_weather_lays_each(self):
+        """(规范 6.1; E1–E4)  Four loops in the second pack, each 8 s; the rain's, the sandstorm's, the snow's, the electric terrain's.
+        A voice loops, and goes through its own gain to the page's output.  The fade and the two volumes are the spec's own
+        numbers (300–500 ms; 0.08 / 0.05)."""
+        shape, files, first = self.pieces["loops_shape"], self.pieces["loops_files"], self.pieces["loops_first"]
+        self.assertEqual(shape,             [400,
+             {'terrain': 0.05, 'weather': 0.08},
+             {'electric': 'amb_electric', 'rain': 'amb_rain', 'sand': 'amb_wind_sand', 'snow': 'amb_wind_snow'}])
+        self.assertEqual(shape, [400, {"weather": 0.08, "terrain": 0.05},
+                                 {"rain": "amb_rain", "sand": "amb_wind_sand", "snow": "amb_wind_snow", "electric": "amb_electric"}])
+        self.assertTrue(300 <= shape[0] <= 500)                                   # the spec's 300–500
+        self.assertEqual(files,             [['amb_rain', 'art/fx/r2/sfx/amb_rain.wav', 8000, True],
+             ['amb_wind_sand', 'art/fx/r2/sfx/amb_wind_sand.wav', 8000, True],
+             ['amb_wind_snow', 'art/fx/r2/sfx/amb_wind_snow.wav', 8000, True],
+             ['amb_electric', 'art/fx/r2/sfx/amb_electric.wav', 8000, True]])
+        self.assertEqual([one[0] for one in files], ["amb_rain", "amb_wind_sand", "amb_wind_snow", "amb_electric"])
+        self.assertEqual([one[2:] for one in files], [[8000, True]] * 4)            # each an 8 s loop (the spec's E1–E4)
+        self.assertTrue(all(one[1] == "art/fx/r2/sfx/" + one[0] + ".wav" for one in files))
+        self.assertEqual(first,             {'loop': True, 'through': True, 'to': True})
+        self.assertEqual(first, {"loop": True, "through": True, "to": True})
+
+    def test_nothing_sounds_before_the_page_is_let_out_and_the_first_touch_begins_what_is_wanted_now(self):
+        """(规范 6.1: 遵循用户手势解锁; 解锁前不积压旧声音; G01)  The rain and the electric terrain wanted while the page was never
+        touched: wanted, nothing sounding, no context.  A touch while the page is muted makes no context.  The first touch: the
+        context runs and what is wanted NOW begins -- the weather's voice brought up to 0.08 and the terrain's to 0.05 over
+        400 ms; each one source, looping, never stopped."""
+        walk = self.pieces["loops_walk"]
+        self.assertEqual(walk,             [['wanted before the page is touched',
+              [['-', '-'], None],
+              {'terrain': 'amb_electric', 'weather': 'amb_rain'}],
+             ['a touch while the page is muted', [['-', '-'], None], None],
+             ['the first touch',
+              [['amb_rain', 'amb_electric'], [['amb_rain.wav', 1, None, True], ['amb_electric.wav', 1, None, True]]],
+              [['amb_rain.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]],
+               ['amb_electric.wav', [['set', 0, 0], ['ramp', 0.05, 0.4]]]]],
+             ['the same field said 20 times',
+              [['amb_rain', 'amb_electric'], [['amb_rain.wav', 1, None, True], ['amb_electric.wav', 1, None, True]]],
+              True,
+              True],
+             ['雨天 for 乞雨: the same virtual weather',
+              [['amb_rain', 'amb_electric'], [['amb_rain.wav', 1, None, True], ['amb_electric.wav', 1, None, True]]],
+              True],
+             ['the sandstorm, and no terrain; read five times while coming',
+              [['amb_wind_sand', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, None, True]]],
+              [['amb_rain.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
+               ['amb_electric.wav', [['cancel', 0], ['set', 0.05, 0], ['ramp', 0, 0.4]]],
+               ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]],
+              ['amb_wind_sand.wav'],
+              ['amb_rain.wav', 'amb_electric.wav', 'amb_wind_sand.wav']],
+             ['muted',
+              [['-', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True]]],
+              [['amb_wind_sand.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]]],
+              []],
+             ['unmuted',
+              [['amb_wind_sand', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, None, True]]],
+              [['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]],
+              ['amb_wind_sand.wav']],
+             ['the dynamic environment off',
+              [['-', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True]]],
+              []],
+             ['the dynamic environment on',
+              [['amb_wind_sand', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, None, True]]],
+              ['amb_wind_sand.wav']],
+             ['the snow, and off the table before its sound is read',
+              [['-', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True]]],
+              []],
+             ['the snow again',
+              [['amb_wind_snow', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_snow.wav', 1, None, True]]],
+              ['amb_wind_snow.wav']],
+             ['let out: the context suspended, another weather came',
+              [['-', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_snow.wav', 1, 0.42, True],
+                ['amb_rain.wav', 1, 0.42, True]]],
+              {'terrain': 'amb_electric', 'weather': 'amb_wind_snow'}],
+             ['let in again by a touch',
+              [['amb_wind_snow', 'amb_electric'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_snow.wav', 1, 0.42, True],
+                ['amb_rain.wav', 1, 0.42, True],
+                ['amb_wind_snow.wav', 1, None, True],
+                ['amb_electric.wav', 1, None, True]]],
+              'running',
+              ['amb_wind_snow.wav', 'amb_electric.wav']],
+             ['closed', [['-', '-'], None], None, {'terrain': None, 'weather': None}]])
+        self.assertEqual(walk[0],
+            ['wanted before the page is touched', [['-', '-'], None], {'terrain': 'amb_electric', 'weather': 'amb_rain'}]
+        )
+        self.assertEqual(walk[1], ['a touch while the page is muted', [['-', '-'], None], None])
+        self.assertEqual(walk[2][0], "the first touch")
+        self.assertEqual(walk[2][1],
+            [['amb_rain', 'amb_electric'], [['amb_rain.wav', 1, None, True], ['amb_electric.wav', 1, None, True]]]
+        )
+        self.assertEqual(walk[2][2],
+            [['amb_rain.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]],
+             ['amb_electric.wav', [['set', 0, 0], ['ramp', 0.05, 0.4]]]]
+        )
+
+    def test_the_same_virtual_weather_does_not_begin_again_and_nothing_accumulates(self):
+        """(规范 6.1: 天气与场地各最多一路, 同一虚拟天气不重启; 规范 4.1)  The same field said twenty times: the same two sources, each
+        started once.  雨天 for 乞雨 (the same virtual weather under another id): the same source.  Another weather: the voices before
+        are brought down over the fade and stop just after it, the new one comes up; read five times while its sound is being
+        read: it is asked for once and begins once; one source may sound."""
+        walk = self.pieces["loops_walk"]
+        self.assertEqual([one[0] for one in walk][3:6], ["the same field said 20 times", "雨天 for 乞雨: the same virtual weather",
+                                                        "the sandstorm, and no terrain; read five times while coming"])
+        self.assertEqual(walk[3][2:], [True, True])
+        self.assertEqual(walk[3][1][1][0][1:3], [1, None])          # started once, never stopped
+        self.assertEqual(walk[4][2], True)
+        self.assertEqual(walk[5][1][0], ['amb_wind_sand', '-'])
+        self.assertEqual(walk[5][1][1],
+            [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, None, True]]
+        )
+        self.assertEqual(walk[5][2],
+            [['amb_rain.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
+             ['amb_electric.wav', [['cancel', 0], ['set', 0.05, 0], ['ramp', 0, 0.4]]],
+             ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]]
+        )
+        self.assertEqual(walk[5][3], ['amb_wind_sand.wav'])                              # one voice a role
+        self.assertEqual(walk[5][4][-1:], ['amb_wind_sand.wav'])                    # the sandstorm's sound asked for once
+        self.assertEqual(walk[5][4].count("amb_wind_sand.wav"), 1)
+
+    def test_mute_and_the_dynamic_environment_end_the_loops_and_let_them_come_back(self):
+        """(规范 6.1: 遵循静音、动态环境)  Muted: the voice is brought from where it is down to nought over the fade and its source stops
+        just after; nothing may sound.  Unmuted: what stands begins again -- a new voice.  The dynamic environment off: it ends; on:
+        it begins again.  大晴天 and 青草场地: the pack has no loop of either, none sounds.  A weather wanted and the table left
+        before its sound is read: nothing sounds for it afterwards (nothing is held over); wanted again, it sounds."""
+        walk = self.pieces["loops_walk"]
+        self.assertEqual([one[0] for one in walk][6:12], ["muted", "unmuted", "the dynamic environment off", "the dynamic environment on",
+                                                         "the snow, and off the table before its sound is read", "the snow again"])
+        self.assertEqual(walk[6],
+            ['muted',
+             [['-', '-'],
+              [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, 0.42, True]]],
+             [['amb_wind_sand.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]]],
+             []]
+        )
+        self.assertEqual(walk[7][1],
+            [['amb_wind_sand', '-'],
+             [['amb_rain.wav', 1, 0.42, True],
+              ['amb_electric.wav', 1, 0.42, True],
+              ['amb_wind_sand.wav', 1, 0.42, True],
+              ['amb_wind_sand.wav', 1, None, True]]]
+        )
+        self.assertEqual(walk[7][3], ['amb_wind_sand.wav'])
+        self.assertEqual(walk[8][1][0], ['-', '-'])
+        self.assertEqual(walk[8][2], [])
+        self.assertEqual(walk[9][1][0], ['amb_wind_sand', '-'])
+        self.assertEqual(walk[9][2], ['amb_wind_sand.wav'])
+        self.assertEqual(walk[10][1][0], ['-', '-'])
+        self.assertEqual(walk[10][2], [])
+        self.assertEqual(walk[11][1][0], ['amb_wind_snow', '-'])
+        self.assertEqual(walk[11][2], ['amb_wind_snow.wav'])
+
+    def test_let_out_by_the_browser_let_in_again_and_closed(self):
+        """(G01: 后台返回, 重连; 规范 6.1: 离桌清理)  The browser lets the page out (its context suspended) and another weather comes
+        meanwhile: nothing is held as sounding.  A touch when the page is back: the context runs again and what is wanted NOW begins
+        -- the weather that came while the page was away, not the one before.  ``close``: nothing sounds, nothing is wanted, no
+        context."""
+        walk = self.pieces["loops_walk"]
+        self.assertEqual([one[0] for one in walk][12:], ["let out: the context suspended, another weather came", "let in again by a touch", "closed"])
+        self.assertEqual(walk[12][1][0], ['-', '-'])
+        self.assertEqual(walk[12][2], {'terrain': 'amb_electric', 'weather': 'amb_wind_snow'})
+        self.assertEqual(walk[13][0], "let in again by a touch")
+        self.assertEqual(walk[13][1],
+            [['amb_wind_snow', 'amb_electric'],
+             [['amb_rain.wav', 1, 0.42, True],
+              ['amb_electric.wav', 1, 0.42, True],
+              ['amb_wind_sand.wav', 1, 0.42, True],
+              ['amb_wind_sand.wav', 1, 0.42, True],
+              ['amb_wind_sand.wav', 1, 0.42, True],
+              ['amb_wind_snow.wav', 1, 0.42, True],
+              ['amb_rain.wav', 1, 0.42, True],
+              ['amb_wind_snow.wav', 1, None, True],
+              ['amb_electric.wav', 1, None, True]]]
+        )
+        self.assertEqual(walk[13][2], "running")
+        self.assertEqual(walk[13][3], ['amb_wind_snow.wav', 'amb_electric.wav'])
+        self.assertEqual(walk[14], ['closed', [['-', '-'], None], None, {'terrain': None, 'weather': None}])
+
+    def test_a_sound_that_cannot_be_read_and_one_the_pack_lacks(self):
+        """(规范 6.1: 缺音时静默; G02: 初始资源缺失)  The electric terrain's sound cannot be read: nothing sounds for it, the rain does;
+        it is asked for once.  A pack without the snow's sound: nothing sounds for it and nothing is asked; the kit is changed for
+        one that has it: the snow sounds, said by no one (the engine reads its voices against the kit it has now); then another
+        weather: as always."""
+        cannot, lacking = self.pieces["loops_cannot"], self.pieces["loops_lacking"]
+        self.assertEqual(cannot,             [['the electric terrain cannot be read',
+              [['amb_rain', '-'], [['amb_rain.wav', 1, None, True]]],
+              ['amb_rain.wav', 'amb_electric.wav'],
+              ['amb_rain.wav']]])
+        self.assertEqual(lacking,             [['the pack has no sound of the snow', [['-', '-'], []], []],
+             ['the kit that has it: the snow sounds, said by no one',
+              [['amb_wind_snow', '-'], [['amb_wind_snow.wav', 1, None, True]]]],
+             ['then the sandstorm',
+              [['amb_wind_sand', '-'], [['amb_wind_snow.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, None, True]]]]])
+        self.assertEqual(cannot,
+            [['the electric terrain cannot be read',
+              [['amb_rain', '-'], [['amb_rain.wav', 1, None, True]]],
+              ['amb_rain.wav', 'amb_electric.wav'],
+              ['amb_rain.wav']]]
+        )
+        self.assertEqual(lacking[0], ['the pack has no sound of the snow', [['-', '-'], []], []])
+        self.assertEqual(lacking[1][1], [['amb_wind_snow', '-'], [['amb_wind_snow.wav', 1, None, True]]])
+        self.assertEqual(lacking[2][1][0], ['amb_wind_sand', '-'])
+
+    def test_the_show_says_its_field_to_the_engine(self):
+        """(规范 6.1; G01: 重连, 旁观)  A show of its own, given models by hand: the game's FIRST model on the page -- a page that comes
+        to a table where the rain and the electric terrain stand -- wants both loops as it lays the field; the page never touched,
+        nothing sounds.  The first touch: both begin.  The model after, 雨天 for 乞雨: the same voice.  Muted in the show's own
+        settings: both end, nothing may sound."""
+        show = self.pieces["loops_show"]
+        self.assertEqual(show,             [['the first model, with the rain and the electric terrain; the page never touched',
+              [['-', '-'], None],
+              {'terrain': 'amb_electric', 'weather': 'amb_rain'},
+              {'terrain': 'electric_terrain', 'weather': 'rain_dance'}],
+             ['the first touch',
+              [['amb_rain', 'amb_electric'], [['amb_rain.wav', 1, None, True], ['amb_electric.wav', 1, None, True]]],
+              [['amb_rain.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]],
+               ['amb_electric.wav', [['set', 0, 0], ['ramp', 0.05, 0.4]]]]],
+             ['another model: 雨天 for 乞雨, the same virtual weather',
+              [['amb_rain', 'amb_electric'], [['amb_rain.wav', 1, None, True], ['amb_electric.wav', 1, None, True]]],
+              True],
+             ['muted in the settings of the show',
+              [['-', '-'], [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True]]],
+              []],
+             ['unmuted, the dynamic environment off',
+              [['-', '-'], [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True]]],
+              []],
+             ['the sandstorm, and no terrain; the dynamic environment still off',
+              [['-', '-'], [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True]]],
+              {'terrain': None, 'weather': 'sandstorm'},
+              []],
+             ['the dynamic environment on again, 极速',
+              [['amb_wind_sand', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, None, True]]],
+              [['amb_rain.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
+               ['amb_electric.wav', [['cancel', 0], ['set', 0.05, 0], ['ramp', 0, 0.4]]],
+               ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]],
+              'fast'],
+             ['the page asks that nothing move',
+              [['amb_wind_sand', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, None, True]]],
+              ['amb_wind_sand.wav'],
+              True],
+             ['off the table',
+              [['-', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True]]],
+              {'terrain': None, 'weather': None},
+              None,
+              []],
+             ['another game: its first model',
+              [['amb_wind_sand', '-'],
+               [['amb_rain.wav', 1, 0.42, True],
+                ['amb_electric.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, 0.42, True],
+                ['amb_wind_sand.wav', 1, None, True]]],
+              [['amb_wind_sand.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
+               ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]],
+              {'terrain': 'grassy_terrain', 'weather': 'sandstorm'}],
+             ['disposed', [['-', '-'], None], None, {'terrain': None, 'weather': None}, [], 'closed']])
+        self.assertEqual(show[0],
+            ['the first model, with the rain and the electric terrain; the page never touched',
+             [['-', '-'], None],
+             {'terrain': 'amb_electric', 'weather': 'amb_rain'},
+             {'terrain': 'electric_terrain', 'weather': 'rain_dance'}]
+        )
+        self.assertEqual(show[1][1],
+            [['amb_rain', 'amb_electric'], [['amb_rain.wav', 1, None, True], ['amb_electric.wav', 1, None, True]]]
+        )
+        self.assertEqual(show[1][2],
+            [['amb_rain.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]],
+             ['amb_electric.wav', [['set', 0, 0], ['ramp', 0.05, 0.4]]]]
+        )
+        self.assertEqual(show[2][0], "another model: 雨天 for 乞雨, the same virtual weather")
+        self.assertEqual(show[2][1],
+            [['amb_rain', 'amb_electric'], [['amb_rain.wav', 1, None, True], ['amb_electric.wav', 1, None, True]]]
+        )
+        self.assertEqual(show[2][2], True)
+        self.assertEqual(show[3],
+            ['muted in the settings of the show',
+             [['-', '-'], [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True]]],
+             []]
+        )
+
+    def test_fast_and_reduced_motion_leave_them_off_the_table_and_disposed_end_them(self):
+        """(规范 6.1; G01: 离桌清理)  Unmuted with the dynamic environment off: nothing sounds, and a new weather under it is not held
+        over.  The dynamic environment on again under 极速: the weather that stands begins (the spec ends the loops for the page's
+        mute, the dynamic environment and leaving the table, not for 极速); where the page asks that nothing moves: the voice goes
+        on.  Off the table: it ends, nothing is wanted, no field is held.  Another game, whose first model has the sandstorm: it
+        begins.  Disposed: nothing sounds, no source may sound, nothing is wanted, the context is closed."""
+        show = self.pieces["loops_show"]
+        self.assertEqual([one[0] for one in show][4:], ["unmuted, the dynamic environment off",
+                                                      "the sandstorm, and no terrain; the dynamic environment still off",
+                                                      "the dynamic environment on again, 极速", "the page asks that nothing move",
+                                                      "off the table", "another game: its first model", "disposed"])
+        self.assertEqual(show[4][2], [])
+        self.assertEqual(show[5][2:], [{'terrain': None, 'weather': 'sandstorm'}, []])
+        self.assertEqual(show[6][0], "the dynamic environment on again, 极速")
+        self.assertEqual(show[6][1],
+            [['amb_wind_sand', '-'],
+             [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, None, True]]]
+        )
+        self.assertEqual(show[6][2],
+            [['amb_rain.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
+             ['amb_electric.wav', [['cancel', 0], ['set', 0.05, 0], ['ramp', 0, 0.4]]],
+             ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]]
+        )
+        self.assertEqual(show[6][3], "fast")
+        self.assertEqual(show[7],
+            ['the page asks that nothing move',
+             [['amb_wind_sand', '-'],
+              [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, None, True]]],
+             ['amb_wind_sand.wav'],
+             True]
+        )
+        self.assertEqual(show[8],
+            ['off the table',
+             [['-', '-'],
+              [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, 0.42, True]]],
+             {'terrain': None, 'weather': None},
+             None,
+             []]
+        )
+        self.assertEqual(show[9][0], "another game: its first model")
+        self.assertEqual(show[9][1],
+            [['amb_wind_sand', '-'],
+             [['amb_rain.wav', 1, 0.42, True],
+              ['amb_electric.wav', 1, 0.42, True],
+              ['amb_wind_sand.wav', 1, 0.42, True],
+              ['amb_wind_sand.wav', 1, None, True]]]
+        )
+        self.assertEqual(show[9][2],
+            [['amb_wind_sand.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
+             ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]]
+        )
+        self.assertEqual(show[9][3], {'terrain': 'grassy_terrain', 'weather': 'sandstorm'})
+        self.assertEqual(show[10],
+            ['disposed', [['-', '-'], None], None, {'terrain': None, 'weather': None}, [], 'closed']
+        )
+
+    def test_thirty_models_each_drawn_twice_begin_a_voice_for_a_change_alone(self):
+        """(G01: 同停重画 10 次, 常驻累积)  Thirty models after one another, each drawn twice, the weather changing from one to the next
+        and the terrain now and then: a voice begins for a change alone -- one where a weather with a loop takes the place of
+        another, two where a terrain with a loop comes too, none for the same model again, none for the same virtual weather, none
+        where the pack has no loop --; never more than one voice a role may sound; disposed, nothing may sound."""
+        churn = self.pieces["loops_churn"]
+        self.assertEqual(churn,             [[['rain_dance', None, 1, ['amb_rain.wav']],
+              ['rainy', None, 0, ['amb_rain.wav']],
+              ['sandstorm', 'electric_terrain', 2, ['amb_wind_sand.wav', 'amb_electric.wav']],
+              ['sunny_day', None, 0, []],
+              ['snowscape', 'grassy_terrain', 1, ['amb_wind_snow.wav']],
+              ['rain_dance', 'electric_terrain', 2, ['amb_rain.wav', 'amb_electric.wav']],
+              ['rain_dance', None, 0, ['amb_rain.wav']],
+              ['rainy', None, 0, ['amb_rain.wav']],
+              ['sandstorm', 'electric_terrain', 2, ['amb_wind_sand.wav', 'amb_electric.wav']],
+              ['sunny_day', None, 0, []],
+              ['snowscape', 'grassy_terrain', 1, ['amb_wind_snow.wav']],
+              ['rain_dance', 'electric_terrain', 2, ['amb_rain.wav', 'amb_electric.wav']],
+              ['rain_dance', None, 0, ['amb_rain.wav']],
+              ['rainy', None, 0, ['amb_rain.wav']],
+              ['sandstorm', 'electric_terrain', 2, ['amb_wind_sand.wav', 'amb_electric.wav']],
+              ['sunny_day', None, 0, []],
+              ['snowscape', 'grassy_terrain', 1, ['amb_wind_snow.wav']],
+              ['rain_dance', 'electric_terrain', 2, ['amb_rain.wav', 'amb_electric.wav']],
+              ['rain_dance', None, 0, ['amb_rain.wav']],
+              ['rainy', None, 0, ['amb_rain.wav']],
+              ['sandstorm', 'electric_terrain', 2, ['amb_wind_sand.wav', 'amb_electric.wav']],
+              ['sunny_day', None, 0, []],
+              ['snowscape', 'grassy_terrain', 1, ['amb_wind_snow.wav']],
+              ['rain_dance', 'electric_terrain', 2, ['amb_rain.wav', 'amb_electric.wav']],
+              ['rain_dance', None, 0, ['amb_rain.wav']],
+              ['rainy', None, 0, ['amb_rain.wav']],
+              ['sandstorm', 'electric_terrain', 2, ['amb_wind_sand.wav', 'amb_electric.wav']],
+              ['sunny_day', None, 0, []],
+              ['snowscape', 'grassy_terrain', 1, ['amb_wind_snow.wav']],
+              ['rain_dance', 'electric_terrain', 2, ['amb_rain.wav', 'amb_electric.wav']]],
+             26,
+             2,
+             [[['-', '-'], None], [], 'closed', {'terrain': None, 'weather': None}]])
+        began, sources, most, after = churn
+        self.assertEqual(len(began), 30)
+        self.assertEqual([one[2] for one in began],
+            [1, 0, 2, 0, 1, 2, 0, 0, 2, 0, 1, 2, 0, 0, 2, 0, 1, 2, 0, 0, 2, 0, 1, 2, 0, 0, 2, 0, 1, 2]
+        )
+        self.assertEqual(sum(one[2] for one in began), sources)
+        self.assertEqual((sources, most), (26, 2))
+        self.assertEqual(after, [[['-', '-'], None], [], 'closed', {'terrain': None, 'weather': None}])
+        self.assertEqual([sorted(one[3]) for one in began][-1:], [['amb_electric.wav', 'amb_rain.wav']])

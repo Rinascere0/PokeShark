@@ -3048,7 +3048,7 @@
     var FX_GOLD = '#e9cb84', FX_LINK = 'rgba(214, 184, 121, 0.6)';
     /* the colours of what is drawn over the table (the design's 1.1): damage, recovery, a shield, a miss, gold, a chain */
     var FX_SOUNDS = {card_select: 0.2, card_move: 0.2, slash: 0.35, impact: 0.45, fire: 0.35, thunder: 0.35, dodge: 0.3, heal: 0.3,
-                     shield: 0.3, equip: 0.25, shatter: 0.25, awaken: 0.4, chain_lock: 0.3, chain_break: 0.3};
+                     shield: 0.3, equip: 0.25, shatter: 0.25, awaken: 0.4, chain_lock: 0.3, chain_break: 0.3, duel_ignite: 0.3};
     /* the volume each of the kit's sounds is played at (the design's 9) */
     var KILLS = ['sha', 'sha_fire', 'sha_thunder'];
     /* every kind of 杀 */
@@ -5393,6 +5393,11 @@
         this.last = {};
         this.voices = 0;
         this.failed = false;
+        /* the second round's loops (the spec's 6.1): what is wanted under the table -- the weather's sound, the terrain's --, which
+           voice sounds for a role and which is coming (its sound being read) */
+        this.wanted = {weather: null, terrain: null};
+        this.looped = {};
+        this.coming = {};
         /* no sound can be had on this page (the browser gave no context) */
         this.played = [];
         /* the names played, in order: what a test reads */
@@ -5402,11 +5407,12 @@
         this.kit = kit || null;
         this.base = base;
         this.buffers = {};
+        this.again();                                         // the loops are read against the kit that is had now
     };
 
     /** The page was touched: the browser lets sound out from here on. */
     FxSounds.prototype.unlock = function () {
-        var Audio = root.AudioContext || root.webkitAudioContext;
+        var Audio = root.AudioContext || root.webkitAudioContext, sounds = this;
         if (!Audio || this.failed || this.state.mute) return;
         try {
             if (!this.context) this.context = new Audio();          // the first touch, before or after the kit is known
@@ -5415,8 +5421,9 @@
             return;
         }
         if (this.context.state === 'suspended' && this.context.resume) {
-            this.context.resume().catch(function () { /* not let out: the next touch asks again */ });
+            this.context.resume().then(function () { sounds.again(); }).catch(function () { /* not let out: the next touch asks again */ });
         }
+        this.again();                                         // a loop that waited for the page to be let out (the second round's 6.1)
     };
 
     /** The address of the sound ``name``: the first kit's, or the second pack's. */
@@ -5463,11 +5470,101 @@
     };
 
     FxSounds.prototype.close = function () {
+        this.unloop('weather');                               // the second round's loops end with the context
+        this.unloop('terrain');
+        this.coming = {};
+        this.wanted = {weather: null, terrain: null};
         if (this.context && this.context.close) this.context.close().catch(function () {});
         this.context = null;
         this.buffers = {};
         this.last = {};
         this.voices = 0;
+    };
+
+    // -- the second round's loops (the spec's 6.1): under the table the weather's own sound and the terrain's, one voice each at most ------
+
+    var FX_LOOP_FADE = 400, FX_LOOP_GAIN = {weather: 0.08, terrain: 0.05};
+    /* how long a loop takes to come in and to go out (ms; of the spec's 300–500); the volume each role's is laid at (the spec's 0.08 / 0.05) */
+    var LOOP_OF = {rain: 'amb_rain', sand: 'amb_wind_sand', snow: 'amb_wind_snow', electric: 'amb_electric'};
+    /* the second pack's four loops and the weather or the terrain that lays each: the rain (雨天, 乞雨), the sandstorm, the snow, the electric terrain */
+
+    /** The loops under the table as ``field`` has it now ({weather, terrain}: the model's own ids; null: off the table): each of the
+     * two voices -- the weather's, the terrain's -- is read again (``sounded``).  Said whenever the model is drawn, and whenever what
+     * allows a sound changes (the kit, the page's mute, the dynamic environment, the page's first touch). */
+    FxSounds.prototype.loops = function (field) {
+        this.wanted = {weather: field ? LOOP_OF[WEATHER_FX[field.weather]] || null : null,
+                       terrain: field ? LOOP_OF[TERRAIN_FX[field.terrain]] || null : null};
+        this.sounded('weather');
+        this.sounded('terrain');
+    };
+
+    /** Both voices read again (``sounded``): for what may have changed -- the page let out, the kit. */
+    FxSounds.prototype.again = function () {
+        this.sounded('weather');
+        this.sounded('terrain');
+    };
+
+    /** The voice of the role ``role`` ('weather', 'terrain') as it is now.  The loop wanted there sounds where it may -- the context
+     * runs, the page is not muted, the dynamic environment is on, the pack has the sound --, and goes on while the same sound is
+     * wanted: the same virtual weather does not begin again.  Where it may not, or another is wanted there, the voice ends
+     * (``unloop``).  A voice comes in over ``FX_LOOP_FADE`` once its sound is read, and is asked for once while it is coming; where
+     * by then another is wanted or it may not sound any more, it does not: nothing is held over from before. */
+    FxSounds.prototype.sounded = function (role) {
+        var context = this.context, name = this.wanted[role], voice = this.looped[role], sounds = this, now, gain, source;
+        if (!name || !context || !this.kit || !soundOf(this.kit, name) || context.state !== 'running' || this.state.mute || this.state.ambient === false) return this.unloop(role);
+        if (voice && voice.name === name) return voice;
+        if (this.coming[role] === name) return null;
+        this.unloop(role);
+        this.coming[role] = name;
+        return this.buffer(name).then(function (buffer) {
+            if (sounds.coming[role] === name) delete sounds.coming[role];
+            if (!buffer || sounds.wanted[role] !== name || sounds.context !== context || context.state !== 'running' || sounds.state.mute
+                || sounds.state.ambient === false || (sounds.looped[role] || {}).name === name) return sounds.unloop(role);
+            source = context.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            gain = context.createGain();
+            now = context.currentTime;
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(FX_LOOP_GAIN[role], now + FX_LOOP_FADE / 1000);
+            source.connect(gain);
+            gain.connect(context.destination);
+            voice = {name: name, source: source, gain: gain};
+            /* a voice the browser ends by itself (its context closed under it) is not held for a sounding one */
+            source.onended = function () {
+                if ((sounds.looped[role] || {}).source === source) delete sounds.looped[role];
+                try { if (gain.disconnect) gain.disconnect(); } catch (error) { /* gone with the context */ }
+            };
+            source.start();
+            sounds.looped[role] = voice;
+            return voice;
+        }, function () {
+            if (sounds.coming[role] === name) delete sounds.coming[role];
+            return sounds.unloop(role);
+        });
+    };
+
+    /** The voice of the role ``role`` ends: it fades out from where it is over ``FX_LOOP_FADE`` and stops; where the context is gone
+     *  it stops at once, and where there was no voice nothing is done.  Null, always: no voice is had after it. */
+    FxSounds.prototype.unloop = function (role) {
+        var context = this.context, voice = this.looped[role], now, end;
+        if (!voice) return null;
+        delete this.looped[role];
+        try {
+            if (!context) {
+                voice.source.stop();
+                return null;
+            }
+            now = context.currentTime;
+            end = now + FX_LOOP_FADE / 1000;
+            voice.gain.gain.cancelScheduledValues(now);
+            voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+            voice.gain.gain.linearRampToValueAtTime(0, end);
+            voice.source.stop(end + 0.02);
+        } catch (error) {                                             /* the context was closed under it: nothing sounds */
+            return null;
+        }
+        return null;
     };
 
     // -- what is shown for what: the show reads the model ----------------------------------------------------------------
@@ -5666,7 +5763,7 @@
     Show.prototype.settings = function () {
         var client = this.client, show = client.show || {}, state = this.state, page = this.page;
         var mode = inList(FX_MODES, show.mode) ? show.mode : 'standard';
-        var was = {mode: state.mode, ambient: state.ambient, reduced: state.reduced, field2: state.field2};
+        var was = {mode: state.mode, ambient: state.ambient, reduced: state.reduced, field2: state.field2, mute: state.mute};
         if (mode !== state.mode) this.front.standing = [];      // another level: what stands is read again
         state.mode = mode;
         state.ambient = show.ambient !== false;
@@ -5683,6 +5780,8 @@
             this.back.draw(this.time, this.real);
             if (this.back.busy() || this.front.busy()) this.wake();
         }
+        if (was.mute !== state.mute || was.ambient !== state.ambient) this.sounds.loops(this.field);     /* the second round's loops: muted, or the
+            dynamic environment off, they end; back, they begin again (the spec's 6.1) */
         state.low = state.low || !!(page.flows && page.flows()) || !!(root.navigator && root.navigator.hardwareConcurrency && root.navigator.hardwareConcurrency <= 4);
         state.font = (page.element && page.element.classList && page.element.classList.contains('has-font') ? DISPLAY + ', ' : '') + FX_FONT;
         if (page.element && page.element.classList) {
@@ -5860,6 +5959,7 @@
         this.judging = null;
         this.equipping = null;
         this.field = null;
+        this.sounds.loops(null);                              // off the table: no loop sounds (the spec's 6.1)
         this.held = 0;
         this.pile = null;
         this.ghosts = {};
@@ -7120,6 +7220,7 @@
         field = fieldNow(model);
         if (this.field && (field.weather !== this.field.weather || field.terrain !== this.field.terrain)) this.came(field, this.field, open);
         this.field = field;
+        this.sounds.loops(field);                             // the second round's loops under the table (the spec's 6.1)
         this.back.set(field.weather, field.terrain);
     };
 
@@ -7269,6 +7370,7 @@
      *  coming is not laid: one model says that there is one and who answered last, not who is duelling whom. */
     Show.prototype.laid = function (model) {
         this.field = fieldNow(model);
+        this.sounds.loops(this.field);                        // the loops of what stands, as the field is laid as it stands (the spec's 6.1)
         this.back.set(this.field.weather, this.field.terrain);
     };
 
@@ -7718,6 +7820,7 @@
         show: {BattleFx: BattleFx, FieldFx: FieldFx, FxSounds: FxSounds, Show: Show, readShowSettings: readShowSettings,
                CARD_FX: CARD_FX, SKILL_FX: SKILL_FX, HERO_FX: HERO_FX, WEATHER_FX: WEATHER_FX, TERRAIN_FX: TERRAIN_FX,
                GUARDED: GUARDED, KILLS: KILLS, DODGEABLE: DODGEABLE, PREVENT_WORDS: PREVENT_WORDS, FX_SOUNDS: FX_SOUNDS,
+               LOOP_OF: LOOP_OF, FX_LOOP_GAIN: FX_LOOP_GAIN, FX_LOOP_FADE: FX_LOOP_FADE,
                FX_MODES: FX_MODES, KILL_NATURE: KILL_NATURE, NATURE_WORDS: NATURE_WORDS, natureOf: natureOf, FX_WAIT: FX_WAIT,
                budget: budget, FX_QUIET: FX_QUIET, FX_QUIET_ROOM: FX_QUIET_ROOM, FIELD_TINT: FIELD_TINT, FIELD_FAR: FIELD_FAR,
                FIELD_AIR: FIELD_AIR, TERRAIN_AIR: TERRAIN_AIR, FX_FIELD_MOST: FX_FIELD_MOST,
