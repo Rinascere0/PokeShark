@@ -7,8 +7,8 @@ copyright notice of PokeShark.  What was taken from pixel-sanguosha keeps that p
 follow: its MIT notice for the rules and the tests, its CC-BY-4.0 attribution for the portraits of the theme.  The
 font of the theme is under the SIL Open Font License.  The faces of the cards are the three packs given to the project,
 whose licences their READMEs do not name ("The faces of the cards", below), and so are the table and the back of a
-card, two pictures of a UI kit ("The UI kit", below), and so is the kit of the battle's show, its atlases, its textures and
-its sounds ("The battle FX kit", below).  Keep these notices when you redistribute.
+card, two pictures of a UI kit ("The UI kit", below), and so are the two kits of the battle's show, their atlases, their textures
+and their sounds ("The battle FX kit" and "The second battle FX kit", below).  Keep these notices when you redistribute.
 
 ## pixel-sanguosha
 
@@ -126,6 +126,21 @@ The kit's README names neither an author nor a licence -- it says only that ever
 program, with nothing from a third party -- so this notice names none for these files.  Which licence they are under is
 for their owner to say; until it is written here, they are not under the MIT licence of the code nor under the CC-BY-4.0
 of the portraits of the theme.
+
+## The second battle FX kit PokeShark_BattleFX_R2
+
+`pokeshark/themes/sanguosha/art/fx/r2/` holds the second kit of the battle's show, which the maintainer of this project gave
+on 2026-12-29 ("PokeShark BattleFX R2": the specification of the second round, `PokeShark_R2_实施规范.md`, and its `assets/`):
+15 atlases of animated effects (`atlases/`, 1024 x 768 each, twelve frames of 256 x 256: nine that loop, five played once and the
+twelve shapes of a snowflake), 7 transparent textures of weathers, terrains and the chain (`textures/`, from 512 x 96 to 1024 x
+1024), 7 sounds (`sfx/`: three short ones and four loops of 8 s, mono 44.1 kHz of 16 bits), the catalog that says of each how it
+is played (`catalog.json`) and a list of the atlases (`manifest.json`).  The 31 files are here as they were given, byte for byte,
+under the names they had; the catalog is read into the set-up's form a page is given (`presenter.find_fx`), never fetched as a
+file.  The kit's own drawing tools and its previews are not in this repository.
+
+The kit's README names neither an author nor a licence -- it says only that everything in it is original, drawn by program and
+synthesized as sound -- so this notice names none for these files.  Which licence they are under is for their owner to say; until
+it is written here, they are not under the MIT licence of the code nor under the CC-BY-4.0 of the portraits of the theme.
 
 ## sanguosha-zhongduanban
 
