@@ -3329,9 +3329,12 @@ class GameEngine(EnvironmentRules, SkillRules):
             yield from self.fire("dealt_damage", only=source_id, target=target_id, source=source_id, **said)
         if not target.alive or self.finished:
             # the seat died of the blow: the chain carries it on all the same, before anything else -- an attribute
-            # blow only (the gate's suite drew a game where a chained seat died of a plain 杀 and the engine came
-            # apart here, 2026-12-24: the live path below asked the nature, this one did not)
-            if chained and nature in {"fire", "thunder"} and not self.finished:
+            # blow only, and NOT one the chain itself carried (a carried blow carries no further: the living path
+            # below asks the same of _transmitted; the dying path did not, and a chained seat that died OF a carried
+            # blow carried it on again -- the seats of the chain took the same blow twice, PENDING 171.  The gate's
+            # suite drew a game where a chained seat died of a plain 杀 and the engine came apart here, 2026-12-24:
+            # the live path asked the nature, this one did not)
+            if chained and not _transmitted and nature in {"fire", "thunder"} and not self.finished:
                 yield from self._carry_the_chain(source_id, target_id, amount, harm, damage_kind, nature, skill)
             return
         yield from self.fire("damaged", only=target_id, source=source_id, **said)
