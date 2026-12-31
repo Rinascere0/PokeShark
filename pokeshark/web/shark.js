@@ -7924,10 +7924,10 @@
         nodes.banner.addEventListener('click', function () { page.show.skip(); });
         nodes.speed.addEventListener('contextmenu', function (event) {
             event.preventDefault();
-            page.showSettings(true);
+            page.showFxSettings(true);
         });
         nodes.speed.addEventListener('pointerdown', function () {
-            page.pressSpeed = root.setTimeout(function () { page.pressSpeed = null; page.swallowShow = true; page.showSettings(true); }, FX_HOLD);
+            page.pressSpeed = root.setTimeout(function () { page.pressSpeed = null; page.swallowShow = true; page.showFxSettings(true); }, FX_HOLD);
         });
         ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
             nodes.speed.addEventListener(name, function () {
@@ -7953,7 +7953,7 @@
 
     /** The key of the speed was held down or asked with the right button: the settings of the show stand under the line
      *  above the table, or go. */
-    Page.prototype.showSettings = function (on) {
+    Page.prototype.showFxSettings = function (on) {
         var nodes = this.nodes;
         on = on === undefined ? nodes.show.hidden : !!on;
         if (on === !nodes.show.hidden) return;
@@ -7969,7 +7969,7 @@
     Page.prototype.showAway = function (event) {
         var nodes = this.nodes;
         if (event.type === 'keydown' ? event.key !== 'Escape' : nodes.show.hidden || nodes.show.contains(event.target) || event.target === nodes.speed) return;
-        this.showSettings(false);
+        this.showFxSettings(false);
     };
 
     Page.prototype.tipAway = function (event) {
