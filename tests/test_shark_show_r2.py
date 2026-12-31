@@ -103,7 +103,6 @@ DRIVER = r"""
 // 决斗's answer (``quiver``)
 function bridge2(test) {
     var kept = {}, sent = [], heard = [], client = clientOf(kept, sent);
-    (test.settings || []).forEach(function (setting) { client.setShow(setting[0], setting[1]); });
     var flown = [], ghosted = [], moved = [], banners = [];
     var page = {client: client, nodes: {}, plateOf: function () { return null; }, moves: function () { return test.moves !== false; },
                 flows: function () { return false; }};
@@ -142,6 +141,9 @@ function bridge2(test) {
         show[key] = function () { var back = own.apply(this, arguments); traced.push(key + ' ' + JSON.stringify([].map.call(arguments, plain)) + ' -> ' + JSON.stringify(back)); return back; };
     });
     client.take(Object.assign({v: 1, kind: 'form'}, test.form));
+    /* the page's switches are pressed AFTER the form came (the ways test pins it: before the pack is known none of the four
+       is a setting, so ``settings`` is applied where a page could press them -- after ``secondSettings``) */
+    (test.settings || []).forEach(function (setting) { client.setShow(setting[0], setting[1]); });
     (test.games || []).forEach(function (models, game) {
         if (game) client.game += 1;
         models.forEach(function (model, at) {
@@ -2145,9 +2147,9 @@ function pieces(input) {
             line.push(['the key is not a setting yet', 'field2' in first.show, JSON.parse(JSON.stringify(held))]);
             first.fx = pack;                                                    // the form came: the theme has the second pack
             first.secondSettings();
-            line.push(['the theme has the second pack: all three on where nothing was kept', has(first), PokeShark.readShow(first), JSON.parse(JSON.stringify(held))]);
-            [['field2', false], ['seats2', false], ['duel2', false], ['field2', false]].forEach(function (one) { first.setShow(one[0], one[1]); });
-            line.push(['the three turned off (the first once more: nothing is written again)', PokeShark.readShow(first), JSON.parse(JSON.stringify(held))]);
+            line.push(['the theme has the second pack: all four on where nothing was kept', has(first), PokeShark.readShow(first), JSON.parse(JSON.stringify(held))]);
+            [['field2', false], ['seats2', false], ['duel2', false], ['chain2', false], ['field2', false]].forEach(function (one) { first.setShow(one[0], one[1]); });
+            line.push(['the four turned off (the first once more: nothing is written again)', PokeShark.readShow(first), JSON.parse(JSON.stringify(held))]);
             first.setShow('seats2', true);
             line.push(['the hazards and auras on again', PokeShark.readShow(first).seats2, JSON.parse(JSON.stringify(held))]);
             again = clientOf(JSON.parse(JSON.stringify(held)), []);
@@ -2180,13 +2182,13 @@ function pieces(input) {
                 mine.draw();
             }
             function read(what) {
-                line.push([what, [mine.state.field2, mine.state.seats2, mine.state.duel2], [mine.back.second(), mine.secondSeats(), mine.secondDuel()],
+                line.push([what, [mine.state.field2, mine.state.seats2, mine.state.duel2, mine.state.chain2], [mine.back.second(), mine.secondSeats(), mine.secondDuel()],
                            JSON.parse(JSON.stringify(mine.sounds.wanted)), mine.field, wakes,
                            mine.back.layers.map(function (one) { return one.slot + ':' + one.kind + (one.texture ? '/' + one.texture : ''); })]);
                 wakes = 0;
             }
             take('rain_dance', 'electric_terrain');
-            read('the second round, all three on');
+            read('the second round, all four on');
             mine.client.show = {field2: false};
             take('rain_dance', 'electric_terrain');
             read('the field back to the first round');
@@ -2196,14 +2198,127 @@ function pieces(input) {
             mine.client.show = {seats2: false, duel2: false};
             take('rain_dance', 'electric_terrain');
             read('the hot-blood state back too');
+            mine.client.show = {duel2: false, chain2: false};
+            take('rain_dance', 'electric_terrain');
+            read('the chain back to the first round');
             mine.client.show = {};
             take('rain_dance', 'electric_terrain');
-            read('all three on again');
+            read('all four on again');
             return line;
         })();
         return found;
     })();
     Object.keys(waysOut).forEach(function (key) { out['ways_' + key] = waysOut[key]; });
+
+    // -- 简易版 turns the show off (PENDING 170): the page that draws every card as words asks for no frame -- the canvases
+    //    emptied, the loops ended, no motion of the show's own on the cards -- and the show comes back whole when it goes off
+    var simpleOut = (function () {
+        var found = {}, pack = input.kit, base = input.hot, line = [], flags = {}, model, seq = 0;
+        if (!base || !pack.r2) return {none: 'no second pack, or no model of a game asked for'};
+        var element = {addEventListener: function () {}, removeEventListener: function () {},
+                       classList: {contains: function () { return false; }, toggle: function (key, on) { flags[key] = !!on; }}};
+        var page = {client: clientOf({}, []), element: element, nodes: {fxFront: canvasOf(948, 473, quiet), body: null},
+                    moves: function () { return true; }, flows: function () { return false; }};
+        var mine = new SHOW.Show(page);
+        page.plateOf = function () { return null; };
+        mine.client.fx = pack;
+        mine.give(pack);
+        mine.client.game = 1;
+        mine.front.fit();
+        model = JSON.parse(JSON.stringify(base));
+        model.log = [];
+        model.stage = {kind: null, text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: '', lines: {}};
+        model.table = model.table || {};
+        model.seats.forEach(function (seat) { delete seat.environment; seat.states = []; });
+        function take(weather, terrain) {
+            model.seq += 1000 + (seq += 1);
+            model.table.field = [].concat(weather ? [{id: 'weather', kind: weather}] : [], terrain ? [{id: 'terrain', kind: terrain}] : []);
+            mine.client.take({v: 1, kind: 'table', view: JSON.parse(JSON.stringify(model))});
+            mine.draw();
+            mine.real += 1500;
+            mine.time += 1500;
+            mine.back.real += 1500;
+            mine.back.time += 1500;                             /* the clock runs on between the takes -- the field keeps its own
+                                                                   (``set`` reads it): what leaves is gone by the next read */
+        }
+        function read(what) {
+            line.push([what, mine.live(), mine.front.jobs.length, mine.front.standing.length,
+                       mine.back.layers.map(function (one) { return one.slot + ':' + one.kind; }),
+                       JSON.parse(JSON.stringify(mine.sounds.wanted)), flags['has-fx']]);
+        }
+        take('rain_dance', 'electric_terrain');
+        read('the show on');
+        mine.client.simple = true;
+        take('rain_dance', 'electric_terrain');
+        read('简易版 on: the show off');
+        mine.client.simple = false;
+        take('rain_dance', 'electric_terrain');
+        read('简易版 off: the show back');
+        found.show = line;
+        return found;
+    })();
+    Object.keys(simpleOut).forEach(function (key) { out['simple_' + key] = simpleOut[key]; });
+
+    // -- the system's 「减少动态」 said while the page waits (PENDING 178): the query's change reads the settings again at
+    //    once -- the state, the loops and the card motion follow without a model coming --, and the listener goes when the
+    //    show does (``dispose``)
+    var motionOut = (function () {
+        var found = {}, pack = input.kit, base = input.hot, line = [], flags = {}, queries = {}, model, seq = 0;
+        var hadMedia = globalThis.matchMedia;
+        if (!base || !pack.r2) return {none: 'no second pack, or no model of a game asked for'};
+        globalThis.matchMedia = function (query) {
+            return queries[query] || (queries[query] = {matches: false, listeners: [],
+                addEventListener: function (kind, fn) { this.listeners.push(fn); },
+                removeEventListener: function (kind, fn) { this.listeners = this.listeners.filter(function (one) { return one !== fn; }); },
+                fire: function () { this.listeners.slice().forEach(function (fn) { fn({}); }); }});
+        };
+        try {
+            var element = {addEventListener: function () {}, removeEventListener: function () {},
+                           classList: {contains: function () { return false; }, toggle: function (key, on) { flags[key] = !!on; }}};
+            var page = {client: clientOf({}, []), element: element, nodes: {fxFront: canvasOf(948, 473, quiet), body: null},
+                        moves: function () { return !queries['(prefers-reduced-motion: reduce)'].matches; }, flows: function () { return false; }};
+            var mine = new SHOW.Show(page);
+            page.plateOf = function () { return null; };
+            mine.client.fx = pack;
+            mine.give(pack);
+            mine.client.game = 1;
+            mine.front.fit();
+            model = JSON.parse(JSON.stringify(base));
+            model.log = [];
+            model.stage = {kind: null, text: '', actor: null, cards: [], targets: [], damage: false, name: null, line: '', lines: {}};
+            model.table = model.table || {};
+            model.seats.forEach(function (seat) { delete seat.environment; seat.states = []; });
+            function take(weather, terrain) {
+                model.seq += 1000 + (seq += 1);
+                model.table.field = [].concat(weather ? [{id: 'weather', kind: weather}] : [], terrain ? [{id: 'terrain', kind: terrain}] : []);
+                mine.client.take({v: 1, kind: 'table', view: JSON.parse(JSON.stringify(model))});
+                mine.draw();
+                mine.real += 1500;
+                mine.time += 1500;
+                mine.back.real += 1500;
+                mine.back.time += 1500;                         /* the clock runs on between the takes (the field keeps its own) */
+            }
+            var query = queries['(prefers-reduced-motion: reduce)'];
+            take('rain_dance', 'electric_terrain');
+            line.push(['the show listens to the query, and moves', query.listeners.length, mine.state.reduced, flags['has-fx'],
+                       JSON.parse(JSON.stringify(mine.sounds.wanted))]);
+            query.matches = true;
+            query.fire();
+            line.push(['the system asks that nothing move, no model came', mine.state.reduced, flags['has-fx'],
+                       JSON.parse(JSON.stringify(mine.sounds.wanted))]);
+            query.matches = false;
+            query.fire();
+            line.push(['it allows motion again', mine.state.reduced, flags['has-fx'],
+                       JSON.parse(JSON.stringify(mine.sounds.wanted))]);
+            mine.dispose();
+            line.push(['disposed: the listener went with the show', query.listeners.length]);
+            found.show = line;
+        } finally {
+            if (hadMedia === undefined) delete globalThis.matchMedia; else globalThis.matchMedia = hadMedia;
+        }
+        return found;
+    })();
+    Object.keys(motionOut).forEach(function (key) { out['motion_' + key] = motionOut[key]; });
 
     // -- the second round's loops (the spec's 6.1; F01: 天气重复音; G01: 离桌清理) over a fake WebAudio that says every source it is asked
     //    for, every gain it is told and when each voice stops, with a clock that stands still: under the table the weather's own sound
@@ -2370,7 +2485,7 @@ function pieces(input) {
                 return line;
             })();
             // the show: a game's first model on the page says the loops as it lays the field; the page's mute and the dynamic environment;
-            // 极速 and reduced motion leave them; off the table; another game; disposed
+            // 极速 and reduced motion end them (PENDING 177); off the table; another game; disposed
             found.show = await (async function () {
                 var page = {client: clientOf({}, []), element: {addEventListener: function () {}, removeEventListener: function () {}},
                             nodes: {fxFront: canvasOf(948, 473, quiet), body: null}, moves: function () { return true; }, flows: function () { return false; }};
@@ -3227,6 +3342,43 @@ class ChainTests(unittest.TestCase):
                 with self.subTest(game=name, stop=step["stop"]):
                     self.assertEqual([one for one in step["chain"] if one.startswith("aim ")], [f"aim {step['actor']}>{seat} @{at * 120}" for at, seat in enumerate(fresh)])
                     self.assertEqual([one for one in step["asked"] if one == "effect chain"], ["effect chain"] * len(fresh))
+                aimed.append((name, step["stop"], step["chain"]))
+        self.assertEqual(aimed, [("two", 38, ["aim P1>AI1 @0", "aim P1>AI3 @120"]), ("lone", 38, []), ("fire", 156, ["aim P1>AI1 @0", "aim P1>AI3 @120"]),
+                                 ("three", 32, ["aim P1>AI1 @0", "aim P1>AI3 @120"]), ("three", 35, ["aim P1>AI4 @0"]),
+                                 ("deaths", 2, ["aim P1>AI1 @0", "aim P1>AI2 @120"]), ("deaths", 5, ["aim P1>AI4 @0"]),
+                                 ("dying", 51, ["aim P1>AI1 @0", "aim P1>AI2 @120"]),
+                                 ("reset", 154, ["aim P1>AI1 @0", "aim P1>AI2 @120"]), ("reset", 238, [])])
+
+    def test_the_fourth_way_back_leaves_the_chain_unshown(self):
+        """(PENDING 179; the spec's 1)  ``show_chain2`` off, the same games: the second round's chain is not played -- no lock,
+        no standing strips over a chained seat, no hop of a carried blow, no chain sound --, and a carried blow lands as the
+        plain blow of the first round (``cut``).  The card's aim is the first round's own and runs as it always did: the same
+        aims at the same stops as the test above."""
+        order = list(CHAIN_SEEDS)
+        steps = _run_cases({"bridge": {"form": self.form(), "games": [self.games[name] for name in order],
+                                       "again": True, "settings": [["chain2", False]]}})["bridge"]["steps"]
+        off, at = {}, 0
+        for name in order:
+            off[name] = steps[at:at + len(self.games[name])]
+            at += len(self.games[name])
+        for name, stop in (("two", 39), ("three", 33), ("three", 36), ("deaths", 6), ("two", 113),
+                           ("three", 42), ("fire", 323), ("lone", 378), ("reset", 239)):
+            step = off[name][stop]
+            with self.subTest(game=name, stop=stop):
+                self.assertEqual(step["chain"], [])                    # no lock, no break, no hop, no carried hop
+                self.assertEqual(step["bound"], [])                    # no standing strips
+                self.assertEqual([one for one in step["heard"] if "chain" in one], [])    # no chain sound
+        aimed = []
+        for name, steps in off.items():
+            models = self.games[name]
+            for step in steps:
+                if step["kind"] != "play" or step["card"] != "iron_chain":
+                    continue
+                before = seats(models[step["stop"] - 1])
+                fresh = [seat for seat in step["targets"] if not is_chained(before[seat]) and seat != step["actor"]]
+                with self.subTest(game=name, stop=step["stop"]):
+                    self.assertEqual([one for one in step["chain"] if one.startswith("aim ")],
+                                     [f"aim {step['actor']}>{seat} @{at * 120}" for at, seat in enumerate(fresh)])
                 aimed.append((name, step["stop"], step["chain"]))
         self.assertEqual(aimed, [("two", 38, ["aim P1>AI1 @0", "aim P1>AI3 @120"]), ("lone", 38, []), ("fire", 156, ["aim P1>AI1 @0", "aim P1>AI3 @120"]),
                                  ("three", 32, ["aim P1>AI1 @0", "aim P1>AI3 @120"]), ("three", 35, ["aim P1>AI4 @0"]),
@@ -5604,7 +5756,8 @@ class LoopTests(unittest.TestCase):
         """(规范 6.1; G01: 重连, 旁观)  A show of its own, given models by hand: the game's FIRST model on the page -- a page that comes
         to a table where the rain and the electric terrain stand -- wants both loops as it lays the field; the page never touched,
         nothing sounds.  The first touch: both begin.  The model after, 雨天 for 乞雨: the same voice.  Muted in the show's own
-        settings: both end, nothing may sound."""
+        settings: both end, nothing may sound.  极速, and the page asked that nothing move: the loops end too now, and neither
+        holds a weather over (PENDING 177)."""
         show = self.pieces["loops_show"]
         self.assertEqual(show,             [['the first model, with the rain and the electric terrain; the page never touched',
               [['-', '-'], None],
@@ -5628,26 +5781,22 @@ class LoopTests(unittest.TestCase):
               {'terrain': None, 'weather': 'sandstorm'},
               []],
              ['the dynamic environment on again, 极速',
-              [['amb_wind_sand', '-'],
+              [['-', '-'],
                [['amb_rain.wav', 1, 0.42, True],
-                ['amb_electric.wav', 1, 0.42, True],
-                ['amb_wind_sand.wav', 1, None, True]]],
+                ['amb_electric.wav', 1, 0.42, True]]],
               [['amb_rain.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
-               ['amb_electric.wav', [['cancel', 0], ['set', 0.05, 0], ['ramp', 0, 0.4]]],
-               ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]],
+               ['amb_electric.wav', [['cancel', 0], ['set', 0.05, 0], ['ramp', 0, 0.4]]]],
               'fast'],
              ['the page asks that nothing move',
-              [['amb_wind_sand', '-'],
+              [['-', '-'],
                [['amb_rain.wav', 1, 0.42, True],
-                ['amb_electric.wav', 1, 0.42, True],
-                ['amb_wind_sand.wav', 1, None, True]]],
-              ['amb_wind_sand.wav'],
+                ['amb_electric.wav', 1, 0.42, True]]],
+              [],
               True],
              ['off the table',
               [['-', '-'],
                [['amb_rain.wav', 1, 0.42, True],
-                ['amb_electric.wav', 1, 0.42, True],
-                ['amb_wind_sand.wav', 1, 0.42, True]]],
+                ['amb_electric.wav', 1, 0.42, True]]],
               {'terrain': None, 'weather': None},
               None,
               []],
@@ -5655,10 +5804,8 @@ class LoopTests(unittest.TestCase):
               [['amb_wind_sand', '-'],
                [['amb_rain.wav', 1, 0.42, True],
                 ['amb_electric.wav', 1, 0.42, True],
-                ['amb_wind_sand.wav', 1, 0.42, True],
                 ['amb_wind_sand.wav', 1, None, True]]],
-              [['amb_wind_sand.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
-               ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]],
+              [['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]],
               {'terrain': 'grassy_terrain', 'weather': 'sandstorm'}],
              ['disposed', [['-', '-'], None], None, {'terrain': None, 'weather': None}, [], 'closed']])
         self.assertEqual(show[0],
@@ -5685,12 +5832,12 @@ class LoopTests(unittest.TestCase):
              []]
         )
 
-    def test_fast_and_reduced_motion_leave_them_off_the_table_and_disposed_end_them(self):
-        """(规范 6.1; G01: 离桌清理)  Unmuted with the dynamic environment off: nothing sounds, and a new weather under it is not held
-        over.  The dynamic environment on again under 极速: the weather that stands begins (the spec ends the loops for the page's
-        mute, the dynamic environment and leaving the table, not for 极速); where the page asks that nothing moves: the voice goes
-        on.  Off the table: it ends, nothing is wanted, no field is held.  Another game, whose first model has the sandstorm: it
-        begins.  Disposed: nothing sounds, no source may sound, nothing is wanted, the context is closed."""
+    def test_fast_and_reduced_motion_end_them_as_disposed_and_off_the_table_do(self):
+        """(规范 6.1; G01: 离桌清理; PENDING 177)  Unmuted with the dynamic environment off: nothing sounds, and a new weather under it is
+        not held over.  The dynamic environment on again under 极速: nothing begins -- 极速 ends the loops too now, the first round's
+        rule (极速 keeps words and sounds, none of the loops); where the page asks that nothing move, the voice ends as well, and
+        neither holds a weather over.  Off the table: it ends, nothing is wanted, no field is held.  Another game, whose first model
+        has the sandstorm: it begins.  Disposed: nothing sounds, no source may sound, nothing is wanted, the context is closed."""
         show = self.pieces["loops_show"]
         self.assertEqual([one[0] for one in show][4:], ["unmuted, the dynamic environment off",
                                                       "the sandstorm, and no terrain; the dynamic environment still off",
@@ -5698,28 +5845,28 @@ class LoopTests(unittest.TestCase):
                                                       "off the table", "another game: its first model", "disposed"])
         self.assertEqual(show[4][2], [])
         self.assertEqual(show[5][2:], [{'terrain': None, 'weather': 'sandstorm'}, []])
-        self.assertEqual(show[6][0], "the dynamic environment on again, 极速")
+        self.assertEqual(show[6][0], "the dynamic environment on again, 极速")       # the sandstorm is wanted, and nothing begins
         self.assertEqual(show[6][1],
-            [['amb_wind_sand', '-'],
-             [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, None, True]]]
+            [['-', '-'],
+             [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True]]]
         )
+        # the two gains' words are the ramp-outs of the environment step, read here for the first time; the sand's gain is never told
         self.assertEqual(show[6][2],
             [['amb_rain.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
-             ['amb_electric.wav', [['cancel', 0], ['set', 0.05, 0], ['ramp', 0, 0.4]]],
-             ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]]
+             ['amb_electric.wav', [['cancel', 0], ['set', 0.05, 0], ['ramp', 0, 0.4]]]]
         )
         self.assertEqual(show[6][3], "fast")
         self.assertEqual(show[7],
             ['the page asks that nothing move',
-             [['amb_wind_sand', '-'],
-              [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, None, True]]],
-             ['amb_wind_sand.wav'],
+             [['-', '-'],
+              [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True]]],
+             [],
              True]
         )
         self.assertEqual(show[8],
             ['off the table',
              [['-', '-'],
-              [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True], ['amb_wind_sand.wav', 1, 0.42, True]]],
+              [['amb_rain.wav', 1, 0.42, True], ['amb_electric.wav', 1, 0.42, True]]],      # the sand never began: 极速 kept it off
              {'terrain': None, 'weather': None},
              None,
              []]
@@ -5729,12 +5876,10 @@ class LoopTests(unittest.TestCase):
             [['amb_wind_sand', '-'],
              [['amb_rain.wav', 1, 0.42, True],
               ['amb_electric.wav', 1, 0.42, True],
-              ['amb_wind_sand.wav', 1, 0.42, True],
               ['amb_wind_sand.wav', 1, None, True]]]
         )
         self.assertEqual(show[9][2],
-            [['amb_wind_sand.wav', [['cancel', 0], ['set', 0.08, 0], ['ramp', 0, 0.4]]],
-             ['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]]
+            [['amb_wind_sand.wav', [['set', 0, 0], ['ramp', 0.08, 0.4]]]]
         )
         self.assertEqual(show[9][3], {'terrain': 'grassy_terrain', 'weather': 'sandstorm'})
         self.assertEqual(show[10],
@@ -5795,14 +5940,15 @@ class LoopTests(unittest.TestCase):
 
 
 class WayTests(unittest.TestCase):
-    """Where the theme has the second pack, the three ways back to the first round -- the field, the hazards and auras of the seats,
-    the duel's hot-blood state -- are switches of the show's settings panel (the spec's 1: 保留旧开关，可分模块回退).  Read in node:
-    what the page keeps and reads (``readShow``, ``secondSettings``, ``setShow``) and a show of its own under the three switches -- no
-    sound is made here: what is WANTED under the table is read off the engine; on the page itself the switches are pressed for real
-    (``tmp/r2/probe_ways_page.py``).  The expectations are what the probe printed (``probe_loops_pieces.py`` with ``PIECES_PREFIX=ways``).
-    A line of ``ways_show``: [what was done, the three switches as the show holds them (the field's, the seats', the duel's), its three
-    gates in the same order, the loops wanted under the table, the field it holds, how many frames were asked for while the model was
-    drawn, the layers behind the cards]."""
+    """Where the theme has the second pack, the four ways back to the first round -- the field, the hazards and auras of the seats,
+    the duel's hot-blood state, the iron chain (PENDING 179) -- are switches of the show's settings panel (the spec's 1: 保留旧开关，
+    可分模块回退).  Read in node: what the page keeps and reads (``readShow``, ``secondSettings``, ``setShow``) and a show of its own
+    under the four switches -- no sound is made here: what is WANTED under the table is read off the engine; on the page itself the
+    switches are pressed for real (``tmp/show_batch/probe_pieces.py``, this batch's probe).  A line of ``ways_show``: [what was done,
+    the four switches as the show holds them (the field's, the seats', the duel's, the chain's), its three gates of the other modules,
+    the loops wanted under the table, the field it holds, how many frames were asked for while the model was drawn, the layers behind
+    the cards].  Beside them: 简易版 turning the show off (PENDING 170) and the system's 「减少动态」 read the moment it changes
+    (PENDING 178) -- ``simple_show`` and ``motion_show``, the same probe's."""
 
     @classmethod
     def setUpClass(cls):
@@ -5811,18 +5957,19 @@ class WayTests(unittest.TestCase):
         cls.pieces = _run({"pieces": {"model": reel(DUEL)[SLOT_BASE], "kit": _kit(), "sentences": said, "hot": five[HOT_FIVE],
                                       "duel": cls.long[HOT_PLAY]["stage"]["cards"][0]}})["pieces"]
 
-    def test_the_page_keeps_the_three_ways_and_reads_them_only_where_the_theme_has_the_second_pack(self):
-        """(规范 1: 保留旧开关，可分模块回退)  Before the form came the three are no settings: a key set then writes nothing.  The
-        theme has the second pack: all three are on where nothing was kept, and are read with the rest.  Turned off: kept under the
-        page's own keys (``show_field2``, ``show_seats2``, ``show_duel2``); the first turned off once more writes nothing again; one
-        turned on again is kept so.  Another page of the same browser reads back what was kept.  A theme with the first pack alone
-        has no such switches: none is read, none can be set."""
+    def test_the_page_keeps_the_four_ways_and_reads_them_only_where_the_theme_has_the_second_pack(self):
+        """(规范 1: 保留旧开关，可分模块回退)  Before the form came the four are no settings: a key set then writes nothing.  The
+        theme has the second pack: all four are on where nothing was kept, and are read with the rest.  Turned off: kept under the
+        page's own keys (``show_field2``, ``show_seats2``, ``show_duel2``, ``show_chain2``); the first turned off once more writes
+        nothing again; one turned on again is kept so.  Another page of the same browser reads back what was kept.  A theme with the
+        first pack alone has no such switches: none is read, none can be set."""
         page = self.pieces["ways_page"]
         self.assertEqual(page,             [['a client before the form came', [False, False], False],
              ['the key is not a setting yet', False, {}],
-             ['the theme has the second pack: all three on where nothing was kept',
+             ['the theme has the second pack: all four on where nothing was kept',
               [True, True],
               {'ambient': True,
+               'chain2': True,
                'duel2': True,
                'field2': True,
                'mode': 'standard',
@@ -5835,8 +5982,9 @@ class WayTests(unittest.TestCase):
                'speeds': [1, 2, 4],
                'word': '标准'},
               {}],
-             ['the three turned off (the first once more: nothing is written again)',
+             ['the four turned off (the first once more: nothing is written again)',
               {'ambient': True,
+               'chain2': False,
                'duel2': False,
                'field2': False,
                'mode': 'standard',
@@ -5848,16 +5996,19 @@ class WayTests(unittest.TestCase):
                'speed': 1,
                'speeds': [1, 2, 4],
                'word': '标准'},
-              {'pokeshark.settings.show_duel2': '0',
+              {'pokeshark.settings.show_chain2': '0',
+               'pokeshark.settings.show_duel2': '0',
                'pokeshark.settings.show_field2': '0',
                'pokeshark.settings.show_seats2': '0'}],
              ['the hazards and auras on again',
               True,
-              {'pokeshark.settings.show_duel2': '0',
+              {'pokeshark.settings.show_chain2': '0',
+               'pokeshark.settings.show_duel2': '0',
                'pokeshark.settings.show_field2': '0',
                'pokeshark.settings.show_seats2': '1'}],
              ['another page of the same browser, after the form came',
               {'ambient': True,
+               'chain2': False,
                'duel2': False,
                'field2': False,
                'mode': 'standard',
@@ -5879,6 +6030,7 @@ class WayTests(unittest.TestCase):
         )
         self.assertEqual(page[3][1],
             {'ambient': True,
+             'chain2': False,
              'duel2': False,
              'field2': False,
              'mode': 'standard',
@@ -5892,19 +6044,21 @@ class WayTests(unittest.TestCase):
              'word': '标准'}
         )
         self.assertEqual(page[3][2],
-            {'pokeshark.settings.show_duel2': '0',
+            {'pokeshark.settings.show_chain2': '0',
+             'pokeshark.settings.show_duel2': '0',
              'pokeshark.settings.show_field2': '0',
              'pokeshark.settings.show_seats2': '0'}
         )
         self.assertEqual(page[4],
             ['the hazards and auras on again',
              True,
-             {'pokeshark.settings.show_duel2': '0',
+             {'pokeshark.settings.show_chain2': '0',
+              'pokeshark.settings.show_duel2': '0',
               'pokeshark.settings.show_field2': '0',
               'pokeshark.settings.show_seats2': '1'}]
         )
-        self.assertEqual({key: page[5][1][key] for key in ("field2", "seats2", "duel2")},
-            {'field2': False, 'seats2': True, 'duel2': False}
+        self.assertEqual({key: page[5][1][key] for key in ("field2", "seats2", "duel2", "chain2")},
+            {'field2': False, 'seats2': True, 'duel2': False, 'chain2': False}
         )
         self.assertEqual(page[5][1]["second"], True)
         self.assertEqual(page[6], ['a theme with the first pack alone: no such switches', [False, False], False])
@@ -5914,73 +6068,56 @@ class WayTests(unittest.TestCase):
         electric terrain's loops wanted.  The field's switch off: the field's gate shuts -- the first round's field is drawn, and no
         loop is wanted (the first round's field has none); the show still holds the model's field.  On again, and the hazards and
         auras off: the seats' gate shuts, the loops wanted again.  The hot-blood state off too: the duel's gate shuts.  All on again:
-        the three gates open.  Where the hazards and auras or the hot-blood state change, one frame more is asked for than the
-        model's own (what stood a way no longer wanted is taken off the canvas)."""
+        the three gates open.  The chain off too: no gate of the others moves and the loops are wanted all the same (the chain
+        has no gate of its own among them).  All on again: the three gates open.  Where the hazards and auras or the hot-blood state
+        change, one frame more is asked for than the model's own (what stood a way no longer wanted is taken off the canvas)."""
         show = self.pieces["ways_show"]
-        self.assertEqual(show,             [['the second round, all three on',
-              [True, True, True],
-              [True, True, True],
-              {'terrain': 'amb_electric', 'weather': 'amb_rain'},
-              {'terrain': 'electric_terrain', 'weather': 'rain_dance'},
-              1,
-              ['weather:rain_dance/rain', 'terrain:electric_terrain/electric']],
-             ['the field back to the first round',
-              [False, True, True],
-              [False, True, True],
-              {'terrain': None, 'weather': None},
-              {'terrain': 'electric_terrain', 'weather': 'rain_dance'},
-              2,
-              ['weather:rain_dance/rain', 'terrain:electric_terrain/electric']],
-             ['the field on again, the hazards and auras back',
-              [True, False, True],
-              [True, False, True],
-              {'terrain': 'amb_electric', 'weather': 'amb_rain'},
-              {'terrain': 'electric_terrain', 'weather': 'rain_dance'},
-              3,
-              ['weather:rain_dance/rain', 'terrain:electric_terrain/electric']],
-             ['the hot-blood state back too',
-              [True, False, False],
-              [True, False, False],
-              {'terrain': 'amb_electric', 'weather': 'amb_rain'},
-              {'terrain': 'electric_terrain', 'weather': 'rain_dance'},
-              2,
-              ['weather:rain_dance/rain', 'terrain:electric_terrain/electric']],
-             ['all three on again',
-              [True, True, True],
-              [True, True, True],
-              {'terrain': 'amb_electric', 'weather': 'amb_rain'},
-              {'terrain': 'electric_terrain', 'weather': 'rain_dance'},
-              2,
-              ['weather:rain_dance/rain', 'terrain:electric_terrain/electric']]])
-        self.assertEqual([one[0] for one in show], ["the second round, all three on", "the field back to the first round",
-                                                   "the field on again, the hazards and auras back", "the hot-blood state back too", "all three on again"])
-        self.assertEqual(show[0][1:3], [[True, True, True], [True, True, True]])
-        self.assertEqual(show[0][3], {'terrain': 'amb_electric', 'weather': 'amb_rain'})
-        self.assertEqual(show[1][1:5],
-            [[False, True, True],
-             [False, True, True],
-             {'terrain': None, 'weather': None},
-             {'terrain': 'electric_terrain', 'weather': 'rain_dance'}]
-        )
-        self.assertEqual(show[1][5:], [2, ['weather:rain_dance/rain', 'terrain:electric_terrain/electric']])
-        self.assertEqual(show[2][1:4],
-            [[True, False, True], [True, False, True], {'terrain': 'amb_electric', 'weather': 'amb_rain'}]
-        )
-        self.assertEqual(show[3][1:4],
-            [[True, False, False], [True, False, False], {'terrain': 'amb_electric', 'weather': 'amb_rain'}]
-        )
-        self.assertEqual(show[3][4], {'terrain': 'electric_terrain', 'weather': 'rain_dance'})
-        self.assertEqual(show[4][1:4],
-            [[True, True, True], [True, True, True], {'terrain': 'amb_electric', 'weather': 'amb_rain'}]
-        )
-        self.assertEqual([one[5] for one in show[2:]], [3, 2, 2])
-        self.assertEqual([one[6] for one in show],
-            [['weather:rain_dance/rain', 'terrain:electric_terrain/electric'],
-             ['weather:rain_dance/rain', 'terrain:electric_terrain/electric'],
-             ['weather:rain_dance/rain', 'terrain:electric_terrain/electric'],
-             ['weather:rain_dance/rain', 'terrain:electric_terrain/electric'],
-             ['weather:rain_dance/rain', 'terrain:electric_terrain/electric']]
-        )
+        self.assertEqual([one[0] for one in show], ["the second round, all four on", "the field back to the first round",
+                                                   "the field on again, the hazards and auras back", "the hot-blood state back too",
+                                                   "the chain back to the first round", "all four on again"])
+        self.assertEqual([one[1] for one in show],
+            [[True, True, True, True], [False, True, True, True], [True, False, True, True],
+             [True, False, False, True], [True, True, False, False], [True, True, True, True]])
+        self.assertEqual([one[2] for one in show],
+            [[True, True, True], [False, True, True], [True, False, True], [True, False, False], [True, True, False], [True, True, True]])
+        self.assertEqual([one[3] for one in show],
+            [{'terrain': 'amb_electric', 'weather': 'amb_rain'}, {'terrain': None, 'weather': None},
+             {'terrain': 'amb_electric', 'weather': 'amb_rain'}, {'terrain': 'amb_electric', 'weather': 'amb_rain'},
+             {'terrain': 'amb_electric', 'weather': 'amb_rain'}, {'terrain': 'amb_electric', 'weather': 'amb_rain'}])
+        self.assertEqual([one[4] for one in show], [{'terrain': 'electric_terrain', 'weather': 'rain_dance'}] * 6)
+        self.assertEqual([one[5] for one in show], [1, 2, 3, 2, 2, 2])
+        self.assertEqual([one[6] for one in show], [['weather:rain_dance/rain', 'terrain:electric_terrain/electric']] * 6)
+
+    def test_simple_mode_turns_the_show_off_and_back(self):
+        """(PENDING 170)  简易版 on: the page draws every card as words and the show is off with it -- no model is read, nothing
+        stands on either canvas, no loop is wanted under the table, and the cards keep the motion they always had (``has-fx`` off).
+        Off again: the show is back -- the field lays itself from the model, the loops are wanted, the cards move."""
+        show = self.pieces["simple_show"]
+        self.assertEqual(show,
+            [["the show on", True, 0, 0, ["weather:rain_dance", "terrain:electric_terrain"],
+              {'terrain': 'amb_electric', 'weather': 'amb_rain'}, True],
+             ["简易版 on: the show off", False, 0, 0, ["weather:rain_dance", "terrain:electric_terrain"],
+              {'terrain': None, 'weather': None}, False],
+             ["简易版 off: the show back", True, 0, 0, ["weather:rain_dance", "terrain:electric_terrain"],
+              {'terrain': 'amb_electric', 'weather': 'amb_rain'}, True]])
+        self.assertEqual([one[1] for one in show], [True, False, True])                  # the show lives, is off, lives
+        self.assertEqual([one[6] for one in show], [True, False, True])                  # has-fx: the cards' own motion with it
+        self.assertEqual([one[5] for one in show],
+            [{'terrain': 'amb_electric', 'weather': 'amb_rain'}, {'terrain': None, 'weather': None},
+             {'terrain': 'amb_electric', 'weather': 'amb_rain'}])
+        # the second line's layers are the two that LEAVE (``quiet`` marked them; the field's clock runs on, the next read drops them)
+
+    def test_the_reduced_motion_change_is_read_while_the_page_waits(self):
+        """(PENDING 178)  The show listens to the system's 「减少动态」 query once; the query's change reads the settings again at
+        once -- the state follows, the loops under the table end (PENDING 177) and the cards' motion stops, all without a model
+        coming --; said again the other way, all comes back; and the listener goes with the show (``dispose``)."""
+        show = self.pieces["motion_show"]
+        self.assertEqual(show,
+            [["the show listens to the query, and moves", 1, False, True,
+              {'terrain': 'amb_electric', 'weather': 'amb_rain'}],
+             ["the system asks that nothing move, no model came", True, False, {'terrain': None, 'weather': None}],
+             ["it allows motion again", False, True, {'terrain': 'amb_electric', 'weather': 'amb_rain'}],
+             ["disposed: the listener went with the show", 0]])
 
 
 # ---- 10: the ladder of a slow page, the caches of pictures and the chains' links (the spec's 4.2, 6.1) ----
