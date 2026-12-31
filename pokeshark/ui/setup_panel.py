@@ -147,6 +147,7 @@ class SetupPanel(QFrame):
             packs_row.addWidget(button)
         self._packs_line.setVisible(False)
         hero_row = self._row(box, "角色", under=self._packs_line)
+        self._hero_holder = hero_row.holder
         self._pool_buttons = QButtonGroup(self)
         # which heroes are drawn from: a key for each pool the form names, before the list of heroes, for the list is
         # the pool's (2026-12-11, what the user asked for: 宝可梦 or 三国 -- until then three keys, 标准 / 野 / 全部,
@@ -240,6 +241,7 @@ class SetupPanel(QFrame):
             column.addWidget(under)
             holder.setLayout(column)
         box.addWidget(holder)
+        row.holder = holder
         return row
 
     # -- what is chosen ---------------------------------------------------------------------------------------
@@ -369,9 +371,14 @@ class SetupPanel(QFrame):
         return group.checkedButton().property("id") if group.checkedButton() is not None else ""
 
     def setup(self) -> dict:
-        """What was chosen, with the seed as a number or None (a seed that is not a number is left out)."""
+        """What was chosen, with the seed as a number or None (a seed that is not a number is left out).  The arena (擂台)
+        names no hero -- its own draft deals them (``engine/draft.py`` ``ArenaDraft``), whatever hero the set-up kept
+        for the other modes; as the web page's ``Client.start`` says it."""
         seed = self.seed.text().strip()
-        return dict(self.chosen(), seed=int(seed) if seed.isdigit() else None)
+        chosen = self.chosen()
+        if chosen["mode"] == "arena":
+            chosen.update(hero="", pick=True)
+        return dict(chosen, seed=int(seed) if seed.isdigit() else None)
 
     def _mode_changed(self) -> None:
         mode = self._modes[self._chosen(self._mode_buttons)]
@@ -381,6 +388,9 @@ class SetupPanel(QFrame):
         self.roles.setEnabled(identities)
         if not identities:
             self.roles.setCurrentIndex(0)
+        # the arena (擂台) plays its draft all by itself (``engine/draft.py`` ``ArenaDraft``): the row of the
+        # heroes -- the pools and the list -- leaves the page (nothing is named here: ``setup`` says no hero)
+        self._hero_holder.setVisible(mode["id"] != "arena")
 
     def _hero_changed(self) -> None:
         hero = self._heroes.get(self.heroes.currentData())

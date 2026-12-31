@@ -32,12 +32,16 @@ BASE_SEED = 20261207
 SEEDS = 200
 """How many seeds a sample is looked for before the search gives up."""
 
-NAMES = ("setup", "opening", "play", "prompt", "discard", "spectate", "result", "wild")
+NAMES = ("setup", "opening", "play", "prompt", "discard", "spectate", "result", "wild",
+         "arena_draft", "arena_order", "arena_bench")
 """The samples, in the order the files are read."""
 STANDARD = ("opening", "play", "prompt", "discard", "spectate")
 """The samples looked for in games of the standard heroes."""
 WILD = ("wild",)
 """The sample looked for in games of the wild kingdom."""
+ARENA = ("arena_draft", "arena_order", "arena_bench")
+"""The samples looked for in the arena's games (擂台，2026-12-30): the draft while a dark card is still there,
+the order being locked, and a battle whose seat carries a bench."""
 
 
 def _equips(model: dict) -> int:
@@ -77,8 +81,24 @@ def _wanted() -> dict:
                 and any(chip["kind"] == "pile" for chips_of_seat in chips for chip in chips_of_seat)
                 and len(chips) >= 2 and len(kinds) >= 2)
 
+    def is_arena_draft(model, request):
+        # the arena's draft (擂台) while a dark card is still on the table: the request names one of them
+        draft = model["draft"]
+        return (draft.get("kind") == "arena" and draft["phase"] == "pick"
+                and request.kind == "pick" and any(option["id"].startswith("hidden:") for option in request.options))
+
+    def is_arena_order(model, request):
+        draft = model["draft"]
+        return draft.get("kind") == "arena" and draft["phase"] == "order" and request.kind == "pick"
+
+    def is_arena_bench(model, request):
+        # a battle of the arena whose my seat carries a bench of two, at my own play phase
+        return (request.kind == "play" and model["mode"] == "arena"
+                and any(len(seat.get("bench", ())) == 2 for seat in model["seats"]))
+
     return {"opening": lambda model, request: True, "play": is_play, "prompt": is_prompt, "discard": is_discard,
-            "spectate": is_spectate, "wild": is_wild}
+            "spectate": is_spectate, "wild": is_wild,
+            "arena_draft": is_arena_draft, "arena_order": is_arena_order, "arena_bench": is_arena_bench}
 
 
 def build(theme=None) -> dict:
@@ -100,6 +120,24 @@ def _build(theme=None) -> dict:
     wanted = _wanted()
     made = {"setup": presenter.setup_form(theme)}
     spectated = None                        # the seed of the spectate sample and how many answers led to it
+    # the arena's samples (擂台): a game of the arena, the wild pool, its draft driven by the seed the way the
+    # table's 托管 answers it, at the medium difficulty -- seeds are tried until the three of them are found
+    for seed in range(BASE_SEED, BASE_SEED + 40):
+        arena = _arena_game(seed)
+        transition = arena.start()
+        while transition.request is not None:
+            model = presenter.game_view(arena, theme, after=0)
+            for name in ARENA:
+                if name not in made and wanted[name](model, transition.request):
+                    made[name] = model
+            if all(name in made for name in ARENA) or arena.result is not None:
+                break
+            transition = arena.step(transition.request.id, arena.computer_answer(transition.request))
+        if all(name in made for name in ARENA):
+            break
+    missing_arena = [name for name in ARENA if name not in made]
+    if missing_arena:
+        raise ValueError(f"no arena game of 40 has a stop for: {', '.join(missing_arena)}")
     for game_of, names in ((_game, STANDARD), (_wild_game, WILD)):
         for seed in range(BASE_SEED, BASE_SEED + SEEDS):
             table = game_of(seed)
@@ -124,6 +162,14 @@ def _build(theme=None) -> dict:
         raise ValueError(f"no game of {SEEDS} has a stop for: {', '.join(missing)}")
     made["result"] = _the_end(theme, *spectated)
     return made
+
+
+def _arena_game(seed: int = 20261230):
+    """A game of the arena (擂台) at the medium difficulty from ``seed``, its pool the wild kingdom's base pack:
+    the draft is the mode's own, driven by the table's 托管 answer, and the battle the arena's."""
+    from pokeshark.table import Table, TableSetup
+    return Table(TableSetup(mode="arena", difficulty="medium", seed=seed, hero_pool="wild+B00"),
+                 presentation=True, pace=lambda kind: 500)
 
 
 def _wild_game(seed: int):

@@ -1525,7 +1525,7 @@
         if (roleKind === 'unknown') role = '？';
         if (!role && mark) role = mark.name + (mark.how === AUTO ? '?' : '');   // a guess carries its sign
         var art = artOf(seat.hero);
-        return {
+        var plate = {
             id: seat.id, order: seat.order, dead: !seat.alive, current: !!seat.current, bubble: bubble,
             name: seat.hero.name, kingdom: seat.hero.kingdom_name, colour: seat.hero.colour, you: !!seat.me,
             art: art,                                           // the portrait the theme has of the hero, if it has one
@@ -1574,6 +1574,15 @@
             targetable: view.targetable.indexOf(seat.id) >= 0, targeted: view.targeted.indexOf(seat.id) >= 0,
             tip: tooltipOfSeat(seat).split('\n')
         };
+        // the arena (擂台): the heroes that wait to mount my seat, in the order they mount -- my seat alone has
+        // any, and the key is there where some do (an empty one would be a reading of nothing)
+        if (seat.bench && seat.bench.length) {
+            plate.bench = seat.bench.map(function (hero) {
+                return {id: hero.id, name: hero.name, kingdom: hero.kingdom_name, colour: hero.colour,
+                        art: artOf(hero), hp: hero.hp, half_heart: !!hero.half_heart};
+            });
+        }
+        return plate;
     }
 
     /** The phases of a turn as the top of the page shows them (ui/panels.py, ``TopBar``), in their order: the one the game
@@ -1834,6 +1843,7 @@
         var form = page.form;
         if (!form) return null;
         var mode = page.mode(), difficulty = page.difficulty(), pool = page.pool();
+        var arena = !!mode && mode.id === 'arena';      // 擂台: the draft is the game's own (``pickForced`` below)
         var pools = page.pools(), offered = page.heroes(), packs = page.packs(), packsOn = page.packsOn();
         var heroFound = page.chosen.hero ? offered.findIndex(function (item) { return item.id === page.chosen.hero; }) : -1;
         var roleFound = mode.identities && page.chosen.identity
@@ -1857,8 +1867,10 @@
             packs: packs.map(function (item) { return [item.id, item.name, packsOn.indexOf(item.id) >= 0]; }),
             packNotes: packs.map(function (item) { return item.note || ''; }),
             // a key of a pack of cards is on the page beside any pool; one of a pack of heroes while it is their pool
-            packShown: packs.map(function (item) { return !!pool && (pool.id === packsPool(form) || isCardPack(form, item.id)); }),
-            packsShown: !!packs.length && !!pool && (pool.id === packsPool(form) || packs.some(function (item) { return isCardPack(form, item.id); })),
+            // under the arena (擂台) the whole row of the heroes is off the page, its line of packs with it (the desktop's
+            // ``_hero_holder`` holds both): no pack is shown there
+            packShown: packs.map(function (item) { return !arena && !!pool && (pool.id === packsPool(form) || isCardPack(form, item.id)); }),
+            packsShown: !arena && !!packs.length && !!pool && (pool.id === packsPool(form) || packs.some(function (item) { return isCardPack(form, item.id); })),
             heroes: [['', '随机武将']].concat(offered.map(function (item) {
                 return [item.id, item.kingdom_name + '\u3000' + item.name + '（' + item.hp + (item.half_heart ? '+½' : '') + '）'];
             })),
@@ -1870,6 +1882,8 @@
                 hero.half_heart ? ['半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。'] : []).concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
                 : [DRAWN_NOTE],               // 随机武将: the drawn hero asks the pick of heroes (2026-12-29; the key 选将 was its own)
+            // the arena (擂台): its draft is the game's own -- the row of the heroes leaves the page (``drawSetup``)
+            pickForced: arena,
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,
             // the key that opens the codex says its name (the codex's own, from the model); no key where the page has no codex
             codex: page.codex ? page.codex.title : '',
@@ -2034,6 +2048,12 @@
          *  opening of a game.  The server keeps them for the models it sends (``marks`` of a message): they are not the game's. */
         this.marks = {};
         this.pickedHero = null;
+        /** The mounting order the player has staged but not confirmed yet (擂台's order phase, ``drawArenaDraft``):
+         *  THREE places, each a hero id or null -- a click fills the FIRST FREE place, another click empties THAT
+         *  place alone (the user's word of 2026-12-31: the later heroes keep their places, none of them steps
+         *  forward); the key that confirms sends the first filled place and the page answers the rest itself as
+         *  their requests come.  All null where no order is being placed. */
+        this.pendingOrder = [null, null, null];
         this.packsKept = [];
         /** The packs that were on last while the heroes named after Pokémon were drawn from: what is on again when the
          * player comes back to that pool (the base pack where there were none). */
@@ -2183,6 +2203,7 @@
             // one answer (``drawDraft``); the log's lines are the picks said so far
             this.toScreen('draft');
             this.pickedHero = null;
+            if (view.draft.kind !== 'arena' || view.draft.phase !== 'order') this.pendingOrder = [null, null, null];
             this.warn = '';
             this.note = '';
             this.stop('note');
@@ -2194,9 +2215,20 @@
             }, this);
             this.arm();
             this.touch();
+            // the staged order answers itself once the key that confirms has sent its first pick (``confirmPick``):
+            // every new request of the order that comes while any is staged takes the next one, until the three
+            // of the order stand placed
+            var order = view.draft.kind === 'arena' ? view.draft : null;
+            if (order && order.phase === 'order' && this.pendingOrder.some(function (id) { return id; })) {
+                var waiting = requestOf(view);
+                if (waiting && waiting.kind === 'pick' && waiting.id !== this.answered) {
+                    this.answer({type: 'pick', hero: this.stagedPick()});
+                }
+            }
             return;
         }
         this.toScreen('game');
+        this.pendingOrder = [null, null, null];
         this.warn = '';
         this.choice.sync(view);                  // what was chosen for another request does not stand
         this.note = '';
@@ -2416,9 +2448,12 @@
         var pool = chosen.pool !== undefined ? chosen.pool : (this.pool() ? this.pool().id : '');
         // the pick of heroes (选将) rides on 随机武将 since 2026-12-29: a game whose hero is drawn asks the
         // candidates at the table (``engine/draft.py``), a named hero does not
-        var setup = {mode: chosen.mode, difficulty: chosen.difficulty, hero: chosen.hero || null,
+        // the arena (擂台) names no hero: its own draft deals them (``engine/draft.py`` ``ArenaDraft``), whatever hero
+        // the set-up kept for the other modes -- as the desktop's ``SetupPanel.setup()`` says it
+        var arena = chosen.mode === 'arena';
+        var setup = {mode: chosen.mode, difficulty: chosen.difficulty, hero: !arena && chosen.hero ? chosen.hero : null,
                      identity: chosen.identity || null, seed: chosen.seed ? chosen.seed : null, pool: pool || null,
-                     pick: !chosen.hero};
+                     pick: arena || !chosen.hero};
         this.warn = '';
         this.status = '';
         this.lastSetup = {mode: setup.mode, difficulty: setup.difficulty, hero: setup.hero, identity: setup.identity,
@@ -2837,20 +2872,60 @@
     // the pick of heroes (选将, ``engine/draft.py``): a candidate is clicked (again, and it comes up), and the key
     // that confirms sends it -- as the desktop's screen answers (``ui/draft.py``)
 
+    /** The first hero staged from the server's placed ones onwards (the order's next answer), or null where the
+     * three places behind the placed ones stand empty; the place is emptied as the hero leaves. */
+    Client.prototype.stagedPick = function () {
+        var model = this.model;
+        if (!model || !model.draft || model.draft.kind !== 'arena'
+            || (model.draft.phase !== 'order') || !model.draft.order) return null;
+        var placed = model.draft.order.mine.length;
+        for (var at = placed; at < 3; at++) {
+            if (this.pendingOrder[at]) {
+                var hero = this.pendingOrder[at];
+                this.pendingOrder[at] = null;
+                return hero;
+            }
+        }
+        return null;
+    };
+
     /** A candidate of the draft was clicked: it is the one the key that confirms sends.  One another seat's pick
-     * has taken (the lord's, before the others choose) is not clickable. */
+     * has taken (the lord's, before the others choose) is not clickable.  In the arena's order phase a click
+     * instead puts the hero in the first free slot of the order and another click takes it out again (the user's
+     * word of 2026-12-30): nothing is sent until the key that confirms is pressed. */
     Client.prototype.clickCandidate = function (heroId) {
         var model = this.model, request = model && requestOf(model);
         if (!model || !model.draft || !request || request.id === this.answered) return this.cameTo(null);
+        if (model.draft.kind === 'arena' && model.draft.phase === 'order') {
+            var at = this.pendingOrder.indexOf(heroId);
+            if (at >= 0) this.pendingOrder[at] = null;
+            else if (request.options.some(function (option) { return option.id === heroId; })) {
+                for (var free = model.draft.order.mine.length; free < 3; free++) {
+                    if (!this.pendingOrder[free]) { this.pendingOrder[free] = heroId; break; }
+                }
+            }
+            this.touch();
+            return;
+        }
         if (!request.options.some(function (option) { return option.id === heroId; })) return this.cameTo(null);
         this.pickedHero = this.pickedHero === heroId ? null : heroId;
         this.touch();
     };
 
-    /** The key that confirms of the draft: the hero picked goes to the server. */
+    /** The key that confirms of the draft: the hero picked goes to the server.  In the arena's order phase it
+     * answers only once the three of the order stand in it, and sends the first staged one -- the rest go out
+     * by themselves as their requests come (``gotTable``). */
     Client.prototype.confirmPick = function () {
-        var model = this.model, hero = this.pickedHero;
-        if (!model || !model.draft || !hero) return;
+        var model = this.model;
+        if (!model || !model.draft) return;
+        if (model.draft.kind === 'arena' && model.draft.phase === 'order') {
+            var sent = this.stagedPick();
+            if (!sent) return;
+            this.answer({type: 'pick', hero: sent});
+            return;
+        }
+        var hero = this.pickedHero;
+        if (!hero) return;
         this.pickedHero = null;
         this.answer({type: 'pick', hero: hero});
     };
@@ -8807,6 +8882,40 @@
      * on a table that has the room since 2026-12-20, the broad one (ui/seat.py, ``broad``: the portrait square at the left and the rows
      * beside it, in one grid; ``--broad`` on the plate is the portrait's side and the plate's own size is the script's) -- is said by
      * the layout, by the classes ``is-compact`` and ``is-broad`` (``Page.layoutTable``). */
+    /** The bench of the arena (擂台): the word 替补 and the heroes that wait to mount my seat, each a chip in
+       its kingdom's colour; the tool tip says the vigour.  The model of my seat alone carries them. */
+    function benchNode(bench, client) {
+        var base = client.art;
+        var node = el('div', 'sk-bench');
+        node.appendChild(el('span', 'sk-bench-word', '替补'));
+        bench.forEach(function (hero) {
+            var chip = el('span', 'sk-bench-chip');
+            chip.style.setProperty('--kingdom', hero.colour);
+            if (hero.art) {
+                chip.classList.add('has-art');
+                chip.style.setProperty('--sk-portrait', cssUrl(base, hero.art));
+            } else {
+                // the theme has no portrait of the hero: the host's sprite of it, as the plates draw
+                var sprite = spriteOf(hero, client);
+                if (sprite) {
+                    chip.classList.add('has-sprite');
+                    var img = document.createElement('img');
+                    img.className = 'sk-bench-sprite';
+                    img.alt = '';
+                    img.draggable = false;
+                    img.src = sprite;
+                    img.addEventListener('error', function () { img.remove(); });
+                    chip.insertBefore(img, chip.firstChild);
+                }
+            }
+            chip.appendChild(el('span', 'sk-bench-name', hero.name));
+            chip.title = hero.kingdom + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力'
+                + (hero.half_heart ? '+½' : '');
+            node.appendChild(chip);
+        });
+        return node;
+    }
+
     function plateNode(plate, base) {
         var node = document.createElement(plate.targetable ? 'button' : 'div');
         node.className = 'sk-plate' + (plate.dead ? ' is-dead' : '') + (plate.current ? ' is-current' : '')
@@ -10310,8 +10419,10 @@
         nodes.setupStats.textContent = reading.stats;
         nodes.setupRoles.disabled = !reading.rolesOn;
         nodes.setupHeroes.value = reading.heroes[reading.hero][0];
+        nodes.setupHeroesRow.hidden = reading.pickForced;   // the arena (擂台): no hero of one's own to name
         nodes.setupRoles.value = reading.roles[reading.role][0];
         var heroNote = nodes.setupHero;
+        heroNote.hidden = !!reading.pickForced;          // …nor a word of how one is drawn: that is the other modes' rule
         heroNote.replaceChildren();
         reading.heroNote.forEach(function (line) {
             var paragraph = el('p', 'sk-hero-line');
@@ -10334,7 +10445,7 @@
         // the packs of the wild kingdom, and what the mouse says of each; the row is on the page while it is the pool
         // they belong to that is drawn from
         if (nodes.setupPacksRow) {
-            nodes.setupPacksRow.hidden = !reading.packsShown;
+            nodes.setupPacksRow.hidden = !!reading.pickForced || !reading.packsShown;     // the arena: the row is the hero row's
             reading.packs.forEach(function (item, index) {
                 this.setOn(nodes.setupPacks[index], item[2]);
                 nodes.setupPacks[index].title = reading.packNotes[index];
@@ -10389,6 +10500,7 @@
         // until then three keys stood on the row of the difficulties after the word 武将池, where they were not seen).
         // A form that names none has no keys, and offers every hero
         var heroes = row('角色', 'hero');
+        nodes.setupHeroesRow = heroes.parentElement;
         nodes.setupPools = [];
         if (reading.pools.length) choices(heroes, reading.pools, 'pool', nodes.setupPools);
         nodes.setupHeroes = el('select', 'sk-select');
@@ -10614,6 +10726,7 @@
     Page.prototype.drawDraft = function () {
         var client = this.client, model = client.model, draft = model && model.draft;
         if (!draft) return;
+        if (draft.kind === 'arena') return this.drawArenaDraft(draft);
         this.drawArt(model.art);
         var key = JSON.stringify([draft.title, draft.message, draft.taken,
                                   draft.candidates.map(function (hero) { return hero.id; }),
@@ -10653,9 +10766,157 @@
         panel.appendChild(foot);
     };
 
+    /** The arena's draft screen (擂台，2026-12-30): the ten cards -- a dark one by its back and the word 暗牌,
+       the hero it is where the player holds it --, the chips of what has been taken, the player's own cards,
+       and, once the cards have run out, the order the heroes mount in.  What answering with takes each card is
+       the model's `pick_id` (a hero id, or the place hidden:N of a dark one); the click way is the old draft's. */
+    Page.prototype.drawArenaDraft = function (draft) {
+        var client = this.client, model = client.model, page = this;
+        this.drawArt(model.art);
+        var key = JSON.stringify(['arena', draft.phase, draft.message, draft.role_word, draft.turn_word,
+                                  draft.taken_chips,
+                                  draft.cards.map(function (card) {
+                                      return [card.faceup, card.hero ? card.hero.id : null,
+                                              card.mine, card.taken_word, card.pick_id];
+                                  }),
+                                  draft.my_cards.map(function (hero) { return hero.id; }),
+                                  draft.order ? {
+                                      mine: draft.order.mine.map(function (hero) { return hero.id; }),
+                                      left: draft.order.left.map(function (hero) { return hero.id; })
+                                  } : null,
+                                  client.pickedHero, client.pendingOrder.slice(),
+                                  model.request ? model.request.id : null]);
+        if (this.drawn.draft === key) return;
+        this.drawn.draft = key;
+        var root = this.nodes.draft;
+        root.replaceChildren();
+        var panel = el('div', 'sk-draft-panel');
+        root.appendChild(panel);
+        var head = el('header', 'sk-draft-head');
+        head.appendChild(el('h2', 'sk-draft-title', draft.title));
+        if (draft.message) head.appendChild(el('p', 'sk-draft-message', draft.message));
+        panel.appendChild(head);
+        var note = el('div', 'sk-draft-note');
+        note.appendChild(el('span', 'sk-draft-role', '你是' + draft.role_word));
+        if (draft.turn_word) note.appendChild(el('span', 'sk-draft-turn', '轮到' + draft.turn_word + '选牌'));
+        panel.appendChild(note);
+        var chips = el('div', 'sk-draft-taken');
+        draft.taken_chips.forEach(function (chip) {
+            var word = chip.dark ? chip.word + '\u3000暗牌' : chip.word + '\u3000【' + chip.hero.name + '】';
+            chips.appendChild(el('span', 'sk-draft-chip', word));
+        });
+        panel.appendChild(chips);
+        if (draft.phase === 'order') {
+            // the three slots of the mounting order -- the ones the server placed and, beside them, the ones the
+            // player has staged but not confirmed yet (``clickCandidate``) -- then the cards left to place under them
+            var leftOf = {};
+            draft.order.left.forEach(function (hero) { leftOf[hero.id] = hero; });
+            // ``pendingOrder`` is indexed by ABSOLUTE place (a hole stands where a staged one was taken out; none
+            // of the later heroes steps forward, the user's word of 2026-12-31)
+            var slots = draft.order.mine.concat(client.pendingOrder.map(function (id) { return leftOf[id]; }));
+            var strip = el('div', 'sk-arena-order');
+            for (var at = 0; at < 3; at++) {
+                var hero = slots[at] || null;
+                var slot = el('span', 'sk-arena-slot' + (hero ? ' is-filled' : ''));
+                slot.appendChild(el('span', 'sk-arena-slot-no', String(at + 1)));
+                if (hero) {
+                    // the hero's picture as a candidate's card draws it: the theme's portrait, else the host's sprite
+                    // (the box stood empty for a hero of the wild kingdom until 2026-12-31)
+                    var portrait = el('span', 'sk-arena-slot-portrait');
+                    if (hero.art) {
+                        portrait.classList.add('has-art');
+                        portrait.style.setProperty('--sk-portrait', cssUrl(client.art, hero.art));
+                    } else {
+                        var sprite = spriteOf(hero, client);
+                        if (sprite) {
+                            var img = document.createElement('img');
+                            img.className = 'sk-arena-slot-sprite';
+                            img.alt = '';
+                            img.draggable = false;
+                            img.src = sprite;
+                            img.addEventListener('error', function () { img.remove(); });
+                            portrait.appendChild(img);
+                        }
+                    }
+                    slot.appendChild(portrait);
+                    slot.appendChild(el('span', 'sk-arena-slot-name', hero.name));
+                }
+                strip.appendChild(slot);
+            }
+            panel.appendChild(strip);
+        }
+        var mine = el('div', 'sk-arena-mine');
+        mine.appendChild(el('span', 'sk-arena-mine-word', '你的角色'));
+        draft.my_cards.forEach(function (hero) {
+            var chip = el('span', 'sk-arena-mine-chip', hero.name);
+            chip.style.setProperty('--kingdom', hero.colour);
+            chip.title = hero.kingdom_name + '\u3000' + hero.name + '\u3000' + hero.hp + ' 点体力';
+            if (draft.phase === 'order' && draft.order.mine.some(function (placed) { return placed.id === hero.id; })) {
+                chip.classList.add('is-placed');
+            }
+            mine.appendChild(chip);
+        });
+        panel.appendChild(mine);
+        var grid = el('div', 'sk-draft-cards');
+        if (draft.phase === 'order') {
+            draft.order.left.forEach(function (hero) {
+                var node = page.candidateNode(hero, false, false);
+                var staged = client.pendingOrder.indexOf(hero.id);
+                if (staged >= 0) {
+                    node.appendChild(el('span', 'sk-candidate-orderno', String(staged + 1)));
+                }
+                grid.appendChild(node);
+            });
+        } else {
+            draft.cards.forEach(function (card) {
+                if (card.pick_id && card.pick_id.indexOf('hidden:') !== 0) {
+                    grid.appendChild(page.candidateNode(card.hero, !!card.taken_word,
+                                                        card.hero.id === client.pickedHero));
+                } else {
+                    grid.appendChild(page.darkCandidateNode(card));
+                }
+            });
+        }
+        panel.appendChild(grid);
+        var foot = el('div', 'sk-draft-foot');
+        foot.appendChild(button('', 'back', '离开'));
+        foot.appendChild(el('span', 'sk-draft-room', ''));
+        var confirm = button('sk-primary', 'confirm-pick', '确定');
+        confirm.disabled = draft.phase === 'order'
+            ? draft.order.mine.length + client.pendingOrder.filter(function (id) { return id; }).length < 3
+            : !client.pickedHero;
+        foot.appendChild(confirm);
+        panel.appendChild(foot);
+    };
+
+    /** A dark card of the arena's draft: a card the size of any candidate whose whole face is the back of a card
+       (2026-12-30, the user's word: it says no word), dimmed and marked × with who took it once it is gone; a dark
+       card the player holds is drawn as the hero it is (the model says it to them alone), marked 暗.  What the click
+       answers is the card's `pick_id` (hidden:N), the same id the request offers. */
+    Page.prototype.darkCandidateNode = function (card) {
+        var client = this.client;
+        if (card.hero) {
+            var held = this.candidateNode(card.hero, !!card.taken_word, card.hero.id === client.pickedHero);
+            held.appendChild(el('span', 'sk-candidate-darkmark', '暗'));
+            return held;
+        }
+        var node = el('button', 'sk-candidate sk-candidate-dark' + (card.taken_word ? ' is-dim' : ''));
+        node.type = 'button';
+        if (card.pick_id) {
+            node.dataset.act = 'candidate';
+            node.dataset.id = card.pick_id;
+        } else {
+            node.disabled = true;
+            node.title = (card.taken_word || '') + '已取';
+        }
+        node.appendChild(el('span', 'sk-candidate-darkface'));
+        if (card.taken_word) node.appendChild(el('span', 'sk-candidate-taken', '\u00d7'));
+        return node;
+    };
+
     /** One candidate of the draft, drawn as a seat's card is drawn: the portrait of its hero, its kingdom as a
      * badge over the portrait, its name, its vigour, and the names of its skills (what each does is the tool tip).
-     * A candidate another seat's pick has taken is dim and says so; it is not clickable. */
+     * A candidate another seat's pick has taken is dim and marked ×; it is not clickable. */
     Page.prototype.candidateNode = function (hero, dim, picked) {
         var base = this.client.art;
         var node = el('button', 'sk-candidate' + (dim ? ' is-dim' : '') + (picked ? ' is-picked' : ''));
@@ -10697,7 +10958,7 @@
             + hero.skills.map(function (skill) {
                 return '【' + skill.name + '】' + (skill.lord ? '（主公技）' : '') + skill.text;
             }).join('\n');
-        if (dim) node.appendChild(el('span', 'sk-candidate-taken', '已被选'));
+        if (dim) node.appendChild(el('span', 'sk-candidate-taken', '\u00d7'));
         return node;
     };
 
@@ -10772,7 +11033,10 @@
             var base = client.art;
             seats.forEach(function (seat) { holder.appendChild(plateNode(seat, base)); });
         });
-        drawn = this.region('mine', reading.me, nodes.mine, function (holder, me) { holder.appendChild(plateNode(me, client.art)); }) || drawn;
+        drawn = this.region('mine', reading.me, nodes.mine, function (holder, me) {
+            holder.appendChild(plateNode(me, client.art));
+            if (me.bench && me.bench.length) holder.appendChild(benchNode(me.bench, client));
+        }) || drawn;
         this.layoutTable();
         if (drawn && this.lit.length) relight(this);     // what a way has lit goes on lit on the plates built anew (``strike``)
         if (drawn) {

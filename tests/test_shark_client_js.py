@@ -737,7 +737,11 @@ def _reading(page, sprites=SPRITES):
         # 主界面切换): its word, and whether it is shown -- where the game has something to set (its marks) and is not over
         "settings": {"word": top.btn_settings.text(), "shown": not top.btn_settings.isHidden()},
         "seats": [_plate(item, sprites) for item in view.plates()],
-        "me": _plate(page.my_plate, sprites),
+        "me": dict(_plate(page.my_plate, sprites),
+                   **({"bench": [{"id": hero["id"], "name": hero["name"], "kingdom": hero["kingdom_name"], "colour": hero["colour"],
+                                  "art": hero.get("art"), "hp": hero["hp"], "half_heart": bool(hero.get("half_heart"))}
+                                 for hero in page.bench.heroes()]}
+                      if page.bench.isVisible() else {})),
         "stage": {"words": words,
                   "cards": [{"id": face.card()["id"], "name": face.card()["name"], "art": face.card().get("art"), "face": face.card().get("face")}
                             for face in stage._faces if face.isVisible()],
@@ -822,7 +826,9 @@ def _form_reading(page):
             "roles": [[roles.itemData(index), roles.itemText(index)] for index in range(roles.count())], "role": roles.currentIndex(),
             "rolesOn": roles.isEnabled(), "heroNote": _plain(panel.lbl_hero.text()), "seedTip": panel.seed.placeholderText(),
             # (the key of the pick of heroes read pick, pickWord and pickTip until 2026-12-29: the drawn hero asks the
-            # pick now, and no key of its own stands on either set-up)
+            # pick now, and no key of its own stands on either set-up).  The arena (擂台) plays its draft by itself: the
+            # row of the heroes -- the list with it -- is off the page, and the reading says so
+            "pickForced": not panel._hero_holder.isVisible(),
             "warn": warn, "start": panel.btn_start.text(), "lobby": panel.btn_leave.isVisible(), "stats": panel.lbl_stats.text()}
 
 

@@ -269,10 +269,109 @@
 .sk-candidate.is-dim .sk-candidate-portrait { filter: grayscale(0.8) brightness(0.6); }
 .sk-candidate-taken {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    color: var(--sk-muted); font-size: 13px; font-weight: 700;
+    color: var(--sk-on-primary); font-size: 44px; font-weight: 700; line-height: 1;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 0 8px rgba(0, 0, 0, 0.35);
 }
 .sk-draft-foot { flex: none; display: flex; align-items: center; gap: 10px; }
+/* a phone carries the draft too (2026-12-31, the user's word: the cards are oversized there): one tier, every
+   measure of a card a step down; the dark face fills whatever the card comes to */
+@media (max-width: 559px) {
+    .sk-draft-cards > .sk-candidate { min-height: 148px; }
+    .sk-candidate { width: 112px; padding: 8px 6px 6px; gap: 3px; }
+    .sk-candidate.is-picked { padding: 7px 5px 5px; }
+    .sk-candidate-portrait { width: 64px; height: 64px; }
+    .sk-candidate-name { font-size: 13px; }
+    .sk-candidate-vigour { font-size: 10px; }
+    .sk-candidate-skills { gap: 2px; min-height: 16px; }
+    .sk-candidate-skill { padding: 0 4px; font-size: 10px; }
+    .sk-candidate-taken { font-size: 30px; }
+    .sk-candidate-orderno { right: 3px; top: 3px; min-width: 17px; height: 17px; font-size: 10px; }
+    .sk-arena-slot { width: 92px; min-height: 50px; padding: 12px 6px 6px; }
+    .sk-arena-slot-portrait { width: 24px; height: 24px; }
+    .sk-arena-slot-name { font-size: 11px; }
+    .sk-arena-mine-chip { font-size: 11px; padding: 2px 8px; }
+    .sk-draft-note { flex-wrap: wrap; gap: 6px; }
+}
 .sk-draft-room { flex: 1; }
+
+/* the arena's draft (擂台，2026-12-30; shark.js ``drawArenaDraft``): the note of the roles under the head, the
+   player's own cards as chips by the kingdom's colour, a dark card the size of any candidate whose whole face is
+   the back of a card (2026-12-30, the user's word: no word on it), and -- once the cards have run out -- the three
+   slots of the mounting order above the cards left to place, each staged one numbered over its corner */
+.sk-draft-note { display: flex; align-items: baseline; gap: 12px; }
+.sk-draft-role {
+    padding: 3px 10px; border: 1px solid var(--sk-highlight); border-radius: 14px;
+    color: var(--sk-text); background: var(--sk-hover); font-size: 13px; font-weight: 700;
+}
+.sk.has-font .sk-draft-role { font-family: var(--sk-display); }
+.sk-draft-turn { color: var(--sk-muted); font-size: 12px; }
+.sk-arena-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sk-arena-mine-word { color: var(--sk-muted); font-size: 12px; }
+.sk-arena-mine-chip {
+    padding: 3px 10px; border: 1px solid var(--kingdom, var(--sk-border)); border-left-width: 4px;
+    border-radius: 6px; color: var(--sk-text); background: var(--sk-card); font-size: 12px;
+}
+.sk-arena-mine-chip.is-placed { opacity: 0.5; }
+.sk-arena-mine-chip.is-placed::after { content: '\5DF2\5B89\6392'; color: var(--sk-muted); font-size: 10px; }
+/* every card of the draft grid stands as tall as a candidate with its rows (2026-12-30, the user's word: the dark
+   card stretched to the normal card's size): the dark face then fills what is left of its card */
+.sk-draft-cards > .sk-candidate { min-height: 186px; }
+.sk-candidate-dark { justify-content: stretch; padding: 8px; }
+.sk-candidate-darkface {
+    flex: 1 1 auto; align-self: stretch; border: 1px solid var(--sk-border); border-radius: 6px;
+    background: var(--sk-surface) var(--sk-card-back-picture, none);
+    background-position: center; background-size: cover;
+}
+.sk-candidate.is-dim .sk-candidate-darkface { filter: grayscale(0.8) brightness(0.6); }
+.sk-candidate-orderno {
+    position: absolute; right: 4px; top: 4px; min-width: 20px; height: 20px; padding: 0 5px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 700; color: var(--sk-on-primary);
+    background: var(--sk-highlight); border-radius: 10px;
+}
+.sk-candidate-darkmark {
+    position: absolute; right: 4px; top: 4px; padding: 1px 5px; font-size: 10px; font-weight: 700;
+    color: var(--sk-on-primary); background: var(--sk-accent, var(--sk-highlight)); border-radius: 4px;
+}
+.sk-arena-order { display: flex; gap: 10px; justify-content: center; }
+.sk-arena-slot {
+    position: relative; width: 120px; min-height: 64px; padding: 18px 8px 8px;
+    border: 1px dashed var(--sk-border); border-radius: 8px; color: var(--sk-muted);
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.sk-arena-slot.is-filled { border-style: solid; border-color: var(--sk-highlight); color: var(--sk-text); }
+.sk-arena-slot-no {
+    position: absolute; left: 6px; top: 4px; font-size: 12px; font-weight: 700;
+    color: var(--sk-muted);
+}
+.sk-arena-slot.is-filled .sk-arena-slot-no { color: var(--sk-highlight); }
+.sk-arena-slot-portrait {
+    width: 44px; height: 44px; border-radius: 6px; border: 1px solid var(--sk-border);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    background: var(--sk-surface) var(--sk-portrait, none); background-position: center top; background-size: cover;
+}
+.sk-arena-slot-sprite { max-width: calc(100% - 6px); max-height: calc(100% - 6px); object-fit: contain; }
+.sk-arena-slot-name { font-size: 12px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk.has-font .sk-arena-slot-name { font-family: var(--sk-display); }
+
+/* the bench of the arena (擂台; ``benchNode`` of shark.js, ui/table_view.py on the desktop): under my card in
+   the console, the word 替补 and the heroes that wait to mount, each a chip in its kingdom's colour */
+.sk-bench { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.sk-bench-word { color: var(--sk-muted); font-size: 11px; }
+.sk-bench-chip {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 4px;
+    border: 1px solid var(--kingdom, var(--sk-border)); border-left-width: 4px; border-radius: 6px;
+    color: var(--sk-text); background: var(--sk-card); font-size: 11px; max-width: 100%;
+}
+.sk-bench-chip.has-art::before {
+    content: ''; width: 20px; height: 20px; border-radius: 4px; border: 1px solid var(--sk-border);
+    background: var(--sk-surface) var(--sk-portrait, none); background-position: center top; background-size: cover;
+}
+.sk-bench-sprite {
+    width: 20px; height: 20px; max-width: 26px; object-fit: contain;
+    border-radius: 4px; border: 1px solid var(--sk-border); background: var(--sk-surface);
+}
+.sk-bench-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the codex (图鉴, 2026-12-17; shark.js ``drawCodex``, ui/codex.py): the reference the set-up's key opens, left by its own key.
    A panel as tall as the page and as wide as the desktop page's (960): its head -- the name, a key for each tab, and the key

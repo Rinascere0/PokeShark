@@ -69,7 +69,7 @@ from .draft import DraftPanel
 from .hand import WIDE_LEAST as HAND_WIDE_LEAST
 from .hand import HandView
 from .panels import LogPanel, ResultOverlay, TopBar
-from .seat import DROP_CAN, DROP_NO, DROP_OVER, SeatPlate
+from .seat import BenchStrip, DROP_CAN, DROP_NO, DROP_OVER, SeatPlate
 from .setup_panel import SetupPanel
 from .skills import SkillsPanel
 from .table_view import DropWords, TableView, drop_pill, hit_words
@@ -280,7 +280,15 @@ class SharkPage(QWidget):
         strip.setContentsMargins(10, 0, 10, 0)
         strip.setSpacing(10)
         self.my_plate = SeatPlate()
-        strip.addWidget(self.my_plate, 0, Qt.AlignVCenter)
+        my_column = QVBoxLayout()
+        my_column.setContentsMargins(0, 0, 0, 0)
+        my_column.setSpacing(0)
+        my_column.addWidget(self.my_plate, 0, Qt.AlignVCenter)
+        # the bench of the arena (擂台): the heroes that wait to mount my seat, under my card; hidden in every
+        # other mode and once the bench has run out
+        self.bench = BenchStrip(self.art)
+        my_column.addWidget(self.bench)
+        strip.addLayout(my_column, 0)
         self.skills = SkillsPanel()                     # the skills of my hero, always on the page during a game
         strip.addWidget(self.skills, 0, Qt.AlignVCenter)
         # over the hand, inside the console: the hint of what to do next and the buttons that choose with it (the
@@ -631,10 +639,13 @@ class SharkPage(QWidget):
                     face = stage.shown(card_id)
                     if face is not None and not face.isHidden():
                         self.fx.turn(face)
-            if model["stage"]["kind"] == "draw" and previous is not None:
+            if model["stage"]["kind"] == "draw" and previous is not None and "seats" in previous:
+                # ``previous`` of the pick of heroes has no seats: the battle's first model draws with nothing
+                # of a hand before to read (the fight that follows a draft drew this KeyError before)
                 self._draw_phase_motion(model, previous)
             mine = next(seat for seat in model["seats"] if seat["me"])
             self.my_plate.set_seat(mine, model["identities"], model.get("marks"))
+            self.bench.set_bench(mine.get("bench"), self.art)
             if model["stage"]["damage"] and mine["id"] in model["stage"]["targets"]:
                 self.my_plate.hit(hit_words(model, mine["id"]))
             self.log.add_lines(model["log"])
@@ -730,7 +741,9 @@ class SharkPage(QWidget):
         game: a card that a seat put on is shown on the stage for one pause and is the equipment of that seat in the
         model after -- so it goes on from the stage to the seat's card (``_draw``).  Asked before anything is drawn
         again: the stage still shows the cards as they stood."""
-        if self._model is None:
+        if self._model is None or self._model.get("stage") is None:
+            # a model of the pick of heroes (``engine/draft.py``) has no stage: nothing of it stood on one, so
+            # nothing goes on from it (the battle that follows its last answer drew this KeyError before)
             return []
         stage, shown, found = self.table_view.stage(), {card["id"] for card in model["stage"]["cards"]}, []
         for card in self._model["stage"]["cards"]:
