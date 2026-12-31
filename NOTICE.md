@@ -7,7 +7,8 @@ copyright notice of PokeShark.  What was taken from pixel-sanguosha keeps that p
 follow: its MIT notice for the rules and the tests, its CC-BY-4.0 attribution for the portraits of the theme.  The
 font of the theme is under the SIL Open Font License.  The faces of the cards are the three packs given to the project,
 whose licences their READMEs do not name ("The faces of the cards", below), and so are the table and the back of a
-card, two pictures of a UI kit ("The UI kit", below).  Keep these notices when you redistribute.
+card, two pictures of a UI kit ("The UI kit", below), and so is the kit of the battle's show, its atlases, its textures and
+its sounds ("The battle FX kit", below).  Keep these notices when you redistribute.
 
 ## pixel-sanguosha
 
@@ -111,6 +112,20 @@ compares.  The colours of the kit are the tokens of the two pages (`TOKENS` of `
 The kit's README names neither an author nor a licence, so this notice names none for these two files.  Which licence
 they are under is for their owner to say; until it is written here, they are not under the MIT licence of the code nor
 under the CC-BY-4.0 of the portraits of the theme.
+
+## The battle FX kit PokeShark_BattleFX
+
+`pokeshark/themes/sanguosha/art/fx/` holds a design kit that the maintainer of this project gave on 2026-12-29 ("PokeShark
+BattleFX": the specification of the battle's show, `POKESHARK_BATTLE_FX_SPEC.md`, and its `assets/`): 29 atlases of animated
+effects (`atlases/`, 1024 x 768 each, twelve frames of 256 x 256), 8 transparent textures of weathers and terrains
+(`textures/`, 512 x 512), 12 short sounds (`sfx/`, mono 44.1 kHz of 16 bits) and the manifest that says of each effect how
+it is played (`manifest.json`).  The 50 files are here as they were given, byte for byte, under the names they had; the
+manifest is read into the set-up's form a page is given (`presenter.find_fx`), never fetched as a file.
+
+The kit's README names neither an author nor a licence -- it says only that everything in it is original and made by
+program, with nothing from a third party -- so this notice names none for these files.  Which licence they are under is
+for their owner to say; until it is written here, they are not under the MIT licence of the code nor under the CC-BY-4.0
+of the portraits of the theme.
 
 ## sanguosha-zhongduanban
 

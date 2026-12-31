@@ -360,7 +360,8 @@ class SetupFormTests(unittest.TestCase):
         theme = Theme.load()
         form = setup_form(theme)
         self.assertEqual(form["view"], presenter.VIEW_VERSION)
-        self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "packs", "roles", "art"})   # art: stage L1; pools: stage S; packs: 2026-12-15
+        # art: stage L1; pools: stage S; packs: 2026-12-15; fx: the kit of the battle's show, 2026-12-29
+        self.assertEqual(set(form), {"view", "modes", "difficulties", "heroes", "pools", "packs", "roles", "art", "fx"})
         # no keys of the marks of identity (two stood there from the morning of 2026-12-29: the way is the game's settings' since the
         # user's second word of that day, and the model of an identity game says it: ``MarkTests``)
         self.assertNotIn("marks", form)
@@ -4644,23 +4645,32 @@ class ArtTests(unittest.TestCase):
         self.assertEqual(model["art"], art)
         self.assertEqual([seat["hero"]["art"] for seat in model["seats"]],
                          [f"art/hero/{seat['hero']['id']}.png" for seat in model["seats"]])
+        # the kit of the battle's show (2026-12-29) goes with the set-up's form alone, once -- never with every model, as the
+        # pictures of the page itself are (``tests/test_shark_show.py`` says what it holds)
+        self.assertEqual(setup_form(self.theme)["fx"], presenter.fx_view(self.theme))
+        self.assertIsNot(setup_form(self.theme)["fx"], self.theme.art["fx"])
+        self.assertNotIn("fx", model)
 
     def test_an_address_names_a_picture_the_theme_has_and_no_other_file(self):
-        self.assertEqual(len(self.theme.addresses()), 89)      # the 25 heroes that have a portrait, 61 faces, 2 pictures, the font
+        # the 25 heroes that have a portrait, 61 faces, 2 pictures, the font -- and, since 2026-12-29, the kit of the battle's
+        # show: 29 atlases, 8 textures and 12 sounds
+        self.assertEqual(len(self.theme.addresses()), 89 + 49)
         for address in self.theme.addresses():
             with self.subTest(address=address):
                 self.assertEqual(self.theme.art_path(address), self.theme.directory / address)
                 self.assertTrue(self.theme.art_path(address).is_file())
         for address in (None, "", "art", "art/", "art/nope.png", "art/../serve.py", "art/../../serve.py", "../serve.py",
-                        "serve.py", "pokeshark/presenter.py", "themes/sanguosha.json", "art/display.txt", ["art/table.jpg"]):
+                        "serve.py", "pokeshark/presenter.py", "themes/sanguosha.json", "art/display.txt", ["art/table.jpg"],
+                        "art/fx/manifest.json", "art/fx", "art/fx/atlases", "art/fx/nope.png", "art/fx/atlases/nope.wav"):
             with self.subTest(address=address):
                 self.assertIsNone(self.theme.art_path(address))
 
     def test_a_theme_of_words_alone_has_no_art_and_the_model_says_so(self):
         bare = Theme(copy.deepcopy(self.theme.data))
         none = {"table": None, "card_back": None, "key": None, "key_gold": None, "font": None}
-        self.assertEqual(bare.art, {"hero": {}, "card": {}, "faces": {}, **none})
+        self.assertEqual(bare.art, {"hero": {}, "card": {}, "faces": {}, "fx": None, **none})
         self.assertIsNone(bare.art_path("art/table.jpg"))
+        self.assertIsNone(setup_form(bare)["fx"])
         self.assertEqual(presenter.art_view(bare), none)
         self.assertEqual(setup_form(bare)["art"], none)
         model = game_view(five_player(), bare)
