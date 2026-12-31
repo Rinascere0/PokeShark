@@ -389,7 +389,7 @@ class SetupPanel(QFrame):
         if not identities:
             self.roles.setCurrentIndex(0)
         # the arena (擂台) plays its draft all by itself (``engine/draft.py`` ``ArenaDraft``): the row of the
-        # heroes -- the pools, the list and the key of the pick with it -- leaves the page
+        # heroes -- the pools and the list -- leaves the page (nothing is named here: ``setup`` says no hero)
         self._hero_holder.setVisible(mode["id"] != "arena")
 
     def _hero_changed(self) -> None:
