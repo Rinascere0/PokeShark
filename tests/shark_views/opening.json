@@ -570,7 +570,8 @@
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "周瑜发动英姿。"
+  "line": "周瑜发动英姿。",
+  "about": []
  },
  "request": {
   "id": 1,

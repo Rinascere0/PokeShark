@@ -3148,6 +3148,22 @@ class DuelTests(Games, unittest.TestCase):
         steps = _bridge([window])["steps"]                                 # 1101: the stop before, that the play cue be read
         self.assertEqual([step["duels"] for step in steps], [0, 1, 1, 1, 0])
         self.assertEqual((steps[3]["kind"], [name for step in steps for name in step["asked"] if "duel" in name]), ("negate", []))
+
+    def test_a_page_that_comes_in_the_middle_of_a_duel_sees_the_hot_blood(self):
+        """(PENDING 176)  The first model a page is given is one where a 决斗 is being resolved: the model says the two
+        seats of it (``stage.about``, 2027-01-01) and keeps the 决斗 itself on the stage's left, and the hot-blood state
+        stands from THAT model -- the flames on both cards and the edge alight, one use open -- to the end of the
+        resolution; the blow's own show comes as it comes.  Before the model said neither seat, and a page that came in
+        the middle showed no flames to the resolution's end."""
+        window = self.long[24:27]
+        steps = _bridge([window])["steps"]
+        self.assertEqual([step["kind"] for step in steps], ["response", "damage", "result"])
+        self.assertEqual(steps[0]["hot"], ["hot:P1", "hot:AI1", "hot:edge"])
+        self.assertEqual(steps[0]["duels"], 1)
+        self.assertEqual(steps[1]["hot"], ["hot:P1", "hot:AI1", "hot:edge"])
+        self.assertEqual(steps[1]["duels"], 1)
+        self.assertEqual(steps[2]["hot"], [])
+        self.assertEqual(steps[2]["duels"], 0)
 # ---- 3.2: the iron chain (B01, B02) -------------------------------------------------------------------------------------
 
 HUMAN = "P1"
@@ -6118,6 +6134,54 @@ class WayTests(unittest.TestCase):
              ["the system asks that nothing move, no model came", True, False, {'terrain': None, 'weather': None}],
              ["it allows motion again", False, True, {'terrain': 'amb_electric', 'weather': 'amb_rain'}],
              ["disposed: the listener went with the show", 0]])
+
+
+# ---- 9b: the seats the stage is ABOUT (PENDING 159/176) ----
+
+
+class AboutTests(unittest.TestCase):
+    """The model says, since 2027-01-01, what each action is ABOUT beside its targets (``stage.about``): the seat a
+    无懈可击's battle is about (PENDING 159), and the two seats of a 决斗 that is being resolved (PENDING 176, the
+    test beside the duel's).  Read in node over a crafted trio of models -- a neutral one laid first, then the play
+    of a trick, then the 无懈可击 -- because the barrier and the flames are the show's to place."""
+
+    @classmethod
+    def setUpClass(cls):
+        if _node() is None:
+            raise unittest.SkipTest("node is not on the PATH")
+        theme = Theme.load()
+        cls.form = {"form": setup_form(theme), "codex": codex_view(theme), "stats": None, "name": theme.name}
+        harvest = presenter.card_view("card:hearts_3_standard_2", theme)
+        negate = presenter.card_view("card:spades_J_standard_1", theme)
+        # real models to stand under the three stages: a hollow model draws nothing for the show to place
+        base = copy.deepcopy(reel(LONG_DUEL)[10])
+        def built(stage, seq):
+            one = copy.deepcopy(base)
+            one["stage"] = copy.deepcopy(stage)      # the stages are shared between the trios: each says its own
+            one["seq"] = seq
+            if one.get("request"):
+                one["request"]["ms"] = 1
+            return one
+        quiet_stage = {"kind": None, "text": "", "actor": None, "cards": [], "targets": [], "damage": False,
+                       "name": None, "line": "", "lines": {}, "about": []}
+        play = {"kind": "play", "text": "AI1使用【五谷丰登】", "actor": "AI1", "cards": [harvest], "targets": ["P1", "AI2", "AI4"],
+                "damage": False, "name": "五谷丰登", "line": "AI1使用【五谷丰登】。", "lines": {}, "about": []}
+        said = {"kind": "negate", "text": "无懈可击：抵消原效果", "actor": "P1", "cards": [negate], "targets": [],
+                "damage": False, "name": "无懈可击", "line": "", "lines": {}, "about": ["AI2"]}
+        cls.trio = [built(quiet_stage, 9000), built(play, 9001), built(said, 9002)]
+        silent = built(said, 9003)
+        silent["stage"]["about"] = []
+        cls.silent = [cls.trio[0], cls.trio[1], silent]
+
+    def test_the_nullification_barrier_stands_where_the_model_says(self):
+        """(PENDING 159)  The stage of a 无懈可击 says the seat the battle is about: the barrier stands THERE -- on a
+        target of a 五谷丰登, whose window the show could not read before (three targets told nothing, and the card's
+        outcomes name none of them) and stood over the stage alone.  A model that says nothing, the show says nothing:
+        over the stage still, never a guess."""
+        steps = _run({"bridge": {"form": self.form, "games": [self.trio]}})["bridge"]["steps"]
+        self.assertEqual([one for one in steps[2]["asked"] if "negate" in one], ["effect negate @AI2"])
+        steps = _run({"bridge": {"form": self.form, "games": [self.silent]}})["bridge"]["steps"]
+        self.assertEqual([one for one in steps[2]["asked"] if "negate" in one], ["effect negate"])
 
 
 # ---- 10: the ladder of a slow page, the caches of pictures and the chains' links (the spec's 4.2, 6.1) ----

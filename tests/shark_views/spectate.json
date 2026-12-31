@@ -995,7 +995,8 @@
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "吕布弃置2张牌：【酒】、【酒】。"
+  "line": "吕布弃置2张牌：【酒】、【酒】。",
+  "about": []
  },
  "request": {
   "id": 257,

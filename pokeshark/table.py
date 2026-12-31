@@ -701,7 +701,7 @@ def _cue_data(cue: PresentationEvent | None) -> dict[str, Any] | None:
     return {
         "serial": cue.serial, "event": cue.kind, "actor": cue.actor_id, "cards": list(cue.card_ids),
         "targets": list(cue.target_ids), "label": cue.label, "name": cue.effective_name,
-        "reference": cue.reference_card_id, "origin": cue.origin_actor_id,
+        "reference": cue.reference_card_id, "origin": cue.origin_actor_id, "about": list(cue.about),
     }
 
 
