@@ -79,6 +79,7 @@ MODE_NOTES = {
     "happy_pair": "二对二的组队对战，队伍公开；先打倒对方一队的一方获胜。",
     "five_player_identity": "五人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。",
     "eight_player_identity": "八人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。",
+    "arena": "双方轮流选将，各派三名角色依次上阵单挑；先击败对方全部角色的一方获胜。",
 }
 
 MODE_CAMPS = {
@@ -87,6 +88,7 @@ MODE_CAMPS = {
     "happy_pair": "我方2，电脑2",
     "five_player_identity": "主公1，忠臣1，反贼2，内奸1",
     "eight_player_identity": "主公1，忠臣2，反贼4，内奸1",
+    "arena": "我方3，电脑3",
 }
 """Who sits on which camp, in a line -- the first line of the set-up's note of a mode (2026-12-30, the user's word:
 介绍改成两行，第一行为阵营配置，如"主公1，反贼2，..."或（地主1，农民2）; the second is ``MODE_NOTES``).  The words are
@@ -173,6 +175,7 @@ MODE_WINS = {
     "happy_pair": "你和队友一起打倒电脑那边的两个角色；哪一队先全部倒下，另一队赢。",
     "five_player_identity": "主公和忠臣要打倒所有反贼和内奸；反贼要打倒主公；内奸要等别的角色都倒下、只剩自己和主公时，再打倒主公。",
     "eight_player_identity": "和五人身份局一样：主公和忠臣要打倒所有反贼和内奸；反贼要打倒主公；内奸要留到最后。",
+    "arena": "双方各三名角色按锁定的顺序上擂台，被击败就换下一名上场；谁的角色先用光谁就输。",
 }
 """How each mode is won, in a line -- for the codex; the set-up's note of a mode (``MODE_NOTES``) says how it is dealt."""
 

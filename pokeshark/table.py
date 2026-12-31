@@ -48,7 +48,7 @@ from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.data.modes import Difficulty, Identity, MODE_BY_ID, heroes_of_pool
 from pokeshark.engine.actions import DecisionRequest
 from pokeshark.engine.ai import make_ai_policies
-from pokeshark.engine.draft import AUTO_SALT, Draft
+from pokeshark.engine.draft import AUTO_SALT, ArenaDraft, Draft
 from pokeshark.engine.gameplay import GameEngine, PresentationEvent
 from pokeshark.engine.match import HERO_IDS, create_match, resolve_roster
 from pokeshark.engine.observation import ObservationView
@@ -196,17 +196,21 @@ class Table:
         if setup.hero is not None and setup.hero not in heroes:
             raise ValueError(f"the hero is not in this pool of heroes: {setup.hero}")
         seed = secrets.randbelow(1 << 62) if setup.seed is None else setup.seed
-        if setup.pick:
-            # the pick of heroes (``engine/draft.py``): no hero is drawn -- the draft's own stream (the seed with
-            # its salt) deals the candidates and answers for the computer seats; the engine begins once the pick
-            # is made (``_begin_game``)
+        if setup.pick or setup.mode == "arena":
+            # the pick of heroes (``engine/draft.py``); the arena is played through its draft alone.  No hero is
+            # drawn -- the draft's own stream (the seed with its salt) deals the candidates and answers for the
+            # computer seats; the engine begins once the pick is made (``_begin_game``)
             hero = None
-            self._draft: Draft | None = Draft(setup.mode, seed, setup.hero_pool, identity)
+            if setup.mode == "arena":
+                self._draft: Draft | ArenaDraft | None = ArenaDraft(setup.mode, seed, setup.hero_pool, identity)
+            else:
+                self._draft = Draft(setup.mode, seed, setup.hero_pool, identity)
         else:
             hero = setup.hero or FixedSeedRandom(seed ^ HERO_DRAW_SALT).choice(heroes)
             self._draft = None
         self.setup = TableSetup(setup.mode, difficulty.value, hero,
-                                identity.value if identity is not None else None, seed, setup.hero_pool, setup.pick)
+                                identity.value if identity is not None else None, seed, setup.hero_pool,
+                                setup.pick or setup.mode == "arena")
         self.presentation = presentation
         self._pace = pace or (lambda cue: 0)
         self._engine: GameEngine | None = None
@@ -242,7 +246,8 @@ class Table:
         roster = resolve_roster(mode_id=self.setup.mode, player_hero_id=None, seed=self.setup.seed,
                                 player_identity=draft.player_identity, difficulty=Difficulty(self.setup.difficulty),
                                 hero_pool=self.setup.hero_pool, hero_ids=draft.hero_ids,
-                                identities=draft.identity_by_player)
+                                identities=draft.identity_by_player,
+                                opening_seat=getattr(draft, "lord", None))
         self._said_lines = draft.lines              # the draft's lines are told though the draft itself is done
         self._draft = None
         self._begin_engine(roster)
@@ -400,7 +405,7 @@ class Table:
         observation = engine.observation_for(seat)
         distances = dict(observation.distances_from_viewer)
         request = self._request
-        return {
+        view = {
             "me": seat,
             "mode": observation.mode_id,
             "turn": observation.turn_number,
@@ -432,6 +437,12 @@ class Table:
             "result": self._result.data() if self._result is not None else None,
             "seq": self._seq,
         }
+        mine = next((player for player in engine.state.players if player.player_id == seat), None)
+        if mine is not None and mine.bench_hero_ids:
+            # the arena: the heroes that wait to mount the viewer's seat, in the order they mount (its own
+            # knowledge alone -- the observation of a seat never names any bench)
+            view["bench"] = list(mine.bench_hero_ids)
+        return view
 
     def events(self, seat: str | None = None, after: int = 0) -> tuple[dict, ...]:
         """What was told after event ``after``: to ``seat`` (its own private lines included), to everyone with
@@ -514,13 +525,15 @@ class Table:
         self._events.extend(events)
         self._request = self._result = None
         if engine is None:
-            # the pick of heroes waits: what is asked is the person's hero, one of the candidates still offered
+            # the pick of heroes waits: what is asked is the person's choice, one of the options still offered
             draft = self._draft
+            options = (draft.options() if isinstance(draft, ArenaDraft) else
+                       tuple({"id": hero_id, "label": HERO_BY_ID[hero_id].name, "category": "hero"}
+                             for hero_id in draft.offer))
             self._ids += 1
             self._request = Request(
                 self._ids, PICK, HUMAN, prompt="hero_pick", title=draft.title(), message=draft.message(),
-                options=tuple({"id": hero_id, "label": HERO_BY_ID[hero_id].name, "category": "hero"}
-                              for hero_id in draft.offer),
+                options=options,
             )
             self._asked.append(self._request)
             return Transition(tuple(event for event in events if not event.get("to")), self._request, None)
@@ -575,13 +588,16 @@ class Table:
 
     def _take_draft_lines(self) -> list[dict]:
         """The lines the pick of heroes said since the last stop (before the game began, there is no engine to
-        collect from): one event a line, as a line of the log."""
+        collect from): one event a line, as a line of the log.  A line of the arena's draft may be private to
+        the seat it names (a dark card's name is its holder's alone): a dict line carries ``to``, a str one is
+        for everyone, as every line of the older draft is."""
         lines = self._draft.lines if self._draft is not None else self._said_lines
         events = []
-        for text in lines[self._draft_said:]:
+        for line in lines[self._draft_said:]:
+            text, to = ((line, ()) if isinstance(line, str) else (line["text"], tuple(line.get("to", ()))))
             self._seq += 1
             events.append({"seq": self._seq, "kind": "log", "turn": 0, "text": text,
-                           "private": False, "to": (), "cards": ()})
+                           "private": bool(to), "to": to, "cards": ()})
         self._draft_said = len(lines)
         return events
 

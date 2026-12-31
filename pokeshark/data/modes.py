@@ -72,6 +72,12 @@ MODES: tuple[ModeDefinition, ...] = (
         seat_sides=("player_side", "ai_side", "ai_side", "player_side"),
     ),
     ModeDefinition(
+        mode_id="arena", name="擂台（1v1）", player_count=2, ai_count=1,
+        seat_order=("player", "ai_1"), opening_actor="lord",
+        starting_hand_sizes=(4, 4), random_seating=False, initial_seat_distance=1,
+        first_turn_draw_count=1, lord_skills_enabled=False,
+    ),
+    ModeDefinition(
         mode_id="five_player_identity", name="尔虞我诈（五人身份）",
         player_count=5, ai_count=4,
         seat_order=("player", "seat_2", "seat_3", "seat_4", "seat_5"),

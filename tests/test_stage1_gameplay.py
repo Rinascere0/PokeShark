@@ -117,6 +117,9 @@ def _hero(engine: GameEngine, player_id: str, hero_id: str) -> None:
 class Stage1SetupTests(unittest.TestCase):
     def test_p01_committed_rosters_cover_all_modes_and_hide_unpublished_roles(self) -> None:
         for mode_id in MODE_BY_ID:
+            if mode_id == "arena":
+                # 擂台 never draws a roster and never runs the stage-1 slice; its games are tests/test_shark_draft's
+                continue
             with self.subTest(mode=mode_id):
                 identity = Identity.LORD if MODE_BY_ID[mode_id].identity_counts else None
                 first = resolve_roster(mode_id=mode_id, player_hero_id="caocao", seed=481516,
@@ -573,6 +576,9 @@ class Stage1ModeLoopTests(unittest.TestCase):
 
     def test_simple_ai_can_complete_a_match_in_each_mode(self) -> None:
         for mode_id in MODE_BY_ID:
+            if mode_id == "arena":
+                # 擂台 never draws a roster and never runs the stage-1 slice; its games are tests/test_shark_draft's
+                continue
             with self.subTest(mode=mode_id):
                 identity = Identity.LORD if MODE_BY_ID[mode_id].identity_counts else None
                 roster = resolve_roster(mode_id=mode_id, player_hero_id="caocao", seed=20260924,

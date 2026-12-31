@@ -872,6 +872,14 @@
    "camps": "我方2，电脑2"
   },
   {
+   "id": "arena",
+   "name": "擂台（1v1）",
+   "players": 2,
+   "identities": false,
+   "note": "双方轮流选将，各派三名角色依次上阵单挑；先击败对方全部角色的一方获胜。",
+   "camps": "我方3，电脑3"
+  },
+  {
    "id": "five_player_identity",
    "name": "尔虞我诈（五人身份）",
    "players": 5,

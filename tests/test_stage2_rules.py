@@ -160,6 +160,9 @@ def action(engine: GameEngine, *, kind_id: str, target_id: str | None = None,
 class Stage2MatchTests(unittest.TestCase):
     def test_formal_match_factory_uses_all_heroes_and_unique_full_deck_in_each_mode(self) -> None:
         for mode_id, mode in MODE_BY_ID.items():
+            if mode_id == "arena":
+                # 擂台 never draws a roster: its six heroes come from the draft alone (tests/test_shark_draft.py)
+                continue
             with self.subTest(mode=mode_id):
                 identity = Identity.LORD if mode_id == "five_player_identity" else None
                 roster = resolve_roster(mode_id=mode_id, player_hero_id="caocao", seed=3819,
@@ -196,6 +199,9 @@ class Stage2MatchTests(unittest.TestCase):
 
     def test_all_twenty_five_heroes_are_available_to_each_mode(self) -> None:
         for mode_id in MODE_BY_ID:
+            if mode_id == "arena":
+                # 擂台 never draws a hero: its six come from the draft alone (tests/test_shark_draft.py)
+                continue
             for index, hero_id in enumerate(TWENTY_FIVE):
                 with self.subTest(mode=mode_id, hero=hero_id):
                     identity = Identity.LORD if mode_id == "five_player_identity" else None
@@ -286,6 +292,9 @@ class Stage2MatchTests(unittest.TestCase):
     def test_full_deck_ai_matches_reach_a_terminal_result_in_each_mode(self) -> None:
         checked = 0
         for mode_id in MODE_BY_ID:
+            if mode_id == "arena":
+                # 擂台 never draws a roster; its games run to a terminal result in tests/test_shark_draft.py
+                continue
             for index, hero_id in enumerate(TWENTY_FIVE):
                 with self.subTest(mode=mode_id, hero=hero_id):
                     identity = Identity.LORD if mode_id == "five_player_identity" else None
@@ -305,7 +314,7 @@ class Stage2MatchTests(unittest.TestCase):
                                                  "turncoat_side_win", "landlord_side_win", "peasant_side_win"})
                     assert_card_zone_invariant(state)
                     checked += 1
-        self.assertEqual(checked, len(MODE_BY_ID) * len(TWENTY_FIVE))
+        self.assertEqual(checked, (len(MODE_BY_ID) - 1) * len(TWENTY_FIVE))
 
     def test_identity_mode_lord_rebel_and_turncoat_victories(self) -> None:
         def identity_engine(player_identity: Identity = Identity.LORD) -> GameEngine:

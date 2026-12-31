@@ -127,7 +127,9 @@ class Tree:
         self.ai = importlib.import_module(f'{engine}.ai')
         gameplay, match = importlib.import_module(f'{engine}.gameplay'), importlib.import_module(f'{engine}.match')
         modes, cards = importlib.import_module(f'{data}.modes'), importlib.import_module(f'{data}.cards')
+        draft, stream = importlib.import_module(f'{engine}.draft'), importlib.import_module(f'{engine}.random_stream')
         self.GameEngine, self.resolve_roster, self.create_match = gameplay.GameEngine, match.resolve_roster, match.create_match
+        self.ArenaDraft, self.FixedSeedRandom = getattr(draft, 'ArenaDraft', None), stream.FixedSeedRandom
         self.Difficulty, self.Identity = modes.Difficulty, modes.Identity
         self.mode_ids, self.heroes_of_pool = LEAGUE_MODES, modes.heroes_of_pool
         self.card_by_id = cards.CARD_BY_ID
@@ -163,9 +165,20 @@ class Tree:
         difficulty and every other seat by that tree at the second -- the other way round where ``swapped`` is so (the
         second game of a pair against another tree)."""
         identity = self.Identity(scenario['identity']) if scenario.get('identity') else None
-        roster = self.resolve_roster(mode_id=scenario['mode'], player_hero_id=scenario['hero'], seed=scenario['seed'],
-                                     player_identity=identity, difficulty=self.Difficulty(seats[0]),
-                                     hero_pool=scenario['pool'])
+        if scenario['mode'] == 'arena':
+            # 擂台: every seat of the draft is the seed's to say again -- the scenario's hero names nothing here
+            draft = self.ArenaDraft('arena', scenario['seed'], scenario['pool'])
+            rng = self.FixedSeedRandom(scenario['seed'])
+            while not draft.complete:
+                draft.pick(rng.choice(draft.offer))
+            roster = self.resolve_roster(mode_id='arena', player_hero_id=None, seed=scenario['seed'],
+                                         difficulty=self.Difficulty(seats[0]), hero_pool=scenario['pool'],
+                                         hero_ids=draft.hero_ids, identities=draft.identity_by_player,
+                                         opening_seat=draft.lord)
+        else:
+            roster = self.resolve_roster(mode_id=scenario['mode'], player_hero_id=scenario['hero'], seed=scenario['seed'],
+                                         player_identity=identity, difficulty=self.Difficulty(seats[0]),
+                                         hero_pool=scenario['pool'])
         state = self.create_match(roster, human_player_ids=frozenset())
         policies, notebooks = {}, []
         for player in state.players:

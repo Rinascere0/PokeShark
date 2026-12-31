@@ -367,6 +367,7 @@ class SetupFormTests(unittest.TestCase):
         self.assertNotIn("marks", form)
         self.assertEqual([(mode["id"], mode["players"], mode["identities"]) for mode in form["modes"]],
                          [("duel", 2, False), ("two_heroes", 3, False), ("happy_pair", 4, False),
+                          ("arena", 2, False),
                           ("five_player_identity", 5, True), ("eight_player_identity", 8, True)])
         self.assertEqual([mode["name"] for mode in form["modes"]], [mode.name for mode in mode_data.MODES])
         self.assertTrue(all(mode["note"] for mode in form["modes"]))
@@ -4729,7 +4730,7 @@ class ArtTests(unittest.TestCase):
         words = presenter.display_words(self.theme)
         self.assertEqual(words, [self.theme.data["cards"][kind.kind_id]["name"] for kind in card_data.CARD_KINDS]
                          + [self.theme.data["heroes"][hero.hero_id]["name"] for hero in hero_data.HEROES]
-                         + list(presenter.KEY_WORDS) + list(presenter.DRAFT_WORDS))
+                         + list(presenter.KEY_WORDS) + list(presenter.DRAFT_WORDS) + list(presenter.ARENA_WORDS))
         self.assertEqual(presenter.KEY_WORDS, ("结束回合", "取消", "直接看结局", "使用", "弃置", "确定"))
         said = set()
         for setup in (GAME, dict(mode="duel", difficulty="medium", seed=BASE_SEED), dict(mode="two_heroes", difficulty="hard", seed=5)):

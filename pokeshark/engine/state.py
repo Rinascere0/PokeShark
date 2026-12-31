@@ -90,6 +90,10 @@ class PlayerState:
     """What the skills of the wild kingdom keep of this hero (``engine/skills/rules.py``): the skills it gained and
     lost, how often it used each, whether its card is turned over, the states it is in.  Empty while no skill touched
     it: added after the corpus was recorded, and left out of a game's digest while it is empty."""
+    bench_hero_ids: tuple[str, ...] = field(default=(), metadata={"digest": "default"})
+    """The heroes of the arena (擂台) that wait to mount this seat, in the order they mount.  Empty in every other
+    mode: added after the corpora were recorded, and left out of a game's digest while it is empty.  What a seat
+    keeps there is hidden from the others: the observation of a seat never names it (``engine/observation.py``)."""
 
 
 @dataclass(slots=True)
@@ -125,6 +129,11 @@ class GameState:
     """The seats designated their region's leader (the draft's 1.7, 2026-12-23): a legendary of the pack L00 has
     its legendary skills enabled while it is the lord or stands in this.  Empty in a game nobody designated one
     in, so the digests of the recorded games say what they said."""
+    disguise_by_hero: dict[str, str] = field(default_factory=dict, metadata={"digest": "never"})
+    """The arena's disguises: for a hero of a seat's roster that hides behind another's face (索罗亚克's 幻影),
+    which hero that is -- known when the roster is laid out, so that a replay comes to the same, and applied when
+    the hero mounts (``engine/gameplay.py``).  Not in a game's digest: the mounted hero's disguise already stands
+    in its ``flags`` (``digest`` ``default``), so a game that hides holds the fact twice would say so twice."""
     event_stack: list[EventFrame] = field(default_factory=list)
     result: str | None = None
     end_reason: str | None = None
@@ -156,6 +165,7 @@ class PlayerSnapshot:
     public_marks: tuple[str, ...]
     flags: dict[str, Any] = field(default_factory=dict, metadata={"digest": "default"})
     armour: int = field(default=0, metadata={"digest": "default"})
+    bench_hero_ids: tuple[str, ...] = field(default=(), metadata={"digest": "default"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +204,7 @@ class GameStateSnapshot:
     random_state: RandomStreamSnapshot
     result: str | None
     end_reason: str | None
+    disguise_by_hero: dict[str, str] = field(default_factory=dict, metadata={"digest": "never"})
 
 
 def assert_card_zone_invariant(state: GameState) -> None:
@@ -255,6 +266,7 @@ def snapshot_game_state(state: GameState) -> GameStateSnapshot:
             public_marks=tuple(sorted(player.public_marks)),
             flags=copy.deepcopy(player.flags),       # apart from the player: a snapshot is compared with a later one
             armour=player.armour,
+            bench_hero_ids=tuple(player.bench_hero_ids),
         ) for player in state.players),
         cards=tuple(CardInstanceSnapshot(
             card_id=card.card_id,
@@ -274,4 +286,5 @@ def snapshot_game_state(state: GameState) -> GameStateSnapshot:
         random_state=state.random_stream.snapshot(),
         result=state.result,
         end_reason=state.end_reason,
+        disguise_by_hero=dict(state.disguise_by_hero),
     )
