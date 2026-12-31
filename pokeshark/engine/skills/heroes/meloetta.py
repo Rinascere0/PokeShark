@@ -44,8 +44,11 @@ class Wubu(Skill):
     """舞步: 转换技，阳：出牌阶段限一次，你可将一张非基本牌当【杀】使用；阴：出牌阶段限一次，
     你可将一张基本牌当【决斗】使用。
 
-    The draft's 阳 offers 【酒】或【杀】; the game has no 【酒】, so the side offers the 杀 alone (a ruling
-    of 2026-12-15, stage 4).  The side switches where a conversion was used."""
+    The draft's 阳 offers 【酒】或【杀】: the game had no 【酒】 then, and the side offered the 杀 alone
+    (a ruling of 2026-12-15, stage 4); the 军争篇 brought the drink (2026-12-23), and the draft's two
+    conversions both stand again (2027-01-01, PENDING 135: the user's word to finish the pending list).
+    The drink's once-a-play-phase limit is the engine's own (the conversion is gated like a natural one).
+    The side switches where a conversion was used."""
 
     id = "wubu"
     offensive = True
@@ -54,7 +57,7 @@ class Wubu(Skill):
         side = g.toggle_side(player_id, self.id)
         category = g.card_category(card_id)
         if side == "yang" and category != "basic" and not g.times_used(player_id, "wubu:yang", "play"):
-            return ("sha",)
+            return ("jiu", "sha")
         if side == "yin" and category == "basic" and not g.times_used(player_id, "wubu:yin", "play"):
             return ("duel",)
         return ()

@@ -180,7 +180,7 @@ class RegistryTests(unittest.TestCase):
         reached = literals_called_with(ast.parse(text), {"fire"}, 0)
         if '("on", "game_started")' in module_text(SKILLS_DIR / "rules.py"):
             reached.add("game_started")          # not fired: the engine asks the skills of it as it is made (``open_game``)
-        asked = literals_called_with(ast.parse(text), {"modify", "so_is", "hooked", "applies"}, None)
+        asked = literals_called_with(ast.parse(text), {"modify", "modify_told", "so_is", "hooked", "applies"}, None)
         self.assertLessEqual(reached, set(TIMINGS))            # a timing nobody declared is a typo
         self.assertLessEqual(asked, set(QUERIES) | set(TIMINGS))
         self.assertEqual(set(TIMINGS) - reached, set(), "a timing no rule reaches")

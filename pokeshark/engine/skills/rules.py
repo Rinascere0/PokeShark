@@ -92,6 +92,7 @@ class SkillRules(SkillKit):
 
     def _init_skills(self) -> None:
         self._table: dict[tuple[str, str], list[tuple[Skill, str]]] = {}
+        self._query_said: set[tuple[str, str]] = set()
         """For each timing and query, the skills on the table that act at it, with whose they are, in turn order."""
         self._timings: frozenset[str] = frozenset()
         self._queries: frozenset[str] = frozenset()
@@ -518,11 +519,19 @@ class SkillRules(SkillKit):
 
     def modify(self, query: str, value: Any, **fields: Any) -> Any:
         """``value`` as every skill asked about the query would have it, one after the other."""
+        value, _ = self.modify_told(query, value, **fields)
+        return value
+
+    def modify_told(self, query: str, value: Any, **fields: Any) -> tuple[Any, list[tuple[Skill, str, Any, Any]]]:
+        """``modify``, and it says WHO moved the value: the skills whose own say left it other than it found it,
+        in the order they spoke, each with the value it found and the one it left (PENDING 142: the damage gate
+        says whose query-side cut landed).  Speculative asks take ``modify`` and say nothing."""
         if self._skills_dirty:
             self._refresh_listeners()
         if query not in self._queries:
-            return value
+            return value, []
         event = Event(query=query, value=value, original=value, **fields)
+        movers: list[tuple[Skill, str, Any, Any]] = []
         for skill, owner_id in self._table.get(("mod", query), ()):
             if (skill.id, owner_id) in self._running or not self._player(owner_id).alive:
                 continue
@@ -531,7 +540,9 @@ class SkillRules(SkillKit):
             event.value = getattr(skill, "mod_" + query)(self, event)
             if query in DAMAGE_AMOUNTS and self._environments:
                 event.value = self.environment_keeps("mod_" + query, event, before)
-        return event.value
+            if event.value != before:
+                movers.append((skill, owner_id, before, event.value))
+        return event.value, movers
 
     def so_is(self, query: str, **fields: Any) -> tuple[Skill, str] | None:
         """The first skill on the table that says the query is so, with whose it is; None when none does."""
@@ -581,14 +592,36 @@ class SkillRules(SkillKit):
             return None                                 # 精神场地: nothing is modified, asked or heard of it further
         nature = self.modify("damage_nature", nature, **said)
         said["nature"] = nature
-        amount = max(0, int(self.modify("damage_amount", amount, **said)))
-        amount = max(0, int(self.modify("damage_fixed", amount, **said)))
+        # whose query-side cut landed (PENDING 142): the skills that LOWERED the amount have it said here, once the
+        # floor has had its say -- what a floor held back (净体: the damage it deals cannot be lowered) is said by
+        # nobody, for it never came to be.  A skill that raises says as it always did (or not: its own way).
+        cuts: list[tuple[Skill, str, int]] = []
+        self._query_said.clear()          # a skill that speaks for itself in the queries is not named again
+        value, movers = self.modify_told("damage_amount", amount, **said)
+        for skill, owner_id, before, after in movers:
+            if int(after) < int(before):
+                cuts.append((skill, owner_id, int(before) - int(after)))
+        amount = max(0, int(value))
+        value, movers = self.modify_told("damage_fixed", amount, **said)
+        for skill, owner_id, before, after in movers:
+            if int(after) < int(before):
+                cuts.append((skill, owner_id, int(before) - int(after)))
+        amount = max(0, int(value))
         # what the environments take off (薄雾场地) comes after the skills said how much and before the least any skill
         # holds it to, so that 净体 holds of it too (the draft: 环境减伤优先于最终防止，净体额外抵抗环境减伤)
         was = amount
         amount = self.environment_cuts(source_id, target_id, amount, card_id, damage_kind)
         cut = amount
         amount = max(amount, max(0, int(self.modify("damage_floor", 0, **said))))
+        left = max(0, int(said["start"]) - amount)   # every lowering together, what the floor and the environments left of it
+        for skill, owner_id, lowered in cuts:
+            if (skill.id, owner_id) in self._query_said:
+                continue                          # it said its own line in the queries (天然's cap, 纸御's say)
+            said_i = min(lowered, left)
+            if said_i <= 0:
+                continue                          # the floor held it back: the cut never came to be
+            left -= said_i
+            self.say(skill, owner_id, f"本次伤害-{said_i}")
         self.environment_cut_told(target_id, was, cut, amount)
         if amount <= 0:
             self._append_log(f"对{self._hero_name(self._player(target_id))}的伤害被防止。")
@@ -839,6 +872,7 @@ class SkillRules(SkillKit):
             private: bool = False) -> None:
         """The line of a skill being used: whose, the skill's name, and what else there is to say.  ``private``: said
         to the hero alone (what it says is of a card others do not know)."""
+        self._query_said.add((skill.id, player_id))    # the gate names only the skills that said nothing (PENDING 142)
         self._append_log(f"{self._hero_name(self._player(player_id))}发动{skill.name}，{rest}。", cards=cards,
                          private_to=(player_id,) if private else ())
 

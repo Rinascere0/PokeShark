@@ -20,6 +20,22 @@ class ShenlinTests(SkillCase):
         self.told(engine, mark, "受到曹操造成的1点技能伤害")
         self.assertEqual(self.hp(engine, "P1"), 3)
 
+    def test_the_gate_says_whose_query_cut_landed(self) -> None:
+        # PENDING 142: the damage gate names the skill whose query-side cut landed (2027-01-01)
+        engine = self.scene(DUEL)
+        mark = len(self.texts(engine))
+        self.harm(engine, "AI1", "P1", 2, None, kind=DamageKind.SKILL)
+        self.assertEqual(self.lines(engine, mark),
+                         ["洛奇亚发动深鳞，本次伤害-1。", "洛奇亚受到曹操造成的1点技能伤害，体力降至3。"])
+
+    def test_a_cut_to_nothing_is_said_before_the_prevented_line(self) -> None:
+        engine = self.scene(DUEL)
+        mark = len(self.texts(engine))
+        self.harm(engine, "AI1", "P1", 1, None, kind=DamageKind.SKILL)
+        self.assertEqual(self.lines(engine, mark),
+                         ["洛奇亚发动深鳞，本次伤害-1。", "对洛奇亚的伤害被防止。"])
+        self.assertEqual(self.hp(engine, "P1"), 4)
+
     def test_once_a_round_the_second_blow_lands_whole(self) -> None:
         engine = self.scene(DUEL)
         self.harm(engine, "AI1", "P1", 2, None, kind=DamageKind.SKILL)
