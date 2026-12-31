@@ -223,7 +223,7 @@ class ModeDataTests(unittest.TestCase):
     def test_the_eight_player_mode_is_on_the_form_and_the_lord_skills_of_the_other_modes_stay(self) -> None:
         mode = MODE_BY_ID[EIGHT]
         self.assertEqual((mode.name, mode.player_count, mode.ai_count),
-                         ("八人身份局", 8, 7))
+                         ("群雄逐鹿（八人身份）", 8, 7))
         self.assertEqual(mode.identity_options, MODE_BY_ID["five_player_identity"].identity_options)
         self.assertFalse(mode.public_identity)
         self.assertTrue(mode.lord_skills_enabled)              # as the five-player game's

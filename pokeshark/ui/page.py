@@ -92,8 +92,6 @@ since 2026-12-11 -- the line above the table and the console under it are panels
 words of the one and of the line that answers stood on the picture alone)."""
 SPEED, MODE, DIFFICULTY, HERO, IDENTITY = "speed", "mode", "difficulty", "hero", "identity"
 POOL = "pool"
-PICK = "pick"
-"""Whether the pick of heroes (选将, ``engine/draft.py``) is on; on where nothing was kept, as the set-up's key is."""
 MARKS = "marks"
 """How the page marks the identities it cannot see in a game of identities (2026-12-29): ``presenter.MANUAL`` where the player
 chose it in the settings of a game, ``presenter.AUTO`` where nothing was kept.  The page's own, as the speed is -- not a part of the
@@ -256,7 +254,7 @@ class SharkPage(QWidget):
         self._stack = QStackedLayout()
         frame.addLayout(self._stack)
         # before a game: the set-up
-        self.setup_panel = SetupPanel(presenter.setup_form(self._theme), title=self._theme.name,
+        self.setup_panel = SetupPanel(presenter.setup_form(self._theme),
                                       embedded=self._embedded, chosen=self._read_setup())
         self._stack.addWidget(self.setup_panel)
         # during it and after it: the table
@@ -529,7 +527,6 @@ class SharkPage(QWidget):
         self._last_setup = dict(chosen, seed=None)     # 再来一局: the same, another game
         for key in (MODE, DIFFICULTY, HERO, IDENTITY, POOL):
             self._write(key, chosen.get(key, ""))
-        self._write(PICK, "1" if chosen.get("pick") else "0")
         self._marks = presenter.RoleMarks(self._read_marks(), {})           # the marks of identity are the game's: none at its opening
         self._table = table
         self._after = 0
@@ -1463,9 +1460,6 @@ class SharkPage(QWidget):
                 read[key] = str(self._read(key, ""))
             except Exception:                          # noqa: BLE001 - covered by _read, kept for safety
                 read[key] = ""
-        # the pick of heroes: off where nothing was kept, "1" a kept on (a game of the drawn heroes is laid out
-        # as it always was)
-        read[PICK] = str(self._read(PICK, "")) == "1"
         return read
 
     def _read_marks(self) -> str:

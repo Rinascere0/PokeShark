@@ -59,6 +59,7 @@ AUTO = "auto"
 KEYS = {"open": ("v", "kind", "mode", "difficulty", "hero", "identity", "seed"),
         "answer": ("v", "kind", "request", "answer"),
         "marks": ("v", "kind", "mode", "roles"),
+        "ping": ("v", "kind"),
         "leave": ("v", "kind")}
 """The keys of each message of the page, and no others."""
 MARKS_MOST = 16
@@ -171,6 +172,11 @@ class SharkLink:
         if kind == "leave":
             self._drop()
             self._say_form()
+        elif kind == "ping":
+            # the page says it is still there (2026-12-29, the user's word: 有一小会没有操作，就显示断连了): answer it, so
+            # that the page knows the way is open.  A frame received is life enough for ``serve.py``'s own reckoning
+            # of the pages that stopped answering -- the game asks nothing of this
+            self._say("pong")
         elif kind == "open":
             self._open(message)
         elif kind == "marks":

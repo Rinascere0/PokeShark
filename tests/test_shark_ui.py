@@ -56,8 +56,9 @@ BASE_SEED = 20261207
 # form (宝可梦 since 2026-12-11), whoever kept what
 FIVE = dict(mode="five_player_identity", difficulty="medium", hero="ganning", identity="rebel", pool="standard", seed=BASE_SEED)
 DUEL = dict(mode="duel", difficulty="medium", hero="sunquan", identity="", pool="standard", seed=BASE_SEED + 3)
-WATCHED = dict(mode="five_player_identity", difficulty="medium", hero="", identity="", pool="standard", seed=BASE_SEED + 31)
-"""the 军争 deck's games end with the seed's seat alive more often (2026-12-23): 20261238 dies in turn 21 with the game going on."""
+WATCHED = dict(mode="five_player_identity", difficulty="medium", hero="guanyu", identity="", pool="standard", seed=BASE_SEED + 31)
+"""the 军争 deck's games end with the seed's seat alive more often (2026-12-23): 20261238 dies in turn 21 with the game going on.
+(The hero is named since 2026-12-29: the drawn one asks the pick now, and guanyu is who the seed drew -- the game is the same.)"""
 PLAYING = "出牌阶段：点一张手牌或一个技能；要指定角色的话再点那个角色；最后点「使用」。"
 ZHENG = "skill:zhiheng:choose"
 """The action 制衡 is: the button of the skill is clicked, and this is played at once."""
@@ -522,34 +523,40 @@ class SetUpTests(PageCase):
         panel = self.page.setup_panel
         toggles = [(button.text(), button.property("id"), button.isChecked())
                    for button in panel.findChildren(QPushButton) if button.isCheckable()]
-        self.assertEqual(toggles, [("斗将：1v1", "duel", True), ("斗地主：1地主2农民", "two_heroes", False),
-                                   ("欢乐成双：2v2", "happy_pair", False),
-                                   ("尔虞我诈：五人身份局", "five_player_identity", False),
-                                   ("八人身份局", "eight_player_identity", False), ("简单", "simple", True),
+        self.assertEqual(toggles, [("狭路相逢（1v1）", "duel", True), ("斗地主（1地主2农民）", "two_heroes", False),
+                                   ("欢乐成双（2v2）", "happy_pair", False),
+                                   ("尔虞我诈（五人身份）", "five_player_identity", False),
+                                   ("群雄逐鹿（八人身份）", "eight_player_identity", False), ("简单", "simple", True),
                                    ("中等", "medium", False), ("困难", "hard", False),
                                    ("初始伙伴", "B00", False), ("探索之旅", "E01", False), ("崭露锋芒", "E02", False),
                                    ("蜕变之路", "E03", False), ("玄机百变", "E04", False), ("奇想无界", "E05", False),
                                    ("七域传说", "L00", False),                       # the thirteen legends (2026-12-24)
                                    ("万象天境", "C01", False),                       # the pack of cards, beside any pool
-                                   ("宝可梦", "wild", False), ("三国", "standard", True), ("选将", None, False)])
-        # which heroes are drawn from: on the row of the heroes; the packs of the Pokémon ones under it; the pick
-        # of heroes beside the list, off where nothing was kept (2026-12-25)
+                                   ("宝可梦", "wild", False), ("三国", "standard", True)])
+        # which heroes are drawn from: on the row of the heroes; the packs of the Pokémon ones under it.  (The key 选将
+        # stood beside the list until 2026-12-29: the drawn hero asks the pick of heroes now, and no key is kept for it.)
         self.assertEqual(panel.chosen(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard",
-                                          "pick": False})
+                                          "pick": True})
         self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "standard",
-                                          "seed": None, "pick": False})
+                                          "seed": None, "pick": True})
         self.assertEqual([(panel.roles.itemText(index), panel.roles.itemData(index)) for index in range(panel.roles.count())],
                          [("随机身份", ""), ("主公", "lord"), ("忠臣", "loyalist"), ("反贼", "rebel"), ("内奸", "turncoat")])
         self.assertEqual(panel.heroes.count(), 26)          # the standard pool (kept by the tests' settings): its 25 and a drawn one
         self.assertEqual((panel.heroes.itemText(0), panel.heroes.itemData(0)), ("随机武将", ""))
         self.assertEqual((panel.heroes.itemText(1), panel.heroes.itemData(1)), ("魏\u3000曹操（4）", "caocao"))
-        self.assertEqual(panel.lbl_hero.text(), "每局从 25 个武将里抽一个。")
-        for mode, note, roles in (("斗将：1v1", "和一位电脑武将单挑，先打死对方的一方获胜。", False),
-                                  ("斗地主：1地主2农民", "斗地主：一地主两农民，身份随机发、全都公开；地主有飞扬和跋扈，先出牌。一名农民阵亡时，另一名可以回复1点体力或摸两张牌。", False),
-                                  ("尔虞我诈：五人身份局", "五个人，身份只有主公是明的：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。", True),
-                                  ("八人身份局", "八个人，一主二忠四反一内，身份只有主公是明的，主公体力上限多一：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。", True)):
+        self.assertEqual(panel.lbl_hero.text(), "随机武将：开局按模式抽候选武将，你和电脑各选一名"
+                                                "（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。")
+        for mode, camps, note, roles in (("狭路相逢（1v1）", "我方1，电脑1",
+                                          "与一名武将一对一单挑，先击败对方者获胜。", False),
+                                         ("斗地主（1地主2农民）", "地主1，农民2",
+                                          "一名地主与两名农民对战，身份公开；地主打倒两名农民获胜，农民打倒地主获胜。", False),
+                                         ("尔虞我诈（五人身份）", "主公1，忠臣1，反贼2，内奸1",
+                                          "五人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。", True),
+                                         ("群雄逐鹿（八人身份）", "主公1，忠臣2，反贼4，内奸1",
+                                          "八人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。", True)):
             [button for button in panel.findChildren(QPushButton) if button.text() == mode][0].setChecked(True)
-            self.assertEqual((panel.lbl_note.text(), panel.roles.isEnabled()), (note, roles))
+            self.assertEqual((panel.lbl_camps.text(), panel.lbl_note.text(), panel.roles.isEnabled()),
+                             (camps, note, roles))   # the camps first, then the note (2026-12-30)
         panel.heroes.setCurrentIndex(1)
         self.assertTrue(panel.lbl_hero.text().startswith("<div>魏\u3000曹操\u30004 点体力<br/><b>【奸雄】</b>每次受到由牌造成的伤害"))
         self.assertIn("<b>【护驾】</b>主公技，", panel.lbl_hero.text())
@@ -615,6 +622,7 @@ class SetUpTests(PageCase):
             fits(panel.lbl_hero, panel.heroes.itemText(index))
         for mode in ("duel", "two_heroes", "five_player_identity"):
             [button for button in panel.findChildren(QPushButton) if button.property("id") == mode][0].setChecked(True)
+            fits(panel.lbl_camps, f"the camps of {mode}")
             fits(panel.lbl_note, f"the note of {mode}")
         page._start(dict(mode="nowhere", difficulty="medium", hero="", identity="", seed=None))
         fits(panel.lbl_warn, "the warning")
@@ -744,13 +752,13 @@ class GameTests(PageCase):
         self.assertFalse(page.showing_setup())
         self.assertEqual(page.table().setup, TableSetup(mode="five_player_identity", difficulty="medium", hero="ganning",
                                                         identity="rebel", seed=BASE_SEED))
-        # the key of the pick of heroes is kept too -- off, as the key was (#72): written "0" as "1" would be
+        # the key of the pick of heroes is kept no more (2026-12-29: the drawn hero asks the pick; no key of its own)
         self.assertEqual(self.settings, {"mode": "five_player_identity", "difficulty": "medium", "hero": "ganning",
-                                         "identity": "rebel", "pool": "standard", "pick": "0"})   # the key of 选将 is kept too (2026-12-25)
+                                         "identity": "rebel", "pool": "standard"})
         self.assertEqual((self.kind(), self.request()["id"]), (PRESENT, 1))
         # the first pause of a game is the cue of its first turn's draw phase (2026-12-18)
         self.assertEqual((page.model()["stage"]["kind"], page.model()["stage"]["text"]), ("draw", "摸了2张牌"))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 1 回合", "孙权"])     # the phase is a chip since 2026-12-11
+        self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "第 1 回合", "孙权"])     # the phase is a chip since 2026-12-11
         self.assertEqual(phases(page), [("准备", "PhaseDone"), ("判定", "PhaseDone"), ("摸牌", "PhaseOn"), ("出牌", "Phase"),
                                         ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertGreater(page.waiting(), 0)             # the pause of the draw is being held
@@ -1238,7 +1246,7 @@ class PlayTests(PageCase):
         self.assertEqual((page.skills.y(), page.skills.width(), page.skills.height()),
                          (page.my_plate.y(), skills_ui.WIDTH, seat_ui.HEIGHT))
         self.assertEqual((page.keys.btn_use.toolTip(), page.keys.btn_cancel.toolTip(), page.keys.btn_skip.isVisible()), ("", "", False))
-        self.assertEqual(words(page), ["斗将：1v1　中等", "第 2 回合", "孙权"])     # a mode without roles: no word for my side (军争)
+        self.assertEqual(words(page), ["狭路相逢（1v1）　中等", "第 2 回合", "孙权"])     # a mode without roles: no word for my side (军争)
         self.assertIsNone(page.my_plate.seat()["role_name"])
         self.assertEqual([(plate.seat()["id"], plate.seat()["hero"]["name"], plate.seat()["role_name"], plate.targetable())
                           for plate in page.table_view.plates()], [("AI1", "黄盖", None, False)])
@@ -1747,7 +1755,7 @@ class EndTests(PageCase):
                                                   "turns": 19, "outcome_name": "负", "title": "你输了", "text": "主公和忠臣赢了"})
         self.assertEqual((page.overlay.isVisible(), page.overlay.lbl_title.text(), page.overlay.lbl_text.text(),
                           page.overlay.lbl_facts.text()), (True, "你输了", "主公和忠臣赢了", "打了 19 回合\u3000·\u3000种子 20261207"))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "对局结束", ""])
+        self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "对局结束", ""])
         self.assertEqual(phases(page), [("准备", "Phase"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"),
                                         ("弃牌", "Phase"), ("结束", "Phase")])     # no phase is the one the game is in
         self.assertEqual((page.top_bar.btn_resign.isEnabled(), page.top_bar.btn_auto.isEnabled()), (False, False))
@@ -1795,7 +1803,7 @@ class EndTests(PageCase):
         self.assertEqual((page.overlay.isVisible(), page.overlay.lbl_title.text(), page.overlay.lbl_text.text(),
                           page.overlay.lbl_facts.text()),
                          (True, result["title"], result["text"], f"打了 {result['turns']} 回合　·　种子 {BASE_SEED}"))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "对局结束", ""])
+        self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "对局结束", ""])
         self.assertEqual(phases(page), [("准备", "Phase"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"),
                                         ("弃牌", "Phase"), ("结束", "Phase")])     # no phase is the one the game is in
         self.assertEqual((page.top_bar.btn_resign.isEnabled(), page.top_bar.btn_auto.isEnabled()), (False, False))
@@ -1840,8 +1848,7 @@ class EndTests(PageCase):
         self.assertNotEqual(setup.seed, DUEL["seed"])
         self.assertEqual((setup.mode, setup.difficulty, setup.hero, setup.identity), ("duel", "medium", "sunquan", None))
         self.assertEqual((page.overlay.isVisible(), page.model()["result"], page.log.count() > 0), (False, None, True))
-        self.assertEqual(self.settings, {"mode": "duel", "difficulty": "medium", "hero": "sunquan", "pool": "standard",
-                                         "pick": "0"})   # an empty role is not kept; the pick is kept on or off
+        self.assertEqual(self.settings, {"mode": "duel", "difficulty": "medium", "hero": "sunquan", "pool": "standard"})   # an empty role is not kept
 
     def test_leaving_is_asked_for_twice_and_drops_the_game_without_a_record(self):
         page = self.page
@@ -1869,7 +1876,7 @@ class EndTests(PageCase):
             self.assertEqual((page.top_bar.btn_resign.isEnabled(), page.top_bar.btn_auto.isEnabled()), (False, False))
             me = next(seat for seat in page.model()["seats"] if seat["me"])
             self.assertEqual((me["alive"], me["hp"], page.model()["hand"]), (False, 0, []))
-            self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 21 回合", "孙权"])   # the 军争 deck, WATCHED 20261238
+            self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "第 21 回合", "孙权"])   # the 军争 deck, WATCHED 20261238
             self.assertEqual(phases(page), [("准备", "PhaseOn"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"),
                                             ("弃牌", "Phase"), ("结束", "Phase")])
             page.keys.btn_skip.click()
@@ -1980,7 +1987,7 @@ class QSettingsTests(unittest.TestCase):
         self.assertIsInstance(page._settings, QSettings)
         self.assertEqual((page.speed(), page.setup_panel.chosen(), page._settings.allKeys()),
                          (1, {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "", "pool": "wild+B00",
-                              "pick": False}, []))   # 宝可梦 where nothing is kept: the base pack alone; the pick is off where nothing was kept
+                              "pick": True}, []))   # 宝可梦 where nothing is kept: the base pack alone; the drawn hero asks the pick
         page.top_bar.btn_speed.click()                          # the one key: 1x goes on to 2x
         self.assertEqual((page.speed(), page.top_bar.speed()), (2, 2))
         panel = page.setup_panel
@@ -1989,11 +1996,11 @@ class QSettingsTests(unittest.TestCase):
         panel.btn_start.click()
         APP.processEvents()
         self.assertTrue(page.in_game())
-        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool", "pick"])   # a setting is written when it changes
+        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool"])   # a setting is written when it changes
         kept = QSettings(self.file, QSettings.IniFormat)             # another reader of the same settings
         self.assertEqual([str(kept.value(key)) for key in kept.allKeys()],
-                         ["hard", "guanyu", "lord", "five_player_identity", "0", "standard", "2"])
-        # the seed is not kept: it is of the game; the pick of heroes is kept on or off
+                         ["hard", "guanyu", "lord", "five_player_identity", "standard", "2"])
+        # the seed is not kept: it is of the game (and the pick of heroes is kept no more: it rides on 随机武将)
         self.close(page)
         again = self.new_page()
         self.addCleanup(self.close, again)
@@ -2002,7 +2009,7 @@ class QSettingsTests(unittest.TestCase):
         again.setup_panel.btn_start.click()                           # the same choices once more: nothing is written again
         APP.processEvents()
         self.assertTrue(again.in_game())
-        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool", "pick"])
+        self.assertEqual(self.writes, ["speed", "mode", "difficulty", "hero", "identity", "pool"])
         control = QSettings(os.path.join(self.tmp, "control.ini"), QSettings.IniFormat)
         control.setValue("probe", 1)
         control.sync()
@@ -2337,7 +2344,7 @@ class SampleTests(PageCase):
         # the opening is the cue of the first turn's draw phase (2026-12-18): its word is on the stage, the cards of
         # the action before it are none -- nothing was shown before it
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options()), ("周瑜　摸牌阶段：摸了3张牌", "周瑜的摸牌阶段", "摸了3张牌", []))
-        self.assertEqual((keys(page), keys_at(), words(page)), ([], [False] * 4, ["尔虞我诈：五人身份局　中等", "第 1 回合", "周瑜"]))
+        self.assertEqual((keys(page), keys_at(), words(page)), ([], [False] * 4, ["尔虞我诈（五人身份）　中等", "第 1 回合", "周瑜"]))
         self.assertEqual(phases(page), [("准备", "PhaseDone"), ("判定", "PhaseDone"), ("摸牌", "PhaseOn"), ("出牌", "Phase"),
                                         ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
@@ -2360,7 +2367,7 @@ class SampleTests(PageCase):
         self.shown(made["play"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
                          (PLAYING, "请选择要使用的手牌或技能", "", [], [("结束回合", True), ("取消", False), ("使用", False)], [True, True, True, False]))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 6 回合", "甘宁"])   # the 军争 deck
+        self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "第 6 回合", "甘宁"])   # the 军争 deck
         self.assertEqual(phases(page)[3:], [("出牌", "PhaseOn"), ("弃牌", "Phase"), ("结束", "Phase")])
         # the play sample's stop is the cue of a draw phase now (2026-12-23, the 军争 deck): it shows no cards of its
         # own and the model keeps the pair of the action before it on the stage (火攻, then the 闪电 it was answered with)
@@ -2391,7 +2398,7 @@ class SampleTests(PageCase):
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["prompt"]["hand"]],
                          [("火攻", False, False, False), ("闪", True, False, True), ("闪", True, False, True)])   # the 军争 deck
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 10 回合", "周瑜"])
+        self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "第 10 回合", "周瑜"])
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("周瑜使用【杀】", "→ 甘宁", ["杀"]))
         self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 152))
@@ -2402,14 +2409,14 @@ class SampleTests(PageCase):
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page), keys_at()),
                          ("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", [], "弃置",
                           [("取消", False), ("弃置", False)], [True, True, False, False]))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 6 回合", "吕布"])
+        self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "第 6 回合", "吕布"])
         self.assertEqual(phases(page)[3:], [("出牌", "PhaseDone"), ("弃牌", "PhaseOn"), ("结束", "Phase")])
         self.assertEqual(painted(page.my_plate, seat_ui), ["群", "主公", "吕布", "6", "A", "诸葛连弩", "防具", "+1 马", "5", "赤兔"])
         self.assertEqual((page.hand.size_name(), page.hand.whole(), sum(not face.isHidden() for face in page.hand._faces.values())), ("hand", False, 6))
         self.shown(made["spectate"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
                          ("你已经阵亡，正在观战。", "你已经阵亡，正在观战。", "", [], [("直接看结局", True)], [False, False, False, True]))
-        self.assertEqual(words(page), ["尔虞我诈：五人身份局　中等", "第 28 回合", "孙权"])   # the 军争 deck
+        self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "第 28 回合", "孙权"])   # the 军争 deck
         self.assertEqual(phases(page), [("准备", "PhaseOn"), ("判定", "Phase"), ("摸牌", "Phase"), ("出牌", "Phase"), ("弃牌", "Phase"), ("结束", "Phase")])
         self.assertEqual((page.top_bar.btn_auto.isEnabled(), page.top_bar.btn_resign.isEnabled(), page.model()["hand"]), (False, False, []))
         self.assertEqual(painted(page.my_plate, seat_ui), ["蜀", "反贼", "诸葛亮", "0", "武器", "防具", "+1 马", "-1 马", "阵亡"])   # the 军争 deck
@@ -3835,6 +3842,7 @@ class WindowTests(unittest.TestCase):
             self.assertEqual((page.showing_setup(), page.top_bar.lbl_title.isVisible(), (window.width(), window.height()),
                               window.minimumSize()),
                              (True, False, (1240, 820), QSize(900, 560)))      # the title stands on the page of the game
+            page.setup_panel.heroes.setCurrentIndex(1)       # a hero named: the drawn one would ask the pick (2026-12-29)
             page.setup_panel.btn_start.click()
             APP.processEvents()
             self.assertEqual((page.in_game(), page.top_bar.lbl_title.isVisible()), (True, True))
@@ -4973,36 +4981,36 @@ class WildKingdomSetUpTests(PageCase):
         self.anew({})
         panel = self.page.setup_panel
         self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()),
-                         ("wild", 28, "每局从 27 个武将里抽一个。"))            # the base pack alone (PackSetUpTests)
+                         ("wild", 28, "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))            # the base pack alone (PackSetUpTests)
         self.assertEqual([(button.text(), button.property("id"), button.isChecked(), button.toolTip())
                           for button in (self.pool_button("wild"), self.pool_button("standard"))],
                          [("宝可梦", "wild", True, "以宝可梦命名的八十五个武将"), ("三国", "standard", False, "三国杀的二十五个武将")])
         self.assertEqual(panel.setup(), {"mode": "duel", "difficulty": "simple", "hero": "", "identity": "",
-                                         "pool": "wild+B00", "seed": None, "pick": False})
+                                         "pool": "wild+B00", "seed": None, "pick": True})   # the drawn hero asks the pick
         self.assertIsNone(self.pool_button("all"))                      # both pools at once is not offered
         # what the old page could keep, both pools at once, is not offered any more: the first pool is chosen, and a hero of
         # the Three Kingdoms kept with it gives way
         self.anew({"pool": "all", "hero": "caocao"})
         self.assertEqual((self.page.setup_panel.pool(), self.page.setup_panel.chosen()["hero"],
                           self.page.setup_panel.heroes.count(), self.page.setup_panel.lbl_hero.text()),
-                         ("wild", "", 28, "每局从 27 个武将里抽一个。"))
+                         ("wild", "", 28, "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
 
     def test_the_heroes_offered_are_those_of_the_pool_and_one_outside_it_gives_way(self):
         panel = self.page.setup_panel                        # the tests keep the standard pool: it is on
         self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()),
-                         ("standard", 26, "每局从 25 个武将里抽一个。"))
+                         ("standard", 26, "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
         self.pool_button("wild").click()
-        self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()), ("wild", 28, "每局从 27 个武将里抽一个。"))
+        self.assertEqual((panel.pool(), panel.heroes.count(), panel.lbl_hero.text()), ("wild", 28, "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
         self.pack_button("E03").click()               # the pack of 重泥挽马: the list grows by its nine
-        self.assertEqual((panel.packs(), panel.heroes.count(), panel.lbl_hero.text()), (("B00", "E03"), 37, "每局从 36 个武将里抽一个。"))
+        self.assertEqual((panel.packs(), panel.heroes.count(), panel.lbl_hero.text()), (("B00", "E03"), 37, "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
         panel.heroes.setCurrentIndex(panel.heroes.findData("mudsdale"))
         self.assertTrue(panel.lbl_hero.text().startswith("<div>野　阿罗拉　重泥挽马　4 点体力<br/><b>【耐力】</b>"))   # its region since the pack L00
         self.pool_button("standard").click()          # not in this one: one is drawn again
         self.assertEqual((panel.heroes.currentData(), panel.heroes.count(), panel.heroes.findData("mudsdale"),
-                          panel.chosen()["pool"], panel.lbl_hero.text()), ("", 26, -1, "standard", "每局从 25 个武将里抽一个。"))
+                          panel.chosen()["pool"], panel.lbl_hero.text()), ("", 26, -1, "standard", "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
         self.pool_button("wild").click()              # back: nothing is remembered of the hero that gave way, the packs are
         self.assertEqual((panel.heroes.currentData(), panel.packs(), panel.heroes.count(), panel.lbl_hero.text()),
-                         ("", ("B00", "E03"), 37, "每局从 36 个武将里抽一个。"))
+                         ("", ("B00", "E03"), 37, "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
 
     def test_a_game_is_laid_out_from_the_pool_chosen_and_the_choice_is_kept(self):
         self.start(pool="wild", **WILD_GAME)
@@ -5029,14 +5037,15 @@ class WildKingdomSetUpTests(PageCase):
     def test_a_game_started_where_nothing_was_kept_is_of_the_pokemon_heroes(self):
         kept = {}
         self.anew(kept)
-        self.page.setup_panel.btn_start.click()       # nothing is chosen: what the set-up shows as it stands is sent
+        self.page.setup_panel.heroes.setCurrentIndex(1)   # a hero named: the drawn one would ask the pick (2026-12-29)
+        self.page.setup_panel.btn_start.click()       # nothing else is chosen: what the set-up shows as it stands is sent
         turn(lambda: self.kind() in (PLAY, PROMPT))
         pokemon = presenter.setup_form(presenter.Theme.load())["pools"][0]["heroes"]
         setup = self.page.table().setup
         base = set(presenter.setup_form(presenter.Theme.load())["packs"][0]["heroes"])
         self.assertEqual((setup.mode, setup.hero_pool, setup.hero in base, self.page.setup_panel.pool()), ("duel", "wild+B00", True, "wild"))
         self.assertLessEqual({seat["hero"]["id"] for seat in self.page.model()["seats"]}, base)      # the base pack alone
-        self.assertEqual(kept, {"mode": "duel", "difficulty": "simple", "pool": "wild+B00", "pick": "0"})   # kept with the rest; a hero that is drawn is not kept
+        self.assertEqual(kept, {"mode": "duel", "difficulty": "simple", "hero": "xatu", "pool": "wild+B00"})   # kept with the rest (the hero named for the start)
 
 
 class PackSetUpTests(PageCase):
@@ -5066,7 +5075,7 @@ class PackSetUpTests(PageCase):
         self.assertEqual([button.toolTip() for button in panel._pack_buttons.buttons()], [pack["note"] for pack in form["packs"]])
         self.assertEqual([pack["name"] for pack in form["packs"]], [pack.name for pack in pack_data.PACKS])   # the theme says what the data does
         self.assertEqual((self.standing(), panel._packs_line.isVisible()),
-                         (("wild", ("B00",), "wild+B00", 28, "", "每局从 27 个武将里抽一个。"), True))
+                         (("wild", ("B00",), "wild+B00", 28, "", "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"), True))
         base = set(form["packs"][0]["heroes"])
         self.assertEqual([panel.heroes.itemData(index) for index in range(1, panel.heroes.count())],
                          [hero_id for hero_id in form["pools"][0]["heroes"] if hero_id in base])      # the pool's own order
@@ -5086,7 +5095,7 @@ class PackSetUpTests(PageCase):
         self.anew({})
         panel = self.page.setup_panel
         self.pack_button("E03").click()
-        self.assertEqual(self.standing(), ("wild", ("B00", "E03"), "wild+B00+E03", 37, "", "每局从 36 个武将里抽一个。"))
+        self.assertEqual(self.standing(), ("wild", ("B00", "E03"), "wild+B00+E03", 37, "", "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
         panel.heroes.setCurrentIndex(panel.heroes.findData("mudsdale"))
         self.pack_button("B00").click()                # off: the hero chosen is in the pack left on
         self.assertEqual(self.standing(), ("wild", ("E03",), "wild+E03", 10, "mudsdale", panel.lbl_hero.text()))
@@ -5097,7 +5106,7 @@ class PackSetUpTests(PageCase):
         self.pack_button("E01").click()
         self.assertEqual(self.standing(), ("wild", ("E01", "E03"), "wild+E01+E03", 19, "mudsdale", panel.lbl_hero.text()))
         self.pack_button("E03").click()                # off: 重泥挽马 is not among the heroes offered any more
-        self.assertEqual(self.standing(), ("wild", ("E01",), "wild+E01", 10, "", "每局从 9 个武将里抽一个。"))
+        self.assertEqual(self.standing(), ("wild", ("E01",), "wild+E01", 10, "", "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
 
     def test_the_line_is_on_the_page_while_a_pack_may_be_switched_and_the_packs_are_remembered_beside_the_wild_pool(self):
         panel = self.page.setup_panel                        # the tests keep the standard pool: it is on
@@ -5122,11 +5131,11 @@ class PackSetUpTests(PageCase):
     def test_what_was_kept_says_the_packs_and_a_hero_whose_pack_is_off_gives_way(self):
         self.anew({"pool": "wild"})                   # kept from before there were packs: every pack, as that player had them
         self.assertEqual(self.standing(), ("wild", ("B00", "E01", "E02", "E03", "E04", "E05", "L00"),
-                                           "wild+B00+E01+E02+E03+E04+E05+L00", 86, "", "每局从 85 个武将里抽一个。"))
+                                           "wild+B00+E01+E02+E03+E04+E05+L00", 86, "", "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
         self.anew({"pool": "wild+E05", "hero": "ditto"})
         self.assertEqual(self.standing(), ("wild", ("E05",), "wild+E05", 10, "ditto", self.page.setup_panel.lbl_hero.text()))
         self.anew({"pool": "wild+B09", "hero": "ditto"})      # a pack the data no longer has: not on; the hero kept with it gives way
-        self.assertEqual(self.standing(), ("wild", ("B00",), "wild+B00", 28, "", "每局从 27 个武将里抽一个。"))
+        self.assertEqual(self.standing(), ("wild", ("B00",), "wild+B00", 28, "", "随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。"))
 
     def test_a_game_is_laid_out_from_the_packs_that_are_on(self):
         self.start(pool="wild+B00+E05", **dict(WILD_GAME, hero="zoroark"))

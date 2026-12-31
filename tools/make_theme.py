@@ -74,15 +74,23 @@ SIDES = {
 }
 
 MODE_NOTES = {
-    "duel": "和一位电脑武将单挑，先打死对方的一方获胜。",
-    "two_heroes": "斗地主：一地主两农民，身份随机发、全都公开；地主有飞扬和跋扈，先出牌。一名农民阵亡时，"
-                  "另一名可以回复1点体力或摸两张牌。",
-    "happy_pair": "欢乐成双：2v2，一号位和四号位一伙，二号位和三号位一伙，队伍全都公开。一名玩家阵亡时，"
-                  "另一名摸一张牌。第一轮一号位摸牌阶段少摸一张；四号位初始五张牌，且首轮拥有飞扬。",
-    "five_player_identity": "五个人，身份只有主公是明的：主公和忠臣要杀光反贼和内奸，反贼要杀主公，内奸要留到最后。",
-    "eight_player_identity": "八个人，一主二忠四反一内，身份只有主公是明的，主公体力上限多一：主公和忠臣要杀光反贼和内奸，"
-                             "反贼要杀主公，内奸要留到最后。",
+    "duel": "与一名武将一对一单挑，先击败对方者获胜。",
+    "two_heroes": "一名地主与两名农民对战，身份公开；地主打倒两名农民获胜，农民打倒地主获胜。",
+    "happy_pair": "二对二的组队对战，队伍公开；先打倒对方一队的一方获胜。",
+    "five_player_identity": "五人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。",
+    "eight_player_identity": "八人身份局，只有主公的身份公开；主公一方剿灭反贼与内奸，反贼刺杀主公，内奸伺机取胜。",
 }
+
+MODE_CAMPS = {
+    "duel": "我方1，电脑1",
+    "two_heroes": "地主1，农民2",
+    "happy_pair": "我方2，电脑2",
+    "five_player_identity": "主公1，忠臣1，反贼2，内奸1",
+    "eight_player_identity": "主公1，忠臣2，反贼4，内奸1",
+}
+"""Who sits on which camp, in a line -- the first line of the set-up's note of a mode (2026-12-30, the user's word:
+介绍改成两行，第一行为阵营配置，如"主公1，反贼2，..."或（地主1，农民2）; the second is ``MODE_NOTES``).  The words are
+the theme's own: the roles for an identity game, the sides for the two that are dealt (``SIDES``)."""
 
 PHASES = {
     "preparation": "准备阶段",
@@ -372,6 +380,7 @@ def build() -> dict:
                 "players": mode.player_count,
                 "identities": bool(mode.identity_counts),
                 "note": MODE_NOTES[mode.mode_id],
+                "camps": MODE_CAMPS[mode.mode_id],
             }
             for mode in mode_data.MODES
         },

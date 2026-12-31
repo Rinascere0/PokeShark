@@ -399,6 +399,9 @@ def setup_form(theme: Theme) -> dict:
             "players": mode.player_count,
             "identities": bool(mode.identity_counts),
             "note": theme.data.get("modes", {}).get(mode.mode_id, {}).get("note", ""),
+            # who sits on which camp, in a line (2026-12-30, the user's word: 介绍改成两行，第一行为阵营配置): the
+            # line above the note on both set-ups
+            "camps": theme.data.get("modes", {}).get(mode.mode_id, {}).get("camps", ""),
         } for mode in mode_data.MODES],
         "difficulties": [{"id": item.difficulty.value, "name": theme.word("difficulties", item.difficulty.value, item.label)}
                          for item in mode_data.DIFFICULTIES],
