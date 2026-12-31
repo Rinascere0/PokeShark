@@ -1911,7 +1911,10 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
         view["answer"] = {"type": "action", "id": the_one["id"]} if the_one is not None else None
     view["useOn"] = the_one is not None
     view["useTip"] = action_words(the_one) if the_one is not None else ""
-    view["use"] = view["cancel"] = True                 # the two keys are always on the line in the play phase
+    view["cancel"] = True
+    # the key that confirms stands where it has an answer (2026-12-31, the user's word: 在非法操作状态下，直接将
+    # 使用键不显示): pressed with nothing whole it sent nothing that the table could take, and said 这一步不行
+    view["use"] = view["useOn"]
     view["cancelOn"] = not choice.is_empty()
     view["end"] = True
     view["targetable"], view["targeted"] = targetable, list(choice.targets)
@@ -1943,7 +1946,7 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
                      "checked": False, "tip": ""}
                     for kind_id in sorted(kinds, key=lambda item: KIND_ORDER.index(item) if item in KIND_ORDER else 99)]
             view["buttons"] = menu
-            view["answer"], view["useOn"], view["targetable"], view["targeted"] = None, False, [], []
+            view["answer"], view["useOn"], view["use"], view["targetable"], view["targeted"] = None, False, False, [], []
     elif choice.skill is None and choice.as_kind is None and not choice.targets and choice.cards:
         # the card's own two ways that no seat tells apart -- the use of a weather or a terrain beside its 重铸
         # (2026-12-27, the user's word: 所有环境牌均可重铸): the menu of them stands, 点哪个算哪个.  Where a seat
@@ -1962,7 +1965,7 @@ def _plan_play(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
                      "checked": False, "tip": ""}
                     for kind_id in kinds]
             view["buttons"] = menu
-            view["answer"], view["useOn"], view["targetable"], view["targeted"] = None, False, [], []
+            view["answer"], view["useOn"], view["use"], view["targetable"], view["targeted"] = None, False, False, [], []
 
     # which cards of the hand can be clicked now: only those of the skill chosen by its button, or every card that is
     # something by itself or by one skill alone (a card two of them have to be used as one comes by its skill's button)
@@ -2072,7 +2075,8 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     labels = {option["id"]: option["words"] for option in request["options"]}
     if told is not None:
         _segment_words(model, request, told, where, choice, view)
-        view["use"] = view["cancel"] = True                 # the two keys are always on the line in a prompt, a 段 too
+        view["cancel"] = True
+        view["use"] = view["useOn"]                         # the key stands where 确定 answers (2026-12-31, the user's word)
         view["decline"] = {"type": "choice", "ids": [decline["id"]]} if decline is not None else None
         view["cancelOn"], view["cancelTip"] = decline is not None, (decline["words"] if decline is not None else "")
         return
@@ -2082,7 +2086,8 @@ def _plan_prompt(model: Mapping[str, Any], choice: Choice, view: dict) -> None:
     view["useOn"] = request["min"] <= len(choice.chosen) <= request["max"] and bool(choice.chosen or decline is None)
     view["answer"] = {"type": "choice", "ids": list(choice.chosen)} if view["useOn"] else None
     view["useTip"] = "；".join(labels[option_id] for option_id in choice.chosen) if view["useOn"] else ""
-    view["use"] = view["cancel"] = True                 # the two keys are always on the line in a prompt
+    view["cancel"] = True
+    view["use"] = view["useOn"]                         # the key stands where it answers (2026-12-31, the user's word)
     view["decline"] = {"type": "choice", "ids": [decline["id"]]} if decline is not None else None
     view["cancelOn"] = view["decline"] is not None or bool(choice.chosen and choice.chosen != [choice.default])
     view["cancelTip"] = decline["words"] if decline is not None else ""
@@ -2678,6 +2683,12 @@ def click_card(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict |
         choice.skill, choice.cards, choice.targets = None, [], []
     else:
         _card_down(model, choice, card_id)
+        # the tricks that name every seat they are for by rule are used the moment the card is clicked (2026-12-31,
+        # the user's word: 万箭齐发…它默认就是全体目标，不应该需要手动选择 -- as it was until 2026-12-25): no seat
+        # is asked, and 使用 would send this very answer
+        view = plan(model, choice)
+        if not view["buttons"] and view["answer"] is not None and _whole_trick(model, view["answer"]):
+            return view["answer"]
     return None
 
 
@@ -2865,6 +2876,22 @@ def cancel(model: Mapping[str, Any], choice: Choice) -> dict | None:
 
 TABLE = "table"
 """Where a dragged card of the hand is let go on the middle of the table (``drop_card``), where a seat is named by its id."""
+
+WHOLE_TRICKS = ("arrows", "harvest", "barbarians", "peach_garden")
+"""The tricks that name every seat they are for by rule -- 万箭齐发, 五谷丰登, 南蛮入侵, 桃园结义.  A click on the card
+uses one at once (2026-12-31, the user's word): no seat is asked, and none of them has another way -- no recast, no
+menu of kinds -- so the key that confirms says nothing here that the click has not done already."""
+
+
+def _whole_trick(model: Mapping[str, Any], answer: Mapping[str, Any]) -> bool:
+    """Whether the whole ``answer`` is the use of one of the ``WHOLE_TRICKS``: the whole action of the card alone
+    (the menu of kinds standing, or a skill leading the card, is another way, and keeps the two steps)."""
+    if answer.get("type") != "action" or answer.get("targets"):
+        return False
+    action = next((item for item in model["request"]["actions"] if item["id"] == answer["id"]), None)
+    return (action is not None and not action["targets"] and action["card"] is not None
+            and action["card"]["kind"] in WHOLE_TRICKS)
+
 
 RESPONSES = {"flash", "kill", "negate", "peach"}
 """The categories of the options that answer by playing a card -- a 闪 for a 杀, a 杀 for a 决斗, a 无懈可击, a 桃 (what

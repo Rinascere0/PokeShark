@@ -773,10 +773,10 @@ class GameTests(PageCase):
         # along the top, the piles at its left end.)
         self.assertEqual(view.layout_name(), view_ui.AROUND)
         self.assertEqual([(plate.kind(), plate.width(), plate.height(), plate.y()) for plate in view.plates()],
-                         [(seat_ui.BROAD, 310, 166, 303)] + [(seat_ui.BROAD, 310, 166, 0)] * 3)       # the card (304 x 160) and its room of 3
+                         [(seat_ui.BROAD, 310, 166, 304)] + [(seat_ui.BROAD, 310, 166, 0)] * 3)       # the card (304 x 160) and its room of 3; a line lower since the console keeps the words' second line (2026-12-31)
         self.assertEqual([plate.spec().across for plate in view.plates()], [148] * 4)
         self.assertEqual([plate.x() for plate in view.plates()], [638, 635, 319, 3])
-        self.assertEqual(plates(page), [("AI4", 1, "张飞", 638, 303, seat_ui.BROAD), ("AI3", 2, "大乔", 635, 0, seat_ui.BROAD),
+        self.assertEqual(plates(page), [("AI4", 1, "张飞", 638, 304, seat_ui.BROAD), ("AI3", 2, "大乔", 635, 0, seat_ui.BROAD),
                                         ("AI1", 3, "孙权", 319, 0, seat_ui.BROAD), ("AI2", 4, "周瑜", 3, 0, seat_ui.BROAD)])
         stage, piles = view.stage(), view._piles
         self.assertEqual(stage.geometry(), QRect(0, 174, 630, view.height() - 174))
@@ -814,7 +814,7 @@ class GameTests(PageCase):
         self.assertEqual((bar.context(), bar.hint(), bar.detail()),
                          ("无懈窗口　【决斗】对甘宁的效果。", "无懈窗口", "【决斗】对甘宁的效果。"))
         self.assertEqual((bar.options(), keys(page), page.keys.btn_cancel.toolTip(), page.keys.btn_use.toolTip()),
-                         ([], [("取消", True), ("使用", False)], "不使用无懈", ""))   # 取消 is the way to decline, 使用 waits
+                         ([], [("取消", True)], "不使用无懈", ""))   # 取消 is the way to decline; 使用 stands where it answers (2026-12-31)
         self.assertEqual([button.isVisible() for button in (page.keys.btn_end, page.keys.btn_skip)], [False, False])
         self.assertEqual([(card["name"], card["option"], page.hand.face(card["id"]).clickable(), page.hand.face(card["id"])._offered)
                           for card in page.model()["hand"]],
@@ -1237,7 +1237,7 @@ class PlayTests(PageCase):
                           ("杀", "hearts", "J", True, 1, None), ("火攻", "diamonds", "Q", True, 1, None)])   # the 军争 deck (2026-12-23)
         self.assertTrue(all((page.hand.face(card["id"]).clickable(), not page.hand.face(card["id"])._dim) for card in page.model()["hand"]))
         settle()
-        self.assertEqual(keys(page), [("结束回合", True), ("取消", False), ("使用", False)])   # the two keys are always there
+        self.assertEqual(keys(page), [("结束回合", True), ("取消", False)])   # 使用 off the line till something is down (2026-12-31)
         self.assertTrue(bar.flow_box.isHidden())                            # nothing to choose beside the sentence
         # the console (``the_console``): my card at its left, the region of my skills beside it -- as high as my card --,
         # the hint over the hand and the keys at the hand's right; the whole as tall as the hand under the hint
@@ -1258,7 +1258,7 @@ class PlayTests(PageCase):
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page)),
                          ("弃牌阶段　手牌上限4张；当前6张，还需弃置2张。（可以多选：选好以后点「弃置」）", "弃牌阶段",
                           "手牌上限4张；当前6张，还需弃置2张。（可以多选：选好以后点「弃置」）", [], "弃置",
-                          [("取消", False), ("弃置", False)]))   # the 军争 deck   # the 军争 deck: six cards, two over the limit of four
+                          [("取消", False)]))   # the key is off till a card is down (2026-12-31)  # the 军争 deck: six cards, two over the limit of four
         self.assertTrue(all(page.hand.face(card["id"]).clickable() and page.hand.face(card["id"])._offered
                             for card in page.model()["hand"]))
 
@@ -1273,7 +1273,7 @@ class PlayTests(PageCase):
                           [page.hand.face(item["id"])._chosen for item in rest]), (0, True, [24], [False] * 5))
         self.assertEqual((page.choice.data(), bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page)),
                          (dict(nothing_chosen(11), cards=[card["id"]]), "已选【兵粮寸断】：点要指定的角色", "请选择【兵粮寸断】的目标", "点要指定的角色",
-                          [], [("结束回合", True), ("取消", True), ("使用", False)]))
+                          [], [("结束回合", True), ("取消", True)]))
         self.assertEqual((other.targetable(), other.targeted(), page.my_plate.targetable()), (True, False, False))
         other.clicked.emit("AI1")
         self.assertEqual((page.choice.targets, other.targetable(), other.targeted()), (["AI1"], True, True))
@@ -1301,7 +1301,7 @@ class PlayTests(PageCase):
         self.assertGreater(lines, 0)
         page.keys.btn_cancel.click()
         self.assertEqual((bar.options(), keys(page), bar.context(), bar.hint(), page.choice.data(), page.log.count()),
-                         ([], [("结束回合", True), ("取消", False), ("使用", False)], PLAYING, "请选择要使用的手牌或技能", nothing_chosen(11), lines))
+                         ([], [("结束回合", True), ("取消", False)], PLAYING, "请选择要使用的手牌或技能", nothing_chosen(11), lines))
         page.hand.face(card["id"]).clicked.emit(card["id"])
         page.hand.face(card["id"]).clicked.emit(card["id"])
         self.assertEqual((page.choice.cards, page.hand.face(card["id"]).y(), page.keys.btn_use.isEnabled(), bar.hint(), bar.detail()),
@@ -1317,7 +1317,7 @@ class PlayTests(PageCase):
         self.assertEqual(last_step(page), {"kind": "play", "answer": {"type": "action", "id": ZHENG}})
         self.assertEqual((bar.context(), bar.options(), page.keys.btn_use.text(), keys(page)),
                          ("制衡　选择一张或多张手牌与／或装备弃置。（可以多选：选好以后点「弃置」）", [], "弃置",
-                          [("取消", False), ("弃置", False)]))
+                          [("取消", False)]))   # the key is off till a card is down (2026-12-31)
         fire_attack, bingliang, sha_fire = "card:diamonds_Q_contention_1", "card:spades_10_contention_1", "card:hearts_4_contention_1"   # the 军争 deck
         labels = {option["card"]["id"]: option["id"] for option in asked["options"]}
         page.hand.face(fire_attack).clicked.emit(fire_attack)
@@ -1411,21 +1411,16 @@ class DragTests(PageCase):
         self.assertEqual(drag.ghost.geometry(), QRect(page.copy_at(point, place), drag.ghost.size()))
         self.assertEqual((drag.ghost.geometry().intersects(card), page.rect().contains(drag.ghost.geometry())), (False, True))
 
-    def test_a_trick_that_is_for_everybody_is_down_at_the_click_and_sent_by_使用(self):
-        """Until 2026-12-25 a trick that named every seat it is for by rule was played the moment its card was clicked: the user asked for
-        the click to choose it and 使用 to send it, as for every other card."""
+    def test_a_trick_that_is_for_everybody_is_used_at_the_click(self):
+        """五谷丰登 names every seat it is for by rule: the click uses it (2026-12-31, the user's word: 它默认就是全体
+        目标，不应该需要手动选择) -- until 2026-12-25 the click chose it and 使用 sent it, as for every other card."""
         page, bar = self.page, self.page.action_bar
         page.hand.face(self.HARVEST).clicked.emit(self.HARVEST)
         settle()
-        self.assertEqual((self.request()["id"], page.choice.data(), bar.context(), bar.hint(), bar.detail(), keys(page),
-                          page.keys.btn_use.toolTip(), page.table().record["steps"]),
-                         (11, dict(nothing_chosen(11), cards=[self.HARVEST]), "已选【五谷丰登】：点「使用」", "已选【五谷丰登】", "点「使用」",
-                          [("结束回合", True), ("取消", True), ("使用", True)], "使用【五谷丰登】", []))    # chosen, not played
-        page.keys.btn_use.click()
         self.assertEqual(page.table().record["steps"],
                          [{"kind": "play", "answer": {"type": "action", "id": "play:harvest:card:hearts_4_standard_2"}}])
         turn(lambda: presenter.waits_for_person(self.page.model()))
-        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False), ("确定", False)]))    # the trick asks whom it is for
+        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False)]))    # the trick asks whom it is for
 
     def test_a_card_dropped_on_the_card_of_a_seat_is_used_there_and_the_copy_stands_beside_that_card(self):
         """杀 is for 黄盖's card.  On the way the seat that takes it is outlined; over that card the card goes half-seen (虚化) and the copy
@@ -1490,7 +1485,7 @@ class DragTests(PageCase):
                          (None, self.QUIET, False,
                           [{"kind": "play", "answer": {"type": "action", "id": "play:harvest:card:hearts_4_standard_2"}}]))
         turn(lambda: presenter.waits_for_person(self.page.model()))
-        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False), ("确定", False)]))
+        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False)]))   # the key is off till an answer is down (2026-12-31)
 
     def test_a_card_that_is_for_a_seat_is_let_go_on_the_stage_nowhere(self):
         """兵粮寸断 names a seat: over the stage the seat that takes it is outlined and the stage says nothing; let go there nothing is
@@ -1519,7 +1514,7 @@ class DragTests(PageCase):
         page = self.page
         page.keys.btn_end.click()
         turn(lambda: presenter.waits_for_person(self.page.model()))
-        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False), ("弃置", False)]))
+        self.assertEqual((self.kind(), keys(page)), (PROMPT, [("取消", False)]))   # the key is off till a card is down (2026-12-31)
         ended = [{"kind": "play", "answer": {"type": "end"}}]
         face, start = self.hold(self.KILL)
         point = self.over(face, start, "AI1")
@@ -1634,8 +1629,8 @@ class SkillsTests(PageCase):
         settle()
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), keys(page), page.skills.entries(), page.choice.data()),
                          ("【奇袭】点一张手牌，再点要指定的角色", "请选择要使用的手牌或技能", "【奇袭】点一张手牌，再点要指定的角色",
-                          [("结束回合", True), ("取消", True), ("使用", False)],
-                          [("qixi", "button", True, True)], dict(nothing_chosen(11), skill="qixi", by_skill=True)))   # the 军争 deck: request 11
+                          [("结束回合", True), ("取消", True)],
+                          [("qixi", "button", True, True)], dict(nothing_chosen(11), skill="qixi", by_skill=True)))   # the key is off till a card is down (2026-12-31)  # the 军争 deck: request 11
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), page.hand.face(card["id"])._dim) for card in page.model()["hand"]],
                          [("兵粮寸断", True, False), ("五谷丰登", False, True), ("火杀", False, True), ("乐不思蜀", False, True),
                           ("杀", False, True), ("火攻", False, True)])   # the 军争 deck (2026-12-23): qixi takes a black card only
@@ -1669,7 +1664,7 @@ class SkillsTests(PageCase):
         button.click()                                                   # clicked again: it comes up
         settle()
         self.assertEqual((button.isChecked(), bar.context(), bar.hint(), page.choice.data(), keys(page)),
-                         (False, PLAYING, "请选择要使用的手牌或技能", nothing_chosen(11), [("结束回合", True), ("取消", False), ("使用", False)]))   # the 军争 deck
+                         (False, PLAYING, "请选择要使用的手牌或技能", nothing_chosen(11), [("结束回合", True), ("取消", False)]))   # the key is off (2026-12-31)  # the 军争 deck
         button.click()
         settle()
         page.keys.btn_cancel.click()                                           # 取消 puts the skill back too
@@ -2196,7 +2191,7 @@ class SampleTests(PageCase):
             where = (size, name)
             self.assertEqual((page.size(), page.hand.size_name(), page.hand.minimumHeight(), page.hand.maximumHeight(), page.hand.whole()),
                              (QSize(*size), name, row, row, whole), where)
-            self.assertEqual(page.console.height() - row, 208 - hand_ui.HEIGHT, where)      # the console grows by the row alone (the display font's hint a pixel taller)
+            self.assertEqual(page.console.height() - row, 224 - hand_ui.HEIGHT, where)      # the console: the row, and the words' second line kept whole (2026-12-31; the display font's hint a pixel taller)
             self.assertEqual(the_console(page), CONSOLE, where)
             self.assertTrue(all(abs(far) <= 1 for far in the_middle(page)), (where, the_middle(page)))
             faces = [face for face in page.hand._faces.values() if not face.isHidden()]
@@ -2357,7 +2352,7 @@ class SampleTests(PageCase):
                          (0, 52, 880, 152, QRect(8, 160, 118, 94), view_ui.AROUND))
         tall = view.height()
         self.assertEqual(stage.geometry().height(), tall - 152)
-        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 256, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"]) for card in made["opening"]["hand"]],
                          [("桃", False, False), ("无中生有", False, False), ("无中生有", False, False), ("无懈可击", False, False)])   # the 军争 deck
@@ -2366,7 +2361,7 @@ class SampleTests(PageCase):
                                                         "★ 周瑜发动英姿。"])   # the draw cue is the last thing said of so far; the 军争 deck
         self.shown(made["play"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
-                         (PLAYING, "请选择要使用的手牌或技能", "", [], [("结束回合", True), ("取消", False), ("使用", False)], [True, True, True, False]))
+                         (PLAYING, "请选择要使用的手牌或技能", "", [], [("结束回合", True), ("取消", False)], [False, True, True, False]))   # the key is off (2026-12-31)
         self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "第 6 回合", "甘宁"])   # the 军争 deck
         self.assertEqual(phases(page)[3:], [("出牌", "PhaseOn"), ("弃牌", "Phase"), ("结束", "Phase")])
         # the play sample's stop is the cue of a draw phase now (2026-12-23, the 军争 deck): it shows no cards of its
@@ -2376,7 +2371,7 @@ class SampleTests(PageCase):
         self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (152, 584, QRect(8, 160, 118, 94)))
         self.assertGreater(view.height(), tall)                             # no second line under the hint: the console a line shorter
         self.assertEqual(stage.geometry().height(), view.height() - 152)
-        self.assertEqual(row(), [("AI4", 592, 280, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 264, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # ... the table a line taller: the card lower
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["play"]["hand"]],
@@ -2393,8 +2388,8 @@ class SampleTests(PageCase):
                           ["吴", "反贼", "甘宁", "6", "武器", "防具", "+1 马", "-1 马"]))
         self.shown(made["prompt"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), keys(page), keys_at()),
-                         ("闪响应　甘宁需要为【杀】打出第1张【闪】。", "闪响应", "甘宁需要为【杀】打出第1张【闪】。", [], [("取消", True), ("使用", False)],
-                          [True, True, False, False]))
+                         ("闪响应　甘宁需要为【杀】打出第1张【闪】。", "闪响应", "甘宁需要为【杀】打出第1张【闪】。", [], [("取消", True)],
+                          [False, True, False, False]))   # the key is off (2026-12-31)
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["prompt"]["hand"]],
                          [("火攻", False, False, False), ("闪", True, False, True), ("闪", True, False, True)])   # the 军争 deck
@@ -2402,13 +2397,13 @@ class SampleTests(PageCase):
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("周瑜使用【杀】", "→ 甘宁", ["杀"]))
         self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 152))
-        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 256, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         # the discard sample is another game's stop since the 军争 deck (2026-12-23): 吕布 the lord, one card over the limit
         self.shown(made["discard"], (1136, 716))
         self.assertEqual((bar.context(), bar.hint(), bar.detail(), bar.options(), page.keys.btn_use.text(), keys(page), keys_at()),
                          ("弃牌阶段　手牌上限5张；当前6张，还需弃置1张。", "弃牌阶段", "手牌上限5张；当前6张，还需弃置1张。", [], "弃置",
-                          [("取消", False), ("弃置", False)], [True, True, False, False]))
+                          [("取消", False)], [False, True, False, False]))   # the key is off (2026-12-31)
         self.assertEqual(words(page), ["尔虞我诈（五人身份）　中等", "第 6 回合", "吕布"])
         self.assertEqual(phases(page)[3:], [("出牌", "PhaseDone"), ("弃牌", "PhaseOn"), ("结束", "Phase")])
         self.assertEqual(painted(page.my_plate, seat_ui), ["群", "主公", "吕布", "6", "A", "诸葛连弩", "防具", "+1 马", "5", "赤兔"])
@@ -2437,18 +2432,18 @@ class SampleTests(PageCase):
         self.shown(self.duel, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height()), plate.spec().across)
                           for plate in view.plates()],
-                         [("AI1", 1, 284, 0, (312, 168), 150)])       # the card in the middle of 880, with its room of 3
+                         [("AI1", 1, 292, 0, (296, 152), 134)])       # the card in the middle of 880, with its room of 3 (a size smaller since 2026-12-31: the console keeps the words' second line)
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), view._stage.geometry().y(), view._stage.geometry().width(),
-                          view.layout_name()), (0, 52, 880, 176, 880, view_ui.AROUND))     # the stage: under the top row, the rest of the table
-        self.assertEqual(view._stage.geometry().height(), view.height() - 176)
+                          view.layout_name()), (0, 52, 880, 160, 880, view_ui.AROUND))     # the stage: under the top row, the rest of the table (the console keeps the words' second line since 2026-12-31)
+        self.assertEqual(view._stage.geometry().height(), view.height() - 160)
         self.assertEqual((page.action_bar.context(), page.action_bar.options()), (PLAYING, []))
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", True, False), ("jiuyuan", "tag", False, False)])
         self.assertEqual([card["name"] for card in page.model()["hand"]], ["兵粮寸断", "五谷丰登", "火杀", "乐不思蜀", "杀", "火攻"])   # the 军争 deck
         self.assertEqual([page.hand.face(card["id"])._last for card in page.model()["hand"]], [False, False, False, False, False, True])   # the last card lies under none
         self.shown(self.two, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
-                         [("AI1", 1, 504, 0), ("AI2", 2, 64, 0)])                    # each in the middle of its half, the first after mine at the right
-        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (176, view.width()))
+                         [("AI1", 1, 512, 0), ("AI2", 2, 72, 0)])                    # each in the middle of its half, the first after mine at the right
+        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (160, view.width()))   # the console keeps the words' second line since 2026-12-31
         self.assertEqual(len(page.model()["hand"]), 4)
         self.assertEqual([card["name"] for card in page.model()["hand"]],
                          ["寒冰剑", "杀", "杀", "决斗"])   # the 军争 deck
@@ -2466,7 +2461,7 @@ class SampleTests(PageCase):
         page = self.page
         view, bar = page.table_view, page.action_bar
         shown = self.shown(self.icons, (900, 560))
-        self.assertEqual(([button.text() for button in shown], [text for text, _ in keys(page)]), ([], ["取消", "确定"]))   # the card shown is in the tray: no button on the hint, the two keys beside the hand
+        self.assertEqual(([button.text() for button in shown], [text for text, _ in keys(page)]), ([], ["取消"]))   # the card shown is in the tray: no button on the hint, the key that answers beside the hand (2026-12-31)
         self.assertEqual((self.icons["request"]["prompt"], page.tray.isVisible(), view.layout_name()), ("harvest_pick", True, "columns"))
         self.assertEqual([(plate.seat()["order"], plate.x(), (plate.width(), plate.height()), plate.kind()) for plate in view.plates()],
                          [(1, 720, (114, 114), seat_ui.COMPACT), (2, 720, (114, 114), seat_ui.COMPACT),
@@ -2493,10 +2488,10 @@ class SampleTests(PageCase):
         self.assertIn("五谷丰登", painted(stage, view_ui)[0])
         bar.note("")
         settle()
-        self.assertEqual((view.layout_name(), page.size().height(), view.height()), (view_ui.AROUND, 611, 294))
-        self.assertEqual([plate.spec().across for plate in view.plates()], [106] * 4)   # the display font gives the row the room
-        self.assertEqual([plate.x() for plate in view.plates()], [566, 561, 283, 5])
-        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (0, 558, QRect(8, 140, 118, 94)))
+        self.assertEqual((view.layout_name(), page.size().height(), view.height()), (view_ui.AROUND, 580, 264))   # the words' second line kept whole since 2026-12-31: the red line has less to add
+        self.assertEqual([plate.spec().across for plate in view.plates()], [76] * 4)   # the display font gives the row the room (the words' second line kept whole since 2026-12-31)
+        self.assertEqual([plate.x() for plate in view.plates()], [596, 576, 298, 20])   # the row narrower since 2026-12-31 (the words' second line kept whole)
+        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (0, 588, QRect(8, 110, 118, 94)))   # the stage wider, the piles higher, since 2026-12-31
 
     def test_the_buttons_stay_whole_after_a_click_and_on_the_next_prompt_with_more_of_them(self):
         """The box of buttons on the line is measured from the buttons themselves.  One that was just added under a
@@ -3905,7 +3900,9 @@ class KeysTests(PageCase):
     was on top until then; their review of the same day put the hand and them into one console).  What is asserted
     is how things stand to each other: the height of a key is the font's."""
 
-    SHOWN = {"play": ["使用", "取消", "结束回合"], "prompt": ["使用", "取消"], "discard": ["弃置", "取消"], "wild": ["确定", "取消"],
+    # the key that confirms stands where it answers (2026-12-31, the user's word: 在非法操作状态下，直接将使用键不显示):
+    # the samples are shown with nothing chosen, and the play phase's key is off the line until something whole is down
+    SHOWN = {"play": ["取消", "结束回合"], "prompt": ["取消"], "discard": ["取消"], "wild": ["确定", "取消"],
              "spectate": ["直接看结局"], "opening": []}
 
     def test_the_keys_stand_beside_the_hand_under_the_right_end_of_the_table(self):
@@ -3985,8 +3982,10 @@ class KeysTests(PageCase):
         page = self.page
         page.resize(1136, 716)
         APP.processEvents()
-        playing = [("结束回合", True), ("取消", False), ("使用", False)]
-        waiting = [("结束回合", True), ("取消", True), ("使用", False)]
+        # the key that confirms stands where it answers (2026-12-31, the user's word): off the line until the two
+        # seats are down, on then
+        playing = [("结束回合", True), ("取消", False)]
+        waiting = [("结束回合", True), ("取消", True)]
         ready = [("结束回合", True), ("取消", True), ("使用", True)]
         for name, setup, wielder, third in (("five", self.BORROW, "AI1", None), ("duel", self.BORROW_DUEL, "AI1", None)):   # the 军争 deck: no third seat pairs in either game
             model = stopped(setup, "", where=self.borrow_offered)[1]
@@ -4080,7 +4079,8 @@ class ChainUsedAtOnceTests(PageCase):
     def test_one_seat_or_two_are_clicked_and_the_key_that_confirms_sends_them(self):
         page = self.page
         use = "将【铁索连环】（♠J）用于…"
-        off, on = [("取消", False), ("确定", False)], [("取消", True), ("确定", True)]
+        # the key that confirms stands where it answers (2026-12-31, the user's word): off the line until something is down
+        off, on = [("取消", False)], [("取消", True), ("确定", True)]
         chain = chain_models()
         for size in ((1136, 716), (900, 560)):
             for skill, said, at_first, clicks, sent in (
@@ -4094,7 +4094,7 @@ class ChainUsedAtOnceTests(PageCase):
                     ["target:AI4", "target:AI1"]),
                     # the 段 says who is chosen in its sentence (names joined by 、; the tool tip joins them by ；); with two
                     # down only those two are for clicking.  Per click a fourth thing: what the sentence says then
-                    ("bumian", "展示的手牌中没有可以使用的牌；" + use + self.SEVERAL, [("取消", True), ("确定", False)], (
+                    ("bumian", "展示的手牌中没有可以使用的牌；" + use + self.SEVERAL, [("取消", True)], (
                         ("AI2", ["AI2"], "张飞", "已选张飞"), ("P1", ["AI2", "P1"], "张飞；猫头夜鹰", "已选张飞、猫头夜鹰"),
                         ("AI3", ["AI2", "P1"], "张飞；猫头夜鹰", "已选张飞、猫头夜鹰")),
                     ["target:AI2", "target:P1"]),
@@ -4287,7 +4287,7 @@ class TrayTests(PageCase):
             table = QRect(page.table_view.mapTo(page.game, QPoint(0, 0)), page.table_view.size())
             self.assertTrue(tray.isVisible() and table.contains(tray.geometry()) and tray.width() == tray_ui.Tray.WIDTH, size)
             self.assertTrue(all(tray.rect().contains(QRect(member.mapTo(tray, QPoint(0, 0)), member.size())) for member in tray.items()), size)
-            self.assertEqual((self.page.action_bar.options(), [button.text() for button in page.keys.shown()]), ([], ["确定", "取消"]), size)
+            self.assertEqual((self.page.action_bar.options(), [button.text() for button in page.keys.shown()]), ([], ["取消"]), size)   # the key is off till a card is down (2026-12-31)
             if drawn is not None:
                 self.assertEqual(tray.card_size, drawn, size)
         # the card taken already is not to be clicked; the one left answers at once (2026-12-13, the user's seventh list)
@@ -4537,7 +4537,8 @@ class HandAnswerTests(PageCase):
         A prompt of one answer: the next card clicked takes the first one's place; 取消 cannot decline 弃牌, it only puts
         the card back."""
         page, bar, made = self.page, self.page.action_bar, self.made
-        for name, keys in (("prompt", ["使用", "取消"]), ("discard", ["弃置", "取消"])):
+        # the key that confirms stands where it answers (2026-12-31, the user's word): off with nothing chosen
+        for name, keys in (("prompt", ["取消"]), ("discard", ["取消"])):
             self.shown(made[name])
             self.assertEqual((page.tray.isVisible(), bar.options(), [button.text() for button in page.keys.shown()]), (False, [], keys), name)
         self.shown(made["prompt"])
@@ -4708,7 +4709,7 @@ class HandAnswerTests(PageCase):
         for size in self.ROOMS:
             self.shown(self.wish, size)
             mine, other = page.my_plate, page.table_view.plate("AI1")
-            self.assertEqual((page.tray.isVisible(), page.action_bar.options(), [button.text() for button in page.keys.shown()]), (False, [], ["弃置", "取消"]), size)
+            self.assertEqual((page.tray.isVisible(), page.action_bar.options(), [button.text() for button in page.keys.shown()]), (False, [], ["取消"]), size)
             self.assertEqual((mine.targetable(), mine.targeted(), other.targetable(), page.keys.btn_use.isEnabled()), (False, False, False, False), size)
             page._card_clicked("card:diamonds_2_standard_1")   # the cost is the first place: the plates open after it (the pool of 110, 2026-12-24)
 

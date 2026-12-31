@@ -637,7 +637,10 @@
         else view.answer = theOne ? {type: 'action', id: theOne.id} : null;
         view.useOn = theOne !== null;
         view.useTip = theOne ? actionWords(theOne) : '';
-        view.use = view.cancel = true;                                        // the two keys are always on the line in the play phase
+        view.cancel = true;
+        // the key that confirms stands where it has an answer (2026-12-31, the user's word: 在非法操作状态下，直接将
+        // 使用键不显示 -- presenter._plan_play)
+        view.use = view.useOn;
         view.cancelOn = !choice.isEmpty();
         view.end = true;
         view.targetable = targetable;
@@ -722,7 +725,7 @@
                     return {id: 'as_kind:' + kindId, text: kinds[kindId], card: null, look: '', checked: false, tip: ''};
                 });
                 view.buttons = menu;
-                view.answer = null; view.useOn = false; view.targetable = []; view.targeted = [];
+                view.answer = null; view.useOn = false; view.use = false; view.targetable = []; view.targeted = [];
                 view.hint = '选择当作哪种牌';
                 view.detail = menu.map(function (item) { return item.text; }).join('、');
             }
@@ -744,7 +747,7 @@
                     return {id: 'as_kind:' + kindId, text: plainKinds[kindId], card: null, look: '', checked: false, tip: ''};
                 });
                 view.buttons = menu;
-                view.answer = null; view.useOn = false; view.targetable = []; view.targeted = [];
+                view.answer = null; view.useOn = false; view.use = false; view.targetable = []; view.targeted = [];
                 view.hint = '选择当作哪种牌';
                 view.detail = menu.map(function (item) { return item.text; }).join('、');
             }
@@ -1030,7 +1033,8 @@
         });
         if (told !== null) {
             segmentWords(model, request, told, where, choice, view);
-            view.use = view.cancel = true;                                   // the two keys are always on the line in a prompt, a 段 too
+            view.cancel = true;
+            view.use = view.useOn;                                           // the key stands where 确定 answers (presenter._plan_prompt)
             view.decline = decline ? {type: 'choice', ids: [decline.id]} : null;   // 取消 is the whole 段 not used, picks and all
             view.cancelOn = decline !== null;
             view.cancelTip = decline ? decline.words : '';
@@ -1042,7 +1046,8 @@
             && (choice.chosen.length > 0 || decline === null);
         view.answer = view.useOn ? {type: 'choice', ids: choice.chosen.slice()} : null;
         view.useTip = view.useOn ? choice.chosen.map(function (optionId) { return labels[optionId]; }).join('；') : '';
-        view.use = view.cancel = true;                                        // the two keys are always on the line in a prompt
+        view.cancel = true;
+        view.use = view.useOn;                                                // the key stands where it answers (presenter._plan_prompt)
         view.decline = decline ? {type: 'choice', ids: [decline.id]} : null;
         view.cancelOn = decline !== null || (choice.chosen.length > 0 && !sameList(choice.chosen, [choice.default]));
         view.cancelTip = decline ? decline.words : '';
@@ -2506,6 +2511,17 @@
      *  what can be done with it without a skill, or, when only one skill can use it, that skill with it -- a card two of them
      *  are used as one is not put down alone (``clickCard`` looks that first).  What was down before gives way, the seats chosen
      *  with it included.  ``cardId`` is one of the cards that can be clicked now (``plan``'s ``clickable``). */
+    var WHOLE_TRICKS = ['arrows', 'harvest', 'barbarians', 'peach_garden'];
+    /** The tricks that name every seat they are for by rule -- 万箭齐发, 五谷丰登, 南蛮入侵, 桃园结义.  A click on the
+     *  card uses one at once (2026-12-31, the user's word): no seat is asked, and none of them has another way
+     *  (presenter.WHOLE_TRICKS, _whole_trick). */
+    function wholeTrick(model, answer) {
+        if (!answer || answer.type !== 'action' || answer.targets) return false;
+        var action = model.request.actions.find(function (item) { return item.id === answer.id; }) || null;
+        return action !== null && !action.targets.length && action.card !== null && action.card !== undefined
+            && WHOLE_TRICKS.indexOf(action.card.kind) >= 0;
+    }
+
     function cardDown(model, choice, cardId) {
         var request = model.request;
         var view = plan(model, choice);                       // puts the choice right, and says in what order the skills stand
@@ -2637,6 +2653,12 @@
             choice.targets = [];
         } else {
             cardDown(model, choice, cardId);
+            // the whole tricks are used the moment the card is clicked (2026-12-31, the user's word --
+            // presenter.click_card): 使用 would send this very answer
+            view = plan(model, choice);
+            if (!view.buttons.length && view.answer !== null && wholeTrick(model, view.answer)) {
+                return this.cameTo(view.answer);
+            }
         }
         return this.cameTo(null);
     };
@@ -9889,7 +9911,6 @@
         else if (act === 'codex-go') client.codexGo({tab: target.dataset.tab, group: target.dataset.group, entry: target.dataset.entry}, true);
         else if (act === 'codex-list') client.codexGo(client.codexView, false);
         else if (act === 'field') this.peek(FIELD_PEEK + target.dataset.id);     // the box of an environment over the whole table
-        else if (act === 'peek-shut') this.peekShut();
         // (the box of a card had a 关闭 key of its own until 2026-12-31: the user's word -- a tap outside the box
         // shuts it, and that is the one way)
         else if (act === 'again') client.again();
@@ -9946,14 +9967,11 @@
             return;
         }
         peek.replaceChildren();
-        var head = el('div', 'sk-peek-head');
-        var shut = button('sk-shut sk-peek-shut', 'peek-shut', '关闭');
-        shut.title = TIPS.shut;
-        if (target.field) {
+        var head = el('div', 'sk-peek-head');       // (no key of its own since 2026-12-31, the user's word -- the box
+        if (target.field) {                         // shuts by a tap anywhere outside it, as the card's words do)
             var item = target.field;
             head.appendChild(el('span', 'sk-peek-name is-environment', item.name));
             head.appendChild(el('span', 'sk-peek-kingdom', item.slot));
-            head.appendChild(shut);
             peek.appendChild(head);
             peek.appendChild(el('div', 'sk-peek-skill', item.tip));
         } else {
@@ -9968,7 +9986,6 @@
                 head.appendChild(el('span', 'sk-peek-role' + (seat.role_name ? '' : mark.how === AUTO ? ' is-auto' : ' is-manual'),
                                     seat.role_name || markWords(mark)));
             }
-            head.appendChild(shut);
             peek.appendChild(head);
             // what the automatic marks believe of the seat: a line under its name
             var believed = beliefsWords(seat.beliefs);
@@ -11144,7 +11161,6 @@
             nodes.hint.textContent = bar.hint || bar.context;
             nodes.hint.title = bar.context;
             nodes.detail.textContent = bar.detail || '';
-            nodes.detail.hidden = !bar.detail;
             nodes.flow.replaceChildren();
             var drawn = 0, page = this;
             bar.buttons.forEach(function (option) {
