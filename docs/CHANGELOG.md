@@ -16,6 +16,14 @@
 - **测了什么**：`tests/test_shark_show_r2.py` 90 例全绿——「新版」行的四键和四种回退各自的样子、`simple_show`/`motion_show` 两个新 piece、铁索的九个钉点在第四开关关掉下的桥跑（无锁、无链带、无跳、无铁索声，链牌的指定照旧）；期望都是探针先打印再照抄的（`tmp/show_batch/probe_pieces.py`）。`test_shark_show`+`test_shark_presenter` 196 例全绿；`test_shark_client_js` 66 例除 master 自红那条（#92 在修）外全绿。真浏览器（无头 Chromium，预览 :30260，`tmp/show_batch/probe_web_batch.py`）：面板四键、铁索点击存取（`show_chain2` 进 localStorage）、连环座的链带随开关消长、简易版开/关、减少动态开/关（无模型即时生效）、极速——0 页面错误、0 放弃的帧；四幅截图在 `tmp/show_batch/`。
 - **哪几局不同**：没有——演出是页面自己的画法，引擎一字未动；记录、语料、样例都不动。
 
+### 段测试的重钉：英勇那一局的手牌三张杀（2026-12-31）
+
+master 自红的那一条（`tests.test_shark_client_js.ClientTests.test_a_段_is_chosen_place_by_place_使用_sends_the_whole_and_取消_leaves_it_whole_at_once`，PENDING 148/157）重钉。不是页面的错：12-28 的雷击「出牌阶段限一次」让这一局（seed 20261211，冻结电脑）在英勇的分水岭那一停手牌多了一张普通杀——六张牌里三张杀（雷杀 ♠6、火杀 ♥10、杀 ♣5）都亮着可点；presenter 的同局测试当天就按三张杀重钉过，这一份的 `hand(first)`／`hand(down)` 两行读数没有跟着，从 12-28 红到现在（火杀从第四张挪到第三张，普通杀第五张）。
+
+- **改了什么**：只重钉两行期望字面量和顺带的注释、docstring（「三张杀亮着」）；引擎、页面、样例一字未动。
+- **测了什么**：探针 `tmp/fix148/probe_yingyong_hand.py`（冻结电脑的局，两遍走法逐停打印读数，字面量照它抄）；`tests.test_shark_client_js` 66 例全绿。
+- **哪几局不同**：没有——测试的期望字面量而已。
+
 
 ### 开局页的介绍两行：阵营配置一行、模式介绍一行；网页的介绍回到固定下一行（2026-12-30）
 
