@@ -3444,31 +3444,30 @@ class ChainTests(unittest.TestCase):
                          [(321, "effect fire @AI3"), (321, "effect impact @AI3"), (322, "effect impact @AI1")])
 
     def test_a_seat_that_dies_is_cleared_and_its_last_place_is_where_the_next_hop_starts(self):
-        """(B02: B 阵亡, 两批穿插, 普通死亡)  In ``deaths`` the blow is carried to 孙尚香 and 周瑜; 孙尚香 dies of it and the rules
-        carry it on again to 张飞 and 周瑜: two batches, each hop off the victim before it IN ITS OWN batch -- the dying
-        孙尚香's last place for 张飞, 张飞 for 周瑜, and then 孙尚香 again for the outer batch's 周瑜 --; 孙尚香 is neither locked,
-        broken nor heard for: her fall cleared her.  In ``dying`` 司马懿 dies of the carried blow and it comes back to 夏侯惇
-        from 司马懿's last place; 司马懿 has no break, 夏侯惇 one."""
+        """(B02: B 阵亡, 一批, 普通死亡; PENDING 171)  In ``deaths`` the blow is carried to 张飞 and 周瑜; 张飞 dies of the
+        carried blow and the rules carry it NO further -- one batch, each hop off the victim before it (孙尚香's last place
+        for 张飞, 张飞's for 周瑜).  Until 2027-01-01 the dying path of the damage asked no ``_transmitted`` (the living path
+        did), so the dying 张飞 carried it on again and 周瑜 took the same blow twice; the traces of that second batch are
+        gone.  The fallen (孙尚香 first, then 张飞) are neither locked, broken nor heard for: their falls cleared them.  In
+        ``dying`` 司马懿 dies of the carried blow and it comes back to 夏侯惇 from 司马懿's last place; 司马懿 has no break,
+        夏侯惇 one."""
         deaths = self.steps["deaths"]
         self.assertEqual(deaths[94]["asked"], ["effect fire @AI4", "effect impact @AI4", lost("AI4", 1)])
         self.assertEqual([(step["stop"], step["targets"], step["chain"], step["asked"], step["moved"]) for step in deaths[95:105] if step["chain"]],
                          [(95, ["AI1"], ["carried fire to AI1+AI2", "hop AI4>AI1 fire 1 @0"], ["effect impact @AI1", lost("AI1", 1), "word x2 @P1"], ["stung @AI1"]),
-                          (97, ["AI4"], ["carried fire to AI4+AI2", "hop AI1>AI4 fire 1 @0"],
-                           ["effect impact @AI4", lost("AI4", 1), "word x3 @P1", "effect faint @AI1"], ["stung @AI4", "falling @AI1"]),
-                          (100, ["AI2"], ["hop AI4>AI2 fire 1 @0"],
-                           ["effect impact @AI2", lost("AI2", 1), "word x4 @P1", "crosses 4 @AI4", "word +1 @AI4"], ["stung @AI2"]),
-                          (102, ["AI2"], ["hop AI1>AI2 fire 1 @0", "break AI4 @0", "break AI2 @90"],
-                           ["effect impact @AI2", lost("AI2", 1), "word x5 @P1", "effect chain_break @AI4", "effect chain_break @AI2"], ["stung @AI2"])])
-        self.assertEqual((deaths[97]["heard"], deaths[102]["heard"], [one for step in deaths for one in step["chain"] if one.startswith(("break ", "lock "))]),
-                         (["fire", "impact"], ["fire", "impact", "chain_break", "chain_break"], ["lock AI1 @0", "lock AI2 @90", "lock AI4 @0", "break AI4 @0", "break AI2 @90"]))
+                          (97, ["AI2"], ["hop AI1>AI2 fire 1 @0"],
+                           ["effect impact @AI2", lost("AI2", 1), "word x3 @P1", "effect faint @AI1"], ["stung @AI2", "falling @AI1"]),
+                          (100, [], ["break AI2 @0", "break AI4 @90"],
+                           ["crosses 4 @AI2", "word +1 @AI2", "effect chain_break @AI2", "effect chain_break @AI4"], [])])
+        self.assertEqual((deaths[97]["heard"], deaths[100]["heard"], [one for step in deaths for one in step["chain"] if one.startswith(("break ", "lock "))]),
+                         (["fire", "impact"], ["chain_break", "chain_break"], ["lock AI1 @0", "lock AI2 @90", "lock AI4 @0", "break AI2 @0", "break AI4 @90"]))
         dying = self.steps["dying"]
         self.assertEqual([(step["kind"], step["targets"], step["chain"], step["asked"], step["moved"]) for step in dying[60:64]],
                          [("damage", ["AI1"], [], ["effect thunder @AI1", "effect impact @AI1", lost("AI1", 1)], ["stung @AI1"]),
                           ("damage", ["AI2"], ["carried thunder to AI2", "hop AI1>AI2 thunder 1 @0"], ["effect thunder @AI2", lost("AI2", 1), "word x2 @AI4"], ["stung @AI2"]),
-                          ("damage", ["AI1"], ["carried thunder to AI1", "hop AI2>AI1 thunder 1 @0"],
-                           ["effect thunder @AI1", lost("AI1", 1), "word x3 @AI4", "effect faint @AI2"], ["stung @AI1", "falling @AI2"]),
-                          ("result", [], ["break AI1 @0"], ["effect chain_break @AI1"], [])])
-        self.assertEqual((dying[63]["heard"], dying[63]["bound"]), (["chain_break"], []))
+                          ("result", [], ["break AI1 @0"], ["effect faint @AI2", "effect chain_break @AI1"], ["falling @AI2"]),
+                          ("result", [], [], [], [])])
+        self.assertEqual((dying[63]["heard"], dying[63]["bound"]), ([], []))
 
     def test_a_lone_chain_only_breaks_and_a_plain_blow_carries_nothing(self):
         """(B01: 自己单链, 单链只断; 普通杀不推导属性传播)  赵云 chains himself alone: locked once; 孙尚香's 南蛮入侵 that
