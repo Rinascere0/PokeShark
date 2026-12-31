@@ -2657,12 +2657,12 @@ class ClientTests(unittest.TestCase):
         nothing is done, and 取消 is the whole not used).  The button of a skill that opens by one opened it -- 英勇: 将一张【杀】当
         【决斗】使用 -- and it is ONE question: the place of the card lights first,
         then the place of the seat; a click sends nothing at any step, and the key that confirms sends the whole in one answer.
-        With nothing chosen the 杀 is lit and the other cards dim, no seat can be clicked, the key says 使用 and is dark, and
+        With nothing chosen the three 杀 are lit and the rest dim, no seat can be clicked, the key says 使用 and is dark, and
         取消 is lit from the first.  A seat clicked again comes up, another seat takes its place; 取消 after a pick is the whole
         段 left, sent at once -- not what was chosen put back first and the 段 left by a second 取消."""
         yingyong = _segment(SEGMENT_GAMES["yingyong"], "yingyong")
         number = yingyong["request"]["id"]
-        kill = next(card for card in yingyong["hand"] if card["name"] == "火杀")   # 2026-12-24: the stop of the 火杀 and the 雷杀
+        kill = next(card for card in yingyong["hand"] if card["name"] == "火杀")   # 2026-12-28: the stop of the 火杀, the 雷杀 and the plain 杀
         words = next(option["words"] for option in yingyong["request"]["options"] if option["id"] == kill["option"])
 
         def bar(step):
@@ -2679,8 +2679,8 @@ class ClientTests(unittest.TestCase):
         first, early, down, too_soon, aimed, let_go, other, sent, again = self.play(
             models=[yingyong], do=["seat:AI4", "card:" + kill["id"], "use", "seat:AI4", "seat:AI4", "seat:AI3", "use", "use"])
         self.assertEqual((first["sent"], first["state"]["choice"], first["reading"]["tray"], bar(first)["buttons"]), ([], nothing, None, []))
-        self.assertEqual(hand(first), [(True, False, False), (False, True, False), (False, True, False), (True, False, False),
-                                       (False, True, False), (False, True, False)])   # the pool of 110: six cards (the rebase's #67/#69 moved the deal, 2026-12-24)
+        self.assertEqual(hand(first), [(True, False, False), (False, True, False), (True, False, False), (False, True, False),
+                                       (True, False, False), (False, True, False)])   # six cards, the three 杀 lit (the 12-28 雷击 rule kept the plain 杀 in the deal; tmp/fix148's probe)
 
         self.assertEqual((seats(first, "targetable"), seats(first, "targeted")), (nobody, nobody))
         self.assertEqual((bar(first)["use"], bar(first)["cancel"], bar(first)["word"], bar(first)["useOn"], bar(first)["useTip"],
@@ -2689,8 +2689,8 @@ class ClientTests(unittest.TestCase):
                          ("英勇" + GAP + "将一张【杀】当【决斗】使用。", "英勇", "将一张【杀】当【决斗】使用。"))
         self.assertEqual((early["sent"], early["state"]["choice"], seats(early, "targetable")), ([], nothing, seats(first, "targetable")))
         self.assertEqual((down["sent"], down["state"]["choice"]["chosen"], hand(down), bar(down)["useOn"]),
-                         ([], [kill["option"]], [(True, False, False), (False, True, False), (False, True, False), (True, False, True),
-                          (False, True, False), (False, True, False)], False))   # the pool of 110 (the rebase's #67/#69 moved the deal, 2026-12-24)
+                         ([], [kill["option"]], [(True, False, False), (False, True, False), (True, False, True), (False, True, False),
+                          (True, False, False), (False, True, False)], False))   # the 火杀 is the third card (the 12-28 雷击 rule moved the deal)
 
         self.assertEqual((bar(down)["hint"], bar(down)["detail"]), ("已选【火杀】", "选择此【决斗】的目标。"))   # the hand's 杀 is a 火杀 now (2026-12-24)
         # (大狼犬 is down at this stop since 2026-12-24, the pack L00: its plate is in the reading, and is not to be clicked)
