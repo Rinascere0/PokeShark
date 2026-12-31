@@ -296,7 +296,7 @@ def fitted(font: QFont, words: str, most: int, room: float, least: int = 6, cent
 
 
 def place(card: dict, size: str, reveal: float = 0.0, pictures: "art.Art | None" = None,
-          font: QFont | None = None, at: tuple[int, int] | None = None) -> dict:
+          font: QFont | None = None, at: tuple[int, int] | None = None, paper: bool | None = None) -> dict:
     """Where everything on the face of ``card`` goes, in the card's own pixels: ``glyph`` (the sign of the suit),
     ``rank``, ``name`` (its lines), ``tag``, ``chip`` (the tag's little plaque over a picture), ``window`` (the
     picture).  ``size`` is a name of ``SIZES``; ``reveal`` is how much of a strip that shows of a card of the hand is
@@ -305,8 +305,12 @@ def place(card: dict, size: str, reveal: float = 0.0, pictures: "art.Art | None"
     than the box from ``safe[0]`` to ``safe[1]`` and from ``SAFE`` to as much from the other edges of the card -- in a
     strip, up to the card that lies over it -- whatever the font (the words are made smaller, or left out where they
     would be too small to read):  ``tests/test_shark_ui.py`` holds this for every card in every size.  Needs a
-    ``QGuiApplication`` (it measures words)."""
-    if pictures is not None and pictures.simple:
+    ``QGuiApplication`` (it measures words).  ``paper`` says whether the card is drawn as paper whatever the
+    theme has -- 简易 (``Art.simple``) is that; a face of reference (the codex's, PENDING 149) says False to keep
+    its picture while the page draws 简易."""
+    if paper is None:
+        paper = bool(pictures is not None and pictures.simple)
+    if paper:
         pictures = None                      # 简易: every card is paper, whatever the theme has (``Art.simple``)
     width, height = at if at is not None else SIZES[size]
     if reveal >= width:                      # as much of the card is seen as there is: a whole face
@@ -574,10 +578,12 @@ class CardFace(QWidget):
     dragged = pyqtSignal(str, QPoint)
     dropped = pyqtSignal(str, QPoint)
 
-    def __init__(self, size: str = "hand", parent=None, strip: bool = False) -> None:
+    def __init__(self, size: str = "hand", parent=None, strip: bool = False, reference: bool = False) -> None:
         super().__init__(parent)
         self._size = size
         self._strip = bool(strip)              # drawn for the strip that shows of a card of the hand (the module says)
+        self._reference = bool(reference)      # a face of reference (the codex's): it keeps its picture while the page
+                                               # draws 简易 -- the codex says what a card LOOKS like (PENDING 149)
         self._last = False                 # ... unless it is the last card of the hand, which shows its whole face
         self._reveal = 0.0                  # how much of it the next card leaves seen (``set_reveal``)
         self._card: dict | None = None
@@ -665,6 +671,14 @@ class CardFace(QWidget):
         self._dim, self._chosen, self._offered = dim, chosen, offered
         self.update()
 
+    def _art(self) -> Art | None:
+        """The art of the page, or None while the page draws 简易 (``Art.simple``: every card is paper) -- a face of
+        reference (the codex's, PENDING 149) keeps its picture whatever the switch says."""
+        pictures = art.of(self)
+        if pictures is not None and pictures.simple and not self._reference:
+            return None
+        return pictures
+
     def placed(self) -> dict | None:
         """Where everything on the card goes now (``place``); None for an empty slot."""
         if self._card is None:
@@ -672,7 +686,8 @@ class CardFace(QWidget):
         reveal = self._reveal if self._strip and not self._last else 0.0
         # laid out for the size the face has, which is not always that of its size's name (the stage and the piles make
         # their faces the size the room allows)
-        return place(self._card, self._size, reveal, art.of(self), self.font(), at=(self.width(), self.height()))
+        return place(self._card, self._size, reveal, self._art(), self.font(), at=(self.width(), self.height()),
+                     paper=False if self._reference else None)
 
     # -- painting ---------------------------------------------------------------------------------------------
 
@@ -689,7 +704,7 @@ class CardFace(QWidget):
             self._paint_slot(painter, face, unit)
             return
         card = self._card
-        pictures = art.of(self)
+        pictures = self._art()
         placed = self.placed()
         tokens = theme.TOKENS
         if placed["face"] is None:
@@ -784,9 +799,8 @@ class CardFace(QWidget):
         """Whether the card shown is drawn with the picture that is the whole front of it (``presenter.FACES``).
         Not while the page draws it 简易 (``Art.simple``): the card is paper, and the chip that says where a card on
         loan lies stands at the top right, as on any paper card."""
-        pictures = art.of(self)
-        return bool(self._card and self._card.get("face") and pictures is not None and not pictures.simple
-                    and pictures.has(self._card.get("art")))
+        pictures = self._art()
+        return bool(self._card and self._card.get("face") and pictures is not None and pictures.has(self._card.get("art")))
 
     def from_box(self) -> QRectF | None:
         """The chip over the top right corner of the card that says where it lies on loan, in the card's own pixels; None

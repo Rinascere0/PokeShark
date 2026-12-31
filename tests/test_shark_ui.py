@@ -3776,6 +3776,25 @@ class SimpleTests(PageCase):
         finally:
             art.simple = False
 
+    def test_the_codex_s_face_is_one_of_reference_and_keeps_its_picture(self):
+        """(PENDING 149)  The codex says what a card LOOKS like: its face keeps the picture of the theme while the
+        page draws 简易 -- ``CardFace('hand', reference=True)`` is not made paper by ``Art.simple``, where the faces
+        of the game are."""
+        view = self.card_of("桃", "hearts")
+        art = self.page.art
+        art.simple = True
+        try:
+            face = card_ui.CardFace("hand", self.page)
+            face.set_card(dict(view))
+            self.assertFalse(face.has_face())
+            self.assertIsNone(face.placed()["face"])
+            codex = card_ui.CardFace("hand", self.page, reference=True)
+            codex.set_card(dict(view))
+            self.assertTrue(codex.has_face())
+            self.assertIsNotNone(codex.placed()["face"])
+        finally:
+            art.simple = False
+
     def test_the_key_turns_the_page_and_is_kept(self):
         """The key of the line above the table: a click on it draws the game again -- every card of the hand, of the
         stage and of the piles as paper while it is on -- and what it says is kept for the games to come."""
