@@ -53,6 +53,7 @@
     // desktop page writes (ui/setup_panel.py, ``DRAWN_NOTE``): the drawn hero asks the pick of heroes (2026-12-29,
     // the user's word: 取消选将按钮，其效果由"随机武将"条目继承)
     var DRAWN_NOTE = '随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。';
+    var ARENA_NOTE = '擂台：这一局的 10 张候选卡从所选武将池抽出，双方轮流选走；暗牌的名字只有选走的人知道。';
     // what a place of a 段 says of taking another, or one more, by what it chooses (presenter.CHANGE_OF_SORT / MORE_OF_SORT)
     var CHANGE_OF_SORT = {seats: HINT_CHANGE_SEAT, cards: HINT_CHANGE_CARD, one: HINT_CHANGE_ITEM},
         MORE_OF_SORT = {seats: HINT_ONE_MORE_SEAT, cards: HINT_ONE_MORE_CARD, one: ''};
@@ -1867,10 +1868,8 @@
             packs: packs.map(function (item) { return [item.id, item.name, packsOn.indexOf(item.id) >= 0]; }),
             packNotes: packs.map(function (item) { return item.note || ''; }),
             // a key of a pack of cards is on the page beside any pool; one of a pack of heroes while it is their pool
-            // under the arena (擂台) the whole row of the heroes is off the page, its line of packs with it (the desktop's
-            // ``_hero_holder`` holds both): no pack is shown there
-            packShown: packs.map(function (item) { return !arena && !!pool && (pool.id === packsPool(form) || isCardPack(form, item.id)); }),
-            packsShown: !arena && !!packs.length && !!pool && (pool.id === packsPool(form) || packs.some(function (item) { return isCardPack(form, item.id); })),
+            packShown: packs.map(function (item) { return !!pool && (pool.id === packsPool(form) || isCardPack(form, item.id)); }),
+            packsShown: !!packs.length && !!pool && (pool.id === packsPool(form) || packs.some(function (item) { return isCardPack(form, item.id); })),
             heroes: [['', '随机武将']].concat(offered.map(function (item) {
                 return [item.id, item.kingdom_name + '\u3000' + item.name + '（' + item.hp + (item.half_heart ? '+½' : '') + '）'];
             })),
@@ -1881,8 +1880,8 @@
                               + hero.hp + ' 点体力' + (hero.half_heart ? ' + ½' : '')].concat(
                 hero.half_heart ? ['半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。'] : []).concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
-                : [DRAWN_NOTE],               // 随机武将: the drawn hero asks the pick of heroes (2026-12-29; the key 选将 was its own)
-            // the arena (擂台): its draft is the game's own -- the row of the heroes leaves the page (``drawSetup``)
+                : [arena ? ARENA_NOTE : DRAWN_NOTE],   // 随机武将 asks the pick; the arena (擂台) deals the candidates from the pool
+            // the arena (擂台): its draft is the game's own -- no hero is named (``drawSetup`` hides the list)
             pickForced: arena,
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,
             // the key that opens the codex says its name (the codex's own, from the model); no key where the page has no codex
@@ -10419,10 +10418,11 @@
         nodes.setupStats.textContent = reading.stats;
         nodes.setupRoles.disabled = !reading.rolesOn;
         nodes.setupHeroes.value = reading.heroes[reading.hero][0];
-        nodes.setupHeroesRow.hidden = reading.pickForced;   // the arena (擂台): no hero of one's own to name
+        // the arena (擂台): no hero is named -- the list leaves the page, the pools and the packs stay on it
+        nodes.setupHeroes.hidden = !!reading.pickForced;
+        nodes.setupHeroes.disabled = !!reading.pickForced;
         nodes.setupRoles.value = reading.roles[reading.role][0];
         var heroNote = nodes.setupHero;
-        heroNote.hidden = !!reading.pickForced;          // …nor a word of how one is drawn: that is the other modes' rule
         heroNote.replaceChildren();
         reading.heroNote.forEach(function (line) {
             var paragraph = el('p', 'sk-hero-line');
@@ -10445,7 +10445,7 @@
         // the packs of the wild kingdom, and what the mouse says of each; the row is on the page while it is the pool
         // they belong to that is drawn from
         if (nodes.setupPacksRow) {
-            nodes.setupPacksRow.hidden = !!reading.pickForced || !reading.packsShown;     // the arena: the row is the hero row's
+            nodes.setupPacksRow.hidden = !reading.packsShown;
             reading.packs.forEach(function (item, index) {
                 this.setOn(nodes.setupPacks[index], item[2]);
                 nodes.setupPacks[index].title = reading.packNotes[index];

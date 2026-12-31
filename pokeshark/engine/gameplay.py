@@ -3604,6 +3604,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         player.bench_hero_ids = player.bench_hero_ids[1:]
         if disguise := self.state.disguise_by_hero.get(hero_id):
             player.flags["disguise"] = disguise
+        self._skills_dirty = True        # the seat's skills are another hero's now: the listeners stand until told again
         self._append_log(f"{fallen}被击败！{self._hero_name(player)}替其上场。")
 
     def _player_dies(self, player_id: str, killer_id: str | None) -> Generator[Any, Any, None]:
