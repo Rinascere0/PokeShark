@@ -10820,8 +10820,25 @@
                 var slot = el('span', 'sk-arena-slot' + (hero ? ' is-filled' : ''));
                 slot.appendChild(el('span', 'sk-arena-slot-no', String(at + 1)));
                 if (hero) {
-                    slot.appendChild(el('span', 'sk-arena-slot-portrait has-art'));
-                    if (hero.art) slot.firstChild.style.setProperty('--sk-portrait', cssUrl(client.art, hero.art));
+                    // the hero's picture as a candidate's card draws it: the theme's portrait, else the host's sprite
+                    // (the box stood empty for a hero of the wild kingdom until 2026-12-31)
+                    var portrait = el('span', 'sk-arena-slot-portrait');
+                    if (hero.art) {
+                        portrait.classList.add('has-art');
+                        portrait.style.setProperty('--sk-portrait', cssUrl(client.art, hero.art));
+                    } else {
+                        var sprite = spriteOf(hero, client);
+                        if (sprite) {
+                            var img = document.createElement('img');
+                            img.className = 'sk-arena-slot-sprite';
+                            img.alt = '';
+                            img.draggable = false;
+                            img.src = sprite;
+                            img.addEventListener('error', function () { img.remove(); });
+                            portrait.appendChild(img);
+                        }
+                    }
+                    slot.appendChild(portrait);
                     slot.appendChild(el('span', 'sk-arena-slot-name', hero.name));
                 }
                 strip.appendChild(slot);

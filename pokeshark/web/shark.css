@@ -347,8 +347,10 @@
 .sk-arena-slot.is-filled .sk-arena-slot-no { color: var(--sk-highlight); }
 .sk-arena-slot-portrait {
     width: 44px; height: 44px; border-radius: 6px; border: 1px solid var(--sk-border);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
     background: var(--sk-surface) var(--sk-portrait, none); background-position: center top; background-size: cover;
 }
+.sk-arena-slot-sprite { max-width: calc(100% - 6px); max-height: calc(100% - 6px); object-fit: contain; }
 .sk-arena-slot-name { font-size: 12px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sk.has-font .sk-arena-slot-name { font-family: var(--sk-display); }
 
