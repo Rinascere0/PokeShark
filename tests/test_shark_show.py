@@ -49,6 +49,8 @@ from tests.test_shark_presenter import walk
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "pokeshark" / "web" / "shark.js"
 KIT = ROOT / "pokeshark" / "themes" / "sanguosha" / "art" / "fx"
+PACK = KIT / "r2"
+"""The second pack of the show (2026-12-29, the user's PokeShark_BattleFX_R2): a directory of its own under the kit."""
 BASE_SEED = 20261207
 DUEL = {"mode": "duel", "difficulty": "medium", "seed": BASE_SEED, "hero_pool": "standard"}
 FIVE = {"mode": "five_player_identity", "difficulty": "medium", "seed": BASE_SEED, "hero_pool": "wild"}
@@ -143,7 +145,7 @@ class KitTests(unittest.TestCase):
         the kit's file with the address of each file in the place of its path."""
         self.assertIsNone(presenter.find_fx(None))
         self.assertEqual(self.kit, presenter.find_fx(self.theme.directory))
-        self.assertEqual(sorted(self.kit), ["manifest", "sfx", "textures"])
+        self.assertEqual(sorted(self.kit), ["manifest", "r2", "sfx", "textures"])
         self.assertEqual((len(self.kit["manifest"]), len(self.kit["textures"]), len(self.kit["sfx"])), (29, 8, 12))
         self.assertEqual(sorted(self.kit["manifest"]), sorted(self.manifest))
         for effect_id, entry in self.kit["manifest"].items():
@@ -167,6 +169,65 @@ class KitTests(unittest.TestCase):
                 data = self.theme.art_path(address).read_bytes()
                 self.assertEqual((data[:4], data[8:12]), (b"RIFF", b"WAVE"))
                 self.assertEqual(struct.unpack("<HHIIHH", data[20:36]), (1, 1, 44100, 88200, 2, 16))   # PCM, mono, 44.1 kHz, 16 bits
+
+    def test_the_second_pack_is_what_stands_in_the_theme_s_fx_r2_directory(self):
+        """The second pack as the user gave it (``~/poke/PokeShark_BattleFX_R2``, 2026-12-29): a directory of its own under
+        the first kit's, with a catalog of its own.  ``atlases`` -- 15, each 1024 x 768 in RGBA, 4 columns and 3 rows of
+        frames of 256 x 256; by its ``kind`` one that plays once (5), one that loops (9) or the snowflakes (twelve styles,
+        never an animation); blended ``lighter`` or -- what has to darken -- ``source-over`` --, ``textures`` (7, of the sizes
+        the catalog names) and ``audio`` (7: mono 44.1 kHz of 16 bits).  What the theme has of it is the pack's file with the
+        address of each file in the place of its path, under ``r2`` of the first kit, and the first kit's tables are as they
+        were (the second pack's ``grass`` and ``mist`` do not replace the first kit's ``grass`` and ``fog``).  The catalog and
+        the atlas table beside it are nobody's to fetch.  (That every frame keeps 16 px clear at its edges, that a loop's
+        last frame leads back to its first, that what tiles has no seam and that every sample is as the catalog says was
+        checked once on the day with the pack's own test, read as data: it needs Pillow and NumPy, which the suite does
+        not.)"""
+        pack, kit = self.kit["r2"], self.kit
+        catalog = json.loads((PACK / "catalog.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(pack), ["atlases", "sfx", "textures"])
+        self.assertEqual((len(pack["atlases"]), len(pack["textures"]), len(pack["sfx"])), (15, 7, 7))
+        for group, named in (("atlases", "atlases"), ("textures", "textures"), ("sfx", "audio")):
+            self.assertEqual(sorted(pack[group]), sorted(catalog[named]))
+            for item_id, entry in pack[group].items():
+                with self.subTest(**{group: item_id}):
+                    given = catalog[named][item_id]
+                    self.assertEqual(entry, {**given, "file": f"art/fx/r2/{given['file']}"})
+                    path = self.theme.art_path(entry["file"])
+                    self.assertEqual(path, PACK / given["file"])
+                    data = path.read_bytes()
+                    if group == "sfx":
+                        self.assertEqual((data[:4], data[8:12]), (b"RIFF", b"WAVE"))
+                        self.assertEqual(struct.unpack("<HHIIHH", data[20:36]), (1, 1, 44100, 88200, 2, 16))   # PCM, mono, 44.1 kHz, 16 bits
+                    else:
+                        self.assertEqual(png_size(path), (1024, 768) if group == "atlases" else (given["width"], given["height"]))
+                        self.assertEqual(data[24:26], b"\x08\x06")            # 8 bits a sample, RGBA
+        atlases = pack["atlases"]
+        self.assertEqual({name: entry["kind"] for name, entry in atlases.items() if entry["kind"] != "loop"},
+                         {"chain_break": "once", "chain_lock": "once", "rock_strike": "once", "spike_strike": "once",
+                          "toxic_strike": "once", "snowflakes": "variants"})
+        self.assertEqual(sum(entry["kind"] == "loop" for entry in atlases.values()), 9)
+        for name, entry in atlases.items():
+            with self.subTest(atlas=name):
+                self.assertEqual({key: entry[key] for key in ("width", "height", "frameWidth", "frameHeight", "columns", "rows", "frames", "anchor")},
+                                 {"width": 1024, "height": 768, "frameWidth": 256, "frameHeight": 256, "columns": 4, "rows": 3, "frames": 12, "anchor": "target"})
+                self.assertEqual(entry["loop"], entry["kind"] == "loop")
+                self.assertIn(entry["blend"], ("lighter", "source-over"))
+                self.assertEqual(len(entry["pivot"]), 2)
+                if entry["kind"] == "variants":
+                    self.assertEqual(entry["durationMs"], 0)               # a style is chosen, never a frame by time
+                else:
+                    self.assertGreater(entry["durationMs"], 0)
+        self.assertEqual([name for name, entry in atlases.items() if entry["blend"] == "source-over"], ["haze"])
+        self.assertEqual(sorted(name for name, entry in pack["textures"].items() if entry["blend"] == "source-over"),
+                         ["chain_strip", "dust_cloud", "rain_clouds"])
+        # no name is had twice where the two tables differ in what it is: an atlas of the second pack is not a texture of the first
+        self.assertFalse(set(atlases) & set(kit["manifest"]))
+        self.assertEqual(set(pack["textures"]) & set(kit["textures"]), {"grass"})
+        self.assertEqual((len(kit["manifest"]), len(kit["textures"]), len(kit["sfx"])), (29, 8, 12))
+        # what the pack says of itself is carried by the form, never asked for as a file
+        self.assertIsNone(self.theme.art_path("art/fx/r2/catalog.json"))
+        self.assertIsNone(self.theme.art_path("art/fx/r2/manifest.json"))
+        self.assertIn("art/fx/r2/atlases/flame.png", self.theme.addresses())
 
     def test_a_theme_without_the_kit_or_with_a_broken_one_has_none_and_what_is_not_there_is_not_had(self):
         bare = Theme({"id": "x", "name": "x"})
@@ -202,6 +263,9 @@ class KitTests(unittest.TestCase):
         self.assertIsNot(form["fx"]["manifest"], self.kit["manifest"])
         form["fx"]["manifest"]["slash"]["durationMs"] = 1
         self.assertEqual(self.kit["manifest"]["slash"]["durationMs"], self.manifest["slash"]["durationMs"])
+        form["fx"]["r2"]["atlases"]["flame"]["durationMs"] = 1
+        self.assertEqual(self.kit["r2"]["atlases"]["flame"]["durationMs"], 600)
+        self.assertIsNot(form["fx"]["r2"], self.kit["r2"])
         self.assertNotIn("fx", reel(DUEL)[0])
         self.assertNotIn("fx", self.theme.data)
 
@@ -223,7 +287,7 @@ class TablesTests(unittest.TestCase):
     def test_the_tables_name_what_the_data_has(self):
         tables = self.tables
         kinds = {kind.kind_id: kind for kind in card_data.CARD_KINDS}
-        keys = ("cut", "duel", "self", "centre", "volley", "wave", "mark", "link", "tipsy", "landed", "over", "atEffect", "sound",
+        keys = ("cut", "duel", "self", "centre", "volley", "wave", "mark", "link", "aim", "tipsy", "landed", "over", "atEffect", "sound",
                 "weather", "terrain", "hazard", "aura", "mist")
         """what a line of the table of the cards says (``Show`` reads nothing else of it)"""
         for kind_id, spec in tables["CARD_FX"].items():
@@ -267,27 +331,34 @@ class TablesTests(unittest.TestCase):
         self.assertEqual(read, ["fire"] * len(KINDS) + ["thunder"] * len(KINDS) + [None] * (len(SENTENCES) - 2 * len(KINDS)))
 
     def test_what_is_played_is_in_the_kit(self):
-        """Every effect of the tables and of the script's own code is in the manifest, every texture is one of the eight,
-        and every sound the script asks for -- by its table or by its code -- is one of the twelve: a name the kit has not
-        would be played nowhere, and nothing would say so."""
+        """Every effect of the tables and of the script's own code is in the manifest -- the first kit's or the second
+        pack's (2026-12-29) --, every texture is one of the eight, and every sound the script asks for -- by its table or
+        by its code -- is one of the twelve or one of the second pack's: a name the kit has not would be played nowhere,
+        and nothing would say so."""
         tables, kit = self.tables, self.kit
         manifest, textures, sounds = set(kit["manifest"]), set(kit["textures"]), set(kit["sfx"])
+        pack = kit["r2"]
+        atlases, voices = manifest | set(pack["atlases"]), sounds | set(pack["sfx"])
         named = set()
         for spec in list(tables["CARD_FX"].values()) + list(tables["SKILL_FX"].values()):
             named.update(value for value in spec.values() if isinstance(value, str) and value not in sounds)
         for style in tables["HERO_FX"].values():
             named.update(style[name] for name in ("before", "flight") if name in style)
-        self.assertLessEqual(named, manifest, sorted(named - manifest))
+        self.assertLessEqual(named, atlases, sorted(named - atlases))
         self.assertEqual(set(tables["WEATHER_FX"].values()) | set(tables["TERRAIN_FX"].values()), textures)
-        self.assertEqual(set(tables["FX_SOUNDS"]), sounds)
+        # every sound of the first kit has its volume, and no other is named -- but the iron chain's two of the second pack
+        # (its other five -- the duel's fire and the weather's loops -- come with the fourth batch)
+        self.assertEqual(set(tables["FX_SOUNDS"]), sounds | {"chain_lock", "chain_break", "duel_ignite"})
+        self.assertLessEqual({"chain_lock", "chain_break"}, set(pack["sfx"]))
         self.assertTrue(all(0 < volume <= 0.5 for volume in tables["FX_SOUNDS"].values()))
         text = SCRIPT.read_text(encoding="utf-8")
         played = set(re.findall(r"\.(?:play|at|atMiddle)\((?:[^,()]+,\s*)?'([a-z_]+)'", text))
         self.assertLessEqual({"fire", "thunder", "impact", "negate", "victory", "faint"}, played)
-        self.assertLessEqual(played, manifest, sorted(played - manifest))
-        self.assertEqual(set(re.findall(r"\.stroke\('([a-z_]+)'", text)), {"link", "ring", "sparks"})
+        self.assertLessEqual(played, atlases, sorted(played - atlases))
+        self.assertLessEqual({"chain_lock", "chain_break"}, set(played) & set(pack["atlases"]))
+        self.assertEqual(set(re.findall(r"\.stroke\('([a-z_]+)'", text)), {"link", "ring", "sparks", "arc"})    # ``arc``: the chain's conduction
         heard = set(re.findall(r"\.sound\('([a-z_]+)'", text)) | set(re.findall(r"sound: '([a-z_]+)'", text))
-        self.assertLessEqual(heard, sounds, sorted(heard - sounds))
+        self.assertLessEqual(heard, voices, sorted(heard - voices))
 
 
 DRIVER = r"""
@@ -298,8 +369,12 @@ var PokeShark = globalThis.PokeShark, SHOW = PokeShark.show;
 var BREATH = 1500;
 /* how far the show's clock runs on between two stops of the bridge (no effect of the kit lasts longer) */
 function named(job) {
-    /* a job of the canvas over the table as a line: what is played, and the seat it is played on where it is one's */
-    return (job.effect ? 'effect ' + job.effect : job.stroke ? 'stroke ' + job.stroke : 'word ' + job.text) + (job.seat ? ' @' + job.seat : '');
+    /* a job of the canvas over the table as a line: what is played, and the seat it is played on where it is one's.  A job
+       that carries a sound says it (``!``: heard once as its first frame is drawn -- the burst that lands with a card on the
+       pile), and the crosses of a recovery say how many they are (the second round) */
+    var what = job.effect ? 'effect ' + job.effect : job.stroke ? 'stroke ' + job.stroke : job.text ? 'word ' + job.text
+             : job.crosses ? 'crosses ' + SHOW.BattleFx.prototype.crossCount(job.crosses) : 'nothing';
+    return what + (job.seat ? ' @' + job.seat : '') + (job.sound ? ' !' + job.sound : '');
 }
 
 function clientOf(kept, sent) {
@@ -725,27 +800,27 @@ DUEL_SHOWN = {
     17: ' / card_move',
     20: 'effect slash @P1 | effect impact @P1 | word −1 @P1 / slash impact',
     26: ' / card_move',
-    29: 'effect shatter @AI1 / shatter',
+    29: 'effect shatter !shatter /',
     32: ' / card_move',
-    35: 'effect shatter @AI1 / shatter',
+    35: 'effect shatter !shatter /',
     38: ' / equip',
-    46: 'effect dodge @AI1 / dodge',
+    46: ' / dodge',
     50: ' / card_move',
     52: 'effect wave @P1 / card_move',
     54: 'effect negate @P1 | word 无懈 @P1 / shield',
     58: ' / equip',
-    64: 'effect dodge @AI1 / dodge',
+    64: ' / dodge',
     72: 'effect slash @AI1 | effect impact @AI1 | word −1 @AI1 / slash impact',
     75: ' / card_move',
-    77: 'effect shatter @AI1 / shatter',
-    82: 'effect shatter @AI1 / shatter',
-    86: 'effect heal @AI1 / heal',
-    87: 'word +1 @AI1 /',
+    77: 'effect shatter !shatter /',
+    82: 'effect shatter !shatter /',
+    86: ' / heal',
+    87: 'crosses 4 @AI1 | word +1 @AI1 /',
     89: ' / equip',
-    94: 'effect dodge @P1 / dodge',
+    94: ' / dodge',
     101: 'effect thunder @AI1 | effect impact @AI1 | word −1 @AI1 / thunder impact',
     104: ' / card_move',
-    106: 'effect shatter @AI1 / shatter',
+    106: 'effect shatter !shatter /',
     110: 'effect card_summon @AI1 / card_move',
     113: ' / equip',
     117: 'effect thunder @P1 | effect impact @P1 | word −1 @P1 / thunder impact',
@@ -759,11 +834,11 @@ DUEL_SHOWN = {
     144: 'word 跳过阶段 @AI1 /',
     145: ' / card_move',
     148: ' / card_move',
-    150: 'effect shatter @AI1 / shatter',
+    150: 'effect shatter !shatter /',
     154: ' / card_move',
     156: ' / equip',
     160: ' / card_move',
-    161: 'effect duel | effect impact @P1 | word −1 @P1 / impact',
+    161: 'effect duel @P1 | word −1 @P1 / impact',
     162: 'effect faint @P1 /',
 }
 
@@ -782,42 +857,42 @@ FIVE_SHOWN = {
     26: 'effect negate @AI4 | word 无懈 @AI4 / shield',
     27: 'effect negate @AI3 | word 无效 @AI3 / shield',
     29: ' / card_move',
-    30: 'effect duel | effect impact @AI4 | word −1 @AI4 | word x2 @AI1 / impact',
+    30: 'effect duel @AI4 | word −1 @AI4 | word x2 @AI1 / impact',
     35: 'effect slash @P1 | effect impact @P1 | word −1 @P1 / slash impact',
     38: ' / equip',
     41: 'effect impact @P1 | word −1 @P1 / impact',
-    44: 'effect heal @P1 / heal',
-    45: 'word +1 @P1 /',
-    47: 'effect heal @P1 / heal',
-    48: 'word +1 @P1 /',
+    44: ' / heal',
+    45: 'crosses 4 @P1 | word +1 @P1 /',
+    47: ' / heal',
+    48: 'crosses 4 @P1 | word +1 @P1 /',
     50: 'effect card_summon @P1 / card_move',
     53: 'effect card_summon @P1 / card_move',
     57: 'effect fire @AI4 | effect impact @AI4 | word −1 @AI4 / fire impact',
     58: 'effect faint @AI4 /',
     60: 'effect card_summon @P1 / card_move',
     63: ' / card_move',
-    64: 'effect duel | effect impact @AI3 | word −1 @AI3 | word x2 @P1 / impact',
+    64: 'effect duel @AI3 | word −1 @AI3 | word x2 @P1 / impact',
     68: 'effect fire @P1 /',
-    70: 'effect dodge @AI3 / dodge',
+    70: ' / dodge',
     76: 'effect negate @AI3 | word 无效 @AI3 / shield',
     78: 'effect wave @AI2 | effect wave @P1 | effect wave @AI3 / card_move',
     79: 'effect impact @AI2 | word −1 @AI2 / impact',
     81: ' / slash',
     82: 'effect impact @AI3 | word −1 @AI3 | word x2 @AI1 / impact',
-    87: 'effect dodge @AI1 / dodge',
+    87: ' / dodge',
     90: ' / equip',
     93: 'effect armor @AI2 / shield',
     96: 'effect fire @P1 /',
-    98: 'effect dodge @AI2 / dodge',
+    98: ' / dodge',
     103: ' / card_move',
-    104: 'effect shatter @AI3 / shatter',
+    104: 'effect shatter !shatter /',
     109: 'effect negate @AI3 | word 无效 @AI3 / shield',
     111: 'effect armor @AI2 / shield',
     114: 'effect slash @AI3 | effect impact @AI3 | stroke sparks @AI3 | word −1 @AI3 / slash impact',
     118: 'effect fire @P1 /',
     120: 'effect slash @AI2 | stroke sparks @AI2 | effect armor @AI2 | word 护甲 @AI2 / slash shield',
     123: ' / card_move',
-    125: 'effect shatter @AI1 / shatter',
+    125: 'effect shatter !shatter /',
     132: 'effect negate @AI3 | word 无效 @AI3 / shield',
     134: ' / equip',
     137: 'effect armor @AI2 / shield',
@@ -837,15 +912,15 @@ BRANCH_SHOWN = {
         796: 'effect fury @AI2 /',                                # (猫头夜鹰 uses the 酒 it showed: its glow -- the kit has no sound for it)
         800: 'stroke ring /',                                     # 水晶灯火灵 judges it: a spade 2 to 9
         801: 'effect thunder @AI3 | effect impact @AI3 | word −1 @AI3 / thunder impact',   # the bolt from above, the burst, the number
-        803: 'effect heal @AI3 / heal',
-        804: 'word +1 @AI3 /',
+        803: ' / heal',
+        804: 'crosses 4 @AI3 | word +1 @AI3 /',
         806: ' / card_move'}),
     "arrows": (44, 58, {
         44: 'effect arrows | effect arrows | effect arrows | effect arrows / card_move',   # a flight to each of the four
-        45: 'effect dodge @AI3 / dodge',
+        45: ' / dodge',
         46: 'effect impact @P1 | word −1 @P1 / impact',          # I have no 闪: the burst and the number
-        47: 'effect dodge @AI1 / dodge',
-        48: 'effect dodge @AI4 / dodge',
+        47: ' / dodge',
+        48: ' / dodge',
         51: 'stroke ring /',
         52: 'stroke ring /',
         54: 'effect card_summon @AI3 / card_move',
@@ -853,11 +928,11 @@ BRANCH_SHOWN = {
         58: 'effect impact @P1 | word −1 @P1 / impact'}),
     "duel": (1102, 1114, {
         1102: ' / card_move',
-        1105: 'effect duel / slash',                              # 吕布's first 杀
-        1106: 'effect duel / slash',                              # 华佗's first
-        1107: 'effect duel / slash',                              # 华佗's second
-        1110: 'effect duel / slash',                              # 吕布's second
-        1111: 'effect duel | effect impact @AI1 | word −1 @AI1 / impact'}),   # 华佗 has no third: the loser takes the blow
+        1105: ' / slash',                                        # 吕布's first 杀: nothing bursts (the picture shakes)
+        1106: ' / slash',                                        # 华佗's first
+        1107: ' / slash',                                        # 华佗's second
+        1110: ' / slash',                                        # 吕布's second
+        1111: 'effect duel @AI1 | word −1 @AI1 / impact'}),   # 华佗 has no third: the loser takes the blow
     "jiu": (969, 975, {
         969: 'effect fury @P1 /',
         975: ' / card_move'}),
@@ -881,16 +956,16 @@ STATE_SHOWN = {
     # 'what is asked for on the canvas / what is heard ; what the seats' cards are asked to do ; what banners are asked for'
     "duel": (DUEL, [(1, 3), (45, 47), (86, 88)], {
         2: 'effect thunder @P1 | effect impact @P1 | word −1 @P1 / thunder impact ; stung @P1 ;',       # a blow: the card is asked to recoil
-        46: 'effect dodge @AI1 / dodge ; dodging @AI1 ;',                                               # a 闪: the side-step
-        86: 'effect heal @AI1 / heal ; ;',
-        87: 'word +1 @AI1 / ; recovering @AI1 ;'}),                                                     # vigour back: the card breathes up
+        46: ' / dodge ; dodging @AI1 ;',                                                                # a 闪: its picture moves, on the canvas (no job)
+        86: ' / heal ; ;',
+        87: 'crosses 4 @AI1 | word +1 @AI1 / ; ;'}),                                                    # vigour back: the crosses and the number; no motion
     "five": (FIVE, [(1, 3), (44, 46), (57, 59), (86, 88), (119, 121), (140, 141)], {
         2: 'effect slash @AI4 | effect armor @AI4 | word 护甲 @AI4 / slash shield ; stung @AI4 ;',
-        44: 'effect heal @P1 / heal ; ;',
-        45: 'word +1 @P1 / ; recovering @P1 ;',
+        44: ' / heal ; ;',
+        45: 'crosses 4 @P1 | word +1 @P1 / ; ;',
         57: 'effect fire @AI4 | effect impact @AI4 | word −1 @AI4 / fire impact ; stung @AI4 ;',
         58: 'effect faint @AI4 / ; falling @AI4 ;',                                                    # the seat is down: its card falls
-        87: 'effect dodge @AI1 / dodge ; dodging @AI1 ;',
+        87: ' / dodge ; dodging @AI1 ;',
         120: 'effect slash @AI2 | stroke sparks @AI2 | effect armor @AI2 | word 护甲 @AI2 / slash shield ; stung @AI2 ;',
         140: 'effect slash @AI3 | effect impact @AI3 | stroke sparks @AI3 | word −1 @AI3 / slash impact ; stung @AI3 ;',
         141: 'effect faint @AI3 | effect victory / awaken ; falling @AI3 ; grand 你赢了'}),
@@ -908,14 +983,14 @@ STATE_SHOWN = {
         84: 'effect faint @P1 / ; falling @P1 ;'}),
     "awaken": (STATE_SETUPS["awaken"], [(69, 73)], {
         69: ' / card_move ; ;',
-        70: 'effect duel | effect impact @P1 | word −1 @P1 | word x2 @AI4 / impact ; stung @P1 ;',
-        71: 'effect heal @P1 | word +3 @P1 | effect awaken @P1 / heal awaken ; recovering @P1 ; local 绝处逢生 / grand 猛火 (烈焰猴)'}),
+        70: 'effect duel @P1 | word −1 @P1 | word x2 @AI4 / impact ; stung @P1 ;',
+        71: 'crosses 6 @P1 | word +3 @P1 | effect awaken @P1 / heal awaken ; ; local 绝处逢生 / grand 猛火 (烈焰猴)'}),      # +3 as its most grew: still a recovery, six crosses
     "limited": (STATE_SETUPS["limited"], [(92, 96), (103, 107)], {
         94: 'effect negate @AI2 | word 无效 @AI2 / shield ; ; centre 沙狱',
         96: ' / equip ; ;',
         105: ' / ; ; centre 不屈 / centre 不屈',
-        106: 'effect heal @AI4 / heal ; ;',
-        107: 'word +1 @AI4 / ; recovering @AI4 ;'}),
+        106: ' / heal ; ;',
+        107: 'crosses 4 @AI4 | word +1 @AI4 / ; ;'}),
     "mission": (STATE_SETUPS["mission"], [(502, 504)], {
         502: ' / card_move ; ;',
         503: ' / ; ; centre 理想 (使命未成)'}),
@@ -1045,8 +1120,10 @@ class BridgeTests(unittest.TestCase):
                 self.assertEqual(step["open"]["told"][target], "spared")
 
     def test_a_dodge_is_a_dodge_and_no_cut(self):
-        """A 闪 in answer to a 杀: the dodge over the seat that got out of the way and the sound of it -- no burst, no
-        number, neither there nor until the use is over.  A 杀 played in answer to a 南蛮入侵 is heard, and is no dodge."""
+        """A 闪 in answer to a 杀: the seat's card is asked to dodge and the sound of it -- no burst, no number, neither
+        there nor until the use is over.  (Until the second round an effect stood over the seat with it; since then the show
+        of a 闪 is its picture alone stepping aside on the canvas, which the bridge -- a page of no place -- cannot hold: what
+        the copy does is ``tests/test_shark_show_r2.py``.)  A 杀 played in answer to a 南蛮入侵 is heard, and is no dodge."""
         for (models, steps), (dodges, answers) in zip(self.games(), ((3, 1), (3, 2))):
             seen = [0, 0]
             for index, step in enumerate(steps):
@@ -1058,7 +1135,8 @@ class BridgeTests(unittest.TestCase):
                     seen[0] += 1
                     with self.subTest(stop=step["stop"]):
                         self.assertIn(open_["kind"], ("sha", "sha_fire", "sha_thunder", "arrows"))
-                        self.assertEqual(self.effects(step), [f"effect dodge @{step['actor']}"])
+                        self.assertEqual(self.effects(step), [])                       # nothing is played over the seat
+                        self.assertIn(f"dodging @{step['actor']}", step["moved"])        # the picture alone steps aside
                         self.assertEqual(self.words(step), [])
                         self.assertEqual(step["heard"], ["dodge"])
                         self.assertEqual(step["open"]["told"][step["actor"]], "dodged")
@@ -1191,8 +1269,9 @@ class BridgeTests(unittest.TestCase):
         lies on but a breath of fog until it is judged: passed on, it is the fog over the next seat and no blow; striking,
         it is the bolt from above with the burst and the number -- read off the rules' own sentence of the blow (雷属性),
         for no use is open turns after the card was laid on the seat and the stage holds another card.  A 万箭齐发: a
-        flight to every target, and each comes out as the rules say of it alone.  A 决斗: every 杀 answered is the clash
-        between the two, and the one left without it takes the blow.  A 酒: its glow over the seat that used it."""
+        flight to every target, and each comes out as the rules say of it alone.  A 决斗 (the second round's spec, 3.4): every
+        杀 answered asks for nothing on the canvas -- no star between the two --, and the one left without it takes ONE blow: the
+        kit's golden star on its own card, the general burst not added.  A 酒: its glow over the seat that used it."""
         for name, (first, last, pinned) in BRANCH_SHOWN.items():
             models = reel(BRANCH_SETUPS[name])
             steps = _bridge([models])["steps"][first:last + 1]
@@ -1246,15 +1325,15 @@ class BridgeTests(unittest.TestCase):
             seat = lambda at, who: next(seat for seat in models[at]["seats"] if seat["id"] == who)   # noqa: E731
             banners = [(step["stop"], " / ".join(step["banners"])) for step in steps if step["banners"]]
             if name == "duel":
-                self.assertEqual(motions(steps), {"stung": 8, "dodging": 3, "recovering": 1, "falling": 1})
+                self.assertEqual(motions(steps), {"stung": 8, "dodging": 3, "falling": 1})
                 self.assertEqual(banners[:4], [(13, "local 制衡"), (23, "local 制衡"), (26, "local 奇袭"), (32, "local 奇袭")])
             elif name == "five":
-                self.assertEqual(motions(steps), {"stung": 13, "recovering": 2, "falling": 2, "dodging": 3})
+                self.assertEqual(motions(steps), {"stung": 13, "falling": 2, "dodging": 3})
                 self.assertEqual(banners[:4], [(19, "local 专爱"), (29, "local 专爱"), (41, "centre 时律 / local 厚脂"),
                                                (68, "local 升拳 / local 升拳")])
             elif name == "turned":
                 self.assertEqual([seat(at, "AI3")["turned"] for at in (146, 147, 193, 194)], [False, True, True, False])
-                self.assertEqual(motions(steps), {"dodging": 13, "stung": 21, "falling": 2, "recovering": 11, "flipping": 2})
+                self.assertEqual(motions(steps), {"dodging": 13, "stung": 21, "falling": 2, "flipping": 2})
             elif name == "pile":
                 breath = lambda at: len(next(pile for pile in seat(at, "P1")["piles"] if pile["name"] == "气")["cards"])   # noqa: E731
                 self.assertEqual([breath(at) for at in (256, 257, 302, 303)], [1, 2, 2, 3])

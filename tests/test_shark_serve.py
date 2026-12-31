@@ -176,10 +176,24 @@ class ServeTests(unittest.TestCase):
                 self.assertEqual(given, kind)
                 self.assertEqual(head["cache-control"], "no-cache")
         self.assertEqual(get(self.port, "HEAD", serve.ART + kit["sfx"]["impact"])[::2], (200, b""))
+        # the second pack of the show (2026-12-29) is served the same way, by the addresses its own catalog gives; what it
+        # says of itself -- the catalog, and the atlas table beside it -- travels in the form
+        second = kit["r2"]
+        self.assertEqual((len(second["atlases"]), len(second["textures"]), len(second["sfx"])), (15, 7, 7))
+        for address, kind in ((second["atlases"]["flame"]["file"], "image/png"), (second["textures"]["sun_rays"]["file"], "image/png"),
+                              (second["sfx"]["amb_rain"]["file"], "audio/wav")):
+            with self.subTest(address=address):
+                self.assertTrue(address.startswith("art/fx/r2/"), address)
+                path, given = server.art_file(address)
+                status, head, body = get(self.port, "GET", serve.ART + address)
+                self.assertEqual((status, head["content-type"], body), (200, kind, path.read_bytes()))
+                self.assertEqual(given, kind)
         for address in ("art/nope.png", "art/../serve.py", "art/card/../../serve.py", "art/%2e%2e/serve.py", "art/presenter.py",
                         "art", "art/", "ART/table.png", "art//table.png", "art/card/tao.png;x", "art/table.jpg",
                         "art/faces.json",                   # what it says of the faces the model carries: not a file a page asks for
-                        "art/fx/manifest.json", "art/fx", "art/fx/atlases", "art/fx/atlases/nope.png", "art/fx/sfx/../manifest.json"):
+                        "art/fx/manifest.json", "art/fx", "art/fx/atlases", "art/fx/atlases/nope.png", "art/fx/sfx/../manifest.json",
+                        "art/fx/r2/catalog.json", "art/fx/r2/manifest.json", "art/fx/r2", "art/fx/r2/atlases/nope.png",
+                        "art/fx/r2/sfx/../catalog.json"):
             with self.subTest(address=address):
                 self.assertEqual(get(self.port, "GET", serve.ART + address)[0], 404)
         self.assertEqual((server.art_file("art/table.png", presenter.Theme({"id": "x", "name": "x"})),

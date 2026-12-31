@@ -439,6 +439,411 @@
    "shield": "art/fx/sfx/shield.wav",
    "slash": "art/fx/sfx/slash.wav",
    "thunder": "art/fx/sfx/thunder.wav"
+  },
+  "r2": {
+   "atlases": {
+    "snowflakes": {
+     "file": "art/fx/r2/atlases/snowflakes.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "variants",
+     "durationMs": 0,
+     "loop": false,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "chain_break": {
+     "file": "art/fx/r2/atlases/chain_break.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "once",
+     "durationMs": 450,
+     "loop": false,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "chain_lock": {
+     "file": "art/fx/r2/atlases/chain_lock.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "once",
+     "durationMs": 500,
+     "loop": false,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "flame": {
+     "file": "art/fx/r2/atlases/flame.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 600,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.82
+     ],
+     "blend": "lighter"
+    },
+    "stealth_rock": {
+     "file": "art/fx/r2/atlases/stealth_rock.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 1200,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "spikes": {
+     "file": "art/fx/r2/atlases/spikes.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 1000,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "toxic_spikes": {
+     "file": "art/fx/r2/atlases/toxic_spikes.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 1200,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "sticky_web": {
+     "file": "art/fx/r2/atlases/sticky_web.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 1200,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "haze": {
+     "file": "art/fx/r2/atlases/haze.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 1200,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "source-over"
+    },
+    "rock_strike": {
+     "file": "art/fx/r2/atlases/rock_strike.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "once",
+     "durationMs": 450,
+     "loop": false,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "spike_strike": {
+     "file": "art/fx/r2/atlases/spike_strike.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "once",
+     "durationMs": 420,
+     "loop": false,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "toxic_strike": {
+     "file": "art/fx/r2/atlases/toxic_strike.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "once",
+     "durationMs": 480,
+     "loop": false,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "mist": {
+     "file": "art/fx/r2/atlases/mist.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 1200,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "safeguard": {
+     "file": "art/fx/r2/atlases/safeguard.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 1200,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    },
+    "heal_bell": {
+     "file": "art/fx/r2/atlases/heal_bell.png",
+     "width": 1024,
+     "height": 768,
+     "frameWidth": 256,
+     "frameHeight": 256,
+     "columns": 4,
+     "rows": 3,
+     "frames": 12,
+     "kind": "loop",
+     "durationMs": 1200,
+     "loop": true,
+     "anchor": "target",
+     "pivot": [
+      0.5,
+      0.5
+     ],
+     "blend": "lighter"
+    }
+   },
+   "textures": {
+    "sun_rays": {
+     "file": "art/fx/r2/textures/sun_rays.png",
+     "width": 1024,
+     "height": 1024,
+     "tile": "none",
+     "blend": "lighter",
+     "pivot": [
+      1,
+      0
+     ]
+    },
+    "rain_clouds": {
+     "file": "art/fx/r2/textures/rain_clouds.png",
+     "width": 1024,
+     "height": 256,
+     "tile": "x",
+     "blend": "source-over",
+     "pivot": [
+      0.5,
+      0
+     ]
+    },
+    "dust_cloud": {
+     "file": "art/fx/r2/textures/dust_cloud.png",
+     "width": 512,
+     "height": 512,
+     "tile": "none",
+     "blend": "source-over",
+     "pivot": [
+      0.5,
+      0.5
+     ]
+    },
+    "grass": {
+     "file": "art/fx/r2/textures/grass.png",
+     "width": 512,
+     "height": 512,
+     "tile": "xy",
+     "blend": "lighter",
+     "pivot": [
+      0.5,
+      0.5
+     ]
+    },
+    "electric_grid": {
+     "file": "art/fx/r2/textures/electric_grid.png",
+     "width": 512,
+     "height": 512,
+     "tile": "xy",
+     "blend": "lighter",
+     "pivot": [
+      0.5,
+      0.5
+     ]
+    },
+    "psychic_sigil": {
+     "file": "art/fx/r2/textures/psychic_sigil.png",
+     "width": 1024,
+     "height": 1024,
+     "tile": "none",
+     "blend": "lighter",
+     "pivot": [
+      0.5,
+      0.5
+     ]
+    },
+    "chain_strip": {
+     "file": "art/fx/r2/textures/chain_strip.png",
+     "width": 512,
+     "height": 96,
+     "tile": "x",
+     "blend": "source-over",
+     "pivot": [
+      0.5,
+      0.5
+     ]
+    }
+   },
+   "sfx": {
+    "chain_lock": {
+     "file": "art/fx/r2/sfx/chain_lock.wav",
+     "durationMs": 420,
+     "loop": false
+    },
+    "chain_break": {
+     "file": "art/fx/r2/sfx/chain_break.wav",
+     "durationMs": 470,
+     "loop": false
+    },
+    "duel_ignite": {
+     "file": "art/fx/r2/sfx/duel_ignite.wav",
+     "durationMs": 730,
+     "loop": false
+    },
+    "amb_rain": {
+     "file": "art/fx/r2/sfx/amb_rain.wav",
+     "durationMs": 8000,
+     "loop": true
+    },
+    "amb_wind_sand": {
+     "file": "art/fx/r2/sfx/amb_wind_sand.wav",
+     "durationMs": 8000,
+     "loop": true
+    },
+    "amb_wind_snow": {
+     "file": "art/fx/r2/sfx/amb_wind_snow.wav",
+     "durationMs": 8000,
+     "loop": true
+    },
+    "amb_electric": {
+     "file": "art/fx/r2/sfx/amb_electric.wav",
+     "durationMs": 8000,
+     "loop": true
+    }
+   }
   }
  },
  "modes": [
