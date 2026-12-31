@@ -8,6 +8,10 @@
    Client decides what a click or the clock answers (it talks through the send it is given, and waits with the
    clock it is given); the rest draws a reading into the element and connects the WebSocket.
 
+   The battle's show (2026-12-29, the user's kit PokeShark_BattleFX) is a fourth part of the drawing one, with rules of
+   its own: Show reads the model and plays, on two canvases and through WebAudio, only what the rules confirmed -- never
+   a guess, never a wait.  tests/test_shark_show.py holds it to the kit, to the data and to whole games.
+
    The rules of what a click comes to -- which cards of the hand, which seats and which skills can be clicked, what
    the hint over the hand says, what the keys answer -- are written once in pokeshark/presenter.py for the desktop
    page; plan(), Choice() and the functions around them here are that one, function by function, and
@@ -1989,8 +1993,6 @@
         this.status = '';                       // what the server says of itself, or that it is gone
         this.stageCards = [];                   // the cards of the action shown before this one
         this.bubbles = {};                      // how much vigour a seat lost, for a moment, by seat
-        this.vigour = {};                       // the vigour of every seat as the model before showed it
-        this.hits = {};                         // what every seat lost (above zero) or gained since then, by seat, until the page shows it
         this.lines = [];                        // the log as it is shown
         this.lastSetup = null;
         this.answered = -1;                     // the request answered last, until the next model comes
@@ -2015,6 +2017,12 @@
         // 简易版 (2026-12-29, the user's word: 牌面不显示绘画，只有牌名的字): on, every card of the page is drawn as
         // paper -- the words on it, no picture of the theme (``placeFace``; ui/art.py, ``Art.simple``, on the desktop)
         this.simple = String(this.read('simple', '0')) === '1';
+        this.show = readShowSettings(this);
+        /** The show of the battle (2026-12-29, the FX kit; ``Show`` of the drawing part): its level -- 标准, 沉浸 or 极速
+         *  (``FX_MODES``) --, whether the field lives (动态环境), whether a blow shakes the card that took it (受击震动) and
+         *  whether the page is muted (静音); kept in the page's store, as the speed is, and nothing of it reaches the server */
+        this.fx = null;
+        /** The kit of the battle's show as the set-up's form gives it (``presenter.fx_view``): null where the theme has none */
         this.chosen = {};
         ['mode', 'difficulty', 'hero', 'identity', 'pool'].forEach(function (key) {
             var kept = page.read(key, '');
@@ -2137,6 +2145,8 @@
         this.codex = message.codex || null;
         this.stats = message.stats || null;
         this.themeName = message.name || '';
+        this.fx = (this.form && this.form.fx) || null;
+        if (this.fx && this.fx.r2) this.secondSettings();      // the three ways back to the first round are settings where the second pack is
         // a hero kept that is not in the pool kept (or the form's first) -- among the packs that are on, for the wild
         // kingdom -- gives way to a drawn one, as the desktop's does
         if (this.chosen.hero && !this.heroes().some(function (hero) { return hero.id === this.chosen.hero; }, this)) this.chosen.hero = '';
@@ -2195,16 +2205,6 @@
         // (2026-12-19), so this is a plain copy of what the stage carries
         this.stageCards = view.stage.cards.slice(0, 2);
         this.bubbles = {};
-        // what every seat lost or gained since the model before (ui/fx.py, ``SharkPage._lost``): a number rises from the card of
-        // each on the page, and the card of one that lost shakes.  The figure is read off the two models: the rules say it in a
-        // sentence, not as a number
-        var was = this.vigour, page_ = this;
-        this.vigour = {};
-        this.hits = {};
-        view.seats.concat([view.me]).forEach(function (seat) {
-            page_.vigour[seat.id] = seat.hp;
-            if (was[seat.id] !== undefined && was[seat.id] !== seat.hp) page_.hits[seat.id] = was[seat.id] - seat.hp;
-        });
         if (view.stage.damage) {
             // what is written on the card of a seat that lost: what the rules said of it, without its own name -- the
             // card is its own (``stage.lines``, 2026-12-13) --, or the word of the action where nothing was said
@@ -2430,8 +2430,6 @@
         this.lines = [];
         this.stageCards = [];
         this.bubbles = {};
-        this.vigour = {};
-        this.hits = {};
         this.answered = -1;
         this.note = '';
         this.marks = {};                               // the marks of identity are the game's: none at its opening
@@ -2924,13 +2922,5231 @@
         this.touch();
     };
 
+    /** The settings of the show as the page kept them (``Client.show``): its level and the three switches, each what it
+     *  was where nothing was kept. */
+    function readShowSettings(client) {
+        var mode = String(client.read('show_mode', 'standard')), kept = {mode: FX_MODES.indexOf(mode) >= 0 ? mode : 'standard'};
+        ['ambient', 'shake', 'mute'].forEach(function (key) {
+            kept[key] = String(client.read('show_' + key, key === 'mute' ? '0' : '1')) === '1';
+        });
+        return kept;
+    }
+
+    /** Where the theme has the second pack (``form.fx.r2``): the three ways back to the first round -- the field, the hazards and auras
+     *  of the seats, the duel's hot-blood state -- are settings of the show too, kept like the rest and on where nothing was kept.  Known
+     *  once the form is: they are read then, each once (what the page kept stands while it lives). */
+    Client.prototype.secondSettings = function () {
+        ['field2', 'seats2', 'duel2'].forEach(function (key) {
+            if (!(key in this.show)) this.show[key] = String(this.read('show_' + key, '1')) === '1';
+        }, this);
+    };
+
+    Client.prototype.setShow = function (key, value) {
+        /** Keep one of the show's settings (``mode``: one of ``FX_MODES``; ``ambient``, ``shake``, ``mute``: true or false) and
+         *  draw the page by it. */
+        if (!(key in this.show)) return;
+        if (key === 'mode') value = FX_MODES.indexOf(value) >= 0 ? value : 'standard';
+        else value = !!value;
+        if (this.show[key] === value) return;
+        this.show[key] = value;
+        this.keep('show_' + key, key === 'mode' ? value : value ? '1' : '0');
+        this.touch();
+    };
+
+
+    // -- the battle's show: the FX kit ---------------------------------------------------------------------------------
+    //
+    // (2026-12-29, the user's kit PokeShark_BattleFX; ``docs/PRESENTER.md``, 战斗演出.)  The game is shown, never driven:
+    // nothing here is waited for, a cue is held as long as the page always held it, and the state of the game is on the page
+    // the moment its model comes.  What the show does is read off what the model says -- the cue of the stage (which card was
+    // used, by whom and on whom; a blow and how much was lost; a 无懈可击; a card put on; a judgement), the lines of the log that
+    // came with it, and what changed in every seat since the model before (vigour, life, armour, the card turned over, what it
+    // holds) -- and only what the rules confirmed is shown: a card that was used is shown flying to the stage with its way lit,
+    // and the cut, the dodge or the shield that says how it came out is drawn when the engine says so, never before.
+    //
+    // Three layers, as the design has them: a canvas BEHIND the seats' cards (``FieldFx``: the field's pattern, the weather and
+    // the terrain while the pack 万象天境 has them, the quiet life of the table), the seats' cards themselves (``Show.act``: a
+    // lunge, a recoil, a side-step, the breathing of a sprite, the pulse of a seat near its end), and a canvas OVER the table
+    // and my own card (``BattleFx``: the kit's 29 atlases and the numbers that rise), with the banner of a skill between them
+    // (``Show.banner``).  The sounds are the kit's twelve (``FxSounds``), let out by the first touch on the page.
+    //
+    // What is played for what is said in three tables by identifier, never by a word -- a card by the id of its kind
+    // (``CARD_FX``), a skill by its short id (``SKILL_FX``), a hero by its id (``HERO_FX``) -- and the kit itself comes with the
+    // set-up's form (``form.fx``, ``presenter.fx_view``): a theme that has none shows the game as it did before that day.
+
+    var FX_MODES = ['standard', 'cinematic', 'fast'];
+    /* the three levels of the show: 标准 the body of it; 沉浸 all of it, larger; 极速 only what says how an action came out
+     * -- the number of a blow, the word of a dodge kept from it, a recovery -- standing still and gone in a moment, with
+     * the sounds and nothing else that moves (the design's 10) */
+    var FX_MODE_WORDS = {standard: '标准', cinematic: '沉浸', fast: '极速'};
+    var FX_FIRST = '长按「速度」键打开演出设置：标准 / 沉浸 / 极速、动态环境、受击震动、静音（电脑上也可右键）';
+    var FX_FIRST_PHONE = '长按「速度」键打开演出设置';
+    /* short: on a phone held sideways (640 x 360) the longer sentence stood over the caption of the stage */
+    /* the same word for a phone, where there is no other button of a mouse */
+    var SHOW_HINT = '；长按或右键：演出的设置（档次、动态环境、震动、静音）';
+    /* what the key of the speed says of the show's settings, after the speed (where the theme has the kit) */
+    /* said once, under the line above the table, on the first game a page shows (kept in the page's store): where the
+     * settings of the show are */
+    var FX_HOLD = 450;
+    /* how long the key of the speed must be held down for its settings to open */
+    var FX_JOBS_MOST = 12, FX_WAIT = 250;
+    /* at most so many short animations at once on the canvas over the table: the oldest gives way; and how long one waits
+     * for its atlas before it is dropped and counted -- in real time, at every speed (a file is fetched in real time) */
+    var FX_FAULTS_SAID = 3;
+    /* how many frames given up (``Show.paint``) are said in the console: the rest are counted only */
+    var FX_PARTICLES_MOST = 100, FX_PARTICLES_LOW = 40;
+    /* how many particles a layer of the field has at most, and how many on a page that is short of power */
+    var FX_PRELOAD = ['slash', 'dodge', 'heal', 'impact'];
+    /* asked for as soon as the kit is known; every other atlas when something is first played with it */
+    var FX_IMAGES_LOW = 12;
+    /* of the second pack's pictures the FIELD keeps decoded on a page short of power, those of what stands aside (the floor) */
+    var FX_FIELD_PICTURES_LOW = 4;
+    /* atlases kept decoded on a page that is short of power (about 3 MiB each); all of them elsewhere */
+    var FX_SIZE_MOST = 230, FX_SIZE_LEAST = 64, FX_SIZE_SHARE = 0.5, FX_SIZE_PLATE = 1.75;
+    /* an effect is drawn about half the short side of the field -- 160 to 230 px on a desk, never under 64 on a phone --,
+     * and at most so many times the long side of the card it is played on */
+    var FX_MINE_ROOM = 48;
+    /* how far the field anything is drawn in goes round my own card, which stands in the console under the table */
+    var FX_ARC_LEAST = 20, FX_ARC_MOST = 60, FX_ARC_SHARE = 0.12;
+    /* a travelling effect rises along a curve: a twelfth of the way, between these */
+    var FX_RISE = 42, FX_RISE_MS = 600, FX_TEXT_FIELD = 230, FX_TEXT_LEAST = 14;
+    var FX_WORD_ROOM = 14;
+    /* the room a number needs beside the picture it rises next to (half of a small one, and a little): where the table has
+     * less of it on that side, the number rises on the other */
+    /* how far a number rises and how long it stands; the size of an effect on a desk's field, which the design's own sizes of
+ * the numbers are for (they shrink with the field and with the card, as an effect does), and the least they keep */
+    var FX_LUNGE_MS = 240, FX_RECOIL_MS = 220, FX_DODGE_MS = 300, FX_RECOVER_MS = 450, FX_FAINT_MS = 650, FX_FLIP_MS = 300;
+    /* how long each motion of a seat's card takes at speed 1 (the design's 4) */
+    var FX_COOL = 70, FX_VOICES = 6;
+    var FX_DODGE_R2 = 360, FX_DODGE_TOP = 95, FX_DODGE_BACK = 220, FX_DODGE_GHOST = 0.34, FX_DODGE_FADED = 0.18, FX_DODGE_SEEN = 0.5,
+        FX_DODGE_REACH = 24, FX_DODGE_SHARE = 0.24, FX_QUIVER_MS = 180, FX_QUIVER_PX = 3;
+    /* the dodge of the second round (the spec's 3.3): 360 ms; aside as far as it goes by 95 and 40 % of the way back by 220; the
+     * picture half-seen at the extreme; its afterimage 0.34, then 0.18, gone by 220; at most 24 px, a 24th of the picture's
+     * width.  The shake of a 决斗's answer: 180 ms, 3 px */
+    var FX_CROSS_MS = 650, FX_CROSS_LIFE = 230, FX_CROSS_GAP = 80, FX_CROSS_MOST = 8, FX_CROSS_LEAST = 4, FX_CROSS_SIDE = 0.16;
+    var FX_CROSS_COLOUR = '#87ffab', FX_CROSS_RIM = '#0d7233';
+    /* the crosses of a recovery (the spec's 3.5): all of them within 650 ms, each 230 ms, 80 ms apart at most; four at least
+     * and eight at most; a 16th of the picture's height, 8 px at least and 19 at most */
+    var FX_SCRAP_LEAD = 240, FX_SCRAP_FLY = 220, FX_SCRAP_SIZE = 1.35, FX_SCRAP_SPAN = 0.58, FX_SCRAP_OFF = [-0.035, 0.049];
+    /* the landing of a card another seat took off one (the spec's 3.1): its copy leaves where it was shown 240 ms after the
+     * cue, flies 220 ms, and the burst SHOWS 1.35 times the width of the pile's card.  The first kit's ``shatter`` fills
+     * 58 hundredths of its frame at its widest (148 of 256 px, measured on the atlas) and its middle stands 9 px left of and
+     * 12.5 px under the frame's own, so the frame is drawn the larger (``FX_SCRAP_SPAN``) and its anchor is moved the other
+     * way (``FX_SCRAP_OFF``): the burst breaks over the middle of the pile's card */
+    var FX_HOP_MS = 200, FX_AIM_STEP = 120, FX_CHAIN_STEP = 90, FX_CHAIN_IN = 350, FX_CHAIN_LOCK = 500, FX_CHAIN_SHARE = 1.8;
+    /* the iron chain of the second round (the spec's 3.2): a blow it carries flies from one victim's picture to the next in
+     * 200 ms (160–260); the chains of the card run to its targets 120 ms apart; the locks and the breaks of several seats
+     * stand 90 ms apart; the standing chains of a seat come in 350 ms after its lock and are whole by 500, when the lock is
+     * over; the lock and the break are drawn 1.8 times the short side of the picture (their ink fills about three quarters of
+     * a frame at its most) */
+    var CARRIED_LINE = /^连环状态传导此([火雷])伤害至(.+?)。$/, RELEASE_LINE = /^(.+?)解除连环状态。$/,
+        CHAIN_LINE = /^(.+?)(?:横置武将牌，进入连环状态|重置武将牌，脱离连环状态)。$/;
+    /* how the rules write the chain: a blow carried to the seats named (of fire or of thunder), a group unchained (the
+     * others, then the one struck first), a seat chained by the card or let go by it.  They are read to know WHO is meant and
+     * in what order the rules did it; whether a seat is chained is what its states say */
+    var CARRIED_AS = {火: 'fire', 雷: 'thunder'};
+    var FX_ARC = '#a9c6ff', FX_KIND = {fire: '#ffb46a', thunder: '#a9c6ff'};
+    /* the colours of a flash of lightning and of the light on the one a carried blow starts from */
+    /* the least time between two sounds of a kind, and how many sound at once at most */
+    var FX_VICTORY = 2250;
+    /* how long the end of a game that is won is held back for its show at speed 1: the victory's delay (650) and its
+     * length (1400) on the show's clock -- which runs at 0.6 for a moment after the last foe falls (the design's 8) -- and
+     * a breath after it */
+    var FX_WATCH = 90;
+    /* frames a step of the page's quality is judged over (by the middle one of them: one long frame decides nothing) */
+    var FX_WATCH_LEAST = 12, FX_WATCH_MS = 1500;
+    /* where the second round's field is drawn a window is over sooner: its frames have taken this long and are at least so many (a page at
+       seven frames a second must not wait twelve seconds for every step of the ladder; one long frame still decides nothing) */
+    var FX_STEPS = 4;
+    /* how far a page steps the second round's field down when its frames come late or its show costs more than a frame's budget (the spec's
+       4.2: 低配依次关闭虚化与尘团、降低前景密度、降低远景密度、静态化循环): 1 no cloud of dust of a sandstorm (nothing is drawn blurred on
+       this page), 2 half the room in the air, 3 half the room on the ground and three fifths of a terrain's own life, 4 what loops stands
+       still; a page short of power from the start begins at 1 */
+    var FX_FRAME_BUDGET = 8;
+    /* what a frame of the show's own may cost at most (ms; the spec's 4.2: 8 ms 作为演出代码单帧执行预算): a window of frames whose middle
+       one cost more takes the page one step down the ladder, were its frames on time */
+    var FX_CALM = 5, FX_CALM_MOST = 80;
+    /* how many windows of frames in a row, come on time and costing little, take the page one step up again: five after a quiet start, twice
+       as many after every fall (at most eighty: a page on the edge of its budget does not swing between two steps), halved once a step up held */
+    var FX_CANVAS_MOST = 4194304;
+    /* the pixels a canvas is drawn on at most where the theme has the second pack (4096 by 1024: 16 MiB a canvas), whatever the device's density */
+    var FX_FONT = '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", sans-serif';
+    var FX_DAMAGE = '#ff9876', FX_RECOVERED = '#afea99', FX_SHIELD = '#84c9ff', FX_MISSED = '#d3d6cc', FX_OUTLINE = '#152720';
+    var FX_GOLD = '#e9cb84', FX_LINK = 'rgba(214, 184, 121, 0.6)';
+    /* the colours of what is drawn over the table (the design's 1.1): damage, recovery, a shield, a miss, gold, a chain */
+    var FX_SOUNDS = {card_select: 0.2, card_move: 0.2, slash: 0.35, impact: 0.45, fire: 0.35, thunder: 0.35, dodge: 0.3, heal: 0.3,
+                     shield: 0.3, equip: 0.25, shatter: 0.25, awaken: 0.4, chain_lock: 0.3, chain_break: 0.3, duel_ignite: 0.3};
+    /* the volume each of the kit's sounds is played at (the design's 9) */
+    var KILLS = ['sha', 'sha_fire', 'sha_thunder'];
+    /* every kind of 杀 */
+    var KILL_NATURE = {sha_fire: 'fire', sha_thunder: 'thunder', fire_attack: 'fire'};
+    /* the blows that are of fire or of thunder, and what they look like */
+    var NATURE_WORDS = {fire: '火属性', thunder: '雷属性'};
+    /* how the rules' own sentence of a blow says what it is besides ordinary (``NATURES`` of the engine): the sentence is
+     * what decides -- a 闪电 striking at its judgement, a plain 杀 a skill made fire --, the card only where it is silent */
+    var DODGEABLE = ['sha', 'sha_fire', 'sha_thunder', 'arrows'];
+    /* the cards a seat gets out of with a 闪 */
+    var GUARDED = ['sha', 'sha_fire', 'sha_thunder', 'duel', 'arrows', 'barbarians'];
+    /* the cards whose target comes out of it hurt, dodging or kept from it: a target that is none of these was kept from
+     * it (仁王盾, 藤甲, a 无懈可击, a skill) */
+    var PREVENT_WORDS = ['无效', '防止'], RESTORED = '恢复';
+    /* what the rules write when a card did nothing to its target, and what the cue of a 无懈可击 says when it answers a
+     * 无懈可击 (the trick is on again) */
+    var MISSION_DONE = '使命成功';
+    /* how the rules' own line of a mission says it settled in success (its failure says 使命失败) */
+    var CARD_FX = {
+        // -- the basic cards (the design's 3.1)
+        sha: {cut: true},
+        sha_fire: {cut: true},
+        sha_thunder: {cut: true},
+        tao: {sound: 'heal'},
+        // a 桃 shows no ring while it is declared (the second round): the crosses and the number are where its vigour
+        // really comes back (``recovered``)
+        jiu: {self: 'fury', tipsy: true},
+        // -- the tricks (3.2)
+        duel: {duel: true},
+        arrows: {volley: 'arrows'},
+        barbarians: {wave: 'wave'},
+        peach_garden: {centre: 'flower'},
+        draw_two: {self: 'card_summon'},
+        harvest: {centre: 'card_summon'},
+        lightning: {landed: 'fog'},
+        indulgence: {landed: 'moon', mist: true},
+        bingliang: {landed: 'seal', link: true},
+        iron_chain: {aim: true},
+        // 铁索连环: the first round's short chain runs from the one who used it to every seat it is for (``aimed``); the lock,
+        // the standing chains, the conduction and the break are told by the rules (the second round's 3.2)
+        borrow_sword: {mark: 'seal'},
+        fire_attack: {cut: true},
+        // 过河拆桥 plays nothing where its card was taken from (until the second round the card broke on the seat): the card
+        // stands beside the trick on the stage, and where it lies now is the pile's to say (``Show.scrapped``)
+        dismantle: {},
+        steal: {atEffect: 'pull'},
+        defog: {centre: 'wind'},
+        rapid_spin: {self: 'wind'},
+        // -- the environments (the design's 6): the weather and the terrain stand on the canvas behind the cards; a hazard
+        // and an aura over one seat
+        sunny_day: {weather: true}, rain_dance: {weather: true}, sandstorm: {weather: true}, snowscape: {weather: true},
+        electric_terrain: {terrain: true}, grassy_terrain: {terrain: true}, psychic_terrain: {terrain: true},
+        misty_terrain: {terrain: true},
+        spikes: {over: 'seal', hazard: true}, stealth_rock: {over: 'seal', hazard: true},
+        toxic_spikes: {over: 'seal', hazard: true}, sticky_web: {over: 'fog', hazard: true},
+        haze: {over: 'fog', aura: true}, mist: {over: 'fog', aura: true},
+        safeguard: {over: 'armor', aura: true}, heal_bell: {over: 'flower', aura: true},
+        // -- a card that has no show of its own: the general sign of a trick at the middle of the stage
+        '*': {centre: 'card_summon'}
+    };
+    /* what is played for a card, by the id of its kind.  While it is DECLARED (the cue ``play``): ``cut`` a 杀 (what its
+     * blow looks like is ``KILL_NATURE``); ``self`` over the seat that used it; ``centre`` at the middle of the stage;
+     * ``volley`` what flies from the one who used it to every seat it is for; ``wave`` what spreads from it to each of
+     * them; ``mark`` over the first seat it is for (the seal of a 借刀杀人); ``link`` a chain between two of them.  When the
+     * rules CONFIRM something: ``landed`` over a seat when a delayed trick comes to lie in its judgement area; ``over``
+     * when a hazard (``hazard``) or an aura (``aura``) comes to stand on one; ``atEffect`` when the card it acted on is
+     * shown (the cue ``effect``: a 顺手牵羊 draws it away), with ``mist`` a breath of fog beside it; ``weather`` and
+     * ``terrain`` the layer they stand on.  And ``tipsy``, the weak glow a 酒 leaves; ``sound``, what is heard when it is
+     * used -- or, with ``atEffect``, as it acts */
+    var OVER_FX = {};
+    /* what is played over a seat when a hazard or an aura comes to stand on it, by the id of its kind (``CARD_FX``) */
+    Object.keys(CARD_FX).forEach(function (kind) {
+        if (CARD_FX[kind].hazard || CARD_FX[kind].aura) OVER_FX[kind] = CARD_FX[kind].over;
+    });
+    var SKILL_FX = {
+        huiguang: {self: 'flower'}, ganen: {self: 'awaken'}, mingxiang: {self: 'psychic'}, huandang: {self: 'gear'},
+        feipan: {self: 'gear'}, dongzhi: {self: 'psychic'}, qianban: {self: 'awaken'}, weixia: {self: 'seal'},
+        zhadan: {self: 'leaf'}, shengquan: {self: 'fire'}, jiasu: {self: 'fury'}, yueguang: {self: 'moon'},
+        wubu: {self: 'psychic'}, jiepai: {self: 'wave'}, zhangsheng: {self: 'seal'}, mixuan: {self: 'slash'},
+        jifeng: {self: 'wind'}
+    };
+    /* what is played where a skill is set off, by its short id (the design's 5, where the kit names a skill the data has:
+     * 辉光 of 雪米 is ``shaymin.huiguang``; 突袭 there is 劈斩司令's, ``bisharp.mixuan``); a skill that is not here has
+     * what its kind asks for alone (``Show.skill``) */
+    var HERO_FX = {
+        infernape: {sparks: '#ffab6b'}, blaziken: {sparks: '#ffab6b'},
+        medicham: {before: 'psychic'}, clefable: {before: 'psychic'},
+        shaymin: {flight: 'leaf', alpha: 0.5}, exeggutor: {flight: 'leaf'},
+        greninja: {before: 'dodge', flight: 'water'}, landorus: {flight: 'wave'}
+    };
+    /* how a hero's own plain 杀 looks (the design's 4: a character's way, never what the damage is -- a fire 杀 is fire for
+     * everybody): ``sparks`` the colour of a few sparks where it lands; ``before`` what is played over the hero first;
+     * ``flight`` what flies to the target instead of the slashes, at ``alpha`` of its own */
+    var WEATHER_FX = {sunny_day: 'sun', rain_dance: 'rain', sandstorm: 'sand', snowscape: 'snow', sunny: 'sun', rainy: 'rain'};
+    var TERRAIN_FX = {electric_terrain: 'electric', grassy_terrain: 'grass', psychic_terrain: 'psychic', misty_terrain: 'mist'};
+    /* the weathers and the terrains by the id of their card (a weather a skill sets: ``sunny``, ``rainy``) and the texture
+     * of the kit each is drawn with */
+    var TINT = {rain: 'rgba(83, 150, 190, 0.05)', sand: 'rgba(196, 165, 107, 0.05)', snow: 'rgba(210, 233, 255, 0.04)',
+                sun: 'rgba(232, 189, 106, 0.05)'};
+    /* what a weather lays over the whole field, very faint */
+
+    // the canvases
+
+    function FxCanvas(canvas) {
+        this.canvas = canvas || null;
+        this.ctx = canvas ? canvas.getContext('2d') : null;
+        this.box = {left: 0, top: 0, width: 0, height: 0};
+        this.dpr = 1;
+    }
+
+    /** The canvas as it stands on the page: laid out in CSS pixels and drawn at the device's own density (two at most;
+     * one where the page is short of power, ``state.quality``).  Asked at every frame anything is drawn: a page that
+     * scrolled or was laid out again is followed. */
+    FxCanvas.prototype.fit = function () {
+        var box = this.canvas.getBoundingClientRect();
+        var dpr = this.state.quality < 1 ? 1 : Math.min(root.devicePixelRatio || 1, 2);
+        if (this.kit && this.kit.r2 && box.width * box.height * dpr * dpr > FX_CANVAS_MOST) dpr = Math.max(1, Math.sqrt(FX_CANVAS_MOST / (box.width * box.height)));
+        /* where the theme has the second pack a canvas is drawn on at most FX_CANVAS_MOST pixels (the spec's 4.2: 控制 DPR 和画布像素总量) */
+        var width = Math.max(1, Math.round(box.width * dpr)), height = Math.max(1, Math.round(box.height * dpr));
+        this.box = {left: box.left, top: box.top, width: box.width, height: box.height};
+        this.dpr = dpr;
+        if (this.canvas.width !== width || this.canvas.height !== height) {
+            this.canvas.width = width;
+            this.canvas.height = height;
+        }
+    };
+
+    /** The canvas made empty, and its context turned to CSS pixels. */
+    FxCanvas.prototype.begin = function () {
+        var context = this.ctx;
+        context.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        context.clearRect(0, 0, this.box.width, this.box.height);
+        return context;
+    };
+
+    /** A point of the page -- the window's own coordinates, as ``getBoundingClientRect`` gives them -- in the canvas's own.
+     * ``where`` may be a function: an anchor that follows the seats' cards wherever the layout puts them.  Null where it
+     * names nothing (a card that is not on the page). */
+    FxCanvas.prototype.point = function (where) {
+        var point = typeof where === 'function' ? where() : where;
+        return point ? {x: point.x - this.box.left, y: point.y - this.box.top} : null;
+    };
+
+    FxCanvas.prototype.boxOf = function (where) {
+        var box = typeof where === 'function' ? where() : where;
+        return box && box.width ? {left: box.left - this.box.left, top: box.top - this.box.top, width: box.width, height: box.height} : null;
+    };
+
+    /** What the kit says of the atlas ``id``: the first kit's manifest, or the atlases of the second pack (``kit.r2``: the
+     * catalog's own fields -- its ``kind`` says whether it plays once, loops, or is the snowflakes' twelve styles --, its
+     * ``pivot`` where it is anchored).  An id is had once across the two; null where neither has it. */
+    function atlasOf(kit, id) {
+        return (kit && (kit.manifest[id] || (kit.r2 && kit.r2.atlases && kit.r2.atlases[id]))) || null;
+    }
+
+    /** What the kit says of the texture ``id``: the second pack's alone (the first kit's textures are the field's, had by
+     * name: ``FieldFx``). */
+    function textureOf(kit, id) {
+        return (kit && kit.r2 && kit.r2.textures && kit.r2.textures[id]) || null;
+    }
+
+    /** The frame of an atlas at ``elapsed`` ms of it: of one that loops, the turn it is in; of one that plays once, none once it
+     * is over (−1).  The snowflakes are no animation: a style is chosen (``variant``), never a frame by time. */
+    function frameOf(entry, elapsed, variant) {
+        var turn;
+        if (entry.kind === 'variants') return Math.max(0, Math.min(entry.frames - 1, Math.floor(variant || 0)));
+        if (elapsed < 0 || (!entry.loop && elapsed >= entry.durationMs)) return -1;
+        turn = (elapsed / entry.durationMs) % 1;
+        return Math.floor(turn * entry.frames) % entry.frames;
+    }
+
+    /** The canvas over the table and my own card: the kit's atlases, the numbers that rise and a few strokes of its own
+     * (the design's 11). */
+    function BattleFx(canvas, kit, base, state) {
+        FxCanvas.call(this, canvas);
+        this.kit = kit || null;
+        this.base = base;
+        this.state = state;
+        this.jobs = [];
+        /* what is being played: each ``{effect | text | stroke, at, from, to, plate, delay, duration, scale, rotation, alpha,
+         * tag, start}``; ``start`` -- the moment of the show's clock it begins -- is null until its first frame is drawn (an
+         * effect waits for its atlas: it begins when the atlas is there, and is dropped when that takes too long) */
+        /* the air of the second round's field (the spec's 4.1), drawn before anything else: the show gives it its way in */
+        this.images = {};
+        /* the atlases decoded, by id, and the order they were last used in (``keep``) */
+        this.order = [];
+        this.loading = {};
+        this.failed = {};
+        this.standing = [];
+        /* what is drawn every frame while it stands: the chains over the pictures of the seats that are chained, a copy of a */
+        /* picture that moves, the way to a seat I chose */
+        this.lost = 0;
+        /* how many jobs were dropped for want of room or of their atlas: said by a probe of the page */
+    }
+    BattleFx.prototype = Object.create(FxCanvas.prototype);
+    BattleFx.prototype.constructor = BattleFx;
+
+    BattleFx.prototype.set = function (kit, base) {
+        this.kit = kit || null;
+        this.base = base;
+        this.jobs = [];
+        this.images = {};
+        this.order = [];
+        this.loading = {};
+        this.failed = {};
+    };
+
+    /** Ask for the atlas of ``id`` if it is not here.  A picture is decoded before its first use (``decode``), read once
+     * and kept: on a page that is short of power the least recently used are let go of.  One that cannot be read is not
+     * asked for again. */
+    BattleFx.prototype.need = function (id) {
+        var fx = this, entry = atlasOf(this.kit, id) || textureOf(this.kit, id), image;
+        if (!entry || !root.Image) return;
+        if (this.images[id]) {
+            this.order.splice(this.order.indexOf(id), 1);
+            this.order.push(id);
+            return;
+        }
+        if (this.loading[id] || this.failed[id]) return;
+        image = new Image();
+        this.loading[id] = image;
+        image.onerror = function () { delete fx.loading[id]; fx.failed[id] = true; fx.came(); };
+        image.src = artUrl(this.base, entry.file);
+        if (!image.decode) {
+            image.onload = function () { delete fx.loading[id]; fx.keep(id, image); };
+            return;
+        }
+        image.decode().then(function () { delete fx.loading[id]; fx.keep(id, image); },
+                            function () { delete fx.loading[id]; fx.failed[id] = true; fx.came(); });
+    };
+
+    /** The pictures in use now, which stay (the spec's 4.2: 缓存以当前活跃集合为底线): those of the effects that wait for theirs or are
+     *  playing, and those of what stands over the table (``picture`` of a standing entry). */
+    BattleFx.prototype.floor = function () {
+        var floor = [];
+        this.jobs.forEach(function (job) { if (job.effect) floor.push(job.sweep || job.effect); });
+        this.standing.forEach(function (one) { if (one.picture) floor.push(one.picture); });
+        return floor;
+    };
+
+    /** How many different pictures what stands over the table draws -- the resident atlases of the seats' states (the spec's 4.2: 单独记录
+     *  常驻角色图集数量). */
+    BattleFx.prototype.resident = function () {
+        var found = [];
+        this.standing.forEach(function (one) { if (one.picture && found.indexOf(one.picture) < 0) found.push(one.picture); });
+        return found.length;
+    };
+
+    BattleFx.prototype.keep = function (id, image) {
+        this.images[id] = image;
+        this.order.push(id);
+        var most = this.state.low ? FX_IMAGES_LOW : Infinity, floor, at;
+        while (this.order.length > most) {
+            /* the least recently used picture that nothing uses goes -- never the one that came, which was asked for --; where every
+               one is in use all stay (the active set is the floor) */
+            floor = this.floor();
+            floor.push(id);
+            for (at = 0; at < this.order.length && floor.indexOf(this.order[at]) >= 0; at += 1) {}
+            if (at >= this.order.length) break;
+            delete this.images[this.order.splice(at, 1)[0]];
+        }
+        this.came();
+    };
+
+    /** A picture came, or is known not to come: the show is asked for the frame that draws what waited for it (``onPicture``). */
+    BattleFx.prototype.came = function () {
+        if (this.onPicture) this.onPicture();
+    };
+
+    BattleFx.prototype.preload = function (ids) {
+        ids.forEach(this.need, this);
+    };
+
+    /** Play the effect ``id`` of the kit (its manifest says its frames, how long it lasts and where it is anchored): at
+     * ``at``; or from ``from`` to ``to``, turned along the way and rising a little.  The points are anchors -- functions or
+     * points, in the window's coordinates -- and ``plate`` the card it is played on, that it be no larger than that card by
+     * ``FX_SIZE_PLATE``; ``rect``, where it is given, is a box (the window's coordinates) each frame is laid over whole
+     * instead, as large as it is wide and high (a hazard's strike over a seat's picture: the second round's 5).  ``delay`` and
+     * ``duration`` are as many milliseconds as at speed 1.  ``scale`` multiplies the size
+     * of it, ``alpha`` its own strength, ``rotation`` turns it (null: along the way); ``tag`` names it, that ``cancel`` may
+     * take it back (the show of a trick a 无懈可击 stopped).  Nothing where the kit has no such effect, in 极速, or where the
+     * page asked that nothing move. */
+    BattleFx.prototype.play = function (id, options) {
+        var entry = atlasOf(this.kit, id), job;
+        options = options || {};
+        if (!entry || this.failed[id] || this.state.reduced || this.state.mode === 'fast') return null;
+        job = {effect: id, at: options.at || null, from: options.from || null, to: options.to || null, plate: options.plate || null,
+               rect: options.rect || null, delay: options.delay || 0, duration: options.duration || entry.durationMs, scale: options.scale || 1,
+               rotation: options.rotation === undefined ? null : options.rotation,
+               alpha: options.alpha === undefined ? 1 : options.alpha, tag: options.tag || null, start: null, asked: null,
+               sound: options.sound || null};
+        /* ``sound``: what is heard as the job's first frame is drawn (a burst that lands when a card reaches the pile), once */
+        this.jobs.push(job);
+        while (this.jobs.length > FX_JOBS_MOST) {
+            this.jobs.shift();
+            this.lost += 1;
+        }
+        this.need(id);
+        return job;
+    };
+
+    /** A number or a word over ``at``, in ``colour``, rising and going out: a damage with its minus, a recovery with its
+     * plus, 无效 for a blow that was kept off.  ``size`` in px; ``scale`` over 1 is what a heavy blow comes out at before
+     * it settles.  Where nothing is to move it stands and fades; in 极速, where only this is left of the show, it is gone
+     * in a fifth of a second. */
+    BattleFx.prototype.popup = function (text, at, options) {
+        options = options || {};
+        /* the size scales with the field and with the card it is about, as an effect's does (``FX_TEXT_FIELD`` is the
+         * effect a desk's field draws, where the design's own sizes hold) */
+        var size = Math.max(FX_TEXT_LEAST, Math.round((options.size || 30) * Math.min(1, this.sizeOf(1, options.plate || null) / FX_TEXT_FIELD)));
+        var job = {text: String(text), at: at || null, delay: options.delay || 0, duration: options.duration || FX_RISE_MS,
+                   size: size, scale: options.scale || 1, colour: options.colour || FX_DAMAGE, tag: options.tag || null, start: null};
+        if (this.state.mode === 'fast') job.duration = Math.min(job.duration, 200);
+        this.jobs.push(job);
+        return job;
+    };
+
+    /** Green crosses twinkle over the picture at ``at`` -- ``amount`` is what came back: three and as many, four at least and
+     * eight at most --, each its 230 ms, the next 80 ms after the one before at most, all within 650 ms; where each stands
+     * comes from ``seed``, that a model drawn again shows them at the same places (``Show.crosses``).  ``plate`` bounds them
+     * as it bounds an effect.  Nothing where nothing is to move or in 极速: the number alone says what came back. */
+    BattleFx.prototype.twinkle = function (at, options) {
+        options = options || {};
+        if (!this.kit || this.state.reduced || this.state.mode === 'fast') return null;
+        var job = {crosses: Math.max(1, Math.floor(options.amount || 1)), seed: options.seed || 0, at: at || null, plate: options.plate || null,
+                   delay: options.delay || 0, duration: options.duration || FX_CROSS_MS, tag: options.tag || null, start: null};
+        this.jobs.push(job);
+        while (this.jobs.length > FX_JOBS_MOST) {
+            this.jobs.shift();
+            this.lost += 1;
+        }
+        return job;
+    };
+
+    /** How many crosses a recovery of ``amount`` twinkles: three and as many as came back, four at least and eight at
+     * most (the spec's 3.5: ``clamp(3 + delta, 4, 8)``). */
+    BattleFx.prototype.crossCount = function (amount) {
+        return Math.max(FX_CROSS_LEAST, Math.min(FX_CROSS_MOST, 3 + Math.floor(amount)));
+    };
+
+    /** One frame of the crosses: ``elapsed`` ms since they began. */
+    BattleFx.prototype.crosses = function (context, job, elapsed) {
+        var box = this.boxOf(job.at), count = this.crossCount(job.crosses), step = Math.min(FX_CROSS_GAP, 420 / (count - 1)), side, part, u, v, x, y, k;
+        if (!box) return;
+        side = Math.max(8, Math.min(19, box.height * FX_CROSS_SIDE));
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        for (var index = 0; index < count; index += 1) {
+            part = (elapsed - job.delay - index * step) / FX_CROSS_LIFE;
+            if (part < 0 || part > 1) continue;
+            u = frac((index * 0.618 + job.seed * 0.373));
+            v = frac(index * 0.36 + job.seed * 0.231);
+            x = box.left + box.width * (0.18 + 0.64 * u);
+            y = box.top + box.height * (0.32 + 0.55 * v - 0.17 * part);
+            k = side * (1 + 0.19 * Math.sin(part * 5));
+            context.globalAlpha = Math.max(0, Math.min(1, part * 6, (1 - part) * 2.3));
+            cross(context, x, y, k, 0.26, FX_CROSS_RIM, 1.5);               // a thin rim of dark green under it
+            cross(context, x, y, k, 0.26, FX_CROSS_COLOUR, 0);
+        }
+        context.restore();
+    };
+
+    function cross(context, x, y, k, share, colour, grow) {
+        context.fillStyle = colour;
+        context.fillRect(x - (k / 2 + grow), y - (k * share / 2 + grow), k + 2 * grow, k * share + 2 * grow);
+        context.fillRect(x - (k * share / 2 + grow), y - (k / 2 + grow), k * share + 2 * grow, k + 2 * grow);
+    }
+
+    function frac(value) {
+        return value - Math.floor(value);
+    }
+
+    /** A stroke of the page's own, where the kit has no atlas: ``ring`` (a judgement: a ring round the card turned over,
+     * in the colour of what it came out), ``link`` (a chain between two points) or ``sparks`` (a few motes leaving a point
+     * one way, ``way`` in radians). */
+    BattleFx.prototype.stroke = function (kind, options) {
+        options = options || {};
+        var job = {stroke: kind, at: options.at || null, from: options.from || null, to: options.to || null, delay: options.delay || 0,
+                   duration: options.duration || 500, scale: options.scale || 1, colour: options.colour || null,
+                   count: options.count || 10, way: options.way || 0, alpha: options.alpha === undefined ? 1 : options.alpha,
+                   tag: options.tag || null, start: null};
+        if (!this.kit || this.state.reduced || this.state.mode === 'fast') return null;     // a theme without the kit shows the game as it always did
+        this.jobs.push(job);
+        return job;
+    };
+
+    /** Take back what was played under ``tag`` -- and nothing else: another player's show goes on. */
+    BattleFx.prototype.cancel = function (tag) {
+        this.jobs = this.jobs.filter(function (job) { return job.tag !== tag; });
+    };
+
+    BattleFx.prototype.clear = function () {
+        this.jobs = [];
+    };
+
+    /** Whether another frame is to be asked for: something is being played, or something that stands moves. */
+    BattleFx.prototype.busy = function () {
+        return this.jobs.length > 0 || this.standing.some(function (one) { return !one.still; });
+    };
+
+    /** How large an effect is drawn (``FX_SIZE_SHARE`` of the field's short side, within ``FX_SIZE_LEAST`` and
+     * ``FX_SIZE_MOST``, and by the card it is played on), times ``scale``. */
+    BattleFx.prototype.sizeOf = function (scale, plate) {
+        var field = this.state.field, side = Math.min(field.width, field.height) || 320;
+        var size = Math.min(FX_SIZE_MOST, side * FX_SIZE_SHARE), box = plate ? this.boxOf(plate) : null;
+        if (box) size = Math.min(size, Math.max(box.width, box.height) * FX_SIZE_PLATE);
+        return Math.max(FX_SIZE_LEAST, size) * scale;
+    };
+
+    /** The part of the field anything is drawn in, that nothing stands over the hand, the keys or the log: the table and,
+     * where my own card stands in the console under it, that card with ``FX_MINE_ROOM`` round it on every side (an effect
+     * played on it is whole, and reaches no further than the empty table above it). */
+    BattleFx.prototype.clip = function (context) {
+        var field = this.state.field, mine = this.state.mine, box = this.box, room = FX_MINE_ROOM, left, right;
+        context.beginPath();
+        context.rect(field.left - box.left, field.top - box.top, field.width, field.height);
+        if (mine && mine.width && mine.top > field.top + field.height) {
+            left = Math.max(field.left, mine.left - room) - box.left;
+            right = Math.min(field.left + field.width, mine.left + mine.width + room) - box.left;
+            context.rect(left, field.top + field.height - box.top, right - left, mine.top + mine.height + room - field.top - field.height);
+        }
+        context.clip();
+    };
+
+    BattleFx.prototype.draw = function (time) {
+        var context, live = [], page = this;
+        if (!this.canvas) return;
+        this.fit();
+        context = this.begin();
+        if ((!this.jobs.length && !this.standing.length && !this.air) || !this.state.field.width) return;
+        context.save();
+        this.clip(context);
+        if (this.air) this.air(context, time);
+        this.standing.forEach(function (one) { one.draw(context, page, time); });
+        /* an atlas is fetched and decoded in REAL time, whatever the speed the page plays at: so an effect waits for its own
+         * in real time (``FX_WAIT``), not on the show's clock -- which runs four times as fast at 4× and would have given
+         * a lazy atlas a sixteenth of a second */
+        var real = root.performance && root.performance.now ? root.performance.now() : Date.now();
+        this.jobs.forEach(function (job) {
+            if (job.effect && !page.images[job.sweep || job.effect]) {      // a sweep waits for its picture as an effect for its atlas
+                /* an effect waits for its atlas, and begins when it comes; one that does not come in ``FX_WAIT`` is
+                 * dropped and counted (the kit asks for the common ones before anything is played).  One that has begun and
+                 * whose atlas was let go of meanwhile (a page short of memory keeps twelve: ``keep``) ends there: dropped
+                 * and counted too, drawn never without its picture, and not asked for again */
+                if (job.start !== null) {
+                    page.lost += 1;
+                    return;
+                }
+                job.asked = job.asked === null ? real : job.asked;
+                if (real - job.asked > FX_WAIT) page.lost += 1;
+                else live.push(job);
+                return;
+            }
+            if (job.start === null) job.start = time + job.delay;
+            if (time >= job.start + job.duration) return;
+            live.push(job);
+            if (time < job.start) return;
+            if (job.sound) {
+                job.sound = null;                   // heard once: as the burst's first frame is drawn
+                if (page.onSound) page.onSound(job.effect);
+            }
+            if (job.text) page.write(context, job, (time - job.start) / job.duration);
+            else if (job.stroke) page.sketch(context, job, (time - job.start) / job.duration);
+            else if (job.crosses) page.crosses(context, job, time - job.start);
+            else if (job.sweep && page.sweep) page.sweep(context, job, time - job.start);      // a sweep is the show's own drawing
+            else page.blit(context, job, (time - job.start) / job.duration);
+        });
+        context.restore();
+        this.jobs = live;
+    };
+
+    /** One frame of an effect: where it stands on its way (the quadratic curve of the design's 7, up by a twelfth of
+     * the way), turned as it goes, in the size of the field; the frame is ``min(11, floor(t * 12))``.  A job with a
+     * ``rect`` and no way lays each of its frames over that box, as large as it is wide and high. */
+    BattleFx.prototype.blit = function (context, job, t) {
+        var entry = atlasOf(this.kit, job.effect), image = this.images[job.effect];
+        var from = job.from ? this.point(job.from) : null, to = job.to ? this.point(job.to) : null;
+        if (!entry || !image) return;                                      // never a frame without its picture
+        var point = job.at ? this.point(job.at) : null, x, y, angle = job.rotation === null ? 0 : job.rotation;
+        var laid = job.rect && !from && !to ? this.boxOf(job.rect) : null, size, frame, lift, mx, my, u, wide, high;
+        if (from && to) {
+            lift = Math.min(FX_ARC_MOST, Math.max(FX_ARC_LEAST, Math.hypot(to.x - from.x, to.y - from.y) * FX_ARC_SHARE));
+            mx = (from.x + to.x) / 2;
+            my = (from.y + to.y) / 2 - lift;
+            u = 1 - t;
+            x = u * u * from.x + 2 * u * t * mx + t * t * to.x;
+            y = u * u * from.y + 2 * u * t * my + t * t * to.y;
+            if (job.rotation === null) angle = Math.atan2(u * (my - from.y) + t * (to.y - my), u * (mx - from.x) + t * (to.x - mx));
+        } else if (laid) {                                     // over a box of its own: the middle of it
+            x = laid.left + laid.width / 2;
+            y = laid.top + laid.height / 2;
+        } else {
+            if (!point) return;
+            x = point.x;
+            y = point.y;
+        }
+        size = this.sizeOf(job.scale, job.plate);
+        frame = frameOf(entry, t * (job.duration || entry.durationMs), job.variant);
+        if (frame < 0) return;
+        wide = laid ? laid.width : size;
+        high = laid ? laid.height : size;
+        context.save();
+        context.translate(x, y);
+        context.rotate(angle);
+        context.globalAlpha = job.alpha;
+        context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
+        context.drawImage(image, (frame % entry.columns) * entry.frameWidth, Math.floor(frame / entry.columns) * entry.frameHeight,
+                          entry.frameWidth, entry.frameHeight, -(entry.pivot ? entry.pivot[0] : 0.5) * wide, -(entry.pivot ? entry.pivot[1] : 0.5) * high,
+                          wide, high);
+        context.restore();
+    };
+
+    /** One frame of a number: written with a dark rim -- never the colour alone -- 12 px above the middle of the portrait
+     * it is about, rising ``FX_RISE`` and going out; where nothing is to move it stands and goes out. */
+    BattleFx.prototype.write = function (context, job, t) {
+        var point = this.point(job.at), settle = Math.min(1, t * 5), size = job.size, top, start;
+        if (!point) return;
+        if (job.scale > 1) size = job.size * (1 + (job.scale - 1) * (1 - settle));
+        context.save();
+        context.font = '700 ' + size.toFixed(1) + 'px ' + this.state.font;
+        context.textAlign = 'center';
+        context.textBaseline = 'middle';
+        context.lineJoin = 'round';
+        context.lineWidth = Math.max(3, size * 0.17);
+        context.strokeStyle = FX_OUTLINE;
+        context.globalAlpha = Math.min(1, (1 - t) * 3);
+        /* the number rises ``FX_RISE`` from 12 px above its anchor; where that would begin or end past the top of the field
+         * (a seat of the top row of a phone stands at the table's edge, and the anchor of a recovery's number is the top
+         * corner of its picture) it begins just inside instead, and rises over what is left to the edge */
+        top = this.state.field.top - this.box.top + size / 2 + 2;
+        start = Math.max(point.y - 12, top);
+        point.y = start - (this.state.reduced ? 0 : Math.max(0, Math.min(FX_RISE, start - top)) * (1 - (1 - t) * (1 - t)));
+        context.strokeText(job.text, point.x, point.y);
+        context.fillStyle = job.colour;
+        context.fillText(job.text, point.x, point.y);
+        context.restore();
+    };
+
+    BattleFx.prototype.sketch = function (context, job, t) {
+        var from = job.from ? this.point(job.from) : null, to = job.to ? this.point(job.to) : null;
+        var point = job.at ? this.point(job.at) : null, fade = 1 - t, index, away, reach, life, x, y;
+        if (job.stroke === 'sparks' && point) {
+            context.save();
+            context.globalCompositeOperation = 'lighter';
+            context.fillStyle = job.colour || '#ffc180';
+            for (index = 0; index < job.count; index += 1) {
+                away = job.way + (index / job.count - 0.5) * 2.4;
+                reach = (16 + (index * 37) % 26) * job.scale;
+                life = Math.min(1, t * (1.4 + (index % 3) * 0.3));
+                x = point.x + Math.cos(away) * reach * life;
+                y = point.y + Math.sin(away) * reach * life + 26 * life * life;      // they fall as they go out
+                context.globalAlpha = fade * 0.9 * job.alpha;
+                context.beginPath();
+                context.arc(x, y, 1.1 + (index % 3) * 0.6, 0, Math.PI * 2);
+                context.fill();
+            }
+            context.restore();
+        } else if (job.stroke === 'ring' && point) {
+            context.save();
+            context.strokeStyle = job.colour || FX_GOLD;
+            context.lineWidth = 2.5;
+            context.globalAlpha = Math.min(1, fade * 2.5) * job.alpha;
+            context.beginPath();
+            var box = job.plate ? this.boxOf(job.plate) : null;
+            context.ellipse(point.x, point.y, (box ? box.width / 2 : 52) + 4 + 22 * t, (box ? box.height / 2 : 73) + 4 + 22 * t, 0, 0, Math.PI * 2);
+            context.stroke();
+            context.restore();
+        } else if (job.stroke === 'link' && from && to) {
+            this.chain(context, from, to, Math.min(1, t * 4) * Math.min(1, fade * 2.5) * job.alpha, job.colour);
+        } else if (job.stroke === 'arc' && from && to) {
+            /* a flash of lightning from one picture to the next (the chain's conduction): run in the first quarter of its
+             * time, going out in the last */
+            this.arc(context, from, to, Math.min(1, t * 4) * Math.min(1, fade * 2.5) * job.alpha, job.colour, Math.floor(t * 8));
+        }
+    };
+
+    /** A flash of lightning from ``from`` to ``to`` (both in the canvas's coordinates): a jagged line that runs straight on
+     * the whole, stepping aside at random -- another step at every ``phase``, that it flickers --, wide and faint under a
+     * thin bright one. */
+    BattleFx.prototype.arc = function (context, from, to, alpha, colour, phase) {
+        var length = Math.hypot(to.x - from.x, to.y - from.y), steps = Math.max(3, Math.round(length / 26)), reach = Math.min(16, length * 0.12);
+        var index, share, x, y, aside;
+        if (length < 2 || alpha <= 0) return;
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.strokeStyle = colour || FX_ARC;
+        context.lineCap = 'round';
+        context.lineJoin = 'round';
+        for (index = 0; index <= steps; index += 1) {
+            share = index / steps;
+            x = from.x + (to.x - from.x) * share;
+            y = from.y + (to.y - from.y) * share;
+            if (index && index < steps) {
+                aside = Math.sin(index * 12.9898 + phase * 78.233) * 43758.5453;          // a number of its own per step and phase
+                aside = (aside - Math.floor(aside)) * 2 - 1;
+                x += -(to.y - from.y) / length * aside * reach;
+                y += (to.x - from.x) / length * aside * reach;
+            }
+            if (index) context.lineTo(x, y);
+            else context.moveTo(x, y);
+        }
+        context.globalAlpha = alpha * 0.35;
+        context.lineWidth = 5;
+        context.stroke();
+        context.globalAlpha = alpha;
+        context.lineWidth = 1.6;
+        context.stroke();
+        context.restore();
+    };
+
+    /** A chain from ``from`` to ``to`` (both in the canvas's coordinates): a link every sixteen pixels along a curve that
+     * rises a little. */
+    BattleFx.prototype.chain = function (context, from, to, alpha, colour) {
+        var length = Math.hypot(to.x - from.x, to.y - from.y), mx = (from.x + to.x) / 2;
+        var my = (from.y + to.y) / 2 - Math.min(30, length * 0.1), steps = Math.max(2, Math.round(length / 16)), index, t, u, x, y;
+        if (length < 2 || alpha <= 0) return;
+        context.save();
+        context.strokeStyle = colour || FX_LINK;
+        context.lineWidth = 1;
+        context.globalAlpha = alpha;
+        for (index = 0; index <= steps; index += 1) {
+            t = index / steps;
+            u = 1 - t;
+            x = u * u * from.x + 2 * u * t * mx + t * t * to.x;
+            y = u * u * from.y + 2 * u * t * my + t * t * to.y;
+            context.beginPath();
+            context.ellipse(x, y, 5, 2.4, Math.atan2((1 - 2 * t) * (my - from.y) + 2 * t * (to.y - my), (1 - 2 * t) * (mx - from.x) + 2 * t * (to.x - mx)),
+                            0, Math.PI * 2);
+            context.stroke();
+        }
+        context.restore();
+    };
+
+    /** The canvas behind the seats' cards: the quiet life of the table and, while the pack 万象天境 is on, the weather and
+     * the terrain -- two layers of their own, that one is cleared without the other (the design's 6). */
+    function FieldFx(canvas, kit, base, state) {
+        FxCanvas.call(this, canvas);
+        this.kit = kit || null;
+        this.base = base;
+        this.state = state;
+        this.layers = [];
+        /* what stands or is going out: ``{slot, kind, texture, at, going?}`` -- ``at`` the moment of the show's clock it
+         * came, ``going`` the moment it began to go */
+        this.images = {};
+        /* the first kit's textures, decoded, by name */
+        this.pictures = {};
+        /* the second pack's pictures, decoded, by name (kept apart from the first kit's: a ``grass`` is had by both) */
+        this.asked = {};
+        /* what stands, drawn once into a canvas of its own while nothing changes, and the key of what it holds */
+        this.under = null;
+        this.underKey = '';
+        this.hushed = false;                /* a frame of it threw: nothing is drawn until its layers are set again (``Show.paint``) */
+        this.time = 0;
+        /* the moment of the show's clock of the frame drawn last */
+        this.real = 0;
+        /* the time that really passed by that frame: the second round's field keeps time by it -- a game played faster does
+         * not make the wind faster (the spec's 4.2) --, the first round's by the show's clock, as it always did */
+    }
+    FieldFx.prototype = Object.create(FxCanvas.prototype);
+    FieldFx.prototype.constructor = FieldFx;
+
+    /** What stands over the table now: ``weather`` and ``terrain``, the ids of their cards (null for none).  What came
+     * fades in over 350 ms and what went fades out over 400 (the crossfade of the design's 6). */
+    FieldFx.prototype.set = function (weather, terrain) {
+        var second = this.second(), page = this, next = [];
+        var time = second ? this.real : this.time;                  // each path by its own clock
+        /* whether a layer is the one that stands in a slot now: the first round's field knows it by the id of its card; the
+         * second round's by what it DRAWS -- a weather a skill sets with the look of the one that stands (a virtual sunny for
+         * 大晴天) goes on where that one stood, and neither the picture nor the sound begins again (the spec's 4.1) */
+        function stands(layer, slot, kind, texture) {
+            return layer.slot === slot && layer.going === undefined && (second ? !!texture && layer.texture === texture : layer.kind === kind);
+        }
+        this.hushed = false;                // drawn again from this setting on, the field and the air over it
+        this.airless = false;
+        [['weather', weather], ['terrain', terrain]].forEach(function (one) {
+            var texture, was;
+            if (!one[1]) return;
+            texture = (one[0] === 'weather' ? WEATHER_FX : TERRAIN_FX)[one[1]] || null;
+            was = page.layers.find(function (layer) { return stands(layer, one[0], one[1], texture); });
+            next.push({slot: one[0], kind: one[1], texture: texture, at: was ? was.at : time});
+        });
+        this.layers.forEach(function (was) {
+            if (was.going === undefined && !next.some(function (one) { return stands(was, one.slot, one.kind, one.texture); })) was.going = time;
+        });
+        this.layers = next.concat(this.layers.filter(function (was) { return was.going !== undefined && time - was.going < 400; }));
+    };
+
+    /** Whether the field lives: the kit is here, the dynamic field is on, the level is not 极速 and the page asked that
+     * things may move.  The life of the table and the particles of a weather or a terrain are drawn only then (the design's
+     * 10: nothing moves with the dynamic field off, in 极速 or where nothing is to move); what stands -- the texture and the
+     * tint -- wherever the dynamic field is on, still; nothing at all where it is off. */
+    FieldFx.prototype.alive = function () {
+        /* the last step of the ladder too (the spec's 4.2: 静态化循环): what stands is drawn, nothing that loops moves -- the second
+           round's field alone; told to keep the first round's, the page has its life as it always did */
+        return !!(this.kit && this.state.ambient && this.state.mode !== 'fast' && !this.state.reduced &&
+                  ((this.state.step || 0) < FX_STEPS || !this.second()));
+    };
+
+    /** Whether another frame is to be asked for: the table's quiet life, or a layer coming or going -- where the field
+     * does not live, what stands is drawn once and stays as it is. */
+    FieldFx.prototype.busy = function () {
+        var time = this.second() ? this.real : this.time;
+        if (this.hushed) return false;
+        /* the second round's field has no life of its own: a frame is asked for while a weather or a terrain stands and the
+         * field lives, or while one comes or goes */
+        if (this.second()) {
+            return (this.alive() && this.layers.length > 0) ||
+                !!(this.state.ambient && this.layers.some(function (one) { return one.going !== undefined || time - one.at < 350; }));
+        }
+        return this.alive() || !!(this.state.ambient && this.layers.some(function (one) { return one.going !== undefined || time - one.at < 350; }));
+    };
+
+    FieldFx.prototype.texture = function (name) {
+        var fx = this, entry = this.kit && this.kit.textures[name], image;
+        if (!entry || this.images[name] || this.asked[name] || !root.Image) return;
+        image = new Image();
+        this.asked[name] = true;
+        image.onload = function () { fx.images[name] = image; fx.underKey = ''; };
+        image.src = artUrl(this.base, entry);
+    };
+
+    /** How many of ``most`` particles a layer draws: fewer where the page is short of power or has stepped its show down. */
+    FieldFx.prototype.count = function (most) {
+        return Math.round(most * (this.state.low ? FX_PARTICLES_LOW / FX_PARTICLES_MOST : 1) * this.state.quality);
+    };
+
+    FieldFx.prototype.draw = function (time, passed) {
+        var context, alive;
+        if (!this.canvas) return;
+        this.time = time;
+        this.real = passed === undefined ? time : passed;
+        if (this.hushed) return;                // a frame of it threw (``Show.paint``): nothing more until its layers are set again
+        this.fit();
+        if (!this.box.width || !this.box.height) return;
+        /* a canvas that has no size on the page -- the table is not shown, or the page was taken off it and a frame was
+         * asked for still: nothing is drawn (a ring of the pattern would have been asked for with a radius under zero) */
+        context = this.begin();
+        this.layers = this.layers.filter(function (one) { return one.going === undefined || time - one.going < 400; });
+        if (!this.layers.length && !this.alive()) return;
+        if (this.second()) return this.drawSecond(context, this.real);     // the second round's field (the spec's 4), by its own clock
+        if (this.state.ambient) this.drawUnder(context, time);
+        this.drawLife(context, time);
+        alive = this.alive();
+        this.layers.forEach(function (one) {
+            var fade = one.going === undefined ? 1 : Math.max(0, 1 - (time - one.going) / 400);
+            if (alive && fade > 0 && one.texture) (one.slot === 'weather' ? this.drawWeather : this.drawTerrain).call(this, context, one, time, fade);
+        }, this);
+    };
+
+    /** The texture of what stands, each at half its strength, and the tint of the weather: drawn into a canvas of their
+     * own whenever what stands, the size or the crossfade changes, and copied from there each frame. */
+    FieldFx.prototype.drawUnder = function (context, time) {
+        var page = this, share, alpha;
+        var key = JSON.stringify([this.box.width, this.box.height, this.state.quality, this.layers.map(function (one) {
+            return [one.slot, one.kind, !!page.images[one.texture], Math.round(Math.min(1, (time - one.at) / 350) * 20) / 20,
+                    one.going === undefined ? 1 : Math.round((1 - (time - one.going) / 400) * 20) / 20];
+        })]);
+        this.layers.forEach(function (one) { if (one.texture) page.texture(one.texture); });
+        if (key !== this.underKey) {
+            this.underKey = key;
+            if (!this.under) this.under = document.createElement('canvas');
+            this.under.width = this.canvas.width;
+            this.under.height = this.canvas.height;
+            var layer = this.under.getContext('2d');
+            layer.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+            layer.clearRect(0, 0, this.box.width, this.box.height);
+            this.layers.forEach(function (one) {
+                var image = page.images[one.texture];
+                alpha = Math.min(1, (time - one.at) / 350) * (one.going === undefined ? 1 : 1 - (time - one.going) / 400);
+                if (image) {
+                    share = Math.max(page.box.width / image.width, page.box.height / image.height);
+                    layer.globalAlpha = 0.5 * alpha;
+                    layer.drawImage(image, (page.box.width - image.width * share) / 2, (page.box.height - image.height * share) / 2,
+                                    image.width * share, image.height * share);
+                }
+                if (TINT[one.texture]) {
+                    layer.globalAlpha = alpha;
+                    layer.fillStyle = TINT[one.texture];
+                    layer.fillRect(0, 0, page.box.width, page.box.height);
+                }
+            });
+        }
+        context.drawImage(this.under, 0, 0, this.box.width, this.box.height);
+    };
+
+    /** The middle of the stage in the canvas's coordinates (of the field where the stage is not known): where the
+     * pattern and the rings of a terrain stand. */
+    FieldFx.prototype.middle = function () {
+        var stage = this.state.stage, w = this.box.width, h = this.box.height;
+        return stage && stage.width ? {x: stage.left + stage.width / 2 - this.box.left, y: stage.top + stage.height / 2 - this.box.top}
+               : {x: w / 2, y: h / 2};
+    };
+
+    /** The quiet life of the table (the design's 6): the pattern at its middle turning very slowly, golden dust rising,
+     * a thin mist and clouds drifting -- all slower and fainter than anything in front.  Nothing where the page asked that
+     * nothing move, in 极速, or with the dynamic field off. */
+    FieldFx.prototype.drawLife = function (context, time) {
+        if (!this.alive()) return;
+        var w = this.box.width, h = this.box.height, side = Math.min(w, h), t = time / 1000, index, x, y, at = this.middle();
+        context.save();
+        // the pattern: four rings about the middle and a mark every eighth of a turn, a full turn in four minutes
+        context.translate(at.x, at.y);
+        context.scale(1, 0.6);
+        context.rotate(t * 0.026);
+        context.strokeStyle = '#b99b48';
+        context.lineWidth = 1;
+        for (index = 0; index < 4; index += 1) {
+            context.globalAlpha = 0.12 - index * 0.014;
+            context.beginPath();
+            context.arc(0, 0, Math.max(0, side * (0.2 + index * 0.1) + Math.sin(t * 0.7 + index) * 2), 0, Math.PI * 2);
+            context.stroke();
+        }
+        context.globalAlpha = 0.1;
+        for (index = 0; index < 8; index += 1) {
+            context.rotate(Math.PI / 4);
+            context.beginPath();
+            context.moveTo(side * 0.2, 0);
+            context.lineTo(side * 0.5, 0);
+            context.stroke();
+        }
+        context.restore();
+        context.save();
+        // golden dust: motes rising slowly, each on its own way
+        context.fillStyle = '#e9cb84';
+        for (index = 0; index < this.count(26); index += 1) {
+            x = ((index * 137.5 + Math.sin(t * 0.4 + index) * 14) % w + w) % w;
+            y = h - ((index * 83.7 + t * (5 + index % 4 * 2)) % (h + 8));
+            context.globalAlpha = 0.14 + 0.14 * (0.5 + 0.5 * Math.sin(t * 0.9 + index * 1.7));
+            context.beginPath();
+            context.arc(x, y, 1 + (index % 3) * 0.4, 0, Math.PI * 2);
+            context.fill();
+        }
+        // clouds: three scrolls drifting across the upper part of the field, each at its own pace
+        context.strokeStyle = '#d8e6dc';
+        context.lineWidth = 1.2;
+        context.globalAlpha = 0.07;
+        for (index = 0; index < 3; index += 1) {
+            x = ((index * 311 + t * (3 + index)) % (w + 220)) - 110;
+            y = h * (0.14 + index * 0.1);
+            context.beginPath();
+            context.moveTo(x, y);
+            context.lineTo(x + 70 + index * 26, y);
+            [0.22, 0.5, 0.78].forEach(function (share) {
+                var left = x + (70 + index * 26) * share;
+                context.moveTo(left + 11, y);
+                context.arc(left, y - 2, 11, 0, Math.PI, true);
+            });
+            context.stroke();
+        }
+        // a thin mist: two soft bands, along the foot of the field and under its top row
+        [[h * 0.86, t * 9], [h * 0.2, -t * 6]].forEach(function (band) {
+            var left = ((band[1] % w) + w) % w;
+            var soft = context.createRadialGradient(left, band[0], 0, left, band[0], side * 0.55);
+            soft.addColorStop(0, 'rgba(170, 200, 190, 0.06)');
+            soft.addColorStop(1, 'rgba(170, 200, 190, 0)');
+            context.fillStyle = soft;
+            context.globalAlpha = 1;
+            context.fillRect(0, 0, w, h);
+        });
+        context.restore();
+    };
+
+    var RAIN = {stroke: '#83c6e5'}, SAND = {stroke: '#c4a56b'}, SNOW = {fill: '#d2e9ff'}, SUN = {fill: '#e8bd6a'};
+
+    /** The weather (the design's 6): rain slanting down (60 to 100 streaks), sand across, snow drifting slowly, a warm
+     * light and dust in the sun -- never over a card's words: all of it faint, and less where the page is short of power. */
+    FieldFx.prototype.drawWeather = function (context, layer, time, fade) {
+        var w = this.box.width, h = this.box.height, t = time / 1000, index, x, y, glow;
+        var alpha = Math.min(1, (time - layer.at) / 350) * fade, kind = layer.texture;
+        context.save();
+        if (kind === 'sun') {
+            glow = context.createRadialGradient(w / 2, h * 0.2, 0, w / 2, h * 0.2, Math.max(w, h) * 0.7);
+            glow.addColorStop(0, 'rgba(255, 214, 150, 0.13)');
+            glow.addColorStop(1, 'rgba(255, 214, 150, 0)');
+            context.fillStyle = glow;
+            context.globalAlpha = alpha;
+            context.fillRect(0, 0, w, h);
+        }
+        if (kind === 'rain') {
+            context.strokeStyle = RAIN.stroke;
+            context.lineWidth = 1;
+            context.globalAlpha = alpha * 0.5;
+            for (index = 0; index < this.count(72); index += 1) {
+                x = ((index * 93.7 + t * 26) % (w + 20) + w + 20) % (w + 20) - 10;
+                y = ((index * 51.3 + t * 340) % (h + 20) + h + 20) % (h + 20) - 10;
+                context.beginPath();
+                context.moveTo(x, y);
+                context.lineTo(x - 4, y + 13);
+                context.stroke();
+            }
+        } else if (kind === 'sand') {
+            context.strokeStyle = SAND.stroke;
+            context.lineWidth = 1.2;
+            context.globalAlpha = alpha * 0.26;
+            for (index = 0; index < this.count(72); index += 1) {
+                x = ((index * 93.7 + t * 150) % (w + 60) + w + 60) % (w + 60) - 30;
+                y = (index * 61.9) % h;
+                context.beginPath();
+                context.moveTo(x, y);
+                context.lineTo(x + 16 + index % 3 * 6, y + 1.5);
+                context.stroke();
+            }
+        } else if (kind === 'snow') {
+            context.fillStyle = SNOW.fill;
+            context.globalAlpha = alpha * 0.6;
+            for (index = 0; index < this.count(54); index += 1) {
+                x = ((index * 89.3 + Math.sin(t * 0.8 + index) * 12) % w + w) % w;
+                y = ((index * 47.9 + t * (22 + index % 3 * 7)) % (h + 10) + h + 10) % (h + 10) - 5;
+                context.beginPath();
+                context.arc(x, y, 1.3 + (index % 3) * 0.5, 0, Math.PI * 2);
+                context.fill();
+            }
+        } else if (kind === 'sun') {
+            context.fillStyle = SUN.fill;
+            for (index = 0; index < this.count(40); index += 1) {
+                x = ((index * 101.9 + t * 7) % w + w) % w;
+                y = h - ((index * 67.1 + t * (9 + index % 3 * 4)) % h);
+                context.globalAlpha = alpha * (0.2 + 0.2 * (0.5 + 0.5 * Math.sin(t * 1.3 + index)));
+                context.beginPath();
+                context.arc(x, y, 1.1 + (index % 3) * 0.5, 0, Math.PI * 2);
+                context.fill();
+            }
+        }
+        context.restore();
+    };
+
+    var TERRAIN_COLOUR = {grass: '#91c984', electric: '#f3d46e', psychic: '#c5a0ee', mist: '#d8a7d4'};
+
+    /** The terrain (the design's 6): its rings about the middle in its colour; on the electric terrain a small bolt now and
+     * then, on the psychic one a wave going out, on the grassy one petals along the edges, on the misty one a soft light. */
+    FieldFx.prototype.drawTerrain = function (context, layer, time, fade) {
+        var w = this.box.width, h = this.box.height, side = Math.min(w, h), t = time / 1000, index, x, y, at = this.middle();
+        var alpha = Math.min(1, (time - layer.at) / 350) * fade, kind = layer.texture, moment, step, wave, edge, soft;
+        context.save();
+        context.translate(at.x, at.y);
+        context.scale(1, 0.54);
+        context.strokeStyle = TERRAIN_COLOUR[kind] || '#a0d9ab';
+        context.lineWidth = 1.2;
+        context.globalAlpha = 0.18 * alpha;
+        for (index = 0; index < 4; index += 1) {
+            context.beginPath();
+            context.arc(0, 0, Math.max(0, side * (0.22 + index * 0.12) + Math.sin(t + index) * 4), 0, Math.PI * 2);
+            context.stroke();
+        }
+        context.restore();
+        context.save();
+        if (kind === 'electric') {
+            // a small bolt every second and a quarter, elsewhere each time, for a fifth of a second
+            moment = Math.floor(t / 1.25);
+            step = (t - moment * 1.25) / 0.2;
+            if (step < 1) {
+                x = ((moment * 271) % Math.max(1, w - 80)) + 20;
+                y = h * (0.35 + ((moment * 79) % 50) / 100);
+                context.strokeStyle = '#f3d46e';
+                context.lineWidth = 1.4;
+                context.globalAlpha = alpha * (1 - step) * 0.7;
+                context.beginPath();
+                context.moveTo(x, y);
+                for (index = 1; index <= 5; index += 1) context.lineTo(x + ((index * 31 + moment * 17) % 30) - 15, y + index * 7);
+                context.stroke();
+            }
+        } else if (kind === 'psychic') {
+            wave = (t * 0.35) % 1;
+            context.strokeStyle = '#c5a0ee';
+            context.lineWidth = 1;
+            context.globalAlpha = alpha * 0.16 * (1 - wave);
+            context.beginPath();
+            context.ellipse(at.x, at.y, side * (0.15 + wave * 0.5), side * (0.08 + wave * 0.27), 0, 0, Math.PI * 2);
+            context.stroke();
+        } else if (kind === 'grass') {
+            context.fillStyle = '#c9ecb4';
+            for (index = 0; index < this.count(14); index += 1) {
+                x = index % 2 ? w - 8 - (index * 7) % 40 : 8 + (index * 7) % 40;      // along the left and the right edge
+                y = ((index * 97.3 + t * (7 + index % 3 * 3)) % (h + 10)) - 5;
+                context.globalAlpha = alpha * (0.25 + 0.2 * (0.5 + 0.5 * Math.sin(t + index)));
+                context.beginPath();
+                context.ellipse(x + Math.sin(t * 0.9 + index) * 6, y, 3, 1.6, t * 0.6 + index, 0, Math.PI * 2);
+                context.fill();
+            }
+        } else if (kind === 'mist') {
+            for (index = 0; index < 3; index += 1) {
+                x = w * (0.25 + index * 0.25) + Math.sin(t * 0.2 + index) * 40;
+                y = h * (0.3 + index * 0.2);
+                soft = context.createRadialGradient(x, y, 0, x, y, side * 0.4);
+                soft.addColorStop(0, 'rgba(216, 167, 212, 0.09)');
+                soft.addColorStop(1, 'rgba(216, 167, 212, 0)');
+                context.fillStyle = soft;
+                context.globalAlpha = alpha * (0.7 + 0.3 * Math.sin(t * 0.5 + index * 2));
+                context.fillRect(0, 0, w, h);
+            }
+        }
+        context.restore();
+    };
+
+    // -- the second round's field (the spec's 4): three layers on the two canvases ---------------------------------------------------
+
+    var FIELD_TINT = {sun: ['#FFE6B0', 0.16], rain: ['#102C49', 0.32], snow: ['#C9E9FF', 0.20], sand: ['#925E30', 0.28]};
+    /* what each weather lays over the felt -- its colour and its strength, source-over --, kept while it stands */
+    var FIELD_PICTURE = {sun: 'sun_rays', rain: 'rain_clouds', grass: 'grass', electric: 'electric_grid', psychic: 'psychic_sigil'};
+    /* the picture of the second pack each layer draws by its first round's name (the snow, the sandstorm and the misty
+     * terrain are drawn of the page's own shapes) */
+    var FIELD_FAR = {sun: 40, rain: 90, snow: 70, sand: 70};
+    /* the far particles of each weather, drawn behind the cards */
+    var FIELD_AIR = {sun: [14], rain: [46, 10, 6], snow: [40, 10], sand: [24, 40, 6]};
+    /* the near particles of each weather by kind, drawn over the table where no word stands: the sun's bright dust; the rain's
+     * middle streaks, its near ones and its splashes; the snow's middle flakes and its near ones; a sandstorm's lines, its
+     * grains and its clouds of dust */
+    var FIELD_LIFE = {electric: 6, mist: 7};
+    /* what moves on the ground of a terrain and counts as its particles: the light points on the electric grid, the fog banks
+     * of the mist */
+    var TERRAIN_AIR = {grass: 8, electric: 9, psychic: 8, mist: 3};
+    /* the near particles of each terrain: leaves, points rising, symbols, banks of fog */
+    var FX_FIELD_MOST = {ground: [220, 70], air: [80, 16], room: [10, 2]};
+    /* what may be drawn in one frame, on a desk and on a phone: on the ground (behind the cards), in the air (over the table),
+     * and the near places kept for the terrain before the weather's are scaled into what is left */
+    var FX_QUIET = ['sk-plate', 'sk-plate-name', 'sk-plate-vigour', 'sk-plate-hand', 'sk-equips', 'sk-skills', 'sk-badge', 'sk-judge', 'sk-plate-marks',
+                    'sk-plate-foot', 'sk-fallen', 'sk-stage', 'sk-pile-count', 'sk-field', 'sk-top', 'sk-hint', 'sk-log', 'sk-keys', 'sk-btn',
+                    'sk-banner', 'sk-tray', 'sk-peek', 'sk-waiting', 'sk-overlay'];
+    /* the classes of the page that carry words, a number or a key, and a seat's card whole: nothing of the air is drawn
+     * over them (the spec's 4.1: the air sweeps over the decorated felt and past the edge of a picture) */
+    var FX_QUIET_ROOM = 4;
+    /* how far their rectangles grow before the air keeps clear of them (CSS px) */
+
+    function clamp(value, least, most) {
+        return Math.max(least, Math.min(most, value));
+    }
+
+    /** How many of each may be drawn when ``counts`` together are more than ``cap``: each its share, what is left over after
+     * the whole numbers going to those with the largest part cut off (the first of equals first).  Nothing is scaled where they
+     * fit.  So the kinds keep their places from frame to frame, and a particle is there or not by its index (the spec's 4.2). */
+    function budget(counts, cap) {
+        var total = counts.reduce(function (sum, one) { return sum + one; }, 0), shares, whole, order;
+        if (total <= cap) return counts.slice();
+        shares = counts.map(function (one) { return cap * one / total; });
+        whole = shares.map(Math.floor);
+        order = shares.map(function (_, at) { return at; }).sort(function (one, other) {
+            return (shares[other] - whole[other]) - (shares[one] - whole[one]) || one - other;
+        });
+        order.slice(0, cap - whole.reduce(function (sum, one) { return sum + one; }, 0)).forEach(function (at) { whole[at] += 1; });
+        return whole;
+    }
+
+    /** A number of its own between 0 and 1 for every ``index`` and every ``salt``: how large a particle is, how fast it goes … */
+    function lot(index, salt) {
+        return frac(Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453);
+    }
+
+    /** Where the particle ``index`` of a kind sets out: across and down the table, each its own place. */
+    function setOut(index) {
+        return [frac(Math.sin(index * 87.423 + 3) * 4237.143 + 0.01), frac(Math.sin(index * 39.75 + 9) * 843.682 + 0.4)];
+    }
+
+    function mote(context, x, y, radius) {
+        context.beginPath();
+        context.arc(x, y, radius, 0, Math.PI * 2);
+        context.fill();
+    }
+
+    function streak(context, x, y, toX, toY) {
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(toX, toY);
+        context.stroke();
+    }
+
+    /** A picture of the second pack by its pivot: the picture's own point (its ``pivot``, from 0 to 1) stands on (x, y), it is
+     * drawn ``width`` by ``height``, turned round that point and clipped by ``clip`` where it is given, in its own blend. */
+    function stamp(context, image, entry, x, y, width, height, alpha, angle, clip) {
+        context.save();
+        context.translate(x, y);
+        if (clip) clip(context);
+        context.rotate(angle || 0);
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
+        context.drawImage(image, -(entry.pivot ? entry.pivot[0] : 0.5) * width, -(entry.pivot ? entry.pivot[1] : 0.5) * height, width, height);
+        context.restore();
+    }
+
+    /** The frame ``at`` of an atlas of the second pack, as ``stamp`` draws a picture. */
+    function leaf(context, image, entry, at, x, y, size, alpha, angle) {
+        var columns = entry.columns || 1, width = entry.frameWidth, height = entry.frameHeight;
+        context.save();
+        context.translate(x, y);
+        context.rotate(angle || 0);
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
+        context.drawImage(image, (at % columns) * width, Math.floor(at / columns) * height, width, height,
+                          -(entry.pivot ? entry.pivot[0] : 0.5) * size, -(entry.pivot ? entry.pivot[1] : 0.5) * size, size, size);
+        context.restore();
+    }
+
+    /** Ask for a picture of the SECOND pack -- its texture ``name``, or its atlas -- as ``texture`` asks for one of the first
+     * kit's; it is kept apart from those (a ``grass`` is had by both).  One that cannot be read is not asked for again: what it
+     * would have drawn is left out, and nothing else. */
+    FieldFx.prototype.picture = function (name) {
+        var fx = this, entry = textureOf(this.kit, name) || atlasOf(this.kit, name), image;
+        if (!entry || !root.Image) return;
+        if (this.pictures[name]) {
+            this.touched(name);                                // drawn from: the last used
+            return;
+        }
+        if (this.asked[name]) return;
+        image = new Image();
+        this.asked[name] = true;
+        image.onload = function () { fx.asked[name] = false; fx.pictures[name] = image; fx.underKey = ''; fx.touched(name); fx.came(); };
+        image.onerror = function () { fx.missed = fx.missed || {}; fx.missed[name] = true; fx.came(); };
+        image.src = artUrl(this.base, entry.file);
+    };
+
+    /** ``name`` was drawn from, or has come: it is the last used of the second pack's pictures on this page.  Where the page is short of
+     *  power at most ``FX_FIELD_PICTURES_LOW`` of them stay decoded (the spec's 4.2: 回收不活跃资源): the least recently used that no layer
+     *  stands on is let go of, and asked for again when one does; those of what stands and of what is going out are the floor (the spec's
+     *  4.2: 缓存以当前活跃集合为底线). */
+    FieldFx.prototype.touched = function (name) {
+        var floor, at;
+        this.pictureOrder = this.pictureOrder || [];
+        if (this.pictureOrder[this.pictureOrder.length - 1] !== name) {
+            this.pictureOrder = this.pictureOrder.filter(function (one) { return one !== name; }).concat([name]);
+        }
+        if (!this.state.low) return;
+        while (this.pictureOrder.length > FX_FIELD_PICTURES_LOW) {
+            floor = this.floor();
+            floor.push(name);                                  // the one that came, or was drawn from: never the first to go
+            for (at = 0; at < this.pictureOrder.length && floor.indexOf(this.pictureOrder[at]) >= 0; at += 1) {}
+            if (at >= this.pictureOrder.length) break;        // every picture is in use: all stay
+            delete this.pictures[this.pictureOrder.splice(at, 1)[0]];
+        }
+    };
+
+    /** The pictures of the second pack a layer draws: its own, and the snow's flakes or the sandstorm's clouds of dust.  ``texture`` is
+     *  the layer's visual key (``rain``, ``snow`` ...). */
+    function picturesOf(texture) {
+        var names = FIELD_PICTURE[texture] ? [FIELD_PICTURE[texture]] : [];
+        if (texture === 'snow') names.push('snowflakes');
+        if (texture === 'sand') names.push('dust_cloud');
+        return names;
+    }
+
+    /** The pictures of what stands and of what is going out: each layer's own, the snow's flakes, the sandstorm's clouds of dust. */
+    FieldFx.prototype.floor = function () {
+        var floor = [];
+        this.layers.forEach(function (one) { floor = floor.concat(picturesOf(one.texture)); });
+        return floor;
+    };
+
+    /** Ask for the pictures of what stands and of what is going out: as the field is laid on a page's first model -- before the kit's
+     *  common atlases (``Show.draw``; the spec's 4.2: 初始解码优先当前天气) -- and at every frame of its still part. */
+    FieldFx.prototype.ask = function () {
+        var page = this;
+        this.floor().forEach(function (name) { page.picture(name); });
+    };
+
+    /** Ask for the pictures of the weather and the terrain ``Show.draw`` is about to lay on a page's first model: before all else that
+     *  is decoded for that model -- what stands over the seats, the kit's common atlases (the spec's 4.2: 初始解码优先当前天气).
+     *  ``field`` is what ``fieldNow`` read of the model: ``weather`` and ``terrain``, the ids of their cards, null for none. */
+    FieldFx.prototype.askAhead = function (field) {
+        var page = this;
+        [WEATHER_FX[field.weather], TERRAIN_FX[field.terrain]].forEach(function (texture) {
+            if (texture) picturesOf(texture).forEach(function (name) { page.picture(name); });
+        });
+    };
+
+    /** A picture came, or is known not to come: the show is asked for the frame that draws it (``onPicture``). */
+    FieldFx.prototype.came = function () {
+        if (this.onPicture) this.onPicture();
+    };
+
+    /** Whether the field is drawn the second round's way (the spec's 4): the theme has the second pack and the show was not
+     * told to keep the first round's field (``Show.field2``: the way back). */
+    FieldFx.prototype.second = function () {
+        return !!(this.kit && this.kit.r2 && this.kit.r2.textures && this.state.field2 !== false);
+    };
+
+    /** Whether the page is laid out as a phone's (under 560 high, or under 900 wide): the spec's smaller budgets are the
+     * phone's there. */
+    FieldFx.prototype.small = function () {
+        return (root.innerHeight || 600) < 560 || (root.innerWidth || 1000) < 900;
+    };
+
+    /** The place a frame may take on this page -- ``ground``, ``air`` or ``room`` (the near places kept for a terrain) --, less
+     * where the page has stepped the field down its ladder (``step``: the air thinned from its second step, the ground from its third;
+     * the spec's 4.2) or has stepped its show down (``quality``). */
+    FieldFx.prototype.room = function (name) {
+        var step = this.state.step || 0;
+        return Math.round(FX_FIELD_MOST[name][this.small() ? 1 : 0] * (name === 'ground' ? (step < 3 ? 1 : 0.5) : (step < 2 ? 1 : 0.5)) * this.state.quality);
+    };
+
+    /** How strongly a layer is drawn at ``time``: coming in over 350 ms, going out over 400. */
+    FieldFx.prototype.strength = function (one, time) {
+        return Math.min(1, (time - one.at) / 350) * (one.going === undefined ? 1 : Math.max(0, 1 - (time - one.going) / 400));
+    };
+
+    /** What may be drawn in the frame at ``time`` under the budget (the spec's 4.2): on the ground the far particles of the
+     * weather and what moves on a terrain; in the air the terrain's near particles first -- never more than the room kept for
+     * them -- and then the weather's kinds, scaled into what is left.  Two weathers in a crossfade share it all.  The ladder of a page whose frames come late (the spec's 4.2; ``step``): it goes
+     * without the clouds of dust first, then has half the room in the air, then half the room on the ground and three fifths of a
+     * terrain's own life, then nothing that loops moves (``alive``). */
+    FieldFx.prototype.plan = function (time) {
+        var page = this, plan = {ground: [], air: []}, weather = [], step = this.state.step || 0, thin = step >= 1, spare = step >= 3;
+        this.layers.forEach(function (one) {
+            var strength = page.strength(one, time), kind = one.texture;
+            if (strength <= 0) return;
+            if (one.slot === 'weather') {
+                plan.ground.push({name: kind, count: FIELD_FAR[kind] || 0, alpha: strength});
+                (FIELD_AIR[kind] || []).forEach(function (count, part) {
+                    weather.push({name: kind, part: part, count: thin && kind === 'sand' && part === 2 ? 0 : count, alpha: strength});
+                });
+            } else {
+                /* from the ladder's third step three fifths of a terrain's own life and half the room on the ground (``room``) --
+                 * a terrain's fog is what shows it, so none of it is left out whole */
+                plan.ground.push({name: kind, count: spare ? Math.round((FIELD_LIFE[kind] || 0) * 0.6) : FIELD_LIFE[kind] || 0, alpha: strength});
+                if (TERRAIN_AIR[kind]) plan.air.push({name: kind, part: 0, count: Math.min(TERRAIN_AIR[kind], page.room('room')), alpha: strength});
+            }
+        });
+        budget(plan.ground.map(function (one) { return one.count; }), this.room('ground')).forEach(function (count, at) { plan.ground[at].count = count; });
+        budget(weather.map(function (one) { return one.count; }), Math.max(0, this.room('air') - plan.air.reduce(function (sum, one) { return sum + one.count; }, 0)))
+            .forEach(function (count, at) { weather[at].count = count; });
+        plan.air = plan.air.concat(weather);
+        return plan;
+    };
+
+    /** The sheet the field draws into before it is copied: a layer whose edges fade out, the rain's clouds over the felt, or
+     * the air with the places where none may be drawn taken out of it.  A canvas of its own, as large as the canvas under the
+     * cards (its coordinates are the sheet's: the air belongs to the table proper and is laid out there), made again when that
+     * changes its size.  One is enough: every use of it is over -- emptied, drawn, copied -- before the next begins. */
+    FieldFx.prototype.sheet = function () {
+        var sheet = this.veil;
+        if (!sheet) sheet = this.veil = document.createElement('canvas');
+        if (sheet.width !== this.canvas.width || sheet.height !== this.canvas.height) {
+            sheet.width = this.canvas.width;
+            sheet.height = this.canvas.height;
+        }
+        return sheet;
+    };
+
+    /** A sheet emptied and turned to CSS pixels. */
+    function blank(sheet, canvas) {
+        var own = sheet.getContext('2d');
+        own.setTransform(canvas.dpr, 0, 0, canvas.dpr, 0, 0);
+        own.clearRect(0, 0, canvas.box.width, canvas.box.height);
+        return own;
+    }
+
+    /** A layer's tint over the whole table, source-over. */
+    FieldFx.prototype.wash = function (context, colour, alpha) {
+        context.save();
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = 'source-over';
+        context.fillStyle = colour;
+        context.fillRect(0, 0, this.box.width, this.box.height);
+        context.restore();
+    };
+
+    /** The rain's clouds along the top of the table (the spec's 4.1): ``rain_clouds`` tiled from edge to edge -- 1024 by 256,
+     * four times as wide as high --, the band a quarter of the table's height (18 to 26 %). */
+    FieldFx.prototype.clouds = function (context, alpha) {
+        var image = this.pictures.rain_clouds, entry = textureOf(this.kit, 'rain_clouds'), w = this.box.width;
+        var high = Math.max(8, Math.round(this.box.height * 0.26)), wide = high * 4, x;
+        if (!image || !entry) return;
+        context.save();
+        context.globalAlpha = alpha * 0.9;
+        context.globalCompositeOperation = 'source-over';
+        for (x = 0; x < w; x += wide) context.drawImage(image, x, 0, Math.min(wide, w - x), high);
+        context.restore();
+    };
+
+    /** The rain's clouds over the felt itself: the same picture, large and a third as strong, going across the table as the
+     * clouds of a rainy sky pass over ground (a tile's width in 45 s; laid in the sheet, its top fading out).  The band along
+     * the top edge is behind the top row of the seats' cards on every layout of the page; these are seen wherever the felt
+     * lies open.  Where nothing may move they stand. */
+    FieldFx.prototype.drift = function (context, alpha, still) {
+        var w = this.box.width, h = this.box.height, image = this.pictures.rain_clouds, entry = textureOf(this.kit, 'rain_clouds');
+        var sheet = this.sheet(), own, high = Math.round(h * 0.62), wide = high * 4, slide = still ? 0 : (this.time || 0) / 1000 * wide / 45;
+        var x, soft;
+        if (!image || !entry) return;
+        own = blank(sheet, this);
+        own.save();
+        own.globalAlpha = alpha * 0.34;
+        own.translate(-frac(slide / wide) * wide, Math.round(h * 0.2));
+        for (x = 0; x < w + wide; x += wide) own.drawImage(image, x, 0, wide, high);
+        own.restore();
+        own.save();
+        own.globalCompositeOperation = 'destination-out';
+        soft = own.createLinearGradient(0, h * 0.2, 0, h * 0.5);
+        soft.addColorStop(0, 'rgba(0, 0, 0, 1)');
+        soft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        own.fillStyle = soft;
+        own.fillRect(0, 0, w, h * 0.5);
+        own.restore();
+        context.drawImage(sheet, 0, 0, w, h);
+    };
+
+    /** The snow's frost: white going out from each of the four edges. */
+    FieldFx.prototype.frost = function (context, alpha) {
+        var w = this.box.width, h = this.box.height, across = w * 0.16, down = h * 0.2, soft;
+        context.save();
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = 'source-over';
+        [[0, 0, across, 0, 0, 0, across, h], [w, 0, w - across, 0, w - across, 0, across, h],
+         [0, 0, 0, down, 0, 0, w, down], [0, h, 0, h - down, 0, h - down, w, down]].forEach(function (one) {
+            soft = context.createLinearGradient(one[0], one[1], one[2], one[3]);
+            soft.addColorStop(0, 'rgba(201, 233, 255, 0.42)');
+            soft.addColorStop(1, 'rgba(201, 233, 255, 0)');
+            context.fillStyle = soft;
+            context.fillRect(one[4], one[5], one[6], one[7]);
+        });
+        context.restore();
+    };
+
+    /** The sandstorm's wall of sand: thicker at the left edge, gone by the middle of the table. */
+    FieldFx.prototype.wall = function (context, alpha) {
+        var w = this.box.width, soft = context.createLinearGradient(0, 0, w * 0.52, 0);
+        soft.addColorStop(0, 'rgba(190, 145, 91, 0.62)');
+        soft.addColorStop(1, 'rgba(206, 173, 117, 0)');
+        context.save();
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = 'source-over';
+        context.fillStyle = soft;
+        context.fillRect(0, 0, w * 0.52, this.box.height);
+        context.restore();
+    };
+
+    /** A terrain's picture tiled square over the table: the grass (220 to 340 px a tile, stronger the larger the tile; half as
+     * strong again in the central play area) or the electric grid (240 to 360 px). */
+    FieldFx.prototype.tiles = function (context, name, alpha) {
+        var w = this.box.width, h = this.box.height, side = Math.min(w, h), grass = name === 'grass';
+        var image = this.pictures[name], entry = textureOf(this.kit, name), stage = this.state.stage;
+        var size = grass ? clamp(side * 0.6, 220, 340) : clamp(side * 0.65, 240, 360), strength, x, y;
+        var centre = stage && stage.width ? [stage.left - this.box.left - 24, stage.top - this.box.top - 24, stage.width + 48, stage.height + 48]
+                                         : [w * 0.3, h * 0.25, w * 0.4, h * 0.5];
+        function all(context) {
+            for (y = -size / 2; y < h; y += size) for (x = -size / 2; x < w; x += size) context.drawImage(image, x, y, size, size);
+        }
+        function begin(context) {
+            context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
+        }
+        if (!image || !entry) return;
+        strength = (grass ? 0.32 + (size - 220) / 120 * 0.23 : 0.28 + (size - 240) / 120 * 0.16) * alpha;
+        context.save();
+        if (!grass) {
+            begin(context);
+            context.globalAlpha = strength;
+            all(context);
+        } else {
+            begin(context);
+            context.globalAlpha = strength;
+            context.beginPath();                                /* the whole table but the central play area */
+            context.rect(0, 0, w, h);
+            context.rect(centre[0], centre[1], centre[2], centre[3]);
+            context.clip('evenodd');
+            all(context);
+            context.restore();
+            context.save();
+            begin(context);
+            context.globalAlpha = strength / 2;
+            context.beginPath();
+            context.rect(centre[0], centre[1], centre[2], centre[3]);
+            context.clip();
+            all(context);
+        }
+        context.restore();
+    };
+
+    /** The purple glow of the psychic terrain at the edges of the table. */
+    FieldFx.prototype.halo = function (context, alpha) {
+        var at = this.middle(), reach = Math.hypot(this.box.width, this.box.height) / 2, soft = context.createRadialGradient(at.x, at.y, reach * 0.5, at.x, at.y, reach);
+        soft.addColorStop(0, 'rgba(197, 160, 238, 0)');
+        soft.addColorStop(1, 'rgba(197, 160, 238, 0.2)');
+        context.save();
+        context.globalAlpha = alpha;
+        context.fillStyle = soft;
+        context.fillRect(0, 0, this.box.width, this.box.height);
+        context.restore();
+    };
+
+    /** The sun's rays (the spec's 4.1): ``sun_rays`` at 0.68, its pivot at the top right corner of the table -- the picture
+     * 1.08 times the table wide and 1.38 times its high, as the pack's own scene draws it --, swinging three degrees either
+     * way in twelve seconds; two or three lens spots down the diagonal. */
+    FieldFx.prototype.rays = function (context, time, alpha, still) {
+        var w = this.box.width, h = this.box.height, image = this.pictures.sun_rays, entry = textureOf(this.kit, 'sun_rays');
+        var side = Math.hypot(w, h) * 0.68, count = this.small() ? 2 : 3, index, at, x, y, soft;
+        if (!image || !entry) return;
+        stamp(context, image, entry, w, 0, w * 1.08, h * 1.38, 0.68 * alpha, still ? 0 : 0.0524 * Math.sin(time / 12000 * Math.PI * 2));
+        for (index = 0; index < count; index += 1) {
+            at = 0.2 + index * 0.2;
+            x = w * (1 - at);
+            y = h * at;
+            soft = context.createRadialGradient(x, y, 0, x, y, side * 0.05);
+            soft.addColorStop(0, 'rgba(255, 230, 176, 0.22)');
+            soft.addColorStop(1, 'rgba(255, 230, 176, 0)');
+            context.save();
+            context.globalAlpha = alpha;
+            context.globalCompositeOperation = 'lighter';
+            context.fillStyle = soft;
+            context.fillRect(x - side * 0.05, y - side * 0.05, side * 0.1, side * 0.1);
+            context.restore();
+        }
+    };
+
+    /** The sigil of the psychic terrain at the middle of the stage, the short side of the table across: its part outside the
+     * radius 330 of 1024 turns one way and the part inside the other, a turn in sixty seconds; each is clipped to its own, so
+     * neither is drawn twice (the spec's 4.1). */
+    FieldFx.prototype.sigil = function (context, time, alpha, still) {
+        var at = this.middle(), size = Math.min(this.box.width, this.box.height), within = size * 330 / 1024;
+        var turn = still ? 0 : time / 60000 * Math.PI * 2, image = this.pictures.psychic_sigil, entry = textureOf(this.kit, 'psychic_sigil');
+        if (!image || !entry) return;
+        stamp(context, image, entry, at.x, at.y, size, size, 0.5 * alpha, turn, function (context) {
+            context.beginPath();
+            context.arc(0, 0, size, 0, Math.PI * 2);
+            context.arc(0, 0, within, 0, Math.PI * 2, true);
+            context.clip();
+        });
+        stamp(context, image, entry, at.x, at.y, size, size, 0.5 * alpha, -turn, function (context) {
+            context.beginPath();
+            context.arc(0, 0, within, 0, Math.PI * 2);
+            context.clip();
+        });
+    };
+
+    /** What is going out towards the four edges of a sheet is taken off it: a layer drawn in a sheet ends softly at the table's
+     * edges and never shows a cut. */
+    FieldFx.prototype.edges = function (own) {
+        var w = this.box.width, h = this.box.height, across = w * 0.12, down = h * 0.14;
+        own.save();
+        own.globalCompositeOperation = 'destination-out';
+        [[0, 0, across, 0, 0, 0, across, h], [w, 0, w - across, 0, w - across, 0, across, h],
+         [0, 0, 0, down, 0, 0, w, down], [0, h, 0, h - down, 0, h - down, w, down]].forEach(function (one) {
+            var soft = own.createLinearGradient(one[0], one[1], one[2], one[3]);
+            soft.addColorStop(0, 'rgba(0, 0, 0, 1)');
+            soft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            own.fillStyle = soft;
+            own.fillRect(one[4], one[5], one[6], one[7]);
+        });
+        own.restore();
+    };
+
+    /** The banks of fog of the misty terrain: ``count`` soft drifts going across the table, a twelfth of their strength at the
+     * middle, ending softly at the four edges (drawn in the sheet and copied: the edges take nothing off what is under them). */
+    FieldFx.prototype.banks = function (context, time, alpha, still, count) {
+        var w = this.box.width, h = this.box.height, q = still ? 0 : time / 1000, sheet = this.sheet(), own, index, x, y, soft;
+        if (!count) return;
+        own = blank(sheet, this);
+        for (index = 0; index < count; index += 1) {
+            x = frac(index * 0.37 + 0.024 * q) * (w + 200) - 100;
+            y = (0.2 + 0.62 * frac(index * 0.81)) * h;
+            own.save();
+            own.translate(x, y);
+            own.scale(1, 0.5);
+            soft = own.createRadialGradient(0, 0, 0, 0, 0, h * 0.7);
+            soft.addColorStop(0, 'rgba(241, 221, 255, 0.12)');
+            soft.addColorStop(1, 'rgba(219, 172, 254, 0)');
+            own.fillStyle = soft;
+            mote(own, 0, 0, h * 0.7);
+            own.restore();
+        }
+        this.edges(own);
+        context.save();
+        context.globalAlpha = alpha;
+        context.drawImage(sheet, 0, 0, w, h);
+        context.restore();
+    };
+
+    /** The life of the electric grid: ``count`` points of light going along its lines, and a short arc between two of its
+     * corners every second. */
+    FieldFx.prototype.gridLife = function (context, time, alpha, count) {
+        var w = this.box.width, h = this.box.height, q = time, side = Math.min(w, h), size = clamp(side * 0.65, 240, 360);
+        var index, along, moment, step, x, y, toX, toY;
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.fillStyle = '#ffe68d';
+        for (index = 0; index < count; index += 1) {
+            along = frac(lot(index, 11) + (index % 2 ? q * 0.05 : -q * 0.04));
+            if (index % 2) { y = Math.round(h * (0.1 + lot(index, 12) * 0.8) / size) * size; x = along * w; }
+            else { x = Math.round(w * (0.1 + lot(index, 12) * 0.8) / size) * size; y = along * h; }
+            context.globalAlpha = alpha * (0.45 + 0.3 * Math.sin(q * 3 + index));
+            mote(context, x, y, 2.4);
+        }
+        moment = Math.floor(q);
+        step = q - moment;
+        if (step < 0.2) {
+            x = Math.round((0.1 + lot(moment, 13) * 0.8) * w / size) * size;
+            y = Math.round((0.1 + lot(moment, 14) * 0.8) * h / size) * size;
+            toX = lot(moment, 15) < 0.5 ? x + size : x;
+            toY = toX === x ? y + size : y;
+            context.strokeStyle = '#f3d46e';
+            context.lineWidth = 1.4;
+            context.globalAlpha = alpha * (1 - step / 0.2) * 0.8;
+            context.beginPath();
+            context.moveTo(x, y);
+            for (index = 1; index < 5; index += 1) context.lineTo(x + (toX - x) * index / 5 + (lot(moment + index, 16) - 0.5) * 24, y + (toY - y) * index / 5 + (lot(moment + index, 17) - 0.5) * 24);
+            context.lineTo(toX, toY);
+            context.stroke();
+        }
+        context.restore();
+    };
+
+    /** The far particles of a weather, behind the cards (the spec's 4.1): ``count`` of them, each its own by its index. */
+    FieldFx.prototype.far = function (context, kind, count, time, alpha) {
+        var w = this.box.width, h = this.box.height, q = time / 1000, index, out, x, y;
+        if (!count) return;
+        context.save();
+        context.lineCap = 'round';
+        for (index = 0; index < count; index += 1) {
+            out = setOut(index);
+            x = out[0] * w;
+            y = out[1] * h;
+            if (kind === 'sun') {
+                context.fillStyle = '#fff3ba';
+                context.globalAlpha = alpha * 0.55;
+                mote(context, x, frac(out[1] - q * 0.059) * h, (1 + lot(index, 1)) * 1.35);
+            } else if (kind === 'rain') {
+                y = frac(out[1] + q * 520 / (h + 60)) * (h + 60) - 20;
+                x = frac(out[0] - 0.14 * y / w) * w;
+                context.strokeStyle = '#b3d6ff';
+                context.lineWidth = 0.9;
+                context.globalAlpha = alpha * 0.4;
+                streak(context, x, y, x - 1.7, y + 12);
+            } else if (kind === 'snow') {
+                context.fillStyle = '#e1f5ff';
+                context.globalAlpha = alpha * 0.67;
+                mote(context, x + Math.sin(index + q * 0.85) * 12, frac(out[1] + q * (0.06 + lot(index, 2) * 0.06)) * (h + 40) - 20, 1.7);
+            } else if (kind === 'sand') {
+                x = frac(out[0] + q * (0.46 + lot(index, 3) * 0.8) * 0.45) * (w + 90) - 60;
+                if (index % 2) {
+                    context.strokeStyle = '#ffda90';
+                    context.lineWidth = 1;
+                    context.globalAlpha = alpha * 0.47;
+                    streak(context, x, y, x + 14, y - 1);
+                } else {
+                    context.fillStyle = '#ffe6aa';
+                    context.globalAlpha = alpha * 0.67;
+                    mote(context, x, y, 1.5);
+                }
+            }
+        }
+        context.restore();
+    };
+
+    /** One kind of what moves in the air over the table (the spec's 4.1), ``one.count`` particles of it, each its own by its
+     * index; ``part`` tells the weather's kinds apart.  Drawn into the sheet: the quiet places are taken out of that. */
+    FieldFx.prototype.near = function (own, one, time) {
+        var kind = one.name, part = one.part, count = one.count, w = this.box.width, h = this.box.height, q = time / 1000;
+        var alpha = one.alpha, index, out, x, y, size, entry, image, age, soft;
+        if (!count) return;
+        own.save();
+        own.lineCap = 'round';
+        if (kind === 'sun') {
+            own.globalCompositeOperation = 'lighter';
+            own.fillStyle = '#fff7d0';
+            own.globalAlpha = alpha * 0.75;
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index);
+                mote(own, out[0] * w, frac(out[1] - q * 0.059) * h, (1 + lot(index, 1)) * 1.9);
+            }
+        } else if (kind === 'rain' && part < 2) {
+            own.strokeStyle = '#ceebff';
+            own.lineWidth = part ? 2.2 : 1.55;
+            own.globalAlpha = alpha * (part ? 0.7 : 0.53);
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index + (part ? 200 : 0));
+                size = part ? 40 + lot(index, 5) * 20 : 22 + lot(index, 4) * 12;
+                y = frac(out[1] + q * 900 / (h + 60)) * (h + 60) - 20;
+                x = frac(out[0] - 0.14 * y / w) * w;
+                streak(own, x, y, x - size * 0.14, y + size);
+            }
+        } else if (kind === 'rain') {
+            own.strokeStyle = '#ceebff';
+            own.lineWidth = 1;
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index + 400);
+                age = frac(q / 0.9 + lot(index, 6));
+                if (age >= 0.33) continue;
+                own.globalAlpha = alpha * (1 - age / 0.33) * 0.5;
+                own.beginPath();
+                own.ellipse(out[0] * w, (0.25 + out[1] * 0.7) * h, 2 + age * 21, (2 + age * 21) * 0.45, 0, 0, Math.PI * 2);
+                own.stroke();
+            }
+        } else if (kind === 'snow') {
+            image = this.pictures.snowflakes;
+            entry = atlasOf(this.kit, 'snowflakes');
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index + (part ? 600 : 0));
+                size = part ? 14 + lot(index, 8) * 10 : 5 + lot(index, 7) * 4;
+                y = frac(out[1] + q * (0.1 + lot(index, 9) * 0.14) * (part ? 1 : 0.75)) * (h + 40) - 20;
+                x = out[0] * w + Math.sin(index + q * 0.85) * 12;
+                if (image && entry) leaf(own, image, entry, index % 12, x, y, size, alpha * (part ? 0.7 : 0.85), q * 0.4 + index);
+                else {
+                    own.globalCompositeOperation = 'lighter';
+                    own.fillStyle = '#e1f5ff';
+                    own.globalAlpha = alpha * 0.75;
+                    mote(own, x, y, size * 0.2);
+                }
+            }
+        } else if (kind === 'sand' && part === 2) {
+            image = this.pictures.dust_cloud;
+            entry = textureOf(this.kit, 'dust_cloud');
+            if (image && entry) {
+                size = clamp(w * 0.2, 110, 240);                 // 240 by 147 on a desk, as the pack's own scene draws them
+                for (index = 0; index < count; index += 1) {
+                    out = setOut(index + 800);
+                    stamp(own, image, entry, frac(out[0] + q * (0.46 + lot(index, 3) * 0.8) + index / count) * (w + size) - size / 2, out[1] * h, size, size * 0.6125, alpha * 0.7, 0);
+                }
+            }
+        } else if (kind === 'sand') {
+            for (index = 0; index < count; index += 1) {
+                out = setOut(index + (part ? 1000 : 0));
+                x = frac(out[0] + q * (0.46 + lot(index, 3) * 0.8)) * (w + 90) - 60;
+                y = out[1] * h;
+                if (part) {
+                    own.fillStyle = '#ffe6aa';
+                    own.globalAlpha = alpha * 0.67;
+                    mote(own, x, y, 1.8);
+                } else {
+                    own.strokeStyle = '#ffda90';
+                    own.lineWidth = 1.5;
+                    own.globalAlpha = alpha * 0.47;
+                    streak(own, x, y, x + 30 + lot(index, 10) * 30, y - 2);
+                }
+            }
+        } else if (kind === 'grass') {
+            own.fillStyle = '#bfed82';
+            for (index = 0; index < count; index += 1) {
+                y = frac(index * 0.38 + q * 0.16) * h;
+                own.globalAlpha = alpha * 0.8;
+                own.save();
+                own.translate(frac(index * 0.69) * w + Math.sin(y * 0.03) * 16, y);
+                own.rotate(q * 2 + index);
+                own.beginPath();
+                own.ellipse(0, 0, 6, 2, 0, 0, Math.PI * 2);
+                own.fill();
+                own.restore();
+            }
+        } else if (kind === 'electric') {
+            own.globalCompositeOperation = 'lighter';
+            own.fillStyle = '#ffe68d';
+            own.globalAlpha = alpha * 0.85;
+            for (index = 0; index < count; index += 1) mote(own, frac(index * 0.723) * w, frac(index * 0.532 - q * 0.27) * h, 1.9);
+        } else if (kind === 'psychic') {
+            own.globalCompositeOperation = 'lighter';
+            own.strokeStyle = '#ffcefd';
+            own.lineWidth = 1.2;
+            own.globalAlpha = alpha * 0.68;
+            for (index = 0; index < count; index += 1) {
+                x = frac(index * 0.763) * w;
+                y = frac(index * 0.42 - q * 0.09) * h;
+                own.beginPath();
+                if (index % 3 === 0) own.arc(x, y, 4, 0, Math.PI * 2);
+                else if (index % 3 === 1) { own.moveTo(x, y - 4.5); own.lineTo(x + 4, y + 3); own.lineTo(x - 4, y + 3); own.closePath(); }
+                else { own.moveTo(x - 4, y); own.lineTo(x + 4, y); own.moveTo(x, y - 4); own.lineTo(x, y + 4); }
+                own.stroke();
+            }
+        } else if (kind === 'mist') {
+            for (index = 0; index < count; index += 1) {
+                x = frac(index * 0.61 + q * 0.012) * (w + 300) - 150;
+                y = (0.3 + index * 0.3) * h;
+                own.save();
+                own.translate(x, y);
+                own.scale(1, 0.5);
+                soft = own.createRadialGradient(0, 0, 0, 0, 0, Math.min(w, h) * 0.45);
+                soft.addColorStop(0, 'rgba(241, 221, 255, 0.08)');
+                soft.addColorStop(1, 'rgba(219, 172, 254, 0)');
+                own.fillStyle = soft;
+                own.globalAlpha = alpha;
+                mote(own, 0, 0, Math.min(w, h) * 0.45);
+                own.restore();
+            }
+        }
+        own.restore();
+    };
+
+    /** What stands still is laid once into a canvas of its own and copied from there while nothing changes (as the first round
+     * does): the tints, the clouds, the frost, the wall, the tiles and the glow -- and, where nothing may move, the rays, the
+     * sigil and the banks as they stand. */
+    FieldFx.prototype.laid = function (context, one, alpha, still) {
+        var kind = one.texture, tint = one.slot === 'weather' ? FIELD_TINT[kind] : null;
+        if (tint) this.wash(context, tint[0], tint[1] * alpha);
+        if (kind === 'rain') {
+            this.clouds(context, alpha);
+            if (still) this.drift(context, alpha, true);
+        }
+        else if (kind === 'snow') this.frost(context, alpha);
+        else if (kind === 'sand') this.wall(context, alpha);
+        else if (kind === 'sun' && still) this.rays(context, 0, alpha, true);
+        else if (kind === 'grass' || kind === 'electric') this.tiles(context, kind === 'grass' ? 'grass' : 'electric_grid', alpha);
+        else if (kind === 'psychic') {
+            this.halo(context, alpha);
+            if (still) this.sigil(context, 0, alpha, true);
+        } else if (kind === 'mist' && still) this.banks(context, 0, alpha, true, FIELD_LIFE.mist);
+    };
+
+    /** The air over the table (the second round's 4.1): what the plan gives the air, drawn into the sheet; the places that
+     * carry words or a key -- ``holes``, rectangles of the window, grown by ``FX_QUIET_ROOM`` -- are taken out of THE SHEET,
+     * softly at their edge, never out of the canvas itself; and the sheet is copied onto the canvas over the table -- this
+     * canvas's box and nowhere beyond it.  It is drawn before what stands and what is played there, so no hit and no number
+     * is taken out with it. */
+    FieldFx.prototype.drawAir = function (front, context, time, holes) {
+        var plan, sheet, own, page = this, quiet = holes || [];
+        if (!this.alive()) return;                              // 极速, a page that asked that nothing move, the field off: no air
+        plan = this.plan(time).air;
+        if (!plan.some(function (one) { return one.count > 0; })) return;
+        sheet = this.sheet();
+        own = blank(sheet, this);
+        plan.forEach(function (one) { page.near(own, one, time); });
+        if (quiet.length) {
+            own.save();
+            own.globalCompositeOperation = 'destination-out';
+            own.fillStyle = '#000';
+            /* the grown rectangle half out, the rectangle itself quite: four pixels of feather at its edge */
+            own.globalAlpha = 0.5;
+            own.beginPath();
+            quiet.forEach(function (one) { own.rect(one[0] - FX_QUIET_ROOM - page.box.left, one[1] - FX_QUIET_ROOM - page.box.top, one[2] + FX_QUIET_ROOM * 2, one[3] + FX_QUIET_ROOM * 2); });
+            own.fill();
+            own.globalAlpha = 1;
+            own.beginPath();
+            quiet.forEach(function (one) { own.rect(one[0] - page.box.left, one[1] - page.box.top, one[2], one[3]); });
+            own.fill();
+            own.restore();
+        }
+        /* copied onto the canvas over the table where this canvas stands: the air covers the table proper, and nothing else */
+        context.drawImage(sheet, this.box.left - front.box.left, this.box.top - front.box.top, this.box.width, this.box.height);
+    };
+
+    /** A frame of the field the second round's way: what stands still (copied), then -- where the field lives -- what moves
+     * slowly on the ground and the far particles under the budget.  Nothing where the dynamic field is off; the still part
+     * alone in 极速 and where nothing is to move. */
+    FieldFx.prototype.drawSecond = function (context, time) {
+        var page = this, alive = this.alive(), plan;
+        if (!this.state.ambient) return;
+        this.underSecond(context, time, !alive);           // where nothing may move, what moves is laid as it stands
+        if (!alive) return;
+        plan = this.plan(time);
+        this.layers.forEach(function (one) {
+            var alpha = page.strength(one, time), kind = one.texture;
+            if (alpha <= 0) return;
+            if (kind === 'sun') page.rays(context, time, alpha, false);
+            else if (kind === 'rain') page.drift(context, alpha, false);
+            else if (kind === 'psychic') page.sigil(context, time, alpha, false);
+            else if (kind === 'mist') page.banks(context, time, alpha, false, page.kept(plan, 'mist'));
+            else if (kind === 'electric') page.gridLife(context, time / 1000, alpha, page.kept(plan, 'electric'));
+        });
+        plan.ground.forEach(function (one) {
+            if (FIELD_FAR[one.name]) page.far(context, one.name, one.count, time, one.alpha);
+        });
+    };
+
+    /** How many of what moves on the ground of the terrain ``kind`` the plan allows. */
+    FieldFx.prototype.kept = function (plan, kind) {
+        var found = plan.ground.filter(function (one) { return one.name === kind; })[0];
+        return found ? found.count : 0;
+    };
+
+    /** The still part of the field, copied from the canvas it was laid into; laid again when the table's size, the layers,
+     * a picture's coming or a step of a crossfade changes. */
+    FieldFx.prototype.underSecond = function (context, time, still) {
+        var page = this, w = this.box.width, h = this.box.height, layer;
+        var key = JSON.stringify(['2', w, h, this.dpr, this.small(), this.state.low, still, this.layers.map(function (one) {
+            return [one.slot, one.kind, !FIELD_PICTURE[one.texture] || !!page.pictures[FIELD_PICTURE[one.texture]], page.strength(one, time).toFixed(2)];
+        })]);
+        this.ask();
+        if (key !== this.underKey) {
+            this.underKey = key;
+            if (!this.under) this.under = document.createElement('canvas');
+            if (this.under.width !== this.canvas.width || this.under.height !== this.canvas.height) {
+                this.under.width = this.canvas.width;
+                this.under.height = this.canvas.height;
+            }
+            layer = blank(this.under, this);
+            this.layers.forEach(function (one) { page.laid(layer, one, Math.min(1, page.strength(one, time)), still); });
+        }
+        context.drawImage(this.under, 0, 0, w, h);
+    };
+
+    // -- the second round's seat slots (the spec's 5): a seat's hazard and its aura -- what stands over the seat, and what is
+    //    played when one of them takes its toll ------------------------------------------------------------------------------
+
+    /* one loop of a slot's picture; how long one takes to come in or to go out; how long one shines again where the rules
+     * say it acted; a picture smaller than this (a low phone's) has its slots at ``SLOT_SMALL_SEEN`` that its silhouette stays
+     * to be read */
+    var SLOT_MS = 1200, SLOT_FADE = 300, SLOT_LIT_MS = 150, SLOT_SMALL = 48, SLOT_SMALL_SEEN = 0.6;
+    /* how long the sandstorm's cloud of dust takes to sweep up to the seat it hurt, and in what share of that time it
+     * arrives there (it goes out over the rest) */
+    var FX_SWEEP_MS = 480, FX_SWEEP_IN = 0.45;
+    var SLOT_PLACE = {stealth_rock: [0.5, 0.207, 's', 0.99, 's', 0.93], spikes: [0.5, 0.84, 'w', 1.12, 's', 0.92],
+                      toxic_spikes: [0.5, 0.84, 'w', 1.12, 's', 0.92], sticky_web: [0.31, 0.31, 's', 0.78, 's', 0.78],
+                      haze: [0.5, 0.5, 'w', 1.08, 'h', 1.16], mist: [0.5, 0.5, 'w', 1.18, 'h', 1.18], heal_bell: [0.5, 0.5, 'w', 1.10, 'h', 1.18]};
+    /* where a slot's picture is laid over the seat's PICTURE (the spec's R): ``[across, down, of, width, of, height]`` -- the
+     * point its pivot (0.5, 0.5) stands on and how large it is drawn, in shares of the picture's width and height ('w', 'h') or
+     * of its short side ('s') --, as the pack's own ``attach`` lays them (the web's from the top left corner) */
+    var SLOT_CARD = {safeguard: [0.5, 0.5, 'w', 1.32, 'h', 1.24]};
+    /* the one slot laid over the seat's WHOLE CARD (the spec's C) */
+    var SLOT_STRIKE = {spikes: 'spike_strike', stealth_rock: 'rock_strike', toxic_spikes: 'toxic_strike'};
+    /* the one-shot picture played over a seat when a hazard took its toll, by the hazard */
+    var SLOT_NAMED = {撒菱: 'spikes', 隐形岩: 'stealth_rock', 毒菱: 'toxic_spikes'};
+    /* the rules name a hazard in their sentences as the cards do: here is each one's id */
+    var SLOT_KINDS = {stealth_rock: 'hazard', spikes: 'hazard', toxic_spikes: 'hazard', sticky_web: 'hazard',
+                      haze: 'aura', mist: 'aura', safeguard: 'aura', heal_bell: 'aura'};
+    /* the eight environments of a seat and the slot each takes */
+    var SLOT_LINE = /^(撒菱|隐形岩|毒菱|沙暴)：(.+?)失去1点体力。$/;
+    var SLOT_MIST_LINE = /^白雾：(.+?)取消此次移动。$/;
+    var SLOT_SAFE_LINE = /^神秘守护：(.+?)弃置判定区的【.+?】。$/;
+    var LOSS_LINE = /^(.+?)失去(\d+)点体力（当前\d+）。$/;
+    /* the rules' own sentences: a hazard's or the sandstorm's toll (the environment, then the seat that lost), the mist's
+     * calling off a move, 神秘守护's throwing a delayed trick out, and a loss of vigour that no blow dealt */
+
+    /** Where the picture of the slot ``kind`` is laid over ``rect`` -- ``[x, y, width, height]``: the middle it stands on and
+     * how large it is --, by ``over`` (``SLOT_PLACE``; ``SLOT_CARD`` for the whole card). */
+    function slotPlace(rect, kind, over) {
+        var place = (over || SLOT_PLACE)[kind] || [0.5, 0.5, 's', 1, 's', 1], side = Math.min(rect.width, rect.height);
+        var across = place[2] === 'w' ? rect.width : side, down = place[4] === 'h' ? rect.height : side;
+        return [rect.x + place[0] * across, rect.y + place[1] * down, across * place[3], down * place[5]];
+    }
+
+    /** The frame ``frame`` of an atlas of either pack laid over ``place`` (``slotPlace``): its pivot (0.5, 0.5) in the middle of
+     * it, as large as the place is wide and high, in its own blend, clipped by ``clip`` where it is given. */
+    function slotFrame(context, image, entry, frame, place, alpha, clip) {
+        var columns = entry.columns || 1, width = entry.frameWidth, height = entry.frameHeight;
+        context.save();
+        if (clip) clip(context);
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = entry.blend === 'lighter' ? 'lighter' : 'source-over';
+        context.drawImage(image, (frame % columns) * width, Math.floor(frame / columns) * height, width, height,
+                          place[0] - place[2] / 2, place[1] - place[3] / 2, place[2], place[3]);
+        context.restore();
+    }
+
+    /** What stands for the picture of the slot ``kind`` where the pack's cannot be had (a file that could not be read): the
+     * hazards as what they are -- stones, spikes, a web --, the fogs as soft drifts, the shield as its ring, the bell as notes.
+     * Drawn where the pack's pictures are, over ``place``, going by ``elapsed`` (ms). */
+    function slotShape(context, kind, place, elapsed, alpha, clip) {
+        var x = place[0], y = place[1], w = place[2], h = place[3], q = (elapsed % SLOT_MS) / SLOT_MS, index, at, rise;
+        context.save();
+        if (clip) clip(context);
+        context.globalCompositeOperation = 'source-over';
+        if (kind === 'stealth_rock') {
+            context.fillStyle = '#b48ae0';
+            context.globalAlpha = alpha;
+            for (index = 0; index < 3; index += 1) stone(context, x + (index - 1) * w * 0.3, y, w * 0.13, h * 0.2);
+        } else if (kind === 'spikes' || kind === 'toxic_spikes') {
+            context.fillStyle = kind === 'spikes' ? '#f3cf6a' : '#cf9be8';
+            context.globalAlpha = alpha;
+            for (index = 0; index < 4; index += 1) {
+                at = x + (index - 1.5) * w * 0.22;
+                context.beginPath();
+                context.moveTo(at - w * 0.07, y + h * 0.2);
+                context.lineTo(at, y - h * 0.3);
+                context.lineTo(at + w * 0.07, y + h * 0.2);
+                context.closePath();
+                context.fill();
+            }
+            if (kind === 'toxic_spikes') {
+                context.fillStyle = '#8fe3a0';
+                for (index = 0; index < 3; index += 1) {
+                    rise = frac(index / 3 + q);
+                    context.globalAlpha = alpha * (1 - rise);
+                    context.beginPath();
+                    context.arc(x + (index - 1) * w * 0.26, y - rise * h * 0.7, Math.max(1, w * 0.02), 0, Math.PI * 2);
+                    context.fill();
+                }
+            }
+        } else if (kind === 'sticky_web') {
+            context.strokeStyle = '#cfe9f3';
+            context.lineWidth = 1;
+            context.globalAlpha = alpha;
+            x -= w / 2;
+            y -= h / 2;                                          /* the web's corner: the place's top left */
+            for (index = 0; index <= 4; index += 1) {
+                context.beginPath();
+                context.moveTo(x, y);
+                context.lineTo(x + Math.cos(index * Math.PI / 8) * w, y + Math.sin(index * Math.PI / 8) * w);
+                context.stroke();
+            }
+            for (index = 1; index <= 3; index += 1) {
+                context.beginPath();
+                context.arc(x, y, w * index / 3.2, 0, Math.PI / 2);
+                context.stroke();
+            }
+        } else if (kind === 'haze' || kind === 'mist') {
+            for (index = 0; index < 3; index += 1) {
+                rise = frac(index / 3 + q);
+                context.fillStyle = kind === 'haze' ? 'rgba(40, 20, 60, 0.3)' : 'rgba(225, 240, 250, 0.16)';
+                context.globalAlpha = alpha * (1 - rise) * (kind === 'haze' ? 1 : 0.8);
+                context.beginPath();
+                context.ellipse(x + Math.sin(index * 2.1) * w * 0.25, y + h * 0.4 - rise * h * 0.8, w * 0.2, h * 0.1, 0, 0, Math.PI * 2);
+                context.fill();
+            }
+        } else if (kind === 'safeguard') {
+            context.strokeStyle = '#9fd4ea';
+            context.lineWidth = 1.6;
+            context.globalAlpha = alpha;
+            context.beginPath();                                 /* the pack's own: a point above and below, flat sides */
+            context.moveTo(x, y - h / 2);
+            context.lineTo(x + w / 2, y - h / 4);
+            context.lineTo(x + w / 2, y + h / 4);
+            context.lineTo(x, y + h / 2);
+            context.lineTo(x - w / 2, y + h / 4);
+            context.lineTo(x - w / 2, y - h / 4);
+            context.closePath();
+            context.stroke();
+        } else if (kind === 'heal_bell') {
+            context.fillStyle = '#8fe3a0';
+            context.strokeStyle = '#8fe3a0';
+            context.lineWidth = 1.2;
+            for (index = 0; index < 3; index += 1) {
+                rise = frac(index / 3 + q);
+                at = x + (index - 1) * w * 0.26 + Math.sin(rise * 6) * 4;
+                context.globalAlpha = alpha * (1 - rise);
+                context.beginPath();
+                context.ellipse(at, y + h * 0.35 - rise * h * 0.7, 3.2, 2.3, -0.4, 0, Math.PI * 2);
+                context.fill();
+                context.beginPath();
+                context.moveTo(at + 3, y + h * 0.35 - rise * h * 0.7);
+                context.lineTo(at + 3, y + h * 0.35 - rise * h * 0.7 - 10);
+                context.stroke();
+            }
+        }
+        context.restore();
+    }
+
+    /** A pointed stone for the fallback of a hazard: a diamond ``rx`` by ``ry`` about (``cx``, ``cy``). */
+    function stone(context, cx, cy, rx, ry) {
+        context.beginPath();
+        context.moveTo(cx, cy - ry);
+        context.lineTo(cx + rx, cy);
+        context.lineTo(cx, cy + ry);
+        context.lineTo(cx - rx, cy);
+        context.closePath();
+        context.fill();
+    }
+
+    /** Whether a seat's hazard and aura are shown the second round's way: the theme has the second pack and the show was not
+     * told to keep the first round's (``Show.seats2``, the way back: the first kit's burst when one comes, the golden glow the
+     * style sheet lays round a card with an aura, no picture standing). */
+    Show.prototype.secondSeats = function () {
+        return this.state.seats2 !== false && this.seats2 !== false && !!(this.front.kit && this.front.kit.r2 && this.front.kit.r2.atlases);
+    };
+
+    /** The window of the seat ``id``'s picture (the spec's R) as the page has it: a function, read again at every frame -- a
+     * plate is made again whenever its reading changes.  Null where the page has no place for it. */
+    Show.prototype.portraitPart = function (id) {
+        var plate = this.page.plateOf(id);
+        return plate && plate.querySelector ? plate.querySelector('.sk-portrait') : null;
+    };
+
+    Show.prototype.portraitOf = function (id) {
+        var part = this.portraitPart(id);
+        return part ? function () { return part.getBoundingClientRect(); } : null;
+    };
+
+    /** The seat ``id``'s picture on the canvas over the table as ``slotPlace`` takes it; null where the page has no place. */
+    Show.prototype.portraitBox = function (id) {
+        var box = this.front.boxOf(this.portraitOf(id));
+        return box && box.width ? {x: box.left, y: box.top, width: box.width, height: box.height} : null;
+    };
+
+    /** The seat ``id``'s card whole (the spec's C) on the canvas over the table; null where the page has no place. */
+    Show.prototype.cardBox = function (id) {
+        var box = this.front.boxOf(this.cardOf(id));
+        return box && box.width ? {x: box.left, y: box.top, width: box.width, height: box.height} : null;
+    };
+
+    /** What stands over the seats now, instance by instance (the spec's 5): a seat's hazard and its aura, each known by its
+     * name, its card and who set it -- the same name set again by another card or by another hand is ANOTHER instance, and the
+     * one before goes out as the new one comes in (the rules never set one of the same name over one that stands: a name that
+     * stands again with another card was taken away and set in between) --, on the clock that really passes.  What the model
+     * no longer has goes out over ``SLOT_FADE`` and is let go then.  The first round's way kept (``seats2`` false): nothing is
+     * tracked.  Read whenever the model is drawn. */
+    Show.prototype.trackSeats = function (model) {
+        var show = this, tracked = this.slots, out = this.slotsOut, seen = {}, now = this.real;
+        if (!this.secondSeats()) return;
+        model.seats.forEach(function (seat) {
+            (seat.environment || []).forEach(function (one) {
+                var key = seat.id + ':' + one.slot, was = tracked[key], card = (one.card && one.card.id) || null, setter = one.setter || null;
+                if (!one.kind || SLOT_KINDS[one.kind] !== one.slot) return;        // no picture of the second pack for it
+                seen[key] = true;
+                if (was && was.kind === one.kind && was.card === card && was.setter === setter) return;
+                if (was) out = out.filter(function (rest) { return rest.seat !== was.seat || rest.slot !== was.slot || rest.kind !== was.kind; }).concat([was]);
+                tracked[key] = {seat: seat.id, slot: one.slot, kind: one.kind, card: card, setter: setter, since: now, going: undefined};
+                /* the picture that will be wanted if this hazard takes its toll is asked for now, that it is there when it does */
+                if (SLOT_STRIKE[one.kind]) show.front.need(SLOT_STRIKE[one.kind]);
+            });
+        });
+        Object.keys(tracked).forEach(function (key) {
+            if (seen[key]) return;
+            out.push(tracked[key]);
+            delete tracked[key];
+        });
+        out.forEach(function (one) { if (one.going === undefined) one.going = now; });
+        /* one whose time is over is let go here too (between two models its entry lets itself go as it is drawn) */
+        this.slotsOut = this.back.alive() ? out.filter(function (one) { return now - one.going < SLOT_FADE; }) : [];
+    };
+
+    /** The rectangles -- on the canvas over the table -- of the places of the seat ``id``'s card that carry words, a number
+     * or a key (the classes of ``FX_QUIET`` among the card's own parts): what a picture laid over the WHOLE card is cut out
+     * of (the spec's 5: 整卡边缘，裁掉内部文字区).  Read again whenever the standing list was made again -- the plates are made
+     * again whenever their reading changes -- or the page was laid out anew. */
+    Show.prototype.cardText = function (id) {
+        var plate = this.page.plateOf(id), front = this.front, sized = front.box.width + 'x' + front.box.height, found = [], kept;
+        if (!plate || !plate.querySelectorAll) return [];
+        kept = this.cardWords;
+        if (kept && kept.id === id && kept.sized === sized && kept.listed === this.seatListed) return kept.rects;
+        plate.querySelectorAll(FX_QUIET.map(function (one) { return '.' + one; }).join(',')).forEach(function (node) {
+            var box = node.getBoundingClientRect();
+            if (box.width >= 1 && box.height >= 1) found.push([box.left - front.box.left, box.top - front.box.top, box.width, box.height]);
+        });
+        this.cardWords = {id: id, sized: sized, listed: this.seatListed, rects: found};
+        return found;
+    };
+
+    /** Nothing stands over any seat (a new game, off the table). */
+    Show.prototype.clearSeats = function () {
+        this.slots = {};
+        this.slotsOut = [];
+        this.lit = {};
+    };
+
+    /** The standing entries of what is tracked over the seats, one an instance -- ``slot:<seat>:<slot>:<kind>``, and ``:out``
+     * behind the key of one that is going --, each drawn by ``seatPicture``.  A slot's picture loops: where the table has its
+     * quiet life an entry is never still; where nothing may move (极速, the page's reduced motion, the dynamic field off) the
+     * instance stands whole at once and one that goes is let go at once.  How much of an instance is seen is read as its
+     * frame is drawn (``seatPicture``), never here: the list is made when a model is drawn and drawn from for every frame
+     * after it; ``seatListed`` counts the times it was made. */
+    Show.prototype.seatEntries = function (list) {
+        var show = this, still = !this.back.alive();
+        this.seatListed = (this.seatListed || 0) + 1;           // the list is made again: what a whole card's words are is read again
+        function entry(one) {
+            var going = one.going !== undefined;
+            list.push({key: 'slot:' + one.seat + ':' + one.slot + ':' + one.kind + (going ? ':out' : ''), still: still, seat: one.seat,
+                       picture: one.kind,
+                       /* the picture it draws, where it is one of the canvas': asked for as the list is made, never let go of while it stands */
+                       slot: one.slot, kind: one.kind, going: one.going, since: one.since,
+                       draw: function (context, fx, time) {
+                           if (going && show.real - one.going >= SLOT_FADE) {
+                               /* its time is over: the entry goes with it, that the canvas ask for no frame for nothing (the
+                                  list is the show's to read where nothing is laid out) */
+                               show.slotsOut = show.slotsOut.filter(function (rest) { return rest !== one; });
+                               fx.standing = fx.standing.filter(function (rest) { return rest !== this; }, this);
+                               return;
+                           }
+                           show.seatPicture(context, fx, this);
+                       }});
+        }
+        Object.keys(this.slots).forEach(function (key) { entry(show.slots[key]); });
+        if (still) this.slotsOut = [];
+        else this.slotsOut.forEach(function (one) { entry(one); });
+    };
+
+    /** One frame of what stands over a seat (the spec's 5): its slot's picture of the second pack -- the frame by the instance's
+     * own age, so that the same instance drawn again keeps its phase --, laid where the pack lays it: over the picture, or over
+     * the whole card for 神秘守护 with the card's inside cut out of its ring.  黑雾 first lays a third of black on the picture
+     * (0.70 of its brightness).  神秘守护 is laid over the whole card and cut out of the places of the card that carry its
+     * words (``cardText``).  Where the rules said the slot acted it is drawn once more for ``SLOT_LIT_MS``: it shines.  A
+     * picture under ``SLOT_SMALL`` has all of it at ``SLOT_SMALL_SEEN``, that its silhouette stays to be read.  Where the
+     * picture cannot be had, ``slotShape`` stands for it. */
+    Show.prototype.seatPicture = function (context, fx, entry) {
+        var kind = entry.kind, id = entry.seat, now = this.real, rect, place, clip = null, atlas, lit, image, words;
+        var alpha = entry.going !== undefined ? 1 - (now - entry.going) / SLOT_FADE : (now - entry.since) / SLOT_FADE;
+        if (!this.back.alive()) alpha = 1;                    // where nothing may move: whole at once
+        alpha = Math.max(0, Math.min(1, alpha));
+        fx.need(kind);
+        if (!alpha) return;
+        rect = this.portraitBox(id);
+        if (!rect) return;
+        atlas = atlasOf(fx.kit, kind);
+        if (kind === 'haze') this.dimPicture(context, id, rect, alpha);
+        lit = this.lit[id + ':' + entry.slot];
+        if (lit !== undefined && now - lit >= SLOT_LIT_MS) {
+            delete this.lit[id + ':' + entry.slot];
+            lit = undefined;
+        }
+        if (Math.min(rect.width, rect.height) < SLOT_SMALL) alpha *= SLOT_SMALL_SEEN;
+        if (SLOT_CARD[kind]) {
+            rect = this.cardBox(id);
+            if (!rect) return;
+            place = slotPlace(rect, kind, SLOT_CARD);
+            words = this.cardText(id);                        /* the places of this card that carry its words: the ring is cut out of them */
+            if (words.length) clip = function (context) {        /* the picture's box less every place that carries a word */
+                context.beginPath();
+                context.rect(place[0] - place[2] / 2, place[1] - place[3] / 2, place[2], place[3]);
+                words.forEach(function (box) { context.rect(box[0], box[1], box[2], box[3]); });
+                context.clip('evenodd');
+            };
+        } else place = slotPlace(rect, kind);
+        image = fx.images[kind];
+        if (atlas && image && !fx.failed[kind]) this.seatFrame(context, image, atlas, place, entry.since, alpha, clip);
+        else if (!atlas || fx.failed[kind]) slotShape(context, kind, place, now - entry.since, alpha, clip);
+        if (lit !== undefined && atlas && image) this.seatFrame(context, image, atlas, place, entry.since, alpha, clip);
+    };
+
+    /** One frame of a slot's picture that loops, laid over ``place``: the frame of the instance's own age (nothing moves: the
+     * first). */
+    Show.prototype.seatFrame = function (context, image, atlas, place, since, alpha, clip) {
+        var frame = this.back.alive() ? frameOf(atlas, this.real - since, 0) : 0;
+        slotFrame(context, image, atlas, frame < 0 ? 0 : frame, place, alpha, clip);
+    };
+
+    /** 黑雾 over a seat: its picture at about 0.70 of its brightness -- a third of black on the portrait's window, in its
+     * rounded shape, on the canvas over the table.  ``dark``: how much of black is laid (a bystander of a duel has a fifth and
+     * a little: the second round's 3.4). */
+    Show.prototype.dimPicture = function (context, id, rect, alpha, dark) {
+        var part = this.portraitPart(id);
+        context.save();
+        context.globalAlpha = (dark === undefined ? 0.3 : dark) * alpha;
+        context.globalCompositeOperation = 'source-over';
+        context.fillStyle = '#000';
+        if (part) this.pathPicture(context, {part: part}, rect.x, rect.y);
+        else context.rect(rect.x, rect.y, rect.width, rect.height);
+        context.fill();
+        context.restore();
+    };
+
+    /** Whether the lines that came with the model say in the rules' own words that the seat ``id`` lost vigour -- not a blow
+     * dealt (失去体力): the cue of the stage is ``damage`` all the same, and only its sentence tells the two apart. */
+    Show.prototype.lostByWords = function (id, now) {
+        return ((this.client.model && this.client.model.log) || []).some(function (line) {
+            var found = LOSS_LINE.exec(line.text || '');
+            return found && this.speaker(found[1], now) === id;
+        }, this);
+    };
+
+    /** What the sentence ``text`` of the rules tells of a seat's environment, or null where it is no such sentence:
+     * ``['toll', the hazard, who]`` -- the sandstorm among the hazards, by its name -- for a toll, ``['lit', the aura, who]``
+     * for 白雾's calling off a move and for 神秘守护's throwing a delayed trick out.  ``who`` is what the sentence says of the
+     * seat after the environment's name (it opens with the seat's name: ``speaker`` finds the seat). */
+    function slotSentence(text) {
+        var found = SLOT_LINE.exec(text || '');
+        if (found) return ['toll', SLOT_NAMED[found[1]] || found[1], found[2]];
+        if ((found = SLOT_MIST_LINE.exec(text || ''))) return ['lit', 'mist', found[1]];
+        if ((found = SLOT_SAFE_LINE.exec(text || ''))) return ['lit', 'safeguard', found[1]];
+        return null;
+    }
+
+    /** The lines of the log that came with the model about a seat's hazard or its aura (the spec's 5).  A hazard's toll is
+     * shown where the rules say so in as many words AND the loss is confirmed -- the cue of this model tells that seat's loss,
+     * or its vigour is one lower than the model before had it --: the hazard's strike, and the sandstorm's cloud of dust.  A
+     * loss with no such sentence (a skill's cost) is the number alone.  白雾 calling off a move and 神秘守护 throwing a
+     * delayed trick out are told by their sentences: the aura shines for a moment -- over the instance that stood at the stop
+     * before, where the rules took it with the same model. */
+    Show.prototype.seatLines = function (log, now, model) {
+        var show = this, stage = (model && model.stage) || {};
+        if (!this.secondSeats()) return;
+        (log || []).forEach(function (line) {
+            var read = slotSentence(line.text), id, before;
+            if (!read) return;
+            id = show.speaker(read[2], now);
+            if (!id) return;
+            if (read[0] === 'lit') show.litSlot(id, read[1]);
+            else {
+                before = show.before && show.before[id];
+                if ((stage.kind === 'damage' && inList(stage.targets || [], id)) || (before && before.hp === now[id].hp + 1)) show.toll(id, read[1]);
+            }
+        });
+    };
+
+    /** A hazard or the sandstorm took its toll off the seat ``id``: the hazard's own strike over the seat's picture, the
+     * sandstorm's cloud of dust sweeping up to it; asked once a model; nothing where the pack has no such picture, where
+     * nothing may move or in 极速 -- the number is shown as ever. */
+    Show.prototype.toll = function (id, kind) {
+        var asked = this.askedNow, effect = kind === '沙暴' ? 'sand_hit' : SLOT_STRIKE[kind], key = effect + '@' + id, job = null;
+        if (!effect) return null;
+        if (asked && key in asked) return asked[key];
+        job = effect === 'sand_hit' ? this.sandHit(id) : this.front.play(effect, {rect: this.portraitOf(id), plate: this.cardOf(id)});
+        if (asked) asked[key] = job;
+        return this.seat(job, id);
+    };
+
+    /** ``sand_hit`` is the logical name of the sandstorm's toll: it has no atlas of its own -- the pack's ``dust_cloud`` (a
+     * texture) sweeps, as a job of the canvas over the table that waits for that picture as an effect waits for its atlas. */
+    Show.prototype.sandHit = function (id) {
+        var front = this.front, job;
+        if (this.state.reduced || this.state.mode === 'fast' || front.failed.dust_cloud || !textureOf(front.kit, 'dust_cloud')) return null;
+        job = {effect: 'sand_hit', sweep: 'dust_cloud', at: null, from: null, to: null, plate: this.cardOf(id), rect: this.portraitOf(id),
+               delay: 0, duration: FX_SWEEP_MS, scale: 1, rotation: null, alpha: 1, tag: null, start: null, asked: null, sound: null};
+        front.jobs.push(job);
+        while (front.jobs.length > FX_JOBS_MOST) {
+            front.jobs.shift();
+            front.lost += 1;
+        }
+        front.need('dust_cloud');
+        return job;
+    };
+
+    /** One frame of the sandstorm's toll: the cloud of dust comes in from the wall of sand at the table's left edge -- a
+     * picture and a half of the way back at most -- and breaks on the seat's picture, as large as that picture's long side, by
+     * ``FX_SWEEP_IN`` of its time; there it goes out; ``age`` in ms since it began. */
+    Show.prototype.sandSweep = function (context, job, age) {
+        var box = this.front.boxOf(job.rect), image = this.front.images[job.sweep], entry = textureOf(this.front.kit, job.sweep), t = age / job.duration;
+        var side, high, to, from, gone;
+        if (!box || !image || !entry || t < 0 || t >= 1) return;
+        side = Math.max(box.width, box.height) * 1.3;
+        high = side * 0.6125;
+        to = box.left + box.width * 0.2;
+        from = Math.max(this.state.field.left - this.front.box.left, to - side * 1.6);
+        gone = Math.max(0, (t - FX_SWEEP_IN) / (1 - FX_SWEEP_IN));
+        context.save();
+        context.globalAlpha = 0.7 * Math.min(1, t * 6) * (1 - gone);
+        context.globalCompositeOperation = 'source-over';
+        context.drawImage(image, from + (to - from) * Math.min(1, t / FX_SWEEP_IN) - entry.pivot[0] * side,
+                          box.top + box.height / 2 - entry.pivot[1] * high, side, high);
+        context.restore();
+    };
+
+    /** The rules said the aura ``kind`` over the seat ``id`` acted: it shines for ``SLOT_LIT_MS``. */
+    Show.prototype.litSlot = function (id, kind) {
+        if (this.secondSeats() && SLOT_KINDS[kind]) this.lit[id + ':' + SLOT_KINDS[kind]] = this.real;
+    };
+
+    // -- the second round's duel (the spec's 3.4): the hot-blood state -- while a 决斗 is being resolved, flames stand along the
+    //    top edge of both cards, the frames breathe warm, a bystander's picture is dimmed and the table's edge warms ---------------
+
+    var HOT_MS = 700, HOT_DIM = 0.22, HOT_EDGE = 0.08, HOT_WEAK = 0.5, HOT_BAND = 0.14;
+    /* the period of the frames' breathing; how much of black is laid on a BYSTANDER's picture (0.78 of its brightness); the warm
+     * vignette's alpha at the table's edge (0.06–0.10: 0.08) and what is left of it under 大晴天 or 雨天 (they tint the cloth
+     * already: the vignette gives way first); how far in from the edge it reaches, of the table's short side */
+    var HOT_SHARES = [0.18, 0.5, 0.82], HOT_WIDE = 0.25, HOT_HIGH = 0.3, HOT_STAGGER = 160, HOT_FLAME_MS = 600, HOT_INK_TOP = 0.706;
+    var HOT_INK_BELOW = 0.047, HOT_INK_HALF = 0.285, HOT_GAP = 2, HOT_SMALL = 10;
+    /* where along the card's top edge the flames stand (a phone keeps the two corners); a flame is as large as a quarter of the
+     * card's width and at most 0.30 of its height; the flames' phases are this far apart (ms).  The pack's flame loops in 600 ms,
+     * its pivot 0.82 down its frame, and its ink is 55 by 74 % of the frame: it ends 0.706 of the frame above its pivot, reaches
+     * 0.047 of it below and 0.285 of it to either side of its middle; a flame that stands within a card keeps 2 px from the marks of
+     * the card (``HOT_GAP``), and is at least 10 large (``HOT_SMALL``: where less would fit, it ends above the name instead) */
+    var HOT_WARM = '#ff9a4a';
+    /* the warm colour of the light on the duelists' pictures, of their frames and of the table's edge */
+
+    /** Whether the duel that is being resolved is shown the second round's way: the theme has the second pack and the show was
+     * not told to keep the first round's (``Show.duel2``, the way back: no flame, no warm light, nothing dimmed). */
+    Show.prototype.secondDuel = function () {
+        return this.state.duel2 !== false && this.duel2 !== false && !!(this.front.kit && this.front.kit.r2 && this.front.kit.r2.atlases);
+    };
+
+    /** The duel that is being resolved now: the innermost of those the show still holds -- a 决斗 from its cue ``play`` until
+     * the cue ``result`` closes it (``closed``), until one of its seats is down (``fallen``) or until nothing is on the table --,
+     * and only while a use is open at all: where a 决斗 was played within the settlement of another, the inner one is the duel
+     * in focus, and when it is over the show holds no use open (the one before it is let go with the inner one's end: nothing
+     * is in focus any more).  Null where none is.  The moment it caught fire is kept on it: the flames and the breathing run
+     * from there, on the clock that really passes. */
+    Show.prototype.hotDuel = function () {
+        var open = this.duels && this.duels.length ? this.duels[this.duels.length - 1] : null;
+        if (!open || !this.open || !this.secondDuel()) return null;
+        if (open.hot === undefined) open.hot = this.real;
+        return open;
+    };
+
+    /** The standing entries of the hot-blood state: both duelists' cards (``hot:<seat>``), the pictures of every other seat that
+     * lives (``hot:dim:<seat>``) and the table's edge (``hot:edge``).  The flames loop and the frames breathe where the table has
+     * its quiet life; where nothing may move (极速, the page's reduced motion, the dynamic field off) all stands still: the
+     * first frame, the light half-way.  Read again whenever the model is drawn. */
+    Show.prototype.hotEntries = function (list) {
+        var show = this, open = this.hotDuel(), model = this.client.model, sides, still = !this.back.alive();
+        if (!open || !model) return;
+        sides = [open.source].concat(open.targets);
+        model.seats.forEach(function (seat) {
+            if (!seat.alive) return;
+            list.push(inList(sides, seat.id)
+                ? {key: 'hot:' + seat.id, still: still, seat: seat.id, picture: 'flame', draw: function (context, fx) { show.hotCard(context, fx, this); }}
+                : {key: 'hot:dim:' + seat.id, still: true, seat: seat.id, draw: function (context, fx) { show.hotBystander(context, fx, this); }});
+        });
+        list.push({key: 'hot:edge', still: still, draw: function (context, fx) { show.hotEdge(context, fx); }});
+    };
+
+    /** Where the flames of a card that has no room above its top stand so that they cover no mark of the card: ``left`` and
+     * ``right``, the widest stretch of its top that no mark of the card takes -- from the card's left in the canvas' points,
+     * the marks keeping ``HOT_GAP`` at both their sides: the two badges of its picture (the camp's, the role's) so far as
+     * they stand at the top of the card, and its name so far as that stands near the top --; and ``depth``, how far below
+     * the card's top the flames may reach: a third of its height.  ``count``: how many flames are to stand there.  Where no
+     * stretch holds them (a small card of a phone's row: its name lies under the whole of its top), they stand in the widest
+     * stretch between the badges and end above the name instead.  Measured again when the card or its plate is laid out
+     * anew, kept till then.  (2026-12-30: at the shares of the whole card, the flames stood over the badges of a small card
+     * -- the top row of a phone's page in a game of five --, and a broad card's centre flame lay on its name.) */
+    Show.prototype.hotFree = function (id, card, count) {
+        var plate = this.page.plateOf(id), front = this.front, kept = this.hotKept, name, found, taken, wide;
+        var box = function (part) { return part ? front.boxOf(function () { return part.getBoundingClientRect(); }) : null; };
+        var free = function (marks) {                /* the widest stretch of the top that none of ``marks`` takes: [from its left, to its right] */
+            var best = null, from = 0, to;
+            marks.slice().sort(function (one, other) { return one[0] - other[0]; }).forEach(function (mark) {
+                to = mark[0] - HOT_GAP;
+                if (to >= from && (!best || to - from > best[1] - best[0])) best = [from, to];
+                from = Math.max(from, mark[1] + HOT_GAP);
+            });
+            return !best || card.width - from > best[1] - best[0] ? [from, card.width] : best;
+        };
+        if (!plate || !plate.querySelector) return {left: 0, right: card.width, depth: card.height / 3};
+        this.hotKept = kept = kept || {};
+        if (kept[id] && kept[id].plate === plate && kept[id].x === card.x && kept[id].y === card.y && kept[id].width === card.width && kept[id].height === card.height) {
+            return kept[id].value;
+        }
+        name = box(plate.querySelector('.sk-plate-name'));
+        found = {left: 0, right: card.width, depth: card.height / 3};
+        taken = [];
+        [box(plate.querySelector('.sk-kingdom')), box(plate.querySelector('.sk-role'))].forEach(function (mark) {
+            if (mark && mark.top - card.y < card.height / 2) taken.push([mark.left - card.x, mark.left + mark.width - card.x]);
+        });
+        wide = free(name && name.top - card.y < found.depth + HOT_GAP ? taken.concat([[name.left - card.x, name.left + name.width - card.x]]) : taken);
+        if (wide[1] - wide[0] >= count * 2 * HOT_INK_HALF * HOT_SMALL) {
+            found.left = wide[0];
+            found.right = wide[1];
+        } else {
+            found.left = free(taken)[0];             /* between the badges, and -- the name lying under it all -- above it */
+            found.right = free(taken)[1];
+            if (name && name.top - card.y < found.depth + HOT_GAP) found.depth = Math.max(0, name.top - card.y - HOT_GAP);
+        }
+        kept[id] = {plate: plate, x: card.x, y: card.y, width: card.width, height: card.height, value: found};
+        return found;
+    };
+
+    /** One frame of a duelist's card: its frame and its picture breathe warm (one breath in ``HOT_MS``) and the flames stand along
+     * its top edge, at ``HOT_SHARES`` of its width -- a phone's card and a low page's keep the two corners --, each on its own
+     * phase.  The pack lays a flame with its bottom centre ON the edge: so it stands where there is room above the card for it.
+     * Where the card stands at the top of the table (the top row of every layout), too near the canvas' top for that, it stands
+     * within the card's top instead, as far down as it takes to be seen whole -- in the widest stretch of the top that none
+     * of the card's marks takes (``hotFree``), and no larger than that strip.  Where the pack's flame cannot be had, sparks
+     * stand for it; where it is still coming, nothing yet. */
+    Show.prototype.hotCard = function (context, fx, entry) {
+        var id = entry.seat, card = this.cardBox(id), rect = this.portraitBox(id), alive = this.back.alive();
+        var age = this.real - this.hotDuel().hot, breath = alive ? 0.5 - 0.5 * Math.cos(age * 2 * Math.PI / HOT_MS) : 0.5;
+        var side, shares, atlas, image, room, free, from, wide;
+        if (!card) return;
+        this.hotFrame(context, id, card, breath);              /* the frame breathes warm */
+        if (rect) {                                             /* and warm light lies on the picture */
+            context.save();
+            context.globalCompositeOperation = 'source-over';
+            context.globalAlpha = 0.08 + 0.1 * breath;
+            context.fillStyle = HOT_WARM;
+            this.pathPicture(context, {part: this.portraitPart(id)}, rect.x, rect.y);
+            context.fill();
+            context.restore();
+        }
+        side = Math.min(HOT_WIDE * card.width, HOT_HIGH * card.height);
+        shares = this.back.small() || this.state.low ? [HOT_SHARES[0], HOT_SHARES[2]] : HOT_SHARES;
+        atlas = atlasOf(fx.kit, 'flame');
+        image = fx.images.flame;
+        fx.need('flame');
+        room = Math.max(0, HOT_INK_TOP * side - Math.max(0, card.y));        /* how far in the flame stands for want of room above */
+        from = card.x;
+        wide = card.width;
+        if (room > 0) {                                                     /* within the card: where its top is free of marks, no deeper than its name */
+            free = this.hotFree(id, card, shares.length);
+            side = Math.min(side, (Math.max(0, card.y) + free.depth) / (HOT_INK_TOP + HOT_INK_BELOW), (free.right - free.left) / (shares.length * 2 * HOT_INK_HALF));
+            room = Math.max(0, HOT_INK_TOP * side - Math.max(0, card.y));
+            from = card.x + free.left;
+            wide = free.right - free.left;
+        }
+        if (side < 1) return;
+        shares.forEach(function (share, at) {
+            var ax = from + share * wide, ay = card.y + room, mine = age - at * HOT_STAGGER, frame;
+            if (!atlas || fx.failed.flame) hotSparks(context, ax, ay, side, alive ? mine : 0, 0.9);
+            else if (image) {
+                frame = alive ? frameOf(atlas, ((mine % atlas.durationMs) + atlas.durationMs) % atlas.durationMs, 0) : 0;
+                if (frame >= 0) hotFlame(context, image, atlas, ax, ay, side, frame, 0.9);
+            }
+        });
+    };
+
+    /** One frame of the pack's flame (``frame`` of its atlas) with its pivot on (``ax``, ``ay``), as large as ``side``: it rises
+     * above that point and reaches a little below it. */
+    function hotFlame(context, image, atlas, ax, ay, side, frame, alpha) {
+        context.save();
+        context.globalAlpha = alpha;
+        context.globalCompositeOperation = 'lighter';
+        context.drawImage(image, (frame % atlas.columns) * atlas.frameWidth, Math.floor(frame / atlas.columns) * atlas.frameHeight,
+                          atlas.frameWidth, atlas.frameHeight, ax - (atlas.pivot ? atlas.pivot[0] : 0.5) * side,
+                          ay - (atlas.pivot ? atlas.pivot[1] : 0.5) * side, side, side);
+        context.restore();
+    }
+
+    /** What stands for the pack's flame where it cannot be had: five sparks rise from the anchor over the flame's own loop and
+     * go out; still -- the first moment of it -- where nothing may move. */
+    function hotSparks(context, ax, ay, side, age, alpha) {
+        var at, q;
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.fillStyle = HOT_WARM;
+        for (at = 0; at < 5; at += 1) {
+            q = frac(age / HOT_FLAME_MS + at / 5);
+            context.globalAlpha = alpha * (1 - q) * 0.9;
+            context.beginPath();
+            context.arc(ax + Math.sin(at * 2.3 + q * 3) * side * 0.16, ay - q * side * 0.62, Math.max(0.6, side * 0.035 * (1 - q * 0.5)), 0, Math.PI * 2);
+            context.fill();
+        }
+        context.restore();
+    }
+
+    /** The card of the seat ``id`` -- ``card`` on the canvas -- with a warm light round its frame at ``breath`` of its full strength
+     * (0 to 1): a wide breath of it outside the line, and the line itself, in the colour of the flames. */
+    Show.prototype.hotFrame = function (context, id, card, breath) {
+        context.save();
+        context.globalCompositeOperation = 'lighter';
+        context.strokeStyle = HOT_WARM;
+        context.lineJoin = 'round';
+        context.lineWidth = 6;
+        context.globalAlpha = 0.1 + 0.16 * breath;
+        this.pathPicture(context, {part: this.page.plateOf(id)}, card.x, card.y);
+        context.stroke();
+        context.lineWidth = 1.5;
+        context.globalAlpha = 0.35 + 0.4 * breath;
+        context.stroke();
+        context.restore();
+    };
+
+    /** One frame over the picture of a seat that is no duelist: it is dimmed to 0.78 of its brightness. */
+    Show.prototype.hotBystander = function (context, fx, entry) {
+        var rect = this.portraitBox(entry.seat);
+        if (rect) this.dimPicture(context, entry.seat, rect, 1, HOT_DIM);
+    };
+
+    /** One frame of the table's edge while a duel is resolved: a warm vignette along its four sides -- ``HOT_EDGE`` at the very
+     * edge, nothing ``HOT_BAND`` of the table's short side in --, and half of it under 大晴天 and 雨天. */
+    Show.prototype.hotEdge = function (context, fx, entry) {
+        var field = this.state.field, weather = this.field && WEATHER_FX[this.field.weather];
+        var strength = weather === 'sun' || weather === 'rain' ? HOT_WEAK : 1, alpha = HOT_EDGE * strength, paint = 'rgba(255, 154, 74, ';
+        var x = field.left - fx.box.left, y = field.top - fx.box.top, wide = field.width, high = field.height, band = Math.min(wide, high) * HOT_BAND;
+        var fade;
+        if (!context.createLinearGradient) return;
+        fade = function (x0, y0, x1, y1) {                  /* from the edge in: the colour at ``alpha``, then nothing */
+            var shade = context.createLinearGradient(x0, y0, x1, y1);
+            shade.addColorStop(0, paint + alpha + ')');
+            shade.addColorStop(1, paint + '0)');
+            return shade;
+        };
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = 1;
+        context.fillStyle = fade(0, y, 0, y + band);
+        context.fillRect(x, y, wide, band);
+        context.fillStyle = fade(0, y + high, 0, y + high - band);
+        context.fillRect(x, y + high - band, wide, band);
+        context.fillStyle = fade(x, 0, x + band, 0);
+        context.fillRect(x, y, band, high);
+        context.fillStyle = fade(x + wide, 0, x + wide - band, 0);
+        context.fillRect(x + wide - band, y, band, high);
+        context.restore();
+    };
+
+    /** The kit's twelve sounds over WebAudio (the design's 9): let out by the first touch on the page, each read once;
+     * two of a kind at least 70 ms apart, six voices at once at most (counted from the moment one is asked for), none
+     * while the page is muted. */
+    function FxSounds(base, kit) {
+        this.base = base;
+        this.kit = kit || null;
+        this.state = {mute: false};
+        this.context = null;
+        this.buffers = {};
+        this.last = {};
+        this.voices = 0;
+        this.failed = false;
+        /* the second round's loops (the spec's 6.1): what is wanted under the table -- the weather's sound, the terrain's --, which
+           voice sounds for a role and which is coming (its sound being read) */
+        this.wanted = {weather: null, terrain: null};
+        this.looped = {};
+        this.coming = {};
+        /* no sound can be had on this page (the browser gave no context) */
+        this.played = [];
+        /* the names played, in order: what a test reads */
+    }
+
+    FxSounds.prototype.set = function (kit, base) {
+        this.kit = kit || null;
+        this.base = base;
+        this.buffers = {};
+        this.again();                                         // the loops are read against the kit that is had now
+    };
+
+    /** The page was touched: the browser lets sound out from here on. */
+    FxSounds.prototype.unlock = function () {
+        var Audio = root.AudioContext || root.webkitAudioContext, sounds = this;
+        if (!Audio || this.failed || this.state.mute) return;
+        try {
+            if (!this.context) this.context = new Audio();          // the first touch, before or after the kit is known
+        } catch (error) {
+            this.failed = true;
+            return;
+        }
+        if (this.context.state === 'suspended' && this.context.resume) {
+            this.context.resume().then(function () { sounds.again(); }).catch(function () { /* not let out: the next touch asks again */ });
+        }
+        this.again();                                         // a loop that waited for the page to be let out (the second round's 6.1)
+    };
+
+    /** The address of the sound ``name``: the first kit's, or the second pack's. */
+    function soundOf(kit, name) {
+        return (kit.sfx && kit.sfx[name]) || (kit.r2 && kit.r2.sfx && kit.r2.sfx[name] && kit.r2.sfx[name].file) || null;
+    }
+
+    FxSounds.prototype.buffer = function (name) {
+        var context = this.context, sounds = this;
+        if (!this.buffers[name] && root.fetch) {
+            this.buffers[name] = root.fetch(artUrl(this.base, soundOf(this.kit, name))).then(function (answer) {
+                return answer.arrayBuffer();
+            }).then(function (data) {
+                return new Promise(function (resolve) { context.decodeAudioData(data, resolve, function () { resolve(null); }); });
+            }).catch(function () { return null; });            // a sound that cannot be read is not had: the rest are
+        }
+        return this.buffers[name] || Promise.resolve(null);
+    };
+
+    FxSounds.prototype.play = function (name) {
+        var context = this.context, sounds = this, now, gain, source;
+        if (!context || !this.kit || !soundOf(this.kit, name) || context.state !== 'running' || this.state.mute) return false;
+        now = Date.now();
+        if (this.last[name] !== undefined && now - this.last[name] < FX_COOL) return false;
+        if (this.voices >= FX_VOICES) return false;
+        this.last[name] = now;
+        this.played.push(name);
+        this.voices += 1;                               // counted from here: sounds asked at once share the six
+        this.buffer(name).then(function (buffer) {
+            if (!buffer || sounds.state.mute) {
+                sounds.voices -= 1;
+                return;
+            }
+            source = context.createBufferSource();
+            source.buffer = buffer;
+            gain = context.createGain();
+            gain.gain.value = FX_SOUNDS[name] || 0.3;
+            source.connect(gain);
+            gain.connect(context.destination);
+            source.onended = function () { sounds.voices -= 1; };
+            source.start();
+        }, function () { sounds.voices -= 1; });
+        return true;
+    };
+
+    FxSounds.prototype.close = function () {
+        this.unloop('weather');                               // the second round's loops end with the context
+        this.unloop('terrain');
+        this.coming = {};
+        this.wanted = {weather: null, terrain: null};
+        if (this.context && this.context.close) this.context.close().catch(function () {});
+        this.context = null;
+        this.buffers = {};
+        this.last = {};
+        this.voices = 0;
+    };
+
+    // -- the second round's loops (the spec's 6.1): under the table the weather's own sound and the terrain's, one voice each at most ------
+
+    var FX_LOOP_FADE = 400, FX_LOOP_GAIN = {weather: 0.08, terrain: 0.05};
+    /* how long a loop takes to come in and to go out (ms; of the spec's 300–500); the volume each role's is laid at (the spec's 0.08 / 0.05) */
+    var LOOP_OF = {rain: 'amb_rain', sand: 'amb_wind_sand', snow: 'amb_wind_snow', electric: 'amb_electric'};
+    /* the second pack's four loops and the weather or the terrain that lays each: the rain (雨天, 乞雨), the sandstorm, the snow, the electric terrain */
+
+    /** The loops under the table as ``field`` has it now ({weather, terrain}: the model's own ids; null: off the table): each of the
+     * two voices -- the weather's, the terrain's -- is read again (``sounded``).  Said whenever the model is drawn, and whenever what
+     * allows a sound changes (the kit, the page's mute, the dynamic environment, the page's first touch). */
+    FxSounds.prototype.loops = function (field) {
+        this.wanted = {weather: field ? LOOP_OF[WEATHER_FX[field.weather]] || null : null,
+                       terrain: field ? LOOP_OF[TERRAIN_FX[field.terrain]] || null : null};
+        this.sounded('weather');
+        this.sounded('terrain');
+    };
+
+    /** Both voices read again (``sounded``): for what may have changed -- the page let out, the kit. */
+    FxSounds.prototype.again = function () {
+        this.sounded('weather');
+        this.sounded('terrain');
+    };
+
+    /** The voice of the role ``role`` ('weather', 'terrain') as it is now.  The loop wanted there sounds where it may -- the context
+     * runs, the page is not muted, the dynamic environment is on, the pack has the sound --, and goes on while the same sound is
+     * wanted: the same virtual weather does not begin again.  Where it may not, or another is wanted there, the voice ends
+     * (``unloop``).  A voice comes in over ``FX_LOOP_FADE`` once its sound is read, and is asked for once while it is coming; where
+     * by then another is wanted or it may not sound any more, it does not: nothing is held over from before. */
+    FxSounds.prototype.sounded = function (role) {
+        var context = this.context, name = this.wanted[role], voice = this.looped[role], sounds = this, now, gain, source;
+        if (!name || !context || !this.kit || !soundOf(this.kit, name) || context.state !== 'running' || this.state.mute || this.state.ambient === false) return this.unloop(role);
+        if (voice && voice.name === name) return voice;
+        if (this.coming[role] === name) return null;
+        this.unloop(role);
+        this.coming[role] = name;
+        return this.buffer(name).then(function (buffer) {
+            if (sounds.coming[role] === name) delete sounds.coming[role];
+            if (!buffer || sounds.wanted[role] !== name || sounds.context !== context || context.state !== 'running' || sounds.state.mute
+                || sounds.state.ambient === false || (sounds.looped[role] || {}).name === name) return sounds.unloop(role);
+            source = context.createBufferSource();
+            source.buffer = buffer;
+            source.loop = true;
+            gain = context.createGain();
+            now = context.currentTime;
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(FX_LOOP_GAIN[role], now + FX_LOOP_FADE / 1000);
+            source.connect(gain);
+            gain.connect(context.destination);
+            voice = {name: name, source: source, gain: gain};
+            /* a voice the browser ends by itself (its context closed under it) is not held for a sounding one */
+            source.onended = function () {
+                if ((sounds.looped[role] || {}).source === source) delete sounds.looped[role];
+                try { if (gain.disconnect) gain.disconnect(); } catch (error) { /* gone with the context */ }
+            };
+            source.start();
+            sounds.looped[role] = voice;
+            return voice;
+        }, function () {
+            if (sounds.coming[role] === name) delete sounds.coming[role];
+            return sounds.unloop(role);
+        });
+    };
+
+    /** The voice of the role ``role`` ends: it fades out from where it is over ``FX_LOOP_FADE`` and stops; where the context is gone
+     *  it stops at once, and where there was no voice nothing is done.  Null, always: no voice is had after it. */
+    FxSounds.prototype.unloop = function (role) {
+        var context = this.context, voice = this.looped[role], now, end;
+        if (!voice) return null;
+        delete this.looped[role];
+        try {
+            if (!context) {
+                voice.source.stop();
+                return null;
+            }
+            now = context.currentTime;
+            end = now + FX_LOOP_FADE / 1000;
+            voice.gain.gain.cancelScheduledValues(now);
+            voice.gain.gain.setValueAtTime(voice.gain.gain.value, now);
+            voice.gain.gain.linearRampToValueAtTime(0, end);
+            voice.source.stop(end + 0.02);
+        } catch (error) {                                             /* the context was closed under it: nothing sounds */
+            return null;
+        }
+        return null;
+    };
+
+    // -- what is shown for what: the show reads the model ----------------------------------------------------------------
+
+    function seatNow(seat, cards) {
+        /* what the show looks at in a seat from one model to the next: everything the rules confirmed */
+        var local = seat.environment || [];
+        return {
+            hp: seat.hp, most: seat.max_hp, alive: seat.alive, armour: seat.armour || 0, turned: !!seat.turned,
+            hero: seat.hero.id, hand: seat.hand, name: seat.hero.name, cards: cards || [],
+            states: seat.states.map(function (one) { return one.id; }),
+            piles: seat.piles.map(function (one) { return [one.id, one.cards.length + one.hidden]; }),
+            equips: seat.equips.map(function (card) { return card.id; }),
+            judge: seat.judge.map(function (card) { return [card.id, card.kind]; }),
+            spent: seat.hero.skills.filter(function (skill) { return skill.spent; }).map(function (skill) { return skill.id; }),
+            skills: seat.hero.skills.map(function (skill) { return [skill.id, skill.name, skill.kind]; }),
+            hazards: local.filter(function (one) { return one.slot === 'hazard'; }).map(function (one) { return one.kind; }),
+            auras: local.filter(function (one) { return one.slot === 'aura'; }).map(function (one) { return one.kind; })
+        };
+    }
+
+    function seatsNow(model) {
+        var now = {};
+        model.seats.forEach(function (seat) {
+            now[seat.id] = seatNow(seat, seat.me ? model.hand.map(function (card) { return card.id; }) : []);
+        });
+        return now;
+    }
+
+    function fieldNow(model) {
+        var found = {weather: null, terrain: null};
+        ((model.table && model.table.field) || []).forEach(function (tile) { found[tile.id] = tile.kind; });
+        return found;
+    }
+
+    function pileNow(model) {
+        /* the top of the discard pile, as the model has it */
+        var table = (model && model.table) || {};
+        return {id: table.discard_top ? table.discard_top.id : null};
+    }
+
+    function inList(list, item) {
+        return !!list && list.indexOf(item) >= 0;
+    }
+
+    function easeOut(u) {
+        return 1 - (1 - u) * (1 - u);
+    }
+
+    /** How much a blow took, from what its cue says of it (``−2``, and ``0`` where the rules say nothing was lost); null
+     * where it says no number. */
+    function amountOf(text) {
+        var found = /[\u2212\-\u2013]\s*(\d+)/.exec(text || '');
+        return found ? Number(found[1]) : null;
+    }
+    /** What a blow is besides ordinary, from the rules' own sentence of it (``火属性``, ``雷属性``: ``NATURE_WORDS``); null
+     * where the sentence says nothing of the kind -- an ordinary blow. */
+    function natureOf(text) {
+        return Object.keys(NATURE_WORDS).find(function (nature) { return (text || '').indexOf(NATURE_WORDS[nature]) >= 0; }) || null;
+    }
+
+    /** What is played for a card by the id of its kind: its own, or the general sign of a trick. */
+    function specOf(kind) {
+        return CARD_FX[kind] || CARD_FX['*'];
+    }
+
+    /** The show of one page: what the kit plays for the game the page shows (the comment at the top of this part). */
+    function Show(page) {
+        var show = this;
+        this.page = page;
+        this.client = page.client;
+        this.state = {
+            mode: 'standard', reduced: false, low: false, quality: 1, ambient: true, mute: false, shake: true, slow: 1,
+            seats2: true, duel2: true, step: 0,
+            /* how far the page has stepped the second round's field down (the spec's 4.2; ``FX_STEPS``) */
+            /* the second round's hazards and auras, its hot-blood state: the page's switches (false: the first round's way) */
+            font: FX_FONT, field: {left: 0, top: 0, width: 0, height: 0}, stage: null, mine: null
+        };
+        /* what the canvases and the sounds are told at every frame: the level of the show, what the page asked, where
+         * the table stands */
+        this.front = new BattleFx(page.nodes.fxFront, null, page.client.art, this.state);
+        this.front.onSound = function (name) { show.sound(name); };     /* what a job carries (``sound``) is heard as its first frame is drawn */
+        /* a picture that a canvas waited for has come, or is known not to come: the frame that draws it is asked for.  Where nothing else
+           moves -- 极速, a page that asked that nothing move, the last step of the ladder -- no other frame came before the next model, and a
+           hazard's picture put on a seat while the player thinks stood empty until then */
+        this.front.onPicture = function () { show.wake(); };
+        this.front.air = function (context, time) { show.breathe(context, time); };
+        this.front.sweep = function (context, job, age) { show.sandSweep(context, job, age); };
+        /* a job that is no atlas of its own (the sandstorm's toll) is drawn by the show's own way */
+        this.back = new FieldFx(page.nodes.fxBack, null, page.client.art, this.state);
+        this.back.onPicture = function () { show.wake(); };          /* the weather's pictures: the same */
+        this.sounds = new FxSounds(page.client.art, null);
+        this.sounds.state = this.state;
+        this.kit = undefined;
+        /* the kit the client was last given (``give``); undefined before the first look */
+        this.disposed = false;
+        this.faults = 0;                    /* frames given up because something the show draws threw (``paint``): a probe reads it */
+        this.time = 0;
+        this.real = 0;                    /* the time that really passed (``tick``): the field of the second round keeps time by it */
+        this.raf = null;
+        this.last = 0;
+        this.frames = {count: 0, ms: 0, most: 0};
+        /* how many frames were drawn, what they cost together and what the longest cost (ms): what a probe of the page reads */
+        this.lens = [];
+        this.own = [];
+        /* what a frame of the show's own cost, window by window (``learn``): the ladder of the second round's field is judged by it too */
+        this.watched = 0;
+        /* how long the window's frames have taken (``learn``) */
+        this.calm = 0;
+        this.calmMost = FX_CALM;
+        this.risen = null;
+        /* the calm windows counted at the step the page is on, how many of them in a row a step up takes, and the step the page rose to
+           (null: none that it can fall back from) */
+        this.probing = null;
+        /* the wait at the last step of the ladder (``rest``) */
+        this.timer = null;
+        this.slowness = null;
+        this.game = -1;
+        this.reset();
+        this.ticking = function (now) { show.tick(now); };
+        if (root.document) {
+            this.hearing = function () { show.sounds.unlock(); };
+            page.element.addEventListener('pointerdown', this.hearing, true);
+            page.element.addEventListener('keydown', this.hearing, true);
+            this.seen = function () { if (root.document.hidden) show.sleep(); else show.wake(); };
+            root.document.addEventListener('visibilitychange', this.seen);
+            if (root.ResizeObserver) {
+                this.watching = new ResizeObserver(function () { show.wake(); });
+                this.watching.observe(page.nodes.body);
+            }
+        }
+    }
+
+    /** Forget the game that was (one that ended, or one the player left): nothing of it is shown in the next. */
+    Show.prototype.reset = function () {
+        this.before = null;
+        /* the seats as the model before had them */
+        this.cueKey = null;
+        this.equipping = null;
+        /* the equipment card whose cue was shown: heard with it, and not again as the next model has it in its slot */
+        this.open = null;
+        /* the use being resolved: its kind, who used it, whom it is for, how each came out (``told``) and the tag its
+         * show is played under */
+        this.judging = null;
+        this.field = null;
+        this.dodges = {};
+        this.combo = {source: null, turn: 0, count: 0, most: 0};
+        this.saving = {};
+        this.tipsy = {};
+        this.actors = {};
+        this.figures = {damage: {}, saves: {}, skills: {}};
+        this.count = 0;
+        this.told = null;
+        this.held = 0;
+        this.pile = null;
+        /* the top of the discard pile as the model before had it: what says a card taken off a seat lies on the pile
+         * now (``onPile``) */
+        this.ghosts = {};
+        /* the pictures the canvas draws in place of their own on the cards, by seat: ``{kind, at, ms, …}`` -- a dodge, the
+         * shake of a 决斗's answer */
+        this.duels = [];
+        /* the 决斗 being resolved, the innermost last */
+        this.unchain();
+        /* nothing of the iron chain: no batch, no lock, no break */
+        this.clearSeats();
+        /* and nothing stands over any seat (the second round's 5) */
+        this.front.clear();
+        this.front.standing = [];
+        this.back.set(null, null);
+        this.state.slow = 1;
+        this.rest();                    // a page at the last step of the ladder begins its wait for the step above as the game begins
+    };
+
+    Show.prototype.give = function (kit) {
+        this.kit = kit;
+        this.front.set(kit, this.client.art);
+        this.back.kit = kit || null;
+        this.back.underKey = '';
+        this.sounds.set(kit, this.client.art);
+        this.warmed = false;
+        /* the kit's common atlases are asked for once the first model was read with it (``draw``): the weather and what stands on the
+           table ask for their pictures first (the spec's 4.2: 初始解码优先当前天气和在场状态) */
+    };
+
+    Show.prototype.dispose = function () {
+        this.disposed = true;                 // never a frame again, whatever asks for one after the page is gone
+        this.sleep();
+        this.untimer();
+        if (this.watching) this.watching.disconnect();
+        if (this.hearing) {
+            this.page.element.removeEventListener('pointerdown', this.hearing, true);
+            this.page.element.removeEventListener('keydown', this.hearing, true);
+            root.document.removeEventListener('visibilitychange', this.seen);
+        }
+        this.sounds.close();
+    };
+
+    Show.prototype.untimer = function () {
+        if (this.timer) root.clearTimeout(this.timer);
+        if (this.slowness) root.clearTimeout(this.slowness);
+        (this.passed || []).forEach(function (id) { root.clearTimeout(id); });
+        this.passed = [];
+        if (this.probing) root.clearTimeout(this.probing);      // the wait at the last step of the ladder (``rest``)
+        this.probing = null;
+        this.timer = this.slowness = null;
+    };
+
+    /** Ask for ``what`` in ``ms`` (``Show.pose`` when a motion is over): kept with the show's timers, that leaving the table
+     *  ends it with the rest. */
+    Show.prototype.later = function (what, ms) {
+        var show = this, id = root.setTimeout(function () {
+            show.passed = (show.passed || []).filter(function (one) { return one !== id; });
+            what();
+        }, ms);
+        (this.passed = this.passed || []).push(id);
+    };
+
+    /** What the canvases are told: the settings the player kept, whether anything is to move (the page asked that nothing
+     * animate), and whether the page is short of power (a phone's layout, or a machine of few cores). */
+    Show.prototype.settings = function () {
+        var client = this.client, show = client.show || {}, state = this.state, page = this.page;
+        var mode = inList(FX_MODES, show.mode) ? show.mode : 'standard';
+        var was = {mode: state.mode, ambient: state.ambient, reduced: state.reduced, field2: state.field2, mute: state.mute,
+                   seats2: state.seats2, duel2: state.duel2};
+        var seats2 = show.seats2 !== false, duel2 = show.duel2 !== false;     /* the second round's hazards and auras, its hot-blood state */
+        if (mode !== state.mode || seats2 !== state.seats2 || duel2 !== state.duel2) this.front.standing = [];      // another level, another way: what stands is read again
+        state.mode = mode;
+        state.ambient = show.ambient !== false;
+        state.mute = !!show.mute;
+        state.shake = show.shake !== false;
+        state.reduced = page.moves ? !page.moves() : false;
+        state.field2 = show.field2 !== false;                   // the second round's field; false: the first round's (the way back)
+        state.seats2 = seats2;                                 // the second round's hazards and auras; false: the first round's (the way back)
+        state.duel2 = duel2;                                   // the second round's hot-blood state; false: the first round's (the way back)
+        if (was.mode !== state.mode || was.ambient !== state.ambient || was.reduced !== state.reduced || was.field2 !== state.field2) {
+            /* another level, the dynamic field turned on or off, the page asked that nothing move (or move again): the field
+             * behind the cards is drawn as it stands now, at once -- nothing of the level before stays on its canvas -- and
+             * it goes on drawing while anything moves in it; an effect in flight is dropped in 极速 and where nothing is to
+             * move, a number or a word never */
+            if (state.mode === 'fast' || state.reduced) this.front.jobs = this.front.jobs.filter(function (job) { return !!job.text; });
+            this.back.draw(this.time, this.real);
+            if (this.back.busy() || this.front.busy()) this.wake();
+        }
+        if (seats2 !== was.seats2 || duel2 !== was.duel2) this.wake();          /* one frame more: what stood a way that is no longer wanted
+            is taken off the canvas */
+        if (was.mute !== state.mute || was.ambient !== state.ambient || was.field2 !== state.field2)                   /* the second round's loops: muted, or the
+            dynamic environment off, or the first round's field asked for, they end; back, they begin again (the spec's 6.1) */
+            this.sounds.loops(state.field2 ? this.field : null);
+        state.low = state.low || !!(page.flows && page.flows()) || !!(root.navigator && root.navigator.hardwareConcurrency && root.navigator.hardwareConcurrency <= 4);
+        if (state.low && !state.lowFrom) {                     /* a page short of power from the start begins one step down the ladder
+            (no cloud of dust); what it measures from there decides the rest */
+            state.lowFrom = true;
+            if (!state.step) state.step = 1;
+        }
+        state.font = (page.element && page.element.classList && page.element.classList.contains('has-font') ? DISPLAY + ', ' : '') + FX_FONT;
+        if (page.element && page.element.classList) {
+            /* the style sheet moves a card only under has-fx: the level is not 极速 and the page moves (the cards' own motion
+             * is not the kit's: a theme without it shakes and steps as the page always did) */
+            page.element.classList.toggle('has-fx', !state.reduced && mode !== 'fast');
+        }
+    };
+
+    Show.prototype.flew = function () {
+        /* a card flew to the stage, to the pile or into a slot (``Page.flyCards``) */
+        this.sound('card_move');
+    };
+
+    /** Where the table, the stage and my own card stand: the field anything is drawn in. */
+    Show.prototype.measure = function () {
+        var nodes = this.page.nodes, table = nodes.table && nodes.table.getBoundingClientRect(), mine, own, stage;
+        if (!table || !table.width) return;
+        mine = this.page.plateOf(this.client.model.me);
+        own = mine && mine.getBoundingClientRect();
+        stage = nodes.stage && nodes.stage.getBoundingClientRect();
+        this.state.field = {left: table.left, top: table.top, width: table.width, height: table.height};
+        this.state.stage = stage && stage.width ? {left: stage.left, top: stage.top, width: stage.width, height: stage.height} : null;
+        this.state.mine = own && own.width ? {left: own.left, top: own.top, width: own.width, height: own.height} : null;
+    };
+
+    // the clock of the show
+
+    /** How fast the show's clock runs against the page's: the speed chosen, and slower for a moment at a victory. */
+    Show.prototype.pace = function () {
+        return (this.client.speed || 1) * this.state.slow;
+    };
+
+    /** Whether a game is on the table: only then does the show run -- the set-up, the draft and the end put nothing on the
+     * canvases and ask for no frame (the field is alive wherever the kit is: woken off the table, it would have gone
+     * round drawing nothing). */
+    Show.prototype.live = function () {
+        var client = this.client;
+        return client.screen === 'game' && !!client.model && !client.model.draft;
+    };
+
+    /** Both canvases for this frame.  Nothing the show draws may stop the page or the show itself: what throws is given
+     * up -- the jobs and the standing lines of the canvas over the table are let go, the field draws nothing more until
+     * its layers are set again --, said in the console (``FX_FAULTS_SAID`` times at most: not sixty times a second) and
+     * counted in ``faults``, which the probes of the round read.  An exception let out of a frame stopped the loop with a
+     * half-drawn effect standing on the canvas until the next model came (2026-12-29, the last chain of the round: an
+     * atlas let go of while its effect played, on a page hurried to a window). */
+    Show.prototype.paint = function () {
+        var front = this.front, back = this.back;
+        try {
+            front.draw(this.time);
+        } catch (error) {
+            front.jobs = [];
+            front.standing = [];
+            this.dropGhosts();
+            this.fault(error);
+        }
+        try {
+            back.draw(this.time, this.real);
+        } catch (error) {
+            back.hushed = true;
+            this.fault(error);
+        }
+    };
+
+    Show.prototype.fault = function (error) {
+        this.faults += 1;
+        if (this.faults <= FX_FAULTS_SAID && root.console && root.console.error) {
+            root.console.error('the battle\'s show gave up a frame: ' + (error && error.message ? error.message : error));
+        }
+    };
+
+    /** Ask for a frame if none is asked for (none off the table, none once disposed, none while the page is hidden). */
+    Show.prototype.wake = function () {
+        if (this.disposed || !this.live() || this.raf !== null || !root.requestAnimationFrame || (root.document && root.document.hidden)) return;
+        this.raf = root.requestAnimationFrame(this.ticking);
+    };
+
+    Show.prototype.sleep = function () {
+        if (this.raf !== null && root.cancelAnimationFrame) root.cancelAnimationFrame(this.raf);
+        this.raf = null;
+        this.last = 0;
+    };
+
+    Show.prototype.tick = function (now) {
+        var real, cost, from;
+        this.raf = null;
+        if (this.disposed || root.document && root.document.hidden || !this.live()) {      // off the table: nothing, and no more is asked for
+            this.last = 0;
+            return;
+        }
+        /* the show's clock is the page's own (a motion of the style sheet beside it runs on that): a long frame makes
+         * nothing slower */
+        real = this.last ? now - this.last : 16.7;
+        this.last = now;
+        this.frames.count += 1;
+        from = root.performance ? root.performance.now() : now;
+        this.time += real * this.pace();                          /* the show's clock: one-shot animations, as fast as the game is played */
+        this.real += real;                                       /* and the time that really passed: the weather and the standing life */
+        this.paint();
+        cost = root.performance ? root.performance.now() - from : 0;
+        this.frames.ms += cost;
+        if (cost > this.frames.most) this.frames.most = cost;
+        if (this.front.jobs.length || this.front.standing.length || this.back.layers.length) this.learn(cost, real);
+        if (this.front.busy() || this.back.busy()) this.wake();          // which asks for none off the table
+        else this.last = 0;
+    };
+
+    /** Watch the frames while anything is drawn (``FX_WATCH`` of them): where drawing a frame costs much, or the page's own
+     * frames are long, the page draws less (fewer particles, the canvases at a pixel to a pixel) and where they are cheap
+     * again it draws what it did -- never skipping what says how an action came out. */
+    Show.prototype.learn = function (cost, real) {
+        var mean, own, step, most;
+        if (this.state.reduced) return;
+        this.lens.push(Math.max(cost, real));
+        this.own.push(cost);
+        this.watched += real;
+        if (this.lens.length < FX_WATCH && (!this.laddered() || this.lens.length < FX_WATCH_LEAST || this.watched < FX_WATCH_MS)) return;
+        this.lens.sort(function (one, other) { return one - other; });
+        this.own.sort(function (one, other) { return one - other; });
+        mean = this.lens[Math.floor(this.lens.length / 2)];
+        own = this.own[Math.floor(this.own.length / 2)];
+        this.lens = [];
+        this.own = [];
+        this.watched = 0;
+        step = this.state.step || 0;
+        most = this.calmMost || FX_CALM;
+        if (this.laddered()) {
+            if (step < FX_STEPS && (mean > 30 || own > FX_FRAME_BUDGET)) {
+                /* a window of frames that came late, or whose show cost more than the budget of a frame (the spec's 4.2): the second round's
+                   field goes one step down its ladder before anything of the first round's own measure is given up.  A climb that fails -- the
+                   page falls back within ``FX_CALM`` calm windows of the step it rose to -- doubles the calm the next climb needs
+                   (``calmMost``): a page on the edge of its budget does not swing between two steps; a slide that goes on is not counted
+                   step by step */
+                if (this.risen === step && this.calm < FX_CALM) this.calmMost = Math.min(FX_CALM_MOST, most * 2);
+                this.state.step = step + 1;
+                this.calm = 0;
+                this.risen = null;
+                this.back.underKey = '';
+                this.rest();                                    // at the last step nothing moves: the page waits, then tries again
+                return;
+            }
+            /* on time, and the show's own share of the frame well within its budget: so many windows in a row take the page one step up
+               (``FX_CALM`` after a quiet start); held twice as long at the step it rose to, the page is trusted a little more */
+            this.calm = mean < 18.5 && own < FX_FRAME_BUDGET / 2 ? this.calm + 1 : 0;
+            if (this.risen !== null && this.calm === 2 * most) {
+                this.calmMost = Math.max(FX_CALM, Math.round(most / 2));
+                this.calm = 0;
+                this.risen = null;
+            } else if (step > 0 && this.calm === most) this.rise(step - 1);
+        }
+        if (mean > 30 && this.state.quality > 0.5) this.state.quality = Math.max(0.5, this.state.quality - 0.25);
+        else if (mean < 14 && this.state.quality < 1) this.state.quality = Math.min(1, this.state.quality + 0.25);
+        else return;
+        this.back.underKey = '';
+    };
+
+    /** Whether the second round's field is the one drawn on this page: then its ladder (``state.step``, ``FX_STEPS``) is what a slow page steps
+     *  down, before the first round's own measure. */
+    Show.prototype.laddered = function () {
+        return this.back.second();
+    };
+
+    /** One step up the ladder, to ``to``: by calm windows (``learn``) or by the wait at the last step (``tryAgain``).  The page is at a step it
+     *  rose to (``risen``) until it falls back or is trusted again. */
+    Show.prototype.rise = function (to) {
+        this.state.step = to;
+        this.calm = 0;
+        this.risen = to;
+        this.back.underKey = '';
+        this.rest();
+    };
+
+    /** The last step of the ladder: nothing moves, so no frame is drawn and nothing would be measured -- the page could never climb.  It waits
+     *  as long as ``calmMost`` calm windows take at sixty frames a second, then tries the step above (``tryAgain``): the field lives again and
+     *  is measured as any other; late again, it is back here -- a failed climb -- and waits twice as long.  At another step, or with nothing of
+     *  it to wait for, the wait that was set is taken back.  It is one of the show's timers: leaving the table ends it, and the next model read at
+     *  the table sets it again (``draw``).  Off the table or hidden, the step above is not tried: nothing would be measured there. */
+    Show.prototype.rest = function () {
+        var show = this;
+        if (this.probing) root.clearTimeout(this.probing);
+        this.probing = null;
+        if ((this.state.step || 0) < FX_STEPS) return;
+        this.probing = root.setTimeout(function () {
+            show.probing = null;
+            if (show.disposed) return;
+            if (show.live() && !(root.document && root.document.hidden)) show.tryAgain();
+            else show.rest();                                  // off the table or hidden: nothing would be measured; the wait begins again
+        }, (this.calmMost || FX_CALM) * FX_WATCH * 1000 / 60);
+    };
+
+    /** The wait at the last step is over: one step up, and a frame. */
+    Show.prototype.tryAgain = function () {
+        if (this.disposed || (this.state.step || 0) < FX_STEPS) return;
+        this.rise(FX_STEPS - 1);
+        this.wake();
+    };
+
+    // what the page asks of the show
+
+    /** Called at the end of ``drawGame``: the settings, the places, what the cards wear -- and, for a model that is new,
+     * the show of what came with it.  A model drawn again (a click, a resize) shows nothing anew: nothing is told twice. */
+    Show.prototype.draw = function () {
+        var client = this.client, model = client.model, now;
+        this.settings();
+        if (client.fx !== this.kit) this.give(client.fx);
+        if (!this.live()) {
+            this.quiet();
+            return;
+        }
+        if ((this.state.step || 0) >= FX_STEPS && !this.probing) this.rest();   /* back at a table the page left at the last step, or after a banner
+            ended the wait: it begins again with the model read */
+        this.measure();
+        if (client.game !== this.game) {
+            this.game = client.game;
+            this.reset();
+        }
+        if (!this.warmed && this.state.field2) this.back.askAhead(fieldNow(model));   /* a page's first model: the pictures of the weather and the terrain it lays, before all else that is decoded for it (the spec's 4.2: 初始解码优先当前天气) */
+        this.poseAll(model);
+        this.standing(model);
+        /* a model drawn again (a click, a resize) shows nothing anew: nothing is told twice -- save where the page left the table and came back
+           to the same game and the same model: off the table the field was let go of (``quiet``), and the model lays it again as it stands */
+        if (this.told === model.seq && this.before) return;
+        this.told = model.seq;
+        now = seatsNow(model);
+        if (this.before) this.tell(model, now);
+        else this.laid(model);                           /* the game's first model on this page: the weather and the terrain that stand are laid as they stand */
+        this.before = now;
+        /* what the model's news made (a 闪: the copy of a picture the canvas draws from now on) stands from this frame: the
+         * list of what stands is made again after the news, not before it alone */
+        this.standing(model);
+        if (!this.warmed) {                                     /* the first model read since the kit was given: now the kit's common atlases, after the
+            weather and what stands asked for their pictures (the spec's 4.2: 初始解码优先当前天气和在场状态) */
+            this.warmed = true;
+            if (this.kit) this.front.preload(FX_PRELOAD);
+        }
+        this.wake();
+        if (root.document) {
+            /* what a probe of the page reads off its element: the frames drawn, what was dropped for want of room; the page's step down the
+               ladder (the spec's 4.2) and whether it waits there to try the step above; the pictures decoded on the canvas over the table,
+               and how many of them what stands draws (the spec's 4.2: 单独记录常驻角色图集数量) */
+            this.page.element.setAttribute('data-show', JSON.stringify({frames: this.frames.count, longest: Math.round(this.frames.most),
+                lost: this.front.lost, playing: this.front.jobs.length, level: this.state.mode, quality: this.state.quality, step: this.state.step || 0,
+                waiting: !!this.probing, atlases: this.front.order.length, resident: this.front.resident()}));
+        }
+    };
+
+    /** Off the table: nothing is shown and nothing is kept (the design's 10: leaving the table ends every animation, timer
+     * and sound, and the next game starts from its own first model). */
+    Show.prototype.quiet = function () {
+        this.unchain();
+        this.front.clear();
+        this.front.standing = [];
+        this.back.set(null, null);
+        this.unbanner();
+        this.untimer();
+        this.state.slow = 1;
+        this.before = null;
+        this.cueKey = null;
+        this.open = null;
+        this.judging = null;
+        this.equipping = null;
+        this.field = null;
+        this.sounds.loops(null);                              // off the table: no loop sounds (the spec's 6.1)
+        this.held = 0;
+        this.pile = null;
+        this.ghosts = {};
+        this.duels = [];
+        this.clearSeats();
+    };
+
+    Show.prototype.sound = function (name) {
+        this.sounds.play(name);
+    };
+
+    Show.prototype.turn = function () {
+        return (this.client.model && this.client.model.turn) || 0;
+    };
+
+    /** The id of the kind a card was used AS: its own, or -- where the cue names another card (国色's 乐不思蜀 out of a
+     * 诸葛连弩, 武圣's 杀 out of a red card, 朱雀羽扇's 火杀 out of a 杀) -- that of the card of the name in the codex.
+     * A plain 杀 is never a fire one nor a thunder one by accident: only the kind says what a blow is. */
+    Show.prototype.kindOf = function (card, name) {
+        var byName = this.byName;
+        if (!byName) {
+            byName = this.byName = {};
+            ((this.client.codex && this.client.codex.tabs) || []).forEach(function (tab) {
+                tab.groups.forEach(function (group) {
+                    group.entries.forEach(function (entry) { if (entry.card && entry.name) byName[entry.name] = entry.id; });
+                });
+            });
+        }
+        return (name && byName[name]) || (card ? card.kind : null);
+    };
+
+    // the places things are played at: anchors, functions that follow the cards wherever the layout puts them
+
+    Show.prototype.figure = function (id) {
+        /* the middle of the portrait of the seat ``id`` -- of its sprite where it has one: where an effect lands */
+        var plate = this.page.plateOf(id), part = plate && (plate.querySelector('.sk-sprite') || plate.querySelector('.sk-portrait'));
+        var box = part && part.getBoundingClientRect();
+        return box ? {x: box.left + box.width / 2, y: box.top + box.height / 2} : null;
+    };
+
+    Show.prototype.cardOf = function (id) {
+        /* the card of the seat ``id``: an effect played on it is larger than it by ``FX_SIZE_PLATE`` at most */
+        var plate = this.page.plateOf(id);
+        return plate ? function () { return plate.getBoundingClientRect(); } : null;
+    };
+
+    Show.prototype.crest = function (id) {
+        /* where a number rises from: the middle of the portrait, where the effect lands -- the kit's own reference draws
+         * its numbers 12 px above that and rising (``BattleFx.write``).  Not the top of the card: a seat of the top row
+         * stands at the table's edge, and a number above its card would be outside the field anything is drawn in. */
+        return this.figure(id);
+    };
+
+    Show.prototype.corner = function (id) {
+        /* inside the top right corner of the card of the seat ``id``, under its badge: where a small count stands */
+        var plate = this.page.plateOf(id);
+        return plate ? function () {
+            var box = plate.getBoundingClientRect();
+            return {x: box.left + box.width - 22, y: box.top + 44};
+        } : null;
+    };
+
+    Show.prototype.middle = function () {
+        /* the middle of the cards on the stage (of the stage itself where it shows none) */
+        var nodes = this.page.nodes, shown = nodes.stageCards && nodes.stageCards.children, box;
+        box = shown && shown.length ? shown[shown.length - 1].getBoundingClientRect() : nodes.stage && nodes.stage.getBoundingClientRect();
+        return box && box.width ? {x: box.left + box.width / 2, y: box.top + box.height / 2} : null;
+    };
+
+    Show.prototype.anchor = function (name) {
+        /* a method of the show (``middle``) as an anchor: it is called with its show, wherever it is asked from */
+        var show = this;
+        return function () { return show[name](); };
+    };
+
+    Show.prototype.stageCard = function () {
+        /* the last card on the stage: its box */
+        var nodes = this.page.nodes, shown = nodes.stageCards && nodes.stageCards.children, node = shown && shown.length ? shown[shown.length - 1] : null;
+        return node ? function () { return node.getBoundingClientRect(); } : null;
+    };
+
+    Show.prototype.foot = function (id) {
+        /* the judgement area of the seat ``id`` (the foot of its portrait): where a delayed trick lies */
+        var plate = this.page.plateOf(id), part = plate && plate.querySelector('.sk-plate-foot'), box = part && part.getBoundingClientRect();
+        return box && box.width ? {x: box.left + Math.min(box.width / 2, 22), y: box.top + box.height / 2} : null;
+    };
+
+    // the cards of the seats: what they do
+
+    var MOTION_MS = {lunging: FX_LUNGE_MS, recoiling: FX_RECOIL_MS, stung: FX_RECOIL_MS, dodging: FX_DODGE_R2,
+                     falling: FX_FAINT_MS, flipping: FX_FLIP_MS};
+    /* how long each motion of a card takes at speed 1 */
+
+    Show.prototype.ms = function (base) {
+        return Math.max(40, Math.round(base / Math.max(1, this.client.speed || 1)));
+    };
+
+    /** The seat ``id``'s card does ``kind`` of motion: ``lunge`` towards its target (``x``, ``y``: how far), ``recoil``
+     * back from a blow, ``stung`` a blow that lights it and moves it not (the page asked that nothing shake), ``dodge`` a
+     * step aside, ``recover``, ``fall``, ``flip``.  Nothing where nothing is to move or in 极速. */
+    Show.prototype.act = function (id, kind, options) {
+        var show = this;
+        options = options || {};
+        if (!id || this.state.reduced || this.state.mode === 'fast') return;
+        if (kind === 'recoiling' && !this.state.shake) kind = 'stung';
+        var ms = this.ms(options.ms || MOTION_MS[kind]);
+        this.actors[id] = this.actors[id] || {};
+        this.actors[id].motion = {kind: kind, at: Date.now(), ms: ms, x: options.x || 0, y: options.y || 0};
+        this.pose(id);
+        this.later(function () { show.pose(id); }, ms + 40);      // the class goes when the motion is over
+    };
+
+    /** The way from the card of ``source`` to that of ``target``: how long and which way. */
+    Show.prototype.way = function (source, target) {
+        var from = source ? this.figure(source) : null, to = this.figure(target);
+        if (!from || !to) return null;
+        return {length: Math.hypot(to.x - from.x, to.y - from.y), x: to.x - from.x, y: to.y - from.y};
+    };
+
+    /** The card of ``source`` goes towards its target by 8 to 20 px and comes back (the design's 4: an attack). */
+    Show.prototype.lunge = function (source, target) {
+        var way = this.way(source, target), reach;
+        if (!way || way.length < 1) return;
+        reach = Math.min(20, Math.max(8, way.length * 0.06));
+        this.act(source, 'lunging', {x: way.x / way.length * reach, y: way.y / way.length * reach});
+    };
+
+    /** The card of ``target`` gives back 4 to 9 px, away from ``source``, and its portrait lights up (受伤). */
+    Show.prototype.recoil = function (target, source) {
+        var way = this.way(source, target), reach;
+        if (!way || way.length < 1) return this.act(target, 'stung');
+        reach = Math.min(9, Math.max(4, way.length * 0.03));
+        this.act(target, 'recoiling', {x: -way.x / way.length * reach, y: -way.y / way.length * reach});
+    };
+
+    /** The picture of the seat ``id`` as the canvas over the table can draw it: its sprite (the page's own image), or the
+     * portrait its card shows as a background -- decoded once more for the canvas, asked for the first time it is wanted
+     * (``pictures``; every seat is asked at every model, long before anything needs it).  Null where there is none, or where
+     * it is not decoded yet. */
+    Show.prototype.pictureOf = function (id) {
+        var plate = this.page.plateOf(id), part = plate && (plate.querySelector('.sk-sprite') || plate.querySelector('.sk-portrait'));
+        var found, url, image;
+        if (!part || !root.Image) return null;
+        if (part.classList.contains('sk-sprite')) {
+            return part.complete && part.naturalWidth ? {image: part, part: part, sprite: true} : null;
+        }
+        found = /url\((['"]?)(.*?)\1\)/.exec((root.getComputedStyle ? root.getComputedStyle(part).backgroundImage : '') || '');
+        /* the layers as the style sheet lists them: the veil, the portrait (the one address), the ground */
+        if (!found) return null;
+        url = found[2];
+        this.pictures = this.pictures || {};
+        image = this.pictures[url];
+        if (!image) {
+            image = new Image();
+            image.src = url;
+            this.pictures[url] = image;
+            return null;
+        }
+        return image.complete && image.naturalWidth ? {image: image, part: part, sprite: false} : null;
+    };
+
+    /** The box of the picture of the seat ``id`` on the page: the sprite's, or the portrait's. */
+    Show.prototype.pictureBox = function (id) {
+        var plate = this.page.plateOf(id), part = plate && (plate.querySelector('.sk-sprite') || plate.querySelector('.sk-portrait'));
+        var box = part && part.getBoundingClientRect();
+        return box && box.width ? box : null;
+    };
+
+    /** The ghost of the seat ``id`` while it is on: one whose picture there is, and whose time is not over. */
+    Show.prototype.livingGhost = function (id) {
+        var ghost = this.ghosts[id];
+        return !!(ghost && ghost.picture && this.time - ghost.at < ghost.ms);
+    };
+
+    Show.prototype.dropGhosts = function () {
+        /* a frame of the canvas over the cards threw (``paint``): the pictures it draws in place of their own are given back */
+        this.ghosts = {};
+        if (root.document) Object.keys(this.actors).forEach(this.pose, this);
+    };
+
+    /** The picture drawn at (``x``, ``y``) -- the canvas's own coordinates -- as it stands on its card: the sprite whole, the
+     * portrait covering its box, centred and from its top (as the style sheet lays it). */
+    Show.prototype.paintPicture = function (context, picture, x, y) {
+        var box = picture.part.getBoundingClientRect(), image = picture.image, side, sw, sh, fit, veil;
+        if (picture.sprite) {
+            /* as the style sheet fits it in the window: whole, centred, and smaller only where it does not fit */
+            fit = Math.min(box.width / image.naturalWidth, box.height / image.naturalHeight);
+            return context.drawImage(image, x + (box.width - image.naturalWidth * fit) / 2, y + (box.height - image.naturalHeight * fit) / 2,
+                                     image.naturalWidth * fit, image.naturalHeight * fit);
+        }
+        side = Math.max(box.width / image.naturalWidth, box.height / image.naturalHeight);
+        sw = box.width / side;
+        sh = box.height / side;
+        context.drawImage(image, (image.naturalWidth - sw) / 2, 0, sw, sh, x, y, box.width, box.height);
+        /* the veil the style sheet lays over the portrait -- its foot kept readable --, for the copy stands over the card's */
+        veil = context.createLinearGradient(0, y, 0, y + box.height);
+        veil.addColorStop(0, 'rgba(17, 44, 38, 0)');
+        veil.addColorStop(0.55, 'rgba(17, 44, 38, 0)');
+        veil.addColorStop(0.75, 'rgba(17, 44, 38, 0.16)');
+        veil.addColorStop(1, 'rgba(17, 44, 38, 0.92)');
+        context.fillStyle = veil;
+        context.fillRect(x, y, box.width, box.height);
+    };
+
+    /** The window of the picture ``picture`` at (``x``, ``y``) as a path -- rounded as the style sheet rounds it --: what
+     * is drawn of the picture on the canvas is kept inside it. */
+    Show.prototype.pathPicture = function (context, picture, x, y) {
+        var box = picture.part.getBoundingClientRect(), radius = 0, found;
+        if (!picture.sprite && root.getComputedStyle) {
+            found = /^([\d.]+)px/.exec(root.getComputedStyle(picture.part).borderTopLeftRadius || '');
+            radius = found ? Math.min(parseFloat(found[1]), box.width / 2, box.height / 2) : 0;
+        }
+        context.beginPath();
+        if (!radius) return context.rect(x, y, box.width, box.height);
+        context.moveTo(x + radius, y);
+        context.arcTo(x + box.width, y, x + box.width, y + box.height, radius);
+        context.arcTo(x + box.width, y + box.height, x, y + box.height, radius);
+        context.arcTo(x, y + box.height, x, y, radius);
+        context.arcTo(x, y, x + box.width, y, radius);
+        context.closePath();
+    };
+
+    /** The picture of a ghost washed pale cyan, on a canvas of its own (made once a dodge): its afterimage. */
+    Show.prototype.tinted = function (ghost) {
+        var picture = ghost.picture, box = picture.part.getBoundingClientRect(), context;
+        if (!ghost.sheet && root.document) {
+            ghost.sheet = document.createElement('canvas');
+            ghost.sheet.width = Math.max(1, Math.round(box.width));
+            ghost.sheet.height = Math.max(1, Math.round(box.height));
+            context = ghost.sheet.getContext('2d');
+            this.paintPicture(context, picture, 0, 0);
+            context.globalCompositeOperation = 'source-atop';
+            context.fillStyle = 'rgba(150, 228, 240, 0.6)';
+            context.fillRect(0, 0, ghost.sheet.width, ghost.sheet.height);
+        }
+        return ghost.sheet || null;
+    };
+
+    /** One frame of a picture the canvas draws in place of its own on the card (``ghosts``), ``time`` on the show's clock: the
+     * dodge -- the picture aside and half-seen, its afterimage where it stood, two lines of speed --, or the shake of a
+     * 决斗's answer. */
+    Show.prototype.ghost = function (context, fx, ghost, time) {
+        var age = time - ghost.at, box = ghost.picture.part.getBoundingClientRect(), sheet, u, back, k, alpha, cx, cy, length;
+        if (age < 0 || age >= ghost.ms || !box.width) return;
+        if (ghost.kind === 'quiver') {
+            k = 1 - age / ghost.ms;
+            context.save();
+            context.globalCompositeOperation = 'source-over';
+            this.pathPicture(context, ghost.picture, box.left - fx.box.left, box.top - fx.box.top);
+            context.clip();
+            this.paintPicture(context, ghost.picture, box.left - fx.box.left + FX_QUIVER_PX * k * Math.sin(age / 28),
+                              box.top - fx.box.top + FX_QUIVER_PX * k * Math.cos(age / 23));
+            context.restore();
+            return;
+        }
+        u = age < FX_DODGE_TOP ? age / FX_DODGE_TOP : (age - FX_DODGE_TOP) / (FX_DODGE_BACK - FX_DODGE_TOP);
+        sheet = age < FX_DODGE_BACK ? this.tinted(ghost) : null;
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        if (sheet) {
+            /* the afterimage: 0.34 and then 0.18, gone by 220 -- inside the window of the picture where it stood */
+            context.globalAlpha = age < FX_DODGE_TOP ? FX_DODGE_GHOST + (FX_DODGE_FADED - FX_DODGE_GHOST) * u : FX_DODGE_FADED * (1 - u);
+            this.pathPicture(context, ghost.picture, box.left - fx.box.left, box.top - fx.box.top);
+            context.clip();
+            context.drawImage(sheet, box.left - fx.box.left, box.top - fx.box.top, box.width, box.height);
+            context.restore();
+            context.save();
+            context.globalCompositeOperation = 'source-over';
+        }
+        if (age >= FX_DODGE_TOP && age < FX_DODGE_BACK) {
+            /* two lines of speed, behind the picture, going out with the afterimage (outside its window: not kept in it) */
+            cx = box.left + box.width / 2 - fx.box.left;
+            cy = box.top + box.height / 2 - fx.box.top;
+            length = 14 + 8 * (1 - u);
+            context.strokeStyle = 'rgba(160, 232, 244, ' + (0.6 * (1 - u)).toFixed(3) + ')';
+            context.lineWidth = 1.5;
+            context.lineCap = 'round';
+            context.globalAlpha = 1;
+            [-0.28, 0.2].forEach(function (share) {
+                var ox = -ghost.y * box.height * share, oy = ghost.x * box.height * share;       // across the way
+                context.beginPath();
+                context.moveTo(cx + ox - ghost.x * box.width * 0.2, cy + oy - ghost.y * box.width * 0.2);
+                context.lineTo(cx + ox - ghost.x * (box.width * 0.2 + length), cy + oy - ghost.y * (box.width * 0.2 + length));
+                context.stroke();
+            });
+        }
+        /* the picture itself: aside as far as it goes by 95, 40 % of the way back by 220, home by 360; half-seen at the extreme.
+         * The way home is its own stretch, from 220 to 360 (``back``): measured from 95 like the way back, it stood at its end
+         * the moment it began -- the picture snapped home at 220 and went on past it to the other side */
+        back = age < FX_DODGE_BACK ? 0 : (age - FX_DODGE_BACK) / (FX_DODGE_R2 - FX_DODGE_BACK);
+        k = age < FX_DODGE_TOP ? easeOut(u) : age < FX_DODGE_BACK ? 1 - 0.6 * u : 0.4 * (1 - back);
+        alpha = age < FX_DODGE_TOP ? 1 + (FX_DODGE_SEEN - 1) * u : age < FX_DODGE_BACK ? FX_DODGE_SEEN + (0.8 - FX_DODGE_SEEN) * u : 0.8 + 0.2 * back;
+        context.restore();
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = alpha;
+        this.pathPicture(context, ghost.picture, box.left - fx.box.left + ghost.x * k, box.top - fx.box.top + ghost.y * k);
+        context.clip();
+        this.paintPicture(context, ghost.picture, box.left - fx.box.left + ghost.x * k, box.top - fx.box.top + ghost.y * k);
+        context.restore();
+    };
+
+    /** The seat ``target`` gets out of the way of what ``source`` dealt (闪避; the spec's 3.3): only its PICTURE moves -- aside
+     * of the way from ``source``, across it, towards the side where it keeps the most room inside the field, by 24 px at
+     * most and a 24th of its width -- and comes back; half-seen at the extreme, with its afterimage where it stood for the
+     * first 220 ms.  The canvas over the table draws both (``ghost``) and the picture's own on the card is hidden meanwhile
+     * (``is-ghosting``); the frame, the name and the count of the hand stay where they are.  Where the picture is not decoded
+     * yet only the card's own class says the dodge.  A second 闪 while one is on begins anew: the copy before is let go. */
+    Show.prototype.afterimage = function (target, source) {
+        var way = this.way(source, target), box = this.pictureBox(target), field = this.state.field, best = null, reach;
+        if (!way || way.length < 1 || this.state.reduced || this.state.mode === 'fast') return this.act(target, 'dodging');
+        [1, -1].forEach(function (sign) {
+            var x = -way.y / way.length * sign, y = way.x / way.length * sign;
+            var room = box && field.width ? Math.min(x > 0 ? (field.left + field.width - box.right) / x : x < 0 ? (box.left - field.left) / -x : Infinity,
+                                                     y > 0 ? (field.top + field.height - box.bottom) / y : y < 0 ? (box.top - field.top) / -y : Infinity) : Infinity;
+            if (!best || room > best.room) best = {x: x, y: y, room: room};
+        });
+        reach = Math.max(0, Math.min(FX_DODGE_REACH, box ? box.width * FX_DODGE_SHARE : FX_DODGE_REACH, best.room));
+        this.act(target, 'dodging', {x: best.x * reach, y: best.y * reach});
+        this.ghosts[target] = {kind: 'dodge', at: this.time, ms: FX_DODGE_R2, x: best.x * reach, y: best.y * reach, picture: this.pictureOf(target)};
+        this.pose(target);
+    };
+
+    /** The picture of the seat ``id`` shakes by 3 px for a moment: a 杀 of a 决斗 answered, no blood drawn (the spec's 3.4). */
+    Show.prototype.quiver = function (id) {
+        var show = this;
+        this.ghosts[id] = {kind: 'quiver', at: this.time, ms: FX_QUIVER_MS, picture: this.pictureOf(id)};
+        this.pose(id);
+        this.later(function () { show.pose(id); }, this.ms(FX_QUIVER_MS) + 40);
+    };
+
+    /** Just outside the top right corner of the picture of the seat ``id``: where the number of a recovery rises (the spec's
+     * 3.5: apart from the crosses, over the picture's edge).  Where the table ends too near that corner -- a plate of a tall
+     * phone's side column stands at the table's edge, and nothing is drawn outside the table --, the top left corner instead;
+     * where neither side has the room, just inside the top right corner. */
+    Show.prototype.edgeOf = function (id) {
+        var box = this.pictureBox(id), field = this.state.field;
+        if (!box) return this.figure(id);
+        if (field.width && field.left + field.width - box.right < FX_WORD_ROOM) {
+            if (box.left - field.left >= FX_WORD_ROOM) return {x: box.left - 2, y: box.top + 4};
+            return {x: box.right - FX_WORD_ROOM, y: box.top + 4};
+        }
+        return {x: box.right + 2, y: box.top + 4};
+    };
+
+    /** Put the motion of the seat ``id`` on its card as the card stands now.  A card is made again whenever what it shows
+     * changes, and a cue that follows close does that: the new card takes the motion up from where the old one stood (a
+     * negative ``--sk-motion-from``, as the lighting of a way does: ``light``). */
+    Show.prototype.pose = function (id) {
+        var actor = this.actors[id], motion = actor && actor.motion, plate, left;
+        if (!root.document) return;
+        plate = this.page.plateOf(id);
+        if (!plate) return;
+        plate.classList.remove('is-lunging', 'is-recoiling', 'is-stung', 'is-dodging', 'is-recovering', 'is-falling', 'is-flipping', 'is-ghosting');
+        /* while the canvas draws the picture of this seat in place of its own (``ghosts``), the one on the card is hidden */
+        var ghost = !!this.livingGhost(id), picture = plate.querySelector('.sk-portrait');
+        plate.classList.toggle('is-ghosting', ghost);
+        /* the portrait's own word on itself (``--sk-portrait`` may be named on the card or on the element): the element's
+           class is what turns it off */
+        if (picture) picture.classList.toggle('is-ghosting', ghost);
+        if (!motion) return;
+        left = motion.at + motion.ms - Date.now();
+        if (left <= 0) {
+            actor.motion = null;
+            return;
+        }
+        plate.style.setProperty('--sk-motion-ms', motion.ms + 'ms');
+        plate.style.setProperty('--sk-motion-from', (motion.at - Date.now()) + 'ms');
+        plate.style.setProperty('--sk-motion-x', motion.x.toFixed(1) + 'px');
+        plate.style.setProperty('--sk-motion-y', motion.y.toFixed(1) + 'px');
+        plate.classList.add('is-' + motion.kind);
+    };
+
+    var STANDING = ['is-dying', 'is-chained', 'has-armour', 'has-hazard', 'has-aura', 'has-storm', 'is-tipsy'];
+    /* what a card wears while a state of its seat stands: near its end (濒死), chained (横置), in armour, under a hazard or
+     * an aura, with a 闪电 over it, warm with a 酒 */
+
+    /** Every card as it stands -- and the motion it is in -- asked whenever the cards were made again. */
+    Show.prototype.poseAll = function (model) {
+        if (!root.document) return;
+        var show = this;
+        model.seats.forEach(function (seat, index) {                // mine is among them (``me`` of the model is its id)
+            var plate = show.page.plateOf(seat.id);
+            if (!plate) return;
+            var states = seat.states.map(function (one) { return one.id; });
+            var local = seat.environment || [];
+            var seats2 = show.secondSeats();
+            show.actors[seat.id] = show.actors[seat.id] || {};
+            show.pictureOf(seat.id);
+            /* the picture asked for in good time (``pictureOf``): a dodge finds it decoded */
+            STANDING.forEach(function (name) { plate.classList.remove(name); });
+            if (seat.alive && seat.hp <= 0) plate.classList.add('is-dying');
+            if (inList(states, 'chained')) plate.classList.add('is-chained');
+            if (seat.armour > 0) plate.classList.add('has-armour');
+            if (local.some(function (one) { return one.slot === 'hazard'; })) plate.classList.add('has-hazard');
+            /* an aura's golden glow is the first round's: where the second pack's picture of it stands over the seat, it is not
+               worn too (the corner ticks of a hazard stay: they are the card's own mark of it) */
+            if (local.some(function (one) { return one.slot === 'aura' && !(seats2 && atlasOf(show.front.kit, one.kind)); })) plate.classList.add('has-aura');
+            if (seat.judge.some(function (card) { return card.kind === 'lightning'; })) plate.classList.add('has-storm');
+            if (show.tipsy[seat.id] !== undefined) plate.classList.add('is-tipsy');
+            plate.style.setProperty('--sk-breathe-ms', (2400 + (index * 719) % 1200) + 'ms');
+            plate.style.setProperty('--sk-breathe-from', (-(index * 1.37) % 3.2).toFixed(2) + 's');
+            show.pose(seat.id);
+        });
+    };
+
+    // the banner of a skill
+
+    /** A skill's name on the table (the design's 5): ``local`` by the card of the seat ``at`` (a skill that is chosen);
+     * ``centre`` over the middle of the table for one that happens once in a game; ``grand`` -- larger, with ``name``, the
+     * hero's, under it -- for one that wakes, settles a mission or ends the game.  Gone at a touch; in 极速 none. */
+    Show.prototype.banner = function (level, title, name, at, ms) {
+        var node = this.page.nodes.banner, show = this;
+        if (!node || !this.kit || this.state.mode === 'fast') return false;      // a theme without the kit shows the game as it always did
+        node.replaceChildren();
+        if (name) node.appendChild(el('span', 'sk-banner-name', name));
+        node.appendChild(el('span', 'sk-banner-title', title));
+        node.className = 'sk-banner is-on is-' + level;
+        this.placeBanner(level, at);
+        this.untimer();
+        this.timer = root.setTimeout(function () { show.unbanner(); }, ms / Math.max(1, this.client.speed || 1));
+        return true;
+    };
+
+    Show.prototype.placeBanner = function (level, at) {
+        var node = this.page.nodes.banner, table = this.page.nodes.table.getBoundingClientRect(), box, left, top, low = 0, home;
+        if (level === 'local') {
+            box = this.page.plateOf(at);
+            box = box && box.getBoundingClientRect();
+            left = box ? box.left + box.width / 2 : table.left + table.width / 2;
+            top = box ? box.top - 8 : table.top + 20;
+        } else {
+            /* over the middle of the table, a little above its middle -- and never over a card of the top row */
+            left = table.left + table.width / 2;
+            top = table.top + table.height * (level === 'grand' ? 0.3 : 0.2);
+            Array.prototype.forEach.call(this.page.nodes.seats.children, function (plate) {
+                var rect = plate.getBoundingClientRect();
+                if (rect.top < table.top + table.height * 0.3) low = Math.max(low, rect.bottom + 4 - table.top);
+            });
+            top = Math.max(top, table.top + low);
+        }
+        home = node.offsetParent ? node.offsetParent.getBoundingClientRect() : {left: 0, top: 0};
+        /* the places above are the window's; the banner is placed in its offsetParent's */
+        node.style.left = Math.round(left - home.left) + 'px';
+        node.style.top = Math.round(top - home.top) + 'px';
+    };
+
+    Show.prototype.unbanner = function () {
+        var node = this.page.nodes.banner;
+        if (this.timer) root.clearTimeout(this.timer);
+        this.timer = null;
+        this.state.slow = 1;
+        if (node) {
+            node.className = 'sk-banner';
+            node.replaceChildren();
+        }
+        if (this.held) {
+            this.held = 0;
+            this.client.touch();
+        }
+    };
+
+    // what is drawn every frame while it stands
+
+    /** The chains over the pictures of the seats that are chained (the second round's 3.2: every chained seat its own two
+     * strips, never a line from one seat to another), the copies of pictures that move, and the fine dashed way from my
+     * card to a seat I chose for what is down
+     * (the design's 7).  Read again whenever the model is drawn. */
+    Show.prototype.standing = function (model) {
+        var page = this.page, show = this, list = [], mine, time = this.time;
+        if (root.document) this.holes = this.reserved();        // where no air may be drawn (the second round's 4.1)
+        /* the chains of every seat the model has chained, and those of a seat whose release is told but whose break has not
+         * begun yet (the list is the show's to read where nothing is laid out) -- where the theme has the second pack */
+        if (textureOf(this.front.kit, 'chain_strip') || (this.front.kit && this.front.kit.r2)) {   /* the strip, or links where it cannot be had */
+            model.seats.forEach(function (seat) {
+                if (seat.states.some(function (one) { return one.id === 'chained'; })) list.push(show.bound(seat.id));
+            });
+            Object.keys(this.loose).forEach(function (id) {
+                if (time < show.loose[id]) list.push(show.bound(id));
+                else delete show.loose[id];
+            });
+        }
+        /* what stands over the seats -- their hazards and their auras, tracked instance by instance (the second round's 5) */
+        this.trackSeats(model);
+        this.seatEntries(list);
+        this.hotEntries(list);
+        /* and the hot-blood state of the duel being resolved (the second round's 3.4) */
+        this.askPictures(list);
+        if (!root.document) {
+            this.front.standing = list;
+            return;
+        }
+        mine = this.state.mine;
+        if (mine && !this.state.reduced && this.state.mode !== 'fast') {
+            ((this.client.choice && this.client.choice.targets) || []).forEach(function (id) {
+                list.push({key: 'way:' + id, still: false, to: id, draw: function (context, fx, time) {
+                    var plate = page.plateOf(show.to), box = plate && plate.getBoundingClientRect();
+                    if (!box) return;
+                    context.save();
+                    context.strokeStyle = FX_GOLD;
+                    context.globalAlpha = 0.6;
+                    context.lineWidth = 1.4;
+                    context.setLineDash([7, 7]);
+                    context.lineDashOffset = -(time / 22) % 14;
+                    context.beginPath();
+                    context.moveTo(mine.left + mine.width / 2 - fx.box.left, mine.top + 12 - fx.box.top);
+                    context.quadraticCurveTo((mine.left + box.left) / 2 - fx.box.left, Math.min(mine.top, box.top) - 30 - fx.box.top,
+                                             box.left + box.width / 2 - fx.box.left, box.top + box.height / 2 - fx.box.top);
+                    context.stroke();
+                    context.restore();
+                }});
+            });
+        }
+        Object.keys(this.ghosts).forEach(function (id) {
+            var ghost = show.ghosts[id];
+            if (time - ghost.at >= ghost.ms) delete show.ghosts[id];
+            if (!ghost.picture || !show.livingGhost(id)) return;
+            list.push({key: 'ghost:' + id, still: false, seat: id, draw: function (context, fx, time) {
+                if (time - ghost.at >= ghost.ms) {
+                    /* its time is over: the entry goes with it, that the canvas ask for no frame for nothing (the next model
+                       makes the list anew) and the picture of the card is given back wherever the class stayed */
+                    delete show.ghosts[id];
+                    fx.standing = fx.standing.filter(function (one) { return one.key !== 'ghost:' + id; });
+                    show.pose(id);
+                    return;
+                }
+                show.ghost(context, fx, ghost, time);
+            }});
+        });
+        this.askPictures(list);
+        this.front.standing = list;
+    };
+
+    /** What stands asks for the pictures it draws, as its list is made (the spec's 4.2: 初始解码优先在场状态): a page's first model asks for
+     *  them before the kit's common atlases do (``Show.draw``). */
+    Show.prototype.askPictures = function (list) {
+        var front = this.front;
+        list.forEach(function (one) { if (one.picture) front.need(one.picture); });
+    };
+
+    /** Where no air may be drawn (the second round's 4.1): the rectangles -- in the window's own coordinates -- of the parts of
+     * the page that carry words, a number or a key, and of every seat's card whole (the air passes the edge of a picture, it
+     * never crosses one): the names, the vigour and the counts of the seats' hands, the keys, the stage with its cards, the
+     * tiles of the field, the hint, the log.  Read again whenever the model is drawn: the plates are made again whenever
+     * their reading changes, and the page may have been laid out anew. */
+    Show.prototype.reserved = function () {
+        var whole = this.page.element, found = [], box, round = function (value) { return Math.round(value * 2) / 2; };
+        if (!whole || !whole.querySelectorAll || !root.document) return found;
+        whole.querySelectorAll(FX_QUIET.map(function (one) { return '.' + one; }).join(',')).forEach(function (node) {
+            box = node.getBoundingClientRect();
+            if (box.width >= 1 && box.height >= 1) found.push([round(box.left), round(box.top), round(box.width), round(box.height)]);
+        });
+        return found;
+    };
+
+    /** A frame's air over the table (the second round's field): what the field plans for the air, kept clear of the quiet
+     * places.  A frame of it that throws is given up -- counted, and no air is drawn again in this game -- and never let out:
+     * a frame of the canvas over the table that is given up would take the hits and the numbers standing on it with it. */
+    Show.prototype.breathe = function (context, time) {
+        var front = this.front, sized = front.box.width + 'x' + front.box.height;
+        if (this.back.airless) return;
+        try {
+            if (this.holed !== sized) {                        // the page was laid out anew since the places were read
+                this.holed = sized;
+                this.holes = this.reserved();
+            }
+            this.back.drawAir(front, context, this.real, this.holes || []);
+        } catch (error) {
+            this.back.airless = true;
+            this.fault(error);
+        }
+    };
+
+    // reading the model
+
+    /** What came with a model that is new.  The lines of the log first (they were said before the cue of the stage was
+     * shown, and say how the judgement before came out), then the cue if it is another, then what changed in every seat
+     * (``struck``: the seats a blow is told of here, that their loss of vigour is not told twice), then the end if it came. */
+    Show.prototype.tell = function (model, now) {
+        var before = this.before, stage = model.stage, cards = stage.cards, struck = {}, open = this.open;
+        /* the use that is open as this model comes: the cue ``result`` of it closes it here, and what the rules confirm
+         * with the same model (the weather it set, the card it put on a seat) is still its own */
+        var key = JSON.stringify([stage.kind, stage.actor, cards.map(function (card) { return card.id; }), stage.targets, stage.text]);
+        var fresh = !!stage.kind && key !== this.cueKey;
+        this.cueKey = key;
+        this.askedNow = {};
+        this.chainLines(model.log, now);
+        this.lines(model.log, now);
+        this.seatLines(model.log, now, model);
+        /* the cue ``result`` closes the use AFTER what the rules confirm with the same model: the vigour that came back by
+         * the 桃 just used is its own -- one ring, heard once --, not a second show of it */
+        if (fresh && stage.kind !== 'result') this.cue(stage, now, before, struck);
+        this.changed(stage, now, before, struck, open);
+        if (fresh && stage.kind === 'result') this.closed();
+        if (model.result) this.over(model);
+        this.pile = pileNow(model);
+    };
+
+    /** One cue of the stage (``presenter.stage``): what was used, answered, put on, judged, lost. */
+    Show.prototype.cue = function (stage, now, before, struck) {
+        var cards = stage.cards, first = cards[0] || null, last = cards[cards.length - 1] || null, targets = stage.targets.slice();
+        if (stage.kind !== 'judgement') this.judging = null;
+        if (stage.kind === 'play') this.use(first, stage.name, stage.actor, targets);
+        else if (stage.kind === 'equip') {
+            this.equipping = {seat: stage.actor, card: first ? first.id : null};     // heard here, with the card's way to its slot
+            this.sound('equip');
+        }
+        else if (stage.kind === 'judgement') this.judged(stage.actor, first);
+        else if (stage.kind === 'response') this.answered(stage.actor, last, stage.name);
+        else if (stage.kind === 'negate') this.nullified(stage);
+        else if (stage.kind === 'rescue') this.saved(stage.actor, last, targets, now);
+        else if (stage.kind === 'effect') this.acted(stage.actor, last, now, before);
+        else if (stage.kind === 'damage') this.struck(stage, stage.actor, targets, now, before, struck);
+        else if (stage.kind === 'retarget' && this.open) this.retarget(targets);
+        else if (stage.kind === 'discard') this.sound('card_move');
+        else if (stage.kind === 'result') this.closed();
+    };
+
+    /** A card was used (the cue ``play``): what its declaration shows.  The card is on its way to the stage already
+     *  (``flyCards``, ``drawTrail``) with its way lit; here what is played over the seat that used it, the sign of a trick
+     *  at the middle of the stage, a volley that flies from it to every seat the card is for, the wave that spreads from it
+     *  to each of them, the link of the iron chain --
+     *  all under the tag of this use, that a 无懈可击 takes back.  Nothing of a blow is shown, and nothing lands on a seat
+     *  before the rules put it there (``landed``, ``changed``): the show waits for how it comes out. */
+    Show.prototype.use = function (card, name, source, targets) {
+        var kind = this.kindOf(card, name), spec = specOf(kind), show = this, big = this.state.mode === 'cinematic' ? 1.3 : 1;
+        var open = this.open = {kind: kind, source: source, targets: targets.slice(), told: {}, id: 'u' + (++this.count)};
+        if (spec.cut || spec.duel) open.strike = true;
+        if (spec.duel) {
+            this.duels.push(open);
+            if (this.hotDuel()) this.sound('duel_ignite');       /* it catches fire (the second round's 3.4): heard once */
+        }
+        if (spec.self) {
+            this.at(source, spec.self, {scale: big, tag: open.id});
+            open.rung = true;
+        }
+        if (spec.centre) this.atMiddle(spec.centre, {scale: big, tag: open.id});
+        if (spec.volley) targets.forEach(function (id, at) { show.travel(spec.volley, source, id, {delay: at * 65, tag: open.id}); });
+        if (spec.wave) targets.forEach(function (id, at) { show.at(id, spec.wave, {delay: at * 65, scale: big, tag: open.id}); });
+        if (spec.mark && targets.length) this.at(targets[0], spec.mark, {scale: 0.6, delay: 120, tag: open.id});
+        if (spec.link && targets.length > 1) this.link(targets[0], targets[1], open.id);
+        if (spec.aim) this.aimed(source, targets, open.id);
+        if (spec.tipsy) this.tipsy[source] = this.turn();
+        if (spec.sound && !spec.atEffect) this.sound(spec.sound);
+        else if (card && card.category === 'trick') this.sound('card_move');     // a card that acts later is heard as it acts
+        /* the card's own sound was heard here (a 桃): what it confirms with the next model is not heard a second time */
+        open.rung = !!(spec.sound && !spec.atEffect);
+    };
+
+    Show.prototype.link = function (from, to, tag) {
+        /* a chain run from one seat to another: the iron chain itself, or the dark one of a 兵粮寸断 */
+        this.front.stroke('link', {from: this.figure(from), to: this.figure(to), duration: 700, tag: tag || null});
+    };
+
+    /** A delayed trick came to lie in the judgement area of the seat ``id`` -- the rules put it there (a 无懈可击 kept
+     *  every other one from there): it is shown by what it is, round that area, and never before. */
+    Show.prototype.landed = function (id, card) {
+        var spec = specOf(card.kind);
+        if (!spec.landed) return;
+        this.at(id, spec.landed, {scale: this.state.mode === 'cinematic' ? 1.3 : 1});
+        if (spec.mist) this.at(id, 'fog', {delay: 80, scale: 0.8, alpha: 0.6});
+    };
+
+    /** A judgement card is turned over on the stage (the cue ``judgement``): the card turns (``is-turned``) and a ring
+     * goes out round it in the colour of what it came out -- red in warm gold, black in violet.  What it came to is said
+     * by the rules with the next model (``lines``), not guessed. */
+    Show.prototype.judged = function (actor, card) {
+        if (!card) return;
+        this.front.stroke('ring', {at: this.anchor('middle'), plate: this.stageCard(), duration: 650, colour: card.red ? FX_GOLD : '#8d9cff'});
+        this.judging = {actor: actor, kind: card.kind};
+    };
+
+    /** A card was played in answer (the cue ``response``): a 闪 against what it was for is the dodge; a 杀 in a 决斗 is
+     * the next cut of the two; a 杀 against a 南蛮入侵 is heard and nothing more. */
+    Show.prototype.answered = function (actor, card, name) {
+        var kind = this.kindOf(card, name), open = this.open;
+        if (!open) return;
+        if (inList(open.targets, actor) && !open.told[actor]) open.told[actor] = 'answered';
+        if (inList(open.targets, actor) && kind === 'shan' && inList(DODGEABLE, open.kind)) {
+            open.told[actor] = 'dodged';
+            /* the dodges of a seat in one turn are counted: at the second the state is lit once (连续闪避, the design's 8) */
+            this.dodges[actor] = {turn: this.turn(), count: this.dodges[actor] && this.dodges[actor].turn === this.turn() ? this.dodges[actor].count + 1 : 1};
+            this.afterimage(actor, open.source);
+            if (this.dodges[actor].count === 2) {
+                this.word(actor, '连续闪避', {colour: FX_MISSED, size: 18, delay: 120});
+            }
+            this.sound('dodge');
+            if (open.kind === 'sha_fire') {
+                /* the fireball passes over the seat that got out of its way, and goes out */
+                this.front.play('fire', {from: this.figure(open.source), to: this.beside(actor, open.source), duration: 420, alpha: 0.7});
+            } else if (inList(KILLS, open.kind)) {
+                /* the cut that was started at the blow -- not here: nothing of it was played.  (A 杀 answered is no cut.) */
+            }
+            return;
+        }
+        if (open.kind === 'duel' && inList(KILLS, kind)) {
+            /* the next 杀 of the 决斗: nothing bursts while no blood is drawn -- the picture of the one that played it shakes
+             * by 3 px (the spec's 3.4); the burst is the blow's own (``cut``) */
+            this.quiver(actor);
+            this.sound('slash');
+            return;
+        }
+        if (inList(KILLS, kind)) this.sound('slash');
+    };
+
+    /** 无懈可击 (the cue ``negate``): a barrier stands before the seat the trick was for -- the one whose window it is,
+     *  read as the first of its targets nothing was told of yet, where that can be read (``waiting`` below) -- and the word
+     *  rises from its card; what was queued of the trick's declaration is taken back by its tag (nobody else's show is
+     *  touched), and the effect it stopped is shown nowhere.  A 无懈可击 that answers a 无懈可击 puts the trick on again:
+     *  its barrier stands over the stage alone. */
+    Show.prototype.nullified = function (stage) {
+        var open = this.open, target = null, waiting, restored = (stage.text || '').indexOf(RESTORED) >= 0;
+        if (!open || restored) {
+            if (open) {
+                open.targets.forEach(function (id) { if (open.told[id] === 'nullified' && !target) { target = id; delete open.told[id]; } });
+            }
+            this.front.play('negate', {at: this.anchor('middle'), scale: 0.8});
+            this.sound('shield');
+            return;
+        }
+        this.front.cancel(open.id);
+        /* the seat whose window is open is not said in the model.  It is the first target nothing was told of where every
+         * target comes out of the card hurt, dodging or kept from it (``GUARDED``) -- so each one before was told; for any
+         * other card it is that one only where it is the one target left, or the use has one alone: else the barrier stands
+         * over the stage, and no seat is guessed */
+        waiting = open.targets.filter(function (id) { return !open.told[id]; });
+        if (inList(GUARDED, open.kind) || waiting.length === 1 || open.targets.length === 1) target = waiting[0] || open.targets[0] || null;
+        if (!target) {
+            this.front.play('negate', {at: this.anchor('middle'), scale: 0.9});
+            this.sound('shield');
+            return;
+        }
+        open.told[target] = 'nullified';
+        this.at(target, 'negate', {scale: 0.9});
+        this.word(target, '无懈', {colour: FX_SHIELD, size: 24, delay: 100});
+        this.sound('shield');
+    };
+
+    /** A 桃 while a seat is dying (the cue ``rescue``): it is heard; the crosses and the number come where its vigour
+     * really does (``recovered``) -- no ring here since the second round. */
+    Show.prototype.saved = function (actor, card, targets, now) {
+        var show = this, dying = targets.length ? targets : Object.keys(now).filter(function (id) { return now[id].alive && now[id].hp <= 0; });
+        dying.forEach(function (id) {
+            show.saving[id] = actor;
+            show.figures.saves[actor] = (show.figures.saves[actor] || 0) + 1;
+            if (show.open && inList(show.open.targets, id) && !show.open.told[id]) show.open.told[id] = 'saved';
+        });
+        if (dying.length) this.sound('heal');
+    };
+
+    /** The card on the discard pile (the page's own node), or null where the page shows none. */
+    Show.prototype.pileCard = function () {
+        var piles = this.page.nodes && this.page.nodes.piles, pile = piles && piles.children && piles.children[1];
+        return pile && pile.querySelector ? pile.querySelector('.sk-card') : null;
+    };
+
+    /** The middle of the card on the discard pile, wherever the page puts it. */
+    Show.prototype.pilePoint = function () {
+        var card = this.pileCard(), box = card && card.getBoundingClientRect();
+        return box && box.width ? {x: box.left + box.width / 2, y: box.top + box.height / 2} : null;
+    };
+
+    /** Whether the pile says the card ``cardId`` lies on it NOW: its top is this card, and it was not the top before (the
+     * spec's 3.1: the same settlement, the top changed, the same card).  Another card on top says nothing (a batch where it is
+     * not the last, a card that went elsewhere), and so does a top that was already this card -- whatever the pile did. */
+    Show.prototype.onPile = function (cardId) {
+        var table = this.client.model && this.client.model.table, top = table ? table.discard_top : null;
+        return !!(cardId && top && top.id === cardId && (!this.pile || this.pile.id !== cardId));
+    };
+
+    /** A card was taken off a seat by another's doing -- the card 过河拆桥 shows beside itself on the stage (``from`` null:
+     * the copy leaves the stage), or an equipment a skill made go (``from``: the box its chip had) -- and the pile says it lies
+     * on it now (``onPile``): a copy of it flies to the pile (``Page.flyToPile``) and breaks as it lands -- the first kit's
+     * ``shatter``, showing 1.35 times the pile card's width (``FX_SCRAP_SPAN``), heard once with it.  Where the pile does not
+     * say so nothing breaks, and
+     * nothing is ever played on the seat it was taken from (the spec's 3.1; until this day the card broke on the seat). */
+    Show.prototype.scrapped = function (card, seat, from) {
+        /* ``card`` is the card as the stage shows it, or its id alone (``broken`` keeps the ids of a seat's equipment): of an
+         * id the card is the pile's top -- the proof below says that it is */
+        var id = typeof card === 'string' ? card : card && card.id, pile, box, base, size, show;
+        var key = 'scrap:' + id;
+        if (!id || !this.kit || !this.onPile(id)) return false;
+        if (this.askedNow && key in this.askedNow) return false;           // told once with one model
+        if (this.askedNow) this.askedNow[key] = true;
+        if (typeof card !== 'object' || !card) card = this.client.model.table.discard_top;
+        if (this.state.reduced || this.state.mode === 'fast') {
+            this.sound('shatter');                     // nothing moves there: the card is heard as it lands, once
+            return false;
+        }
+        if (this.page.flyToPile) this.page.flyToPile(card, seat, from || null, this.ms(FX_SCRAP_FLY), this.ms(FX_SCRAP_LEAD));
+        pile = this.pileCard();
+        box = pile && pile.offsetWidth ? function () { return pile.getBoundingClientRect(); } : null;
+        base = this.front.sizeOf(1, box);
+        size = Math.max(FX_SIZE_LEAST, FX_SCRAP_SIZE * (box ? box().width : FX_SIZE_LEAST) / FX_SCRAP_SPAN);
+        show = this;
+        this.front.play('shatter', {
+            at: function () {
+                var point = show.pilePoint();
+                return point && {x: point.x - FX_SCRAP_OFF[0] * size, y: point.y - FX_SCRAP_OFF[1] * size};
+            },
+            plate: box, delay: this.ms(FX_SCRAP_LEAD + FX_SCRAP_FLY), scale: Math.max(FX_SIZE_LEAST / base, size / base), sound: 'shatter'});
+        return true;
+    };
+
+    /** The card a trick acted on is shown beside it (the cue ``effect``): drawn from the one it was taken from to the one who
+     * takes it (顺手牵羊); for 过河拆桥 nothing is played on the seat -- what becomes of the card is the pile's to say
+     * (``scrapped``). */
+    Show.prototype.acted = function (actor, card) {
+        var open = this.open, holder, cards = (this.client.model.stage && this.client.model.stage.cards) || [];
+        /* the cue is a 火攻's as well (it shows a card): there nothing is played -- only the two tricks that act on a
+         * card of a seat have a show here */
+        if (!open || !card || (open.kind !== 'steal' && open.kind !== 'dismantle')) return;
+        if (open.kind === 'steal') {
+            holder = this.holderOf(card.id) || open.targets[0] || actor;
+            this.front.play('pull', {from: this.figure(holder), to: this.figure(actor), scale: 0.9});
+            this.sound('card_move');
+            this.gainedBy = {from: holder, to: actor, card: card.id};
+            return;
+        }
+        if (cards.length < 2) return;                 // the trick alone is shown: no card of a seat is named
+        this.scrapped(card, open.targets[0] || actor, null);
+    };
+
+    Show.prototype.holderOf = function (cardId) {
+        /* the seat that holds the card ``cardId`` among its equipment or its judgement cards (what everybody may see) */
+        var found = null, seats = this.before || {};
+        Object.keys(seats).forEach(function (id) {
+            if (inList(seats[id].equips, cardId) || seats[id].judge.some(function (one) { return one[0] === cardId; })) found = id;
+        });
+        return found;
+    };
+
+    /** 流离: the blow is turned on another seat. */
+    Show.prototype.retarget = function (targets) {
+        this.open.targets = targets.slice();
+        this.open.told = {};
+    };
+
+    /** A blow lands (the cue ``damage``): how much was lost is what the cue says, never more -- and where it says nothing
+     *  was (``−0``: kept off by armour or by a skill) no number and no wound stand.  Shown once for the seat that took it,
+     *  whoever else is on the page. */
+    Show.prototype.struck = function (stage, source, targets, now, before, struck) {
+        var show = this, said = amountOf(stage.text), open = this.open, lines = stage.lines || {};
+        targets.forEach(function (id, index) {
+            if (!before[id] || !now[id]) return;
+            struck[id] = true;
+            var fell = before[id].hp - now[id].hp;
+            /* what the cue says it took; where it says no number -- or none, and vigour went all the same -- what really went */
+            var lost = said === null || (said === 0 && fell > 0) ? Math.max(1, fell) : said;
+            if (show.lostByWords(id, now)) {
+                /* not a blow but a loss of vigour (失去体力): the rules say so in as many words, and the cue of the stage is
+                   ``damage`` all the same (``lose_hp`` raises it).  One number, exactly what went, and a light -- no burst,
+                   nothing dealt, nobody counted as having dealt it, and no use is told of the seat by it; where a hazard or
+                   the sandstorm took it, ``seatLines`` plays its own show beside the number (the second round's 5) */
+                show.drained(id, lost);
+                return;
+            }
+            var line = lines[id] || stage.line, nature = natureOf(line) || (open ? KILL_NATURE[open.kind] : null) || null;
+            /* a blow the rules say the chain carried to this seat lands as a hop off the one before it (``hopped``); every
+             * other blow is dealt by whoever dealt it (``cut``) */
+            var batch = show.conduction(id, nature);
+            if (batch) show.hopped(batch, id, lost, batch.nature, index * 70, source, line);
+            else show.cut(source, id, lost, index * 70, line);
+            if (open) open.told[id] = lost ? 'struck' : 'spared';
+            show.stricken(id, nature, lost, before);
+        });
+    };
+
+    /** The cut itself, by what dealt it.  A plain 杀 is three slashes turned along the blow with a burst where it lands (or,
+     * for a hero of ``HERO_FX``, a leaf, a jet of water or a wave); a fire 杀 a fireball that bursts; a thunder 杀 a bolt
+     * from above the seat -- never a flash over the field; a 决斗, a 南蛮入侵, a 万箭齐发 or a skill the burst alone.
+     * A blow of two or more is a fifth larger and lasts a third longer: the number says what was really lost.  A blow of
+     * none (``lost`` 0) comes as the others do and bursts on nothing: what kept it off is shown in its place
+     * (``keptOff``).  ``line`` is the rules' sentence of this blow for the seat that took it: it says what the blow is
+     * besides ordinary in as many words (火属性, 雷属性) -- and it decides: 闪电 striking at its judgement turns after it
+     * was laid on the seat, where no use is open, is the bolt from above (the design's 3.2), and a 杀 a skill made fire
+     * is the fireball; the card's kind says so only where the sentence is silent. */
+    Show.prototype.cut = function (source, target, lost, delay, line) {
+        var open = this.open, nature = natureOf(line) || (open ? KILL_NATURE[open.kind] : null) || null, kept = lost === 0,
+            heavy = lost >= 2;
+        var strong = heavy ? 1.2 : 1, long = heavy ? 1.3 : 1, at = this.figure(target), plate = this.cardOf(target);
+        var tag = open ? open.id : null, plain = !!(open && inList(KILLS, open.kind));
+        var style = source ? HERO_FX[this.heroOf(source)] || null : null, way = this.way(source, target), flight;
+        if (source && source !== target) this.lunge(source, target);
+        if (style && style.before) this.at(source, style.before, {alpha: 0.45, delay: delay, scale: 0.9});
+        if (nature === 'fire') {
+            this.seat(this.front.play('fire', {from: this.figure(source), to: at, plate: plate, delay: delay, scale: strong, duration: 420 * long, tag: tag}), target);
+            if (!kept) this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay + 300, scale: 0.75 * strong, duration: 300 * long}), target);
+            this.sound('fire');
+        } else if (nature === 'thunder') {
+            this.seat(this.front.play('thunder', {at: this.above(target, 0.25), plate: plate, delay: delay, scale: strong, duration: 500 * long, tag: tag}), target);
+            if (!kept) this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay + 220, scale: 0.6 * strong, duration: 300 * long}), target);
+            this.sound('thunder');
+        } else if (plain) {
+            flight = style && style.flight;
+            if (flight) {
+                this.seat(this.front.play(flight, {from: this.figure(source), to: at, plate: plate, delay: delay, scale: 0.9, alpha: style.alpha || 0.6,
+                                                   duration: 420 * long, tag: tag}), target);
+                if (!kept) this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay + 300, scale: 0.75 * strong, duration: 300 * long}), target);
+            } else {
+                this.seat(this.front.play('slash', {at: at, plate: plate, delay: delay, rotation: way ? Math.atan2(way.y, way.x) - Math.PI / 4 : 0,
+                                                    scale: strong, duration: 420 * long, tag: tag}), target);
+                if (!kept) this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay + 180, scale: 0.75 * strong, duration: 300 * long}), target);
+            }
+            this.sound('slash');
+        } else if (!kept) {
+            /* a blow of a 决斗 is ONE burst, the kit's golden star, where it lands -- on the card of the seat that took it
+             * (the spec's 3.4): the general burst is not added, and nothing is played between the two seats */
+            if (open && open.kind === 'duel') this.at(target, 'duel', {scale: 0.9 * strong});
+            else this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay, scale: 0.9 * strong}), target);
+        }
+        if (style && style.sparks && plain && !nature) {      // the hero's own way with a PLAIN 杀: a fire or a thunder one is fire, thunder
+            this.seat(this.front.stroke('sparks', {at: at, delay: delay + 120, colour: style.sparks, count: 8, way: way ? Math.atan2(way.y, way.x) : 0}), target);
+        }
+        if (kept) this.keptOff(target, delay, line);
+        else {
+            this.word(target, '\u2212' + lost, {delay: delay + 60, size: heavy ? 34 : 30, scale: heavy ? 1.2 : 1});
+            this.recoil(target, source);
+            this.sound('impact');
+            this.counted(source, target, delay);
+        }
+        if (source) this.figures.damage[source] = (this.figures.damage[source] || 0) + lost;
+    };
+
+    /** The blow was kept off the seat altogether (the cue says ``−0``: its armour took it, or a skill prevented it -- the
+     * design's 8: no ``−0`` is written): the cut came and burst on nothing; what kept it off shines over the card and the
+     * word says what did -- 护甲 where the rules' own sentence of this blow says its armour took it, 防止 elsewhere. */
+    Show.prototype.keptOff = function (target, delay, line) {
+        var armour = (line || '').indexOf('护甲') >= 0;
+        this.at(target, armour ? 'armor' : 'negate', {scale: 0.9, delay: delay});
+        this.word(target, armour ? '护甲' : '防止', {colour: FX_SHIELD, size: 24, delay: delay + 60});
+        this.act(target, 'stung');                 // lit, and moved not: it took no wound
+        this.sound('shield');
+    };
+
+    Show.prototype.heroOf = function (id) {
+        return this.before && this.before[id] ? this.before[id].hero : null;
+    };
+
+    /** The point beside the card of ``id``, on past it from ``source``: where a fireball goes that was dodged. */
+    Show.prototype.beside = function (id, source) {
+        var show = this;
+        return function () {
+            var to = show.figure(id), from = show.figure(source), length;
+            if (!to || !from) return to;
+            length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+            return {x: to.x + (to.x - from.x) / length * 90, y: to.y + (to.y - from.y) / length * 90 - 50};
+        };
+    };
+
+    /** A point over the card of ``id``, ``share`` of an effect's size above its middle: where a bolt comes down.  Not from
+     *  outside the field: a seat of the table's top row is struck from just inside the table's edge. */
+    Show.prototype.above = function (id, share) {
+        var show = this;
+        return function () {
+            var point = show.figure(id), size = show.front.sizeOf(1, show.cardOf(id));
+            return point ? {x: point.x, y: Math.max(point.y - size * share, show.state.field.top + size * 0.3)} : null;
+        };
+    };
+
+    /** 连击 (the design's 8): blows one after another by the same seat in one turn; from the second on a small xN stands
+     * by its card.  Only blows that were dealt are counted. */
+    Show.prototype.counted = function (source, target, delay) {
+        var combo = this.combo, turn = this.turn();
+        if (!source || source === target) return;
+        if (combo.source !== source || combo.turn !== turn) {
+            combo.source = source;
+            combo.turn = turn;
+            combo.count = 0;
+        }
+        combo.count += 1;
+        combo.most = Math.max(combo.most, combo.count);
+        if (combo.count > 1) this.seat(this.front.popup('x' + combo.count, this.corner(source), {plate: this.cardOf(source), delay: delay + 240, size: 18, colour: FX_GOLD}), source);
+    };
+
+
+    // the iron chain (the spec's 3.2): the lock, the chains that stand, the conduction, the break
+
+    Show.prototype.unchain = function () {
+        this.batches = [];
+        /* the blows the chain is carrying, the innermost last: ``{nature, names, told, first, origin}`` */
+        this.lastBlow = null;
+        /* the last blow of fire or of thunder that a seat which was chained lost by: where a carried blow starts */
+        this.bounds = {};
+        /* by seat, the moment of the show's clock its lock began (its standing chains come in from 350 ms after it) */
+        this.loose = {};
+        /* by seat, the moment its break begins: its standing chains stand till then */
+        this.chainOrder = [];
+        /* the seats the rules named in the lines of the chain that came with this model, in their order */
+    };
+
+    /** The lines of the chain among those that came with the model (read before anything else reads them): who is meant is
+     * read off the names by the seats of the model; whether a seat is chained is its states' to say (``changed``).  A line
+     * that says a blow is carried opens a batch; one that says seats are unchained closes the batches carried to them; the
+     * lines of a seat chained, let go by the card or unchained give the order of this model's locks and breaks (the rules
+     * write the others first and the one struck first last: so the breaks go). */
+    Show.prototype.chainLines = function (log, now) {
+        var show = this, order = [], named;
+        this.chainOrder = order;
+        (log || []).forEach(function (line) {
+            var text = line.text || '', found = CARRIED_LINE.exec(text);
+            if (found) return show.conducted(CARRIED_AS[found[1]] || 'fire', show.seatsNamed(found[2], now));
+            found = RELEASE_LINE.exec(text);
+            if (found) { named = show.seatsNamed(found[1], now); order.push.apply(order, named); return show.released(named); }
+            found = CHAIN_LINE.exec(text);
+            if (found) order.push.apply(order, show.seatsNamed(found[1], now));
+        });
+    };
+
+    Show.prototype.seatsNamed = function (names, now) {
+        /* the seats whose heroes' names stand in ``names`` (the rules separate them by 、, and by 与 before the one struck
+         * first), in the order they are written; a name no seat has is nobody's */
+        var seats = now || {};
+        return names.split(/[、与]/).map(function (name) {
+            var found = null;
+            Object.keys(seats).forEach(function (id) { if (seats[id].name === name) found = id; });
+            return found;
+        }).filter(function (id) { return id !== null; });
+    };
+
+    Show.prototype.conducted = function (nature, names) {
+        /* the rules say a blow of ``nature`` is carried to ``names``, in their order: a batch.  It starts where the last blow
+         * of that nature was dealt to a seat that was chained (``lastBlow``: the one struck first -- its picture's middle as
+         * it stood then, kept for when it is down by now --); where the show never saw that blow, nowhere: the hits are drawn
+         * and nothing flies */
+        var last = this.lastBlow, first = last && last.nature === nature ? last : null;
+        this.batches.push({nature: nature, names: names, told: {}, first: first, origin: first, at: this.time});
+        this.lastBlow = null;
+    };
+
+    Show.prototype.released = function (names) {
+        /* the rules say ``names`` are unchained: the batches carried to them are over */
+        this.batches = this.batches.filter(function (batch) {
+            return !batch.names.length || !batch.names.every(function (id) { return names.indexOf(id) >= 0; });
+        });
+    };
+
+    Show.prototype.conduction = function (id, nature) {
+        /* the batch by which the blow that lands on the seat ``id`` now was carried, if any: the innermost that still waits
+         * for it and is of the blow's own kind (a blow of another kind that lands on a seat a batch waits for is nobody's
+         * hop: it is dealt as it was dealt) */
+        var found = null;
+        this.batches.forEach(function (batch) {
+            if (!batch.told[id] && inList(batch.names, id) && (!nature || nature === batch.nature)) found = batch;
+        });
+        return found;
+    };
+
+    Show.prototype.stricken = function (id, nature, lost, before) {
+        /* the seat ``id`` lost by a blow of fire or of thunder while it was chained: a blow the chain carries on starts here
+         * (``conducted``).  Nothing where the blow was kept off -- a seat that took nothing is not where the next one starts --
+         * nor where the blow was of neither kind */
+        this.lastBlow = nature && lost > 0 && before[id] && inList(before[id].states, 'chained') ? {seat: id, nature: nature, centre: this.figure(id)} : null;
+    };
+
+    /** A blow the chain carried lands on the seat ``id`` (the spec's 3.2): the one before is lit, and the blow comes off the
+     * middle of ITS picture -- a fireball, or a flash of lightning from one picture to the other -- in ``FX_HOP_MS``; exactly
+     * one elemental hit where it lands and the number once.  Never the card of the one who dealt the first blow again (the
+     * rules name the same source for a carried blow: ``cut`` would send a second fireball from there), never the general
+     * burst twice.  Where no blow before it is known, nothing flies: the hit alone. */
+    Show.prototype.hopped = function (batch, id, lost, nature, delay, source, line) {
+        var plate = this.cardOf(id), at = this.figure(id), from = batch.origin || batch.first, start = from && from.centre;
+        var heavy = lost >= 2, strong = heavy ? 1.2 : 1, long = heavy ? 1.3 : 1, warm = nature === 'fire';
+        batch.told[id] = lost;
+        if (lost > 0) batch.origin = {seat: id, nature: nature, centre: at};
+        if (start) {
+            start = (function (point) { return function () { return point; }; }(start));
+            this.front.stroke('ring', {at: start, plate: from.seat ? this.cardOf(from.seat) : null, duration: FX_HOP_MS, colour: FX_KIND[nature]});
+            if (warm) this.seat(this.front.play('fire', {from: start, to: at, plate: plate, delay: delay, duration: FX_HOP_MS, scale: 0.8}), id);
+            else this.front.stroke('arc', {from: start, to: at, delay: delay, duration: FX_HOP_MS});
+            delay += FX_HOP_MS;
+        }
+        if (!lost) return this.keptOff(id, delay, line);
+        if (warm) this.seat(this.front.play('impact', {at: at, plate: plate, delay: delay, scale: 0.75 * strong, duration: 300 * long}), id);
+        else this.seat(this.front.play('thunder', {at: this.above(id, 0.25), plate: plate, delay: delay, scale: strong, duration: 500 * long}), id);
+        this.word(id, '\u2212' + lost, {delay: delay + 60, size: heavy ? 34 : 30, scale: heavy ? 1.2 : 1});
+        this.recoil(id, from && from.seat);
+        this.sound(warm ? 'fire' : 'thunder');
+        this.sound('impact');
+        this.counted(source, id, delay);
+        if (source) this.figures.damage[source] = (this.figures.damage[source] || 0) + lost;
+    };
+
+    /** 铁索连环 was used (the cue ``play``): the first round's short chain runs from the one who used it to every seat it is
+     * for, 120 ms apart -- to none that is chained already (the card is about to let that one go) and none that is its own
+     * target.  No line between the targets stands: the chains stand on each picture (``bound``). */
+    Show.prototype.aimed = function (source, targets, tag) {
+        var show = this, at = 0;
+        targets.forEach(function (id) {
+            if (id === source || (show.before && show.before[id] && inList(show.before[id].states, 'chained'))) return;
+            show.travel('chain', source, id, {delay: at * FX_AIM_STEP, tag: tag});
+            at += 1;
+        });
+    };
+
+    Show.prototype.chains = function (chained, unchained) {
+        /* what the states of the seats say of the chain (``changed``): the seats chained now are locked and the seats let go
+         * now are broken -- each group in the order the rules named them (``chainOrder``), 90 ms apart.  A seat that is down
+         * is cleared by its fall, and nothing is played for it */
+        var show = this, order = this.chainOrder;
+        var rank = function (id) { var at = order.indexOf(id); return at < 0 ? order.length : at; };
+        var byOrder = function (one, other) { return rank(one) - rank(other); };
+        chained.sort(byOrder).forEach(function (id, at) { show.chainLock(id, at * FX_CHAIN_STEP); });
+        unchained.sort(byOrder).forEach(function (id, at) { show.chainBreak(id, at * FX_CHAIN_STEP); });
+    };
+
+    Show.prototype.chainScale = function (id) {
+        /* the lock and the break of the seat ``id``: drawn 1.8 times the short side of its picture */
+        var rect = this.pictureRect(id), base = this.front.sizeOf(1, this.cardOf(id));
+        return Math.max(FX_SIZE_LEAST / base, Math.min(FX_SIZE_MOST, FX_CHAIN_SHARE * (rect ? Math.min(rect.width, rect.height) : FX_SIZE_LEAST)) / base);
+    };
+
+    Show.prototype.chainLock = function (id, delay) {
+        /* the seat ``id`` was chained: the lock plays over its picture and is heard once; its standing chains come in as the
+         * lock is nearly over */
+        this.at(id, 'chain_lock', {scale: this.chainScale(id), delay: delay || 0});
+        this.sound('chain_lock');
+        this.bounds[id] = this.time + (delay || 0);
+    };
+
+    Show.prototype.chainBreak = function (id, delay) {
+        /* the seat ``id`` was let go: the break plays over its picture and is heard once; its standing chains stand till the
+         * break begins */
+        this.at(id, 'chain_break', {scale: this.chainScale(id), delay: delay || 0});
+        this.sound('chain_break');
+        delete this.bounds[id];
+        this.loose[id] = this.time + (delay || 0);
+    };
+
+    /** What stands over the picture of the seat ``id`` while it is chained: two chains across it.  Whole from the first
+     * model that has it chained (a page that comes to a table where it is so); where the lock was seen, nothing for 350 ms
+     * and whole by 500 (the lock hands over to them).  The entry says it is still once they are whole, that the canvas ask
+     * for no frame for nothing. */
+    Show.prototype.bound = function (id) {
+        var show = this;
+        return {key: 'bound:' + id, seat: id, picture: 'chain_strip', still: this.chainsWhole(id), draw: function (context, fx, time) {
+            var since = show.bounds[id], age = since === undefined ? Infinity : time - since, whole = show.chainsWhole(id, time);
+            show.strips(context, fx, id, whole ? 1 : age < FX_CHAIN_IN ? 0 : (age - FX_CHAIN_IN) / (FX_CHAIN_LOCK - FX_CHAIN_IN));
+            this.still = whole;                 // said again at every frame: the lock was seen after the entry was made
+        }};
+    };
+
+    Show.prototype.chainsWhole = function (id, time) {
+        var since = this.bounds[id];
+        return since === undefined || this.state.reduced || this.state.mode === 'fast' || (time === undefined ? this.time : time) - since >= FX_CHAIN_LOCK;
+    };
+
+    Show.prototype.pictureRect = function (id) {
+        /* the picture of the seat ``id`` as it is drawn, in the canvas's coordinates: the sprite whole as it stands fitted in
+         * its window, or the portrait's window */
+        var plate = this.page.plateOf(id), part = plate && (plate.querySelector('.sk-sprite') || plate.querySelector('.sk-portrait'));
+        var box = part && part.getBoundingClientRect(), fit, width, height;
+        if (!box || !box.width) return null;
+        if (part.classList.contains('sk-sprite') && part.naturalWidth) {
+            fit = Math.min(box.width / part.naturalWidth, box.height / part.naturalHeight);
+            width = part.naturalWidth * fit;
+            height = part.naturalHeight * fit;
+            return {x: box.left + (box.width - width) / 2 - this.front.box.left, y: box.top + (box.height - height) / 2 - this.front.box.top, width: width, height: height};
+        }
+        return {x: box.left - this.front.box.left, y: box.top - this.front.box.top, width: box.width, height: box.height};
+    };
+
+    Show.prototype.strips = function (context, fx, id, seen) {
+        /* two ``chain_strip`` of the second pack across the picture of the seat ``id``, clipped inside it, at ± the angle of
+         * its diagonal, a 128th of its height thick (5 px at least, 19 at most), tiled along the way (the pack's own ``chain``) */
+        var rect = this.pictureRect(id), image, th, length, diagonal, index, strip = textureOf(fx.kit, 'chain_strip');
+        fx.need('chain_strip');
+        image = fx.images.chain_strip;
+        /* the pack's strip is in the catalog and its picture is neither here nor known as unreadable: it is on its way -- nothing yet */
+        if (!rect || seen <= 0 || (!image && strip && !fx.failed.chain_strip)) return;
+        th = Math.max(5, Math.min(19, rect.height * 0.128));
+        length = th * 512 / 96;
+        diagonal = Math.hypot(rect.width, rect.height);
+        context.save();
+        context.globalCompositeOperation = 'source-over';
+        context.beginPath();
+        context.rect(rect.x, rect.y, rect.width, rect.height);
+        context.clip();
+        context.translate(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        context.globalAlpha = 0.94 * seen;
+        if (image) [-1, 1].forEach(function (side) {
+            context.save();
+            context.rotate(side * Math.atan2(rect.height, rect.width));
+            for (index = -diagonal / 2; index < diagonal / 2; index += length) context.drawImage(image, index, -th / 2, length, th);
+            context.restore();
+        });
+        else this.links(context, rect, th, diagonal);         /* the pack's strip cannot be had: oval links of the page's own (the spec's 6.1) */
+        context.restore();
+    };
+
+    /** The chains of a seat where the pack's ``chain_strip`` cannot be had (the catalog has none, or its picture cannot be read): the same
+     *  two strips across the picture, made of oval links of the page's own (the spec's 6.1: 锁链回退椭圆链节) -- steel ovals with a dark
+     *  edge, each through the one before it: over it above the strip and under it below, the next the other way round.  Drawn where
+     *  ``strips`` is: clipped inside the picture, about its middle, turned along one of its diagonals.  ``th`` the strip's thickness
+     *  (the pack's is as thick), ``diagonal`` its length. */
+    function link(context, x, along, across) {
+        context.beginPath();
+        context.ellipse(x, 0, along, across, 0, 0, Math.PI * 2);
+        context.strokeStyle = '#14161c';
+        context.lineWidth = Math.max(2, across * 0.4);
+        context.stroke();
+        context.strokeStyle = '#b4bfce';
+        context.lineWidth = Math.max(1, across * 0.18);
+        context.stroke();
+    }
+
+    Show.prototype.links = function (context, rect, th, diagonal) {
+        var along = th * 0.84, across = th * 0.4, pitch = along * 0.78, count = Math.ceil(diagonal / pitch) + 1, index, x;
+        [-1, 1].forEach(function (turn) {
+            context.save();
+            context.rotate(turn * Math.atan2(rect.height, rect.width));
+            context.lineJoin = 'round';
+            for (index = 0; index < count; index += 1) link(context, -diagonal / 2 + (index - 0.5) * pitch, along, across);
+            /* the weave: the link before is drawn again where it passes over this one, the lower half of their meeting for one link,
+               the upper half for the next */
+            for (index = 1; index < count; index += 1) {
+                x = -diagonal / 2 + (index - 0.5) * pitch;
+                context.save();
+                context.beginPath();
+                context.rect(x - pitch - along * 0.2, index % 2 ? 0 : -across - th * 0.2, pitch + along * 0.4, across + th * 0.2);
+                context.clip();
+                link(context, x - pitch, along, across);
+                context.restore();
+            }
+            context.restore();
+        });
+    };
+
+    /** The use is over (the cue ``result``): a target of a blow that neither took it nor got out of its way was kept from
+     * it -- a shield and the word, never a wound (仁王盾, 藤甲, 寒冰剑, 无懈可击). */
+    Show.prototype.closed = function () {
+        var open = this.open, show = this;
+        if (open) {
+            if (inList(GUARDED, open.kind)) {
+                /* the lines of the log said it where they named the seat (仁王盾, 藤甲); one that was kept from the card
+                 * without a word -- 寒冰剑, a skill -- was neither struck nor did it get out of the way: said so here */
+                open.targets.forEach(function (id, index) {
+                    if (!open.told[id]) show.spared(id, index * 65);
+                });
+            }
+            delete show.tipsy[open.source];
+        }
+        this.duels = this.duels.filter(function (one) { return one !== open; });
+        this.batches = [];                         // the settlement is over: no batch of the chain outlives it
+        this.open = null;
+        this.gainedBy = null;
+    };
+
+    /** What changed in every seat since the model before, and over the table: told by the rules, shown as it is. */
+    Show.prototype.changed = function (stage, now, before, struck, open) {
+        var show = this, model = this.client.model, drawing = stage.kind === 'draw', field, chained = [], unchained = [];
+        var seats2 = this.secondSeats();          // the hazards and the auras of a seat are shown the second round's way
+        Object.keys(now).forEach(function (id) {
+            var was = before[id], is = now[id], down = false;
+            var replaced = is.equips.some(function (card) { return !inList(was.equips, card); });
+            /* a card came into its equipment with this model */
+            if (!was) return;
+            if (is.hp > was.hp) {
+                /* vigour came back: for a seat that lives on as the same character it is a recovery, whatever its most did
+                 * (a most that moved can only have taken from what the seat had, never given: a difference upwards is real);
+                 * one that was down and stands again is another matter (``revived``), and so is one whose hero is another */
+                if (was.alive && is.alive && is.hero === was.hero) show.recovered(id, is.hp - was.hp, was);
+                else if (!was.alive && is.alive) show.revived(id);
+            } else if (is.hp < was.hp && !struck[id]) show.drained(id, was.hp - is.hp);
+            if (was.alive && !is.alive) {
+                show.fallen(id);
+                down = true;                 // its cards go with it: the fall says so, and nothing breaks over it
+            }
+            /* the iron chain (the spec's 3.2): a seat the model has chained now is locked after this round, in the order the
+             * rules named such seats; one it has let go is broken there -- not one that is down: its fall clears it */
+            if (!inList(was.states, 'chained') && inList(is.states, 'chained')) chained.push(id);
+            else if (inList(was.states, 'chained') && !inList(is.states, 'chained') && is.alive) unchained.push(id);
+            if (is.armour > was.armour) show.armoured(id);
+            if (is.turned !== was.turned) show.act(id, 'flipping');
+            if (is.hero !== was.hero) show.transformed(id);
+            is.spent.forEach(function (skill) { if (!inList(was.spent, skill)) show.settled(id, skill, is); });
+            /* a mission left its owner (理想 lost at the end of a turn with a mark still on): it was not achieved -- not
+             * where the seat's hero itself is another now (its skills went with the old hero) nor where the seat is down */
+            if (is.hero === was.hero && !down) was.skills.forEach(function (skill) {
+                if (skill[2] === 'mission' && !is.skills.some(function (other) { return other[0] === skill[0]; })) show.missionFailed(id, skill[0], skill[1]);
+            });
+            is.equips.forEach(function (card) { if (!inList(was.equips, card)) show.fresh(id, card); });
+            is.judge.forEach(function (one) { if (!was.judge.some(function (had) { return had[0] === one[0]; })) show.landed(id, {kind: one[1]}); });
+            /* what leaves a seat's equipment comes apart only by another's doing: not while it discards (the cue
+             * ``discard``), not when another card took its place -- in this model, or as the cue ``equip`` of the seat
+             * shows the new one on its way --, not by a skill of its own */
+            var equipping = show.equipping && show.equipping.seat === id;
+            was.equips.forEach(function (card) {
+                if (!inList(is.equips, card) && !down && !replaced && !equipping && stage.kind !== 'discard' && !show.byItsOwnHand(id, model)
+                    && !show.wentToAnArea(card, now)) show.broken(id, card);
+            });
+            is.piles.forEach(function (pile) {
+                var had = was.piles.find(function (one) { return one[0] === pile[0]; });
+                if (had && pile[1] > had[1]) show.charged(id);
+            });
+            if (is.hand > was.hand && !drawing) show.gained(id, is.hand - was.hand, is, was);
+            was.hazards.forEach(function (kind) { if (!inList(is.hazards, kind)) show.cleared(id); });
+            was.auras.forEach(function (kind) { if (!inList(is.auras, kind)) show.cleared(id); });
+            /* a hazard or an aura that came to stand over the seat: the first kit's burst -- not where the second pack's own
+               picture of it stands over the seat from this model on (the second round's 5: it comes in in its place) */
+            is.hazards.concat(is.auras).forEach(function (kind) {
+                if (!inList(was.hazards, kind) && !inList(was.auras, kind) && OVER_FX[kind] && !(seats2 && atlasOf(show.front.kit, kind)))
+                    show.at(id, OVER_FX[kind], {scale: 0.8, delay: 140});
+            });
+        });
+        this.chains(chained, unchained);
+        field = fieldNow(model);
+        if (this.field && (field.weather !== this.field.weather || field.terrain !== this.field.terrain)) this.came(field, this.field, open);
+        this.field = field;
+        this.sounds.loops(this.state.field2 ? field : null);  // the second round's loops under the table (the spec's 6.1); the first round's field has none
+        this.back.set(field.weather, field.terrain);
+    };
+
+    Show.prototype.wentToAnArea = function (card, now) {
+        /* the card stands in the equipment or the judgement area of a seat now: it was moved, not broken */
+        var found = false;
+        Object.keys(now).forEach(function (id) {
+            if (inList(now[id].equips, card) || now[id].judge.some(function (one) { return one[0] === card; })) found = true;
+        });
+        return found;
+    };
+
+    Show.prototype.byItsOwnHand = function (id, model) {
+        /* a skill the seat itself set off is among the lines that came with this model: what left its equipment went by
+         * its own doing */
+        var seats = this.before || {};
+        return (model.log || []).some(function (line) { return line.kind === 'skill' && this.speaker(line.text, seats) === id; }, this);
+    };
+
+    Show.prototype.crosses = function (id, amount) {
+        /* the green crosses of a recovery over the picture of the seat ``id``: three and as many as came back; where each
+         * stands comes of the seat's place and the model's own number, that a model drawn again twinkles at the same places */
+        var show = this, model = this.client.model, index = -1;
+        (model.seats || []).forEach(function (seat, at) { if (seat.id === id) index = at; });
+        return this.seat(this.front.twinkle(function () { return show.pictureBox(id); }, {amount: amount, plate: this.cardOf(id),
+            seed: ((index + 1) * 31 + (Number(model.seq) || 0) % 89) % 97}), id);
+    };
+
+    Show.prototype.recovered = function (id, amount, was) {
+        /* vigour came back (the spec's 3.5), whatever brought it back -- a 桃, a skill, the grassy terrain, 治愈铃声 --: green
+         * crosses twinkle over the picture and the exact number rises at its edge; no ring, and the picture does not grow.
+         * Heard once: here, or with the 桃's own cue (the cue ``play`` of a 桃 used on oneself, the ``rescue`` of one played
+         * for a dying seat).  A seat saved from its end is said so (绝处逢生). */
+        var saver = this.saving[id], own = this.open && this.open.rung && this.open.kind === 'tao';
+        if (this.open && inList(this.open.targets, id) && !this.open.told[id]) this.open.told[id] = 'healed';
+        if (!saver && !own) this.sound('heal');
+        this.crosses(id, amount);
+        this.word(id, '+' + amount, {colour: FX_RECOVERED, size: 18, at: this.edgeOf(id)});
+        if (was.hp <= 0) {
+            delete this.saving[id];
+            this.banner('local', '绝处逢生', '', id, 900);
+        }
+    };
+
+    Show.prototype.revived = function (id) {
+        /* a seat that was down stands again (a skill of its hero's): said so, and no more -- no crosses and no number, for
+         * what came back is no recovery of vigour by a card or a skill of the kind the crosses are for (the spec's 2.2) */
+        this.banner('local', '绝处逢生', '', id, 900);
+    };
+
+    Show.prototype.drained = function (id, lost) {
+        /* vigour went without a blow being dealt (失去体力): the number and a light, no burst */
+        this.word(id, '\u2212' + lost, {size: 26});
+        this.act(id, 'stung');
+    };
+
+    Show.prototype.fallen = function (id) {
+        /* a seat is down: it comes apart and its card goes dark (its name and its role stay) */
+        this.at(id, 'faint');
+        this.act(id, 'falling');
+        delete this.tipsy[id];
+        delete this.bounds[id];                     // a seat that is down is of no chain any more: nothing is broken for it
+        delete this.loose[id];
+        /* a seat that is down is of no 决斗 any more: what the duel's state is to hold is let go with it */
+        this.duels = this.duels.filter(function (one) { return one.source !== id && !inList(one.targets, id); });
+    };
+
+    Show.prototype.armoured = function (id) {
+        this.at(id, 'armor', {scale: 0.8});
+        this.sound('shield');
+    };
+
+    /** The hero of a seat is another (进化, 变身): the old one goes out in light and the new card is what the model says. */
+    Show.prototype.transformed = function (id) {
+        this.at(id, 'awaken', {scale: 1.2});
+        this.sound('awaken');
+    };
+
+    Show.prototype.settled = function (id, skill, is) {
+        /* a skill that happens once in a game happened (限定技, 觉醒技, 使命技): its show, by its kind.  A mission that
+         * settled says so (the design's 5: 使命达成, and for a failure its real result): the whole of it where the rules'
+         * own line of it in this model says it succeeded, a quiet word (``missionFailed``) elsewhere.  (The lines a mission
+         * writes while it goes on are its bookkeeping and have no show: ``lines``.) */
+        var one = is.skills.find(function (other) { return other[0] === skill; }), kind = one ? one[2] : 'limited', show = this;
+        if (kind !== 'mission') return this.skill(id, skill, one ? one[1] : skill, kind);
+        if (!((this.client.model && this.client.model.log) || []).some(function (line) {
+            return line.kind === 'skill' && (line.text || '').indexOf(MISSION_DONE) >= 0 && show.speaker(line.text, show.before) === id;
+        })) return this.missionFailed(id, skill, one ? one[1] : skill);
+        return this.skill(id, skill, '使命达成', kind);
+    };
+
+    Show.prototype.missionFailed = function (id, skill, name) {
+        /* a mission came to its end and was not achieved -- it settled in failure, or its owner lost it for failing
+         * (``changed``): the skill's name over the middle of the table with 未成 under it, no light and no sound (its real
+         * result is the line of the log, which the page shows) */
+        if (this.state.mode === 'fast') return;
+        this.banner('centre', name, '使命未成', id, 1100);
+        this.flashSkill(id, skill);
+    };
+
+    Show.prototype.fresh = function (id, card) {
+        /* a card came into the equipment of a seat: its chip shines for a moment (the design's 3.3) */
+        var plate = this.page.plateOf(id), shown;
+        if (root.document && plate) {
+            shown = Array.prototype.find.call(plate.querySelectorAll('.sk-equip.is-filled'), function (node) { return node.skCard === card; });
+            if (!shown) shown = plate.querySelector('.sk-equip.is-filled');
+            if (shown) this.shine(shown);
+        }
+        if (this.equipping && this.equipping.seat === id && this.equipping.card === card) this.equipping = null;   // heard with the cue of it
+        else this.sound('equip');
+    };
+
+    Show.prototype.broken = function (id, card) {
+        /* a card left a seat's equipment for nowhere on the table by another's doing -- a card or a skill of another seat
+         * that makes it go (真实拆除) --: it comes apart there */
+        var open = this.open;
+        if (open && open.kind === 'dismantle') return;           // a 过河拆桥's own: told with its cue ``effect``
+        /* where the pile says it lies on it now, its copy flies from the slot it had to the pile and breaks as it lands (the
+         * page keeps the box of the chip: ``slotOf``); a card that went elsewhere breaks nowhere */
+        this.scrapped(card, id, this.page.slotOf ? this.page.slotOf(card) : null);
+    };
+
+    Show.prototype.charged = function (id) {
+        /* a pile over a card grew (蓄力): a mote by the card */
+        if (this.state.mode === 'cinematic') this.at(id, 'card_summon', {scale: 0.35, alpha: 0.8});
+    };
+
+    Show.prototype.cleared = function (id) {
+        /* what stood over a seat -- its hazard, its aura -- is gone (清除浓雾 and the like): a breath of wind */
+        if (this.open && (this.open.kind === 'defog' || this.open.kind === 'rapid_spin')) this.at(id, 'wind', {scale: 0.8});
+    };
+
+    /** The weather or the terrain over the table changed: the layers behind the cards crossfade, and a terrain comes
+     * with the pattern of the kit at the middle of the stage. */
+    Show.prototype.came = function (field, was, open) {
+        var spec = open && specOf(open.kind);
+        if (spec && (spec.terrain || (spec.weather && !was.weather)) && this.state.mode !== 'fast') this.atMiddle('terrain', {scale: 1.2});
+    };
+
+    /** A game's first model on this page -- a page that joins a game in progress, comes back to one (a reload, a connection come
+     *  back) or looks on --: the weather and the terrain that stand already are laid as they stand, fading in as what comes
+     *  does; nothing is played for them (no burst at the middle of the stage).  The first model stays the baseline everything
+     *  after is read against: nothing that happened before the page came is shown; but what STANDS is the page's to show from
+     *  its first moment.  (2026-12-30: until now the first model told the canvases nothing of the field, so on a page that came
+     *  to a table where a weather stood the weather was not shown until it changed; the chains of the seats and what stands
+     *  over them were read off the model at every frame, the field was not.)  A 决斗 that is being resolved at the page's
+     *  coming is not laid: one model says that there is one and who answered last, not who is duelling whom. */
+    Show.prototype.laid = function (model) {
+        this.field = fieldNow(model);
+        this.sounds.loops(this.state.field2 ? this.field : null);   /* the loops of what stands, as the field is laid as it stands (the spec's 6.1) */
+        this.back.set(this.field.weather, this.field.terrain);
+        if (this.state.field2) this.back.ask();                /* their pictures asked for now, before the kit's common atlases (the spec's 4.2: 初始解码优先当前天气) */
+    };
+
+    Show.prototype.gained = function (id, count, is, was) {
+        /* a seat's hand grew outside its draw phase (无中生有, a card taken or given): the backs of the cards fly from the
+         * deck to its card -- mine by their faces into my hand */
+        if (this.state.reduced || this.state.mode === 'fast' || !root.document) return;
+        if (this.page.flyGains) this.page.flyGains(id, count, is.cards.filter(function (card) { return !inList(was.cards, card); }),
+                                           this.gainedBy && this.gainedBy.to === id ? this.gainedBy.from : null);
+        this.sound('card_move');
+    };
+
+    /** The lines of the log that came with the model: a skill set off, how the judgement before came out, a card that did
+     *  nothing to the seat it was for (the rules say so in as many words, naming the seat: 仁王盾, 藤甲). */
+    Show.prototype.lines = function (log, now) {
+        var show = this, turn = this.turn(), judged = false, said = false;
+        (log || []).forEach(function (line) {
+            var text = line.text || '', owner = show.speaker(text, now), skill, open = show.open, kept = [];
+            if (line.kind === 'skill' && owner) {
+                skill = show.skillOf(text, now[owner]);
+                /* a mission's line is its bookkeeping (a mark laid, a mark spent: at about every card its owner uses): it has
+                 * no show of its own and is not counted among the skills set off -- its show is the one it has when it
+                 * settles (``settled``) */
+                if (skill && skill[2] !== 'mission') {
+                    show.skill(owner, skill[0], skill[1], skill[2]);
+                    show.figures.skills[owner] = (show.figures.skills[owner] || 0) + 1;
+                }
+            } else if (line.kind === 'judgement' && show.judging) {
+                /* what the card turned over came to is said in two lines at times (the card, then what it means for the
+                 * seat): the word stands when one of them says a phase is skipped -- never guessed from the card */
+                judged = true;
+                if (!said && text.indexOf('跳过') >= 0) {
+                    said = true;
+                    show.word(show.judging.actor, '跳过阶段', {colour: FX_MISSED, size: 20, delay: 60});
+                }
+            } else if (open && PREVENT_WORDS.some(function (word) { return text.indexOf(word) >= 0; })) {
+                open.targets.forEach(function (id) {
+                    if (!open.told[id] && now[id] && text.indexOf(now[id].name) >= 0) kept.push(id);
+                });
+                kept.forEach(function (id, at) {
+                    open.told[id] = 'spared';
+                    show.spared(id, at * 65);
+                });
+            }
+        });
+        Object.keys(this.tipsy).forEach(function (id) { if (show.tipsy[id] !== turn) delete show.tipsy[id]; });
+        if (judged) this.judging = null;
+    };
+
+    Show.prototype.speaker = function (text, now) {
+        /* the seat whose name opens a line of the log */
+        var found = null;
+        Object.keys(now || {}).forEach(function (id) {
+            if (now[id].name && text.indexOf(now[id].name) === 0) found = id;
+        });
+        return found;
+    };
+
+    Show.prototype.skillOf = function (text, seat) {
+        /* ``[id, name, kind]`` of the skill a line says its owner set off (``X发动Y``), by the name the theme gives it */
+        var found = null, rest = text.slice(text.indexOf('发动') + 2);
+        if (text.indexOf('发动') < 0) return null;
+        seat.skills.forEach(function (one) {
+            if (rest.indexOf(one[1]) === 0 && (!found || one[1].length > found[1].length)) found = one;
+        });
+        return found;
+    };
+
+    /** What is shown for a skill (the design's 5).  A locked one only has its sign flash where it stands; one that is
+     * chosen has its name by its owner's card; one that happens once in a game, or a legendary one, its name over the
+     * middle of the table; one that wakes or settles a mission has the whole of it -- the light, the banner with the
+     * hero's name -- gone at a touch.  ``SKILL_FX`` says what is played where it is set off. */
+    Show.prototype.skill = function (owner, id, name, kind) {
+        var spec = SKILL_FX[id] || null, level = kind === 'awaken' || kind === 'mission' ? 'grand' : inList(['limited', 'legendary'], kind) ? 'centre' : 'local';
+        if (this.state.mode === 'fast') return;
+        if (kind === 'locked') level = null;
+        if (spec && spec.self) this.at(owner, spec.self, {scale: level === 'grand' ? 1.5 : 1});
+        else if (level === 'grand') this.at(owner, 'awaken', {scale: 1.5});
+        if (level === 'grand') this.sound('awaken');
+        if (level) this.banner(level, name, level === 'grand' ? this.seatName(owner) : '', owner, level === 'grand' ? 1500 : 1100);
+
+        this.flashSkill(owner, id);
+    };
+
+    Show.prototype.seatName = function (id) {
+        return this.before && this.before[id] ? this.before[id].name : '';
+    };
+
+    Show.prototype.spared = function (id, delay) {
+        /* a card did nothing to the seat it was for: a shield and the word, no wound (防止) */
+        this.at(id, 'negate', {scale: 0.7, delay: delay || 0});
+        this.word(id, '无效', {colour: FX_SHIELD, size: 24, delay: (delay || 0) + 60});
+        this.sound('shield');
+    };
+
+    /** The game is over (the design's 8).  Won: the fall of the last foe is seen a little slower for a moment, then the
+     * victory plays over the middle of the table and the end stands on the page when it is over -- or at a touch.  Lost:
+     * the table stays quiet, no flash for a loss; the end stands at once.  Nothing is held where nothing is shown. */
+    Show.prototype.over = function (model) {
+        var won = !!(model.result && model.result.outcome === 'win'), show = this, speed = Math.max(1, this.client.speed || 1);
+        this.duels = [];                        // the game is over: no 决斗 goes on (one that was open when the last seat fell)
+        this.batches = [];
+        if (!this.kit || this.state.reduced || this.state.mode === 'fast' || !won) return;
+        this.held = 1;
+        this.state.slow = 0.6;
+        this.front.play('victory', {at: this.anchor('middle'), scale: 1.6, delay: 650});
+        this.untimer();
+        /* the end stands on the page when the victory has been seen whole (``FX_VICTORY``: its delay and its length on the
+         * show's clock, which runs the slower for a moment), or sooner at a touch on the banner (``Show.skip``) */
+        this.banner('grand', model.result.title, '', null, FX_VICTORY);
+        this.slowness = root.setTimeout(function () { show.state.slow = 1; }, 250 / speed);
+        this.sound('awaken');
+    };
+
+    // the small parts everything above is made of
+
+    /** A number or a word over the card of the seat ``id`` (``Show.crest``: the middle of its portrait): written in the
+     *  size the design gives for a desk's field, smaller where the field or that card is smaller (as an effect is: the
+     *  same measure), never under ``FX_TEXT_LEAST``. */
+    Show.prototype.word = function (id, text, options) {
+        /* ``options.at``: where it stands, where that is not over the middle of the picture (a recovery's number rises from the
+         * picture's edge) */
+        return this.seat(this.front.popup(text, options && options.at ? options.at : this.crest(id), Object.assign({plate: this.cardOf(id)}, options || {})), id);
+    };
+
+    /** The job is played on the card of the seat ``id``: what a test reads of the show. */
+    Show.prototype.seat = function (job, id) {
+        if (job) job.seat = id;
+        return job;
+    };
+
+    /** An effect of the kit over the card of the seat ``id``.  Asked twice with one model -- two skills set off at once
+     * that share an effect --, it is played once: the second would only draw the same flash over the first. */
+    Show.prototype.at = function (id, effect, options) {
+        var key = effect + '@' + id, asked = this.askedNow;
+        if (asked && key in asked) return asked[key];
+        var job = this.front.play(effect, Object.assign({at: this.figure(id), plate: this.cardOf(id)}, options || {}));
+        if (asked) asked[key] = job;
+        return this.seat(job, id);
+    };
+
+    Show.prototype.atMiddle = function (effect, options) {
+        return this.front.play(effect, Object.assign({at: this.anchor('middle')}, options || {}));
+    };
+
+    /** An effect flies from the card of ``source`` to the edge of the card of ``target``: a volley of arrows. */
+    Show.prototype.travel = function (effect, source, target, options) {
+        var show = this;
+        return this.front.play(effect, Object.assign({
+            from: this.figure(source),
+            to: function () {
+                var to = show.figure(target), from = show.figure(source), box = show.cardOf(target) && show.cardOf(target)();
+                var edge = to && from && box ? edgeOf(box, from.x, from.y) : null;
+                return edge ? {x: edge[0], y: edge[1]} : to;
+            },
+            plate: this.cardOf(target)
+        }, options || {}));
+    };
+
+    /** At the middle of the way between two seats: where a 决斗 is struck. */
+    Show.prototype.between = function (one, other, effect) {
+        var show = this;
+        this.front.play(effect, {at: function () {
+            var a = show.figure(one), b = show.figure(other);
+            return a && b ? {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2} : null;
+        }, scale: 1.1});
+    };
+
+    /** The node shines for a moment: the chip of an equipment card as it comes, the key of a skill as it is set off. */
+    Show.prototype.shine = function (node) {
+        node.classList.remove('is-fresh');
+        void node.offsetWidth;
+        node.classList.add('is-fresh');
+    };
+
+    Show.prototype.flashSkill = function (owner, id) {
+        /* the sign of a skill flashes where it stands: its key in my region of skills while it is mine */
+        var found = null;
+        if (!root.document || !this.page.nodes.skills || this.client.model.me !== owner) return;
+        Array.prototype.forEach.call(this.page.nodes.skills.children, function (node) {
+            if (node.dataset.id === id) found = node;
+        });
+        if (found) this.shine(found);
+    };
+
+    /** Whether the end of the game is held back for its show (``Page.drawGame`` keeps the end off the page meanwhile). */
+    Show.prototype.holding = function () {
+        return !!this.held;
+    };
+
+    /** The end of the show before its time (a touch on its banner). */
+    Show.prototype.skip = function () {
+        this.state.slow = 1;
+        this.unbanner();
+    };
+
+    /** What the page says of the game at its end, from what it saw itself (the design's 8: no figure is made up): who
+     * dealt most, who saved most, who set most skills off, and the longest run of blows.  Null where the page did not see
+     * the game from its start. */
+    Show.prototype.figuresOf = function () {
+        var figures = this.figures;
+        var most = function (table) {
+            var best = null;
+            Object.keys(table).forEach(function (id) { if (!best || table[id] > table[best]) best = id; });
+            return best && table[best] > 0 ? [this.seatName(best), table[best]] : null;
+        };
+        return {damage: most.call(this, figures.damage), saves: most.call(this, figures.saves), skills: most.call(this, figures.skills),
+                combo: this.combo.most};
+    };
+
+    /** What a test reads of the show's settings (``Client.show``): its level and word, the speed, the three switches. */
+    function readShow(client) {
+        var show = client.show || {}, mode = inList(FX_MODES, show.mode) ? show.mode : 'standard';
+        var reading = {mode: mode, word: FX_MODE_WORDS[mode], speed: client.speed, ambient: show.ambient !== false, shake: show.shake !== false,
+                       mute: !!show.mute, modes: FX_MODES.map(function (one) { return [one, FX_MODE_WORDS[one]]; }), speeds: SPEEDS.slice()};
+        if (client.fx && client.fx.r2) {                        // the second round's three ways back, where the theme has its pack
+            reading.second = true;
+            ['field2', 'seats2', 'duel2'].forEach(function (key) { reading[key] = show[key] !== false; });
+        }
+        return reading;
+    }
+
+    // -- the page's part: the canvases, the banner, the settings of the show, and the flights of cards gained ----------------------
+
+    /** The canvases of the show, its banner, the panel of its settings and the first game's word of it: made once with the
+     *  page.  The canvas behind the seats' cards is the first child of the table (under every card); the one over the table
+     *  and my own card stands in the body, under the box of a seat's skills and the tray; the banner between them.  The key
+     *  of the speed says the level of the show beside the speed, and held down (or asked with the right button) opens the
+     *  settings: the design's 10 has them behind the one key there was. */
+    Page.prototype.buildShow = function () {
+        var nodes = this.nodes, element = this.element, page = this;
+        nodes.fxBack = document.createElement('canvas');
+        nodes.fxBack.className = 'sk-fx sk-fx-back';
+        nodes.fxBack.setAttribute('aria-hidden', 'true');
+        nodes.table.insertBefore(nodes.fxBack, nodes.table.firstChild);
+        nodes.fxFront = document.createElement('canvas');
+        nodes.fxFront.className = 'sk-fx sk-fx-front';
+        nodes.fxFront.setAttribute('aria-hidden', 'true');
+        nodes.body.insertBefore(nodes.fxFront, nodes.peek);
+        nodes.banner = el('div', 'sk-banner');
+        nodes.banner.setAttribute('aria-live', 'polite');
+        nodes.body.insertBefore(nodes.banner, nodes.peek);
+        nodes.show = el('div', 'sk-show');
+        nodes.show.hidden = true;
+        element.appendChild(nodes.show);
+        nodes.showTip = el('div', 'sk-show-first', FX_FIRST);
+        nodes.showTip.hidden = true;
+        element.appendChild(nodes.showTip);
+        nodes.speed.replaceChildren(el('span', 'sk-speed-times', nodes.speed.textContent), el('span', 'sk-speed-mode', ''));
+        nodes.speed.title = speedTip(1) + '；长按或右键：演出的设置';
+        nodes.banner.addEventListener('click', function () { page.show.skip(); });
+        nodes.speed.addEventListener('contextmenu', function (event) {
+            event.preventDefault();
+            page.showFxSettings(true);
+        });
+        nodes.speed.addEventListener('pointerdown', function () {
+            page.pressSpeed = root.setTimeout(function () { page.pressSpeed = null; page.swallowShow = true; page.showFxSettings(true); }, FX_HOLD);
+        });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (name) {
+            nodes.speed.addEventListener(name, function () {
+                if (page.pressSpeed) root.clearTimeout(page.pressSpeed);
+                page.pressSpeed = null;
+            });
+        });
+        this.showHearing = function (event) { page.showAway(event); };
+        document.addEventListener('pointerdown', this.showHearing, true);
+        document.addEventListener('keydown', this.showHearing, true);
+        this.tipHearing = function (event) { page.tipAway(event); };
+        document.addEventListener('pointerdown', this.tipHearing, true);
+        document.addEventListener('keydown', this.tipHearing, true);
+        element.addEventListener('click', function (event) {
+            // the click a finger or a mouse sends after the key was held down is no click of the key
+            if (page.swallowShow) {
+                page.swallowShow = false;
+                event.stopPropagation();
+                event.preventDefault();
+            }
+        }, true);
+    };
+
+    /** The key of the speed was held down or asked with the right button: the settings of the show stand under the line
+     *  above the table, or go. */
+    Page.prototype.showFxSettings = function (on) {
+        var nodes = this.nodes;
+        on = on === undefined ? nodes.show.hidden : !!on;
+        if (on === !nodes.show.hidden) return;
+        nodes.show.hidden = !on;
+        if (on) {
+            this.drawShow();
+            this.tipGone();
+            nodes.speed.setAttribute('aria-expanded', 'true');
+        } else nodes.speed.removeAttribute('aria-expanded');
+    };
+
+    /** A press anywhere else while the settings stand: they go before it does what it was for. */
+    Page.prototype.showAway = function (event) {
+        var nodes = this.nodes;
+        if (event.type === 'keydown' ? event.key !== 'Escape' : nodes.show.hidden || nodes.show.contains(event.target) || event.target === nodes.speed) return;
+        this.showFxSettings(false);
+    };
+
+    Page.prototype.tipAway = function (event) {
+        /* the first press anywhere (but on the key of the speed, which is told of in the word) ends the first game's word */
+        if (event.type === 'keydown' || event.target !== this.nodes.speed) this.tipGone();
+    };
+
+    /** A key of the settings was pressed: said true; anything else is another key's. */
+    Page.prototype.showClicked = function (act, target) {
+        var client = this.client, key = target.dataset.id;
+        if (act === 'show-mode') client.setShow('mode', key);
+        else if (act === 'show-speed') client.setSpeed(Number(key));
+        else if (act === 'show-switch') {
+            client.setShow(key, !client.show[key]);
+            if (!client.show.mute) this.show.sounds.unlock();       // still the touch that pressed the key
+        } else return false;
+        return true;
+    };
+
+    /** What the line above the table says of the show -- the speed and, on a desk, its level -- and the settings while they
+     *  stand; and the word of where they are, once, on the first game a page shows. */
+    Page.prototype.drawShow = function () {
+        var client = this.client, nodes = this.nodes, reading = readShow(client), panel = nodes.show;
+        nodes.speed.querySelector('.sk-speed-times').textContent = reading.speed + '×';
+        nodes.speed.querySelector('.sk-speed-mode').textContent = reading.word;
+        if (!panel.hidden) {
+            var choices = function (holder, act, items, current) {
+                items.forEach(function (item) {
+                    var node = button('sk-choice sk-show-key', act, item[1]);
+                    node.dataset.id = String(item[0]);
+                    this.setOn(node, String(item[0]) === String(current));
+                    holder.appendChild(node);
+                }, this);
+            };
+            panel.replaceChildren(el('div', 'sk-show-title', '演出'));
+            var row = function (word, act) {
+                var line = el('div', 'sk-show-row');
+                line.appendChild(el('span', 'sk-show-label', word));
+                panel.appendChild(line);
+                choices.call(this, line, act, act === 'show-mode' ? reading.modes : reading.speeds.map(function (speed) { return [speed, speed + '×']; }),
+                              act === 'show-mode' ? reading.mode : reading.speed);
+            };
+            row.call(this, '档次', 'show-mode');
+            row.call(this, '速度', 'show-speed');
+            var switches = el('div', 'sk-show-row');
+            switches.appendChild(el('span', 'sk-show-label', '开关'));
+            [['ambient', '动态环境'], ['shake', '受击震动'], ['mute', '静音']].forEach(function (one) {
+                var node = button('sk-choice sk-show-key', 'show-switch', one[1]);
+                node.dataset.id = one[0];
+                node.setAttribute('aria-pressed', reading[one[0]] ? 'true' : 'false');
+                node.classList.toggle('is-on', !!reading[one[0]]);
+                switches.appendChild(node);
+            });
+            panel.appendChild(switches);
+            if (reading.second) {                               // the second round's three modules, where the theme has its pack (the spec's 1)
+                var ways = el('div', 'sk-show-row');
+                ways.appendChild(el('span', 'sk-show-label', '新版'));
+                [['field2', '场地'], ['seats2', '角色环境'], ['duel2', '热血态']].forEach(function (one) {
+                    var way = button('sk-choice sk-show-key', 'show-switch', one[1]);
+                    way.dataset.id = one[0];
+                    way.setAttribute('aria-pressed', reading[one[0]] ? 'true' : 'false');
+                    way.classList.toggle('is-on', !!reading[one[0]]);
+                    ways.appendChild(way);
+                });
+                panel.appendChild(ways);
+                panel.appendChild(el('p', 'sk-show-note', '新版的场地、角色环境和热血态：关掉哪一项，哪一项就回到原来的做法。'));
+            }
+            panel.appendChild(el('p', 'sk-show-note', '标准：保留主体；沉浸：完整演出；极速：只留关键反馈。页面设置了「减少动态」时不播放动画。'));
+        }
+        if (!this.tipAsked && client.screen === 'game' && client.model && !client.model.draft) {
+            this.tipAsked = true;
+            if (!client.read('show_tip', '') && client.fx) {
+                nodes.showTip.textContent = this.phoneMode() ? FX_FIRST_PHONE : FX_FIRST;
+                nodes.showTip.hidden = false;
+                client.keep('show_tip', '1');                    // said once in a page's life, however it ends
+                root.setTimeout(function () { nodes.showTip.hidden = true; }, 9000);
+            }
+        }
+    };
+
+    /** Where the first game's word of the settings stands: of five places inside the table -- its four corners and the
+     *  middle of its foot -- the one that covers least of what the table shows (a card of a seat, the piles, the sentence,
+     *  the cards and the targets of the stage, the field's tiles, the tray, the line of the hint).  It goes at the first
+     *  press anywhere. */
+    Page.prototype.placeShowTip = function () {
+        var nodes = this.nodes, tip = nodes.showTip, page = this, home = this.element.getBoundingClientRect();
+        var table = nodes.table.getBoundingClientRect(), width = tip.offsetWidth, height = tip.offsetHeight, gap = 8, least = null;
+        var covers = function (left, top) {
+            var over = 0;
+            Array.prototype.forEach.call(nodes.table.querySelectorAll(
+                '.sk-plate, .sk-piles, .sk-stage > *, .sk-field, .sk-tray, .sk-hint-line'), function (node) {
+                var box = node.getBoundingClientRect();
+                over += box.width && box.height ? Math.max(0, Math.min(left + width, box.right) - Math.max(left, box.left)) *
+                                                    Math.max(0, Math.min(top + height, box.bottom) - Math.max(top, box.top)) : 0;
+            });
+            return over;
+        };
+        [{left: table.right - width - gap, top: table.top + gap}, {left: table.left + gap, top: table.top + gap},
+         {left: table.left + gap, top: table.bottom - height - gap}, {left: table.right - width - gap, top: table.bottom - height - gap},
+         {left: table.left + (table.width - width) / 2, top: table.bottom - height - gap}].forEach(function (one) {
+            var over = covers(one.left, one.top);
+            if (!least || over < least.over) least = {left: one.left, top: one.top, over: over};
+        });
+        if (!least) return;
+        tip.style.left = Math.round(least.left - home.left) + 'px';
+        tip.style.top = Math.round(least.top - home.top) + 'px';
+    };
+
+    /** The first game's word of the settings is over: before a press anywhere does what it was for, when the settings
+     *  stand, and when the table goes. */
+    Page.prototype.tipGone = function () {
+        if (!this.nodes.showTip.hidden) this.nodes.showTip.hidden = true;
+    };
+
+    /** Cards came into the hand of the seat ``id`` outside its draw phase (``Show.gained``): ``count`` backs from the deck
+     *  -- or from the card of the seat ``from``, where they were taken from it -- to the card of the seat; mine by their
+     *  faces (``fresh``: their ids) into my hand. */
+    Page.prototype.flyGains = function (id, count, fresh, from) {
+        if (!this.moves() || !root.Element || !Element.prototype.animate) return;
+        var page = this, model = this.client.model, deck = this.nodes.piles.querySelector('.sk-pile .sk-deck');
+        var mine = id === model.me, source = from ? this.plateOf(from) : deck;
+        var from_ = source && source.getBoundingClientRect(), ms = this.ms(300), gap = this.ms(70);
+        var hand = mine && fresh.length && this.nodes.hand.offsetWidth ? this.nodes.hand.getBoundingClientRect() : null;
+        var plate = !hand && this.plateOf(id), to = plate && plate.getBoundingClientRect(), card;
+        if (!from_ || !from_.width) return;
+        if (hand) {
+            fresh.slice(0, 3).forEach(function (cardId, index) {
+                card = model.hand.find(function (one) { return one.id === cardId; });
+                if (card) page.flyGhost(from_, hand, ms, index * gap, cardNode(card, 'mini', null, page.client.art));
+            });
+            return;
+        }
+        if (!to || !to.width) return;
+        for (var index = 0; index < Math.min(count, 3); index += 1) page.flyGhost(from_, to, ms, index * gap, null);
+    };
+
+    /** What the page says of the game at its end, from what it saw (``Show.figuresOf``): a line under the facts of the end.
+     *  Nothing where the page asked that nothing be shown of the sort or nothing was counted. */
+    Page.prototype.drawFigures = function (overlay) {
+        var node = this.nodes.overlayFigures, text = '', figures;
+        if (!node) {
+            node = this.nodes.overlayFigures = el('p', 'sk-overlay-facts sk-overlay-figures');
+            this.nodes.overlayFacts.after(node);
+        }
+        if (overlay && this.client.show && this.client.show.mode !== 'fast') {
+            figures = this.show.figuresOf();
+            [['伤害最高', figures.damage], ['救援最多', figures.saves], ['技能最多', figures.skills]].forEach(function (one) {
+                if (one[1]) text += (text ? '\u3000·\u3000' : '') + one[0] + '\u3000' + one[1][0] + '（' + one[1][1] + (one[0] === '伤害最高' ? ' 点' : ' 次') + '）';
+            });
+            if (figures.combo > 1) text += (text ? '\u3000·\u3000' : '') + '连击 x' + figures.combo;
+        }
+        node.textContent = text;
+        node.hidden = !text;
+    };
+
     root.PokeShark = {
         version: VERSION, read: read, readForm: readForm, readCodex: readCodex, Client: Client,
         plan: plan, Choice: Choice, cardsDown: cardsDown,          // the page's copy of the presenter's rules
         dragOf: dragOf, dropCard: dropCard, TABLE: TABLE,          // ... of a card dragged to where it is used
         trayOf: trayOf, clickTray: clickTray, clickTrayRow: clickTrayRow, followed: followed,
         waitsForPerson: waitsForPerson, tooltipOfCard: tooltipOfCard, tooltipOfSeat: tooltipOfSeat, cardWords: cardWords,
-        markWords: markWords, beliefsWords: beliefsWords, AUTO: AUTO, MANUAL: MANUAL
+        markWords: markWords, beliefsWords: beliefsWords, AUTO: AUTO, MANUAL: MANUAL,
+        waitsForPerson: waitsForPerson, tooltipOfCard: tooltipOfCard, cardWords: cardWords,
+        readShow: readShow,                                                  // the show's settings as the page reads them
+        // the battle's show: its engine, what it reads off the game, and its tables -- what a test holds to the data and to the kit
+        show: {BattleFx: BattleFx, FieldFx: FieldFx, FxSounds: FxSounds, Show: Show, readShowSettings: readShowSettings,
+               CARD_FX: CARD_FX, SKILL_FX: SKILL_FX, HERO_FX: HERO_FX, WEATHER_FX: WEATHER_FX, TERRAIN_FX: TERRAIN_FX,
+               GUARDED: GUARDED, KILLS: KILLS, DODGEABLE: DODGEABLE, PREVENT_WORDS: PREVENT_WORDS, FX_SOUNDS: FX_SOUNDS,
+               LOOP_OF: LOOP_OF, FX_LOOP_GAIN: FX_LOOP_GAIN, FX_LOOP_FADE: FX_LOOP_FADE,
+               FX_STEPS: FX_STEPS, FX_FRAME_BUDGET: FX_FRAME_BUDGET, FX_CALM: FX_CALM, FX_CALM_MOST: FX_CALM_MOST, FX_CANVAS_MOST: FX_CANVAS_MOST,
+               FX_FIELD_PICTURES_LOW: FX_FIELD_PICTURES_LOW,
+               FX_WATCH_LEAST: FX_WATCH_LEAST, FX_WATCH_MS: FX_WATCH_MS,
+               FX_MODES: FX_MODES, KILL_NATURE: KILL_NATURE, NATURE_WORDS: NATURE_WORDS, natureOf: natureOf, FX_WAIT: FX_WAIT,
+               budget: budget, FX_QUIET: FX_QUIET, FX_QUIET_ROOM: FX_QUIET_ROOM, FIELD_TINT: FIELD_TINT, FIELD_FAR: FIELD_FAR,
+               FIELD_AIR: FIELD_AIR, TERRAIN_AIR: TERRAIN_AIR, FX_FIELD_MOST: FX_FIELD_MOST,
+               SLOT_KINDS: SLOT_KINDS, SLOT_STRIKE: SLOT_STRIKE, SLOT_PLACE: SLOT_PLACE, SLOT_CARD: SLOT_CARD, SLOT_FADE: SLOT_FADE,
+               SLOT_SMALL: SLOT_SMALL, slotPlace: slotPlace, slotSentence: slotSentence,
+               HOT_SHARES: HOT_SHARES, HOT_MS: HOT_MS, HOT_STAGGER: HOT_STAGGER, HOT_FLAME_MS: HOT_FLAME_MS, HOT_DIM: HOT_DIM, HOT_EDGE: HOT_EDGE}
     };
 
     // -- drawing a reading into an element ---------------------------------------------------------------------------
@@ -3598,7 +8814,8 @@
             + (plate.turned ? ' is-turned' : '') + (plate.bubble ? ' has-bubble' : '')
             // its label of role is wider than a role's name (the marks of identity): one that opens the picker, or a guess with its sign
             + (plate.markable && plate.marks === MANUAL || plate.mark && plate.mark.how === AUTO ? ' has-mark' : '');
-        // every plate says which seat it is: a number that rises from it (``showLost``), the way shown to it from a card on
+        // every plate says which seat it is: the number that rises from it when it loses (the battle's show, ``Show.cut``),
+        // the way shown to it from a card on
         // the stage (``drawTrail``) and a card that comes to its equipment (``flyCards``) look for it by that (``plateOf``).
         // Until 2026-12-11 only a plate that could be chosen had it, and none of those found the others.
         node.dataset.id = plate.id;
@@ -3797,6 +9014,8 @@
         this.drag = null;                      // the card being dragged to where it is used (``Page.dragStart``)
         this.swallow = null;                   // what keeps the click the browser sends after a drag from being one
         this.build();
+        this.buildShow();                     // the canvases, the banner and the settings of the battle's show
+        this.show = new Show(this);           // what the kit plays for the game the page shows
         if (root.ResizeObserver) {
             var page = this;
             this.watching = new ResizeObserver(function () { page.resized(); });
@@ -4511,6 +9730,8 @@
 
     Page.prototype.clicked = function (act, target) {
         var client = this.client;
+        if (this.show && this.showClicked(act, target)) return;      // the keys of the show's settings
+        if (this.show && (act === 'card' || act === 'skill')) this.show.sound('card_select');     // a card or a skill chosen
         if (act === 'card') client.clickCard(target.dataset.id);
         else if (act === 'seat') client.clickSeat(target.dataset.id);
         else if (act === 'skill') client.clickSkill(target.dataset.id);
@@ -5047,6 +10268,8 @@
         if (client.screen !== 'game' && !this.nodes.info.hidden) this.infoShut();
         if (client.screen !== 'game' && this.menuOf) this.menuShut();
         if (client.screen !== 'game' && this.settingsOf) this.settingsShut();
+        if (client.screen !== 'game' && this.show) this.show.quiet();       // off the table the show is over
+        if (client.screen !== 'game' && this.nodes.showTip) this.nodes.showTip.hidden = true;
         // the codex stands in place of the set-up (nowhere else: a game begun goes before it)
         if (client.screen !== 'setup' && client.codexOn) client.codexOn = false;
         this.nodes.setup.hidden = client.screen !== 'setup' || client.codexOn;
@@ -5534,8 +10757,8 @@
         nodes.auto.disabled = !reading.top.auto;
         nodes.auto.classList.toggle('is-on', reading.top.autoOn);
         nodes.auto.setAttribute('aria-pressed', reading.top.autoOn ? 'true' : 'false');
-        nodes.speed.textContent = reading.top.speed + '×';
-        nodes.speed.title = reading.top.tips.speed;
+        this.drawShow();                      // the key of the speed: the speed, and on a desk the level of the show
+        nodes.speed.title = reading.top.tips.speed + (client.fx ? SHOW_HINT : '');
         nodes.simple.classList.toggle('is-on', reading.top.simple);
         nodes.simple.setAttribute('aria-pressed', reading.top.simple ? 'true' : 'false');
         nodes.simple.title = reading.top.tips.simple;
@@ -5552,7 +10775,6 @@
         drawn = this.region('mine', reading.me, nodes.mine, function (holder, me) { holder.appendChild(plateNode(me, client.art)); }) || drawn;
         this.layoutTable();
         if (drawn && this.lit.length) relight(this);     // what a way has lit goes on lit on the plates built anew (``strike``)
-        this.showLost();
         if (drawn) {
             // the plates are new on the page: which chips of their line of marks fit is the browser's to say, and a name
             // that would be cut short has less of a font
@@ -5605,6 +10827,7 @@
             nodes.stageTargets.hidden = !stage.targets;
         }
         this.flyCards(flights);
+        if (flights.length) this.show.flew();            // a card on its way to the stage, the pile or a slot is heard
         this.drawTrail(stage, flights);
         if (stage.kind === 'draw') this.drawGhosts(reading, handsBefore);
         this.region('piles', reading.piles, nodes.piles, function (holder, piles) {
@@ -5699,9 +10922,11 @@
         }
         for (; this.logAt < blocks.length; this.logAt += 1) view.appendChild(this.logNode(blocks[this.logAt]));
         view.scrollTop = view.scrollHeight;
-        // the end of the game
+        // the battle's show: what came with this model (a model drawn again shows nothing anew)
+        this.show.draw();
+        // the end of the game -- held back while the show of a victory plays (``Show.holding``), at once where none does
         var overlay = reading.overlay, wasHidden = nodes.overlay.hidden;
-        nodes.overlay.hidden = !overlay;
+        nodes.overlay.hidden = !overlay || this.show.holding();
         if (overlay) {
             if (wasHidden && nodes.overlay.scrollIntoView && nodes.overlay.getBoundingClientRect().height > root.innerHeight) {
                 nodes.overlay.scrollIntoView({block: 'center'});     // a phone: the page is longer than its window
@@ -5712,12 +10937,15 @@
             nodes.overlayStatus.textContent = overlay.status;
             nodes.overlayStatus.hidden = !overlay.status;
         }
+        this.drawFigures(overlay);                       // who dealt, saved and set off most: what the page saw of the game
+        if (overlay) this.tipGone();                      // the game is over: its first game's word is not wanted any more
         // last: the line of the hint and the box of a seat's skills, where everything stands now that it has its size
         this.placeHint();
         this.showPeek();
         this.placeInfo();          // the box of a card stands by the card as it stands NOW (the hand and the plates were built again)
         this.showRoleMenu();
         this.showSettings();
+        if (!nodes.showTip.hidden) this.placeShowTip();
         // a card dragged: one come since the drag began ends it; the plates may have been made again meanwhile (the reading changed)
         if (this.drag && (!client.model.request || client.model.request.id !== this.drag.asked)) this.dragEnd(true);
         if (this.drag) this.sayDrag();
@@ -5776,7 +11004,84 @@
             }
         });
         this.leaving = leaving;
+        // where the chips of equipment stand before the cards are drawn again, by the id of the card each shows: the show
+        // looks the box of one up that left a seat by another's doing, for its copy to fly from (``slotOf``; the chips are
+        // built in the order of the slots, and ``slotIds`` says which card each was built from)
+        var was = this.slotIds || {};
+        this.leftSlots = {};
+        Array.prototype.forEach.call(this.element.querySelectorAll('.sk-plate'), function (plate) {
+            var at = 0;
+            Array.prototype.forEach.call(plate.querySelectorAll('.sk-equip.is-filled'), function (chip) {
+                var card = (was[plate.dataset.id] || [])[at];
+                at += 1;
+                if (card) page.leftSlots[card] = chip.getBoundingClientRect();
+            });
+        });
+        this.slotIds = {};
+        ((model.seats) || []).forEach(function (seat) {
+            page.slotIds[seat.id] = (seat.slots || []).map(function (slot) { return slot.card ? slot.card.id : null; }).filter(Boolean);
+        });
         return found;
+    };
+
+    /** The box the chip of the equipment card ``cardId`` had before the cards were drawn again with the model now (null
+     * where it stood nowhere: it was not on the page, or it is still there). */
+    Page.prototype.slotOf = function (cardId) {
+        var box = this.leftSlots && this.leftSlots[cardId];
+        return box && box.width ? box : null;
+    };
+
+    /** The card on the discard pile (the pile's own node), or null where the page shows none. */
+    Page.prototype.pileCard = function () {
+        var pile = this.nodes.piles && this.nodes.piles.children ? this.nodes.piles.children[1] : null;
+        return pile && pile.querySelector ? pile.querySelector('.sk-card') : null;
+    };
+
+    /** A copy of the card ``card`` flies to the card on the discard pile and is let go as it lands (the battle's show,
+     * the spec's 3.1): it leaves where the chip of its equipment stood (``from``), else where the stage shows it, else --
+     * a card back -- from the card of the seat ``seat``; ``ms`` the flight, after ``delay``, easing out; it lands whole on
+     * the pile's card.  Where that card stands is read again at every frame (the page may be made another size on the
+     * way).  Nothing where the page asked that nothing animate. */
+    Page.prototype.flyToPile = function (card, seat, from, ms, delay) {
+        var page = this, shown = null, box, copy, own, start;
+        if (!card || !this.moves() || !root.requestAnimationFrame) return false;
+        // where the copy leaves
+        if (!from) {
+            Array.prototype.forEach.call(this.nodes.stageCards.children, function (node) {
+                if (node.skCard && node.skCard.id === card.id && node.offsetWidth) shown = node;
+            });
+            from = shown ? shown.getBoundingClientRect() : null;
+        }
+        box = !from ? this.plateOf(seat) : null;
+        box = box && box.offsetWidth ? box.getBoundingClientRect() : null;
+        if (!from && !box) return false;
+        copy = document.createElement('div');
+        copy.className = 'sk-flight';
+        page.element.appendChild(copy);
+        copy.appendChild(cardNode(card, shown ? shown.skSize : 'mini', null, page.client.art));
+        own = copy.firstChild.getBoundingClientRect();
+        if (!own.width) return copy.remove();
+        copy.style.width = own.width.toFixed(1) + 'px';
+        copy.style.height = own.height.toFixed(1) + 'px';
+        start = {x: (from || box).left + (from || box).width / 2, y: (from || box).top + (from || box).height / 2};
+        copy.style.transform = 'translate(' + (start.x - own.width / 2).toFixed(1) + 'px, ' + (start.y - own.height / 2).toFixed(1) + 'px)';
+        var begun = null;
+        var frame = function (time) {
+            var pile = page.pileCard(), to, u, k, x, y, grow;
+            if (begun === null) begun = time + delay;
+            to = pile && pile.offsetWidth ? pile.getBoundingClientRect() : null;
+            if (!to || !to.width) return copy.remove();         // no card on the pile now (the table is gone): it goes quietly
+            u = (time - begun) / ms;
+            if (u >= 1) return copy.remove();                   // landed: the show breaks it where it lies
+            k = u > 0 ? 1 - (1 - u) * (1 - u) : 0;
+            grow = 1 + (to.width / own.width - 1) * k;
+            x = start.x + (to.left + to.width / 2 - start.x) * k - own.width * grow / 2;
+            y = start.y + (to.top + to.height / 2 - start.y) * k - own.height * grow / 2;
+            copy.style.transform = 'translate(' + x.toFixed(1) + 'px, ' + y.toFixed(1) + 'px) scale(' + grow.toFixed(3) + ')';
+            root.requestAnimationFrame(frame);
+        };
+        root.requestAnimationFrame(frame);
+        return true;
     };
 
     /** The card of the seat ``id`` on the page: my own, or one on the table (null where there is none). */
@@ -6035,35 +11340,6 @@
         };
         plate.addEventListener('animationend', plate.skLit);
     }
-    /** What the seats lost and gained since the model before (``client.hits``): a number rises from the card of each, and the card
-     * of one that lost shakes.  Shown once: what was shown is forgotten. */
-    Page.prototype.showLost = function () {
-        var page = this, hits = this.client.hits || {}, model = this.client.model, ids = Object.keys(hits);
-        if (ids.length) {
-            this.client.hits = {};
-            if (this.moves()) {
-                ids.forEach(function (id) {
-                    var mine = !!model && model.me === id;
-                    var plate = mine ? page.nodes.mine.firstElementChild
-                                    : page.element.querySelector('.sk-plate[data-id="' + id + '"]');
-                    if (!plate) return;
-                    var lost = hits[id];
-                    var number = el('span', 'sk-number' + (lost > 0 ? ' is-lost' : ' is-gained'), (lost > 0 ? '-' : '+') + Math.abs(lost));
-                    number.style.animationDuration = page.ms(650) + 'ms';
-                    plate.appendChild(number);
-                    number.addEventListener('animationend', function () { number.remove(); });
-                    if (lost > 0) {
-                        plate.style.animationDuration = page.ms(260) + 'ms';
-                        plate.classList.add('is-hit');
-                        plate.addEventListener('animationend', function (event) {
-                            if (event.target === plate) plate.classList.remove('is-hit');
-                        });
-                    }
-                });
-            }
-        }
-    };
-
     /** The log stands as the player last had it; where nothing was kept, open on a page wide enough for it and shut to a strip
      * on a narrower one (ui/page.py).  Its key on the line above the table says which it is. */
     Page.prototype.fitLog = function () {
@@ -6917,6 +12193,11 @@
     };
 
     Page.prototype.close = function () {
+        if (this.show) this.show.dispose();
+        if (this.showHearing) document.removeEventListener('pointerdown', this.showHearing, true);
+        if (this.showHearing) document.removeEventListener('keydown', this.showHearing, true);
+        if (this.tipHearing) document.removeEventListener('pointerdown', this.tipHearing, true);
+        if (this.tipHearing) document.removeEventListener('keydown', this.tipHearing, true);
         if (this.watching) this.watching.disconnect();
         fullscreen.forget(this.element);
         if (this.listening) document.removeEventListener('click', this.listening, true);
@@ -6926,7 +12207,7 @@
         if (this.drag) this.dragEnd(true);
         if (this.swallow) document.removeEventListener('click', this.swallow, true);
         this.element.replaceChildren();
-        this.element.classList.remove('sk', 'is-playing', 'has-table', 'has-frames', 'has-font');
+        this.element.classList.remove('sk', 'is-playing', 'has-table', 'has-frames', 'has-font', 'has-fx');
         this.element.style.removeProperty('--sk-table-picture');
         this.element.style.removeProperty('--sk-card-back-picture');
         this.element.style.removeProperty('--sk-key-picture');

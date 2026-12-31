@@ -161,9 +161,39 @@ class ServeTests(unittest.TestCase):
                 self.assertEqual((head["cache-control"], head["x-content-type-options"]), ("no-cache", "nosniff"))
                 self.assertNotIn("x-frame-options", head)              # a picture is not a page
         self.assertEqual(get(self.port, "HEAD", serve.ART + "art/table.png")[::2], (200, b""))
+        # the kit of the battle's show (2026-12-29) is theme art like the rest: its atlases and its textures are pictures, its
+        # sounds are given in as ``audio/wav`` -- the host of the lobby gives a page nothing of this repository but what
+        # ``art_file`` names --, and what it says of itself (the manifest) travels in the set-up's form, not as a file
+        kit = presenter.setup_form(theme)["fx"]
+        self.assertEqual((len(kit["manifest"]), len(kit["textures"]), len(kit["sfx"])), (29, 8, 12))
+        for address, kind in ((kit["manifest"]["slash"]["file"], "image/png"), (kit["textures"]["rain"], "image/png"),
+                              (kit["sfx"]["impact"], "audio/wav")):
+            with self.subTest(address=address):
+                self.assertTrue(address.startswith("art/fx/"), address)
+                path, given = server.art_file(address)
+                status, head, body = get(self.port, "GET", serve.ART + address)
+                self.assertEqual((status, head["content-type"], body), (200, given, path.read_bytes()))
+                self.assertEqual(given, kind)
+                self.assertEqual(head["cache-control"], "no-cache")
+        self.assertEqual(get(self.port, "HEAD", serve.ART + kit["sfx"]["impact"])[::2], (200, b""))
+        # the second pack of the show (2026-12-29) is served the same way, by the addresses its own catalog gives; what it
+        # says of itself -- the catalog, and the atlas table beside it -- travels in the form
+        second = kit["r2"]
+        self.assertEqual((len(second["atlases"]), len(second["textures"]), len(second["sfx"])), (15, 7, 7))
+        for address, kind in ((second["atlases"]["flame"]["file"], "image/png"), (second["textures"]["sun_rays"]["file"], "image/png"),
+                              (second["sfx"]["amb_rain"]["file"], "audio/wav")):
+            with self.subTest(address=address):
+                self.assertTrue(address.startswith("art/fx/r2/"), address)
+                path, given = server.art_file(address)
+                status, head, body = get(self.port, "GET", serve.ART + address)
+                self.assertEqual((status, head["content-type"], body), (200, kind, path.read_bytes()))
+                self.assertEqual(given, kind)
         for address in ("art/nope.png", "art/../serve.py", "art/card/../../serve.py", "art/%2e%2e/serve.py", "art/presenter.py",
                         "art", "art/", "ART/table.png", "art//table.png", "art/card/tao.png;x", "art/table.jpg",
-                        "art/faces.json"):                   # what it says of the faces the model carries: not a file a page asks for
+                        "art/faces.json",                   # what it says of the faces the model carries: not a file a page asks for
+                        "art/fx/manifest.json", "art/fx", "art/fx/atlases", "art/fx/atlases/nope.png", "art/fx/sfx/../manifest.json",
+                        "art/fx/r2/catalog.json", "art/fx/r2/manifest.json", "art/fx/r2", "art/fx/r2/atlases/nope.png",
+                        "art/fx/r2/sfx/../catalog.json"):
             with self.subTest(address=address):
                 self.assertEqual(get(self.port, "GET", serve.ART + address)[0], 404)
         self.assertEqual((server.art_file("art/table.png", presenter.Theme({"id": "x", "name": "x"})),
