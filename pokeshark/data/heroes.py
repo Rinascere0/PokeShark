@@ -496,7 +496,7 @@ _hero("greninja", "忍蛙", Faction.WILD, Gender.NONE, 3, (
     ("qianban", "牵绊", "觉醒技，首次杀死一名其他角色后，选择一项：①【变幻】改为前两张，同类别每回合限一次；②加1点体力上限并回复1点体力，此后摸牌阶段多摸一张牌。", False),
 ), region=Region.KALOS)
 _hero("meloetta", "美洛耶塔", Faction.WILD, Gender.NONE, 3, (
-    ("wubu", "舞步", "转换技，阳：出牌阶段限一次，你可将一张非基本牌当【杀】使用；阴：出牌阶段限一次，你可将一张基本牌当【决斗】使用。", False),
+    ("wubu", "舞步", "转换技，阳：出牌阶段限一次，你可将一张非基本牌当【酒】或【杀】使用；阴：出牌阶段限一次，你可将一张基本牌当【决斗】使用。", False),
     ("jiepai", "节拍", "每回合限一次，当你第二次使用某一类别的基本牌或锦囊牌时，你可令此牌对其中一名目标额外结算一次。", False),
 ), half_heart=True, region=Region.UNOVA)
 _hero("blaziken", "火焰鸡", Faction.WILD, Gender.NONE, 4, (

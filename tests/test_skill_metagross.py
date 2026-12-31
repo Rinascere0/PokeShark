@@ -26,7 +26,8 @@ class JingtiTests(SkillCase):
         self.drive(plain, plain.to_pile("P1", "fog", self.give(plain, "AI1", "sha", "sha", "sha")), Router())
         self.harm(plain, "P1", "AI1", 1, Router(), kind=DamageKind.KILL, card_id=sha)
         self.assertEqual(self.hp(plain, "AI1"), 4)
-        self.assertEqual(self.lines(plain, 1), ["对拉帝亚斯的伤害被防止。"])
+        self.assertEqual(self.lines(plain, 1),
+                         ["拉帝亚斯发动迷雾，本次伤害-1。", "对拉帝亚斯的伤害被防止。"])                # the gate names the skill that brought it to nothing (PENDING 142)
 
     def test_what_the_hero_deals_is_not_lowered_by_dunzi(self) -> None:
         engine = self.scene(("metagross", "aegislash"))
