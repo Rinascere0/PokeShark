@@ -46,9 +46,11 @@ LINE_KEYS = {"seq", "turn", "text", "private", "parts", "kind", "level", "owner"
 """Of a line of the log: what the rules said and in what pieces a page draws it, and -- since the user's UI review of
 2026-12-11 asked for a log with levels, grouped by turns and with signs -- of what kind it is, at what level it is shown and
 whose turn it opens."""
-STAGE_KEYS = {"kind", "text", "actor", "cards", "targets", "damage", "name", "line", "lines"}
+STAGE_KEYS = {"kind", "text", "actor", "cards", "targets", "damage", "name", "line", "lines", "about"}
 """Of the stage: the last action shown, and ``line``, what the rules said before it (2026-12-11: a page writes it on the card
-of the seat that lost vigour); ``lines`` (2026-12-13), on a damage only: the same without the seat's own name, by the seat."""
+of the seat that lost vigour); ``lines`` (2026-12-13), on a damage only: the same without the seat's own name, by the seat;
+``about`` (2027-01-01, PENDING 159/176): the seats the action is ABOUT -- the seat a 无懈可击's battle is about, and the two
+seats of a 决斗 being resolved -- what a page that came in the middle of it cannot know but from this."""
 SEAT_KEYS = {"id", "index", "order", "me", "control", "hero", "hp", "max_hp", "alive", "role", "role_name",
              "role_colour", "hand", "equips", "slots", "judge", "marks", "distance", "current",
              "piles", "states", "turned", "cut", "chips"}          # what the skills of the wild kingdom leave (stage S)

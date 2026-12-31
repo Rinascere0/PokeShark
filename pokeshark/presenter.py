@@ -1047,6 +1047,10 @@ def game_view(table: Table, theme: Theme, *, seat: str = HUMAN, after: int = 0,
             "damage": cue["event"] == "damage",
             "name": cue.get("name"),
             "line": in_signs(said),
+            # the seats the action is about, beside its targets: the seat a 无懈可击's battle is about, and the two
+            # seats of a 决斗 being resolved -- what a page that came in the middle of it cannot know but from this
+            # (PENDING 159, 176)
+            "about": list(cue.get("about") or []),
         }
         if stage["damage"]:
             # what a page writes for a moment on the card of a seat that lost needs no name of its own -- the card is
