@@ -593,7 +593,9 @@ def _plate(widget, sprites=SPRITES):
     at = 0
 
     def near(drawn, whole):
-        return drawn == whole or (drawn.endswith("…") and whole.startswith(drawn[:-1]))
+        # the plate cuts a name that is too long by an ellipsis; Qt paints it as「…」with the page's font and as「...」without one
+        cut = drawn[:-1] if drawn.endswith("…") else (drawn[:-3] if drawn.endswith("...") else None)
+        return drawn == whole or (cut is not None and whole.startswith(cut))
 
     assert words[at] == seat["hero"]["kingdom_name"], words        # the kingdom is a badge now, whatever the name's length
     at += 1

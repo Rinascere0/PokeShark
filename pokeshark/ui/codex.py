@@ -233,7 +233,8 @@ class CodexPage(QWidget):
         self.entry_head.setSpacing(14)
         self.portrait = Portrait()
         self.entry_head.addWidget(self.portrait, 0, Qt.AlignTop)
-        self.face = CardFace("hand")
+        self.face = CardFace("hand", reference=True)      # the codex says what a card looks like: its picture
+                                                          # stands while the page draws 简易 (PENDING 149)
         self.entry_head.addWidget(self.face, 0, Qt.AlignTop)
         words = QVBoxLayout()
         words.setSpacing(2)

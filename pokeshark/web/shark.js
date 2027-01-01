@@ -3655,6 +3655,10 @@
         if (from && to) {
             lift = Math.min(FX_ARC_MOST, Math.max(FX_ARC_LEAST, Math.hypot(to.x - from.x, to.y - from.y) * FX_ARC_SHARE));
             mx = (from.x + to.x) / 2;
+            /* the crest of the arc stands lift / 2 above the middle of the way: between two seats of the top row, on a
+               phone laid wide, that is past the canvas's own top edge and the head of the flight is lost (PENDING 172)
+               -- the arc is made as shallow as keeps the crest inside */
+            lift = Math.min(lift, Math.max(0, 2 * ((from.y + to.y) / 2 - 6)));
             my = (from.y + to.y) / 2 - lift;
             u = 1 - t;
             x = u * u * from.x + 2 * u * t * mx + t * t * to.x;
@@ -8170,10 +8174,11 @@
         }
     };
 
-    /** Where the first game's word of the settings stands: of five places inside the table -- its four corners and the
-     *  middle of its foot -- the one that covers least of what the table shows (a card of a seat, the piles, the sentence,
-     *  the cards and the targets of the stage, the field's tiles, the tray, the line of the hint).  It goes at the first
-     *  press anywhere. */
+    /** Where the first game's word of the settings stands: of seven places inside the table -- its four corners, the
+     *  middle of its foot and the middle of each side -- the one that covers least of what the table shows (a card of
+     *  a seat, the piles, the sentence, the cards and the targets of the stage, the field's tiles, the tray, the line
+     *  of the hint; the stage's own and a seat's card count triple: on a crowded table of five the better place is
+     *  the one over what is of the field only).  It goes at the first press anywhere. */
     Page.prototype.placeShowTip = function () {
         var nodes = this.nodes, tip = nodes.showTip, page = this, home = this.element.getBoundingClientRect();
         var table = nodes.table.getBoundingClientRect(), width = tip.offsetWidth, height = tip.offsetHeight, gap = 8, least = null;
@@ -8182,14 +8187,22 @@
             Array.prototype.forEach.call(nodes.table.querySelectorAll(
                 '.sk-plate, .sk-piles, .sk-stage > *, .sk-field, .sk-tray, .sk-hint-line'), function (node) {
                 var box = node.getBoundingClientRect();
-                over += box.width && box.height ? Math.max(0, Math.min(left + width, box.right) - Math.max(left, box.left)) *
-                                                    Math.max(0, Math.min(top + height, box.bottom) - Math.max(top, box.top)) : 0;
+                if (!box.width || !box.height) return;
+                var hit = Math.max(0, Math.min(left + width, box.right) - Math.max(left, box.left)) *
+                          Math.max(0, Math.min(top + height, box.bottom) - Math.max(top, box.top));
+                if (!hit) return;
+                /* the stage's own cards and lines, and a seat's card, are worth more than the field's tiles and the piles:
+                   on a crowded table of five every place covers something, and the better one covers only what is of the
+                   field (PENDING 169) */
+                over += hit * (node.matches('.sk-stage-text, .sk-stage-targets, .sk-stage-cards, .sk-plate') ? 3 : 1);
             });
             return over;
         };
         [{left: table.right - width - gap, top: table.top + gap}, {left: table.left + gap, top: table.top + gap},
          {left: table.left + gap, top: table.bottom - height - gap}, {left: table.right - width - gap, top: table.bottom - height - gap},
-         {left: table.left + (table.width - width) / 2, top: table.bottom - height - gap}].forEach(function (one) {
+         {left: table.left + (table.width - width) / 2, top: table.bottom - height - gap},
+         {left: table.left + gap, top: table.top + (table.height - height) / 2},
+         {left: table.right - width - gap, top: table.top + (table.height - height) / 2}].forEach(function (one) {
             var over = covers(one.left, one.top);
             if (!least || over < least.over) least = {left: one.left, top: one.top, over: over};
         });
@@ -10736,7 +10749,7 @@
                 }
                 holder.appendChild(portrait);
             } else if (value[0] === 'card' && value[6]) {
-                holder.appendChild(cardNode(value[6], 'hand', {}, client));
+                holder.appendChild(cardNode(value[6], 'hand', {}, {art: client.art}));      // the codex says what a card looks like: its picture stands while the page draws 简易 (PENDING 149)
             }
             var words = el('div', 'sk-codex-words');
             words.appendChild(el('div', 'sk-codex-name', value[1]));
