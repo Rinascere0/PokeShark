@@ -3028,11 +3028,11 @@
         return kept;
     }
 
-    /** Where the theme has the second pack (``form.fx.r2``): the three ways back to the first round -- the field, the hazards and auras
-     *  of the seats, the duel's hot-blood state -- are settings of the show too, kept like the rest and on where nothing was kept.  Known
-     *  once the form is: they are read then, each once (what the page kept stands while it lives). */
+    /** Where the theme has the second pack (``form.fx.r2``): the four ways back to the first round -- the field, the hazards and auras
+     *  of the seats, the duel's hot-blood state, the iron chain -- are settings of the show too, kept like the rest and on where nothing
+     *  was kept.  Known once the form is: they are read then, each once (what the page kept stands while it lives). */
     Client.prototype.secondSettings = function () {
-        ['field2', 'seats2', 'duel2'].forEach(function (key) {
+        ['field2', 'seats2', 'duel2', 'chain2'].forEach(function (key) {
             if (!(key in this.show)) this.show[key] = String(this.read('show_' + key, '1')) === '1';
         }, this);
     };
@@ -5668,7 +5668,7 @@
 
     FxSounds.prototype.play = function (name) {
         var context = this.context, sounds = this, now, gain, source;
-        if (!context || !this.kit || !soundOf(this.kit, name) || context.state !== 'running' || this.state.mute) return false;
+        if (!context || !this.kit || !soundOf(this.kit, name) || context.state !== 'running' || this.state.mute || this.state.simple) return false;
         now = Date.now();
         if (this.last[name] !== undefined && now - this.last[name] < FX_COOL) return false;
         if (this.voices >= FX_VOICES) return false;
@@ -5728,13 +5728,15 @@
     };
 
     /** The voice of the role ``role`` ('weather', 'terrain') as it is now.  The loop wanted there sounds where it may -- the context
-     * runs, the page is not muted, the dynamic environment is on, the pack has the sound --, and goes on while the same sound is
+     * runs, the page is not muted, the dynamic environment is on, the level is not 极速, the page moves (nothing where it asked that
+     * nothing animate, PENDING 177), 简易版 is off --, and the pack has the sound --, and goes on while the same sound is
      * wanted: the same virtual weather does not begin again.  Where it may not, or another is wanted there, the voice ends
      * (``unloop``).  A voice comes in over ``FX_LOOP_FADE`` once its sound is read, and is asked for once while it is coming; where
      * by then another is wanted or it may not sound any more, it does not: nothing is held over from before. */
     FxSounds.prototype.sounded = function (role) {
         var context = this.context, name = this.wanted[role], voice = this.looped[role], sounds = this, now, gain, source;
-        if (!name || !context || !this.kit || !soundOf(this.kit, name) || context.state !== 'running' || this.state.mute || this.state.ambient === false) return this.unloop(role);
+        if (!name || !context || !this.kit || !soundOf(this.kit, name) || context.state !== 'running' || this.state.mute || this.state.ambient === false
+            || this.state.mode === 'fast' || this.state.reduced || this.state.simple) return this.unloop(role);
         if (voice && voice.name === name) return voice;
         if (this.coming[role] === name) return null;
         this.unloop(role);
@@ -5742,7 +5744,8 @@
         return this.buffer(name).then(function (buffer) {
             if (sounds.coming[role] === name) delete sounds.coming[role];
             if (!buffer || sounds.wanted[role] !== name || sounds.context !== context || context.state !== 'running' || sounds.state.mute
-                || sounds.state.ambient === false || (sounds.looped[role] || {}).name === name) return sounds.unloop(role);
+                || sounds.state.ambient === false || sounds.state.mode === 'fast' || sounds.state.reduced || sounds.state.simple
+                || (sounds.looped[role] || {}).name === name) return sounds.unloop(role);
             source = context.createBufferSource();
             source.buffer = buffer;
             source.loop = true;
@@ -5861,9 +5864,10 @@
         this.client = page.client;
         this.state = {
             mode: 'standard', reduced: false, low: false, quality: 1, ambient: true, mute: false, shake: true, slow: 1,
-            seats2: true, duel2: true, step: 0,
+            seats2: true, duel2: true, chain2: true, simple: false, step: 0,
             /* how far the page has stepped the second round's field down (the spec's 4.2; ``FX_STEPS``) */
-            /* the second round's hazards and auras, its hot-blood state: the page's switches (false: the first round's way) */
+            /* the second round's hazards and auras, its hot-blood state, its iron chain: the page's switches (false: the first round's way) */
+            /* whether the page draws every card as words (简易版): the show is off with it */
             font: FX_FONT, field: {left: 0, top: 0, width: 0, height: 0}, stage: null, mine: null
         };
         /* what the canvases and the sounds are told at every frame: the level of the show, what the page asked, where
@@ -5881,6 +5885,13 @@
         this.back.onPicture = function () { show.wake(); };          /* the weather's pictures: the same */
         this.sounds = new FxSounds(page.client.art, null);
         this.sounds.state = this.state;
+        /* the page's 「减少动态」 read again the moment the system says it, not at the next model (PENDING 178): the settings
+         * read it at every draw, but a page that waits long for an answer drew none -- the change of the query says it at once */
+        this.motionQuery = root.matchMedia ? root.matchMedia('(prefers-reduced-motion: reduce)') : null;
+        this.motionHandler = this.motionQuery && this.motionQuery.addEventListener ? function () {
+            if (!show.disposed) show.settings();
+        } : null;
+        if (this.motionHandler) this.motionQuery.addEventListener('change', this.motionHandler);
         this.kit = undefined;
         /* the kit the client was last given (``give``); undefined before the first look */
         this.disposed = false;
@@ -5974,6 +5985,7 @@
 
     Show.prototype.dispose = function () {
         this.disposed = true;                 // never a frame again, whatever asks for one after the page is gone
+        if (this.motionHandler) this.motionQuery.removeEventListener('change', this.motionHandler);
         this.sleep();
         this.untimer();
         if (this.watching) this.watching.disconnect();
@@ -6011,9 +6023,11 @@
         var client = this.client, show = client.show || {}, state = this.state, page = this.page;
         var mode = inList(FX_MODES, show.mode) ? show.mode : 'standard';
         var was = {mode: state.mode, ambient: state.ambient, reduced: state.reduced, field2: state.field2, mute: state.mute,
-                   seats2: state.seats2, duel2: state.duel2};
-        var seats2 = show.seats2 !== false, duel2 = show.duel2 !== false;     /* the second round's hazards and auras, its hot-blood state */
-        if (mode !== state.mode || seats2 !== state.seats2 || duel2 !== state.duel2) this.front.standing = [];      // another level, another way: what stands is read again
+                   seats2: state.seats2, duel2: state.duel2, chain2: state.chain2, simple: state.simple};
+        var seats2 = show.seats2 !== false, duel2 = show.duel2 !== false, chain2 = show.chain2 !== false;     /* the second round's hazards and
+            auras, its hot-blood state, its iron chain */
+        var simple = !!client.simple;                          /* 简易版: the show is off with it (PENDING 170) */
+        if (mode !== state.mode || seats2 !== state.seats2 || duel2 !== state.duel2 || chain2 !== state.chain2) this.front.standing = [];      // another level, another way: what stands is read again
         state.mode = mode;
         state.ambient = show.ambient !== false;
         state.mute = !!show.mute;
@@ -6022,6 +6036,8 @@
         state.field2 = show.field2 !== false;                   // the second round's field; false: the first round's (the way back)
         state.seats2 = seats2;                                 // the second round's hazards and auras; false: the first round's (the way back)
         state.duel2 = duel2;                                   // the second round's hot-blood state; false: the first round's (the way back)
+        state.chain2 = chain2;                                 // the second round's iron chain; false: the first round's (the way back)
+        state.simple = simple;
         if (was.mode !== state.mode || was.ambient !== state.ambient || was.reduced !== state.reduced || was.field2 !== state.field2) {
             /* another level, the dynamic field turned on or off, the page asked that nothing move (or move again): the field
              * behind the cards is drawn as it stands now, at once -- nothing of the level before stays on its canvas -- and
@@ -6031,11 +6047,13 @@
             this.back.draw(this.time, this.real);
             if (this.back.busy() || this.front.busy()) this.wake();
         }
-        if (seats2 !== was.seats2 || duel2 !== was.duel2) this.wake();          /* one frame more: what stood a way that is no longer wanted
-            is taken off the canvas */
-        if (was.mute !== state.mute || was.ambient !== state.ambient || was.field2 !== state.field2)                   /* the second round's loops: muted, or the
-            dynamic environment off, or the first round's field asked for, they end; back, they begin again (the spec's 6.1) */
-            this.sounds.loops(state.field2 ? this.field : null);
+        if (seats2 !== was.seats2 || duel2 !== was.duel2 || chain2 !== was.chain2) this.wake();          /* one frame more: what stood a way that is no
+            longer wanted is taken off the canvas */
+        if (was.mute !== state.mute || was.ambient !== state.ambient || was.field2 !== state.field2 || was.mode !== state.mode
+            || was.reduced !== state.reduced || was.simple !== state.simple)                   /* the second round's loops: muted, or the
+            dynamic environment off, or the first round's field asked for, or 极速, or a page that asked that nothing move, or 简易版 on,
+            they end; back, they begin again (the spec's 6.1; PENDING 177/170) */
+            this.sounds.loops(state.field2 && state.mode !== 'fast' && !state.reduced && !state.simple ? this.field : null);
         state.low = state.low || !!(page.flows && page.flows()) || !!(root.navigator && root.navigator.hardwareConcurrency && root.navigator.hardwareConcurrency <= 4);
         if (state.low && !state.lowFrom) {                     /* a page short of power from the start begins one step down the ladder
             (no cloud of dust); what it measures from there decides the rest */
@@ -6044,9 +6062,9 @@
         }
         state.font = (page.element && page.element.classList && page.element.classList.contains('has-font') ? DISPLAY + ', ' : '') + FX_FONT;
         if (page.element && page.element.classList) {
-            /* the style sheet moves a card only under has-fx: the level is not 极速 and the page moves (the cards' own motion
+            /* the style sheet moves a card only under has-fx: the level is not 极速, the page moves and 简易版 is off (the cards' own motion
              * is not the kit's: a theme without it shakes and steps as the page always did) */
-            page.element.classList.toggle('has-fx', !state.reduced && mode !== 'fast');
+            page.element.classList.toggle('has-fx', !state.reduced && mode !== 'fast' && !state.simple);
         }
     };
 
@@ -6079,7 +6097,8 @@
      * round drawing nothing). */
     Show.prototype.live = function () {
         var client = this.client;
-        return client.screen === 'game' && !!client.model && !client.model.draft;
+        return client.screen === 'game' && !!client.model && !client.model.draft && !client.simple;        /* 简易版: the show is off with it (PENDING 170);
+            a model drawn while it is on is quiet()ed -- the canvases emptied, the loops ended -- and nothing is read or drawn */
     };
 
     /** Both canvases for this frame.  Nothing the show draws may stop the page or the show itself: what throws is given
@@ -6777,8 +6796,9 @@
         var page = this.page, show = this, list = [], mine, time = this.time;
         if (root.document) this.holes = this.reserved();        // where no air may be drawn (the second round's 4.1)
         /* the chains of every seat the model has chained, and those of a seat whose release is told but whose break has not
-         * begun yet (the list is the show's to read where nothing is laid out) -- where the theme has the second pack */
-        if (textureOf(this.front.kit, 'chain_strip') || (this.front.kit && this.front.kit.r2)) {   /* the strip, or links where it cannot be had */
+         * begun yet (the list is the show's to read where nothing is laid out) -- where the theme has the second pack and the
+         * chain was not told to keep the first round's way (``show_chain2``) */
+        if (this.state.chain2 !== false && (textureOf(this.front.kit, 'chain_strip') || (this.front.kit && this.front.kit.r2))) {   /* the strip, or links where it cannot be had */
             model.seats.forEach(function (seat) {
                 if (seat.states.some(function (one) { return one.id === 'chained'; })) list.push(show.bound(seat.id));
             });
@@ -7345,7 +7365,9 @@
     Show.prototype.conduction = function (id, nature) {
         /* the batch by which the blow that lands on the seat ``id`` now was carried, if any: the innermost that still waits
          * for it and is of the blow's own kind (a blow of another kind that lands on a seat a batch waits for is nobody's
-         * hop: it is dealt as it was dealt) */
+         * hop: it is dealt as it was dealt).  The fourth way back (``show_chain2``): no hop at all -- the blow is dealt as
+         * it was dealt (``cut``), the first round's way */
+        if (this.state.chain2 === false) return null;
         var found = null;
         this.batches.forEach(function (batch) {
             if (!batch.told[id] && inList(batch.names, id) && (!nature || nature === batch.nature)) found = batch;
@@ -7403,7 +7425,10 @@
     Show.prototype.chains = function (chained, unchained) {
         /* what the states of the seats say of the chain (``changed``): the seats chained now are locked and the seats let go
          * now are broken -- each group in the order the rules named them (``chainOrder``), 90 ms apart.  A seat that is down
-         * is cleared by its fall, and nothing is played for it */
+         * is cleared by its fall, and nothing is played for it.  The fourth way back (``show_chain2``, PENDING 179): the lock,
+         * the standing strips, the conduction and the break are the second round's -- without them nothing plays here and a
+         * carried blow is the plain number of the first round */
+        if (this.state.chain2 === false) return;
         var show = this, order = this.chainOrder;
         var rank = function (id) { var at = order.indexOf(id); return at < 0 ? order.length : at; };
         var byOrder = function (one, other) { return rank(one) - rank(other); };
@@ -7614,7 +7639,7 @@
         field = fieldNow(model);
         if (this.field && (field.weather !== this.field.weather || field.terrain !== this.field.terrain)) this.came(field, this.field, open);
         this.field = field;
-        this.sounds.loops(this.state.field2 ? field : null);  // the second round's loops under the table (the spec's 6.1); the first round's field has none
+        this.sounds.loops(this.state.field2 && this.state.mode !== 'fast' && !this.state.reduced && !this.state.simple ? field : null);  // the second round's loops under the table (the spec's 6.1; PENDING 177/170); the first round's field has none, and 极速, a page that asked that nothing move and 简易版 keep none of them
         this.back.set(field.weather, field.terrain);
     };
 
@@ -7764,7 +7789,7 @@
      *  coming is not laid: one model says that there is one and who answered last, not who is duelling whom. */
     Show.prototype.laid = function (model) {
         this.field = fieldNow(model);
-        this.sounds.loops(this.state.field2 ? this.field : null);   /* the loops of what stands, as the field is laid as it stands (the spec's 6.1) */
+        this.sounds.loops(this.state.field2 && this.state.mode !== 'fast' && !this.state.reduced && !this.state.simple ? this.field : null);   /* the loops of what stands, as the field is laid as it stands (the spec's 6.1; PENDING 177/170) */
         this.back.set(this.field.weather, this.field.terrain);
         if (this.state.field2) this.back.ask();                /* their pictures asked for now, before the kit's common atlases (the spec's 4.2: 初始解码优先当前天气) */
     };
@@ -7981,9 +8006,9 @@
         var show = client.show || {}, mode = inList(FX_MODES, show.mode) ? show.mode : 'standard';
         var reading = {mode: mode, word: FX_MODE_WORDS[mode], speed: client.speed, ambient: show.ambient !== false, shake: show.shake !== false,
                        mute: !!show.mute, modes: FX_MODES.map(function (one) { return [one, FX_MODE_WORDS[one]]; }), speeds: SPEEDS.slice()};
-        if (client.fx && client.fx.r2) {                        // the second round's three ways back, where the theme has its pack
+        if (client.fx && client.fx.r2) {                        // the second round's four ways back, where the theme has its pack
             reading.second = true;
-            ['field2', 'seats2', 'duel2'].forEach(function (key) { reading[key] = show[key] !== false; });
+            ['field2', 'seats2', 'duel2', 'chain2'].forEach(function (key) { reading[key] = show[key] !== false; });
         }
         return reading;
     }
@@ -8119,10 +8144,10 @@
                 switches.appendChild(node);
             });
             panel.appendChild(switches);
-            if (reading.second) {                               // the second round's three modules, where the theme has its pack (the spec's 1)
+            if (reading.second) {                               // the second round's four modules, where the theme has its pack (the spec's 1)
                 var ways = el('div', 'sk-show-row');
                 ways.appendChild(el('span', 'sk-show-label', '新版'));
-                [['field2', '场地'], ['seats2', '角色环境'], ['duel2', '热血态']].forEach(function (one) {
+                [['field2', '场地'], ['seats2', '角色环境'], ['duel2', '热血态'], ['chain2', '铁索']].forEach(function (one) {
                     var way = button('sk-choice sk-show-key', 'show-switch', one[1]);
                     way.dataset.id = one[0];
                     way.setAttribute('aria-pressed', reading[one[0]] ? 'true' : 'false');
@@ -8130,7 +8155,7 @@
                     ways.appendChild(way);
                 });
                 panel.appendChild(ways);
-                panel.appendChild(el('p', 'sk-show-note', '新版的场地、角色环境和热血态：关掉哪一项，哪一项就回到原来的做法。'));
+                panel.appendChild(el('p', 'sk-show-note', '新版的场地、角色环境、热血态和铁索：关掉哪一项，哪一项就回到原来的做法。'));
             }
             panel.appendChild(el('p', 'sk-show-note', '标准：保留主体；沉浸：完整演出；极速：只留关键反馈。页面设置了「减少动态」时不播放动画。'));
         }
