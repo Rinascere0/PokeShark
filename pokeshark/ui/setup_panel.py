@@ -25,6 +25,9 @@ DRAWN_NOTE = "随机武将：开局按模式抽候选武将，你和电脑各选
 """What the line under the row of the heroes says while 随机武将 stands in the list (2026-12-29, the user's word:
 取消选将按钮，其效果由"随机武将"条目继承): a game whose hero is drawn asks the pick of heroes at the table
 (``engine/draft.py``) instead of laying its heroes out as it always did."""
+ARENA_NOTE = "擂台：这一局的 10 张候选卡从所选武将池抽出，双方轮流选走；暗牌的名字只有选走的人知道。"
+"""What the line says under the arena (擂台, 2026-12-31, the user's word: the pools and the packs stay on its set-up): its
+draft is the game's own, so no hero is named -- the candidates come from the pool chosen, its packs among them."""
 # (the marks of identity had two keys on the row of the role from the morning of 2026-12-29 -- 自动, 手动 --; since the user's second
 # word of that day the way is chosen among the settings of the game: ``SharkPage._settings_clicked``.  Nothing of them is here.)
 
@@ -164,6 +167,9 @@ class SetupPanel(QFrame):
         self.heroes = QComboBox()
         self.heroes.setMinimumWidth(300)
         hero_row.addWidget(self.heroes, 1)
+        self._hero_tail = QWidget()                # the slack of the row: under the arena (擂台) the list is off the
+        hero_row.addWidget(self._hero_tail, 1)     # page and the pools keep their own size (2026-12-31)
+        self._hero_tail.setVisible(False)
         # (the key 选将 stood here at the right of the list of heroes until 2026-12-29: the user's word of that day,
         # 取消选将按钮，其效果由"随机武将"条目继承 -- the drawn hero asks the pick of heroes now, a named one does not.)
         self.lbl_hero = WrappedLabel()
@@ -388,13 +394,21 @@ class SetupPanel(QFrame):
         self.roles.setEnabled(identities)
         if not identities:
             self.roles.setCurrentIndex(0)
-        # the arena (擂台) plays its draft all by itself (``engine/draft.py`` ``ArenaDraft``): the row of the
-        # heroes -- the pools and the list -- leaves the page (nothing is named here: ``setup`` says no hero)
-        self._hero_holder.setVisible(mode["id"] != "arena")
+        # the arena (擂台) plays its draft all by itself (``engine/draft.py`` ``ArenaDraft``): no hero is named --
+        # the list leaves the page (``setup`` says no hero), the pools and the packs stay (2026-12-31, the user's
+        # word: the candidates are drawn from what they hold, so the set-up keeps their choice)
+        arena = mode["id"] == "arena"
+        self.heroes.setVisible(not arena)
+        self.heroes.setEnabled(not arena)
+        self._hero_tail.setVisible(arena)
+        self._hero_changed()                       # the line under the row says what THIS mode's draft is
 
     def _hero_changed(self) -> None:
         hero = self._heroes.get(self.heroes.currentData())
         if hero is None:
+            if self._modes[self._chosen(self._mode_buttons)]["id"] == "arena":
+                self.lbl_hero.setText(ARENA_NOTE)   # the arena's draft deals the candidates from the pool chosen
+                return
             # 随机武将: the drawn hero asks the pick of heroes at the table (the key 选将 was its own until 2026-12-29)
             self.lbl_hero.setText(DRAWN_NOTE)
             return

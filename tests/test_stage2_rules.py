@@ -2816,6 +2816,39 @@ class Stage2RemainingMatrixTests(unittest.TestCase):
         self.assertEqual(engine.state.cards[shield].zone_id, "AI1.equipment")
         assert_card_zone_invariant(engine.state)
 
+    def test_spear_slash_colour_follows_its_two_cards(self) -> None:
+        """The 杀 of 丈八蛇矛 is red where both of its cards are red, black where both are black, and of no colour
+        where one is red and one is black (2026-12-31, the user's word): the shield reads the pair."""
+        engine = make_engine()
+        put_equipment(engine, "P1", "serpent_spear")
+        put_equipment(engine, "AI1", "renwang_shield")
+        initial_hp = engine._player("AI1").hp
+        red = put_hand(engine, "P1", "sha", suit="hearts")
+        black = put_hand(engine, "P1", "sha", suit="clubs")
+
+        submit(engine, ActionIntent("P1", skill_id="serpent_spear", cost_card_ids=(red, black),
+                                    target_ids=("AI1",)))
+
+        self.assertEqual(engine._player("AI1").hp, initial_hp - 1)   # of no colour: the shield does not stop it
+        self.assertEqual(engine._kill_uses["P1"], 1)
+        engine._kill_uses["P1"] = 0
+        second_black = put_hand(engine, "P1", "sha", suit="spades")
+        third_black = put_hand(engine, "P1", "sha", suit="clubs")
+
+        submit(engine, ActionIntent("P1", skill_id="serpent_spear", cost_card_ids=(second_black, third_black),
+                                    target_ids=("AI1",)))
+
+        self.assertEqual(engine._player("AI1").hp, initial_hp - 1)   # black: the shield stops it
+        engine._kill_uses["P1"] = 0
+        other_red = put_hand(engine, "P1", "sha", suit="diamonds")
+        another_black = put_hand(engine, "P1", "sha", suit="clubs")
+
+        submit(engine, ActionIntent("P1", skill_id="serpent_spear", cost_card_ids=(other_red, another_black),
+                                    target_ids=("AI1",)))
+
+        self.assertEqual(engine._player("AI1").hp, initial_hp - 2)   # red and black again: of no colour
+        assert_card_zone_invariant(engine.state)
+
     def test_frost_sword_has_no_prompt_without_cards_and_takes_a_single_card(self) -> None:
         empty = make_engine()
         put_equipment(empty, "P1", "frost_sword")

@@ -21,10 +21,14 @@ class Quanli(Skill):
         return ev.value
 
     def on_card_committed(self, g, ev) -> None:
-        """The first red 杀 of the turn is the one that deals one more: it is marked where it is committed."""
+        """The first red 杀 of the turn is the one that deals one more: it is marked where it is committed.  The two
+        cards of a 丈八蛇矛 stand for the 杀 together -- red where both are red, of no colour where one is red and
+        one is black (2026-12-31, the user's word) -- so the whole commit is read, not its first card."""
         if (ev.player != ev.who or not is_kill_kind(ev.kind) or ev.how != "use" or not ev.cards
-                or g.color(ev.cards[0]) != "red" or g.flag(ev.who, "quanli_red")):
+                or g.flag(ev.who, "quanli_red")):
             return
+        if {g.color(item) for item in ev.cards} != {"red"}:
+            return                      # of no colour (a mixed spear), or not red: not the raised one
         g.set_flag(ev.who, "quanli_red", ev.cards[0], until="turn")
 
     def mod_damage_amount(self, g, ev) -> int:

@@ -493,6 +493,19 @@ class EnvironmentRuleTests(unittest.TestCase):
     def test_psychic_terrain_holds_the_cards_that_deal_damage_outside_ones_own_turn(self) -> None:
         self.read("psychic_terrain")
 
+    def test_an_environment_card_recasts_whatever_it_is(self) -> None:
+        """重铸 is offered for every environment card (2026-12-27) and is legal however many seats its own use
+        names (2026-12-31, the user's word: 黑雾点击使用时红字报错「这一步不行」-- the page sends the recast the
+        card was offered, and the legality branch read the aura's missing target before it read the recast)."""
+        engine = scene()
+        haze, = give(engine, "P1", "haze")
+        hand = hand_count(engine, "P1")
+        play(engine, f"recast:{haze}")
+        self.assertEqual(hand_count(engine, "P1"), hand)               # the card goes for the top of the pile
+        self.assertEqual(zone(engine, haze), "discard_pile")
+        self.assertTrue([line for line in texts(engine) if "重铸【黑雾】" in line],
+                        [line for line in texts(engine) if "重铸" in line])
+
     def test_haze_keeps_a_characters_own_skills_from_raising_or_lowering_a_damage(self) -> None:
         self.read("haze")
 

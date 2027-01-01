@@ -236,7 +236,6 @@ class ActionBar(QFrame):
         self.lbl_hint.setText(plan.get("hint") or plan["context"])
         self.lbl_hint.setToolTip(plan["context"])
         self.lbl_detail.setText(plan.get("detail") or "")
-        self.lbl_detail.setVisible(bool(plan.get("detail")))
         for entry in plan["buttons"]:
             self._add(entry)
         self._share()
@@ -272,8 +271,10 @@ class ActionBar(QFrame):
         tallest = 0
         if self.lbl_hint.text():
             tallest = self.lbl_hint.taken(max(0, beside))
-        if not self.lbl_detail.isHidden():
-            tallest += 2 + self.lbl_detail.taken(max(0, beside))
+        # the line under the hint is reserved whole (2026-12-31, the user's word: 保持手牌栏高度不变，即黄色提示语
+        # 位置也不变，小字在它下方生成): it stands empty while nothing is said, and the hand does not move when
+        # what is chosen puts its words there
+        tallest += 2 + max(self.lbl_detail.taken(max(0, beside)), self.lbl_detail.fontMetrics().height())
         if not self.flow_box.isHidden():
             tallest = max(tallest, self.flow_box.height())
         if not self.lbl_note.isHidden():

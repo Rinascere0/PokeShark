@@ -566,13 +566,14 @@ class SkillRules(SkillKit):
         return self.hooked(*DAMAGE_HOOKS)
 
     def damage_gate(self, source_id: str | None, target_id: str, amount: int, card_id: str | None,
-                    damage_kind: DamageKind, nature: str, skill_id: str | None) -> AnyGenerator:
+                    damage_kind: DamageKind, nature: str, skill_id: str | None,
+                    cards: tuple[str, ...] = ()) -> AnyGenerator:
         """The skills have their say before damage is dealt: what it is (``damage_nature``), how much
         (``damage_amount``, then ``damage_fixed``), whether it is prevented outright (``damage_prevented``), and
         then what the ones that act before damage do (``before_damage``: they may change who deals it, to whom, how
         much and of what nature, or prevent it).  Returns the damage as it is dealt -- whose, to whom, how much, of
         what nature -- or None where it is not dealt."""
-        cards = (card_id,) if card_id else ()
+        cards = (card_id,) if card_id else tuple(cards)
         # ``start``: how much the damage was before any skill had a say (what 净体's may not be lowered below)
         said = dict(source=source_id, target=target_id, amount=amount, start=amount, cards=cards,
                     kind=CARD_OF_DAMAGE.get(damage_kind), damage_kind=damage_kind, by=skill_id)

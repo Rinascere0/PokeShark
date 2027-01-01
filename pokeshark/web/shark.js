@@ -53,6 +53,7 @@
     // desktop page writes (ui/setup_panel.py, ``DRAWN_NOTE``): the drawn hero asks the pick of heroes (2026-12-29,
     // the user's word: 取消选将按钮，其效果由"随机武将"条目继承)
     var DRAWN_NOTE = '随机武将：开局按模式抽候选武将，你和电脑各选一名（身份局先抽身份再选，主公先选，并额外抽3个传说宝可梦）。';
+    var ARENA_NOTE = '擂台：这一局的 10 张候选卡从所选武将池抽出，双方轮流选走；暗牌的名字只有选走的人知道。';
     // what a place of a 段 says of taking another, or one more, by what it chooses (presenter.CHANGE_OF_SORT / MORE_OF_SORT)
     var CHANGE_OF_SORT = {seats: HINT_CHANGE_SEAT, cards: HINT_CHANGE_CARD, one: HINT_CHANGE_ITEM},
         MORE_OF_SORT = {seats: HINT_ONE_MORE_SEAT, cards: HINT_ONE_MORE_CARD, one: ''};
@@ -636,7 +637,10 @@
         else view.answer = theOne ? {type: 'action', id: theOne.id} : null;
         view.useOn = theOne !== null;
         view.useTip = theOne ? actionWords(theOne) : '';
-        view.use = view.cancel = true;                                        // the two keys are always on the line in the play phase
+        view.cancel = true;
+        // the key that confirms stands where it has an answer (2026-12-31, the user's word: 在非法操作状态下，直接将
+        // 使用键不显示 -- presenter._plan_play)
+        view.use = view.useOn;
         view.cancelOn = !choice.isEmpty();
         view.end = true;
         view.targetable = targetable;
@@ -721,7 +725,7 @@
                     return {id: 'as_kind:' + kindId, text: kinds[kindId], card: null, look: '', checked: false, tip: ''};
                 });
                 view.buttons = menu;
-                view.answer = null; view.useOn = false; view.targetable = []; view.targeted = [];
+                view.answer = null; view.useOn = false; view.use = false; view.targetable = []; view.targeted = [];
                 view.hint = '选择当作哪种牌';
                 view.detail = menu.map(function (item) { return item.text; }).join('、');
             }
@@ -743,7 +747,7 @@
                     return {id: 'as_kind:' + kindId, text: plainKinds[kindId], card: null, look: '', checked: false, tip: ''};
                 });
                 view.buttons = menu;
-                view.answer = null; view.useOn = false; view.targetable = []; view.targeted = [];
+                view.answer = null; view.useOn = false; view.use = false; view.targetable = []; view.targeted = [];
                 view.hint = '选择当作哪种牌';
                 view.detail = menu.map(function (item) { return item.text; }).join('、');
             }
@@ -1029,7 +1033,8 @@
         });
         if (told !== null) {
             segmentWords(model, request, told, where, choice, view);
-            view.use = view.cancel = true;                                   // the two keys are always on the line in a prompt, a 段 too
+            view.cancel = true;
+            view.use = view.useOn;                                           // the key stands where 确定 answers (presenter._plan_prompt)
             view.decline = decline ? {type: 'choice', ids: [decline.id]} : null;   // 取消 is the whole 段 not used, picks and all
             view.cancelOn = decline !== null;
             view.cancelTip = decline ? decline.words : '';
@@ -1041,7 +1046,8 @@
             && (choice.chosen.length > 0 || decline === null);
         view.answer = view.useOn ? {type: 'choice', ids: choice.chosen.slice()} : null;
         view.useTip = view.useOn ? choice.chosen.map(function (optionId) { return labels[optionId]; }).join('；') : '';
-        view.use = view.cancel = true;                                        // the two keys are always on the line in a prompt
+        view.cancel = true;
+        view.use = view.useOn;                                                // the key stands where it answers (presenter._plan_prompt)
         view.decline = decline ? {type: 'choice', ids: [decline.id]} : null;
         view.cancelOn = decline !== null || (choice.chosen.length > 0 && !sameList(choice.chosen, [choice.default]));
         view.cancelTip = decline ? decline.words : '';
@@ -1867,10 +1873,8 @@
             packs: packs.map(function (item) { return [item.id, item.name, packsOn.indexOf(item.id) >= 0]; }),
             packNotes: packs.map(function (item) { return item.note || ''; }),
             // a key of a pack of cards is on the page beside any pool; one of a pack of heroes while it is their pool
-            // under the arena (擂台) the whole row of the heroes is off the page, its line of packs with it (the desktop's
-            // ``_hero_holder`` holds both): no pack is shown there
-            packShown: packs.map(function (item) { return !arena && !!pool && (pool.id === packsPool(form) || isCardPack(form, item.id)); }),
-            packsShown: !arena && !!packs.length && !!pool && (pool.id === packsPool(form) || packs.some(function (item) { return isCardPack(form, item.id); })),
+            packShown: packs.map(function (item) { return !!pool && (pool.id === packsPool(form) || isCardPack(form, item.id)); }),
+            packsShown: !!packs.length && !!pool && (pool.id === packsPool(form) || packs.some(function (item) { return isCardPack(form, item.id); })),
             heroes: [['', '随机武将']].concat(offered.map(function (item) {
                 return [item.id, item.kingdom_name + '\u3000' + item.name + '（' + item.hp + (item.half_heart ? '+½' : '') + '）'];
             })),
@@ -1881,8 +1885,8 @@
                               + hero.hp + ' 点体力' + (hero.half_heart ? ' + ½' : '')].concat(
                 hero.half_heart ? ['半心：开局选择一项——获得1点护甲，或增加1点体力上限；选择后半心消失。'] : []).concat(
                 hero.skills.map(function (skill) { return '【' + skill.name + '】' + (skill.lord ? '主公技，' : '') + skill.text; }))
-                : [DRAWN_NOTE],               // 随机武将: the drawn hero asks the pick of heroes (2026-12-29; the key 选将 was its own)
-            // the arena (擂台): its draft is the game's own -- the row of the heroes leaves the page (``drawSetup``)
+                : [arena ? ARENA_NOTE : DRAWN_NOTE],   // 随机武将 asks the pick; the arena (擂台) deals the candidates from the pool
+            // the arena (擂台): its draft is the game's own -- no hero is named (``drawSetup`` hides the list)
             pickForced: arena,
             seedTip: '留空就每局不同', warn: page.warn || page.status, start: '开始对局', lobby: !!page.embedded,
             // the key that opens the codex says its name (the codex's own, from the model); no key where the page has no codex
@@ -2507,6 +2511,17 @@
      *  what can be done with it without a skill, or, when only one skill can use it, that skill with it -- a card two of them
      *  are used as one is not put down alone (``clickCard`` looks that first).  What was down before gives way, the seats chosen
      *  with it included.  ``cardId`` is one of the cards that can be clicked now (``plan``'s ``clickable``). */
+    var WHOLE_TRICKS = ['arrows', 'harvest', 'barbarians', 'peach_garden'];
+    /** The tricks that name every seat they are for by rule -- 万箭齐发, 五谷丰登, 南蛮入侵, 桃园结义.  A click on the
+     *  card uses one at once (2026-12-31, the user's word): no seat is asked, and none of them has another way
+     *  (presenter.WHOLE_TRICKS, _whole_trick). */
+    function wholeTrick(model, answer) {
+        if (!answer || answer.type !== 'action' || answer.targets) return false;
+        var action = model.request.actions.find(function (item) { return item.id === answer.id; }) || null;
+        return action !== null && !action.targets.length && action.card !== null && action.card !== undefined
+            && WHOLE_TRICKS.indexOf(action.card.kind) >= 0;
+    }
+
     function cardDown(model, choice, cardId) {
         var request = model.request;
         var view = plan(model, choice);                       // puts the choice right, and says in what order the skills stand
@@ -2638,6 +2653,12 @@
             choice.targets = [];
         } else {
             cardDown(model, choice, cardId);
+            // the whole tricks are used the moment the card is clicked (2026-12-31, the user's word --
+            // presenter.click_card): 使用 would send this very answer
+            view = plan(model, choice);
+            if (!view.buttons.length && view.answer !== null && wholeTrick(model, view.answer)) {
+                return this.cameTo(view.answer);
+            }
         }
         return this.cameTo(null);
     };
@@ -9915,7 +9936,6 @@
         else if (act === 'codex-go') client.codexGo({tab: target.dataset.tab, group: target.dataset.group, entry: target.dataset.entry}, true);
         else if (act === 'codex-list') client.codexGo(client.codexView, false);
         else if (act === 'field') this.peek(FIELD_PEEK + target.dataset.id);     // the box of an environment over the whole table
-        else if (act === 'peek-shut') this.peekShut();
         // (the box of a card had a 关闭 key of its own until 2026-12-31: the user's word -- a tap outside the box
         // shuts it, and that is the one way)
         else if (act === 'again') client.again();
@@ -9972,14 +9992,11 @@
             return;
         }
         peek.replaceChildren();
-        var head = el('div', 'sk-peek-head');
-        var shut = button('sk-shut sk-peek-shut', 'peek-shut', '关闭');
-        shut.title = TIPS.shut;
-        if (target.field) {
+        var head = el('div', 'sk-peek-head');       // (no key of its own since 2026-12-31, the user's word -- the box
+        if (target.field) {                         // shuts by a tap anywhere outside it, as the card's words do)
             var item = target.field;
             head.appendChild(el('span', 'sk-peek-name is-environment', item.name));
             head.appendChild(el('span', 'sk-peek-kingdom', item.slot));
-            head.appendChild(shut);
             peek.appendChild(head);
             peek.appendChild(el('div', 'sk-peek-skill', item.tip));
         } else {
@@ -9994,7 +10011,6 @@
                 head.appendChild(el('span', 'sk-peek-role' + (seat.role_name ? '' : mark.how === AUTO ? ' is-auto' : ' is-manual'),
                                     seat.role_name || markWords(mark)));
             }
-            head.appendChild(shut);
             peek.appendChild(head);
             // what the automatic marks believe of the seat: a line under its name
             var believed = beliefsWords(seat.beliefs);
@@ -10444,10 +10460,11 @@
         nodes.setupStats.textContent = reading.stats;
         nodes.setupRoles.disabled = !reading.rolesOn;
         nodes.setupHeroes.value = reading.heroes[reading.hero][0];
-        nodes.setupHeroesRow.hidden = reading.pickForced;   // the arena (擂台): no hero of one's own to name
+        // the arena (擂台): no hero is named -- the list leaves the page, the pools and the packs stay on it
+        nodes.setupHeroes.hidden = !!reading.pickForced;
+        nodes.setupHeroes.disabled = !!reading.pickForced;
         nodes.setupRoles.value = reading.roles[reading.role][0];
         var heroNote = nodes.setupHero;
-        heroNote.hidden = !!reading.pickForced;          // …nor a word of how one is drawn: that is the other modes' rule
         heroNote.replaceChildren();
         reading.heroNote.forEach(function (line) {
             var paragraph = el('p', 'sk-hero-line');
@@ -10470,7 +10487,7 @@
         // the packs of the wild kingdom, and what the mouse says of each; the row is on the page while it is the pool
         // they belong to that is drawn from
         if (nodes.setupPacksRow) {
-            nodes.setupPacksRow.hidden = !!reading.pickForced || !reading.packsShown;     // the arena: the row is the hero row's
+            nodes.setupPacksRow.hidden = !reading.packsShown;
             reading.packs.forEach(function (item, index) {
                 this.setOn(nodes.setupPacks[index], item[2]);
                 nodes.setupPacks[index].title = reading.packNotes[index];
@@ -11169,7 +11186,6 @@
             nodes.hint.textContent = bar.hint || bar.context;
             nodes.hint.title = bar.context;
             nodes.detail.textContent = bar.detail || '';
-            nodes.detail.hidden = !bar.detail;
             nodes.flow.replaceChildren();
             var drawn = 0, page = this;
             bar.buttons.forEach(function (option) {

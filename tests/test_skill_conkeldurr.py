@@ -58,6 +58,65 @@ class QuanliTests(SkillCase):
         self.assertEqual(self.hp(engine, "AI1"), 3)
         self.told(engine, mark, "曹操使用【杀】", "修缮老头受到曹操造成的1点杀伤害，体力降至3")
 
+    def _drive_once(self, engine, prefix: str) -> None:
+        """One action is resolved and the engine stops at the next request: what follows is not answered, for
+        answering it would play the turns that come after on their own, and the test pins the blow alone."""
+        action = next(item for item in engine.available_actions("P1") if item.action_id.startswith(prefix))
+        engine._generator = engine._resolve_intent(action.intent)
+        engine._drive(engine._generator)
+
+    def _spear_scene(self, first_suit: str, second_suit: str) -> tuple:
+        engine = self.scene(DUEL)
+        self.clear_hand(engine)
+        self.equip(engine, "P1", "serpent_spear")
+        first, = self.give(engine, "P1", "sha", suit=first_suit)
+        second, = self.give(engine, "P1", "sha", suit=second_suit)
+        self.clear_hand(engine, "AI1")
+        return engine, first, second
+
+    def test_a_spear_kill_of_two_red_cards_is_the_raised_one(self) -> None:
+        engine, first, second = self._spear_scene("hearts", "diamonds")
+        mark = len(self.texts(engine))
+        self._drive_once(engine, f"skill:serpent_spear:{first}:{second}:")
+        self.assertEqual(self.hp(engine, "AI1"), 2)
+        self.told(engine, mark, "修缮老头发动丈八蛇矛", "曹操受到修缮老头造成的2点杀伤害，体力降至2")
+
+    def test_a_spear_kill_of_a_red_and_a_black_card_has_no_colour(self) -> None:
+        engine, first, second = self._spear_scene("hearts", "clubs")
+        mark = len(self.texts(engine))
+        self._drive_once(engine, f"skill:serpent_spear:{first}:{second}:")
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.told(engine, mark, "曹操受到修缮老头造成的1点杀伤害，体力降至3")
+
+    def test_a_spear_kill_of_two_black_cards_is_not_raised(self) -> None:
+        engine, first, second = self._spear_scene("clubs", "spades")
+        mark = len(self.texts(engine))
+        self._drive_once(engine, f"skill:serpent_spear:{first}:{second}:")
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.told(engine, mark, "曹操受到修缮老头造成的1点杀伤害，体力降至3")
+
+    def test_only_the_first_kill_of_the_turn_is_raised_whatever_it_was(self) -> None:
+        engine, first, second = self._spear_scene("hearts", "diamonds")
+        self._drive_once(engine, f"skill:serpent_spear:{first}:{second}:")   # the raised one
+        self.assertEqual(self.hp(engine, "AI1"), 2)
+        engine._player("AI1").hp = 4
+        red, = self.give(engine, "P1", "sha", suit="hearts")
+        mark = len(self.texts(engine))
+        self._drive_once(engine, f"play:kill:{red}:")
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.told(engine, mark, "曹操受到修缮老头造成的1点杀伤害，体力降至3")
+        engine, _, _ = self._spear_scene("hearts", "diamonds")
+        red, = self.give(engine, "P1", "sha", suit="hearts")
+        self._drive_once(engine, f"play:kill:{red}:")                        # the raised one
+        self.assertEqual(self.hp(engine, "AI1"), 2)
+        engine._player("AI1").hp = 4
+        first, = self.give(engine, "P1", "sha", suit="hearts")
+        second, = self.give(engine, "P1", "sha", suit="diamonds")
+        mark = len(self.texts(engine))
+        self._drive_once(engine, f"skill:serpent_spear:{first}:{second}:")
+        self.assertEqual(self.hp(engine, "AI1"), 3)
+        self.told(engine, mark, "曹操受到修缮老头造成的1点杀伤害，体力降至3")
+
     def test_a_black_damage_card_reaches_the_seat_across(self) -> None:
         engine = self.scene(FIVE)
         self.clear_hand(engine)
