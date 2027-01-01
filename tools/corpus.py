@@ -279,9 +279,12 @@ def cmd_compare(args) -> int:
 def cmd_one(args) -> int:
     engine = Engine(args.tree, args.engine, args.data)
     pool = '' if args.hero else args.pool
+    # the seat's identity comes from the scenario too (PENDING 90): a key of the corpus read out and replayed with
+    # --mode/--difficulty/--seed alone was another game of the same seed, the person's identity not the recorded one
+    drawn = engine.scenario(args.mode, args.seed - args.base_seed, args.base_seed, pool)
     scenario = {'mode': args.mode, 'difficulty': args.difficulty, 'seed': args.seed,
-                'hero': args.hero or engine.scenario(args.mode, args.seed - args.base_seed, args.base_seed, pool)['hero'],
-                'identity': args.identity or None, 'pool': args.pool}
+                'hero': args.hero or drawn['hero'],
+                'identity': args.identity or drawn['identity'], 'pool': args.pool}
     record = engine.play(scenario)
     with open(args.dump, 'w', encoding='utf-8') as out:
         json.dump(canonical(record), out, ensure_ascii=False, indent=1)

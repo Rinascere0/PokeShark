@@ -105,7 +105,6 @@ class SetupPanel(QFrame):
             button = QPushButton(mode["name"])
             button.setCheckable(True)
             button.setProperty("id", mode["id"])
-            button.setMinimumHeight(34)
             self._mode_buttons.addButton(button, self._id(mode["id"]))
             grid.addWidget(button, index // 3, index % 3)
             button.toggled.connect(lambda _on=False: self._mode_changed())
@@ -127,7 +126,6 @@ class SetupPanel(QFrame):
             button = QPushButton(difficulty["name"])
             button.setCheckable(True)
             button.setProperty("id", difficulty["id"])
-            button.setMinimumHeight(34)
             self._difficulty_buttons.addButton(button, self._id(difficulty["id"]))
             difficulty_row.addWidget(button)
 
@@ -165,7 +163,6 @@ class SetupPanel(QFrame):
             button = QPushButton(pool["name"])
             button.setCheckable(True)
             button.setProperty("id", pool["id"])
-            button.setMinimumHeight(34)
             button.setToolTip(pool["note"])
             self._pool_buttons.addButton(button, self._id(pool["id"]))
             hero_row.addWidget(button)
