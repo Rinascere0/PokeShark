@@ -864,6 +864,8 @@ class GameEngine(EnvironmentRules, SkillRules):
             # a skill makes every such card of the hand another kind (全力: a card that deals damage is a 杀)
             return self.card_kind_legal(intent.actor_id, intent.card_id, played_as, intent)
         if definition.category is CardCategory.ENVIRONMENT:
+            if intent.choice == "recast":
+                return not intent.target_ids   # the recast is offered unconditionally (2026-12-27); it names nobody
             return self._environment_intent_ok(intent.actor_id, definition.kind_id, intent.target_ids)
         if definition.kind_id == "rapid_spin":
             return not intent.target_ids and self.environment_cleared_by_spin(intent.actor_id)
@@ -2006,7 +2008,8 @@ class GameEngine(EnvironmentRules, SkillRules):
                                               active_play=counted,
                                               liuli_resolved=liuli_resolved,
                                               card_color_override=card_color_override, by=by,
-                                              virtual_card=virtual_card, nature=nature, drunk=drunk)
+                                              virtual_card=virtual_card, nature=nature, drunk=drunk,
+                                              virtual_cards=tuple(material_ids) if virtual_card else ())
         elif CARD_KIND_BY_ID[display_kind].category is CardCategory.ENVIRONMENT:
             # an environment card (万象天境): no judgement and no window of 无懈可击; a hazard and an aura are heard of
             # as naming their character (掌声), and the card is set in its slot
@@ -2140,9 +2143,12 @@ class GameEngine(EnvironmentRules, SkillRules):
     def _resolve_kill(self, source_id: str, target_id: str, card_id: str | None, *, active_play: bool,
                       locked_followup: bool = False, card_color_override: str | None = None,
                       virtual_card: bool = False, liuli_resolved: bool = False,
-                      by: str | None = None, nature: str | None = None, drunk: bool = False) -> Generator[Any, Any, None]:
+                      by: str | None = None, nature: str | None = None, drunk: bool = False,
+                      virtual_cards: tuple[str, ...] = ()) -> Generator[Any, Any, None]:
         """A 杀 is used on a target.  ``drunk``: the 酒 its user drank strengthens this one (one more of damage).  ``by``: the skill the 杀 was used by (None: a card of the hand).
-        ``nature``: the nature of its damage where a skill deemed the 杀 and said it (None: as the card says)."""
+        ``nature``: the nature of its damage where a skill deemed the 杀 and said it (None: as the card says).
+        ``virtual_cards``: the cards a virtual 杀 (丈八蛇矛's two) stands for -- they are what its damage is told
+        to have been dealt by, so a skill can tell that 杀 apart (2026-12-31, the user's word on 全力)."""
         if self.finished or not self._player(target_id).alive:
             return
         if active_play and source_id == self.state.current_player_id and self.state.phase is GamePhase.PLAY:
@@ -2250,7 +2256,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                 self._append_log(f"古锭刀：{self._hero_name(target)}没有手牌，伤害+1。")
             yield from self._damage(source_id, actual_target_id, amount,
                                     None if virtual_card else card_id, damage_kind=DamageKind.KILL, skill=by,
-                                    nature=nature)
+                                    nature=nature, harm_cards=virtual_cards)
             return
 
         axe_id = self._equipment_id(source_id, "axe")
@@ -2314,7 +2320,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                     yield from self._resolve_kill(source_id, actual_target_id, first,
                                                   active_play=active_play, locked_followup=True,
                                                   card_color_override=self._response_virtual_colors[first],
-                                                  virtual_card=True)
+                                                  virtual_card=True, virtual_cards=materials)
                     self._discard_response_materials(first)
                 elif answer and answer.startswith("continue:"):
                     follow_card = answer.split(":", 1)[1]
@@ -2816,7 +2822,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                 if not response:
                     yield from self._resolve_kill(lord_id, target_id, used_card, active_play=True,
                                                   card_color_override=self._response_virtual_colors.get(used_card),
-                                                  virtual_card=virtual)
+                                                  virtual_card=virtual, virtual_cards=materials if virtual else ())
                     self._discard_response_materials(used_card)
                     return used_card, provider.player_id
                 return used_card, provider.player_id
@@ -3019,7 +3025,8 @@ class GameEngine(EnvironmentRules, SkillRules):
             virtual = used_card in self._response_virtual_colors
             yield from self._resolve_kill(wielder_id, target_id, used_card, active_play=False,
                                           card_color_override=self._response_virtual_colors.get(used_card),
-                                          virtual_card=virtual)
+                                          virtual_card=virtual,
+                                          virtual_cards=(used_card, *self._response_extra_materials.get(used_card, ())) if virtual else ())
             self._discard_response_materials(used_card)
             return
         weapon_id = weapons[0]
@@ -3223,9 +3230,11 @@ class GameEngine(EnvironmentRules, SkillRules):
                 yield from self.fire("cards_obtained", only=source_id, cards=(card_id,), how="skill")
 
     def _damage(self, source_id: str | None, target_id: str, amount: int, card_id: str | None, *, damage_kind: DamageKind,
-                nature: str | None = None, skill: str | None = None, _transmitted: bool = False) -> Generator[Any, Any, None]:
+                nature: str | None = None, skill: str | None = None, _transmitted: bool = False,
+                harm_cards: tuple[str, ...] = ()) -> Generator[Any, Any, None]:
         """Damage is dealt.  ``nature``: ordinary (None), fire or thunder; 闪电 is thunder.  ``skill``: the skill that
-        dealt it.  ``_transmitted``: a blow the chain carried, which carries no further."""
+        dealt it.  ``_transmitted``: a blow the chain carried, which carries no further.  ``harm_cards``: the cards
+        the blow stands for where it is not one card (a 丈八蛇矛's 杀 of two)."""
         if self.finished:
             return
         target = self._player(target_id)
@@ -3240,19 +3249,22 @@ class GameEngine(EnvironmentRules, SkillRules):
         if nature is None:
             nature = "thunder" if damage_kind is DamageKind.LIGHTNING else "normal"
         yield from self._event("damage", source_id, self._damage_inner(source_id, target_id, amount, card_id, damage_kind,
-                                                                      nature, skill, _transmitted=_transmitted))
+                                                                      nature, skill, _transmitted=_transmitted,
+                                                                      harm_cards=harm_cards))
 
     def _damage_inner(self, source_id: str | None, target_id: str, amount: int, card_id: str | None, damage_kind: DamageKind,
-                      nature: str = "normal", skill: str | None = None, *, _transmitted: bool = False) -> Generator[Any, Any, None]:
+                      nature: str = "normal", skill: str | None = None, *, _transmitted: bool = False,
+                      harm_cards: tuple[str, ...] = ()) -> Generator[Any, Any, None]:
         target = self._player(target_id)
         source = self._player(source_id) if source_id else None
         harm = card_id                          # what dealt the damage (``card_id`` is a loop's name further down)
-        cards = (harm,) if harm else ()
+        cards = (harm,) if harm else tuple(harm_cards)
         if self._hooked_damage():
             # the skills have their say before the damage is dealt: it may be more, less, of another nature, dealt
             # to another player, or not at all
             yield from self.settle()
-            outcome = yield from self.damage_gate(source_id, target_id, amount, harm, damage_kind, nature, skill)
+            outcome = yield from self.damage_gate(source_id, target_id, amount, harm, damage_kind, nature, skill,
+                                                  cards=cards)
             if outcome is None or self.finished or not self._player(target_id).alive:
                 return
             source_id, target_id, amount, nature = outcome
@@ -3604,6 +3616,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         player.bench_hero_ids = player.bench_hero_ids[1:]
         if disguise := self.state.disguise_by_hero.get(hero_id):
             player.flags["disguise"] = disguise
+        self._skills_dirty = True        # the seat's skills are another hero's now: the listeners stand until told again
         self._append_log(f"{fallen}被击败！{self._hero_name(player)}替其上场。")
 
     def _player_dies(self, player_id: str, killer_id: str | None) -> Generator[Any, Any, None]:

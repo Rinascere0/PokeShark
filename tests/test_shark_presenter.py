@@ -3101,7 +3101,7 @@ class ChoiceTests(unittest.TestCase):
         plan = presenter.plan(model, choice)
         self.assertEqual((plan["word"], plan["use"], plan["useOn"], plan["cancelOn"], plan["cancelTip"], plan["decline"],
                           plan["targetable"], plan["tray"]),
-                         ("弃置", True, False, True, "取消", K(["pass"]), [], None))
+                         ("弃置", False, False, True, "取消", K(["pass"]), [], None))
         self.assertIsNone(presenter.use(model, choice))                 # nothing chosen: the key sends no empty choice
         self.assertEqual(said(model, choice),
                          S("剑刃　弃置一张其他牌，然后选择一项：此杀对其中一名目标伤害+1，或此杀不计次数（次数用尽亦可）。",
@@ -3178,7 +3178,7 @@ class ChoiceTests(unittest.TestCase):
                 choice.sync(model)
                 plan = presenter.plan(model, choice)
                 self.assertEqual((plan["word"], plan["use"], plan["useOn"], plan["cancelOn"], plan["cancelTip"], plan["decline"],
-                                  shown(plan), plan["tray"]), ("弃置", True, False, True, "取消", K(["pass"]), [], None))
+                                  shown(plan), plan["tray"]), ("弃置", False, False, True, "取消", K(["pass"]), [], None))
                 self.assertIsNone(presenter.use(model, choice))                  # nothing chosen: no empty choice is sent
                 self.assertIsNone(presenter.click_card(model, choice, first_id))
                 self.assertEqual((choice.chosen, presenter.plan(model, choice)["useOn"], presenter.use(model, choice)),
@@ -3307,7 +3307,7 @@ class ChoiceTests(unittest.TestCase):
         plan = presenter.plan(stance, choice)
         self.assertEqual((plan["word"], plan["use"], plan["useOn"], plan["cancelOn"], plan["cancelTip"], plan["decline"],
                           shown(plan), plan["tray"]),
-                         ("确定", True, False, True, "不发动", K(["pass"]),
+                         ("确定", False, False, True, "不发动", K(["pass"]),
                           [("jianzi", "获得【剑姿】", False), ("dunzi", "获得【盾姿】", False)], None))
         self.assertEqual(said(stance, choice),
                          S("战姿　准备阶段，可选择剑姿或盾姿。", active="zhanzi",
@@ -3659,17 +3659,19 @@ class ChoiceTests(unittest.TestCase):
         # plain 杀 too; the 段's shape is what it was
 
         # the two keys stand on the page at every step of a 段 (2026-12-21: the pictures of the first draft showed none --
-        # the branch of the 段 came back before the line that puts them there, and no reading was compared with a page)
+        # the branch of the 段 came back before the line that puts them there, and no reading was compared with a page);
+        # since 2026-12-31 the key that confirms stands only where it answers (the user's word: 在非法操作状态下，直接将
+        # 使用键不显示): the 段 whole and only then
         choice = presenter.Choice()
         choice.sync(model)
-        for step in (None, "card", "seat"):
+        for step, whole in ((None, False), ("card", False), ("seat", True)):
             if step == "card":
                 presenter.click_card(model, choice, card(model, "火杀")["id"])
             elif step == "seat":
                 presenter.click_seat(model, choice, "AI4")
             with self.subTest(after=step):
                 plan = presenter.plan(model, choice)
-                self.assertEqual((plan["use"], plan["word"], plan["cancel"]), (True, "使用", True))
+                self.assertEqual((plan["use"], plan["word"], plan["cancel"]), (whole, "使用", True))
         self.walk(model, [
             (lambda m, c: None, None,
              S("英勇　将一张【杀】当【决斗】使用。", "yingyong", clickable=["火杀♥10", "雷杀♠6", "杀♣5"],
@@ -4258,20 +4260,19 @@ class DragTests(unittest.TestCase):
         choice.sync(model)
         return choice
 
-    def test_a_whole_target_trick_clicked_is_down_and_使用_sends_it_in_a_real_game(self) -> None:
-        """The click on 万箭齐发 chooses it and nothing more; the model of the game no longer carries ``whole`` on an action."""
+    def test_a_whole_target_trick_is_used_the_moment_its_card_is_clicked(self) -> None:
+        """万箭齐发 names every seat it is for by rule: the click uses it (2026-12-31, the user's word: 它默认就是
+        全体目标，不应该需要手动选择) -- until 2026-12-25 the click chose it and 「使用」 sent it."""
         model = self.arrows
         self.assertTrue(all("whole" not in action for action in model["request"]["actions"]))
         whole = card(model, "万箭齐发")["id"]
         self.walk(model, [
             (lambda m, c: None, None,
              S(presenter.PLAYING, clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"])),
-            (lambda m, c: presenter.click_card(m, c, whole), None,
+            (lambda m, c: presenter.click_card(m, c, whole), A("play:arrows:card:hearts_A_standard_2"),
              S("已选【万箭齐发】：点「使用」", cards=["万箭齐发♥A"], clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"],
                answer=A("play:arrows:card:hearts_A_standard_2"))),
             (lambda m, c: presenter.use(m, c), A("play:arrows:card:hearts_A_standard_2"), SAME),
-            (lambda m, c: presenter.click_card(m, c, whole), None,
-             S(presenter.PLAYING, clickable=["雷杀♠5", "万箭齐发♥A", "藤甲♣2"], dim=["闪♥2"])),
         ])
 
     def walk(self, model: dict, steps) -> presenter.Choice:
@@ -4735,9 +4736,12 @@ class ArtTests(unittest.TestCase):
         said = set()
         for setup in (GAME, dict(mode="duel", difficulty="medium", seed=BASE_SEED), dict(mode="two_heroes", difficulty="hard", seed=5)):
             for model, request, _ in walk(Table(TableSetup(**setup), presentation=True, pace=lambda kind: 1), self.theme):
+                if request is None:
+                    continue
+                said.add(presenter.confirm_word(model["request"]))    # what the key would say where it stands
+                # the key stands only where it answers now (2026-12-31, the user's word: 在非法操作状态下，直接将使用键不显示)
                 plan = presenter.plan(model, presenter.Choice())
-                if plan["use"]:
-                    said.add(plan["word"])
+                self.assertFalse(plan["use"] and not plan["useOn"])
         self.assertEqual(said, {"使用", "弃置", "确定"})
 
 
