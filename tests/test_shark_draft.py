@@ -521,11 +521,13 @@ class ArenaGameTests(unittest.TestCase):
         self.assertEqual(ai.bench_hero_ids, ("xatu",))
         self.assertTrue(ai.alive)
         self.assertEqual((ai.hp, ai.max_hp), (3, 3))            # the next hero enters at its own full vigour
-        self.assertEqual(list(state.zones[ai.hand_zone_id].card_ids), hand)   # the hand stays its player's
+        new_hand = list(state.zones[ai.hand_zone_id].card_ids)
+        self.assertEqual(len(new_hand), 4)                      # the hand is dealt anew at four (2027-01-03, PENDING 180)
+        self.assertFalse(any(card_id in hand for card_id in new_hand))   # the fallen one's hand went with it
         self.assertFalse(state.zones[ai.equipment_zone_id].card_ids)
         self.assertFalse(state.zones[ai.judgment_zone_id].card_ids)
         self.assertFalse(engine.finished)
-        self.assertIn("长尾怪手被击败！巨钳螳螂替其上场。", [log.text for log in engine.logs])
+        self.assertIn("长尾怪手被击败！巨钳螳螂替其上场，重摸4张手牌。", [log.text for log in engine.logs])
         engine._kill_player("AI1", "P1")
         engine._kill_player("AI1", "P1")
         self.assertFalse(ai.alive)
