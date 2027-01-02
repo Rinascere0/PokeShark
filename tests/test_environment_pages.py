@@ -39,7 +39,7 @@ FIVE = dict(mode="five_player_identity", difficulty="medium", hero="xatu", hero_
 DUEL = dict(mode="duel", difficulty="hard", hero="guanyu", hero_pool="standard+C01")
 STANDING = (("snowscape", "AI2", None), ("electric_terrain", "P1", None), ("spikes", "AI3", "P1"),
             ("stealth_rock", "P1", "AI2"), ("sticky_web", "P1", "AI3"), ("haze", "P1", "AI1"),
-            ("heal_bell", "AI2", "AI4"))
+            ("light_screen", "AI2", "AI4"))
 """What stands in the model of five: the weather and the terrain over the whole table, a hazard over three seats
 (P1's own among them) and an aura over two, one of them over a seat whose hazard there is none."""
 
@@ -180,7 +180,7 @@ class ModelTests(T.unittest.TestCase):
                          [("hazard", "钉子", "spikes", "撒菱", "修缮老头", "P1", 2)])
         self.assertEqual([(item["kind"], item["name"]) for item in local["AI1"]], [("haze", "黑雾")])
         ai4 = local["AI4"]
-        self.assertEqual([(item["kind"], item["name"], item["turns"]) for item in ai4], [("heal_bell", "治愈铃声", 1)])
+        self.assertEqual([(item["kind"], item["name"], item["turns"]) for item in ai4], [("light_screen", "光墙", 1)])
         # the chips of a seat, one for each environment over it, each with its id, its kind and its tip
         for seat_id, (slot, kind) in (("P1", ("hazard", "撒菱")), ("AI1", ("aura", "黑雾"))):
             seat = by_id[seat_id]

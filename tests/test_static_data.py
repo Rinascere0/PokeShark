@@ -103,10 +103,11 @@ class CardCatalogTests(unittest.TestCase):
                 self.assertEqual(ex, [expected[2]] if expected[2] else [], f"{suit.value} {rank} EX")
                 self.assertEqual({card.point for card in cards}, {standard[0].point})
 
-        # the 32 kinds of the rules as they were taken over, the 军争 deck's 11 (2026-12-23) and the 18 of the pack 万象天境
-        # (16 environments and the two tricks that clear them, 2026-12-23): the prints of the pack are in no deck that names no
-        # pack (``tests/test_environment_data.py``)
-        self.assertEqual(len(CARD_KINDS), 61)
+        # the 32 kinds of the rules as they were taken over, the 军争 deck's 11 (2026-12-23) and the 23 of the pack 万象天境
+        # (16 environments and the two tricks that clear them, 2026-12-23; since 2027-01-03 19 environments -- the four auras
+        # 顺风, 水流环, 光墙 and 反射壁 came, 治愈铃声 became a trick -- and four tricks): the prints of the pack are in no deck
+        # that names no pack (``tests/test_environment_data.py``)
+        self.assertEqual(len(CARD_KINDS), 66)
 
 
 class HeroCatalogTests(unittest.TestCase):

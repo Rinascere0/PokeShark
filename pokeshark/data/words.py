@@ -16,6 +16,7 @@ DAMAGE_KIND_LABELS = {
     "lightning": "闪电",
     "fire_attack": "火攻",
     "skill": "技能",
+    "environment": "环境",
 }
 
 KILL_REASON_LABELS = {

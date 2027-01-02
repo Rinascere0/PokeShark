@@ -147,9 +147,12 @@ class ServeTests(unittest.TestCase):
         self.assertEqual(sorted(theme.art["card"])[:4], ["arrows", "axe", "bagua_formation", "baiyin_lion"])
         self.assertEqual(sorted(set(theme.art["card"]) & {"defog", "rapid_spin"}), ["defog", "rapid_spin"])
         pack = {card.kind_id for card in card_data.C01_DEFINITIONS}
-        self.assertEqual((len(pack), sorted(pack)[:3]), (18, ["defog", "electric_terrain", "grassy_terrain"]))
+        self.assertEqual((len(pack), sorted(pack)[:3]), (23, ["aqua_ring", "defog", "electric_terrain"]))
+        # every kind has its picture save the five of 2027-01-03, for which the user has given no face yet (paper cards)
+        undrawn = {"aqua_ring", "light_screen", "reflect", "substitute", "tailwind"}
         self.assertEqual(sorted(kind.kind_id for kind in card_data.CARD_KINDS if kind.kind_id in theme.art["card"]),
-                         sorted(kind.kind_id for kind in card_data.CARD_KINDS))
+                         sorted(kind.kind_id for kind in card_data.CARD_KINDS if kind.kind_id not in undrawn))
+        self.assertEqual([game_server.art_file(f"art/card/{kind}.png") for kind in sorted(undrawn)], [None] * 5)
         self.assertEqual(len(theme.art["hero"]), len(hero_data.STANDARD_HEROES))     # the wild kingdom has no portraits yet
         # the table is the UI kit's picture since 2026-12-20 (``art/table.png``), and the frames of the keys are gone with the kit
         for address in ("art/table.png", "art/card/tao.png", "art/hero/guanyu.png", "art/card_back.png", "art/display.ttf"):

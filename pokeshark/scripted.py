@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import random
 
-SHAPE_PROMPTS = frozenset({"axe_payment", "ganglie"})   # pass, take the damage, or discard two different cards
+SHAPE_PROMPTS = frozenset({"axe_payment", "ganglie", "environment_aqua_ring"})   # pass, take the damage, or discard two different cards
 PLAYS_PER_TURN = 10                                     # a stop, in case a rule would let a player go round and round
 
 

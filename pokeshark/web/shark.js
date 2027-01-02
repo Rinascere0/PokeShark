@@ -3233,6 +3233,11 @@
         steal: {atEffect: 'pull'},
         defog: {centre: 'wind'},
         rapid_spin: {self: 'wind'},
+        // 治愈铃声, a trick since 2027-01-03 (an aura until then, ``flower`` over the seat it stood on): the same flower
+        // once over the seat the bell is for; what it takes off that seat goes as 除雾's does (``Show.cleared``)
+        heal_bell: {mark: 'flower'},
+        // 替身 has no show of its own (2027-01-03): the general sign of a trick
+        substitute: {centre: 'card_summon'},
         // -- the environments (the design's 6): the weather and the terrain stand on the canvas behind the cards; a hazard
         // and an aura over one seat
         sunny_day: {weather: true}, rain_dance: {weather: true}, sandstorm: {weather: true}, snowscape: {weather: true},
@@ -3240,8 +3245,11 @@
         misty_terrain: {terrain: true},
         spikes: {over: 'seal', hazard: true}, stealth_rock: {over: 'seal', hazard: true},
         toxic_spikes: {over: 'seal', hazard: true}, sticky_web: {over: 'fog', hazard: true},
-        haze: {over: 'fog', aura: true}, mist: {over: 'fog', aura: true},
-        safeguard: {over: 'armor', aura: true}, heal_bell: {over: 'flower', aura: true},
+        haze: {over: 'fog', aura: true}, mist: {over: 'fog', aura: true}, safeguard: {over: 'armor', aura: true},
+        // the four auras of 2027-01-03 (the user's new texts of the pack): the second pack has no picture of them yet
+        // (``SLOT_SHAPE``), and what is played as one comes to stand is the first kit's
+        tailwind: {over: 'wind', aura: true}, aqua_ring: {over: 'water', aura: true},
+        light_screen: {over: 'armor', aura: true}, reflect: {over: 'armor', aura: true},
         // -- a card that has no show of its own: the general sign of a trick at the middle of the stage
         '*': {centre: 'card_summon'}
     };
@@ -4973,7 +4981,10 @@
     var FX_SWEEP_MS = 480, FX_SWEEP_IN = 0.45;
     var SLOT_PLACE = {stealth_rock: [0.5, 0.207, 's', 0.99, 's', 0.93], spikes: [0.5, 0.84, 'w', 1.12, 's', 0.92],
                       toxic_spikes: [0.5, 0.84, 'w', 1.12, 's', 0.92], sticky_web: [0.31, 0.31, 's', 0.78, 's', 0.78],
-                      haze: [0.5, 0.5, 'w', 1.08, 'h', 1.16], mist: [0.5, 0.5, 'w', 1.18, 'h', 1.18], heal_bell: [0.5, 0.5, 'w', 1.10, 'h', 1.18]};
+                      haze: [0.5, 0.5, 'w', 1.08, 'h', 1.16], mist: [0.5, 0.5, 'w', 1.18, 'h', 1.18],
+                      /* the four auras of 2027-01-03: laid as 白雾 is until the pack lays them (no picture of them yet) */
+                      tailwind: [0.5, 0.5, 'w', 1.18, 'h', 1.18], aqua_ring: [0.5, 0.5, 'w', 1.18, 'h', 1.18],
+                      light_screen: [0.5, 0.5, 'w', 1.18, 'h', 1.18], reflect: [0.5, 0.5, 'w', 1.18, 'h', 1.18]};
     /* where a slot's picture is laid over the seat's PICTURE (the spec's R): ``[across, down, of, width, of, height]`` -- the
      * point its pivot (0.5, 0.5) stands on and how large it is drawn, in shares of the picture's width and height ('w', 'h') or
      * of its short side ('s') --, as the pack's own ``attach`` lays them (the web's from the top left corner) */
@@ -4984,8 +4995,14 @@
     var SLOT_NAMED = {撒菱: 'spikes', 隐形岩: 'stealth_rock', 毒菱: 'toxic_spikes'};
     /* the rules name a hazard in their sentences as the cards do: here is each one's id */
     var SLOT_KINDS = {stealth_rock: 'hazard', spikes: 'hazard', toxic_spikes: 'hazard', sticky_web: 'hazard',
-                      haze: 'aura', mist: 'aura', safeguard: 'aura', heal_bell: 'aura'};
-    /* the eight environments of a seat and the slot each takes */
+                      haze: 'aura', mist: 'aura', safeguard: 'aura', tailwind: 'aura', aqua_ring: 'aura',
+                      light_screen: 'aura', reflect: 'aura'};
+    /* the eleven environments of a seat and the slot each takes (治愈铃声 was the eighth until 2027-01-03, an aura: a trick
+     * of the pack since, set over no seat) */
+    /* the auras whose picture the second pack has not yet (the four of 2027-01-03) and the colour of the drifts that stand
+     * for them (``slotShape``) */
+    var SLOT_SHAPE = {tailwind: 'rgba(200, 236, 255, 0.2)', aqua_ring: 'rgba(130, 205, 240, 0.22)',
+                      light_screen: 'rgba(255, 246, 196, 0.24)', reflect: 'rgba(226, 208, 255, 0.24)'};
     var SLOT_LINE = /^(撒菱|隐形岩|毒菱|沙暴)：(.+?)失去1点体力。$/;
     var SLOT_MIST_LINE = /^白雾：(.+?)取消此次移动。$/;
     var SLOT_SAFE_LINE = /^神秘守护：(.+?)弃置判定区的【.+?】。$/;
@@ -5014,9 +5031,10 @@
         context.restore();
     }
 
-    /** What stands for the picture of the slot ``kind`` where the pack's cannot be had (a file that could not be read): the
-     * hazards as what they are -- stones, spikes, a web --, the fogs as soft drifts, the shield as its ring, the bell as notes.
-     * Drawn where the pack's pictures are, over ``place``, going by ``elapsed`` (ms). */
+    /** What stands for the picture of the slot ``kind`` where the pack's cannot be had (a file that could not be read) or
+     * where it has none yet: the hazards as what they are -- stones, spikes, a web --, the fogs as soft drifts (the four auras
+     * of 2027-01-03 among them, in a colour of each: ``SLOT_SHAPE``), the shield as its ring.  Drawn where the pack's pictures
+     * are, over ``place``, going by ``elapsed`` (ms). */
     function slotShape(context, kind, place, elapsed, alpha, clip) {
         var x = place[0], y = place[1], w = place[2], h = place[3], q = (elapsed % SLOT_MS) / SLOT_MS, index, at, rise;
         context.save();
@@ -5087,21 +5105,15 @@
             context.lineTo(x - w / 2, y - h / 4);
             context.closePath();
             context.stroke();
-        } else if (kind === 'heal_bell') {
-            context.fillStyle = '#8fe3a0';
-            context.strokeStyle = '#8fe3a0';
-            context.lineWidth = 1.2;
+        } else if (SLOT_SHAPE[kind]) {
+            /* the auras of 2027-01-03, whose picture the pack has not yet: the fogs' soft drifts, in a colour of each */
             for (index = 0; index < 3; index += 1) {
                 rise = frac(index / 3 + q);
-                at = x + (index - 1) * w * 0.26 + Math.sin(rise * 6) * 4;
-                context.globalAlpha = alpha * (1 - rise);
+                context.fillStyle = SLOT_SHAPE[kind];
+                context.globalAlpha = alpha * (1 - rise) * 0.8;
                 context.beginPath();
-                context.ellipse(at, y + h * 0.35 - rise * h * 0.7, 3.2, 2.3, -0.4, 0, Math.PI * 2);
+                context.ellipse(x + Math.sin(index * 2.1) * w * 0.25, y + h * 0.4 - rise * h * 0.8, w * 0.2, h * 0.1, 0, 0, Math.PI * 2);
                 context.fill();
-                context.beginPath();
-                context.moveTo(at + 3, y + h * 0.35 - rise * h * 0.7);
-                context.lineTo(at + 3, y + h * 0.35 - rise * h * 0.7 - 10);
-                context.stroke();
             }
         }
         context.restore();
@@ -7789,8 +7801,11 @@
     };
 
     Show.prototype.cleared = function (id) {
-        /* what stood over a seat -- its hazard, its aura -- is gone (清除浓雾 and the like): a breath of wind */
-        if (this.open && (this.open.kind === 'defog' || this.open.kind === 'rapid_spin')) this.at(id, 'wind', {scale: 0.8});
+        /* what stood over a seat -- its hazard, its aura -- is gone (除雾, 高速旋转, and 治愈铃声 since it is a trick,
+         * 2027-01-03): a breath of wind */
+        if (this.open && (this.open.kind === 'defog' || this.open.kind === 'rapid_spin' || this.open.kind === 'heal_bell')) {
+            this.at(id, 'wind', {scale: 0.8});
+        }
     };
 
     /** The weather or the terrain over the table changed: the layers behind the cards crossfade, and a terrain comes

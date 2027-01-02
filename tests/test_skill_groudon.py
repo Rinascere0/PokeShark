@@ -39,7 +39,10 @@ class RichaoTests(SkillCase):
         mark = len(self.texts(engine))
         self.harm(engine, "P1", "AI1", 1, Router({"richao": YES}))
         self.told(engine, mark, "摸1张牌")
-        self.assertEqual(self.hand_count(engine, "P1"), before + 1)
+        # two cards: 日照's own, and the one the weather gives the source of every damage (晴天 carries the table
+        # effect of 大晴天 since 2027-01-03: 所有伤害均变为火焰伤害，每当伤害被造成后其来源摸一张牌)
+        self.told(engine, mark, "晴天：固拉多摸一张牌")
+        self.assertEqual(self.hand_count(engine, "P1"), before + 2)
 
 
 class DuanyaTests(SkillCase):
@@ -80,17 +83,22 @@ class DuanyaTests(SkillCase):
 
 class DadiTests(SkillCase):
     def test_the_sunny_heal_keeps_its_cards(self) -> None:
+        """Until 2027-01-03: 晴天 healed a wounded character of a full hand at the end of its turn for a card, and
+        大地 waived the card.  The user's new texts of the pack took that effect out of the weather (every damage is
+        fire, its source draws), so there is nothing left whose cost 大地 could waive: the end of the turn asks
+        nothing and changes nothing (PENDING: what 大地 is to do now is the user's to say)."""
         engine = self.scene(("kyogre", "groudon", "caocao", "caocao", "caocao"))
         engine.designate_leader("AI1")           # 固拉多 at AI1 holds 大地
         engine.set_environment("sunny", "P1")
-        self.give(engine, "P1", "shan", "shan")  # 手牌数不小于体力值
+        self.give(engine, "P1", "shan", "shan")
         vig = self.hp(engine, "P1")
-        self.harm(engine, "AI1", "P1", 2, None)  # 已受伤
-        kept = len(self.cards(engine, "P1"))
+        self.harm(engine, "AI1", "P1", 2, None)  # wounded; 盖欧卡 draws for the blow
         mark = len(self.texts(engine))
-        drive(engine, engine._environment_end(engine._player("P1")), Router({
-            "environment_sunny": lambda r: option(r, category="heal"),
-        }))
-        self.told(engine, mark, "大地")
-        self.assertEqual(self.hp(engine, "P1"), vig - 1)
+        kept = len(self.cards(engine, "P1"))
+        route = Router({})
+        drive(engine, engine._environment_end(engine._player("P1")), route)
+        self.assertEqual([request.kind for request in route.asked if request.kind.startswith("environment")], [])
+        self.assertEqual([line for line in self.texts(engine)[mark:] if "大地" in line or "晴天" in line], [])
+        self.assertEqual(self.hp(engine, "P1"), vig - 2)
         self.assertEqual(len(self.cards(engine, "P1")), kept)
+        self.assertEqual(engine.times_used("AI1", "dadi", "round"), 0)

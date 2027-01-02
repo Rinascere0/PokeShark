@@ -47,5 +47,6 @@ STATES = {
     "chi": "齿",
     "chained": "连环",
     "dream": "梦",
+    "substitute": "替身",
 }
 """The states a hero (or, for 切裂, a card) can be shown in: the id, and the word a page writes."""

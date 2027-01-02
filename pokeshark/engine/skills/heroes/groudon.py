@@ -104,9 +104,11 @@ class Duanya(Skill):
 
 @register
 class Dadi(Skill):
-    """大地 (传说技): 每轮限一次，其他丰缘角色执行晴天回复效果时，其可以不弃置手牌。  The window is the
-    大晴天 ask of the environments (``engine/environment.py``): the option is theirs to take, and the use is
-    counted here."""
+    """大地 (传说技): 每轮限一次，其他丰缘角色执行晴天回复效果时，其可以不弃置手牌。  Until 2027-01-03 the
+    window was the 大晴天 ask of the environments: the option was the character's to take, and the use was counted
+    here.  The user's new texts of the pack made 大晴天 (and so 晴天) a weather under which every damage is fire and
+    its source draws a card -- there is no 晴天回复效果 left whose cost this could waive --, so the skill stands on
+    the table with no window until the user says what it is to do (``docs/PENDING_ISSUES.md``)."""
 
     id = "dadi"
     kind = "legendary"
