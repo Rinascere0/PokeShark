@@ -968,7 +968,11 @@
   "targets": [],
   "damage": false,
   "name": "杀",
-  "line": "重泥挽马为决斗打出第1张【杀】。"
+  "line": "重泥挽马为决斗打出第1张【杀】。",
+  "about": [
+   "P1",
+   "AI3"
+  ]
  },
  "request": {
   "id": 232,

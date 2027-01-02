@@ -439,7 +439,8 @@
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "沙奈朵摸了1张牌。"
+  "line": "沙奈朵摸了1张牌。",
+  "about": []
  },
  "request": {
   "id": 10,

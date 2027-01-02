@@ -11,7 +11,7 @@ import hashlib
 
 from PyQt5.QtCore import Qt, pyqtSignal
 from PyQt5.QtGui import QIntValidator
-from PyQt5.QtWidgets import (QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+from PyQt5.QtWidgets import (QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout,
                              QWidget)
 
 from .. import presenter
@@ -97,14 +97,19 @@ class SetupPanel(QFrame):
         self._mode_buttons = QButtonGroup(self)
         self._mode_buttons.setExclusive(True)
         mode_row = self._row(box, "模式")
-        for mode in form["modes"]:
+        grid = QGridLayout()                       # the six names no longer fit one row at the least size: three a row
+        grid.setContentsMargins(0, 0, 0, 0)        # (PENDING 170: the arena's two joined the four of before, 12-31)
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(6)
+        for index, mode in enumerate(form["modes"]):
             button = QPushButton(mode["name"])
             button.setCheckable(True)
             button.setProperty("id", mode["id"])
             button.setMinimumHeight(34)
             self._mode_buttons.addButton(button, self._id(mode["id"]))
-            mode_row.addWidget(button)
+            grid.addWidget(button, index // 3, index % 3)
             button.toggled.connect(lambda _on=False: self._mode_changed())
+        mode_row.addLayout(grid)
         # what the mode chosen says of itself, TWO lines under the row (2026-12-30, the user's word: 介绍改成两行 --
         # the camps first, then what the mode is; 2026-12-29's word had it in the row of the modes on the web, taken
         # back the same evening: 恢复到固定下一行)

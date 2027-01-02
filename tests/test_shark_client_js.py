@@ -2686,7 +2686,9 @@ class ClientTests(unittest.TestCase):
 
         self.assertEqual((seats(first, "targetable"), seats(first, "targeted")), (nobody, nobody))
         self.assertEqual((bar(first)["use"], bar(first)["cancel"], bar(first)["word"], bar(first)["useOn"], bar(first)["useTip"],
-                          bar(first)["cancelOn"], bar(first)["cancelTip"]), (True, True, "使用", False, "", True, "取消"))
+                          bar(first)["cancelOn"], bar(first)["cancelTip"]), (False, True, "使用", False, "", True, "取消"))
+        # the key that confirms stands where it answers (2027-01-01, #94): on the segment's first place nothing is
+        # legal yet, so the 使用 key is hidden until the 确定 is legal
         self.assertEqual((bar(first)["context"], bar(first)["hint"], bar(first)["detail"]),
                          ("英勇" + GAP + "将一张【杀】当【决斗】使用。", "英勇", "将一张【杀】当【决斗】使用。"))
         self.assertEqual((early["sent"], early["state"]["choice"], seats(early, "targetable")), ([], nothing, seats(first, "targetable")))
@@ -2705,7 +2707,10 @@ class ClientTests(unittest.TestCase):
         self.assertEqual((other["state"]["choice"]["chosen"], bar(other)["hint"], bar(other)["useTip"]),
                          ([kill["option"], "target:AI3"], "已选【火杀】→ 月精灵", words + "；月精灵"))   # the pool of 110 (2026-12-24)
 
-        self.assertEqual([(bar(step)["use"], bar(step)["cancel"]) for step in (early, down, aimed, other)], [(True, True)] * 4)
+        # the 使用 key stands where it answers since #94 (2027-01-01): on the places before anything is legal
+        # (early, down) it is hidden, and 确定 is the key that sends the place
+        self.assertEqual([(bar(step)["use"], bar(step)["cancel"]) for step in (early, down, aimed, other)],
+                         [(False, True), (False, True), (True, True), (True, True)])
         self.assertEqual((sent["sent"], again["sent"]),
                          (self.answer_to(number, {"type": "choice", "ids": [kill["option"], "target:AI3"]}), []))
         _, chosen, aimed, left, again = self.play(models=[yingyong], do=["card:" + kill["id"], "seat:AI4", "cancel", "cancel"])

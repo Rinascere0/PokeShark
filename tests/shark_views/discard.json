@@ -996,7 +996,8 @@
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "吕布装备【诸葛连弩】。"
+  "line": "吕布装备【诸葛连弩】。",
+  "about": []
  },
  "request": {
   "id": 81,

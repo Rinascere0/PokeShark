@@ -531,6 +531,31 @@ class IronChainTests(unittest.TestCase):
         ])
         self.assertEqual(chained(engine), [])                # the dead leave the chain
 
+    def test_a_chained_seat_that_dies_of_a_carried_blow_carries_no_further(self) -> None:
+        """(PENDING 171)  A carried blow carries no further -- and the seat DYING of one is no exception: the dying
+        path of the damage asked no ``_transmitted`` (the living path did), so a chained seat that died OF a carried
+        blow carried it on again and the seats of the chain took the same blow twice (the seed 20261557's 张飞 and
+        周瑜, each hit once since).  赵云 dies of the carried blow: 孙权、曹操 (AI2) and the first struck 关羽 keep
+        what they have, the chain is unchained all the same, and the game goes on."""
+        engine = scene("five_player_identity")
+        five_chained(engine)
+        rebel = next(player for player in engine.state.players if player.player_id == "AI3")
+        rebel.identity = Identity.REBEL                              # the death is not to end the game
+        rebel.identity_public = True
+        engine._player("AI3").hp = 1
+        mark = len(engine.logs)
+        blow(engine, "P1", "AI1", 1, "fire")
+        self.assertFalse(engine._player("AI3").alive)                # died OF the carried blow
+        self.assertTrue(engine._player("AI1").alive)
+        self.assertFalse(engine.finished)
+        self.assertEqual(hp(engine, "P1", "AI1", "AI2", "AI4"), (5, 3, 4, 4))   # no second blow on 关羽 or anyone
+        self.assertEqual(said(engine, mark), [
+            "关羽受到孙权造成的1点火属性技能伤害，体力降至3。", "连环状态传导此火伤害至赵云。",
+            "赵云受到孙权造成的1点火属性技能伤害，体力降至0。", "赵云阵亡，身份公开。",
+            "孙权击杀反贼，摸三张牌。", "赵云与关羽解除连环状态。",
+        ])
+        self.assertEqual(chained(engine), [])                # the dead leave the chain, the living are unchained
+
     def test_a_chained_seat_that_dies_of_a_plain_blow_carries_nothing(self) -> None:
         """A plain blow never carries (the test above), and the seat dying of one is no exception: the death path of
         the damage asked no nature and came apart where the gate's suite drew such a game (2026-12-24).  The others

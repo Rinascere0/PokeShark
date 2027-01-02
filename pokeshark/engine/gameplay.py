@@ -65,6 +65,10 @@ class PresentationEvent:
     effective_name: str | None = None
     reference_card_id: str | None = None
     origin_actor_id: str | None = None
+    about: tuple[str, ...] = ()
+    """The seats the action is ABOUT, beside its targets: the seat a 无懈可击's battle is about, and the two
+    seats of a 决斗 that is being resolved -- what a page that came in the middle of it cannot know but from
+    this (PENDING 159, 176)."""
 
 
 
@@ -960,7 +964,8 @@ class GameEngine(EnvironmentRules, SkillRules):
                         card_ids: tuple[str, ...] = (), target_ids: tuple[str, ...] = (),
                         label: str = "", effective_name: str | None = None,
                         reference_card_id: str | None = None,
-                        origin_actor_id: str | None = None) -> Generator[Any, Any, None]:
+                        origin_actor_id: str | None = None,
+                        about: tuple[str, ...] = ()) -> Generator[Any, Any, None]:
         # No rule result or random draw occurs here. Disabled for headless consumers.
         if not self.presentation_enabled or self._fast_forward or self.finished:
             return
@@ -969,7 +974,7 @@ class GameEngine(EnvironmentRules, SkillRules):
         self._presentation_serial += 1
         self.presentation_event = PresentationEvent(
             self._presentation_serial, kind, actor_id, public_cards, target_ids,
-            label, effective_name, reference_card_id, origin_actor_id,
+            label, effective_name, reference_card_id, origin_actor_id, about,
         )
         yield _DISPLAY_PAUSE
 
@@ -2756,7 +2761,8 @@ class GameEngine(EnvironmentRules, SkillRules):
             self._response_extra_materials[first] = tuple(extras)
             self._response_virtual_colors[first] = self._combined_card_color(materials)
             yield from self._present_action("response", player_id, card_ids=tuple(materials),
-                                            label=f"{self._hero_name(player)}打出【杀】", effective_name="杀")
+                                            label=f"{self._hero_name(player)}打出【杀】", effective_name="杀",
+                                            about=(opponent_id, player_id) if reason is KillReason.DUEL else ())
             if player_id == self.state.current_player_id and self.state.phase is GamePhase.PLAY:
                 self._played_kill_this_turn.add(player_id)
             return first, player_id
@@ -2771,7 +2777,8 @@ class GameEngine(EnvironmentRules, SkillRules):
             yield from self._move_with_loss_triggers(card_id, "resolving", owner_id=player_id,
                                                     controller_id=player_id, visibility=Visibility.PUBLIC)
         yield from self._present_action("response", player_id, card_ids=(card_id,),
-                                        label=f"{self._hero_name(player)}打出【杀】", effective_name="杀")
+                                        label=f"{self._hero_name(player)}打出【杀】", effective_name="杀",
+                                        about=(opponent_id, player_id) if reason is KillReason.DUEL else ())
         if offered is not None:
             self._append_log(f"{self._hero_name(player)}发动【{offered[0].name}】，以此牌当【杀】打出。", cards=(card_id,))
         if player_id == self.state.current_player_id and self.state.phase is GamePhase.PLAY:
@@ -2912,7 +2919,8 @@ class GameEngine(EnvironmentRules, SkillRules):
                 said = yield from self.fire("card_committed", player=player.player_id, kind="negate", cards=(counter_id,), targets=(), how="respond")
                 yield from self._present_action("negate", player.player_id, card_ids=(counter_id,),
                                                 label=f"无懈可击：{'抵消' if cancelled else '恢复'}原效果",
-                                                effective_name="无懈可击", reference_card_id=trick_card_id)
+                                                effective_name="无懈可击", reference_card_id=trick_card_id,
+                                                about=(target_id,))
                 if said.void:
                     self._append_log("【无懈可击】失效。")     # a skill made the card void as it was played (分析)
                     cancelled = not cancelled
@@ -3333,9 +3341,12 @@ class GameEngine(EnvironmentRules, SkillRules):
             yield from self.fire("dealt_damage", only=source_id, target=target_id, source=source_id, **said)
         if not target.alive or self.finished:
             # the seat died of the blow: the chain carries it on all the same, before anything else -- an attribute
-            # blow only (the gate's suite drew a game where a chained seat died of a plain 杀 and the engine came
-            # apart here, 2026-12-24: the live path below asked the nature, this one did not)
-            if chained and nature in {"fire", "thunder"} and not self.finished:
+            # blow only, and NOT one the chain itself carried (a carried blow carries no further: the living path
+            # below asks the same of _transmitted; the dying path did not, and a chained seat that died OF a carried
+            # blow carried it on again -- the seats of the chain took the same blow twice, PENDING 171.  The gate's
+            # suite drew a game where a chained seat died of a plain 杀 and the engine came apart here, 2026-12-24:
+            # the live path asked the nature, this one did not)
+            if chained and not _transmitted and nature in {"fire", "thunder"} and not self.finished:
                 yield from self._carry_the_chain(source_id, target_id, amount, harm, damage_kind, nature, skill)
             return
         yield from self.fire("damaged", only=target_id, source=source_id, **said)

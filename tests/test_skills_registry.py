@@ -180,7 +180,7 @@ class RegistryTests(unittest.TestCase):
         reached = literals_called_with(ast.parse(text), {"fire"}, 0)
         if '("on", "game_started")' in module_text(SKILLS_DIR / "rules.py"):
             reached.add("game_started")          # not fired: the engine asks the skills of it as it is made (``open_game``)
-        asked = literals_called_with(ast.parse(text), {"modify", "so_is", "hooked", "applies"}, None)
+        asked = literals_called_with(ast.parse(text), {"modify", "modify_told", "so_is", "hooked", "applies"}, None)
         self.assertLessEqual(reached, set(TIMINGS))            # a timing nobody declared is a typo
         self.assertLessEqual(asked, set(QUERIES) | set(TIMINGS))
         self.assertEqual(set(TIMINGS) - reached, set(), "a timing no rule reaches")
@@ -313,6 +313,144 @@ class RegistryTests(unittest.TestCase):
                 self.assertTrue(bool(SKILLS[skill_id].limit),
                                 f"ready asks times_used of {skill_id} and the class declares no limit: nothing keeps "
                                 "that count.  Declare `limit = ...` and drop the check, or count it yourself under a key")
+
+
+# -- two questions in a row (2027-01-01, the rule of the segments: PENDING 113) --------------------------------------
+#
+# A skill must not ask the same person twice in a row with no actual effect between, unless the two are slots of one
+# segment (``ask_segment`` asks once; its slots are not written asks).  The scan reads the hero modules and the turn
+# engine the way the registry's other ledgers do: two calls stand "in a row" when no call of the kit's effect API sits
+# between them in source order on the same branch, asked of the same expression of a seat.  A new kit verb that moves
+# the game is added to ``EFFECTS``; a new shape that is right with nothing between enters ``PAIRS_KEPT`` with the
+# reason, and the test fails while the count it recorded no longer matches what the method holds.
+
+ASK_CALLS = frozenset({"ask", "ask_yes", "ask_cards", "ask_seats", "ask_one", "ask_segment", "_ask"})
+ASKED_SECOND = frozenset({"ask_yes", "ask_segment"})      # whom these ask is their second argument, the rest their first
+EFFECTS = frozenset({"set_drunk", "spend_jiu", "take", "put", "set_hp", "toggle_side", "switch_toggle",
+                     "add_charges", "spend_charges", "grow_parameter", "gain_armour", "set_armour", "to_draw_pile",
+                     "die", "gain", "lose", "count_use", "set_flag", "set_state", "turn_over", "to_pile",
+                     "draw", "obtain", "discard", "discard_of", "lose_hp", "heal", "damage", "judge",
+                     "reduce_max_hp", "spare_kill", "grow_max_hp", "extra_turn", "extra_play_phase",
+                     "end_turn_now", "end_play_now", "lend_weapon", "unlend", "reveal", "reveal_top",
+                     "take_back", "show_hand", "use_card", "re_resolve", "pindian", "name_card_of", "uncut",
+                     "mark_since_end", "awaken", "reset_use", "designate_leader", "present", "settle", "fire",
+                     "set_environment", "use_as",
+                     # the turn engine's own movers, which a helper of a hero module may call
+                     "_move", "_move_with_loss_triggers", "_discard_with_loss_triggers",
+                     "_settle_judgment", "_resolve_kill", "_damage"})
+
+PAIRS_KEPT: dict[tuple[str, str], tuple[int, str]] = {
+    ("gameplay", "GameEngine._draw_phase_body"):
+        (2, "突袭的两问（发动→指目标）是标准武将的旧形状（决议③：标准武将不改）；裸衣与英姿是两个标准技能各自的问话"),
+    ("gameplay", "GameEngine._resolve_guanxing"):
+        (1, "观星排序的顶、底两半是一问的连续两段（交熟的形状）"),
+    ("gameplay", "GameEngine._discard_phase"):
+        (1, "克己不发动后落进弃牌阶段自己的问话（两个主体，不是一句问两遍）"),
+    ("gameplay", "GameEngine._resolve_kill"):
+        (1, "青龙刀的追杀答「以丈八蛇矛继续」后问哪两张手牌——第二问是第一问的答案点名的"),
+    ("gameplay", "GameEngine._choose_target_card"):
+        (1, "过河拆桥/顺手牵羊的区域→明牌两问是交熟的形状"),
+    ("gliscor", "Duci._at"):
+        (1, "两个 if 建立在互补的条件上（有【毒】/没有）：同一时刻只有一问在场上"),
+    ("kartana", "Jianren.on_card_committed"):
+        (1, "段给人走的是 ask_segment；电脑照段以前的问法一问一答（SKILLS.md 第 6 节的老路）"),
+}
+
+
+def _call_of(node: ast.Call) -> str | None:
+    func = node.func
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return func.id if isinstance(func, ast.Name) else None
+
+
+def _asked_of(node: ast.Call) -> str:
+    args = node.args
+    seat = args[1] if _call_of(node) in ASKED_SECOND and len(args) > 1 else (args[0] if args else None)
+    return ast.dump(seat) if seat is not None else "?"
+
+
+def _calls_with_branches(method: ast.FunctionDef) -> list[tuple[str, ast.Call, dict[int, str]]]:
+    """Every call in source order, each with the chain of enclosing if-branches (an (id(if), tag) per enclosing if)."""
+    found: list[tuple[str, ast.Call, dict[int, str]]] = []
+
+    def go(node: ast.AST, stack: tuple) -> None:
+        if isinstance(node, ast.Call):
+            name = _call_of(node)
+            if name:
+                found.append((name, node, dict(stack)))
+            return
+        if isinstance(node, ast.If):
+            go(node.test, stack)
+            for child in node.body:
+                go(child, stack + ((id(node), "body"),))
+            for child in node.orelse:
+                go(child, stack + ((id(node), "orelse"),))
+            return
+        for child in ast.iter_child_nodes(node):
+            go(child, stack)
+
+    go(method, ())
+    found.sort(key=lambda item: (item[1].lineno, item[1].col_offset))
+    return found
+
+
+def _carries_effect(name: str, funcs: dict[str, ast.FunctionDef], seen: frozenset) -> bool:
+    """Whether the name is a kit effect, or a helper of the same module whose body holds one (bounded)."""
+    if name in EFFECTS or name in ASK_CALLS:
+        return True
+    node = funcs.get(name)
+    if node is None or name in seen:
+        return False
+    for inner in ast.walk(node):
+        if isinstance(inner, ast.Call) and _carries_effect(_call_of(inner) or "", funcs, seen | {name}):
+            return True
+    return False
+
+
+def _ask_pairs(tree: ast.AST, funcs: dict[str, ast.FunctionDef]) -> list[tuple[str, str, int, int]]:
+    """The (class.method, first line, second line) of every same-person same-branch pair with no effect between."""
+    found = []
+    for cls in [item for item in ast.walk(tree) if isinstance(item, ast.ClassDef)]:
+        for method in [item for item in cls.body if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+            seq = _calls_with_branches(method)
+            asks = [i for i, (name, _n, _b) in enumerate(seq) if name in ASK_CALLS]
+            for a, b in zip(asks, asks[1:]):
+                branches_a, branches_b = seq[a][2], seq[b][2]
+                if any(branches_a[key] != branches_b[key] for key in set(branches_a) & set(branches_b)):
+                    continue                        # alternative branches of one chain never run one after the other
+                if _asked_of(seq[a][1]) != _asked_of(seq[b][1]):
+                    continue                        # the rule names one person: another seat's question is not the second of mine
+                if any(_carries_effect(name, funcs, frozenset()) for name, _n, _b in seq[a + 1:b]):
+                    continue                        # an effect stood between them
+                found.append((f"{cls.name}.{method.name}", seq[a][1].lineno, seq[b][1].lineno))
+    return found
+
+
+class AskDisciplineTests(unittest.TestCase):
+    def test_a_skill_asks_no_one_twice_in_a_row_with_nothing_between(self) -> None:
+        """PENDING 113 (2027-01-01).  The pairs the ledger keeps are the shapes that are right with nothing
+        between them; each new pair is either a segment to write, an effect that belongs between the two, or a
+        shape to name here with the reason."""
+        found: dict[tuple[str, str], list[tuple[int, int]]] = {}
+        for path in (ENGINE / "gameplay.py", *sorted(HEROES_DIR.glob("*.py"))):
+            if path.stem == "__init__":
+                continue
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            funcs = {item.name: item for item in ast.walk(tree)
+                     if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))}
+            for where, first, second in _ask_pairs(tree, funcs):
+                found.setdefault((path.stem, where), []).append((first, second))
+        self.assertEqual(sum(len(pairs) for pairs in found.values()), sum(kept for kept, _ in PAIRS_KEPT.values()),
+                         "the tree holds a different number of bare pairs than the ledger: name it in PAIRS_KEPT "
+                         "with the reason, merge the two asks into a segment, or let an effect stand between")
+        for key, pairs in found.items():
+            with self.subTest(where=f"{key[0]}:{key[1]}", pairs=pairs):
+                self.assertIn(key, PAIRS_KEPT,
+                              "two asks of one person with nothing between: merge them into one segment, or let an "
+                              "effect stand between them, or name the shape in PAIRS_KEPT with the reason")
+                self.assertEqual(len(pairs), PAIRS_KEPT[key][0],
+                                 "the method now holds a different number of bare pairs than the ledger records")
 
 
 if __name__ == "__main__":

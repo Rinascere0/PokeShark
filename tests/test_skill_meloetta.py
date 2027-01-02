@@ -32,6 +32,36 @@ class WubuTests(SkillCase):
         self.assertIn("美洛耶塔发动舞步，使用【决斗】。", self.texts(engine))
         self.assertIn("美洛耶塔发动舞步，舞步转为阳。", self.texts(engine))
 
+    def test_on_yang_a_non_basic_card_is_also_the_drink(self) -> None:
+        # PENDING 135 (2027-01-01): the 军争篇 brought the drink, so the draft's own reading stands again
+        engine = self.scene(DUEL)
+        (harvest_id,) = self.give(engine, "P1", "harvest")
+        acts = [a.action_id for a in engine.available_actions("P1") if a.intent.card_id == harvest_id]
+        self.assertIn(f"skill:wubu:jiu:{harvest_id}", acts)
+        self.assertIn(f"skill:wubu:sha:{harvest_id}:AI1", acts)
+        mark = len(self.texts(engine))
+        self.assertTrue(self.play(engine, f"skill:wubu:jiu:{harvest_id}", Router({})))
+        self.assertEqual(self.lines(engine, mark),
+                         ["美洛耶塔发动舞步，使用【酒】。", "美洛耶塔发动舞步，舞步转为阴。",
+                          "美洛耶塔使用【酒】，本回合下一张【杀】伤害+1。"])
+
+    def test_the_drink_the_side_deemed_wakes_for_the_next_blow(self) -> None:
+        engine = self.scene(DUEL)
+        harvest_id, sha_id = self.give(engine, "P1", "harvest", "sha")
+        self.play(engine, f"skill:wubu:jiu:{harvest_id}", Router({}))
+        mark = len(self.texts(engine))
+        self.play(engine, f"play:kill:{sha_id}:AI1", Router({}))
+        self.assertEqual(self.hp(engine, "AI1"), 2)
+        self.assertIn("美洛耶塔喝过的【酒】发作，此【杀】伤害+1。", self.lines(engine, mark))
+
+    def test_a_second_drink_in_one_play_phase_is_not_offered(self) -> None:
+        engine = self.scene(DUEL)
+        (harvest_id,) = self.give(engine, "P1", "harvest")
+        self.play(engine, f"skill:wubu:jiu:{harvest_id}", Router({}))
+        (second_id,) = self.give(engine, "P1", "harvest")
+        acts = [a.action_id for a in engine.available_actions("P1") if a.intent.card_id == second_id]
+        self.assertEqual(acts, [f"play:harvest:{second_id}"])          # the engine's once-a-phase limit gates it
+
 
 class JiepaiTests(SkillCase):
     def test_a_second_kill_settles_once_more_against_one_target(self) -> None:

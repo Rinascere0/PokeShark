@@ -7050,12 +7050,16 @@
             return;
         }
         this.front.cancel(open.id);
-        /* the seat whose window is open is not said in the model.  It is the first target nothing was told of where every
-         * target comes out of the card hurt, dodging or kept from it (``GUARDED``) -- so each one before was told; for any
-         * other card it is that one only where it is the one target left, or the use has one alone: else the barrier stands
-         * over the stage, and no seat is guessed */
-        waiting = open.targets.filter(function (id) { return !open.told[id]; });
-        if (inList(GUARDED, open.kind) || waiting.length === 1 || open.targets.length === 1) target = waiting[0] || open.targets[0] || null;
+        /* the seat whose window is open is the model's to say since 2027-01-01 (``stage.about``, PENDING 159); where a
+         * model of before says nothing, it is the first target nothing was told of where every target comes out of the
+         * card hurt, dodging or kept from it (``GUARDED``) -- so each one before was told; for any other card it is that
+         * one only where it is the one target left, or the use has one alone: else the barrier stands over the stage, and
+         * no seat is guessed */
+        target = (stage.about && stage.about[0]) || null;
+        if (!target) {
+            waiting = open.targets.filter(function (id) { return !open.told[id]; });
+            if (inList(GUARDED, open.kind) || waiting.length === 1 || open.targets.length === 1) target = waiting[0] || open.targets[0] || null;
+        }
         if (!target) {
             this.front.play('negate', {at: this.anchor('middle'), scale: 0.9});
             this.sound('shield');
@@ -7796,6 +7800,16 @@
         this.sounds.loops(this.state.field2 && this.state.mode !== 'fast' && !this.state.reduced && !this.state.simple ? this.field : null);   /* the loops of what stands, as the field is laid as it stands (the spec's 6.1; PENDING 177/170) */
         this.back.set(this.field.weather, this.field.terrain);
         if (this.state.field2) this.back.ask();                /* their pictures asked for now, before the kit's common atlases (the spec's 4.2: 初始解码优先当前天气) */
+        /* a 决斗 that is being resolved at the page's coming (PENDING 176): the model says the two seats of it
+           (``stage.about``) and keeps the 决斗 itself on the stage's left -- the use is opened the way its play cue
+           would have opened it, so the hot-blood state stands here to the end of the resolution.  Until 2027-01-01
+           the model said neither, and a page that came in the middle showed no flames. */
+        var stage = model.stage, first = stage && stage.cards && stage.cards[0];
+        if (stage && stage.kind === 'response' && stage.about && stage.about.length === 2 && first && !this.open
+            && (first.kind === 'duel' || this.kindOf(first, null) === 'duel')) {
+            this.open = this.duels[this.duels.length] = {kind: 'duel', source: stage.about[0], targets: [stage.about[1]],
+                                                         told: {}, id: 'u' + (++this.count), strike: true};
+        }
     };
 
     Show.prototype.gained = function (id, count, is, was) {

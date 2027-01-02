@@ -896,7 +896,8 @@
   "targets": [],
   "damage": false,
   "name": null,
-  "line": "甘宁摸了2张牌。"
+  "line": "甘宁摸了2张牌。",
+  "about": []
  },
  "request": {
   "id": 93,

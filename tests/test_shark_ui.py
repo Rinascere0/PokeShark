@@ -644,7 +644,7 @@ class SetUpTests(PageCase):
             self.assertGreaterEqual(under.y(), over.geometry().bottom() - 1, (over.objectName(), under.objectName()))
         self.assertFalse(bar.flow_box.isVisible())                  # nothing to choose with besides the keys
         self.assertEqual(the_console(page), CONSOLE)                # the hand under the hint, whole in the console
-        self.assertEqual([abs(far) for far in the_middle(page)], [0, 0, 0])   # exact in the display font (2026-12-23 gate)
+        self.assertLessEqual(max([abs(far) for far in the_middle(page)]), 1)   # a pixel at the most: the console keeps the words' second line whole since 2026-12-31 and the strip's height went even (2027-01-01)
         self.assertTrue(page.console.rect().contains(page.hand.geometry()) and page.console.rect().contains(bar.geometry()))
         self.assertGreater(page.hand.mapTo(page, page.hand.rect().topLeft()).y(), page.table_view.geometry().bottom())   # under the table
 
@@ -773,10 +773,10 @@ class GameTests(PageCase):
         # along the top, the piles at its left end.)
         self.assertEqual(view.layout_name(), view_ui.AROUND)
         self.assertEqual([(plate.kind(), plate.width(), plate.height(), plate.y()) for plate in view.plates()],
-                         [(seat_ui.BROAD, 310, 166, 304)] + [(seat_ui.BROAD, 310, 166, 0)] * 3)       # the card (304 x 160) and its room of 3; a line lower since the console keeps the words' second line (2026-12-31)
+                         [(seat_ui.BROAD, 310, 166, 303)] + [(seat_ui.BROAD, 310, 166, 0)] * 3)       # the card (304 x 160) and its room of 3; a line lower since the console keeps the words' second line (2026-12-31)
         self.assertEqual([plate.spec().across for plate in view.plates()], [148] * 4)
         self.assertEqual([plate.x() for plate in view.plates()], [638, 635, 319, 3])
-        self.assertEqual(plates(page), [("AI4", 1, "张飞", 638, 304, seat_ui.BROAD), ("AI3", 2, "大乔", 635, 0, seat_ui.BROAD),
+        self.assertEqual(plates(page), [("AI4", 1, "张飞", 638, 303, seat_ui.BROAD), ("AI3", 2, "大乔", 635, 0, seat_ui.BROAD),
                                         ("AI1", 3, "孙权", 319, 0, seat_ui.BROAD), ("AI2", 4, "周瑜", 3, 0, seat_ui.BROAD)])
         stage, piles = view.stage(), view._piles
         self.assertEqual(stage.geometry(), QRect(0, 174, 630, view.height() - 174))
@@ -1242,7 +1242,7 @@ class PlayTests(PageCase):
         # the console (``the_console``): my card at its left, the region of my skills beside it -- as high as my card --,
         # the hint over the hand and the keys at the hand's right; the whole as tall as the hand under the hint
         self.assertEqual(the_console(page), CONSOLE)
-        self.assertEqual([abs(far) for far in the_middle(page)], [0, 0, 0])   # exact in the display font (2026-12-23 gate)
+        self.assertLessEqual(max([abs(far) for far in the_middle(page)]), 1)   # a pixel at the most: the console keeps the words' second line whole since 2026-12-31 and the strip's height went even (2027-01-01)
         self.assertEqual((page.skills.y(), page.skills.width(), page.skills.height()),
                          (page.my_plate.y(), skills_ui.WIDTH, seat_ui.HEIGHT))
         self.assertEqual((page.keys.btn_use.toolTip(), page.keys.btn_cancel.toolTip(), page.keys.btn_skip.isVisible()), ("", "", False))
@@ -2191,7 +2191,7 @@ class SampleTests(PageCase):
             where = (size, name)
             self.assertEqual((page.size(), page.hand.size_name(), page.hand.minimumHeight(), page.hand.maximumHeight(), page.hand.whole()),
                              (QSize(*size), name, row, row, whole), where)
-            self.assertEqual(page.console.height() - row, 224 - hand_ui.HEIGHT, where)      # the console: the row, and the words' second line kept whole (2026-12-31; the display font's hint a pixel taller)
+            self.assertEqual(page.console.height() - row, 225 - hand_ui.HEIGHT, where)      # the console: the row, and the words' second line kept whole (2026-12-31; the display font's hint a pixel taller)
             self.assertEqual(the_console(page), CONSOLE, where)
             self.assertTrue(all(abs(far) <= 1 for far in the_middle(page)), (where, the_middle(page)))
             faces = [face for face in page.hand._faces.values() if not face.isHidden()]
@@ -2352,7 +2352,7 @@ class SampleTests(PageCase):
                          (0, 52, 880, 152, QRect(8, 160, 118, 94), view_ui.AROUND))
         tall = view.height()
         self.assertEqual(stage.geometry().height(), tall - 152)
-        self.assertEqual(row(), [("AI4", 592, 256, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"]) for card in made["opening"]["hand"]],
                          [("桃", False, False), ("无中生有", False, False), ("无中生有", False, False), ("无懈可击", False, False)])   # the 军争 deck
@@ -2371,7 +2371,7 @@ class SampleTests(PageCase):
         self.assertEqual((stage.geometry().y(), stage.geometry().width(), piles.geometry()), (152, 584, QRect(8, 160, 118, 94)))
         self.assertGreater(view.height(), tall)                             # no second line under the hint: the console a line shorter
         self.assertEqual(stage.geometry().height(), view.height() - 152)
-        self.assertEqual(row(), [("AI4", 592, 264, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 263, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # ... the table a line taller: the card lower
         self.assertEqual([(card["name"], page.hand.face(card["id"]).clickable(), card["usable"], card["option"] is not None)
                           for card in made["play"]["hand"]],
@@ -2397,7 +2397,7 @@ class SampleTests(PageCase):
         self.assertEqual((stage._text, stage._targets, [face.card()["name"] for face in stage._faces if face.isVisible()]),
                          ("周瑜使用【杀】", "→ 甘宁", ["杀"]))
         self.assertEqual((view.height(), stage.geometry().height()), (tall, tall - 152))
-        self.assertEqual(row(), [("AI4", 592, 256, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
+        self.assertEqual(row(), [("AI4", 592, 255, seat_ui.BROAD), ("AI3", 589, 0, seat_ui.BROAD),
                                         ("AI1", 296, 0, seat_ui.BROAD), ("AI2", 3, 0, seat_ui.BROAD)])      # the first seat after mine at the foot of the right side
         # the discard sample is another game's stop since the 军争 deck (2026-12-23): 吕布 the lord, one card over the limit
         self.shown(made["discard"], (1136, 716))
@@ -2432,18 +2432,18 @@ class SampleTests(PageCase):
         self.shown(self.duel, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y(), (plate.width(), plate.height()), plate.spec().across)
                           for plate in view.plates()],
-                         [("AI1", 1, 292, 0, (296, 152), 134)])       # the card in the middle of 880, with its room of 3 (a size smaller since 2026-12-31: the console keeps the words' second line)
+                         [("AI1", 1, 293, 0, (295, 151), 133)])       # the card in the middle of 880, with its room of 3 (a size smaller since 2026-12-31: the console keeps the words' second line)
         self.assertEqual((view.geometry().x(), view.geometry().y(), view.geometry().width(), view._stage.geometry().y(), view._stage.geometry().width(),
-                          view.layout_name()), (0, 52, 880, 160, 880, view_ui.AROUND))     # the stage: under the top row, the rest of the table (the console keeps the words' second line since 2026-12-31)
-        self.assertEqual(view._stage.geometry().height(), view.height() - 160)
+                          view.layout_name()), (0, 52, 880, 159, 880, view_ui.AROUND))     # the stage: under the top row, the rest of the table (the console keeps the words' second line since 2026-12-31)
+        self.assertEqual(view._stage.geometry().height(), view.height() - 159)
         self.assertEqual((page.action_bar.context(), page.action_bar.options()), (PLAYING, []))
         self.assertEqual(page.skills.entries(), [("zhiheng", "button", True, False), ("jiuyuan", "tag", False, False)])
         self.assertEqual([card["name"] for card in page.model()["hand"]], ["兵粮寸断", "五谷丰登", "火杀", "乐不思蜀", "杀", "火攻"])   # the 军争 deck
         self.assertEqual([page.hand.face(card["id"])._last for card in page.model()["hand"]], [False, False, False, False, False, True])   # the last card lies under none
         self.shown(self.two, (1136, 772))
         self.assertEqual([(plate.seat()["id"], plate.seat()["order"], plate.x(), plate.y()) for plate in view.plates()],
-                         [("AI1", 1, 512, 0), ("AI2", 2, 72, 0)])                    # each in the middle of its half, the first after mine at the right
-        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (160, view.width()))   # the console keeps the words' second line since 2026-12-31
+                         [("AI1", 1, 513, 0), ("AI2", 2, 73, 0)])                    # each in the middle of its half, the first after mine at the right
+        self.assertEqual((view._stage.geometry().y(), view._stage.geometry().width()), (159, view.width()))   # the console keeps the words' second line since 2026-12-31
         self.assertEqual(len(page.model()["hand"]), 4)
         self.assertEqual([card["name"] for card in page.model()["hand"]],
                          ["寒冰剑", "杀", "杀", "决斗"])   # the 军争 deck
@@ -2488,10 +2488,10 @@ class SampleTests(PageCase):
         self.assertIn("五谷丰登", painted(stage, view_ui)[0])
         bar.note("")
         settle()
-        self.assertEqual((view.layout_name(), page.size().height(), view.height()), (view_ui.AROUND, 580, 264))   # the words' second line kept whole since 2026-12-31: the red line has less to add
-        self.assertEqual([plate.spec().across for plate in view.plates()], [76] * 4)   # the display font gives the row the room (the words' second line kept whole since 2026-12-31)
-        self.assertEqual([plate.x() for plate in view.plates()], [596, 576, 298, 20])   # the row narrower since 2026-12-31 (the words' second line kept whole)
-        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (0, 588, QRect(8, 110, 118, 94)))   # the stage wider, the piles higher, since 2026-12-31
+        self.assertEqual((view.layout_name(), page.size().height(), view.height()), (view_ui.AROUND, 611, 294))   # the words' second line kept whole since 2026-12-31: the red line has less to add
+        self.assertEqual([plate.spec().across for plate in view.plates()], [106] * 4)   # the display font gives the row the room (the words' second line kept whole since 2026-12-31)
+        self.assertEqual([plate.x() for plate in view.plates()], [566, 561, 283, 5])   # the row narrower since 2026-12-31 (the words' second line kept whole)
+        self.assertEqual((stage.geometry().x(), stage.geometry().width(), piles.geometry()), (0, 558, QRect(8, 140, 118, 94)))   # the stage wider, the piles higher, since 2026-12-31
 
     def test_the_buttons_stay_whole_after_a_click_and_on_the_next_prompt_with_more_of_them(self):
         """The box of buttons on the line is measured from the buttons themselves.  One that was just added under a
