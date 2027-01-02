@@ -4201,14 +4201,16 @@ NOT_YET: tuple[str, ...] = ()
 """Empty since 2026-12-23: the 军争 kinds arrived and every face of the pack is a face of a kind of the rules (the
 seven the pack had under other names were renamed to the kind's own id)."""
 OF_THE_PACK = tuple(sorted({card.kind_id for card in card_data.C01_DEFINITIONS}))
-"""The eighteen kinds of the pack 万象天境 (2026-12-23)."""
+"""The kinds of the pack 万象天境 (2026-12-23): eighteen until 2027-01-03, twenty-three since -- the four auras 顺风, 水流环, 光墙 and
+反射壁 and the trick 替身 came with the user's new texts of the pack."""
 FACED_OF_THE_PACK = ("sunny_day", "rain_dance", "sandstorm", "snowscape", "electric_terrain", "grassy_terrain",
                      "psychic_terrain", "misty_terrain", "spikes", "stealth_rock", "toxic_spikes", "sticky_web",
                      "haze", "mist", "safeguard", "heal_bell", "defog", "rapid_spin")
-"""The eighteen kinds of the pack the user's faces name (2026-12-25: the sixteen environments; 2026-12-27: 清除浓雾
-and 高速旋转)."""
+"""The eighteen kinds of the pack the user's faces name (2026-12-25: the sixteen environments, 治愈铃声 an aura then; 2026-12-27:
+清除浓雾 and 高速旋转).  The faces print the names of that day -- 求雨, 清除浓雾, 治愈铃声 as an aura --, and the five kinds of
+2027-01-03 have none yet (``PAPER_OF_THE_PACK``; ``docs/PENDING_ISSUES.md``)."""
 PAPER_OF_THE_PACK = tuple(sorted(kind for kind in OF_THE_PACK if kind not in FACED_OF_THE_PACK))
-"""Empty since 2026-12-27: the user's faces name every kind of the pack."""
+"""Empty from 2026-12-27 to 2027-01-03; since then the five kinds the user has given no face for yet: paper cards."""
 SEALED = {"crossbow": 1, "double_swords": 2, "qinggang_sword": 2, "frost_sword": 2, "qinglong_blade": 3, "serpent_spear": 3,
           "axe": 3, "halberd": 4, "kirin_bow": 5, "guzhu_dao": 2, "zhuque_fan": 4}
 """What the seal of a weapon's face says: how far it reaches."""
@@ -4581,13 +4583,17 @@ class ArtTests(unittest.TestCase):
         faces = self.theme.art["faces"]
         kinds = [kind.kind_id for kind in card_data.CARD_KINDS]
         self.assertEqual((len(OF_THE_PACK), len(PAPER_OF_THE_PACK), len(kinds), len(faces), len(self.theme.art["card"])),
-                         (18, 0, 61, 61, 61))
+                         (23, 5, 66, 61, 61))          # (18, 0, 61, 61, 61) until 2027-01-03
         self.assertEqual(sorted(set(faces) - set(kinds)), [])
         self.assertEqual(sorted(set(kinds) - set(faces)), list(PAPER_OF_THE_PACK))
         self.assertEqual(sorted(set(self.theme.art["card"]) - set(faces)), [])
         for kind in card_data.CARD_KINDS:
             with self.subTest(card=kind.kind_id):
                 card = self.card_of(kind)
+                if kind.kind_id in PAPER_OF_THE_PACK:
+                    # the five the user has given no face for yet (2027-01-03): paper cards, as every kind was before 2026-12-20
+                    self.assertEqual((card["art"], card["face"], card["name"]), (None, None, kind.name))
+                    continue
                 self.assertEqual(card["art"], f"art/card/{kind.kind_id}.png")
                 self.assertEqual(card["face"], faces[kind.kind_id])
                 self.assertEqual(sorted(card["face"]), ["corner", "round", "seal"])
@@ -4723,10 +4729,15 @@ class ArtTests(unittest.TestCase):
                 self.assertEqual((view["art"], view["face"] is not None), (f"art/card/{kind.kind_id}.png", kind.kind_id in ("sha", "tao")))
 
     def test_the_kinds_of_the_pack_are_faced_as_every_other_kind_is(self):
-        """Every kind of the pack 万象天境 has its face since 2026-12-27 -- the user's pack of faces names them all (the sixteen
-        environments of 2026-12-25, and 清除浓雾 and 高速旋转 since then): the file named as the kind, its pill measured."""
-        self.assertEqual((len(OF_THE_PACK), len(PAPER_OF_THE_PACK)), (18, 0))
-        # the eighteen kinds are faced as every other kind is: the file named as the kind, its pill measured
+        """Every kind of the pack 万象天境 had its face since 2026-12-27 -- the user's pack of faces named them all (the sixteen
+        environments of 2026-12-25, and 清除浓雾 and 高速旋转 since then) -- until the user's new texts of 2027-01-03 added five kinds
+        no face was given for: those are paper cards.  The eighteen are faced as every other kind is: the file named as the kind,
+        its pill measured."""
+        self.assertEqual((len(OF_THE_PACK), len(PAPER_OF_THE_PACK)), (23, 5))
+        self.assertEqual(PAPER_OF_THE_PACK, ("aqua_ring", "light_screen", "reflect", "substitute", "tailwind"))
+        for kind in PAPER_OF_THE_PACK:
+            with self.subTest(paper=kind):
+                self.assertEqual((self.card_of(card_data.CARD_KIND_BY_ID[kind])["art"], kind in self.theme.art["faces"]), (None, False))
         for kind in card_data.CARD_KINDS:
             if kind.kind_id not in FACED_OF_THE_PACK:
                 continue

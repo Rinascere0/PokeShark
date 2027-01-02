@@ -1123,7 +1123,8 @@ class TheChainUsedAtOnceTests(unittest.TestCase):
     asked the same question, names one -- the enemy lowest in its eyes."""
 
     def test_the_chain_alone_takes_two_seats_where_a_skill_has_a_card_used_at_once(self) -> None:
-        self.assertEqual(tuple(seats_at_most(kind) for kind in AIMED_TRICKS), (1, 1, 1, 1, 1, 1, 2))
+        # 治愈铃声 names one seat too (2027-01-03: it was an aura and is a trick of the pack since)
+        self.assertEqual(tuple(seats_at_most(kind) for kind in AIMED_TRICKS), (1, 1, 1, 1, 1, 1, 2, 1))
         self.assertEqual(tuple(seats_at_most(kind) for kind in ("sha", "sha_fire", "sha_thunder", "tao", "draw_two")), (1,) * 5)
 
     def test_through_yuzhi_the_seat_that_uses_it_names_one_seat_or_two_and_never_three(self) -> None:

@@ -126,5 +126,5 @@ class YuzhiTests(SkillCase):
         self.assertEqual(self.asked(route), [("P1", "yuzhi:say"), ("P1", "yuzhi:to"), ("P1", "yuzhi:rest"),
                                              ("P1", "yuzhi:rest")])
         self.assertEqual((self.zone(engine, rain), self.zone(engine, tao)), ("discard_pile", "discard_pile"))
-        self.told(engine, mark, "预言鸟发动预知，声明环境牌，亮出【求雨】（clubs:8）、【桃】（hearts:3）。")
+        self.told(engine, mark, "预言鸟发动预知，声明环境牌，亮出【雨天】（clubs:8）、【桃】（hearts:3）。")
         self.assertNotIn("交给", "".join(self.lines(engine, mark)))

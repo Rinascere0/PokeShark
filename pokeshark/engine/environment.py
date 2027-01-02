@@ -1,9 +1,9 @@
 """The environments of the pack 万象天境 (C01): the fourth kind of card, in four subtypes (the user's design draft,
-v0.8.3, rules 1.8 and 7; 2026-12-23).
+v0.8.3, rules 1.8 and 7; 2026-12-23; and the user's new texts of the pack, 2027-01-03).
 
 Mixed into ``GameEngine`` (before ``SkillRules``).  A game laid out without the pack (``state.card_packs`` empty: every
-recorded game, the corpus, the tests of the engine) has no environment area and runs none of this: the engine counts
-three kinds of cards as it always did, and nothing here is asked.
+recorded game, the corpus, the tests of the engine) has no environment area and runs none of this but the virtual
+weathers: the engine counts three kinds of cards as it always did, and nothing here is asked.
 
 What there is:
 
@@ -12,20 +12,25 @@ What there is:
   the old state is cleared), of the same name it is not set at all;
 - a weather, a terrain and an aura last until the end of the normal turn of its anchor that follows the one it was set
   in -- the setter's for the two of the table, the target's for an aura --, a hazard until the end of the target's
-  second: the turn it was set in does not count, an extra turn does not advance it, and a normal turn skipped because
-  the card lay turned over does (``_environment_turn_end``);
-- the weather, the terrain, a hazard and an aura act in the preparation of a character or at the end of its turn
-  (``_environment_preparation``, ``_environment_end``): each of them settles for a character once under one placement
-  (``Environment.settled``), and a condition that is not met spends nothing;
-- what the table is like is asked of the engine where it matters: 黏黏网 widens the distance, 精神场地 prevents what a
+  second or until it made its target lose vigour (钉子移除时机): the turn it was set in does not count, an extra turn
+  does not advance it, and a normal turn skipped because the card lay turned over does (``_environment_turn_end``);
+- the weather and the terrain act at the end of a character's turn (``_environment_end``: 沙暴, 雪景 and 青草场地; so do
+  the aura 水流环 and the hazard 毒菱), a hazard at the preparation of its target (``_environment_preparation``: 撒菱,
+  隐形岩): the weather and the terrain settle for a character once under one placement (``Environment.settled``), and
+  a condition that is not met spends nothing;
+- what the table is like is asked of the engine where it matters: 大晴天 and 雨天 turn every damage to fire and to
+  thunder, and have its source and its target draw a card (``environment_nature``, ``_environment_after_damage``),
+  黏黏网 widens the distance and keeps the 杀 of the one it stands over to a single target, 精神场地 prevents what a
   character deals outside its own turn (``environment_prevents``, asked at the door of ``damage_gate``), 薄雾场地 takes
-  one off the first blow of more than one
-  each turn (``environment_cuts``), 黑雾 keeps a character's own skills from raising what it deals or lowering what it
-  takes (``environment_keeps``), 白雾 lets a character call off a move another's skill makes its cards leave
+  one off the first blow of more than one each turn and 光墙 and 反射壁 one off a blow once a round
+  (``environment_cuts``), 黑雾 keeps a character's own skills from raising what it deals or lowering what it takes
+  (``environment_keeps``), 白雾 lets a character call off a move another's skill makes its cards leave
   (``_environment_mist_keeps``), and 神秘守护 keeps the hazards of others off it and may throw a delayed trick out
   before it is judged (``_environment_safeguard``);
-- 高速旋转 and 清除浓雾 are tricks that clear environments, 过河拆桥 may name one environment of a character's area
-  (the area ``environment`` of ``_interactable_areas``), and 顺手牵羊 may not.
+- four tricks: 高速旋转 and 除雾 take environments off, 治愈铃声 takes the cards of a character's judgement area and
+  its hazard off, and 替身 leaves its user a mark that no trick naming it alone reaches and that cancels the first
+  damage it would take (``substitute_voids``, ``_environment_keeps_the_blow``); 过河拆桥 may name one environment of a
+  character's area (the area ``environment`` of ``_interactable_areas``), and 顺手牵羊 may not.
 
 What a skill has to hand: ``environment_on``, ``environment_kind``, ``set_environment`` (a virtual weather, terrain,
 hazard or aura: no card) and ``remove_environment`` -- a skill that sets one is not using an environment card, and it
@@ -41,6 +46,8 @@ from typing import Any
 from pokeshark.data.cards import CARD_KIND_BY_ID, CardCategory
 from pokeshark.data.heroes import HERO_BY_ID
 from pokeshark.engine.actions import ChoiceOption
+from pokeshark.engine.kinds import DamageKind
+from pokeshark.engine.segments import Slot
 from pokeshark.engine.state import GamePhase, PlayerState, Visibility, ZoneKind, ZoneState
 
 AnyGenerator = Generator[Any, Any, Any]
@@ -50,15 +57,33 @@ GLOBAL = ("weather", "terrain")
 LOCAL = ("hazard", "aura")
 """The subtypes that stand over one character: one slot of each over each."""
 TURNS = {"weather": 1, "terrain": 1, "aura": 1, "hazard": 2}
+"""How many normal turns of its anchor an environment lasts: the next one after it was set, or the second (a hazard)."""
+SLOT_WORDS = {"weather": "天气", "terrain": "场地", "hazard": "钉子", "aura": "光环"}
+"""What the slots are called in what the rules say."""
 
 VIRTUAL_WEATHERS = {
     "sunny": "晴天",
     "rainy": "雨天",
 }
 """The weathers a skill sets without a card (the pack L00, 2026-12-23): 固拉多's 日照 sets 晴天, 盖欧卡's 降雨 sets
-雨天.  They carry the table effect of the card of the same weather (晴天 of 大晴天, 雨天 of 求雨 -- the draft's
-大地 reads the 晴天回复效果), stand in the weather slot as any weather, and need no pack of cards: the draft's 1.8
-heads the environments that come by CARD, and the two legends carry their own."""
+雨天.  They carry the table effect of the card of the same weather (大晴天, 雨天), stand in the weather slot as any
+weather, and need no pack of cards: the draft's 1.8 heads the environments that come by CARD, and the two legends carry
+their own."""
+FIRE_WEATHERS = ("sunny_day", "sunny")
+"""The weathers under which every damage is fire (大晴天, and the 晴天 日照 sets)."""
+THUNDER_WEATHERS = ("rain_dance", "rainy")
+"""The weathers under which every damage is thunder (雨天, set by the card or by 降雨)."""
+KILL_BLOWS = frozenset({DamageKind.KILL, DamageKind.AXE})
+"""The damage a 杀 deals (the axe's blow is the 杀's own: 此杀仍生效)."""
+SUBSTITUTE = "substitute"
+"""The state the trick 替身 leaves on its user (``data.marks.STATES``: 替身)."""
+SINGLE_TRICKS = frozenset({"duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack", "borrow_sword",
+                           "lightning", "heal_bell", "substitute"})
+"""The tricks whose text names one character alone (替身: 单目标锦囊对你无效).  铁索连环 names one or two, and is one of
+them where it named one (``substitute_voids``); the tricks that name nobody -- 无中生有, 桃园结义, 五谷丰登, 南蛮入侵,
+万箭齐发, 高速旋转, 除雾 -- and 无懈可击 are not."""
+TRICKS_OF_THE_PACK = ("heal_bell", "rapid_spin", "defog", "substitute")
+"""The tricks of the pack: 普通锦囊, 可重铸 (the user's texts of 2027-01-03)."""
 
 
 def environment_name(kind_id: str) -> str:
@@ -66,9 +91,8 @@ def environment_name(kind_id: str) -> str:
     if kind_id in VIRTUAL_WEATHERS:
         return VIRTUAL_WEATHERS[kind_id]
     return CARD_KIND_BY_ID[kind_id].name
-"""How many normal turns of its anchor an environment lasts: the next one after it was set, or the second (a hazard)."""
-SLOT_WORDS = {"weather": "天气", "terrain": "场地", "hazard": "钉子", "aura": "光环"}
-"""What the slots are called in what the rules say."""
+
+
 ENVIRONMENT_KINDS = frozenset(kind.kind_id for kind in CARD_KIND_BY_ID.values()
                               if kind.category is CardCategory.ENVIRONMENT)
 LOCAL_KINDS = frozenset(kind.kind_id for kind in CARD_KIND_BY_ID.values() if kind.subtype in LOCAL)
@@ -90,14 +114,16 @@ class Environment:
     remaining: int
     """The normal turns of its anchor that have still to end before it is gone."""
     placed_turn: int
-    """The turn it was set in: that turn does not count for its anchor, and 治愈铃声 waits for a later preparation."""
+    """The turn it was set in: that turn does not count for its anchor."""
     serial: int
     """Which placement it is (the draft's ``installed_event_id``): once a character has settled under one placement it
     does not again, and a placement that covers another is a new one."""
     settled: set[str] = field(default_factory=set)
-    """The characters whose preparation or end of turn it has already settled for, under this placement -- of the
-    weather and the terrain (the draft: each character settles those at most once); a hazard settles at every preparation
-    or end of turn of the one it stands over, for as long as it stands."""
+    """The characters whose end of turn it has already settled for under this placement -- of the weather and the
+    terrain (the draft: each character settles those at most once); a hazard settles at every preparation or end of
+    turn of the one it stands over, for as long as it stands."""
+    used_round: int | None = None
+    """The round in which 光墙 or 反射壁 last took one off a blow (每轮限一次); None where it never did."""
 
     @property
     def name(self) -> str:
@@ -128,6 +154,9 @@ class EnvironmentRules:
         """Who has dealt damage in the turn going on (青草场地)."""
         self._environment_uses: dict[tuple[int, str], int] = {}
         """How many cards each player used in the play phase going on, by the phase (电气场地)."""
+        self._environment_cut_note: tuple[str | None, bool] = (None, False)
+        """What ``environment_cuts`` took off the last blow it was asked of: the aura that did (光墙, 反射壁), and
+        whether 薄雾场地 did -- said by ``environment_cut_told`` once the least any skill holds the blow to is known."""
         if self.state.card_packs:
             for slot in self._environment_slots():
                 self.state.zones[slot] = ZoneState(slot, ZoneKind.ENVIRONMENT, None if slot in GLOBAL else slot.split(".", 1)[0])
@@ -162,7 +191,7 @@ class EnvironmentRules:
 
     def _skill_target_most(self, skill, player_id: str) -> int:
         """How many seats a use of the skill names in all (``Skill.most_targets``): one where 黏黏网 is over the
-        player, for a skill that would name more (the draft: 其出牌阶段不能通过技能增加【杀】的目标数)."""
+        player, for a skill that would name more (its 使用【杀】的目标数量至多为1)."""
         most = max(1, skill.most_targets(self, player_id))
         return 1 if most > 1 and self._environment_widens(player_id) else most
 
@@ -238,8 +267,8 @@ class EnvironmentRules:
         self._append_log(f"【{environment.name}】{why}{'，进入弃牌堆。' if card is not None else '，环境状态清除。'}")
 
     def remove_environment(self, target_id: str | None, subtype: str, why: str = "被移除") -> bool:
-        """What stands in the slot is removed (a skill's doing: the draft's 移除虚拟环境只清空状态).  False where
-        nothing stood there."""
+        """What stands in the slot is removed (a trick's or a skill's doing: the draft's 移除虚拟环境只清空状态).
+        False where nothing stood there."""
         environment = self.environment_of(target_id, subtype)
         if environment is None:
             return False
@@ -290,22 +319,11 @@ class EnvironmentRules:
     # -- the phases ------------------------------------------------------------------------------------------------
 
     def _environment_preparation(self, player: PlayerState) -> AnyGenerator:
-        """In the preparation of ``player``, after the skills of the preparation: the weather, then 治愈铃声, then the
-        hazard (the draft: 准备阶段天气设置技能先于天气效果，治愈铃声先于钉子结算)."""
+        """In the preparation of ``player``, after the skills of the preparation: the hazard over it (the draft: 准备
+        阶段天气设置技能先于天气效果).  The weathers act at the end of a turn since 2027-01-03."""
         if not self._environments:
             return
-        player_id = player.player_id
-        weather = self._environments.get("weather")
-        if weather is not None and player_id not in weather.settled:
-            yield from self._weather_in_preparation(weather, player)
-            if self.finished or not player.alive:
-                return
-        aura = self.environment_of(player_id, "aura")
-        if aura is not None and aura.kind_id == "heal_bell" and aura.placed_turn != self.state.turn_number:
-            yield from self._heal_bell_rings(player, aura)
-            if self.finished or not player.alive:
-                return
-        hazard = self.environment_of(player_id, "hazard")
+        hazard = self.environment_of(player.player_id, "hazard")
         if hazard is not None:
             yield from self._hazard_in_preparation(hazard, player)
 
@@ -322,48 +340,11 @@ class EnvironmentRules:
             return None
         return holder
 
-    def _weather_in_preparation(self, weather: Environment, player: PlayerState) -> AnyGenerator:
-        """求雨, 沙暴 and 雪景 read the table as it is now: the hands and the vigour of every character alive, the least
-        and the most among them ties included (the draft: 最高、最低均允许并列)."""
-        player_id = player.player_id
-        name = self._hero_name(player)
-        living = self.live_players()
-        if weather.kind_id in ("rain_dance", "rainy"):
-            mine = len(self._zone(player.hand_zone_id).card_ids)
-            if mine == min(len(self._zone(other.hand_zone_id).card_ids) for other in living):
-                weather.settled.add(player_id)
-                yield from self._environment_draw(player, 1, weather.name, f"求雨：{name}的手牌数为全场最少，摸一张牌。")
-                holder = self._legendary_holder(player_id, "wangyang")
-                if holder is not None:
-                    answer = yield from self._ask(
-                        player_id, "environment_wangyang", "汪洋",
-                        f"可额外摸一张牌，然后交给{self._hero_name(self._player(holder))}一张牌。",
-                        (ChoiceOption("yes", "额外摸一张牌", "yes"), ChoiceOption("pass", "不发动", "pass")))
-                    if answer == "yes" and not self.finished and player.alive:
-                        self.count_use(holder, "wangyang", "round")
-                        self._append_log(f"汪洋：{self._hero_name(self._player(holder))}发动，{name}额外摸一张牌。")
-                        yield from self._environment_draw(player, 1, "汪洋", f"汪洋：{name}额外摸一张牌。")
-                        hand = self._free_hand(player_id)
-                        if hand:
-                            give = yield from self._ask(
-                                player_id, "environment_wangyang_give", "汪洋",
-                                f"须交给{self._hero_name(self._player(holder))}一张手牌。",
-                                tuple(ChoiceOption(f"give:{card_id}", self._card_label(card_id), "discard", card_id)
-                                      for card_id in hand))
-                            if isinstance(give, str) and give.startswith("give:"):
-                                card_id = give.removeprefix("give:")
-                                yield from self.obtain(holder, (card_id,))
-        elif weather.kind_id == "sandstorm":
-            vigour = [other.hp for other in living]
-            if player.hp == max(vigour) and max(vigour) > min(vigour):
-                weather.settled.add(player_id)
-                self._append_log(f"沙暴：{name}的体力值为全场最高且高于全场最低体力值，失去1点体力。")
-                yield from self.lose_hp(player_id, 1)
-        elif weather.kind_id == "snowscape":
-            if player.hp < player.max_hp and player.hp == min(other.hp for other in living) and player.armour == 0:
-                weather.settled.add(player_id)
-                self._append_log(f"雪景：{name}已受伤、体力值为全场最少且没有护甲，获得1点护甲。")
-                self.gain_armour(player_id, 1)
+    def _hazard_spent(self, hazard: Environment) -> None:
+        """钉子移除时机: the hazard made its target lose vigour, and goes for it (the user's text of 2027-01-03) --
+        where it still stands: its target may have died of the loss, and what stood over it went with it."""
+        if self.environment_of(hazard.target_id, "hazard") is hazard:
+            self._environment_leaves(hazard, "触发后移除")
 
     def _hazard_in_preparation(self, hazard: Environment, player: PlayerState) -> AnyGenerator:
         player_id = player.player_id
@@ -373,6 +354,7 @@ class EnvironmentRules:
                 return
             self._append_log(f"撒菱：{name}的装备区没有牌，失去1点体力。")
             yield from self.lose_hp(player_id, 1)
+            self._hazard_spent(hazard)
         elif hazard.kind_id == "stealth_rock":
             if not self._zone(player.equipment_zone_id).card_ids:
                 return
@@ -392,67 +374,38 @@ class EnvironmentRules:
             else:
                 self._append_log(f"隐形岩：{name}失去1点体力。")
                 yield from self.lose_hp(player_id, 1)
-
-    def _heal_bell_rings(self, player: PlayerState, aura: Environment) -> AnyGenerator:
-        """治愈铃声 at the preparation of its target after the one it was set in: the target's hazard and this aura
-        are gone, then it draws a card where it is whole, else it recovers one."""
-        player_id = player.player_id
-        name = self._hero_name(player)
-        self.remove_environment(player_id, "hazard", "被【治愈铃声】移除")
-        self._environment_leaves(aura, "发动后移除")
-        if player.hp < player.max_hp:
-            self._append_log(f"治愈铃声：{name}回复1点体力。")
-            yield from self.heal(player_id, 1)
-        else:
-            yield from self._environment_draw(player, 1, aura.name, f"治愈铃声：{name}未受伤，摸一张牌。")
+                self._hazard_spent(hazard)
 
     def _environment_end(self, player: PlayerState) -> AnyGenerator:
         """At the end of the turn of ``player``, after the skills of the end and before the environments are counted
-        (the draft: 阶段结束效果先于环境到期): 大晴天, then 青草场地, then 毒菱."""
+        (the draft: 阶段结束效果先于环境到期): the weather (沙暴, 雪景), then the aura that acts there (水流环), then the
+        terrain (青草场地), then the hazard (毒菱)."""
         if not self._environments:
             return
         player_id = player.player_id
         name = self._hero_name(player)
         weather = self._environments.get("weather")
-        if (weather is not None and weather.kind_id in ("sunny_day", "sunny") and player_id not in weather.settled
-                and player.hp < player.max_hp and len(self._zone(player.hand_zone_id).card_ids) >= player.hp):
-            hand = self._free_hand(player_id)
-            if hand:
-                holder = self._legendary_holder(player_id, "dadi")
-                answer = yield from self._ask(
-                    player_id, "environment_sunny", "大晴天",
-                    "你已受伤且手牌数不小于体力值：可弃置一张手牌并回复1点体力。",
-                    (ChoiceOption("pass", "不弃置", "pass"),
-                     *(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id) for card_id in hand),
-                     *((
-                         ChoiceOption("dadi", f"不弃置手牌，回复1点体力（{self._hero_name(self._player(holder))}的大地）", "heal"),)
-                       if holder is not None else ()),
-                    ),
-                )
-                if isinstance(answer, str) and answer.startswith("discard:"):
-                    weather.settled.add(player_id)
-                    card_id = answer.removeprefix("discard:")
-                    yield from self._discard_with_loss_triggers(card_id)
-                    self._append_log(f"大晴天：{name}弃置一张手牌并回复1点体力。", cards=(card_id,))
-                    if not self.finished and player.alive:
-                        yield from self.heal(player_id, 1)
-                elif answer == "dadi" and holder is not None:
-                    # 大地 (the pack L00): the cost is waived, the heal stays
-                    weather.settled.add(player_id)
-                    self.count_use(holder, "dadi", "round")
-                    self._append_log(f"大地：{self._hero_name(self._player(holder))}发动，{name}不弃置手牌回复1点体力。")
-                    if not self.finished and player.alive:
-                        yield from self.heal(player_id, 1)
-        if self.finished or not player.alive:
-            return
+        if weather is not None and player_id not in weather.settled:
+            yield from self._weather_at_the_end(weather, player)
+            if self.finished or not player.alive:
+                return
+        aura = self.environment_of(player_id, "aura")
+        if aura is not None and aura.kind_id == "aqua_ring":
+            yield from self._aqua_ring_at_the_end(aura, player)
+            if self.finished or not player.alive:
+                return
         terrain = self._environments.get("terrain")
         if (terrain is not None and terrain.kind_id == "grassy_terrain" and player_id not in terrain.settled
                 and player_id not in self._environment_dealt):
+            # 回复 is offered where the character is one of those with the least vigour on the table (最高、最低均允许
+            #并列, as the weathers are read) and is wounded: a vigour brought back to a whole character is nothing
             choices = [ChoiceOption("pass", "不发动", "pass"), ChoiceOption("draw", "摸一张牌", "draw")]
-            if player.hp < player.max_hp:
+            if player.hp == min(other.hp for other in self.live_players()) and player.hp < player.max_hp:
                 choices.append(ChoiceOption("heal", "回复1点体力", "heal"))
             answer = yield from self._ask(player_id, "environment_grassy", "青草场地",
-                                          "你本回合未造成伤害：可以选择摸一张牌或回复1点体力。", tuple(choices))
+                                          "你本回合未造成伤害：可以摸一张牌。"
+                                          + ("你为全场体力最少，可改为回复1点体力。" if len(choices) == 3 else ""),
+                                          tuple(choices))
             if answer == "draw":
                 terrain.settled.add(player_id)
                 yield from self._environment_draw(player, 1, terrain.name, f"青草场地：{name}摸一张牌。")
@@ -465,19 +418,75 @@ class EnvironmentRules:
         hazard = self.environment_of(player_id, "hazard")
         if (hazard is not None and hazard.kind_id == "toxic_spikes"
                 and len(self._zone(player.hand_zone_id).card_ids) >= player.hp):
-            hand = self._free_hand(player_id)
-            if not hand:
-                self._append_log(f"毒菱：{name}没有可弃置的手牌，失去1点体力。")
+            self._append_log(f"毒菱：{name}的手牌数不小于体力值，失去1点体力。")
+            yield from self.lose_hp(player_id, 1)
+            self._hazard_spent(hazard)
+
+    def _weather_at_the_end(self, weather: Environment, player: PlayerState) -> AnyGenerator:
+        """沙暴 and 雪景 at the end of the turn of ``player`` (the user's texts of 2027-01-03: they acted in the
+        preparation before): 沙暴 reads the vigour of every character alive, the most and the least among them ties
+        included; 雪景 the hands.  Nothing is asked where the condition is not met, and that spends nothing."""
+        player_id = player.player_id
+        name = self._hero_name(player)
+        living = self.live_players()
+        if weather.kind_id == "sandstorm":
+            vigour = [other.hp for other in living]
+            if player.hp == max(vigour) and max(vigour) > min(vigour):
+                weather.settled.add(player_id)
+                self._append_log(f"沙暴：{name}的体力值为全场最高且高于全场最低体力值，失去1点体力。")
                 yield from self.lose_hp(player_id, 1)
+        elif weather.kind_id == "snowscape":
+            extra = len(self._zone(player.hand_zone_id).card_ids) - min(len(self._zone(other.hand_zone_id).card_ids) for other in living)
+            if extra <= 0:
+                return                      # the hand is the least, or one of the least: nothing to bring it down to
+            weather.settled.add(player_id)
+            free = self._free_hand(player_id)       # a card marked 切裂 is not thrown away
+            way, thrown = yield from self.ask_segment_of(
+                "雪景", player_id,
+                Slot.one("environment_snow", "雪景", "须选择一项：调整手牌数变为当前全场最少，或失去1点体力。",
+                         (("adjust", f"调整手牌数变为全场最少（弃置{extra}张牌）", "discard"),
+                          ("lose", "失去1点体力", "damage")), pick="first", hint=False,
+                         context={"extra": extra, "hand": len(free)}),
+                Slot.cards("environment_snow:cards", "雪景", f"选择{extra}张牌弃置。",
+                           lambda before, seats: free if before and before[0] == ("adjust",) else None,
+                           least=extra, most=extra, hint=False),
+                cancel=False)
+            if self.finished or not player.alive:
                 return
-            answer = yield from self._ask(
-                player_id, "environment_toxic", "毒菱", "你的手牌数不小于体力值：须弃置一张手牌。",
-                tuple(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id) for card_id in hand),
-            )
-            if isinstance(answer, str) and answer.startswith("discard:"):
-                card_id = answer.removeprefix("discard:")
-                yield from self._discard_with_loss_triggers(card_id)
-                self._append_log(f"毒菱：{name}弃置一张手牌。", cards=(card_id,))
+            if way == ("adjust",) and len(thrown) == extra:
+                yield from self._discard_many_with_loss_triggers(tuple(thrown))
+                if not self.finished:
+                    self._append_log(f"雪景：{name}调整手牌数变为全场最少，弃置"
+                                     f"{'、'.join('【' + self._definition(item).name + '】' for item in thrown)}。", cards=tuple(thrown))
+            elif way == ("lose",):
+                self._append_log(f"雪景：{name}失去1点体力。")
+                yield from self.lose_hp(player_id, 1)
+
+    def _aqua_ring_at_the_end(self, aura: Environment, player: PlayerState) -> AnyGenerator:
+        """水流环 at the end of the turn of the one it stands over: wounded, it may throw two cards of its hand or
+        equipment away and recover one (the user's text of 2027-01-03).  Two are the answer, or not using it: the
+        贯石斧's way (``axe_payment``)."""
+        player_id = player.player_id
+        name = self._hero_name(player)
+        if player.hp >= player.max_hp:
+            return
+        cards = (*self._free_hand(player_id), *self._free_equipment(player_id))
+        if len(cards) < 2:
+            return
+        answer = yield from self._ask(
+            player_id, "environment_aqua_ring", "水流环", "若你已受伤，可以弃置两张牌，然后回复1点体力。",
+            (ChoiceOption("pass", "不发动", "pass"),
+             *(ChoiceOption(f"discard:{card_id}", self._card_label(card_id), "discard", card_id) for card_id in cards)),
+            min_choices=2, max_choices=2)
+        chosen = (answer,) if isinstance(answer, str) else tuple(answer or ())
+        if "pass" in chosen or len(chosen) != 2 or self.finished or not player.alive:
+            return
+        thrown = tuple(item.removeprefix("discard:") for item in chosen)
+        yield from self._discard_many_with_loss_triggers(thrown)
+        if self.finished or not player.alive:
+            return
+        self._append_log(f"水流环：{name}弃置两张牌并回复1点体力。", cards=thrown)
+        yield from self.heal(player_id, 1)
 
     def _environment_draw(self, player: PlayerState, count: int, name: str, line: str) -> AnyGenerator:
         """A character draws by an environment: the line is told to it alone, as any draw is, and the skills hear that
@@ -491,6 +500,67 @@ class EnvironmentRules:
                        visibility=Visibility.OWNER_ONLY)
         self._append_log(line, private_to=(player_id,))
         yield from self.fire("cards_obtained", only=player_id, cards=tuple(drawn), how="environment")
+
+    # -- the weather and a damage ------------------------------------------------------------------------------------
+
+    def environment_nature(self, nature: str) -> str:
+        """The nature every damage has under the weather (大晴天: 锁定技，所有伤害均变为火焰伤害; 雨天: 雷电伤害), asked
+        where the damage is dealt, after the skills said what it is: the weather is the table's, and no skill's say
+        stands against it.  What stood before is kept under any other weather."""
+        weather = self._environments.get("weather") if self._environments else None
+        if weather is None:
+            return nature
+        if weather.kind_id in FIRE_WEATHERS:
+            return "fire"
+        if weather.kind_id in THUNDER_WEATHERS:
+            return "thunder"
+        return nature
+
+    def _environment_nature_told(self, nature: str) -> str:
+        """``environment_nature``, and the weather's line where it turned the damage: said once for a blow, and only
+        where the nature is not already what the weather makes it."""
+        turned = self.environment_nature(nature)
+        if turned != nature:
+            weather = self._environments.get("weather")
+            self._append_log(f"{weather.name}：所有伤害均变为{'火焰' if turned == 'fire' else '雷电'}伤害。")
+        return turned
+
+    def _environment_after_damage(self, source_id: str | None, target_id: str) -> AnyGenerator:
+        """What the weather does once a damage was dealt (每当伤害被造成后): under 大晴天 its source draws a card, under
+        雨天 its target draws one -- nobody where there is none to draw (闪电's judgement has no source; a target that
+        died of the blow draws nothing).  汪洋 hears of a draw 雨天 gave another character of 丰缘, as it heard of the
+        preparation's (the pack L00)."""
+        weather = self._environments.get("weather") if self._environments else None
+        if weather is None or self.finished:
+            return
+        name = weather.name
+        if weather.kind_id in FIRE_WEATHERS and source_id and self._player(source_id).alive:
+            yield from self._environment_draw(self._player(source_id), 1, name, f"{name}：{self._hero_name(self._player(source_id))}摸一张牌。")
+        elif weather.kind_id in THUNDER_WEATHERS and self._player(target_id).alive:
+            yield from self._environment_draw(self._player(target_id), 1, name, f"{name}：{self._hero_name(self._player(target_id))}摸一张牌。")
+            if self.finished:
+                return
+            holder = self._legendary_holder(target_id, "wangyang")
+            if holder is not None and self._player(target_id).alive:
+                answer = yield from self._ask(
+                    target_id, "environment_wangyang", "汪洋",
+                    f"可额外摸一张牌，然后交给{self._hero_name(self._player(holder))}一张牌。",
+                    (ChoiceOption("yes", "额外摸一张牌", "yes"), ChoiceOption("pass", "不发动", "pass")))
+                if answer == "yes" and not self.finished and self._player(target_id).alive:
+                    self.count_use(holder, "wangyang", "round")
+                    self._append_log(f"汪洋：{self._hero_name(self._player(holder))}发动，{self._hero_name(self._player(target_id))}额外摸一张牌。")
+                    yield from self._environment_draw(self._player(target_id), 1, "汪洋",
+                                                      f"汪洋：{self._hero_name(self._player(target_id))}额外摸一张牌。")
+                    hand = self._free_hand(target_id)
+                    if hand and not self.finished and self._player(holder).alive:
+                        give = yield from self._ask(
+                            target_id, "environment_wangyang_give", "汪洋",
+                            f"须交给{self._hero_name(self._player(holder))}一张手牌。",
+                            tuple(ChoiceOption(f"give:{card_id}", self._card_label(card_id), "discard", card_id)
+                                  for card_id in hand))
+                        if isinstance(give, str) and give.startswith("give:") and not self.finished and self._player(holder).alive:
+                            card_id = give.removeprefix("give:")
+                            yield from self.obtain(holder, (card_id,))
 
     # -- using cards -----------------------------------------------------------------------------------------------
 
@@ -515,16 +585,42 @@ class EnvironmentRules:
         return tuple(found)
 
     def environment_cleared_by_spin(self, player_id: str) -> bool:
-        """Whether 高速旋转 may be used: there is a hazard over the player (the draft: 须有钉子才能使用)."""
+        """Whether 高速旋转 may be used: there is a hazard over the player (若你有钉子)."""
         return self.environment_of(player_id, "hazard") is not None
 
-    def environment_clears_defog(self, player_id: str) -> tuple[bool, tuple[str, ...]]:
-        """What 清除浓雾 may clear: whether there is a terrain, and who has a local environment (the draft: 须有可移除
-        目标)."""
-        anyone = tuple(other.player_id for other in self.live_players()
-                       if self.environment_of(other.player_id, "hazard") is not None
-                       or self.environment_of(other.player_id, "aura") is not None)
-        return "terrain" in self._environments, anyone
+    def environment_defog_reaches(self, player_id: str) -> tuple[str, ...]:
+        """The characters 除雾 takes the local environments off: the user and every character within the distance of
+        one of it (the distance as 顺手牵羊 reads it: horses, 黏黏网 and the skills' say included), in seat order."""
+        return tuple(other.player_id for other in self.live_players() if self.distance(player_id, other.player_id) <= 1)
+
+    def environment_defog_clears(self, player_id: str) -> bool:
+        """Whether there is what 除雾 would remove (须有可移除的环境): a weather or a terrain, or a hazard or an aura
+        over the user or over a character within the distance of one."""
+        if "weather" in self._environments or "terrain" in self._environments:
+            return True
+        return any(self.environment_of(seat, subtype) is not None
+                   for seat in self.environment_defog_reaches(player_id) for subtype in LOCAL)
+
+    def environment_spin_targets(self, player_id: str) -> tuple[str, ...]:
+        """Whom 高速旋转 may deal its damage to: another character within the distance of exactly one (与你距离为1)."""
+        return tuple(other.player_id for other in self.live_players()
+                     if other.player_id != player_id and self.distance(player_id, other.player_id) == 1)
+
+    def environment_bell_clears(self, target_id: str) -> bool:
+        """Whether 治愈铃声 has what to take off the character: a card in its judgement area, or a hazard over it."""
+        return (bool(self._zone(self._player(target_id).judgment_zone_id).card_ids)
+                or self.environment_of(target_id, "hazard") is not None)
+
+    def environment_bell_targets(self, player_id: str) -> tuple[str, ...]:
+        """Whom 治愈铃声 may be used at: the characters alive it would take something off, itself among them."""
+        return tuple(other.player_id for other in self.live_players()
+                     if self.environment_bell_clears(other.player_id) and not self.substitute_voids(other.player_id, "heal_bell"))
+
+    def environment_may_substitute(self, player_id: str) -> bool:
+        """Whether 替身 may be used now: the character is alive and has no mark (a trick that names it alone does not
+        reach it under one)."""
+        player = self._player(player_id)
+        return player.alive and not self.in_state(player_id, SUBSTITUTE)
 
     def _environment_use(self, actor: PlayerState, card_id: str, kind_id: str, target_id: str | None) -> AnyGenerator:
         """An environment card that was used: the card is set in its slot."""
@@ -532,24 +628,65 @@ class EnvironmentRules:
         if self._environments:
             yield from self.settle()
 
-    def _environment_spin(self, actor: PlayerState) -> AnyGenerator:
-        """高速旋转: the hazard over the player is gone, then it draws a card."""
-        if self.remove_environment(actor.player_id, "hazard", "被【高速旋转】移除"):
-            yield from self._environment_draw(actor, 1, "高速旋转", f"高速旋转：{self._hero_name(actor)}摸一张牌。")
-
-    def _environment_defog(self, actor: PlayerState, target_id: str | None) -> AnyGenerator:
-        """清除浓雾: the terrain, or every local environment of the character named."""
-        if target_id is None:
-            self.remove_environment(None, "terrain", "被【清除浓雾】移除")
+    def _environment_spin(self, actor: PlayerState, card_id: str) -> AnyGenerator:
+        """高速旋转: the hazard over the user is gone, then it may deal one damage to another character within the
+        distance of one (the user's text of 2027-01-03: 移除你的所有钉子，然后你可以…).  The damage is the card's
+        (``card_id``, still resolving): 奸雄 may take it, as it may a 决斗's."""
+        self.remove_environment(actor.player_id, "hazard", "被【高速旋转】移除")
+        if self.finished or not actor.alive:
             return
-        name = self._hero_name(self._player(target_id))
+        seats = self.environment_spin_targets(actor.player_id)
+        if not seats:
+            return
+        answer = yield from self._ask(
+            actor.player_id, "environment_spin", "高速旋转", "可对一名与你距离为1的其他角色造成1点伤害。",
+            (ChoiceOption("pass", "不造成伤害", "pass"),
+             *(ChoiceOption(f"target:{seat}", self._hero_name(self._player(seat)), "target", seat) for seat in seats)))
+        if (isinstance(answer, str) and answer.startswith("target:") and not self.finished and actor.alive
+                and self._player(answer.removeprefix("target:")).alive):
+            seat = answer.removeprefix("target:")
+            self._append_log(f"高速旋转：{self._hero_name(actor)}对{self._hero_name(self._player(seat))}造成1点伤害。")
+            yield from self.damage(actor.player_id, seat, 1, card_id=card_id, kind=DamageKind.ENVIRONMENT)
+
+    def _environment_defog(self, actor: PlayerState) -> None:
+        """除雾: the weather and the terrain, then every hazard and aura of the user and of the characters within the
+        distance of one of it (the user's text of 2027-01-03)."""
+        table, local = [], []
+        for subtype in GLOBAL:
+            environment = self._environments.get(subtype)
+            if environment is not None and self.remove_environment(None, subtype, "被【除雾】移除"):
+                table.append(f"【{environment.name}】")
+        for seat in self.environment_defog_reaches(actor.player_id):
+            for subtype in LOCAL:
+                environment = self.environment_of(seat, subtype)
+                if environment is not None and self.remove_environment(seat, subtype, "被【除雾】移除"):
+                    local.append(f"{self._hero_name(self._player(seat))}的【{environment.name}】")
+        said = "、".join(table + local)
+        if said:
+            self._append_log(f"除雾：{said}被移除。")
+
+    def _environment_bell(self, target_id: str) -> None:
+        """治愈铃声: every card of the character's judgement area and its hazard are taken off (the user's text of
+        2027-01-03: 移除其判定区内的所有牌及其所有钉子)."""
         gone = []
-        for subtype in LOCAL:
-            kind_id = self.environment_kind(target_id, subtype)
-            if kind_id is not None and self.remove_environment(target_id, subtype, "被【清除浓雾】移除"):
-                gone.append(CARD_KIND_BY_ID[kind_id].name)
+        zone = self._zone(self._player(target_id).judgment_zone_id)
+        for card_id in tuple(zone.card_ids):
+            self._discard_card(card_id)
+            gone.append(f"【{self._definition(card_id).name}】")
+        hazard = self.environment_of(target_id, "hazard")
+        if hazard is not None and self.remove_environment(target_id, "hazard", "被【治愈铃声】移除"):
+            gone.append(f"【{hazard.name}】")
         if gone:
-            self._append_log(f"清除浓雾：{name}的{'、'.join(f'【{word}】' for word in gone)}被移除。")
+            self._append_log(f"治愈铃声：{self._hero_name(self._player(target_id))}的{'、'.join(gone)}被移除。")
+
+    def _environment_substitute(self, actor: PlayerState) -> AnyGenerator:
+        """替身: its user loses a vigour, then has the mark (the user's text of 2027-01-03: 你失去1点体力，获得一枚
+        【替身】标记)."""
+        yield from self.lose_hp(actor.player_id, 1)
+        if self.finished or not actor.alive:
+            return
+        self.set_state(actor.player_id, SUBSTITUTE, True)
+        self._append_log(f"{self._hero_name(actor)}获得【替身】标记。")
 
     def _environment_card_resolved(self, player_id: str, display_kind: str) -> AnyGenerator:
         """A card was used and settled (``_use_resolving_card``).  电气场地: the third card a character uses in its
@@ -566,6 +703,76 @@ class EnvironmentRules:
             yield from self._environment_draw(self._player(player_id), 1, terrain.name,
                                               f"电气场地：{self._hero_name(self._player(player_id))}使用第三张牌，摸一张牌。")
 
+    # -- 替身 -------------------------------------------------------------------------------------------------------
+
+    def substitute_voids(self, target_id: str, kind_id: str | None, named: int = 1) -> bool:
+        """Whether 替身 makes a trick void on ``target_id`` (有替身时，单目标锦囊对你无效): the character has the mark,
+        and the trick names it alone -- the tricks of ``SINGLE_TRICKS``, and 铁索连环 where it named one (``named``:
+        how many it named)."""
+        if kind_id not in SINGLE_TRICKS and not (kind_id == "iron_chain" and named == 1):
+            return False
+        return self.in_state(target_id, SUBSTITUTE)
+
+    def _environment_keeps_the_blow(self, target_id: str) -> bool:
+        """替身, where a damage is about to be dealt to the character that has the mark (受到伤害时，取消之并移除替身):
+        the blow is cancelled outright -- nothing is modified, asked or heard of it -- and the mark is gone."""
+        if not self.in_state(target_id, SUBSTITUTE):
+            return False
+        self.set_state(target_id, SUBSTITUTE, False)
+        self._append_log(f"替身：{self._hero_name(self._player(target_id))}取消了这次伤害，替身标记移除。")
+        return True
+
+    # -- what is asked of the table -------------------------------------------------------------------------------
+
+    def _environment_widens(self, player_id: str) -> bool:
+        """黏黏网 over the character: it is one further from everyone, and its 杀 names one."""
+        return self.environment_kind(player_id, "hazard") == "sticky_web"
+
+    def environment_cuts(self, source_id: str | None, target_id: str, amount: int, card_id: str | None,
+                         damage_kind) -> int:
+        """``amount`` as the environments would have it, asked where damage is dealt after the skills said how much
+        and before the least it may be (``rules.damage_gate``): 薄雾场地 takes one off the first blow of more than one
+        each character takes in a turn; 光墙 and 反射壁 over the character take one off a blow once a round -- 反射壁
+        off a 杀's (``KILL_BLOWS``), 光墙 off any other's -- a blow cut to nothing among them.  Asked of the skills'
+        floor after it, so 净体 holds of it too (the draft: 净体额外抵抗环境减伤).  Says nothing: the lines are
+        ``environment_cut_told``'s, written once that floor is asked."""
+        if not self._environments or amount <= 0:
+            return amount
+        by_kill = damage_kind in KILL_BLOWS
+        aura = None
+        misty = False
+        if amount > 1 and target_id not in self._environment_misty_done:
+            terrain = self._environments.get("terrain")
+            if terrain is not None and terrain.kind_id == "misty_terrain":
+                self._environment_misty_done.add(target_id)
+                amount -= 1
+                misty = True
+        standing = self.environment_of(target_id, "aura")
+        if (amount > 0 and standing is not None and standing.used_round != self.state.round_number
+                and (standing.kind_id == "reflect") == by_kill and standing.kind_id in ("reflect", "light_screen")):
+            standing.used_round = self.state.round_number
+            amount -= 1
+            aura = standing.kind_id
+        self._environment_cut_note = (aura, misty)
+        return max(0, amount)
+
+    def environment_cut_told(self, target_id: str, before: int, after_cut: int, after_floor: int) -> None:
+        """The line of what ``environment_cuts`` took off (``before`` the blow, ``after_cut`` what the environments left,
+        ``after_floor`` what the skills' least made of it): a cut a skill held back -- 净体's, the damage it deals being
+        what it was -- is said to have been resisted, not to have happened."""
+        if after_cut >= before:
+            return
+        name = self._hero_name(self._player(target_id))
+        resisted = after_floor > after_cut
+        aura, misty = self._environment_cut_note
+        self._environment_cut_note = (None, False)
+        if aura is not None:
+            word = CARD_KIND_BY_ID[aura].name
+            self._append_log(f"{word}：{name}将受到的{'【杀】' if aura == 'reflect' else '非【杀】'}造成的伤害−1"
+                             f"（每轮限一次）{'，环境的减伤被抵抗' if resisted else ''}。")
+        if misty:
+            self._append_log(f"薄雾场地：{name}本回合首次将受到的大于1点的伤害−1{'，环境的减伤被抵抗' if resisted else ''}。")
+
     def environment_prevents(self, source_id: str | None, target_id: str) -> bool:
         """精神场地: what a character deals outside its own turn is prevented outright (2026-12-26, the user's word:
         当一名角色于其回合外造成伤害时，防止之 -- the ban on using a damage card out of the turn gives way to this).
@@ -581,38 +788,6 @@ class EnvironmentRules:
             return False
         self._append_log(f"精神场地：{self._hero_name(self._player(source_id))}于自己的回合外造成的伤害被防止。")
         return True
-
-    # -- what is asked of the table -------------------------------------------------------------------------------
-
-    def _environment_widens(self, player_id: str) -> bool:
-        """黏黏网 over the character: it is one further from everyone."""
-        return self.environment_kind(player_id, "hazard") == "sticky_web"
-
-    def environment_cuts(self, source_id: str | None, target_id: str, amount: int, card_id: str | None,
-                         damage_kind) -> int:
-        """``amount`` as the environments would have it, asked where damage is dealt after the skills said how much
-        and before the least it may be (``rules.damage_gate``): 薄雾场地 takes one off the first blow of more than one
-        each character takes in a turn.  Asked of the skills' floor after it, so 净体 holds of it too (the draft: 净体
-        额外抵抗环境减伤).  Says nothing: the line is ``environment_cut_told``'s, written once that floor is asked."""
-        if not self._environments or amount <= 1 or target_id in self._environment_misty_done:
-            return amount
-        terrain = self._environments.get("terrain")
-        if terrain is None or terrain.kind_id != "misty_terrain":
-            return amount
-        self._environment_misty_done.add(target_id)
-        return amount - 1
-
-    def environment_cut_told(self, target_id: str, before: int, after_cut: int, after_floor: int) -> None:
-        """The line of what ``environment_cuts`` took off (``before`` the blow, ``after_cut`` what the environments left,
-        ``after_floor`` what the skills' least made of it): a cut a skill held back -- 净体's, the damage it deals being
-        what it was -- is said to have been resisted, not to have happened."""
-        if after_cut >= before:
-            return
-        name = self._hero_name(self._player(target_id))
-        if after_floor > after_cut:
-            self._append_log(f"薄雾场地：{name}本回合首次将受到的大于1点的伤害−1，环境的减伤被抵抗。")
-        else:
-            self._append_log(f"薄雾场地：{name}本回合首次将受到的大于1点的伤害−1。")
 
     def environment_keeps(self, timing: str, event, before: Any) -> Any:
         """What a skill's answer is kept at by the environments (``rules.modify`` for the two amounts of damage, with
@@ -725,8 +900,6 @@ class EnvironmentRules:
             self._environment_leaves(standing, f"被【{environment.name}】覆盖")
         holder = environment.target_id
         environment.target_id = target_id
-        if environment.kind_id == "heal_bell":
-            environment.placed_turn = self.state.turn_number       # it waits for its new target's next preparation
         self.state.zones.setdefault(new_slot, ZoneState(new_slot, ZoneKind.ENVIRONMENT, target_id))
         self._environments[new_slot] = environment
         card = self.state.cards.get(environment.card_id) if environment.card_id is not None else None

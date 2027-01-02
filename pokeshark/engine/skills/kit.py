@@ -15,7 +15,7 @@ from typing import Any
 
 from pokeshark.data.cards import CARD_BY_ID, CARD_KIND_BY_ID, is_kill_kind
 from pokeshark.data.marks import PILES
-from pokeshark.engine.environment import LOCAL_KINDS
+from pokeshark.engine.environment import LOCAL_KINDS, SINGLE_TRICKS, SUBSTITUTE
 from pokeshark.engine.actions import ChoiceOption
 from pokeshark.engine.skills.base import SKILLS, Skill
 from pokeshark.engine.state import Visibility, pile_zones
@@ -30,10 +30,11 @@ IMMEDIATE_TRICKS = ("duel", "dismantle", "steal", "draw_two", "borrow_sword", "b
 not.  A trick of the list that names seats names one, 铁索连环 one or two (the 段 of 恶作 asks its second seat in a
 place of its own: the most a place takes is one number for the page, whatever way the 段 went)."""
 
-AIMED_TRICKS = ("duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack", "iron_chain")
+AIMED_TRICKS = ("duel", "dismantle", "steal", "indulgence", "bingliang", "fire_attack", "iron_chain", "heal_bell")
 """The cards that name whom they are used at, as a card of the hand used as it is (``usable_now``,
 ``ask_card_targets``: 预知's, 不眠's and 动指's "use it at once"): one seat each here but 铁索连环, which names
-one or two (``seats_at_most``; the 军争 kinds since 2026-12-23).  重铸 is not using the card, and is not offered
+one or two (``seats_at_most``; the 军争 kinds since 2026-12-23), and 治愈铃声 (a trick since 2027-01-03, the pack
+万象天境: whom it may be used at is the engine's to say).  重铸 is not using the card, and is not offered
 where a skill has it used at once: it stays the play phase's own."""
 
 
@@ -171,8 +172,8 @@ class SkillKit:
         """Whether the player could use the card now, in its play phase: a 杀 while it may and someone is in reach,
         a 桃 while it is wounded, a trick while there is whom it may name, what needs no one -- never a card that
         only answers (闪, 无懈可击).  An environment card while it may be set where it would go (a weather and a
-        terrain of a name that does not stand, a hazard and an aura at someone), and the two tricks that clear
-        environments while there is what they clear (万象天境)."""
+        terrain of a name that does not stand, a hazard and an aura at someone), and the tricks of the
+        pack while there is what they do (万象天境)."""
         kind_id = as_kind or self.card_is(player_id, card_id)
         player = self._player(player_id)
         if self.is_cut(player_id, card_id):
@@ -201,8 +202,9 @@ class SkillKit:
             if kind_id == "rapid_spin":
                 return self.environment_cleared_by_spin(player_id)
             if kind_id == "defog":
-                terrain, anyone = self.environment_clears_defog(player_id)
-                return terrain or bool(anyone)
+                return self.environment_defog_clears(player_id)
+            if kind_id == "substitute":
+                return self.environment_may_substitute(player_id)
         return kind_id in ("draw_two", "barbarians", "arrows", "peach_garden", "harvest") or self.card_category(card_id) == "equipment"
 
     def ask_card_targets(self, player_id: str, kind: str, title: str, message: str, card_id: str, *,
@@ -218,7 +220,7 @@ class SkillKit:
             if not seats:
                 return None
             return (yield from self.ask_seats(player_id, kind, title, message, seats, least=1, most=seats_at_most(kind_id),
-                                               pick="duel" if kind_id == "duel" else "enemy"))
+                                               pick="duel" if kind_id == "duel" else "ally" if kind_id == "heal_bell" else "enemy"))
         if kind_id == "borrow_sword":
             wielders = self._borrow_sword_wielders(player_id)
             if not wielders:
@@ -272,16 +274,19 @@ class SkillKit:
             seats = tuple(seat for seat in self.seats(others_of=player_id) if self.hand(seat))
         elif kind_id == "iron_chain":
             seats = self.seats()
-        elif self.environment_on() and (kind_id in LOCAL_KINDS or kind_id == "defog"):
-            # a hazard or an aura, or 清除浓雾 (万象天境): whom the environment may be set on or cleared of
-            seats = self.environment_targets(player_id, kind_id) if kind_id in LOCAL_KINDS \
-                else self.environment_clears_defog(player_id)[1]
-            return tuple(seat) if seats else ()
+        elif kind_id == "heal_bell" and self.environment_on():
+            seats = self.environment_bell_targets(player_id)      # 治愈铃声 (万象天境): whom it would take something off
+        elif self.environment_on() and kind_id in LOCAL_KINDS:
+            # a hazard or an aura (万象天境): whom the environment may be set on
+            return tuple(self.environment_targets(player_id, kind_id) or ())
         else:
             return ()
         if self.hooked("untargetable"):
             seats = tuple(seat for seat in seats if self.so_is("untargetable", source=player_id, target=seat,
                                                                kind=kind_id, card=card_id) is None)
+        if kind_id in SINGLE_TRICKS and seats:
+            # 替身 (万象天境, 2027-01-03): a trick that names one character alone does not reach the one that has the mark
+            seats = tuple(seat for seat in seats if not self.in_state(seat, SUBSTITUTE))
         return seats
 
     def card_kind(self, card_id: str) -> str:

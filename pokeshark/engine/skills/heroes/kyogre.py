@@ -117,7 +117,9 @@ class Genyuan(Skill):
 @register
 class Wangyang(Skill):
     """汪洋 (传说技): 每轮限一次，其他丰缘角色通过雨天摸牌后，其可额外摸一张牌，然后交给你一张牌。  The
-    window is the 求雨 draw of the environments (``engine/environment.py``); the use is counted there."""
+    window is the draw the weather 雨天 gives a character that was dealt damage (``engine/environment.py``: since
+    2027-01-03 雨天 has its target draw after each damage, where it had the least hand draw in the preparation);
+    the use is counted there."""
 
     id = "wangyang"
     kind = "legendary"

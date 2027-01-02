@@ -68,7 +68,7 @@ def card_score(view: ObservationView, action: GameAction, beliefs: dict[str, dic
 _IMMEDIATE = frozenset({"duel", "dismantle", "steal", "draw_two", "harvest", "barbarians", "arrows", "peach_garden", "borrow_sword"})
 """The tricks that take effect at once (集智 draws a card for each of them)."""
 _ENVIRONMENT_PLAYS = frozenset(kind.kind_id for kind in CARD_KIND_BY_ID.values()
-                               if kind.category is CardCategory.ENVIRONMENT) | {"rapid_spin", "defog"}
+                               if kind.category is CardCategory.ENVIRONMENT) | {"rapid_spin", "defog", "heal_bell", "substitute"}
 """The cards of the pack 万象天境 whose play is worth what ``ai_environment`` says."""
 
 
@@ -138,8 +138,8 @@ def _card_score(view: ObservationView, action: GameAction, beliefs: dict[str, di
         return _or_declined(20 * _missing(own) + round(16 * _table_units(
             view, own, beliefs, lambda player: 1.0, counts=lambda player: _missing(player) > 0)))
     if kind_id in _ENVIRONMENT_PLAYS:
-        # an environment card, 高速旋转 or 清除浓雾 (the pack 万象天境): worth what it does to the table and to the seat
-        # it names (``ai_environment``; said there, for it stands on this module's own words)
+        # an environment card or one of the four tricks of the pack 万象天境: worth what it does to the table and to
+        # the seat it names (``ai_environment``; said there, for it stands on this module's own words)
         from pokeshark.engine.ai_environment import environment_score
 
         return environment_score(view, own, action, beliefs)
@@ -717,13 +717,14 @@ KEPT_WORTH = {
     "hualiu": 5.5,                                           # the 军争 horse
     # the pack 万象天境 (2026-12-23; in the deck only where the pack is on): a hazard and an aura are worth as a trick
     # that names one seat -- what they do is ``ai_environment``'s to say --, a weather and a terrain as any trick of the
-    # middle (worth what the table lets them be used for), and the two that clear environments little: without what they
-    # clear they do nothing
+    # middle (worth what the table lets them be used for), and the tricks little: without what they take off or the
+    # seat they serve they do nothing (the four auras that serve their holder and 治愈铃声 as a trick since 2027-01-03)
     "spikes": 5, "toxic_spikes": 5, "stealth_rock": 4, "sticky_web": 3.5,
-    "mist": 4.5, "safeguard": 4.5, "heal_bell": 4, "haze": 3.5,
+    "mist": 4.5, "safeguard": 4.5, "haze": 3.5,
+    "tailwind": 4, "aqua_ring": 4, "light_screen": 4, "reflect": 4,
     "sunny_day": 3, "rain_dance": 3, "sandstorm": 3, "snowscape": 3,
     "electric_terrain": 3, "grassy_terrain": 3, "psychic_terrain": 3, "misty_terrain": 3,
-    "rapid_spin": 2, "defog": 2.5,
+    "rapid_spin": 2, "defog": 2.5, "heal_bell": 2.5, "substitute": 3,
 }
 """What a card is worth to whoever holds it, by its kind (anything else: 3): what the computer takes when it may
 choose a card it can see, and what it takes away first."""

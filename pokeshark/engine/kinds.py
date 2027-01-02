@@ -19,6 +19,9 @@ class DamageKind(StrEnum):
     LIGHTNING = "lightning"
     FIRE_ATTACK = "fire_attack"
     SKILL = "skill"
+    ENVIRONMENT = "environment"
+    """The damage of a card of the pack 万象天境 that is neither a 杀 nor a trick of the rules' (高速旋转's, 2027-01-03):
+    not a 杀's, so 光墙 cuts it and 反射壁 does not."""
 
 
 class KillReason(StrEnum):
