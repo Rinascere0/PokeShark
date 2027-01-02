@@ -80,7 +80,8 @@ class RecordedCorpus(unittest.TestCase):
 
 
 class CorpusTests(RecordedCorpus):
-    """The 1,800 games of the twenty-five standard heroes, recorded at the end of stage E (2026-12-07)."""
+    """The 2,400 games of the twenty-five standard heroes: the 1,800 recorded at the end of stage E (2026-12-07)
+    with the arena's 600 beside them (2027-01-02, PENDING 184: the arena entered the matrix and the corpora)."""
 
     FILE = "baseline.jsonl"
     SEEDS = 200
@@ -104,37 +105,38 @@ class CorpusTests(RecordedCorpus):
         self.assertEqual(self.corpus.canonical(Seat(4, 2)), {"hp": 4, "piles": 2})
         self.assertEqual(self.corpus.canonical([Seat(3), "x", None]), [{"hp": 3}, "x", None])
 
-    def test_the_baseline_is_three_modes_by_three_difficulties_by_two_hundred_seeds(self) -> None:
+    def test_the_baseline_is_four_modes_by_three_difficulties_by_two_hundred_seeds(self) -> None:
         self.how_many()
 
     def test_a_sample_of_the_recorded_games_plays_out_the_same(self) -> None:
-        self.assertEqual(self.replay(every=False), 27)
+        self.assertEqual(self.replay(every=False), 36)
 
     @unittest.skipUnless(os.environ.get("POKESHARK_CORPUS") == "all",
-                         "set POKESHARK_CORPUS=all to replay all 1,800 games (about half a minute)")
+                         "set POKESHARK_CORPUS=all to replay all 2,400 games")
     def test_every_recorded_game_plays_out_the_same(self) -> None:
-        self.assertEqual(self.replay(every=True), 1800)
+        self.assertEqual(self.replay(every=True), 2400)
 
 
 class WildCorpusTests(RecordedCorpus):
-    """Games laid out from all 110 heroes, recorded 2026-12-24 for the pack 七域传说 (L00) after #65: every seed plays a
-    hero of the wild kingdom as the person's seat."""
+    """Games laid out from all 110 heroes: the 540 recorded 2026-12-24 for the pack 七域传说 (L00) after #65, the
+    arena's 180 beside them (2027-01-02, PENDING 184).  Every seed plays a hero of the wild kingdom as the person's
+    seat."""
 
     FILE = "skills.jsonl"
     POOL = "all"
     SEEDS = 60
     SAMPLE = (0, 29, 59)
 
-    def test_the_corpus_is_three_modes_by_three_difficulties_by_sixty_seeds(self) -> None:
+    def test_the_corpus_is_four_modes_by_three_difficulties_by_sixty_seeds(self) -> None:
         self.how_many()
 
     def test_a_sample_of_the_recorded_games_plays_out_the_same(self) -> None:
-        self.assertEqual(self.replay(every=False), 27)
+        self.assertEqual(self.replay(every=False), 36)
 
     @unittest.skipUnless(os.environ.get("POKESHARK_CORPUS") == "all",
-                         "set POKESHARK_CORPUS=all to replay all 540 games")
+                         "set POKESHARK_CORPUS=all to replay all 720 games")
     def test_every_recorded_game_plays_out_the_same(self) -> None:
-        self.assertEqual(self.replay(every=True), 540)
+        self.assertEqual(self.replay(every=True), 720)
 
 
 class CompareTests(unittest.TestCase):

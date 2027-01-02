@@ -35,14 +35,17 @@ class TableAgainstEngineTests(unittest.TestCase):
             mine = [lines[seq] for seq in sorted(lines)]
             record = engine.play(scenario)
             its_own = [[line.turn_number, line.text] for line in record["logs"]]
+            draft = [[0, line["text"]] for line in record.get("draft", ())]
             with self.subTest(key=corpus.key_of(scenario)):
                 self.assertEqual(table.result.outcome, record["outcome"])
                 self.assertEqual(table.result.turns, record["turns"])
+                self.assertEqual(mine[:len(draft)], draft)      # the draft's lines stand ahead of the game's
+                game = mine[len(draft):]
                 if len(its_own) == 400:
-                    mine = mine[-400:]              # the engine keeps only its last 400 lines; the table keeps all
-                self.assertEqual(mine, its_own)
+                    game = game[-400:]              # the engine keeps only its last 400 lines; the table keeps all
+                self.assertEqual(game, its_own)
             compared += 1
-        self.assertEqual(compared, 27)
+        self.assertEqual(compared, 36)
 
 
 if __name__ == "__main__":

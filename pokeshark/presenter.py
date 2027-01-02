@@ -2930,16 +2930,28 @@ def drag_of(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | No
         return _drag_of_prompt(model, choice, card_id)
     trial = choice.copy()
     trial.as_kind = None                               # the drag is a way of its own: the menu of kinds is not behind it
-    _card_down(model, trial, card_id)
+    if choice.cards != [card_id]:
+        _card_down(model, trial, card_id)
+        view = plan(model, trial)
+        if trial.cards != [card_id] or view["buttons"]:
+            return None
+        seats = []
+        for seat_id in view["targetable"]:
+            other = trial.copy()
+            click_seat(model, other, seat_id)
+            seats.append([seat_id, plan(model, other)["answer"]])
+        return {"card": card_id, "table": _table_answer(model, trial), "seats": seats}
+    # the card stands down already (it was clicked, or let go on the first of two seats): what letting it go on a
+    # seat comes to is what a click on that seat comes to from the state as it stands (2027-01-01, the user's word
+    # for PENDING 136: 拖到第一人时，和点击第一人应该逻辑效果一样 -- a drop names the second of 借刀杀人's two as a
+    # click does, it does not begin again)
     view = plan(model, trial)
-    if trial.cards != [card_id] or view["buttons"]:
-        return None
     seats = []
     for seat_id in view["targetable"]:
         other = trial.copy()
         click_seat(model, other, seat_id)
         seats.append([seat_id, plan(model, other)["answer"]])
-    return {"card": card_id, "table": _table_answer(model, trial), "seats": seats}
+    return {"card": card_id, "table": None, "seats": seats}
 
 
 def _drag_of_prompt(model: Mapping[str, Any], choice: Choice, card_id: str) -> dict | None:
@@ -3002,7 +3014,8 @@ def drop_card(model: Mapping[str, Any], choice: Choice, card_id: str, where: str
         choice.__dict__.update(trial.__dict__)
         return plan(model, choice)["answer"]
     trial.as_kind = None
-    _card_down(model, trial, card_id)
+    if choice.cards != [card_id]:
+        _card_down(model, trial, card_id)              # the card stands down already: the drop is the seat's click
     if where == TABLE:
         if drag["table"] is None:
             return None

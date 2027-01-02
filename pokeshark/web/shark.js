@@ -2548,15 +2548,28 @@
         if (request.kind === PROMPT) return dragOfPrompt(model, choice, cardId);   // a response: 打出 on the table
         var trial = choice.copy();
         trial.asKind = null;                                  // the drag is a way of its own: the menu of kinds is not behind it
-        cardDown(model, trial, cardId);
+        if (!sameList(choice.cards, [cardId])) {
+            cardDown(model, trial, cardId);
+            var view = plan(model, trial);
+            if (!sameList(trial.cards, [cardId]) || view.buttons.length) return null;
+            var seats = view.targetable.map(function (seatId) {
+                var other = trial.copy();
+                clickSeatRules(model, other, seatId);
+                return [seatId, plan(model, other).answer];
+            });
+            return {card: cardId, table: tableAnswer(model, trial), seats: seats};
+        }
+        // the card stands down already (it was clicked, or let go on the first of two seats): what letting it go on a
+        // seat comes to is what a click on that seat comes to from the state as it stands (2027-01-01, the user's word
+        // for PENDING 136: 拖到第一人时，和点击第一人应该逻辑效果一样 -- a drop names the second of 借刀杀人's two as a
+        // click does, it does not begin again)
         var view = plan(model, trial);
-        if (!sameList(trial.cards, [cardId]) || view.buttons.length) return null;
         var seats = view.targetable.map(function (seatId) {
             var other = trial.copy();
             clickSeatRules(model, other, seatId);
             return [seatId, plan(model, other).answer];
         });
-        return {card: cardId, table: tableAnswer(model, trial), seats: seats};
+        return {card: cardId, table: null, seats: seats};
     }
 
     /** A prompt waits with (``dragOf``, ``presenter._drag_of_prompt``): what letting the card ``cardId`` of the hand come to --
@@ -2607,7 +2620,7 @@
             pick(model.request, trial, model.hand.find(function (item) { return item.id === cardId; }).option);
         } else {
             trial.asKind = null;
-            cardDown(model, trial, cardId);
+            if (!sameList(choice.cards, [cardId])) cardDown(model, trial, cardId);   // down already: the drop is the seat's click
             if (where === TABLE) {
                 if (drag.table === null) return null;
                 tableAnswer(model, trial);                    // puts the person's own seat down where the use is for it
