@@ -3609,7 +3609,8 @@ class GameEngine(EnvironmentRules, SkillRules):
 
     def _mount_next(self, player_id: str) -> None:
         """擂台: the next hero of the seat's bench takes the fallen one's place.  What the fallen one wears and
-        what lay over it is discarded, the hand stays its player's, the new one enters at its own full vigour,
+        what lay over it is discarded, the hand is discarded with the fallen one and dealt anew at four cards
+        (2027-01-03, the user's word for PENDING 180: 手牌重摸到4张), the new one enters at its own full vigour,
         and the skills it had are gone with it (the flags the skills keep are the new hero's to begin anew).
         A hero of the bench that hides behind another's face (索罗亚克's 幻影) hides as it mounts: which hero
         was decided when the roster was laid out (``engine/match.py``)."""
@@ -3618,6 +3619,8 @@ class GameEngine(EnvironmentRules, SkillRules):
         for zone_id in (player.equipment_zone_id, player.judgment_zone_id):
             for card_id in tuple(self._zone(zone_id).card_ids):
                 self._discard_card(card_id)
+        for card_id in tuple(self._zone(player.hand_zone_id).card_ids):
+            self._discard_card(card_id)
         for zone in pile_zones(self.state, player):       # what skills laid over its card goes too
             for card_id in tuple(zone.card_ids):
                 self._discard_card(card_id)
@@ -3635,7 +3638,14 @@ class GameEngine(EnvironmentRules, SkillRules):
         if disguise := self.state.disguise_by_hero.get(hero_id):
             player.flags["disguise"] = disguise
         self._skills_dirty = True        # the seat's skills are another hero's now: the listeners stand until told again
-        self._append_log(f"{fallen}被击败！{self._hero_name(player)}替其上场。")
+        drawn = self._draw_cards(4, "替其上场")
+        for item in drawn or ():
+            self._move(item, player.hand_zone_id, owner_id=player_id, controller_id=player_id,
+                       visibility=Visibility.OWNER_ONLY)
+        if drawn:
+            self._append_log(f"{fallen}被击败！{self._hero_name(player)}替其上场，重摸4张手牌。", cards=tuple(drawn))
+        else:
+            self._append_log(f"{fallen}被击败！{self._hero_name(player)}替其上场。")
 
     def _player_dies(self, player_id: str, killer_id: str | None) -> Generator[Any, Any, None]:
         """A player dies, and what its killer got for it is obtained as any cards are (the skills hear of it); in
