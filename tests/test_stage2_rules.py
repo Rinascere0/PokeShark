@@ -1511,6 +1511,38 @@ class Stage2CardTests(unittest.TestCase):
         # the first 段 names both cards; the second asks the area alone, its one card going with it
         self.assertEqual(offered, [2, 0])
 
+    def test_the_frost_sword_names_the_hand_and_the_equipment_never_the_judgment(self) -> None:
+        # PENDING 93 (2027-01-01, the user's word: 不应该能拆判定区。判定区的牌不是角色（拥有）的牌。角色某区域的
+        # 牌，才包含判定区): the sword's own words are the hand or the equipment; a character's judgment area is
+        # among a card's areas only where a rule says an area, as 过河拆桥's and 顺手牵羊's do
+        engine = make_engine()
+        engine.segments = True
+        put_equipment(engine, "P1", "frost_sword")
+        put_hand(engine, "AI1", "sha")
+        blade = put_equipment(engine, "AI1", "crossbow")
+        judged = put_hand(engine, "AI1", "indulgence")
+        engine._move(judged, engine._player("AI1").judgment_zone_id, owner_id="AI1", controller_id="AI1",
+                     visibility=Visibility.PUBLIC)
+        slash = put_hand(engine, "P1", "sha")
+        before = engine._player("AI1").hp
+        areas: list[list[tuple[str, str]]] = []
+
+        def route(request):
+            if request.kind == "frost_sword":
+                return "yes"
+            if request.kind == "card_choice_area":
+                areas.append([(item.choice_id, item.label) for item in request.options])
+                return ("hand",)
+            if dict(request.context).get("segment"):
+                return ("hand",)
+            return "pass"
+
+        submit(engine, action(engine, kind_id="sha", target_id="AI1", card_id=slash), route)
+        self.assertEqual(engine._player("AI1").hp, before)
+        self.assertEqual(areas, [[("hand", "随机弃置一张隐藏手牌"), ("equipment", "弃置一张明置装备")]] * 2)
+        self.assertEqual(engine.state.cards[judged].zone_id, "AI1.judgment")
+        self.assertEqual(engine.state.cards[blade].zone_id, "AI1.equipment")
+
     def test_ai_can_pay_both_cards_for_serpent_spear_response(self) -> None:
         engine = make_engine()
         for card_id in tuple(engine._zone("AI1.hand").card_ids):

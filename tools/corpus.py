@@ -30,7 +30,10 @@ import sys
 import time
 from pathlib import Path
 
-MODES = ('duel', 'two_heroes', 'five_player_identity')
+MODES = ('duel', 'two_heroes', 'five_player_identity', 'arena')
+"""The modes the corpora hold (2027-01-02, the user's word for PENDING 184: the arena enters the matrix): each
+mode is recorded at every difficulty of the shard's seeds, the arena's own draft and all.  Until then the
+corpora held the three of the take-over."""
 DIFFICULTIES = ('simple', 'medium', 'hard')
 IDENTITIES = ('lord', 'loyalist', 'rebel', 'turncoat')      # the first seat's identity in five players, in turn with None
 BASE_SEED = 20261207
@@ -44,9 +47,12 @@ class Engine:
         # the script's own directory is what Python puts on the path; the tree is what must be there
         sys.path.insert(0, str(Path(tree if tree != '' else '.').resolve()))
         ai, gameplay, match, state = (importlib.import_module(f'{engine}.{name}') for name in ('ai', 'gameplay', 'match', 'state'))
+        self.ArenaDraft, self.FixedSeedRandom = getattr(importlib.import_module(f'{engine}.draft'), 'ArenaDraft', None), importlib.import_module(f'{engine}.random_stream').FixedSeedRandom
+        self.auto_salt = importlib.import_module(f'{engine.split(".", 1)[0]}.table').AUTO_SALT
         modes, heroes = importlib.import_module(f'{data}.modes'), importlib.import_module(f'{data}.heroes')
         self.make_ai_policies, self.GameEngine = ai.make_ai_policies, gameplay.GameEngine
         self.resolve_roster, self.create_match, self.snapshot_game_state = match.resolve_roster, match.create_match, state.snapshot_game_state
+        self.EventLog = gameplay.EventLog
         # the corpus is that of the twenty-five heroes the rules were taken with: a tree with more heroes than those
         # has them under STANDARD_HEROES, and its games are laid out from them alone just as before
         standard = tuple(hero.hero_id for hero in getattr(heroes, 'STANDARD_HEROES', heroes.HEROES))
@@ -73,8 +79,21 @@ class Engine:
         """One game every seat of which is played by the computer: what it told, did and ended with."""
         difficulty = self.Difficulty(scenario['difficulty'])
         identity = self.Identity(scenario['identity']) if scenario.get('identity') else None
-        roster = self.resolve_roster(mode_id=scenario['mode'], player_hero_id=scenario['hero'], seed=scenario['seed'],
-                                     player_identity=identity, difficulty=difficulty, hero_pool=scenario.get('pool', 'standard'))
+        if scenario['mode'] == 'arena':
+            # 擂台 (PENDING 184, 2027-01-02 the user's word: it enters the matrix): every seat of the draft is the
+            # seed's to say, as the league's games are dealt
+            draft = self.ArenaDraft('arena', scenario['seed'], scenario.get('pool', 'standard'))
+            while not draft.complete:
+                # one of the candidates, from the seed with the pick's own salt -- the table's own way of answering a
+                # pick (``Table.computer_answer``), so a table of the same seed replays the game this records
+                draft.pick(self.FixedSeedRandom(scenario['seed'] ^ self.auto_salt).choice(list(draft.offer)))
+            roster = self.resolve_roster(mode_id='arena', player_hero_id=None, seed=scenario['seed'],
+                                         difficulty=difficulty, hero_pool=scenario.get('pool', 'standard'),
+                                         hero_ids=draft.hero_ids, identities=draft.identity_by_player,
+                                         opening_seat=draft.lord)
+        else:
+            roster = self.resolve_roster(mode_id=scenario['mode'], player_hero_id=scenario['hero'], seed=scenario['seed'],
+                                         player_identity=identity, difficulty=difficulty, hero_pool=scenario.get('pool', 'standard'))
         state = self.create_match(roster, human_player_ids=frozenset())
         policies = self.make_ai_policies(state.players, seed=scenario['seed'], difficulty=difficulty)
         if sink is not None:
@@ -83,6 +102,14 @@ class Engine:
         engine.start()
         while not engine.finished and engine.spectator_waiting:
             engine.continue_spectator(fast_forward=True)
+        logs = list(engine.logs)
+        draft_said: list[dict] = []
+        if scenario['mode'] == 'arena':
+            # the draft's own lines are a field of their own: the engine's log keeps its last-400 law, and the
+            # table tells the draft's ahead of the game's (a dict line is private to the seat it names)
+            for line in draft.lines:
+                text, to = ((line, ()) if isinstance(line, str) else (line['text'], tuple(line.get('to', ()))))
+                draft_said.append({'text': text, 'to': list(to)})
         traces = {}
         for pid, policy in sorted(policies.items()):
             inner = getattr(policy, 'inner', policy)
@@ -92,7 +119,8 @@ class Engine:
             'turns': state.turn_number,
             'end_reason': state.end_reason,
             'state': self.snapshot_game_state(state),
-            'logs': list(engine.logs),
+            'logs': logs,
+            'draft': draft_said,
             'actions': list(engine.public_action_history),
             'traces': traces,
             'issues': list(engine.ai_issues),

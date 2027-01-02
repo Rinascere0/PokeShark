@@ -2244,7 +2244,7 @@ class GameEngine(EnvironmentRules, SkillRules):
                         title = f"寒冰剑（{'第一' if count == 0 else '第二'}张）"
                         selected, _area = yield from self._choose_target_card(source_id, actual_target_id,
                                                                              "hand" if not self._pickable(actual_target_id, "equipment") else None,
-                                                                             "card_choice", title)
+                                                                             "card_choice", title, areas=("hand", "equipment"))
                         if not selected:
                             break
                         thrown.append(selected)
@@ -3125,12 +3125,19 @@ class GameEngine(EnvironmentRules, SkillRules):
                              private_to=(source_id,))
 
     def _choose_target_card(self, source_id: str, target_id: str, area_choice: str | None,
-                            prompt_key: str, title: str) -> Generator[Any, Any, tuple[str | None, str | None]]:
+                            prompt_key: str, title: str, *, areas: tuple[str, ...] | None = None
+                            ) -> Generator[Any, Any, tuple[str | None, str | None]]:
         # 过河拆桥 may name an environment of the character's area, 顺手牵羊 may not (the draft's 1.8)
         clears = prompt_key != "steal"
         if not self._player(target_id).alive or not self._has_interactable_card(target_id, environment=clears):
             return None, None
-        areas = dict(self._interactable_areas(target_id, environment=clears))
+        found = dict(self._interactable_areas(target_id, environment=clears))
+        if areas is not None:
+            # only the areas the card's own words name (2027-01-01, the user's word for PENDING 93: 判定区的牌不是
+            # 角色（拥有）的牌 -- a card of a character's HAND or EQUIPMENT is the card's own words; the judgment
+            # area is a character's only where a rule says an AREA, as 过河拆桥's and 顺手牵羊's do)
+            found = {name: label for name, label in found.items() if name in areas}
+        areas = found
         if self.opens_for(source_id):
             # the person: which area, and which of its visible cards, is one 段 with no 取消 -- the card is used
             # and its settlement must choose (取消 would mean nothing: the trick is already on the table).  A

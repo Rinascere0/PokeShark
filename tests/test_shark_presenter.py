@@ -4358,6 +4358,28 @@ class DragTests(unittest.TestCase):
                              ["AI4", "AI3", "AI1", "AI2"])
             self.assertIsNone(presenter.drag_of(wounded, self.fresh(wounded), piece["id"])["table"])
 
+    def test_a_drop_names_borrow_swords_second_seat_as_the_click_does(self) -> None:
+        """PENDING 136 (2027-01-01, the user's word: 拖到第一人时，和点击第一人应该逻辑效果一样): the 借刀杀人 let go on
+        the first of its two seats stands as a click's would, and let go on another then, the answer is the one the
+        two clicks give -- a drop names the second, it does not put the card down again.  Before, a drop built the
+        choice afresh and the seat that stood was lost."""
+        model = first_stop(dict(FIVE, seed=20261208, hero_pool="all"), PLAY,
+                           where=lambda m: any(piece["name"] == "借刀杀人" for piece in m["hand"]))
+        borrow = card(model, "借刀杀人")["id"]
+        clicked1 = self.fresh(model)
+        presenter.click_card(model, clicked1, borrow)
+        presenter.click_seat(model, clicked1, "AI2")
+        dropped = self.fresh(model)
+        presenter.click_card(model, dropped, borrow)
+        presenter.drop_card(model, dropped, borrow, "AI2")
+        self.assertEqual((dropped.cards, dropped.targets, presenter.plan(model, dropped)["hint"]),
+                         (clicked1.cards, clicked1.targets, presenter.plan(model, clicked1)["hint"]))
+        clicked = clicked1
+        answer = presenter.drop_card(model, dropped, borrow, "AI3")
+        self.assertEqual(answer, A("play:borrow_sword:card:clubs_K_standard_1:AI2:AI3"))
+        self.assertEqual((dropped.targets, presenter.plan(model, dropped)["hint"]),
+                         (["AI2", "AI3"], "已选【借刀杀人】→ 马超、百变怪"))
+
     def test_what_was_chosen_before_stands_through_a_drag_that_is_given_up_and_gives_way_to_one_that_is_not(self) -> None:
         """决斗 is down with 张飞 chosen; the 桃 dragged and let go on a seat changes nothing; let go on the table it is the 桃 that is
         down now.  The card that is down, dragged to another legal seat, is for that seat; dragged to the table, where it is not

@@ -91,7 +91,7 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual({self.tree.scenario("duel", 0, 500, "all")["identity"]}, {None})
 
     def test_the_modes_and_the_difficulties(self):
-        self.assertEqual(self.tree.mode_ids, ("duel", "two_heroes", "five_player_identity"))
+        self.assertEqual(self.tree.mode_ids, ("duel", "two_heroes", "five_player_identity", "arena"))
         self.assertEqual([str(self.tree.Difficulty(name)) for name in ("simple", "medium", "hard")], ["simple", "medium", "hard"])
 
 

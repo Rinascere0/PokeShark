@@ -3392,6 +3392,8 @@ class MirrorTests(unittest.TestCase):
             {"model": chain, "steps": [f"ask:{iron}", f"drop:{iron}@table"]},                     # the table: 重铸
             {"model": chain, "steps": [f"ask:{iron}", f"drop:{iron}@nowhere", f"drop:{iron}@P1"]}, # the person's own seat takes it
             {"model": chain, "steps": [f"ask:{borrow}", f"drop:{borrow}@AI2", "seat:AI3", "use"]},
+            # the second seat dropped, not clicked: the drop names it as the click does (2027-01-01, PENDING 136)
+            {"model": chain, "steps": [f"drop:{borrow}@AI2", f"drop:{borrow}@AI3"]},
             {"model": prompt, "steps": [f"ask:{answering}", f"drop:{answering}@table", f"drop:{answering}@AI1", f"card:{answering}", "use"]},
             # a 杀 answered by the 闪 of the hand: asked, let go on the table (it answers), at a seat (given up)
             {"model": asked_flash, "steps": [f"ask:{other_card}", f"ask:{flash_card}", f"drop:{flash_card}@table", f"drop:{flash_card}@AI1"]},
@@ -3409,6 +3411,7 @@ class MirrorTests(unittest.TestCase):
             [action("recast:card:clubs_K_contention_1")],
             [action("play:iron_chain:card:clubs_K_contention_1:P1")],
             [action("play:borrow_sword:card:clubs_K_standard_1:AI2:AI3")],
+            [action("play:borrow_sword:card:clubs_K_standard_1:AI2:AI3")],   # the second seat dropped: the same answer the clicks give
             [{"type": "choice", "ids": ["negate:" + answering]}],
             [{"type": "choice", "ids": ["flash:" + flash_card]}],
         ]
@@ -3429,14 +3432,15 @@ class MirrorTests(unittest.TestCase):
             [where_iron, None],
             [where_iron, None, None],
             [{"card": borrow, "table": None, "seats": [[seat, None] for seat in ("AI2", "AI3", "AI1", "AI4", "P1")]}, None, None, None],
+            [None, None],                                                  # the two drops of the new case: no ask piece on the way
             # a response: asked of the card that answers, let go on the table (it answers), at a seat (given up)
             [{"card": answering, "table": {"type": "choice", "ids": ["negate:" + answering]}, "seats": []}, None, None, None, None],
             [None, {"card": flash_card, "table": {"type": "choice", "ids": ["flash:" + flash_card]}, "seats": []}, None, None],
         ]
         self.assertEqual([asked(want, number) for number in range(len(cases))], expected_asked)
         self.assertEqual([asked(have, number) for number in range(len(cases))], expected_asked)
-        self.assertEqual(want[7][3]["choice"]["chosen"], [])          # the drop answered; the click then put the card up again
-        self.assertEqual(want[8][2]["choice"]["chosen"], ["flash:" + flash_card])
+        self.assertEqual(want[6][3]["choice"]["chosen"], [])          # the drop answered; the click then put the card up again
+        self.assertEqual(want[9][2]["choice"]["chosen"], ["flash:" + flash_card])
 
     def test_on_every_step_of_every_walk_the_choice_the_plan_and_the_answer_are_the_presenter_s(self):
         stops = [stop for setup in WALK_GAMES for stop in _stops_of(setup)]

@@ -54,7 +54,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 DIFFICULTIES = ('simple', 'medium', 'hard')
-LEAGUE_MODES = ('duel', 'two_heroes', 'five_player_identity')
+LEAGUE_MODES = ('duel', 'two_heroes', 'five_player_identity', 'arena')
 """The modes a league runs when ``--mode all``: the corpus's three, frozen as the corpora's scenarios are -- the
 league rows of a stage stay comparable across trees that differ in the modes they have.  A mode enters a league by
 name until then: ``--mode eight_player_identity`` plays its rows alone."""
